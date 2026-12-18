@@ -1,3 +1,20 @@
+// Chromium returns several colour syntaxes, including oklch() with alpha.
+// Sample the computed colour itself. A solid transparent outline reserves
+// space in the resting style and a shadow may be unrelated to focus.
+window.visibleFocusOutline = (element) => {
+    const style = getComputedStyle(element);
+    if (
+        !element.matches(":focus-visible") ||
+        ["none", "hidden"].includes(style.outlineStyle) ||
+        !parseFloat(style.outlineWidth)
+    )
+        return false;
+    const ctx = document.createElement("canvas").getContext("2d");
+    ctx.fillStyle = style.outlineColor;
+    ctx.fillRect(0, 0, 1, 1);
+    return ctx.getImageData(0, 0, 1, 1).data[3] > 0;
+};
+
 // Measure rendered values, including CSS variables resolved in this theme.
 window.measureDesign = async () => {
     const root = document.documentElement;
@@ -32,7 +49,9 @@ window.measureDesign = async () => {
         scheme: style.colorScheme,
         accent: style.getPropertyValue("--color-accent").trim(),
         background: getComputedStyle(document.body).backgroundColor,
-        overflow: root.scrollWidth - root.clientWidth,
+        // The root's clientWidth can include the stable scrollbar gutter.
+        layoutWidth: root.offsetWidth,
+        overflow: root.scrollWidth - root.offsetWidth,
         violations: summarise(violations),
         incomplete: summarise(incomplete),
         examples: examples.map((example) => {

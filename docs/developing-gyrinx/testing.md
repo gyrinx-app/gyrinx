@@ -184,9 +184,11 @@ the PR and check the affected workflow at actual size. Keep captures outside Git
 
 Each viewport's `measurements.json` records computed colours, gaps, control
 dimensions, typography, overflow and axe findings. Axe checks the demo canvases
-or main content. Horizontal page overflow and new axe violations fail the
-player workflow checks. The allowances in `check_workflow` identify each known
-control by page, theme, rule and label. Remove them as fixes land. The gallery
+or main content. New page overflow and axe violations fail the player workflow
+checks. The allowances in `check_workflow` identify each known control by page,
+theme, rule and label. Linux reserves a 15px scrollbar gutter at 375px, where
+the gang page currently overflows by 5px and the campaign has a small link
+target. Remove these allowances as fixes land. The gallery
 also includes intentionally incomplete controls and examples of poor design.
 Review its findings, incomplete checks and controlled scroll regions in context.
 

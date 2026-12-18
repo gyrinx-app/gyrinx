@@ -131,7 +131,7 @@ def main(argv=None):
             args.before.resolve(), args.after.resolve(), args.output.resolve()
         )
     except (OSError, ValueError, Image.DecompressionBombError) as error:
-        parser.error(str(error))
+        return parser.error(str(error))
 
 
 if __name__ == "__main__":
