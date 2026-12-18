@@ -1,4 +1,5 @@
 import ast
+import re
 from pathlib import Path
 
 from rule_checks_finding import Finding
@@ -9,6 +10,11 @@ CATALOG = Path("n26/designsystem/catalog.py")
 DEMOS = Path("n26/designsystem/templates/designsystem/demos")
 
 LOADED_OUTSIDE_CATALOG = frozenset({"refinement"})
+
+# demos.py sorts filenames and strips ^(\d+)[-_] for the slug. Two digits
+# keep that sort numeric through 99. The separator is a hyphen and the
+# slug is lowercase, including under demos/refinement/.
+_FILENAME = re.compile(r"\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*\.html")
 
 
 def _rel(root: Path, path: Path) -> str:
@@ -57,6 +63,25 @@ def _directories(demos: Path) -> dict[str, Path]:
     if not demos.is_dir():
         return {}
     return {path.name: path for path in sorted(demos.iterdir()) if path.is_dir()}
+
+
+def _bad_filenames(root: Path, demos: Path) -> list[Finding]:
+    if not demos.is_dir():
+        return []
+    findings: list[Finding] = []
+    for path in sorted(demos.rglob("*.html")):
+        if _FILENAME.fullmatch(path.name):
+            continue
+        findings.append(
+            _finding(
+                _rel(root, path),
+                None,
+                "rename to NN-name.html (two digits, a hyphen, then a lowercase "
+                "slug); demos.py sorts these names and strips the leading digits "
+                "for the slug",
+            )
+        )
+    return findings
 
 
 def run(root: Path) -> list[Finding]:
@@ -111,4 +136,5 @@ def run(root: Path) -> list[Finding]:
                 'gallery page says "No examples yet"',
             )
         )
+    findings.extend(_bad_filenames(root, root / DEMOS))
     return findings

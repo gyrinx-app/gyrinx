@@ -816,6 +816,61 @@ def test_gallery_demos_rejects_a_directory_that_is_not_a_slug(
     assert "refinement" not in empty
 
 
+def test_gallery_demos_rejects_a_filename_that_is_not_nn_name(
+    tmp_path, monkeypatch, capsys
+):
+    """NN-name.html is two digits, a hyphen, and a lowercase slug.
+
+    demos.py sorts names and strips a leading digit run. refinement/ is
+    not a catalog slug, and its filenames still have to match. A bad
+    name is still a demo file, so the directory is not "No examples yet".
+    """
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    _write_gallery(tmp_path, badge="<p>Solid</p>\n", extra=None)
+    demos = tmp_path / "n26/designsystem/templates/designsystem/demos"
+    kept = {
+        "badge/10-d66.html": "<p>d66</p>\n",
+        "badge/01-leading-zero.html": "<p>Zero</p>\n",
+        "badge/15-ownership-filter.html": "<p>Filter</p>\n",
+    }
+    rejected = {
+        "badge/bad-name.html": "<p>Bad</p>\n",
+        "badge/10_name.html": "<p>Underscore</p>\n",
+        "badge/1-short.html": "<p>Short</p>\n",
+        "badge/100-wide.html": "<p>Wide</p>\n",
+        "badge/10-Name.html": "<p>Capital</p>\n",
+        "refinement/nope.html": "<p>Nope</p>\n",
+        "badge/nested/bad-name.html": "<p>Nested</p>\n",
+    }
+    for relative, body in {**kept, **rejected}.items():
+        path = demos / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding="utf-8")
+
+    assert runner.main(["gallery-demos"]) == 1
+    failed = capsys.readouterr().out
+    message = (
+        "rename to NN-name.html (two digits, a hyphen, then a lowercase "
+        "slug); demos.py sorts these names and strips the leading digits "
+        "for the slug"
+    )
+    for relative in rejected:
+        assert (
+            f"gallery-demos: error: "
+            f"n26/designsystem/templates/designsystem/demos/{relative}: "
+            f"{message}" in failed
+        )
+    for relative in ("badge/10-solid.html", *kept, "refinement/10-density-before.html"):
+        assert relative not in failed
+    assert "No examples yet" not in failed
+
+    for relative in rejected:
+        (demos / relative).unlink()
+    assert runner.main(["gallery-demos"]) == 0
+    assert "gallery-demos: ok" in capsys.readouterr().out
+
+
 def _write_demo(tmp_path: Path, relative: str, body: str) -> None:
     path = tmp_path / relative
     path.parent.mkdir(parents=True, exist_ok=True)
