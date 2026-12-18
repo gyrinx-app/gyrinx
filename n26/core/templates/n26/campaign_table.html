@@ -1,10 +1,9 @@
 {% extends "n26/layouts/base.html" %}
-{% load navigation %}
+{% load navigation react %}
 {% comment %}
-Edit the campaign's asset-table entries and reuse the authoring coverage check. Removing
-an entry does not remove assets already rolled from it.
+Edit what this campaign table contains. Removing a row leaves assets already rolled. The island posts this view.
 {% endcomment %}
-{% block head_title %}{{ table }} in {{ campaign.name }}{% endblock head_title %}
+{% block head_title %}{{ table }} in {{ campaign.name }}{% endblock %}
 {% block nav_switcher %}
     {% campaign_switcher campaign as campaign_switcher_ %}
     <c-n26.quick-switcher.of :switcher="campaign_switcher_" hotkey="f" />
@@ -13,122 +12,5 @@ an entry does not remove assets already rolled from it.
     {% include "n26/_nav.html" with here="campaigns" %}
 {% endblock %}
 {% block content %}
-    <c-n26.form-page action="{% url 'n26-campaign-table' campaign.pk table.pk %}"
-                     title="{{ table }}"
-                     lead="{% if table.dice %}Rolled with a {{ table.get_dice_display }}. Every roll the die can make should land on exactly one {{ label }}: give each {{ label }} the lowest and highest roll that lands on it.{% else %}A plain list, not rolled for.{% endif %}"
-                     :form="form"
-                     submit_label="Add {{ label }}"
-                     cancel_url="{{ back }}"
-                     cancel_label="Back to tables">
-        <c-slot name="breadcrumb">
-            <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item>
-                    <c-n26.user-link :user="campaign.owner" tone="current" />
-                </c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{% url 'n26-campaigns' %}">Campaigns</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{% url 'n26-campaign' campaign.pk %}">{{ campaign.name }}</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{% url 'n26-campaign-tables' campaign.pk %}">Tables</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item :current="True">
-                    {{ table }}
-                </c-ui.breadcrumbs.item>
-            </c-ui.breadcrumbs>
-        </c-slot>
-        {% csrf_token %}
-        <c-n26.form-section title="{{ table.asset_type.plural }}" :boxed="True">
-            {% if coverage %}
-                {% include "authoring/_coverage.html" with coverage=coverage.coverage unclaimed_said=coverage.unclaimed_said doubled_said=coverage.doubled_said bandless_said=coverage.bandless_said %}
-            {% endif %}
-            {% if entries %}
-                <c-ui.table>
-                    <tbody>
-                        {% for entry in entries %}
-                            <tr>
-                                <td class="w-16 text-right tabular-nums text-muted">{{ entry.band }}</td>
-                                <td>{{ entry.label }}</td>
-                                <td class="text-right">
-                                    {% comment %}
-                                    Use an external form target for each remove button
-                                    because forms cannot nest.
-                                    {% endcomment %}
-                                    <c-ui.button size="xs"
-                                                 variant="ghost"
-                                                 type="submit"
-                                                 form="remove-{{ forloop.counter }}"
-                                                 aria-label="Remove {{ entry.label }}"
-                                                 title="Remove this {{ label }}">
-                                        <span class="n26-icon-only">
-                                            <c-n26.icon name="x" class="size-4" />
-                                        </span>
-                                    </c-ui.button>
-                                </td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </c-ui.table>
-            {% else %}
-                <p class="text-sm text-muted">No {{ plural }} yet. Add the {{ plural }} a roll can land on.</p>
-            {% endif %}
-        </c-n26.form-section>
-        <c-n26.form-section title="Add a {{ label }}" :boxed="True">
-            {% if assets %}
-                <c-n26.radio-cards label="{{ table.asset_type.label_singular }}"
-                                   description="The {{ plural }} available to this campaign."
-                                   :form="form"
-                                   name="asset"
-                                   min="12rem">
-                    {% for asset in assets %}
-                        <c-n26.radio-cards.card name="asset"
-                                                value="{{ asset.value }}"
-                                                label="{{ asset.label }}"
-                                                :checked="asset.checked" />
-                    {% endfor %}
-                </c-n26.radio-cards>
-            {% else %}
-                <c-ui.alert variant="info" title="Nothing to add">
-                    This campaign has no {{ plural }} yet. Create one from the campaign page first.
-                </c-ui.alert>
-            {% endif %}
-            {% if table.dice %}
-                <div class="grid gap-4 sm:grid-cols-2">
-                    <c-ui.field label="Lowest roll"
-                                description="The lowest roll that lands here."
-                                error="x"
-                                :form="form"
-                                name="roll_low"
-                                for="entry-roll-low">
-                        <c-ui.input id="entry-roll-low"
-                                    name="roll_low"
-                                    type="number"
-                                    min="1"
-                                    inputmode="numeric"
-                                    value="{{ form.roll_low.value|default_if_none:'' }}" />
-                    </c-ui.field>
-                    <c-ui.field label="Highest roll"
-                                description="The highest roll that lands here. Leave blank for a band of one roll."
-                                error="x"
-                                :form="form"
-                                name="roll_high"
-                                for="entry-roll-high">
-                        <c-ui.input id="entry-roll-high"
-                                    name="roll_high"
-                                    type="number"
-                                    min="1"
-                                    inputmode="numeric"
-                                    value="{{ form.roll_high.value|default_if_none:'' }}" />
-                    </c-ui.field>
-                </div>
-            {% endif %}
-        </c-n26.form-section>
-    </c-n26.form-page>
-    {% comment %}
-    Keep entry-removal forms outside the page form and reference them by ID.
-    {% endcomment %}
-    {% for entry in entries %}
-        <form id="remove-{{ forloop.counter }}"
-              method="post"
-              action="{{ entry.remove_href }}"
-              hidden>
-            {% csrf_token %}
-        </form>
-    {% endfor %}
+    {% react_island "campaign-table" page %}
 {% endblock content %}

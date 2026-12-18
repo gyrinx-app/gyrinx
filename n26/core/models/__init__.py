@@ -56,6 +56,7 @@ from n26.core.models.settings import (
 )
 from n26.core.models.stash import Stash
 from n26.core.models.stat_override import StatOverride
+from n26.core.models.table_command import TableCommandReceipt
 
 __all__ = [
     "SETTING_GROUPS",
@@ -113,4 +114,5 @@ __all__ = [
     "SlotSelection",
     "Stash",
     "StatOverride",
+    "TableCommandReceipt",
 ]

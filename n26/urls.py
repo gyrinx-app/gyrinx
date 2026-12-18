@@ -47,7 +47,7 @@ urlpatterns = [
         name="n26-generate-scenario-record",
     ),
     path("scenario/print/", views.print_scenario, name="n26-scenario-print"),
-    path("campaigns/", views.campaigns, name="n26-campaigns"),
+    path("campaigns/", views.campaign_list, name="n26-campaigns"),
     path("campaigns/new/", views.create_campaign, name="n26-create-campaign"),
     # Match the literal new route before the string primary-key route.
     path(
@@ -350,6 +350,11 @@ urlpatterns = [
         "campaigns/<str:pk>/tables/",
         views.campaign_tables,
         name="n26-campaign-tables",
+    ),
+    path(
+        "campaigns/<str:pk>/tables/manage/",
+        views.manage_tables,
+        name="n26-campaign-manage-tables",
     ),
     path(
         "campaigns/<str:pk>/tables/new/",

@@ -2532,6 +2532,7 @@ def recipes():
             "error": classes('<c-ui.error message="Select a model." />', "div")[0],
         },
         "switch": switch_recipe(),
+        "divider": classes("<c-n26.divider />", "div", "span", "span"),
         "formActions": classes("<c-n26.form-actions />", "div")[0],
         "ratingBaseline": classes(
             '<c-n26.rating-baseline rating="100" />', "div", "span", "span"

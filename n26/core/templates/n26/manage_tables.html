@@ -1,0 +1,6 @@
+{% extends "n26/campaign_tables.html" %}
+{% load react %}
+{% block head_title %}Manage tables in {{ campaign.name }}{% endblock %}
+{% block content %}
+    {% react_island "manage-tables" page %}
+{% endblock content %}
