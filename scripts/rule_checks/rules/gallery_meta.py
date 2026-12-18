@@ -9,7 +9,9 @@ The scan keeps going through a ``{# ... #}`` line, including one that is
 not ``key: value``. The first line that is not a ``{# ... #}`` comment
 ends the run, so ``{# djlint:off #}`` in the body is not a key. A
 ``{# key: value #}`` whose key is not ``title``, ``note``, or ``layout``
-fails.
+fails. A ``layout`` value other than ``row``, ``col``, or ``full`` fails
+in that same run: ``_demo.html`` applies the flex classes and the plain
+canvas only for those. Omitting ``layout`` is the row default.
 """
 
 import re
@@ -25,6 +27,7 @@ DEMOS = Path("n26/designsystem/templates/designsystem/demos")
 _KNOWN = re.compile(r"^\{#\s*(title|note|layout)\s*:\s*(.*?)\s*#\}\s*$")
 _KEYED = re.compile(r"^\{#\s*(.+?)\s*:\s*(.*?)\s*#\}\s*$")
 _HASH = re.compile(r"^\{#.*?#\}$")
+_LAYOUTS = frozenset({"row", "col", "full"})
 
 
 def _rel(root: Path, path: Path) -> str:
@@ -34,7 +37,7 @@ def _rel(root: Path, path: Path) -> str:
         return path.as_posix()
 
 
-def _finding(path: str, line: int, key: str) -> Finding:
+def _key_finding(path: str, line: int, key: str) -> Finding:
     return Finding(
         rule=ID,
         path=path,
@@ -47,15 +50,33 @@ def _finding(path: str, line: int, key: str) -> Finding:
     )
 
 
-def _unknown_keys(text: str) -> list[tuple[int, str]]:
-    found: list[tuple[int, str]] = []
+def _layout_finding(path: str, line: int, value: str) -> Finding:
+    return Finding(
+        rule=ID,
+        path=path,
+        line=line,
+        message=(
+            f"layout {value!r} is not row, col, or full, so the demo canvas "
+            "gets neither the flex classes nor the plain full canvas"
+        ),
+        severity="error",
+    )
+
+
+def _problems(text: str) -> list[tuple[str, int, str]]:
+    found: list[tuple[str, int, str]] = []
     for number, line in enumerate(text.splitlines(), start=1):
         stripped = line.strip()
-        if not stripped or _KNOWN.fullmatch(stripped):
+        if not stripped:
+            continue
+        known = _KNOWN.fullmatch(stripped)
+        if known:
+            if known.group(1) == "layout" and known.group(2) not in _LAYOUTS:
+                found.append(("layout", number, known.group(2)))
             continue
         keyed = _KEYED.fullmatch(stripped)
         if keyed:
-            found.append((number, keyed.group(1).strip()))
+            found.append(("key", number, keyed.group(1).strip()))
             continue
         if _HASH.fullmatch(stripped):
             continue
@@ -74,5 +95,9 @@ def run(root: Path) -> list[Finding]:
         except OSError:
             continue
         rel = _rel(root, path)
-        findings.extend(_finding(rel, line, key) for line, key in _unknown_keys(text))
+        for kind, line, value in _problems(text):
+            if kind == "key":
+                findings.append(_key_finding(rel, line, value))
+            else:
+                findings.append(_layout_finding(rel, line, value))
     return findings

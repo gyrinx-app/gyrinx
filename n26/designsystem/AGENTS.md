@@ -65,9 +65,10 @@ or another introductory block. Review the shell as well as its examples.
 
 - Metadata is a leading run of `{# key: value #}` comments.
   `python scripts/rule_checks.py gallery-meta` rejects a key other than
-  `title`, `note`, or `layout`. `demos.py` stops on the first line that
-  does not match, so a typo drops that key and any later ones. `layout`
-  is `row` (the default), `col`, or `full`.
+  `title`, `note`, or `layout`, and a `layout` value other than `row`,
+  `col`, or `full` (omit `layout` for the row default). A bad key makes
+  `demos.py` stop and drop later metadata. A bad value leaves the canvas
+  without the row or column flex classes and without the plain full canvas.
 - The body is a copy-pasteable fragment.
   `python scripts/rule_checks.py gallery-extends` rejects `{% extends %}`:
   the gallery includes the file, and that tag replaces the demo with a
