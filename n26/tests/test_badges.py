@@ -233,6 +233,16 @@ class TestTheOwnerOfAGang:
             body = client.get(path).content.decode()
             assert badge_svg(GUILDER).strip() in body, path
 
+    def test_print_setup_updates_keep_the_owners_badge(
+        self, gang, client, default_pack
+    ):
+        response = client.get(
+            f"/n26/gangs/{gang.pk}/print/setup/", HTTP_ACCEPT="application/json"
+        )
+        owner = response.json()["owner"]
+        assert owner["name"] == "patron"
+        assert owner["badge"]["label"] == GUILDER.description
+
     def test_a_gang_has_no_badge_of_its_own_to_show(self, gang, client, default_pack):
         """Below the account header, the gang sheet has one account badge: its owner's.
         Gang-type artwork must not introduce another account-badge wrapper.

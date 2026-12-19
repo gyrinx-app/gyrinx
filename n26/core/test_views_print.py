@@ -98,7 +98,7 @@ def no_js_submission(body):
     """
     soup = BeautifulSoup(body, "html.parser")
     host = soup.select_one('[data-react-name="print-picker"]')
-    form = host.find_parent("form")
+    form = host.find("form")
     return form["action"], form["method"], _form_pairs(form)
 
 
@@ -111,9 +111,14 @@ def submission(body, untick=()):
     """
     soup = BeautifulSoup(body, "html.parser")
     host = soup.select_one('[data-react-name="print-picker"]')
-    form = host.find_parent("form")
+    form = host.find("form")
     props = picker(body)
-    sent = _form_pairs(form, skip=host.find_all("input"))
+    sent = _form_pairs(
+        form,
+        skip=form.select(
+            "input[name=fighters], input[name=weapons], input[name=picker]"
+        ),
+    )
     if props["marker"]:
         sent.append((props["marker"], "1"))
     for model in props["models"]:

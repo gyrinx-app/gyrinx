@@ -1,9 +1,12 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { useState } from "react";
+import { printPage } from "./fixtures";
 import { mount } from "./entry";
 import {
     PrintPicker,
+    initialSelection,
     type PrintModel,
     type PrintPickerProps,
     type PrintWeapon,
@@ -52,10 +55,15 @@ const vex = () =>
     ]);
 const sull = () => model("01SULL", "Sull", 60, [weapon("01KNIFE", "Knife", 5)]);
 
+function Picker(props: PrintPickerProps) {
+    const [picked, setPicked] = useState(() => initialSelection(props));
+    return <PrintPicker {...props} picked={picked} onChange={setPicked} />;
+}
+
 function setup(props: Partial<PrintPickerProps> = {}) {
     const rendered = render(
         <form>
-            <PrintPicker
+            <Picker
                 marker="picker"
                 slotBudget={3}
                 models={[vex(), sull()]}
@@ -258,10 +266,8 @@ describe("PrintPicker", () => {
     });
 
     it("mounts over the server-drawn boxes keeping their ticks and focus", () => {
-        const form = document.createElement("form");
         const host = document.createElement("div");
-        form.append(host);
-        document.body.append(form);
+        document.body.append(host);
         // The server drew everything ticked; before the island loaded the
         // reader unticked Lasgun and Sull, and Lasgun's box still has focus.
         host.innerHTML = `
@@ -276,8 +282,7 @@ describe("PrintPicker", () => {
         let unmount = () => {};
         act(() => {
             unmount = mount(host, {
-                marker: "picker",
-                slotBudget: 3,
+                ...printPage(),
                 models: [vex(), sull()],
             });
         });
@@ -293,7 +298,7 @@ describe("PrintPicker", () => {
         // Sull stays unticked; the knife keeps its tick, out of the post.
         expect(knife.checked).toBe(true);
         expect(knife.disabled).toBe(true);
-        const data = new FormData(form);
+        const data = new FormData(host.querySelector("form")!);
         expect(data.getAll("picker")).toEqual(["1"]);
         expect(data.getAll("fighters")).toEqual(["01VEX"]);
         expect(data.getAll("weapons")).toEqual(["01STUB"]);
@@ -301,14 +306,12 @@ describe("PrintPicker", () => {
             screen.getByText("Crew total", { exact: false }).textContent,
         ).toBe("Crew total 90¢");
         act(() => unmount());
-        form.remove();
+        host.remove();
     });
 
     it("focuses the model when the focused weapon's model is unticked", () => {
-        const form = document.createElement("form");
         const host = document.createElement("div");
-        form.append(host);
-        document.body.append(form);
+        document.body.append(host);
         // Sull unticked before the island loaded, then Tab to its knife,
         // which the server-drawn page leaves usable.
         host.innerHTML = `
@@ -322,8 +325,7 @@ describe("PrintPicker", () => {
         let unmount = () => {};
         act(() => {
             unmount = mount(host, {
-                marker: "picker",
-                slotBudget: 3,
+                ...printPage(),
                 models: [vex(), sull()],
             });
         });
@@ -336,28 +338,25 @@ describe("PrintPicker", () => {
             screen.getByRole("checkbox", { name: "Sull" }),
         );
         act(() => unmount());
-        form.remove();
+        host.remove();
     });
 
     it("leaves no marker when the island fails and shows its error", () => {
         vi.spyOn(console, "error").mockImplementation(() => {});
-        const form = document.createElement("form");
         const host = document.createElement("div");
-        form.append(host);
-        document.body.append(form);
+        document.body.append(host);
         let unmount = () => {};
         act(() => {
             unmount = mount(host, {
-                marker: "picker",
-                slotBudget: 3,
+                ...printPage(),
                 models: null as unknown as PrintModel[],
             });
         });
         expect(host.textContent).toContain("This section stopped working.");
-        expect(new FormData(form).getAll("picker")).toEqual([]);
-        expect(new FormData(form).getAll("fighters")).toEqual([]);
+        expect(host.querySelector("form")).toBeNull();
+        expect(host.querySelector("input[name=picker]")).toBeNull();
         act(() => unmount());
-        form.remove();
+        host.remove();
         vi.restoreAllMocks();
     });
 
