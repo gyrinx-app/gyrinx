@@ -1,9 +1,3 @@
-"""Read-only presentation values for a model's action flows.
-
-Access, earned uses and previous uses are read together for the model's pages.
-No allowance is granted and no draft is opened while rendering a page.
-"""
-
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -30,9 +24,7 @@ class ActionUseLink:
     href: str = ""
     detail: str = ""
     when: datetime | None = None
-    #: An earned use the player can mark as applied by hand.
     earned: bool = False
-    #: Settled outside Gyrinx: there is no receipt, only an undo.
     applied_by_hand: bool = False
     reopen_href: str = ""
     command_key: str = ""
@@ -58,10 +50,7 @@ class ActionPanel:
     hold_reason: str = ""
     problem: str = ""
     start_href: str = ""
-    #: Links for the header's action menu, as the action-menu island reads them.
     menu: list[dict] = field(default_factory=list)
-    #: Carries the roster's action mark: an earned use, an unfinished draft, or
-    #: an affordable counter price.
     flagged: bool = False
     drafts: list[ActionUseLink] = field(default_factory=list)
     completed: list[ActionUseLink] = field(default_factory=list)
@@ -77,13 +66,10 @@ class ReceiptLine:
 
 @dataclass(frozen=True)
 class PaymentTally:
-    """One reviewed payment resource, arranged as a receipt."""
-
     facts: tuple[Fact, ...]
 
 
 def earned_threshold(allowance):
-    """Name the original threshold, even after the model's progression changes."""
     if allowance is not None and allowance.source_kind == ActionAllowance.Source.BATTLE:
         return f"{allowance.threshold}+ XP in one battle"
     if allowance is None or allowance.source_kind != ActionAllowance.Source.RANK:
@@ -92,7 +78,6 @@ def earned_threshold(allowance):
 
 
 def payment_figures(quote):
-    """Format the same resolved prices used by final checkout."""
 
     def display(line, value):
         if value is None:
@@ -119,7 +104,6 @@ class UnitCharge:
     discount_source: str = ""
 
     def breakdown(self, line):
-        """Explain a quantity charge, including any fixed price paid from the same balance."""
         if not self.unit_price or not self.quantity:
             return ""
         suffix = "¢" if line.balance.resource == Resource.CREDITS else f" {line.name}"
@@ -133,7 +117,6 @@ class UnitCharge:
 
 
 def payment_tallies(quote, *, unit_charges=None, breakdowns=None):
-    """Stack the reviewed balance, payment and remainder like a receipt."""
 
     charges = unit_charges or {}
     components = breakdowns or {}
@@ -166,7 +149,6 @@ def payment_tallies(quote, *, unit_charges=None, breakdowns=None):
 
 
 def _action_quote(action, *, balances, credits, gang_id):
-    """Quote a displayed action from preloaded balances, without writes."""
     lines = []
     for component in action.use_price.all():
         if component.resource == component.Resource.CREDITS:
@@ -202,13 +184,6 @@ def _action_quote(action, *, balances, credits, gang_id):
 
 
 def available_action_names(gang, cards, *, counter_tracking_active=True):
-    """The actions a roster flags for each model, using bounded reads.
-
-    Only the unusual ones: an earned use waiting to be spent, a draft
-    waiting to be finished, or an action priced in a counter the model has
-    now built up enough of. An action priced only in credits is always
-    there to buy, so it stays on the Edit page and is never flagged.
-    """
     fighter_ids = [card.id for card in cards if card.id]
     if not fighter_ids:
         return {}
@@ -254,7 +229,6 @@ def _counter_priced(action):
 
 
 def _flag_affordable_counter_prices(gang, cards, flagged):
-    """Flag each card's counter-priced actions it can now afford."""
     candidate_ids = {action_id for card in cards for action_id in card.action_ids}
     if not candidate_ids:
         return
@@ -304,7 +278,6 @@ def _flag_affordable_counter_prices(gang, cards, flagged):
 
 
 def action_panels(fighter, *, card, computed, counter_tracking_active=True):
-    """The effective actions and retained earned uses, with bounded reads."""
     access = actions_for(fighter, card=card, computed=computed)
     allowances = list(
         ActionAllowance.objects.filter(fighter=fighter)
@@ -510,7 +483,6 @@ def action_panels(fighter, *, card, computed, counter_tracking_active=True):
 
 
 def _completed_detail(record):
-    """Describe the applied selection, never an unconfirmed correction."""
     augmentation = getattr(record, "slot_selection", None)
     if (
         augmentation is not None
@@ -520,8 +492,6 @@ def _completed_detail(record):
         detail = (
             f"{augmentation.item_assignment.assignable}: {augmentation.intended_pick}"
         )
-        # The first completed review can retain useful effect text. A correction
-        # replaces that review before it changes the applied selection.
         if not record.review.get("correction"):
             target = record.review.get("target", {})
             selected = target.get("selection", {}) if isinstance(target, dict) else {}
@@ -558,7 +528,6 @@ def _completed_detail(record):
 
 
 def receipt_lines(record):
-    """Read what the action's own ledger moved, including later corrections."""
     from n26.core.action_records import action_changes
 
     changes = action_changes(record)

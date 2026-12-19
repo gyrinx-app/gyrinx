@@ -134,7 +134,6 @@
                     Update preview
                 </c-ui.button>
             </form>
-            {# The geometry, worked out: cell width and how many fit a page are not readable off a preview. #}
             <div class="rounded-box border border-box-border bg-surface p-4 text-sm">
                 <div class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Geometry</div>
                 <dl class="space-y-1">
@@ -183,7 +182,6 @@
         </div>
         <div class="min-w-0">
             {# An iframe, not an include: @page is document-level, so a sheet rendered inside the gallery would take the gallery's page geometry. #}
-            {# djlint:off H021 — print column widths live on the cells; print engines read them there #}
             <div class="overflow-hidden rounded-box border border-box-border"
                  style="background: #565257">
                 <iframe title="Print preview"

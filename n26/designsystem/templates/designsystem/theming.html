@@ -271,9 +271,6 @@
 {% block scripts %}
     <script>
 document.addEventListener('alpine:init', () => {
-    // The kit's theme-builder widget owns the current theme. The presets here reach
-    // into its Alpine scope, set the same fields its own controls set, and call its
-    // apply(), so the widget's own UI stays in step with what was clicked.
     const widget = () => document.querySelector('[x-data^="cottonThemeBuilderWidget"]');
     const scope = () => {
         const el = widget();
@@ -334,8 +331,6 @@ document.addEventListener('alpine:init', () => {
         },
     }));
 
-    // Live token values. Re-read whenever the theme or the mode changes, so the
-    // table never shows a stale number.
     Alpine.data('tokenValues', () => ({
         tick: 0,
 

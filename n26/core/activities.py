@@ -1,47 +1,23 @@
-"""Build display structures for open activities and available next steps.
-
-Activity records hold their state and opening or closing events. These
-dataclasses describe titles, balances, help and controls without HTML.
-
-``ActivitiesSquare`` occupies the roster's first cell beside the stash,
-including when no activity is open. It links to history without listing
-events. Reads use the gang's cached open activities.
-"""
-
 from dataclasses import dataclass
 
-#: What the button on an open action says. The same for every kind: the
-#: card has already named which action it is, so the button need not.
 COMPLETE = "Complete action"
 
-#: What the owner is waiting for before they complete the founding.
 FOUNDING_HELP = "Complete when you have finished hiring and equipping the gang. Unspent Trade Points become unavailable."
 
-#: Explain the allowance available while founding remains open.
 FOUNDING_ABOUT = (
     "While this action is open, fighters with founding Trade Points can spend "
     "them at the Trading Post."
 )
 
-#: The same, for a trip to the trading post — where the book also has
-#: something to say about what completing it takes away.
 VISIT_HELP = "Complete when you have finished at the Trading Post. Unspent Trade Points are lost."
 
 POST_BATTLE_HELP = "Record XP, credits and each model's results after a battle."
 
-#: Maximum entries in the compact history read.
 SNAPSHOT = 5
 
 
 @dataclass(frozen=True)
 class ActivityCard:
-    """An open activity's title, facts and completion control.
-
-    ``facts`` contains available balance figures. ``act`` identifies the command.
-    ``about`` explains the open activity; ``help`` explains completion.
-    ``marked`` displays the shared founding allowance symbol.
-    """
-
     title: str
     action: str
     help: str = ""
@@ -55,19 +31,12 @@ class ActivityCard:
 
 @dataclass(frozen=True)
 class VisitLine:
-    """An open Trading Post visit's remaining points and destination."""
-
     trade_points_left: int
     href: str
 
 
 @dataclass(frozen=True)
 class HistoryLine:
-    """A history entry with actor and sentence separated for display.
-
-    Reuse the history renderer's wording.
-    """
-
     when: object
     actor: str
     told: str
@@ -75,12 +44,6 @@ class HistoryLine:
 
 @dataclass(frozen=True)
 class Step:
-    """An available task with description and control.
-
-    Exactly one of ``href`` and ``post`` is set, selecting navigation or
-    immediate submission.
-    """
-
     told: str
     verb: str
     href: str = ""
@@ -89,18 +52,10 @@ class Step:
 
 @dataclass(frozen=True)
 class ActivitiesSquare:
-    """Open activities, ordered next steps and starting controls for the roster.
-
-    Required tasks precede optional workflows. Display the empty state only
-    when neither an activity nor next step exists. ``start_founding`` is
-    empty while founding is open; ``history_href`` links to the history.
-    """
-
     founding: ActivityCard | None = None
     visit: VisitLine | None = None
     start_founding: str = ""
     history_href: str = ""
-    #: Ransoms first, then Clean House, then optional post-battle recording.
     to_do: tuple = ()
 
     @property
@@ -109,7 +64,6 @@ class ActivitiesSquare:
 
 
 def open_card(kind, at, *, help="", about="", facts=(), marked=False, activity_id=""):
-    """Build an activity card using its canonical kind label."""
     return ActivityCard(
         title=kind.label,
         action=at,
@@ -122,7 +76,6 @@ def open_card(kind, at, *, help="", about="", facts=(), marked=False, activity_i
 
 
 def founding_card(gang, at):
-    """Return the open founding activity using the gang's cached activity read."""
     from n26.core.models import Activity
 
     kind = Activity.Kind.FOUNDING
@@ -140,19 +93,12 @@ def founding_card(gang, at):
 
 
 def founding_blocks_visit(gang, seen):
-    """Whether open founding should disable a new Trading Post visit.
-
-    ``seen`` means the viewer can close founding. Only disable the visit for
-    those viewers, who have an available way to finish the blocking activity.
-    Use cached open activities when already loaded.
-    """
     from n26.core.models import Activity
 
     return bool(seen and gang.open_activity(Activity.Kind.FOUNDING) is not None)
 
 
 def visit_card(receipt, at):
-    """Build a Trading Post card from the receipt's existing balance calculation."""
     from n26.core.models import Activity
 
     return open_card(
@@ -161,7 +107,6 @@ def visit_card(receipt, at):
 
 
 def history_lines(gang, viewer=None, limit=SNAPSHOT):
-    """Build recent entries through the same renderer as the full history."""
     from n26.core import history
 
     return tuple(
@@ -185,12 +130,6 @@ def activities_square(
     ransoms=(),
     post_battle_at="",
 ):
-    """Build the roster's open activities and starting controls from existing reads.
-
-    Reuse the sheet's visit balance and the gang's cached open activities.
-    """
-    # Empty destinations withhold the corresponding controls and state.
-    # Opening the panel for another feature must not open founding access.
     founding = founding_card(gang, founding_at) if founding_at else None
     visit = None
     if visit_at and sheet.visiting_trading_post:
@@ -214,11 +153,6 @@ def activities_square(
 
 
 def steps_waiting(sheet, *, clean_house_at="", ransoms=(), post_battle_at=""):
-    """Return authorised required tasks before optional post-battle recording.
-
-    Ransoms precede Clean House because unpaid ransom can kill the model at
-    the cycle's end. Empty URLs suppress individual controls.
-    """
     from n26.core.status import Status
 
     steps = [

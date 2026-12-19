@@ -8,11 +8,6 @@
         <c-n26.search-bar :live="True" model="query" placeholder="Search the gang list" />
         <div class="flex flex-wrap items-center gap-2">
             <c-n26.filter-menu label="Category" name="category" :options="hire_category_options" />
-            {% comment %}
-            Both ends, because the question here is "what can I afford with what
-            is left", which needs a ceiling — and "what is worth having at the
-            bottom", which needs a floor.
-            {% endcomment %}
             <c-n26.range-menu label="Price"
                               model_min="minPrice"
                               model_max="maxPrice"

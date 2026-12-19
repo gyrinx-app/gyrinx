@@ -1,5 +1,3 @@
-"""Transport-independent stages for starting and completing model actions."""
-
 import json
 from collections.abc import Mapping
 from contextlib import nullcontext
@@ -86,8 +84,6 @@ _REVIEW_WITHOUT_SELECTION = (ApplyChanges, RecordAction, RollForResult)
 
 @dataclass
 class StageInput:
-    """Exact business fields and actor supplied by either HTTP adapter."""
-
     data: Mapping[str, str]
     query: Mapping[str, str]
     actor: object
@@ -135,7 +131,6 @@ def flow_url_for(fighter, record_id, step):
 
 
 def link_action_panels(fighter, panels):
-    """Attach navigation to the read-only values used below the model card."""
     for panel in panels:
         if (
             not panel.problem
@@ -188,7 +183,6 @@ def link_action_panels(fighter, panels):
 
 
 def split_action_panels(panels):
-    """Separate actions the model can use now from completed results."""
 
     return (
         [
@@ -380,7 +374,6 @@ def _record_or_404(fighter, key):
 def _review_identity(record):
     if not record._state.adding:
         return str(record.pk)
-    # A review opened from the model has no draft ID until it is confirmed.
     return [
         str(record.fighter_id),
         str(record.action_id),
@@ -771,7 +764,6 @@ def _saved_skill_roll(record, *, pickable_id, skill_id, skill_kind):
 
 
 def _review_choice(record, *, include_roll=True):
-    """Name the result selected inside a reviewed outcome."""
 
     target = record.review.get("target", {})
     if not isinstance(target, dict):
@@ -1205,7 +1197,6 @@ def _start_single_outcome(command, fighter, action, outcome, allowances, start_f
 
 
 def _single_outcome_step(command, fighter, record, *, start, start_form=None):
-    """Show the next real step before persisting an implied result."""
     from n26.core.advancement_stages import advancement_step
 
     configured = record.outcome.operation
@@ -1268,7 +1259,6 @@ def _single_outcome_step(command, fighter, record, *, start, start_form=None):
 
 
 def action_by_hand(command, fighter, action_id):
-    """Confirm, then mark an unused earned use as applied by hand."""
     try:
         action = get_object_or_404(Action, pk=action_id)
     except ValidationError:
@@ -1863,7 +1853,6 @@ def _choose_tactic_table(command, fighter, record, *, start_form=None, start=Non
         )
     selection = command.data.get("selection") if command.submitted else None
     if selection and not any(key == selection for key, _ in choices):
-        # A stale choice needs a replayable refusal if its response is lost.
         preview_develop(record, {"table": selection})
     form = with_start_fields(
         ActionSelectionForm(
@@ -2036,8 +2025,6 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         )
     ):
         try:
-            # The signed form carries this preview into confirmation. Reading
-            # a draft must not rewrite it or invalidate another open tab.
             record = copy(record)
             target = None
             if generates_tactic:
@@ -2093,7 +2080,6 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
                 key: command.data.get("roll_" + key, "")
                 for key in ("modifiers", "choice", "participant", "boon", "override")
             }
-        # Use the target shown on the signed review, including edits made since the draft.
         review_record = copy(record)
         review_record.review = reviewed["review"]
     cycle_review = (

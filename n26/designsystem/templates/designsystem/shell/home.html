@@ -1,17 +1,4 @@
 {% extends "n26/layouts/base.html" %}
-{% comment %}
-The home page, in the shell it will actually live in.
-
-Two jobs at once, on purpose. A base template nothing inherits from is markup
-nobody has ever compiled, so the shell needs something extending it; and a view
-only shown on its own is a view nobody has seen next to a nav and a footer. Doing
-both here means the banner, the nav, the message, the dashboard and the footer are
-all in one screen, which is the only place their spacing can actually be judged.
-
-Everything on it is a library component: <c-n26.view.dashboard> for the page,
-<c-n26.record-table> and <c-n26.changelog> inside it, <c-n26.prose> for the note at
-the bottom.
-{% endcomment %}
 {% block head_title %}Home{% endblock head_title %}
 {% block nav_heading %}Home{% endblock nav_heading %}
 {% block nav_items %}
@@ -20,12 +7,6 @@ the bottom.
 {% block content %}
     <c-n26.view.dashboard new_gang_href="{% url 'designsystem:shell_new_gang' %}"
                           new_campaign_href="#">
-        {% comment %}
-        The reader's own name and own badge, the same call the real home page
-        makes — the greeting is the one thing on this shell that cannot be
-        sample data and still prove anything, because what is being judged is
-        a badge sized against a heading rather than against a table cell.
-        {% endcomment %}
         <c-slot name="username">
             <c-n26.user-link :user="user" tone="current" underline="none" />
         </c-slot>
@@ -35,12 +16,6 @@ the bottom.
                     No gangs match that. Try a shorter search.
                 </c-slot>
                 {% for gang in dashboard_gangs %}
-                    {% comment %}
-                    Every row goes to the same gang sheet. There is one sample
-                    gang and five rows, so a real id would be a fiction; what the
-                    link proves is that a row opens a page in this shell, which is
-                    the thing worth seeing.
-                    {% endcomment %}
                     <c-n26.record-table.gang-row name="{{ gang.name }}"
                                                  type="{{ gang.type }}"
                                                  :type_icon="gang.type_icon"
@@ -66,11 +41,6 @@ the bottom.
     </c-n26.view.dashboard>
 {% endblock content %}
 {% block extra_body %}
-    {% comment %}
-    Below the content and outside its container, which is what extra_body is for —
-    and saying so here is the cheapest way to prove the block lands where the
-    shell's documentation claims.
-    {% endcomment %}
     <div class="n26-site-container pb-6">
         <c-n26.prose>
             <p class="text-sm text-muted">

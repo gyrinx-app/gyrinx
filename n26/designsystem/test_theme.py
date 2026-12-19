@@ -1,12 +1,7 @@
-"""Verify that theme classes declare matching colour-scheme values for native browser
-controls.
-"""
-
 from pathlib import Path
 
 
 def stylesheet() -> str:
-    """Read the Tailwind source; built stylesheets are generated and ignored."""
     return (Path(__file__).resolve().parent / "assets" / "app.css").read_text()
 
 

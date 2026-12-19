@@ -1,11 +1,3 @@
-"""Resolved action prices, before any balance is changed.
-
-Library price components describe what a use asks for. A quote resolves each
-one to the exact gang or counter assignment that would pay it, captures the
-available value, and coalesces repeated references. The operation layer can
-then compare the snapshot under the gang lock before writing payment events.
-"""
-
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -17,8 +9,6 @@ class Resource(StrEnum):
 
 @dataclass(frozen=True)
 class Balance:
-    """The exact stored balance one or more price components resolve to."""
-
     resource: Resource
     gang_id: str
     assignment_id: str | None = None
@@ -39,8 +29,6 @@ class Balance:
 
 @dataclass(frozen=True)
 class QuotedLine:
-    """One resolved debit, including the balance seen during review."""
-
     balance: Balance
     amount: int
     available: int | None
@@ -76,13 +64,10 @@ class QuotedLine:
 
 @dataclass(frozen=True)
 class Quote:
-    """Every required debit for one action use, in display order."""
-
     lines: tuple[QuotedLine, ...] = ()
 
     @classmethod
     def coalesce(cls, lines):
-        """Combine repeated exact balances without losing their first order."""
         combined = {}
         for line in lines:
             previous = combined.get(line.balance)
@@ -112,5 +97,4 @@ class Quote:
         return [line.snapshot() for line in self.lines]
 
     def matches(self, snapshot):
-        """Whether a submitted review is exactly the quote now available."""
         return self.snapshot() == snapshot

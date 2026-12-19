@@ -1,5 +1,3 @@
-"""Display data for the action panels on a model's Edit and Equip tabs."""
-
 from dataclasses import asdict
 
 from django.contrib.humanize.templatetags.humanize import naturaltime

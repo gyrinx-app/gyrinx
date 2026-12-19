@@ -1,5 +1,3 @@
-"""Staff-only component gallery pages using synthetic data."""
-
 import json
 from pathlib import Path
 from typing import NotRequired, TypedDict
@@ -69,7 +67,6 @@ def component(request, slug):
 
 
 def _demo_context(request, found, examples, samples=None):
-    # Load TinyMCE only when a demo uses rich text, determined from the demo source.
     needs_rich_text = any("c-n26.rich-text" in demo.source for demo in examples)
     icon_context = {}
     if found.slug == "icon":
@@ -100,13 +97,9 @@ def _demo_context(request, found, examples, samples=None):
 
 def _samples():
     return {
-        # Use real Django Page and bound form objects to exercise component
-        # integration.
         "page_obj": Paginator(range(96), 10).page(4),
         "signup_form": bound_signup_form(),
         **create_gang_context(),
-        # Pass the form as well as its media so templates can render widgets and
-        # load TinyMCE.
         "rich_text_form": RichTextForm(),
         "unsafe_html": UNSAFE_HTML,
         "model_card": sampledata.model_card(),
@@ -135,10 +128,6 @@ def _gallery_entry(request, samples, component, example=None):
     if not examples:
         return {"name": component.slug, "href": href, "examples": []}
     first = examples[0]
-    # Send the visible samples together. A request per card repeats session
-    # and permission checks for every entry on a level.
-    # The campaign tables resolve sort links against window.location.href.
-    # Give them a real preview URL instead of about:srcdoc.
     document = None
     if component.slug not in {
         "campaign-gangs",
@@ -178,8 +167,6 @@ def _gallery_entry(request, samples, component, example=None):
 
 @staff_member_required
 def gallery(request):
-    # The outer page runs the site context processors once. Embedded examples
-    # need a request and CSRF protection, but no per-card notification query.
     samples = _samples() | {"request": request} | csrf(request)
     selected = request.GET.get("component")
     if selected is not None:
@@ -227,7 +214,6 @@ def gallery(request):
 @staff_member_required
 @xframe_options_sameorigin
 def example(request, slug, variant):
-    """An isolated viewport for one registered example."""
     found = catalog.get(slug)
     if found is None:
         raise Http404("Unknown component")
@@ -257,8 +243,6 @@ def theming(request):
 
 
 class _SampleWeapon(TypedDict):
-    """One synthetic weapon row on the React list demo."""
-
     pk: str
     label: str
     qualifier: str
@@ -271,7 +255,6 @@ class _SampleWeapon(TypedDict):
 
 @staff_member_required
 def react_demo(request):
-    """A database-free comparison using the real list and Cotton primitives."""
     rows: list[_SampleWeapon] = [
         {
             "pk": "sample-lasgun",
@@ -332,7 +315,6 @@ def react_demo(request):
 
 @staff_member_required
 def reorder_demo(request):
-    """Render local-state reorder examples and their actual source for staff."""
     directory = Path(__file__).resolve().parent
     frontend = directory.parent / "frontend"
     return render(
@@ -373,7 +355,6 @@ def tactic_card_preview(request):
 
 @staff_member_required
 def react_model_preview(request):
-    """Compare the two preview renderers using the same database-free cards."""
     from dataclasses import replace
 
     from n26.core.model_card_display import model_card_props
@@ -415,7 +396,6 @@ def react_model_preview(request):
 
 @staff_member_required
 def print_lab(request):
-    """Show print controls, computed geometry and a sheet preview."""
     options = printlab.Options.from_request(request)
     return render(
         request,
@@ -426,7 +406,6 @@ def print_lab(request):
             "pages": printlab.PAGES,
             "orientations": printlab.ORIENTATIONS,
             "specimens": printlab.SPECIMENS,
-            # Use the same URL for the iframe preview and standalone print target.
             "sheet_url": f"{reverse('designsystem:print_sheet')}?{options.query}",
         },
     )
@@ -435,9 +414,6 @@ def print_lab(request):
 @staff_member_required
 @xframe_options_sameorigin
 def print_sheet(request):
-    """Render the standalone print target. Allow same-origin framing for the lab preview
-    without including gallery navigation.
-    """
     return render(
         request,
         "designsystem/print_sheet.html",
@@ -447,7 +423,6 @@ def print_sheet(request):
 
 @staff_member_required
 def sample_fragment(request):
-    """Serve the bare sample card fragment fetched by the deferred component demo."""
     return render(
         request,
         "n26/hire_card.html",
@@ -483,7 +458,6 @@ def _form_preview_context(request, demo):
                 "summary": "<p>Meet at the east gate before the opening battle.</p>",
             }
         )
-        # Show the production toolbar without allowing uploads from this example.
         widget = gallery_form.fields["summary"].widget
         config = widget.mce_attrs.copy()
         config.pop("images_upload_handler", None)
@@ -508,9 +482,6 @@ def _form_preview_context(request, demo):
 
 @staff_member_required
 def view_preview(request, slug):
-    """Render a component demo at full viewport width without gallery navigation or source
-    panels.
-    """
     found = catalog.get(slug)
     if found is None or not found.demos:
         raise Http404(f"No view {slug!r}")
@@ -530,8 +501,6 @@ def view_preview(request, slug):
     )
 
 
-#: Synthetic banner for shell previews. Its ID must be a UUID because the click-tracking
-#: URL validates that format; no corresponding database record is created.
 _SHELL_BANNER = {
     "id": "3f47d1a0-0000-4000-8000-000000000001",
     "colour": "info",
@@ -543,7 +512,6 @@ _SHELL_BANNER = {
 
 @staff_member_required
 def shell_home(request):
-    """Preview the dashboard together with the banner, navigation, messages and footer."""
     messages.info(request, "Messages land above the content, one alert each.")
     return render(
         request,
@@ -554,7 +522,6 @@ def shell_home(request):
 
 @staff_member_required
 def shell_new_gang(request):
-    """Preview the unbound create form inside the application shell without writing data."""
     return render(
         request,
         "designsystem/shell/new_gang.html",
@@ -568,9 +535,6 @@ def shell_new_gang(request):
 
 @staff_member_required
 def shell_hire(request):
-    """Preview the hire workflow, including URL-selected dialogs and form-local messages,
-    inside the application shell.
-    """
     here = reverse("designsystem:shell_hire")
     if request.method == "POST":
         return redirect(f"{here}?hire={request.POST.get('hire', '')}")
@@ -591,9 +555,6 @@ def shell_hire(request):
 
 @staff_member_required
 def shell_next(request):
-    """Preview compulsory, completed and optional follow-up choices at the same viewport
-    width.
-    """
     here = reverse("designsystem:shell_next")
     if request.method == "POST":
         return redirect(here)
@@ -613,7 +574,6 @@ def shell_next(request):
 
 @staff_member_required
 def shell_gang(request):
-    """Preview the gang sheet inside the application shell without adding a sample message."""
     return render(
         request,
         "designsystem/shell/gang.html",
@@ -628,7 +588,6 @@ def shell_gang(request):
 
 @staff_member_required
 def shell_campaign(request):
-    """Preview the campaign sheet inside the same shell as the gang sheet."""
     return render(
         request,
         "designsystem/shell/campaign.html",
@@ -643,9 +602,6 @@ def shell_campaign(request):
 
 @staff_member_required
 def shell_print(request):
-    """Preview the real print composition inside the application shell using the lab's URL
-    options.
-    """
     return render(
         request,
         "designsystem/shell/print.html",
@@ -660,9 +616,6 @@ def shell_print(request):
 
 @staff_member_required
 def shell_shop(request):
-    """Preview the equipment catalogue with its sticky filter bar beneath the sticky
-    application navigation.
-    """
     return render(
         request,
         "designsystem/shell/shop.html",
@@ -690,7 +643,6 @@ def token_reference(request):
 
 @staff_member_required
 def refinement_lab(request):
-    """Compare paired sample layouts without reading player data."""
     case = refinement.case_for(request.GET.get("case", "density"))
     if case is None:
         raise Http404("No refinement example matches that case.")
@@ -716,7 +668,6 @@ def refinement_lab(request):
 
 @staff_member_required
 def refinement_preview(request):
-    """Show one paired composition at the browser's actual width."""
     case = refinement.case_for(request.GET.get("case", "density"))
     stage = request.GET.get("stage", "after")
     if case is None or stage not in {"before", "after"}:

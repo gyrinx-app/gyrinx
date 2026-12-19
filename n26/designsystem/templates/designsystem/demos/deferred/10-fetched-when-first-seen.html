@@ -8,10 +8,6 @@
             class="rounded-control px-2 py-1 text-sm text-accent-text hover:underline focus-ring">
         <span x-text="expanded ? 'Hide the card' : 'Show the card'">Show the card</span>
     </button>
-    {% comment %}
-    The x-if is the whole trick: the deferred fetches on its own init,
-    and the template holds init back until the reader asks.
-    {% endcomment %}
     <template x-if="expanded">
         <div class="mt-2 max-w-md">
             <c-n26.deferred url="{% url 'designsystem:sample_fragment' %}" />

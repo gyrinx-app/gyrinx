@@ -1,5 +1,3 @@
-"""Transactional lifecycle for fighter action records."""
-
 from copy import deepcopy
 from dataclasses import dataclass
 from uuid import uuid4
@@ -63,7 +61,6 @@ class ActionChanges:
 
 
 def action_changes(record):
-    """Fold one action's linked ledger rows into receipt-ready facts."""
     events = list(
         record.ledger_events.select_related(
             "assignment__counter", "before_pick", "after_pick"
@@ -195,12 +192,10 @@ def _counter_assignment(gang, fighter, counter, payer, action):
 
 
 def quote_action(op, fighter, action):
-    """Resolve a quote inside an operation; final checkout remains authoritative."""
     return quote_for(fighter, action, gang=op.gang)
 
 
 def quote_for(fighter, action, *, gang=None):
-    """Read a display quote without starting or mutating an action record."""
     gang = gang or fighter.gang
     if gang is None:
         raise Refusal("That fighter is no longer in a gang.")
@@ -278,7 +273,6 @@ def _outcome_quote(record, outcome, terms):
 
 
 def eligible_outcomes(action, fighter):
-    """Evaluate configured outcome requirements once for the acting model."""
     from n26.core.trading import model_counter_readings
 
     members = list(
@@ -314,7 +308,6 @@ def _require_eligible_outcome(record, outcome):
 
 
 def _content_snapshot(action):
-    """Content facts whose change requires another player review."""
     outcomes = []
     for member in action.outcomes.select_related(
         "outcome__augment_carried_item",
@@ -455,7 +448,6 @@ def _operation_snapshot(configured):
 
 
 def post_payment_counters(quote):
-    """Counter balances after the reviewed coalesced price is paid."""
     return {
         line.balance.assignment_id: line.after_payment
         for line in quote.lines
@@ -475,7 +467,6 @@ def _target_snapshot(record, configured, terms, *, quote=None, actor=None):
     ):
         warn = record.action.warn_selected_fighter_action
         if warn is None:
-            # Older writers and migrated actions with mixed outcome rules.
             warn = (
                 isinstance(configured, RemoveSelectedEffects)
                 or (isinstance(configured, ModelCheck) and configured.pass_result_id)
@@ -483,13 +474,11 @@ def _target_snapshot(record, configured, terms, *, quote=None, actor=None):
         if warn:
             target["restricted_fighter"] = selected
             if target.get("patient") == selected:
-                # Workers from before the action-wide rule read this receipt key.
                 target["warn_patient_action"] = True
     return target
 
 
 def _outcome_target_snapshot(record, configured, terms, *, quote=None, actor=None):
-    """Exact player state a typed outcome will read when it writes."""
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
     if isinstance(configured, ChangeFittings):
@@ -529,8 +518,6 @@ def _outcome_target_snapshot(record, configured, terms, *, quote=None, actor=Non
     if isinstance(configured, ApplyChanges):
         values = []
         applied_bonus = False
-        # A normal review supplies its final quote and previews the state after
-        # payment. Correction previews omit it because corrections never repay.
         projected = post_payment_counters(quote) if quote is not None else {}
         for member in configured.changes.select_related(
             "counter_change__counter",
@@ -630,7 +617,6 @@ def _outcome_target_snapshot(record, configured, terms, *, quote=None, actor=Non
 
 
 def battle_action_for_slot(anchor, *, record=None):
-    """The earned battle use that owns a stored advancement choice."""
     if getattr(anchor, "slot_id", None) is None:
         return None
     matches = ActionRecord.objects.select_related("allowance").filter(
@@ -655,14 +641,13 @@ def battle_action_for_slot(anchor, *, record=None):
     if (
         owner
         and owner.allowance_id
-        and owner.allowance.source_kind == ActionAllowance.Source.BATTLE  # ty: ignore[missing-union-attribute]  # allowance_id is set, so the allowance row is present
+        and owner.allowance.source_kind == ActionAllowance.Source.BATTLE  # ty: ignore[missing-union-attribute]
     ):
         return owner
     return None
 
 
 def active_action_record(fighter, action):
-    """Resume the oldest current-source draft without changing older duplicates."""
     return (
         ActionRecord.objects.filter(
             gang=fighter.gang,
@@ -687,11 +672,6 @@ def active_action_record(fighter, action):
 
 
 def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=False):
-    """Reserve an earned use, or open a priced flow, as a new action record.
-
-    ``by_hand`` settles the earned use at once as applied by hand: the
-    player gave the fighter the result outside Gyrinx, so no flow opens.
-    """
     fighter = Miniature.objects.select_related("membership").get(pk=fighter.pk)
     _refuse_unless_owned(op, fighter)
     existing = ActionRecord.objects.filter(
@@ -831,7 +811,6 @@ class PostCycleUnavailable(Refusal):
 
 
 def check_record_cycle(actor, gang, record, *, historical):
-    # Records predating the snapshot have only their cycle attribution.
     pinned = record.source.get(
         "requires_ended_cycle",
         bool(record.cycle_id and record.action.requires_ended_cycle),
@@ -877,7 +856,6 @@ def _locked(op, record, *, historical=False):
 
 
 def _validate_draft_definition(record):
-    """Reject a draft whose free/earned-use contract changed after it began."""
     if record.allowance_id is None:
         if record.action.allowance_rule is not None:
             raise Refusal(
@@ -934,7 +912,6 @@ def _validate_recorded_outcome(record, outcome):
 
 
 def _recorded_action_terms(record):
-    """System-owned roll provenance that user-entered terms may not replace."""
     return {
         key: deepcopy(record.terms[key])
         for key in (
@@ -979,7 +956,6 @@ def review_action(op, record, *, outcome, terms=None):
 
 
 def preview_changes_review(record, *, target=None, actor=None):
-    """Read current balances and targets without changing a saved draft."""
     quote = _outcome_quote(record, record.outcome, record.terms)
     return {
         "price": quote.snapshot(),
@@ -994,7 +970,6 @@ def preview_changes_review(record, *, target=None, actor=None):
 
 
 def save_action_choices(op, record, *, outcome, terms):
-    """Save an explicit draft step without running its typed preview."""
     record = _locked(op, record)
     _refuse_unless_owned(op, record.fighter)
     if record.state != ActionRecord.State.STARTED:
@@ -1152,7 +1127,6 @@ def _counter_change_delta(configured, before):
 
 
 def _prepare_outcome(op, record, configured, quote, target):
-    """Validate the outcome and return its writer, if it needs one."""
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
     if isinstance(configured, ChangeFittings):
@@ -1278,8 +1252,6 @@ def _review_target_matches(record, configured, terms, reviewed, *, quote=None):
         and isinstance(reviewed, list)
         and len(current) == len(reviewed)
     ):
-        # Two fighters may review before either has opened this cycle's visit.
-        # A review naming an existing visit remains pinned to that visit.
         current = [
             {**now, "visit": None}
             if now["kind"] == "trade_points" and old.get("visit") is None
@@ -1294,8 +1266,8 @@ def _review_target_matches(record, configured, terms, reviewed, *, quote=None):
         and "effect_text_version" not in reviewed
         and {
             **reviewed,
-            "effect": current["effect"],  # ty: ignore[invalid-argument-type]  # ty keeps the list from the isinstance branch; a ResolveAdvancement snapshot is a dict
-            "effect_text_version": current["effect_text_version"],  # ty: ignore[invalid-argument-type]  # ty keeps the list from the isinstance branch; a ResolveAdvancement snapshot is a dict
+            "effect": current["effect"],  # ty: ignore[invalid-argument-type]
+            "effect_text_version": current["effect_text_version"],  # ty: ignore[invalid-argument-type]
         }
         == current
         and "effect" in reviewed
@@ -1318,8 +1290,6 @@ def complete_action(op, record, *, revision, review, outcome):
         raise Refusal("That action use is no longer awaiting confirmation.")
     if revision != record.revision or review.get("terms") != record.terms:
         raise Refusal("Review this action again before confirming it.")
-    # Counter and removal previews are refreshed on read. Confirmation checks
-    # the signed preview against current state and stores it with the receipt.
     if (
         not isinstance(
             outcome.operation,
@@ -1422,7 +1392,6 @@ def complete_action(op, record, *, revision, review, outcome):
 
 
 def has_recorded_action_roll(record):
-    """Recorded rolls remain part of an action's history after later choices."""
     return (
         AdvancementSelection.objects.filter(
             action_record=record, roll_event__isnull=False
@@ -1459,11 +1428,6 @@ def cancel_action(op, record):
 
 
 def apply_action_by_hand(op, record):
-    """Settle a started flow whose result the player applied outside Gyrinx.
-
-    Any roll already recorded stays in the history. An empty result slot
-    the flow added is removed, so the card does not offer it.
-    """
     record = _locked(op, record)
     _refuse_unless_owned(op, record.fighter)
     if record.state == ActionRecord.State.APPLIED_BY_HAND:
@@ -1504,10 +1468,6 @@ def _slot_filled(slot):
 
 
 def _retire_unfinished_slot(op, record):
-    """Remove the empty result slot this flow added.
-
-    A slot the flow reused, or one the player has since filled, stays.
-    """
     selection = _unfinished_selection(record)
     if (
         selection is None
@@ -1537,11 +1497,6 @@ def _refuse_if_slot_filled(record):
 
 
 def _rebind_retired_slot(op, record):
-    """Give a reopened flow a live result slot in place of the one removed.
-
-    A saved review names the old slot, so it is dropped and the flow
-    resumes at its last choice to be reviewed again.
-    """
     selection = _unfinished_selection(record)
     if selection is None or not selection.slot_assignment.archived:
         return
@@ -1557,13 +1512,6 @@ def _rebind_retired_slot(op, record):
 
 
 def reopen_action(op, record):
-    """Undo applied by hand: the earned use is waiting again.
-
-    A use marked from a started flow goes back to that flow, so its choices
-    and rolls resume. A use marked without a started flow frees its
-    allowance, as if it had never been touched. Earlier ranks resolve first,
-    so a use cannot reopen behind a later one that is already taken.
-    """
     record = _locked(op, record, historical=True)
     _refuse_unless_owned(op, record.fighter)
     if record.state != ActionRecord.State.APPLIED_BY_HAND:
@@ -1888,7 +1836,6 @@ def _undo_credit_action(op, record, expected):
 
 
 def undo_action(op, record, *, expected):
-    """Reverse a completed result after a checked confirmation."""
     from n26.core.advancements import advancement_undo_snapshot, undo_advancement_result
     from n26.library.models import ResolveAdvancement
 
@@ -1941,7 +1888,6 @@ def undo_action(op, record, *, expected):
 
 
 def review_action_correction(op, record, *, terms):
-    """Fingerprint the completed result a proposed correction would replace."""
     record = _locked(op, record)
     _refuse_unless_owned(op, record.fighter)
     if (
@@ -1969,7 +1915,6 @@ def review_action_correction(op, record, *, terms):
 
 
 def correct_action(op, record, *, revision, review, terms):
-    """Verify and run a typed safe correction under both locks."""
     record = _locked(op, record)
     _refuse_unless_owned(op, record.fighter)
     if (

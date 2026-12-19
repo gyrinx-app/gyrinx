@@ -1,8 +1,3 @@
-{% comment %}
-The React mark, for components that now render through a React island.
-Drawn from the logo's own geometry (a dot and three rotated orbits) rather than a copied path. Pass size as a size-* class.
-Pass decorative when the word React is already beside it, so a screen reader does not say it twice.
-{% endcomment %}
 <svg viewBox="-11.5 -10.23 23 20.46"
      class="{{ size|default:'size-3.5' }} shrink-0 text-sky-700 dark:text-sky-400"
      {% if decorative %}aria-hidden="true"{% else %}role="img" aria-label="Uses React"{% endif %}>

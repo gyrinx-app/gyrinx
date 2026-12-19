@@ -1,17 +1,4 @@
 {% extends "n26/layouts/base.html" %}
-{% comment %}
-Hiring a fighter, in the shell it will actually live in.
-
-The second form in the walk, and the one that shows the pattern bending. Create a
-gang is a short form with a button at the end; this is a long list where every
-row carries its own submit, and both are forms. Seeing them one nav-click apart
-is the only way to judge whether they read as the same application.
-
-It is also the page that tests the nav's heading against a scroll. The bar is
-sticky and the list is hundreds of rows, so "Hire Fighters" is still on screen
-when the h1 that says it has long since gone — which is the argument for putting
-it there.
-{% endcomment %}
 {% block head_title %}Hire Fighters{% endblock head_title %}
 {% block nav_switcher %}
     <c-n26.quick-switcher.of :switcher="sample_switcher" />
@@ -19,20 +6,9 @@ it there.
 {% block nav_items %}
     {% include "designsystem/shell/_nav.html" with here="hire" %}
 {% endblock %}
-{% comment %}
-Emptied here and included inside the form, which is the one thing this screen
-does differently to every other: its confirmation belongs beside the list the
-click came from. The storage is consumed by whichever place reads it first, so
-there can only be one.
-{% endcomment %}
 {% block messages %}
 {% endblock messages %}
 {% block content %}
-    {% comment %}
-    Before the list, because with scripting off the dialog is a panel in the
-    page's flow rather than a modal over it, and a panel below three hundred
-    rows is one nobody finds.
-    {% endcomment %}
     {% if hire_entry %}
         <c-n26.hire-dialog action="{% url 'designsystem:shell_hire' %}"
                            profile="{{ hire_entry.name }}"
@@ -48,11 +24,6 @@ there can only be one.
         <c-slot name="notice">
             {% include "n26/includes/messages.html" %}
         </c-slot>
-        {% comment %}
-        Owner, then gang, then this page — the trail a reader actually walked,
-        and the thing "Joining The Ashen Choir" used to say in the lead. A
-        breadcrumb says it better because it also says where to go back to.
-        {% endcomment %}
         <c-slot name="breadcrumb">
             <c-ui.breadcrumbs>
                 <c-ui.breadcrumbs.item href="{% url 'designsystem:shell_home' %}">

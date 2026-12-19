@@ -1,7 +1,4 @@
 {% load designsystem %}
-{% comment %} One example. The preview is produced by including the demo's own template, and
-   the code below it is that same file's text — so they cannot disagree.
-{% endcomment %}
 <section id="{{ demo.dom_id }}"
          class="scroll-mt-24"
          x-data="{ showCode: {% if request.GET.source == demo.slug %}true{% else %}false{% endif %}, copied: false }">

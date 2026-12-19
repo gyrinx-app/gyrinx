@@ -1,5 +1,3 @@
-"""Forms for starting, selecting and confirming a fighter action."""
-
 from django import forms
 
 
@@ -95,12 +93,6 @@ class ActionRollForm(forms.Form):
 
 
 class RecordedRollForm(ActionRollForm):
-    """A roll Gyrinx makes, or one the player already made at the table.
-
-    Subclasses declare `rolled` with the die's bounds and set the message for
-    a missing roll.
-    """
-
     roll_mode = forms.ChoiceField(
         label="How would you like to roll?",
         choices=[("roll", "Roll in Gyrinx"), ("record", "Record my roll")],
@@ -170,8 +162,6 @@ class SkillRollForm(RecordedRollForm):
         label="Your D6 roll", min_value=1, max_value=6, required=False
     )
     rolled_missing = "Enter the number on your die."
-    # A blank mode means Gyrinx rolls, so a set whose earlier roll carries
-    # over needs no roll controls.
     roll_mode_required = False
 
     def __init__(self, *args, groups, label=None, **kwargs):
