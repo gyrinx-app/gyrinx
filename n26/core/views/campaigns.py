@@ -22,7 +22,7 @@ from django.views.decorators.vary import vary_on_headers
 from n26.core.invite_pages import invitation_panel
 from n26.core.listing import DANGER, LINK, SECONDARY, Action
 from n26.core.post_cycle import links as post_cycle_links
-from n26.core.views import campaign_additions
+from n26.core.views import campaign_additions, campaign_asset_rolls
 from n26.core.views.campaign_table_pages import (
     campaign_table_page,
     campaign_tables_page,
@@ -226,6 +226,8 @@ def create_campaign(request):
     )
 
 
+@never_cache
+@vary_on_headers("Accept", "HX-Request")
 @login_required
 def campaign(request, pk):
     """Render a campaign for any signed-in reader.
@@ -235,6 +237,7 @@ def campaign(request, pk):
     """
     from django.urls import reverse
 
+    from n26.core.campaign_records import recent_activity
     from n26.core.cycle_display import dashboard_summary
     from n26.core.models import CampaignParticipant
     from n26.core.render import CampaignPlayerLine, load_owner_badges, render_campaign
@@ -242,37 +245,53 @@ def campaign(request, pk):
 
     accepted = CampaignParticipant.State.ACCEPTED
 
-    # Standalone dialogs show no owner badges, so defer those queries.
-    asked_for_a_dialog = (
-        request.method == "GET"
-        and is_htmx(request)
-        and bool(request.GET.get("roll") or request.GET.get("starting"))
+    wants_json = (
+        request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
     )
+    requested = bool(
+        request.GET.get("roll")
+        or request.GET.get("starting")
+        or request.GET.get("asset_roll")
+    )
+    asked_for_a_dialog = requested and (is_htmx(request) or wants_json)
     found = _any_campaign_or_404(request, pk, with_owner_badge=not asked_for_a_dialog)
     if is_htmx(request) and request.GET.get("ownership_summary") == "1":
         return _campaign_update(request, found, ownership_summary=True)
     reading = getattr(request.user, "id", None)
     yours = found.owner_id == reading
+    if (
+        wants_json
+        and request.GET.get("ownership_summary") != "1"
+        and (not yours or found.archived)
+    ):
+        from django.http import Http404
+
+        raise Http404
     sheet = render_campaign(
         found, viewer=request.user, with_owner_badges=not asked_for_a_dialog
     )
-    rolling = _rolling(found, sheet, request.GET.get("roll", "")) if yours else None
-    starting = (
-        _starting(sheet, request.GET.get("starting", ""), request.GET.get("type", ""))
-        if yours and not rolling
-        else None
-    )
     _fill_addresses(sheet, found, yours=yours, viewer=request.user, request=request)
-    if (rolling or starting) and request.method == "GET" and is_htmx(request):
-        response = render(
-            request,
-            "n26/includes/campaign_roll_dialogs.html",
-            _roll_context(found, rolling, starting, cancel_url=sheet.table_href),
+    if wants_json and request.GET.get("ownership_summary") == "1":
+        return JsonResponse(
+            campaign_asset_rolls.campaign_changes(request, found, sheet)
         )
-        response["HX-Replace-Url"] = _table_action_href(request)
-        return response
+    roll_context = (
+        campaign_asset_rolls.dialog_context(
+            request, found, sheet, redrawn=bool(is_htmx(request))
+        )
+        if yours and not found.archived
+        else {}
+    )
+    if wants_json:
+        return JsonResponse(roll_context["roll_manager"])
     if asked_for_a_dialog:
-        # A stale dialog falls back to the full page, which needs owner badges.
+        if roll_context.get("rolling") or roll_context.get("starting"):
+            response = render(
+                request, "n26/includes/campaign_roll_dialogs.html", roll_context
+            )
+            response["HX-Replace-Url"] = _table_action_href(request)
+            return response
         load_owner_badges(found.owner, *(line.owner for line in sheet.gangs))
     acts, more_acts = _recent_acts(found, request.user)
     battles = found.battles.filter(archived=False).prefetch_related("gangs", "winners")[
@@ -338,9 +357,15 @@ def campaign(request, pk):
             "battles": battles,
             "acts": acts,
             "more_acts": more_acts,
-            **_roll_context(
-                found, rolling, starting, redrawn=False, cancel_url=sheet.table_href
-            ),
+            "activity": {
+                "recent": recent_activity(acts, more_acts),
+                "href": _campaign_page(found),
+                "recordHref": reverse("n26-campaign-record-roll", args=[found.pk])
+                if yours or at_the_table
+                else "",
+                "logHref": reverse("n26-campaign-log", args=[found.pk]),
+            },
+            **roll_context,
         },
     )
 
@@ -505,13 +530,15 @@ def _fill_addresses(sheet, campaign, *, yours, viewer, request=None, current_url
         sheet.tables_href = reverse("n26-campaign-tables", args=[campaign.pk])
         for line in sheet.gangs:
             for roll in line.starting_rolls:
+                if campaign.archived:
+                    continue
                 roll.href = with_query(
                     sheet.table_href or here,
                     starting=line.gang_id,
                     type=roll.asset_type_id,
                 )
     for table in sheet.assets:
-        if yours:
+        if yours and not campaign.archived:
             table.add_href = (
                 reverse("n26-campaign-add-asset", args=[campaign.pk])
                 + f"?type={table.asset_type_id}"
@@ -650,142 +677,6 @@ def _starting(sheet, gang_id, asked):
     }
 
 
-def _island_field(bound):
-    """Serialise a roll form field with its label, value, help and errors."""
-    value = bound.value()
-    return {
-        "label": bound.label,
-        "helpText": bound.help_text,
-        "value": "" if value is None else str(value),
-        "errors": list(bound.errors),
-    }
-
-
-def _roll_context(
-    campaign, rolling, starting, form=None, *, redrawn=True, cancel_url=""
-):
-    """Build roll-dialog props from a fresh or refused form.
-
-    An invalid table selection falls back to the first offered table so the
-    picker always names an available table.
-    """
-    from n26.core.forms import PoolRollForm, RollAssetForm
-    from n26.library.models import AssetTable
-
-    question = rolling or starting
-    if question is not None:
-        tables = question["tables"]
-        if form is None:
-            form_class = PoolRollForm if rolling else RollAssetForm
-            form = form_class(
-                initial={"count": question.get("default_count", 1)},
-                tables=AssetTable.objects.filter(pk__in=[t.table_id for t in tables]),
-            )
-        if rolling:
-            form.fields["count"].help_text = question["count_help"]
-        form.fields[
-            "avoid_duplicates"
-        ].label = f"Avoid duplicate {question.get('plural', question['label'])}"
-        chosen = str(form["table"].value() or "")
-        if chosen not in {table.table_id for table in tables}:
-            chosen = tables[0].table_id
-        question["choices"] = [(table, table.table_id == chosen) for table in tables]
-        island_tables = {
-            "table": chosen,
-            "tableErrors": list(form["table"].errors),
-            "tables": [
-                {
-                    "value": table.table_id,
-                    "label": table.name,
-                    "die": table.die,
-                    "lowest": table.lowest,
-                    "highest": table.highest,
-                }
-                for table in tables
-            ],
-        }
-        duplicate_field = {
-            "label": form["avoid_duplicates"].label,
-            "helpText": form["avoid_duplicates"].help_text,
-            "checked": bool(form["avoid_duplicates"].value()),
-        }
-        if question.get("allocating"):
-            from collections import Counter, defaultdict
-
-            from n26.core.models import CampaignAsset
-            from n26.library.models import AssetTableEntry, Dice
-
-            pool_counts = Counter(
-                CampaignAsset.objects.filter(
-                    campaign=campaign, holder__isnull=True
-                ).values_list("asset_id", flat=True)
-            )
-            entries = AssetTableEntry.objects.all()
-            if not sees_staged(campaign.owner):
-                entries = entries.live().filter(asset__staged=False)
-            by_table = defaultdict(list)
-            for entry in entries.filter(
-                table_id__in=[table.table_id for table in tables]
-            ).select_related("table"):
-                by_table[str(entry.table_id)].append(entry)
-            matching = Counter()
-            for table in tables:
-                bands = by_table[table.table_id]
-                if not bands:
-                    continue
-                # Count only assets reachable by the selected table's die.
-                reachable = {
-                    entry.asset_id
-                    for roll in Dice.rolls(table.dice)
-                    if (entry := bands[0].table.landing(roll, bands)) is not None
-                }
-                matching[table.table_id] = sum(pool_counts[pk] for pk in reachable)
-            for table in island_tables["tables"]:
-                table["availableCount"] = matching[table["value"]]
-        if rolling:
-            question["pool_fields"] = {
-                "avoidDuplicates": duplicate_field,
-                "count": _island_field(form["count"]),
-                "rolled": _island_field(form["rolled"]),
-                "previewUrl": reverse(
-                    "n26-campaign-preview-pool-roll", args=[campaign.pk]
-                ),
-                "assetType": question["asset_type_id"],
-                **island_tables,
-            }
-        else:
-            question["roll_fields"] = {
-                "allocating": question.get("allocating", False),
-                "avoidDuplicates": None
-                if question.get("allocating")
-                else duplicate_field,
-                "rolled": _island_field(form["rolled"]),
-                "inputId": f"{question['kind']}-roll",
-                "cancelUrl": cancel_url or _campaign_page(campaign),
-                **island_tables,
-            }
-
-    return {
-        "campaign": campaign,
-        "rolling": rolling,
-        "starting": starting,
-        "form": form,
-        "redrawn": redrawn,
-        "cancel_url": cancel_url or _campaign_page(campaign),
-        # Replace the refused dialog while keeping it open.
-        "reopened": redrawn and form is not None and form.is_bound,
-    }
-
-
-def _roll_dialog(request, campaign, rolling, starting, form, *, cancel_url=""):
-    """Return an open roll dialog carrying the bound form and its refusal."""
-    return render(
-        request,
-        "n26/includes/campaign_roll_dialogs.html",
-        _roll_context(campaign, rolling, starting, form, cancel_url=cancel_url),
-    )
-
-
 def _campaign_update(request, campaign, *, ownership_summary=False):
     """Redraw campaign sections and close the dialog after a roll.
 
@@ -834,64 +725,13 @@ def _campaign_update(request, campaign, *, ownership_summary=False):
     return with_toasts(request, response)
 
 
-@login_required
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "POST"])
+@_campaign_form_login
 def roll_asset(request, pk):
-    """Roll campaign-held tables to add unclaimed assets.
-
-    HTMX receives a dialog refusal or updated sections; ordinary requests
-    redirect to the campaign page.
-    """
-    from n26.core.campaigns import campaign_operation, tables_in_play
-    from n26.core.forms import PoolRollForm
-    from n26.core.operations import Refusal
-
-    found = _own_campaign_or_404(request, pk, with_owner_badge=False)
-    asked = request.POST.get("type", "") or request.GET.get("type", "")
-    asset_type = _asset_type_asked_for(found, asked)
-    again = _campaign_page(found) + (f"?roll={asset_type.pk}" if asset_type else "")
-    if request.method != "POST" or asset_type is None:
-        return _back_to_the_page(request, again)
-    tables = (
-        tables_in_play(found, include_staged=sees_staged(request.user))
-        .filter(asset_type=asset_type)
-        .exclude(dice="")
-    )
-    form = PoolRollForm(request.POST, tables=tables)
-    rolls = None
-    if form.is_valid():
-        try:
-            with campaign_operation(found, actor=request.user) as act:
-                rolls = act.roll_assets(
-                    form.cleaned_data["table"],
-                    count=form.cleaned_data["count"],
-                    avoid_duplicates=form.cleaned_data["avoid_duplicates"],
-                    request_key=form.cleaned_data["request_key"],
-                    rolled=form.cleaned_data["rolled"],
-                )
-        except Refusal as refused:
-            form.add_error(None, str(refused))
-    if rolls is None:
-        return _roll_refused(
-            request,
-            found,
-            form,
-            again,
-            lambda sheet: _rolling(found, sheet, str(asset_type.pk)),
-        )
-    if not rolls:
-        messages.info(request, "That selection was already rolled.")
-    elif len(rolls) == 1:
-        roll = rolls[0]
-        messages.success(
-            request,
-            f"Rolled {roll.roll}: {roll.campaign_asset} added to the campaign, unclaimed.",
-        )
-    else:
-        messages.success(
-            request,
-            f"Rolled {len(rolls)} {asset_type.plural.lower()}, added to the campaign unclaimed.",
-        )
-    return _roll_made(request, found)
+    """Generate unclaimed holdings from a campaign table."""
+    return campaign_asset_rolls.roll(request, pk)
 
 
 def _back_to_the_page(request, again):
@@ -926,13 +766,16 @@ def _roll_refused(request, campaign, form, again, question):
         response = HttpResponse(status=204)
         response["HX-Redirect"] = _campaign_page(campaign)
         return response
-    if "gang_id" in asked:
-        return _roll_dialog(
-            request, campaign, None, asked, form=form, cancel_url=sheet.table_href
-        )
-    return _roll_dialog(
-        request, campaign, asked, None, form=form, cancel_url=sheet.table_href
+    context = campaign_asset_rolls.dialog_context(
+        request,
+        campaign,
+        sheet,
+        form=form,
+        redrawn=True,
+        asked=asked["asset_type_id"],
+        gang_id=asked.get("gang_id", ""),
     )
+    return render(request, "n26/includes/campaign_roll_dialogs.html", context)
 
 
 def _roll_made(request, campaign):
@@ -944,83 +787,13 @@ def _roll_made(request, campaign):
     return redirect(_campaign_page(campaign))
 
 
-@login_required
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "POST"])
+@_campaign_form_login
 def roll_starting_asset(request, pk, gang_pk):
-    """Roll a gang-held table and assign its starting asset to that gang."""
-    from django.core.exceptions import ValidationError
-    from django.http import Http404
-
-    from n26.core.campaigns import (
-        campaign_operation,
-        starting_asset_types_received,
-        tables_held_by,
-    )
-    from n26.core.forms import RollAssetForm
-    from n26.core.models import CampaignMembership
-    from n26.core.operations import Refusal
-    from n26.library.models import AssetTable
-
-    found = _own_campaign_or_404(request, pk, with_owner_badge=False)
-    try:
-        membership = (
-            CampaignMembership.objects.filter(
-                campaign=found, gang_id=gang_pk, left__isnull=True
-            )
-            .select_related("gang")
-            .first()
-        )
-    except ValidationError:
-        raise Http404("No such gang in this campaign") from None
-    if membership is None:
-        raise Http404("No such gang in this campaign")
-    asked = request.POST.get("type", "") or request.GET.get("type", "")
-    asset_type = _asset_type_asked_for(found, asked)
-    again = _campaign_page(found) + (
-        f"?starting={gang_pk}&type={asset_type.pk}" if asset_type else ""
-    )
-    if request.method != "POST" or asset_type is None:
-        return _back_to_the_page(request, again)
-    held = [
-        table.pk
-        for table in tables_held_by(
-            membership.gang, found, include_staged=sees_staged(request.user)
-        )
-        if table.dice and table.asset_type_id == asset_type.pk
-    ]
-    form = RollAssetForm(request.POST, tables=AssetTable.objects.filter(pk__in=held))
-    roll = None
-    if form.is_valid():
-        try:
-            with campaign_operation(found, actor=request.user) as act:
-                received = starting_asset_types_received(found, [membership])
-                if asset_type.pk in received[membership.pk]:
-                    messages.info(
-                        request,
-                        f"{membership.gang.name} has already received its starting "
-                        f"{asset_type.label_singular.lower()}.",
-                    )
-                    return _roll_made(request, found)
-                roll = act.roll_asset(
-                    form.cleaned_data["table"],
-                    membership=membership,
-                    rolled=form.cleaned_data["rolled"],
-                    avoid_duplicates=form.cleaned_data["avoid_duplicates"],
-                )
-        except Refusal as refused:
-            form.add_error(None, str(refused))
-    if roll is None:
-        return _roll_refused(
-            request,
-            found,
-            form,
-            again,
-            lambda sheet: _starting(sheet, str(gang_pk), str(asset_type.pk)),
-        )
-    messages.success(
-        request,
-        f"Rolled {roll.roll}: {roll.campaign_asset} assigned to {membership.gang.name}.",
-    )
-    return _roll_made(request, found)
+    """Roll or allocate one holding to a current campaign member."""
+    return campaign_asset_rolls.roll(request, pk, gang_id=gang_pk)
 
 
 def _campaign_page(campaign):

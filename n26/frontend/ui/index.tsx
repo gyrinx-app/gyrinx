@@ -27,6 +27,7 @@ export function Dialog({
     onSubmit,
     pending = false,
     returnFocusId,
+    footer,
     formProps,
 }: {
     title: string;
@@ -36,6 +37,8 @@ export function Dialog({
     onSubmit: ComponentProps<"form">["onSubmit"];
     pending?: boolean;
     returnFocusId?: string;
+    /** Keep form actions visible as a long dialog scrolls. */
+    footer?: ReactNode;
     formProps?: Omit<
         ComponentProps<"form">,
         "children" | "onSubmit" | "className"
@@ -57,6 +60,17 @@ export function Dialog({
                 target.focus();
         };
     }, [returnFocusId]);
+    const body = (
+        <>
+            <div className={cotton.dialog.header}>
+                <h2 id={titleId} className={cotton.dialog.title}>
+                    {title}
+                </h2>
+                {lead && <p className={cotton.dialog.lead}>{lead}</p>}
+            </div>
+            {children}
+        </>
+    );
     return createPortal(
         <dialog
             ref={ref}
@@ -71,16 +85,24 @@ export function Dialog({
                 {...formProps}
                 onSubmit={onSubmit}
                 data-busy="off"
-                className={cotton.dialog.form}
+                className={
+                    footer
+                        ? cotton.dialog.form +
+                          " flex max-h-[calc(100dvh-3rem)] flex-col"
+                        : cotton.dialog.form
+                }
                 aria-busy={pending}
             >
-                <div className={cotton.dialog.header}>
-                    <h2 id={titleId} className={cotton.dialog.title}>
-                        {title}
-                    </h2>
-                    {lead && <p className={cotton.dialog.lead}>{lead}</p>}
-                </div>
-                {children}
+                {footer ? (
+                    <>
+                        <div className="-mx-1 space-y-5 overflow-y-auto px-1">
+                            {body}
+                        </div>
+                        <div className="shrink-0">{footer}</div>
+                    </>
+                ) : (
+                    body
+                )}
             </form>
         </dialog>,
         document.body,
@@ -1740,6 +1762,9 @@ export {
 
 export {
     campaignViewHref,
+    applyCampaignChanges,
+    useCampaignChanges,
+    openCampaignRoll,
     registerCampaignDialogLifecycle,
     openCampaignDialog,
     runCampaignDialog,

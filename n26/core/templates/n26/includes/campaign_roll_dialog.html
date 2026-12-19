@@ -1,78 +1,81 @@
-{% load react %}
 {% comment %}
-Render a prepared campaign roll question and bound or unbound RollAssetForm. A single
-table submits as a hidden value; multiple tables remain selectable even for manual
-rolls, which the server validates against the chosen die.
+The direct link can submit a plain form before the campaign roll editor loads.
 {% endcomment %}
 <c-n26.dialog title="{{ question.title }}"
               action="{{ question.action }}"
-              cancel_url="{{ question.roll_fields.cancelUrl }}"
+              cancel_url="{{ cancel_url }}"
               :footer="False"
               :redrawn="redrawn"
-              :htmx="True">
+              :modal="False">
     <c-slot name="lead">
         {{ question.lead }}
     </c-slot>
     {% csrf_token %}
+    {% for option in roll_manager.prompt.tables %}
+        <input type="hidden"
+               name="revision_{{ option.value }}"
+               value="{{ option.revision }}">
+    {% endfor %}
+    <input type="hidden"
+           name="request_key"
+           value="{{ roll_manager.prompt.requestKey }}">
     {% for error in form.non_field_errors %}
         <c-ui.alert variant="error">
             {{ error }}
         </c-ui.alert>
     {% endfor %}
     <input type="hidden" name="type" value="{{ question.asset_type_id }}">
-    {% react_host "campaign-roll" question.roll_fields class="space-y-5" %}
-        {% if question.only %}
-            <input type="hidden" name="table" value="{{ question.only.table_id }}">
-            {% include "n26/includes/campaign_roll_table.html" %}
-            {# Preserve field errors when a submitted table differs from the fixed offered table. #}
-            <c-ui.error :form="form" name="table" />
-        {% else %}
-            <c-n26.radio-cards label="Table" name="table" :form="form" min="12rem">
-                {% for table, checked in question.choices %}
-                    <c-n26.radio-cards.card name="table"
-                                            value="{{ table.table_id }}"
-                                            label="{{ table.name }}"
-                                            description="{{ table.die }}"
-                                            :checked="checked"
-                                            :wrap="True" />
+    {% if question.only %}
+        <input type="hidden" name="table" value="{{ question.only.table_id }}">
+        {% include "n26/includes/campaign_roll_table.html" %}
+        {# Preserve field errors when a submitted table differs from the fixed offered table. #}
+        <c-ui.error :form="form" name="table" />
+    {% else %}
+        <c-n26.radio-cards label="Table" name="table" :form="form" min="12rem">
+            {% for table, checked in question.choices %}
+                <c-n26.radio-cards.card name="table"
+                                        value="{{ table.table_id }}"
+                                        label="{{ table.name }}"
+                                        description="{{ table.die }}"
+                                        :checked="checked"
+                                        :wrap="True" />
+            {% endfor %}
+        </c-n26.radio-cards>
+    {% endif %}
+    <c-ui.field label="{{ form.rolled.label }}"
+                error="x"
+                :form="form"
+                name="rolled"
+                for="{{ question.kind }}-roll">
+        <c-slot name="description">
+            <div class="text-sm text-muted">
+                {{ form.rolled.help_text }}
+                {% for table in question.tables %}
+                    <span class="block">A {{ table.die }} roll is {{ table.lowest }} to {{ table.highest }}.</span>
                 {% endfor %}
-            </c-n26.radio-cards>
-        {% endif %}
-        <c-ui.field label="{{ form.rolled.label }}"
-                    error="x"
-                    :form="form"
+            </div>
+        </c-slot>
+        <c-ui.input id="{{ question.kind }}-roll"
                     name="rolled"
-                    for="{{ question.kind }}-roll">
-            <c-slot name="description">
-                <div class="text-sm text-muted">
-                    {{ form.rolled.help_text }}
-                    {% for table in question.tables %}
-                        <span class="block">A {{ table.die }} roll is {{ table.lowest }} to {{ table.highest }}.</span>
-                    {% endfor %}
-                </div>
-            </c-slot>
-            <c-ui.input id="{{ question.kind }}-roll"
-                        name="rolled"
-                        type="number"
-                        min="1"
-                        inputmode="numeric"
-                        autocomplete="off"
-                        value="{{ form.rolled.value|default_if_none:'' }}" />
-        </c-ui.field>
-        {% if not question.allocating %}
-            <label class="flex items-start gap-2">
-                <input type="checkbox"
-                       name="avoid_duplicates"
-                       class="mt-1 accent-accent"
-                       {% if form.avoid_duplicates.value %}checked{% endif %}>
-                <span>{{ form.avoid_duplicates.label }}</span>
-            </label>
-            <p class="text-sm text-muted">{{ form.avoid_duplicates.help_text }}</p>
-        {% endif %}
-        <c-n26.form-actions cancel_url="{{ question.roll_fields.cancelUrl }}">
-            <c-ui.button type="submit" variant="success">
-                {% if question.allocating %}Roll and allocate{% else %}Roll{% endif %}
-            </c-ui.button>
-        </c-n26.form-actions>
-    {% endreact_host %}
+                    type="number"
+                    min="1"
+                    inputmode="numeric"
+                    autocomplete="off"
+                    value="{{ form.rolled.value|default_if_none:'' }}" />
+    </c-ui.field>
+    {% if not question.allocating %}
+        <label class="flex items-start gap-2">
+            <input type="checkbox"
+                   name="avoid_duplicates"
+                   class="mt-1 accent-accent"
+                   {% if form.avoid_duplicates.value %}checked{% endif %}>
+            <span>{{ form.avoid_duplicates.label }}</span>
+        </label>
+        <p class="text-sm text-muted">{{ form.avoid_duplicates.help_text }}</p>
+    {% endif %}
+    <c-n26.form-actions cancel_url="{{ cancel_url }}">
+        <c-ui.button type="submit" variant="success">
+            {% if question.allocating %}Roll and allocate{% else %}Roll{% endif %}
+        </c-ui.button>
+    </c-n26.form-actions>
 </c-n26.dialog>

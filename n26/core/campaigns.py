@@ -1161,13 +1161,7 @@ class CampaignOperation:
         ):
             # The campaign lock protects the pool until assign takes the gang lock.
             pool = {}
-            for asset in (
-                self.campaign.campaign_assets.filter(
-                    holder__isnull=True, asset__in=[entry.asset for entry in entries]
-                )
-                .select_related("asset")
-                .order_by("created", "pk")
-            ):
+            for asset in unclaimed_roll_holdings(self.campaign, entries):
                 pool.setdefault(asset.asset_id, asset)
             available = set(pool)
         elif avoid_duplicates and rolled is None:
@@ -2577,6 +2571,17 @@ def _on_a_held_table(campaign, asset):
     return AssetTableEntry.objects.filter(
         table__in=tables_in_play(campaign, include_staged=True), asset=asset
     ).exists()
+
+
+def unclaimed_roll_holdings(campaign, entries):
+    """Preview and allocate the oldest unclaimed copy of each matching asset."""
+    return (
+        campaign.campaign_assets.filter(
+            holder__isnull=True, asset_id__in={entry.asset_id for entry in entries}
+        )
+        .select_related("asset__asset_type")
+        .order_by("created", "pk")
+    )
 
 
 def roll_table_entries(table, actor):

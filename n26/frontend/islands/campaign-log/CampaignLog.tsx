@@ -1,6 +1,9 @@
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import {
     Breadcrumbs,
+    Card,
+    SplitRow,
+    useCampaignChanges,
     Button,
     ButtonLink,
     Field,
@@ -102,7 +105,7 @@ function DateInput({ field }: { field: DateField }) {
     );
 }
 
-function ActRow({ act }: { act: Act }) {
+function ActRow({ act, recent = false }: { act: Act; recent?: boolean }) {
     const named = Boolean(act.actorUser || act.actor);
     return (
         <li className="flex gap-3 border-b border-box-border/50 py-2 last:border-b-0">
@@ -111,7 +114,11 @@ function ActRow({ act }: { act: Act }) {
                 variant="supporting"
                 dateTime={act.datetime}
                 title={act.whenTitle}
-                className="w-11 shrink-0 pt-px text-right tabular-nums"
+                className={
+                    recent
+                        ? "w-24 shrink-0 pt-px text-right tabular-nums whitespace-nowrap"
+                        : "w-11 shrink-0 pt-px text-right tabular-nums"
+                }
             >
                 {act.time}
             </Text>
@@ -145,7 +152,7 @@ function ActRow({ act }: { act: Act }) {
                         {act.note}
                     </Text>
                 )}
-                {act.subs.length > 0 && (
+                {!recent && act.subs.length > 0 && (
                     <ul className="mt-0.5">
                         {act.subs.map((sub, index) => (
                             <li key={index}>
@@ -254,5 +261,69 @@ export function CampaignLog(props: CampaignLogProps) {
             )}
             {props.pages && <Pagination pages={props.pages} />}
         </PageFrame>
+    );
+}
+
+export type RecentProps = {
+    href: string;
+    logHref: string;
+    recordHref: string;
+    recent: { acts: Act[]; earlier: string };
+};
+export function RecentActivity(initial: RecentProps) {
+    const [activity, setActivity] = useState(initial.recent);
+    useCampaignChanges(({ activity, href }) => {
+        if (href === initial.href)
+            setActivity(activity as RecentProps["recent"]);
+    });
+    return (
+        <section id="log" className="min-w-0 scroll-mt-24 xl:col-span-2">
+            <Card
+                className="h-full"
+                header={
+                    <SplitRow>
+                        <div>
+                            <SectionHeading level={2}>
+                                Latest activity
+                            </SectionHeading>
+                            {activity.earlier && (
+                                <Text variant="supporting">
+                                    {activity.earlier}
+                                </Text>
+                            )}
+                        </div>
+                        <InlineGroup>
+                            {initial.recordHref && (
+                                <ButtonLink
+                                    size="sm"
+                                    variant="default"
+                                    href={initial.recordHref}
+                                >
+                                    <Icon name="dices" className="size-4" />
+                                    Log a dice roll
+                                </ButtonLink>
+                            )}
+                            <ButtonLink
+                                size="sm"
+                                variant="default"
+                                href={initial.logHref}
+                            >
+                                Full log
+                            </ButtonLink>
+                        </InlineGroup>
+                    </SplitRow>
+                }
+            >
+                {activity.acts.length ? (
+                    <ol>
+                        {activity.acts.map((act, index) => (
+                            <ActRow key={index} act={act} recent />
+                        ))}
+                    </ol>
+                ) : (
+                    <Text variant="supporting">Nothing in the log yet.</Text>
+                )}
+            </Card>
+        </section>
     );
 }

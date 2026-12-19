@@ -1,43 +1,26 @@
 {% comment %}
-<c-n26.campaign-assets> — One campaign asset type, with who holds each asset and the controls for it.
-
-The roll control fetches with hx-swap none so the response opens a dialog, not a new table.
-Without JS it is a plain link.
-Draw a control only when table carries its URL. A viewer with no URLs sees no controls, not disabled ones.
-React owns the inventory, including sort controls, group headings, Income and action menus.
-Dialog hosts remain outside the island.
-subsection uses an h3 when the asset type sits within the campaign assets section.
-Roll is primary because it begins a form. The other controls do not.
+<c-n26.campaign-assets> renders the heading, count, setup guidance and inventory
+together. Without JavaScript the two action links still open the campaign forms.
 {% endcomment %}
 {% load react campaign_table %}
-
 <c-vars :table="None" :subsection="False" class="" />
-
-<c-n26.section :boxed="True" :flush="True" :subsection="subsection" title="{{ table.plural }}" count_id="holding-count-{{ table.asset_type_id }}" count="{{ table.holding_count }}" description="{{ table.header_description }}" class="wrap-anywhere {{ class }}">
-    {% if table.add_href or table.roll_href %}
-        <c-slot name="actions">
-            {% if table.roll_href %}
-                {% with plural=table.plural|lower %}
-                    {% campaign_view_link table.roll_href "Roll "|add:plural variant="primary" dialog=True class_name="max-w-full" as roll_props %}
-                    {% react_host "campaign-view-link" roll_props class="contents" %}
-                        <c-ui.button size="sm" variant="primary" href="{{ table.roll_href }}" hx-get="{{ table.roll_href }}" hx-swap="none" class="{{ roll_props.className }}">
-                            <span class="truncate">{{ roll_props.label }}</span>
-                        </c-ui.button>
-                    {% endreact_host %}
-                {% endwith %}
-            {% endif %}
-            {% if table.add_href %}
-                {% with plural=table.plural|lower %}
-                    {% campaign_view_link table.add_href "Add "|add:plural class_name="max-w-full" as add_props %}
-                    {% react_host "campaign-view-link" add_props class="contents" %}
-                        <c-ui.button size="sm" variant="default" href="{{ table.add_href }}" class="{{ add_props.className }}">
-                            <span class="truncate">{{ add_props.label }}</span>
-                        </c-ui.button>
-                    {% endreact_host %}
-                {% endwith %}
-            {% endif %}
-        </c-slot>
-    {% endif %}
-    {% asset_table_props table as inventory_props %}
-    {% react_island "campaign-assets" inventory_props %}
-</c-n26.section>
+{% asset_table_props table as inventory_props %}
+{% react_host "campaign-assets" inventory_props class="contents" %}
+    <c-n26.section :boxed="True" :flush="True" :subsection="subsection" title="{{ table.plural }}" count_id="holding-count-{{ table.asset_type_id }}" count="{{ table.holding_count }}" description="{{ table.header_description }}" class="wrap-anywhere {{ class }}">
+        {% if table.add_href or table.roll_href %}
+            <c-slot name="actions">
+                {% if table.roll_href %}
+                    <c-ui.button size="sm" variant="primary" href="{{ table.roll_href }}" class="max-w-full">
+                        <span class="truncate">Roll {{ table.plural|lower }}</span>
+                    </c-ui.button>
+                {% endif %}
+                {% if table.add_href %}
+                    <c-ui.button size="sm" variant="default" href="{{ table.add_href }}" class="max-w-full">
+                        <span class="truncate">Add {{ table.plural|lower }}</span>
+                    </c-ui.button>
+                {% endif %}
+            </c-slot>
+        {% endif %}
+        <noscript>Enable JavaScript to view this inventory.</noscript>
+    </c-n26.section>
+{% endreact_host %}

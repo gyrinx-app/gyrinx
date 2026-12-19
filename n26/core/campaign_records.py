@@ -95,6 +95,23 @@ def _act(act, people):
     }
 
 
+def recent_activity(acts, more):
+    """Show the day as well as the time in the ungrouped campaign summary."""
+    people = {}
+    return {
+        "acts": [
+            {
+                **_act(act, people),
+                "time": DateFormat(timezone.localtime(act.when)).format("j M H:i"),
+            }
+            for act in acts
+        ],
+        "earlier": f"{more} earlier act{'s' if more != 1 else ''} not shown"
+        if more
+        else "",
+    }
+
+
 def log_page(*, campaign, may_record, days, filters, narrowed, matched, total, pages):
     """The log island: filters, grouped acts and the dice-roll action."""
     people = {}

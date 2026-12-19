@@ -6,6 +6,7 @@ import {
     Icon,
     Link,
     SectionHeading,
+    useCampaignChanges,
     Text,
 } from "../../ui";
 
@@ -14,7 +15,15 @@ export type CampaignSetupProps = {
     items: { label: string; href: string; complete: boolean }[];
 };
 
-export function CampaignSetup({ storageKey, items }: CampaignSetupProps) {
+export function CampaignSetup({
+    storageKey,
+    items: initial,
+}: CampaignSetupProps) {
+    const [items, setItems] = useState(initial);
+    useCampaignChanges(({ setup }) => {
+        if (setup?.storageKey === storageKey)
+            setItems(setup.items as CampaignSetupProps["items"]);
+    });
     const [dismissed, setDismissed] = useState(() => {
         try {
             return localStorage.getItem(storageKey) === "dismissed";

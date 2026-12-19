@@ -1,15 +1,25 @@
+{% load react %}
 {% comment %}
-Keep a stable host for URL-selected campaign roll dialogs. Partial responses replace it
-by ID and restore the previous URL on dismissal. Delete a reopened dialog first so
-HTMX settling cannot copy attributes from the previous element with the same ID.
+A direct roll link has the same owner as the controls on the campaign sheet.
+Keep the stable outer target for requests made from an older open campaign.
 {% endcomment %}
 {% if reopened %}<div id="n26-dialog" hx-swap-oob="delete"></div>{% endif %}
 <div id="n26-roll-dialog-host"
      {% if redrawn %}hx-swap-oob="true"{% endif %}>
-    {% if rolling %}
-        {% include "n26/includes/campaign_pool_roll_dialog.html" with question=rolling %}
-    {% endif %}
-    {% if starting %}
-        {% include "n26/includes/campaign_roll_dialog.html" with question=starting %}
+    {% if roll_manager %}
+        {% react_host "campaign-roll" roll_manager class="contents" %}
+            {% if rolling %}
+                {% include "n26/includes/campaign_pool_roll_dialog.html" with question=rolling %}
+            {% elif starting %}
+                {% include "n26/includes/campaign_roll_dialog.html" with question=starting %}
+            {% elif roll_manager.result %}
+                <c-ui.card>
+                    <p>{{ roll_manager.result.notice }}</p>
+                    <c-ui.button href="{{ cancel_url }}">
+                        Done
+                    </c-ui.button>
+                </c-ui.card>
+            {% endif %}
+        {% endreact_host %}
     {% endif %}
 </div>

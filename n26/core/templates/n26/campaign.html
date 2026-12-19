@@ -14,6 +14,7 @@ checked action URLs. The gallery preview uses designsystem/shell/campaign.html.
 {% endblock %}
 {% block content %}
     <c-n26.view.campaign-sheet :sheet="sheet"
+                               :activity="activity"
                                edit_href="{% if yours %}{% url 'n26-edit-campaign' campaign.pk %}{% endif %}"
                                log_href="{{ log_href }}">
         {% if invitations %}
@@ -240,8 +241,8 @@ checked action URLs. The gallery preview uses designsystem/shell/campaign.html.
         </c-slot>
     </c-n26.view.campaign-sheet>
     {% comment %}
-    Keep the roll-dialog host outside the sheet because each dialog contains its own
-    form. Enable partial responses only here, where every update target exists.
+    Both tables open the same editor. Its plain form must stay outside the other
+    campaign forms on a direct link.
     {% endcomment %}
     {% if yours %}
         {% include "n26/includes/campaign_roll_dialogs.html" with redrawn=False %}

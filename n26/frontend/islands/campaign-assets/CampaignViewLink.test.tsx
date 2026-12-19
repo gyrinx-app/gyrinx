@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
-import { CampaignViewLink } from "./entry";
+import { CampaignViewLink } from "./CampaignViewLink";
 
 test("asset navigation uses the live table view and restores the default on Back", () => {
     window.history.replaceState(null, "", "/campaign/?sort=-rating&group=");

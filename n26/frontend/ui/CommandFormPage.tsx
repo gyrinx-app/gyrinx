@@ -38,6 +38,7 @@ export function CommandActions({
     inlineFields = [],
     onReview,
     cancelLabel = "Cancel",
+    submitDisabled = false,
     variant = "success",
     onDismiss,
 }: Pick<
@@ -45,6 +46,7 @@ export function CommandActions({
     "cancelUrl" | "submitLabel" | "workflow" | "inlineFields" | "onReview"
 > & {
     cancelLabel?: string;
+    submitDisabled?: boolean;
     variant?: ComponentProps<typeof Button>["variant"];
     onDismiss?: () => void;
 }) {
@@ -93,7 +95,7 @@ export function CommandActions({
                         onClick={onReview}
                         variant={variant}
                         busy={workflow.pending}
-                        disabled={workflow.pending}
+                        disabled={workflow.pending || submitDisabled}
                     >
                         {submitLabel}
                     </Button>
