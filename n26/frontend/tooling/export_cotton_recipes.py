@@ -2021,15 +2021,15 @@ def site_nav_trigger_recipe():
         or "n26-icon-only" not in class_name(icons[1])
     ):
         raise ValueError(f"Site nav account button changed: {elements[at : at + 3]}")
-    mobile_icon = next(
-        attrs
-        for tag, attrs in elements[at:]
-        if tag == "svg" and "sm:hidden" in class_name(attrs).split()
-    )
-    badge = next(
-        attrs
-        for tag, attrs in elements[at:]
+    badge_at, badge = next(
+        (index, attrs)
+        for index, (tag, attrs) in enumerate(elements[at:], start=at)
         if tag == "span" and "rounded-full" in class_name(attrs)
+    )
+    (mobile_icon,) = (
+        attrs
+        for tag, attrs in elements[at:badge_at]
+        if tag == "svg" and "sm:hidden" in class_name(attrs).split()
     )
     pill = count_badge_recipe()["root"].split()
     return {
