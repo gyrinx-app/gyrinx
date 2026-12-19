@@ -166,9 +166,9 @@ def gang_history(request, pk):
                 "kindField": _choice_field(
                     "history-kind",
                     "kind",
-                    "Kind of act",
+                    "Action type",
                     kind,
-                    "Everything",
+                    "All action types",
                     KINDS.items(),
                 ),
                 "modelField": _choice_field(
@@ -179,8 +179,6 @@ def gang_history(request, pk):
                     "Any model",
                     named,
                 ),
-                "filterLabel": "Filter",
-                "clearLabel": "Clear",
                 "clearHref": at,
                 "showAllLabel": "Show everything",
                 "narrowed": narrowed,

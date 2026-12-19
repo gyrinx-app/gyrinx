@@ -96,9 +96,13 @@ it("lists a battle with its winner, stake and sort", () => {
     expect(form?.getAttribute("method")).toBe("get");
     expect(form?.getAttribute("action")).toBe(active.action);
     expect(screen.getByLabelText("Sort by")).toBeTruthy();
-    expect(screen.getByText("Select a valid choice.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Apply" })).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Clear" })).toBeNull();
+    const gang = screen.getByRole("combobox", {
+        name: "Gang",
+        description: "Select a valid choice.",
+    });
+    expect(gang.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByRole("button", { name: "Apply filters" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Clear filters" })).toBeNull();
     expect(screen.getByText("1 of 1 battle")).toBeTruthy();
     expect(
         screen.getByRole("link", { name: "Stand-off" }).getAttribute("href"),
@@ -120,6 +124,29 @@ it("lists a battle with its winner, stake and sort", () => {
     expect(screen.getByLabelText("sorted descending")).toBeTruthy();
 });
 
+it("restores a sort without a gang and can clear it", () => {
+    render(
+        <CampaignBattles
+            {...active}
+            narrowed
+            sort={{ ...active.sort, value: "date" }}
+            gang={{ ...active.gang, errors: [] }}
+        />,
+    );
+    const form = screen
+        .getByRole("button", { name: "Apply filters" })
+        .closest("form")!;
+    expect(Array.from(new FormData(form))).toEqual([
+        ["sort", "date"],
+        ["gang", ""],
+    ]);
+    expect(
+        screen
+            .getByRole("link", { name: "Clear filters" })
+            .getAttribute("href"),
+    ).toBe(active.clearHref);
+});
+
 it("offers clear when the list is narrowed and names an empty filter", () => {
     render(
         <CampaignBattles
@@ -130,7 +157,7 @@ it("offers clear when the list is narrowed and names an empty filter", () => {
             summary="0 of 1 battle"
         />,
     );
-    expect(screen.getByRole("link", { name: "Clear" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Clear filters" })).toBeTruthy();
     expect(screen.getByText("No battles match.")).toBeTruthy();
 });
 
@@ -166,7 +193,7 @@ it("pages archived battles without a filter", () => {
             "Open a battle to view its saved records or restore it.",
         ),
     ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Apply filters" })).toBeNull();
     expect(screen.getByRole("link", { name: "Cancelled" })).toBeTruthy();
     expect(screen.getByText("Ashen Choir, Rust Kings")).toBeTruthy();
     expect(screen.getByText("Page 1 of 2")).toBeTruthy();

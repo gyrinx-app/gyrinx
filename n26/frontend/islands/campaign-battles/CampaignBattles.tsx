@@ -1,30 +1,20 @@
 import type { ComponentProps } from "react";
 import {
     Breadcrumbs,
-    Button,
     ColorSwatch,
-    Field,
+    FilterChoice,
+    FilterForm,
     Icon,
-    InlineGroup,
     Link,
-    NativeSelect,
     PageFrame,
     Pagination,
     Text,
     UserLink,
+    type FilterChoiceField,
     type PaginationData,
 } from "../../ui";
 
 type Crumb = { label: string; href?: string };
-
-type ChoiceField = {
-    id: string;
-    name: string;
-    label: string;
-    value: string;
-    errors: string[];
-    options: Array<{ value: string; label: string }>;
-};
 
 type Heading = {
     label: string;
@@ -63,8 +53,8 @@ type ActiveProps = {
     clearHref: string;
     narrowed: boolean;
     summary: string;
-    sort: ChoiceField;
-    gang: ChoiceField;
+    sort: FilterChoiceField;
+    gang: FilterChoiceField;
     headings: Heading[];
     lines: ActiveLine[];
     empty: string;
@@ -103,24 +93,6 @@ function Trail({ items }: { items: Crumb[] }) {
                 href: crumb.href,
             }))}
         />
-    );
-}
-
-function Choice({ field }: { field: ChoiceField }) {
-    return (
-        <Field label={field.label} htmlFor={field.id} errors={field.errors}>
-            <NativeSelect
-                id={field.id}
-                name={field.name}
-                defaultValue={field.value}
-            >
-                {field.options.map((option) => (
-                    <option key={option.value || "blank"} value={option.value}>
-                        {option.label}
-                    </option>
-                ))}
-            </NativeSelect>
-        </Field>
     );
 }
 
@@ -257,27 +229,14 @@ function ActiveBattles(props: ActiveProps) {
             lead={props.lead}
             breadcrumb={<Trail items={props.breadcrumbs} />}
         >
-            <form
-                method="get"
+            <FilterForm
                 action={props.action}
-                className="flex flex-col gap-4"
+                clearHref={props.narrowed ? props.clearHref : undefined}
+                summary={props.summary}
             >
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:max-w-2xl">
-                    <Choice field={props.sort} />
-                    <Choice field={props.gang} />
-                </div>
-                <InlineGroup variant="roomy">
-                    <Button type="submit" size="sm">
-                        Apply
-                    </Button>
-                    {props.narrowed && (
-                        <Text as="span" variant="small">
-                            <Link href={props.clearHref}>Clear</Link>
-                        </Text>
-                    )}
-                    <Text variant="supporting">{props.summary}</Text>
-                </InlineGroup>
-            </form>
+                <FilterChoice field={props.sort} />
+                <FilterChoice field={props.gang} />
+            </FilterForm>
             {props.lines.length > 0 ? (
                 <div className="border border-box-border bg-surface">
                     <div
