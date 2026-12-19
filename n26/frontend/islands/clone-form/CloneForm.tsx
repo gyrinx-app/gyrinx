@@ -1,15 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
     Breadcrumbs,
     Field,
-    FieldErrors,
-    FormActions,
     FormSection,
     Input,
+    Tally,
     UserLink,
-    WorkflowPage,
     type BadgeMark,
 } from "../../ui";
+import { CommandFormPage } from "../../ui/CommandFormPage";
+import {
+    useCreation,
+    type CreationProps,
+    type Quote,
+} from "../../creation/useCreation";
 
 type Person = {
     name: string;
@@ -30,13 +33,10 @@ type NameField = {
     maxLength: number;
 };
 
-export type CloneFormProps = {
+export type CloneFormProps = CreationProps & {
     title: string;
     lead: string;
-    action: string;
-    csrfToken: string;
-    submitLabel: string;
-    cancelUrl: string;
+    gangsUrl: string;
     sectionTitle: string;
     fieldId: string;
     name: NameField;
@@ -44,49 +44,71 @@ export type CloneFormProps = {
     breadcrumbs: Crumb[];
 };
 
-export function CloneForm({
-    title,
-    lead,
-    action,
-    csrfToken,
-    submitLabel,
-    cancelUrl,
-    sectionTitle,
-    fieldId,
-    name,
-    errors,
-    breadcrumbs,
-}: CloneFormProps) {
-    const [pending, setPending] = useState(false);
-    const submitting = useRef(false);
-
-    useEffect(() => {
-        function restored(event: PageTransitionEvent) {
-            if (!event.persisted) return;
-            submitting.current = false;
-            setPending(false);
-        }
-        window.addEventListener("pageshow", restored);
-        return () => window.removeEventListener("pageshow", restored);
-    }, []);
-
-    function onSubmit(event: FormEvent) {
-        if (submitting.current) {
-            event.preventDefault();
-            return;
-        }
-        submitting.current = true;
-        setPending(true);
+function CopyPrice({ quote }: { quote: Quote }) {
+    const { available, price, count } = quote;
+    const credits = (value: number) => value.toLocaleString("en-GB") + "¢";
+    const facts = [
+        {
+            label: count === 1 ? "Price of copy" : `Price of ${count} models`,
+            value: credits(price),
+            sub: "",
+            strong: false,
+            ruled: false,
+        },
+    ];
+    if (available !== null) {
+        facts.unshift({
+            label: "Available",
+            value: credits(available),
+            sub: "",
+            strong: false,
+            ruled: false,
+        });
+        facts.push({
+            label: price > available ? "Short by" : "Remaining",
+            value: credits(Math.abs(available - price)),
+            sub: "",
+            strong: true,
+            ruled: true,
+        });
     }
-
     return (
-        <WorkflowPage
-            method="post"
-            action={action}
-            aria-busy={pending}
-            onSubmit={onSubmit}
-            title={title}
-            lead={lead}
+        <FormSection
+            boxed
+            title="Credits"
+            description={
+                available === null
+                    ? "This gang has no spending limit."
+                    : undefined
+            }
+        >
+            <Tally facts={facts} />
+        </FormSection>
+    );
+}
+
+export function CloneForm(props: CloneFormProps) {
+    const { title, lead, sectionTitle, fieldId, name, breadcrumbs } = props;
+    const {
+        workflow: form,
+        quote,
+        key,
+        keyInput,
+        bind,
+        unavailable,
+    } = useCreation(
+        props,
+        { name: name.value },
+        { name: name.errors, __all__: props.errors },
+    );
+    const original = form.recoveredSubmission?.labels;
+    const page = bind(new URLSearchParams({ title }));
+    return (
+        <CommandFormPage
+            {...page}
+            cancelUrl={unavailable ? props.gangsUrl : page.cancelUrl}
+            title={original?.get("title") ?? title}
+            lead={unavailable ? "The original is no longer available." : lead}
             breadcrumb={
                 <Breadcrumbs
                     items={breadcrumbs.map((crumb) =>
@@ -99,32 +121,37 @@ export function CloneForm({
                     )}
                 />
             }
-            footer={
-                <FormActions
-                    cancelUrl={cancelUrl}
-                    submitLabel={submitLabel}
-                    pending={pending}
-                />
-            }
         >
-            <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />
-            {errors.length > 0 && <FieldErrors errors={errors} />}
-            <FormSection boxed title={sectionTitle}>
-                <Field
-                    label={`${name.label} *`}
-                    htmlFor={fieldId}
-                    errors={name.errors}
-                >
-                    <Input
-                        name="name"
-                        autoComplete="off"
-                        autoFocus
-                        required
-                        maxLength={name.maxLength}
-                        defaultValue={name.value}
-                    />
-                </Field>
-            </FormSection>
-        </WorkflowPage>
+            <input
+                type="hidden"
+                ref={keyInput}
+                name="request_key"
+                value={key}
+            />
+            {!unavailable && (
+                <>
+                    <FormSection boxed title={sectionTitle}>
+                        <Field
+                            label={`${name.label} *`}
+                            htmlFor={fieldId}
+                            errors={form.errors.name}
+                        >
+                            <Input
+                                name="name"
+                                autoComplete="off"
+                                autoFocus={!form.hasErrors}
+                                required
+                                maxLength={name.maxLength}
+                                value={form.values.name}
+                                onChange={(event) =>
+                                    form.setValues({ name: event.target.value })
+                                }
+                            />
+                        </Field>
+                    </FormSection>
+                    {quote && <CopyPrice quote={quote} />}
+                </>
+            )}
+        </CommandFormPage>
     );
 }

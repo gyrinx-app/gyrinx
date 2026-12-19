@@ -13,6 +13,7 @@ from gyrinx.analytics.models import Event
 from n26.analytics import N26Noun
 from n26.core.models import Gang
 from n26.library.models import GangType
+from n26.tests.test_react_helpers import founding_key
 
 pytestmark = pytest.mark.django_db
 
@@ -32,6 +33,7 @@ def found_one(client, gang_type, name="Rust in Peace", headers=None):
     return client.post(
         reverse("n26-create-gang"),
         {
+            "request_key": founding_key(client),
             "name": name,
             "gang_type": str(gang_type.pk),
             "starting_credits": "",

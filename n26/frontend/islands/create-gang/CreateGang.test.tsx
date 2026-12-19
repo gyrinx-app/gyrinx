@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import { CreateGang, type CreateGangProps } from "./CreateGang";
 
 const fields = { description: "", errors: [] };
@@ -11,6 +11,12 @@ const icon = {
 const props: CreateGangProps = {
     action: "/n26/gangs/new/",
     csrfToken: "csrf",
+    requestKey: "issued",
+    recoveryKey: "CreateGang",
+    commandHref: "/n26/gangs/new/command/",
+    recoveryHref: "/n26/gangs/new/?recover=scope",
+    owner: { name: "player", href: "/n26/users/@player/", badge: null },
+    cancelUrl: "/n26/gangs/",
     submitLabel: "Create gang",
     errors: [],
     name: {
@@ -51,6 +57,19 @@ const props: CreateGangProps = {
         value: "",
     },
 };
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+    sessionStorage.clear();
+    history.replaceState(null, "", "/");
+});
+
+function response(body: Record<string, unknown>, status = 200) {
+    return new Response(JSON.stringify(body), {
+        status,
+        headers: { "Content-Type": "application/json" },
+    });
+}
 
 function submitted(label = "Create gang") {
     const form = screen.getByRole<HTMLButtonElement>("button", {
@@ -124,7 +143,9 @@ it("posts the chosen type, a deliberate zero and no colour", () => {
     expect(data.get("colour")).toBe("");
     expect(data.get("name")).toBe("Rust in Peace");
     expect(data.get("csrfmiddlewaretoken")).toBe("csrf");
-    expect(screen.queryByRole("link", { name: "Cancel" })).toBeNull();
+    expect(
+        screen.getByRole("link", { name: "Cancel" }).getAttribute("href"),
+    ).toBe(props.cancelUrl);
 });
 
 it("draws artwork only beside a type that has a mark", () => {
@@ -186,10 +207,203 @@ it("shows validation where the reader can correct it", () => {
 it("keeps the submit control busy after the form is sent", () => {
     render(<CreateGang {...props} />);
     const { form } = submitted();
+    vi.stubGlobal(
+        "fetch",
+        vi.fn(() => new Promise(() => {})),
+    );
     fireEvent.submit(form);
     expect(form.getAttribute("aria-busy")).toBe("true");
     expect(
         screen.getByRole<HTMLButtonElement>("button", { name: "Create gang" })
             .disabled,
     ).toBe(true);
+});
+
+it("submits a chosen type and opens the founding questions", async () => {
+    const navigate = vi.fn();
+    const save = vi.fn().mockResolvedValue(
+        response({
+            outcome: "saved",
+            requestKey: "issued",
+            nextUrl: "/n26/gangs/new-gang/next/",
+        }),
+    );
+    vi.stubGlobal("fetch", save);
+    render(<CreateGang {...props} onNavigate={navigate} />);
+    fireEvent.click(screen.getByText("Founding budget 1,000¢"));
+    fireEvent.click(screen.getByText("Red"));
+    fireEvent.click(screen.getByRole("button", { name: "Create gang" }));
+    await waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith("/n26/gangs/new-gang/next/"),
+    );
+    expect(save).toHaveBeenCalledTimes(1);
+    const [url, options] = save.mock.calls[0];
+    expect(url).toBe(props.commandHref);
+    expect(options.headers.Accept).toBe("application/json");
+    expect(Object.fromEntries(options.body)).toEqual({
+        request_key: "issued",
+        csrfmiddlewaretoken: "csrf",
+        name: "Rust in Peace",
+        gang_type: "goliath",
+        colour: "red",
+        starting_credits: "",
+    });
+    expect(sessionStorage.getItem(props.recoveryKey)).toBeNull();
+});
+
+it("keeps the chosen type and zero budget while correcting individual issues", async () => {
+    const navigate = vi.fn();
+    const save = vi
+        .fn()
+        .mockResolvedValueOnce(
+            response(
+                {
+                    outcome: "rejected",
+                    requestKey: "issued",
+                    nextKey: "second",
+                    recoveryHref: props.recoveryHref,
+                    quote: null,
+                    unavailable: false,
+                    errors: {
+                        name: ["Enter a name."],
+                        colour: ["Pick a colour."],
+                    },
+                },
+                422,
+            ),
+        )
+        .mockResolvedValueOnce(
+            response({
+                outcome: "saved",
+                requestKey: "second",
+                nextUrl: "/n26/gangs/gold/",
+            }),
+        );
+    vi.stubGlobal("fetch", save);
+    render(<CreateGang {...props} onNavigate={navigate} />);
+    const amount = screen.getByRole<HTMLInputElement>("spinbutton", {
+        name: "Starting credits",
+    });
+    fireEvent.change(amount, { target: { value: "0" } });
+    const field = screen.getByRole("textbox", { name: "Gang name *" });
+    fireEvent.change(field, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create gang" }));
+    expect(await screen.findByText("Enter a name.")).toBeTruthy();
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByText("Pick a colour.")).toBeTruthy();
+    expect(screen.getByText("Please fix 2 issues in the form.")).toBeTruthy();
+    expect(screen.getByRole("spinbutton", { name: "Starting credits" })).toBe(
+        amount,
+    );
+    expect(amount.value).toBe("0");
+    fireEvent.change(field, { target: { value: "Gold" } });
+    expect(screen.getByText("Please fix 1 issue in the form.")).toBeTruthy();
+    fireEvent.click(screen.getByText("Red"));
+    expect(screen.queryByText(/Please fix/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Create gang" }));
+    await waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith("/n26/gangs/gold/"),
+    );
+    expect(Object.fromEntries(save.mock.calls[1][1].body)).toMatchObject({
+        name: "Gold",
+        colour: "red",
+        gang_type: "outcasts",
+        starting_credits: "0",
+        request_key: "second",
+    });
+});
+
+it("restores the submitted type and price even after the type is withdrawn", async () => {
+    const navigate = vi.fn();
+    const save = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValueOnce(response({}, 403))
+        .mockResolvedValueOnce(
+            response({
+                outcome: "saved",
+                requestKey: "issued",
+                nextUrl: "/n26/gangs/ash/",
+            }),
+        );
+    vi.stubGlobal("fetch", save);
+    const first = render(<CreateGang {...props} />);
+    fireEvent.click(screen.getByText("Founding budget 1,000¢"));
+    fireEvent.click(screen.getByText("Red"));
+    fireEvent.change(screen.getByRole("textbox", { name: "Gang name *" }), {
+        target: { value: "Ash" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create gang" }));
+    await screen.findByRole("button", { name: "Retry save" });
+    const saved = sessionStorage.getItem(props.recoveryKey)!;
+    expect(saved).not.toContain("csrf");
+    first.unmount();
+    render(
+        <CreateGang
+            {...props}
+            errors={["Old error"]}
+            requestKey="other"
+            csrfToken="new-token"
+            gangTypes={[]}
+            onNavigate={navigate}
+        />,
+    );
+    expect(screen.queryByText("Old error")).toBeNull();
+    expect(
+        screen.getByRole<HTMLInputElement>("textbox", { name: "Gang name *" })
+            .value,
+    ).toBe("Ash");
+    const choice = screen.getByRole<HTMLInputElement>("radio", {
+        name: /Goliath/,
+    });
+    expect(choice.checked).toBe(true);
+    expect(choice.matches(":disabled")).toBe(true);
+    expect(
+        screen.getByRole<HTMLInputElement>("radio", { name: "Red" }).checked,
+    ).toBe(true);
+    expect(screen.getByText("Leave blank to start with 1,000¢.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry save" }));
+    await screen.findByText(/could not be verified/);
+    expect(choice.matches(":disabled")).toBe(true);
+    expect(sessionStorage.getItem(props.recoveryKey)).toBe(saved);
+    fireEvent.click(screen.getByRole("button", { name: "Retry save" }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
+    const retry = save.mock.calls[2][1];
+    expect(Object.fromEntries(retry.body)).toEqual({
+        ...Object.fromEntries(save.mock.calls[0][1].body),
+        csrfmiddlewaretoken: "new-token",
+    });
+    expect(retry.headers["X-CSRFToken"]).toBe("new-token");
+    expect(sessionStorage.getItem(props.recoveryKey)).toBeNull();
+});
+
+it("takes an old draft to a fresh form without submitting an unkeyed write", () => {
+    const navigate = vi.fn();
+    const save = vi.fn();
+    vi.stubGlobal("fetch", save);
+    const first = render(
+        <CreateGang
+            {...props}
+            errors={["Reload to review."]}
+            requestKey=""
+            onNavigate={navigate}
+        />,
+    );
+    fireEvent.click(screen.getByText("Red"));
+    fireEvent.click(screen.getByRole("button", { name: "Reload form" }));
+    expect(navigate).toHaveBeenCalledWith(props.action);
+    expect(save).not.toHaveBeenCalled();
+    first.unmount();
+    render(
+        <CreateGang
+            {...props}
+            name={{ ...props.name, value: "" }}
+            requestKey="fresh"
+        />,
+    );
+    const { data } = submitted();
+    expect(data.get("request_key")).toBe("fresh");
+    expect(data.get("colour")).toBe("red");
+    expect(data.get("name")).toBe("Rust in Peace");
+    expect(sessionStorage.getItem(props.recoveryKey)).toBeNull();
 });

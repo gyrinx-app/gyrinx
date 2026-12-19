@@ -3,6 +3,7 @@ point.
 """
 
 from django.urls import include, path
+from django.views.decorators.http import require_POST
 
 from n26.core import views
 from n26.core.views import (
@@ -373,6 +374,11 @@ urlpatterns = [
     ),
     path("gangs/", views.gangs, name="n26-gangs"),
     path("gangs/new/", views.create_gang, name="n26-create-gang"),
+    path(
+        "gangs/new/command/",
+        require_POST(views.create_gang),
+        name="n26-create-gang-command",
+    ),
     # Match the literal new route before the string primary-key route.
     path("gangs/<str:pk>/", views.gang_sheet, name="n26-gang"),
     path("gangs/<str:pk>/hire/", views.hire_fighter, name="n26-hire-fighter"),
@@ -411,6 +417,11 @@ urlpatterns = [
     ),
     path("gangs/<str:pk>/edit/", views.edit_gang, name="n26-edit-gang"),
     path("gangs/<str:pk>/clone/", views.clone_gang, name="n26-clone-gang"),
+    path(
+        "gangs/<str:pk>/clone/command/",
+        require_POST(views.clone_gang),
+        name="n26-clone-gang-command",
+    ),
     path("gangs/<str:pk>/history/", views.gang_history, name="n26-gang-history"),
     path("gangs/<str:pk>/credits/", views.gang_credits, name="n26-gang-credits"),
     path(
@@ -510,6 +521,11 @@ urlpatterns = [
         "fighters/<str:pk>/clone/",
         views.clone_fighter,
         name="n26-clone-fighter",
+    ),
+    path(
+        "fighters/<str:pk>/clone/command/",
+        require_POST(views.clone_fighter),
+        name="n26-clone-fighter-command",
     ),
     path(
         "fighters/<str:pk>/options/",

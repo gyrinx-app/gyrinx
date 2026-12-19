@@ -10,7 +10,7 @@ from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 
 from n26.core.views.changelog import CHANGELOG_TAG
-from n26.tests.test_react_helpers import island_props
+from n26.tests.test_react_helpers import founding_key, island_props
 
 pytestmark = [pytest.mark.django_db, pytest.mark.core]
 
@@ -1551,6 +1551,7 @@ class TestFoundingAGang:
         response = client.post(
             "/n26/gangs/new/",
             {
+                "request_key": founding_key(client),
                 "name": "The Bad Girls",
                 "gang_type": str(gang_type.pk),
                 "starting_credits": "1000",
@@ -1581,7 +1582,11 @@ class TestFoundingAGang:
 
         client.post(
             "/n26/gangs/new/",
-            {"name": "Unbudgeted", "gang_type": str(gang_type.pk)},
+            {
+                "request_key": founding_key(client),
+                "name": "Unbudgeted",
+                "gang_type": str(gang_type.pk),
+            },
         )
         gang = Gang.objects.get(name="Unbudgeted")
         assert gang.starting_credits is None
@@ -1593,7 +1598,12 @@ class TestFoundingAGang:
         from n26.core.models import Gang
 
         response = client.post(
-            "/n26/gangs/new/", {"name": "", "gang_type": str(gang_type.pk)}
+            "/n26/gangs/new/",
+            {
+                "request_key": founding_key(client),
+                "name": "",
+                "gang_type": str(gang_type.pk),
+            },
         )
         assert response.status_code == 200
         assert "required" in response.content.decode()

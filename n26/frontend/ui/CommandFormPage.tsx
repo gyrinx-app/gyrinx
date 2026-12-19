@@ -7,6 +7,7 @@ import {
     FieldErrorSummary,
     FormActions,
     InlineGroup,
+    Stack,
     WorkflowPage,
     type useWorkflowForm,
 } from ".";
@@ -22,6 +23,7 @@ type Props = Pick<
     submitLabel: string;
     inlineFields?: string[];
     onReview?: () => void;
+    onRecover?: () => void;
     onDismiss?: () => void;
     variant?: ComponentProps<typeof Button>["variant"];
     workflow: Pick<
@@ -42,13 +44,19 @@ export function CommandActions({
     workflow,
     inlineFields = [],
     onReview,
+    onRecover,
     cancelLabel = "Cancel",
     submitDisabled = false,
     variant = "success",
     onDismiss,
 }: Pick<
     Props,
-    "cancelUrl" | "submitLabel" | "workflow" | "inlineFields" | "onReview"
+    | "cancelUrl"
+    | "submitLabel"
+    | "workflow"
+    | "inlineFields"
+    | "onReview"
+    | "onRecover"
 > & {
     cancelLabel?: string;
     submitDisabled?: boolean;
@@ -94,6 +102,16 @@ export function CommandActions({
                         {cancelLabel}
                     </ButtonLink>
                 ) : null}
+                {onRecover && (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={workflow.pending}
+                        onClick={onRecover}
+                    >
+                        Reload form
+                    </Button>
+                )}
                 {submitLabel && (
                     <Button
                         type={onReview ? "button" : "submit"}
@@ -116,6 +134,7 @@ export function CommandFormPage({
     submitLabel,
     workflow,
     onReview,
+    onRecover,
     onDismiss,
     variant,
     children,
@@ -129,6 +148,7 @@ export function CommandFormPage({
             workflow={workflow}
             inlineFields={inlineFields}
             onReview={onReview}
+            onRecover={onRecover}
             onDismiss={onDismiss}
             variant={variant}
         />
@@ -136,9 +156,15 @@ export function CommandFormPage({
     const fields = (
         <>
             <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />
-            <fieldset disabled={workflow.frozen} className="contents">
-                {children}
-            </fieldset>
+            {onDismiss ? (
+                <fieldset disabled={workflow.frozen} className="contents">
+                    {children}
+                </fieldset>
+            ) : (
+                <Stack as="fieldset" disabled={workflow.frozen} spacing="page">
+                    {children}
+                </Stack>
+            )}
         </>
     );
     function onChange(event: React.FormEvent<HTMLFormElement>) {

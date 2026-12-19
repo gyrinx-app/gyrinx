@@ -44,6 +44,10 @@ def fighter_clone_url(miniature):
     return reverse("n26-clone-fighter", args=[miniature.pk])
 
 
+def clone_key(client, url):
+    return island_props(client.get(url), "clone-form")["requestKey"]
+
+
 class TestNamingAGangClone:
     """The clone form offers a name and changes nothing until submit."""
 
@@ -108,7 +112,10 @@ class TestNamingAGangClone:
         client.force_login(tester)
         before = Gang.objects.count()
 
-        response = client.post(gang_clone_url(gang), {"name": ""})
+        response = client.post(
+            gang_clone_url(gang),
+            {"name": "", "request_key": clone_key(client, gang_clone_url(gang))},
+        )
 
         assert response.status_code == 200
         assert Gang.objects.count() == before
@@ -125,7 +132,10 @@ class TestNamingAGangClone:
         monkeypatch.setattr("n26.core.operations.clone_gang", refuse)
         client.force_login(tester)
 
-        response = client.post(gang_clone_url(gang), {"name": "Copy"})
+        response = client.post(
+            gang_clone_url(gang),
+            {"name": "Copy", "request_key": clone_key(client, gang_clone_url(gang))},
+        )
 
         assert response.status_code == 200
         assert island_props(response, "clone-form")["errors"] == [
@@ -145,7 +155,13 @@ class TestCloningAGang:
         monkeypatch.setattr("n26.analytics.record", remember)
         client.force_login(tester)
 
-        response = client.post(gang_clone_url(gang), {"name": "Ashen Echo"})
+        response = client.post(
+            gang_clone_url(gang),
+            {
+                "name": "Ashen Echo",
+                "request_key": clone_key(client, gang_clone_url(gang)),
+            },
+        )
 
         cloned = Gang.objects.exclude(pk=gang.pk).get()
         assert response.status_code == 302
@@ -169,7 +185,9 @@ class TestCloningAGang:
         url = gang_clone_url(gang)
 
         assert client.get(url).status_code == 200
-        response = client.post(url, {"name": "Mine"})
+        response = client.post(
+            url, {"name": "Mine", "request_key": clone_key(client, url)}
+        )
 
         cloned = Gang.objects.exclude(pk=gang.pk).get()
         assert response.status_code == 302
@@ -244,7 +262,10 @@ class TestNamingAModelClone:
         client.force_login(tester)
         before = Miniature.objects.count()
 
-        response = client.post(fighter_clone_url(vex), {"name": ""})
+        response = client.post(
+            fighter_clone_url(vex),
+            {"name": "", "request_key": clone_key(client, fighter_clone_url(vex))},
+        )
 
         assert response.status_code == 200
         assert Miniature.objects.count() == before
@@ -262,7 +283,13 @@ class TestNamingAModelClone:
         )
         client.force_login(tester)
 
-        response = client.post(fighter_clone_url(vex), {"name": "Vex Two"})
+        response = client.post(
+            fighter_clone_url(vex),
+            {
+                "name": "Vex Two",
+                "request_key": clone_key(client, fighter_clone_url(vex)),
+            },
+        )
 
         assert response.status_code == 200
         assert island_props(response, "clone-form")["errors"] == [
@@ -282,7 +309,13 @@ class TestCloningAModel:
         monkeypatch.setattr("n26.analytics.record", remember)
         client.force_login(tester)
 
-        response = client.post(fighter_clone_url(vex), {"name": "Vex Two"})
+        response = client.post(
+            fighter_clone_url(vex),
+            {
+                "name": "Vex Two",
+                "request_key": clone_key(client, fighter_clone_url(vex)),
+            },
+        )
 
         cloned = Miniature.objects.exclude(pk=vex.pk).get()
         assert response.status_code == 302

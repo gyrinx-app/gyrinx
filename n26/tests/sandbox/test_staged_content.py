@@ -42,6 +42,7 @@ from n26.tests.sandbox.actions import (
     section_of,
     targets_model,
 )
+from n26.tests.test_react_helpers import founding_key
 
 pytestmark = pytest.mark.django_db
 
@@ -220,7 +221,10 @@ class TestCreatingAGang:
         assert "Escher" in body
         assert "Ash Wastes Nomads" not in body
 
-        response = client.post(reverse("n26-create-gang"), founding_post(staged_type))
+        response = client.post(
+            reverse("n26-create-gang"),
+            {"request_key": founding_key(client), **founding_post(staged_type)},
+        )
 
         assert response.status_code == 200
         assert "not a gang type you can found" in response.content.decode()
@@ -233,7 +237,10 @@ class TestCreatingAGang:
         body = client.get(reverse("n26-create-gang")).content.decode()
         assert "Ash Wastes Nomads" in body
 
-        response = client.post(reverse("n26-create-gang"), founding_post(staged_type))
+        response = client.post(
+            reverse("n26-create-gang"),
+            {"request_key": founding_key(client), **founding_post(staged_type)},
+        )
 
         assert response.status_code == 302
         assert Gang.objects.get(name="Rust in Peace").gang_type == staged_type
