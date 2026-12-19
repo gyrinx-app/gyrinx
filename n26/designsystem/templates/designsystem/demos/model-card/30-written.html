@@ -1,3 +1,6 @@
 {# title: What the player wrote #}
-{# note: Lore and Notes are the two tabs a player writes rather than earns, and a dot on the tab is what says there is something behind it. Lore sits nearer the card because it is who the model is; notes are working state, read between games. Each panel carries a muted Edit, because a card is read far more often than it is written. #}
-<c-n26.model-card :card="model_card_written" notes_href="#" lore_href="#" />
+{# note: A dot marks a tab with saved text. Open Lore for the fighter’s story or Notes for reminders between games. #}
+{# layout: full #}
+<div class="max-w-2xl">
+    <c-n26.model-card :card="model_card_written" notes_href="#" lore_href="#" />
+</div>
