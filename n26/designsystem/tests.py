@@ -225,9 +225,7 @@ class TestTheReactMarks:
                 )
                 assert entry.is_file(), (component.slug, entry)
             if component.react_demos:
-                assert component.react_adapters or component.react_alternatives, (
-                    component.slug
-                )
+                assert component.react_names, component.slug
         for name, api in apis.items():
             source = (Path(settings.BASE_DIR) / api["source"]).read_text()
             assert api["signature"] in source, name
@@ -243,7 +241,7 @@ class TestTheReactMarks:
             component = catalog.REACT_COMPONENTS[name]
             assert link["href"] == f"/n26/design/c/{component.slug}/#{name}"
         assert page.select_one("#ReorderItem")
-        assert set(catalog.react_only()) == {
+        assert set(catalog.standalone_react_names()) == {
             box["id"] for box in page.select("#standalone details > [id]")
         }
         assert '"../../ui/reorder"' in page.select_one("#ReorderItem").get_text()
@@ -816,6 +814,15 @@ class TestTheShellStillDraws:
 
 
 class TestTheViewPreview:
+    def test_react_only_preview_runs_the_first_example(self, reader):
+        response = reader.get("/n26/design/view/filter-form/")
+        assert response.status_code == 200
+        page = BeautifulSoup(response.content, "html.parser")
+        (host,) = page.select('[data-react-name="gallery-examples"]')
+        assert json.loads(page.find(id=host["data-react-props"]).string) == {
+            "example": "filter-form/10-search-and-filter"
+        }
+
     def test_it_loads_the_menu_placement_script(self, reader):
         page = reader.get("/n26/design/view/view-dashboard/").content.decode()
         assert "n26/menu-position.js" in page
@@ -901,7 +908,16 @@ class TestCatalogueAPIs:
     def test_every_registered_component_and_part_has_readable_source(self):
         assert COMPONENTS
         for component in COMPONENTS:
-            assert component.api is not None, component.slug
+            if component.react_only:
+                assert not (component.tag or component.template or component.parts), (
+                    component.slug
+                )
+                assert not component.react_adapters, component.slug
+                assert component.demos and all(
+                    d.react_example and not d.template_name for d in component.demos
+                ), component.slug
+                continue
+            assert component.tag and component.api is not None, component.slug
             for part, api in component.part_apis:
                 assert api is not None, part.tag
 
@@ -1122,6 +1138,33 @@ class TestVisualGallery:
         }
         seen = [demo.react_example for item in COMPONENTS for demo in item.react_demos]
         assert files and sorted(seen) == sorted(files)
+
+    def test_react_component_has_its_own_page_without_a_cotton_template(self, reader):
+        path = "/n26/design/c/filter-form/"
+        response = reader.get(path)
+        assert response.status_code == 200
+        page = BeautifulSoup(response.content, "html.parser")
+        assert "React only" in page.h1.get_text()
+        assert page.select_one("a[href='#react-api']")
+        assert not page.select(
+            "#api, a[href='#api'], a[href*='cotton='], a[href*='compare=1']"
+        )
+        assert page.select_one("#FilterForm")
+        assert page.select_one("#FilterChoice")
+        assert page.select_one(
+            "#demo-search-and-filter [data-react-name='gallery-examples']"
+        )
+        assert reader.get(path, {"cotton": "search-and-filter"}).status_code == 404
+        (group,) = self.groups(reader, component="filter-form")
+        assert group["entries"]
+        for entry in group["entries"]:
+            (example,) = entry["examples"]
+            assert example["implementation"] == "React"
+            preview = reader.get(example["preview"])
+            assert preview.status_code == 200
+            assert b"gallery-examples" in preview.content
+        assert "FilterForm" not in catalog.standalone_react_names()
+        assert catalog.REACT_COMPONENTS["FilterChoice"].slug == "filter-form"
 
     def test_a_react_example_can_stand_alone(self, reader):
         path = "/n26/design/c/search-bar/"

@@ -797,6 +797,25 @@ def _write_gallery(tmp_path: Path, *, badge: str | None, extra: str | None) -> N
         (mismatched / "10-solid.html").write_text("<p>Solid</p>\n")
 
 
+def test_gallery_demos_requires_a_numbered_example_for_react_only_components(
+    tmp_path, monkeypatch, capsys
+):
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    _write_gallery(tmp_path, badge="<p>Solid</p>\n", extra=None)
+    catalog = tmp_path / "n26/designsystem/catalog.py"
+    with catalog.open("a") as source:
+        source.write('\nComponent(slug="filter-form", react_only=("FilterForm",))\n')
+    demos = tmp_path / "n26/frontend/islands/gallery-examples/filter-form"
+    demos.mkdir(parents=True)
+    (demos / "filters.tsx").touch()
+    assert runner.main(["gallery-demos"]) == 1
+    assert "filter-form" in capsys.readouterr().out
+    (demos / "10-filters.tsx").touch()
+    assert runner.main(["gallery-demos"]) == 0
+    assert "gallery-demos: ok" in capsys.readouterr().out
+
+
 def test_gallery_demos_rejects_a_directory_that_is_not_a_slug(
     tmp_path, monkeypatch, capsys
 ):

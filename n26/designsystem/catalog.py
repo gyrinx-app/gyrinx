@@ -19,15 +19,16 @@ class Part:
 @dataclass(frozen=True)
 class Component:
     slug: str
-    tag: str
-    template: str
     summary: str
+    tag: str = ""
+    template: str = ""
     notes: str = ""
 
     needs: tuple[str, ...] = ()
 
     parts: tuple[Part, ...] = ()
 
+    react_only: tuple[str, ...] = ()
     react_adapters: tuple[str, ...] = ()
     react_alternatives: tuple[str, ...] = ()
     react_note: str = ""
@@ -35,7 +36,7 @@ class Component:
 
     @property
     def api(self) -> introspect.ComponentApi | None:
-        return introspect.api_for(self.template)
+        return introspect.api_for(self.template) if self.template else None
 
     @property
     def part_apis(self) -> list[tuple[Part, introspect.ComponentApi | None]]:
@@ -57,12 +58,16 @@ class Component:
 
     @property
     def react_mounts(self) -> tuple[str, ...]:
+        if not self.template:
+            return ()
         return introspect.react_mounts(
             (self.template, *(part.template for part in self.parts))
         )
 
     @property
     def react_label(self) -> str:
+        if self.react_only:
+            return "React only"
         if self.react_mounts:
             return "Mounts React"
         if self.react_adapters:
@@ -76,8 +81,12 @@ class Component:
         return self.slug.replace("-", " ").capitalize()
 
     @property
+    def primary_react_names(self) -> tuple[str, ...]:
+        return self.react_only or self.react_adapters
+
+    @property
     def react_names(self) -> tuple[str, ...]:
-        return self.react_adapters + self.react_alternatives
+        return self.primary_react_names + self.react_alternatives
 
     @property
     def family(self) -> Family:
@@ -298,7 +307,14 @@ FAMILIES = (
     Family(
         COMPOSITIONS,
         "Actions and filters",
-        ("action-links", "button-group", "action-bar", "form-actions", "owned-actions"),
+        (
+            "action-links",
+            "button-group",
+            "action-bar",
+            "form-actions",
+            "filter-form",
+            "owned-actions",
+        ),
         scope="Controls",
     ),
     Family(
@@ -1937,6 +1953,21 @@ def _by_slug() -> dict[str, Component]:
                 summary="Available balance and price for one payment resource.",
             ),
             Component(
+                slug="filter-form",
+                react_only=("FilterForm", "FilterChoice"),
+                summary="Apply several filters together and keep the result in the URL.",
+                notes=(
+                    "Use FilterForm above a list when the player chooses several filters "
+                    "before seeing results. Gang History, Campaign Log and Battles use "
+                    "this arrangement. For instant results as someone types, use SearchBar. "
+                    "Pass the unfiltered URL as action. Restore the submitted values from "
+                    "the query and pass clearHref only when a filter or sort is active. "
+                    "Use FilterChoice for a select and Field for other controls. "
+                    "The examples use FilterPreview to keep results on this page. "
+                    "In the app, Django handles the GET request."
+                ),
+            ),
+            Component(
                 slug="form-actions",
                 tag="c-n26.form-actions",
                 template="n26/form_actions.html",
@@ -3381,14 +3412,17 @@ def _index(entries: list[Component]) -> dict[str, Component]:
 BY_SLUG = _by_slug()
 COMPONENTS = [c for family in FAMILIES for c in family.components]
 
-# An adapter's own page is the best destination when another entry also
-# suggests it as an alternative.
+# Prefer the component's own page over one that suggests it as an alternative.
 REACT_COMPONENTS = {
     name: component for component in COMPONENTS for name in component.react_alternatives
-} | {name: component for component in COMPONENTS for name in component.react_adapters}
+} | {
+    name: component
+    for component in COMPONENTS
+    for name in component.primary_react_names
+}
 
 
-def react_only() -> list[str]:
+def standalone_react_names() -> list[str]:
     return sorted(introspect.react_apis().keys() - REACT_COMPONENTS.keys())
 
 

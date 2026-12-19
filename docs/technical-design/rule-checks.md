@@ -35,7 +35,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `cotton-newline` | file bytes of `gyrinx/templates/cotton/`, and of N26 components that say "This renders inline", end without `\n` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Block components under `n26/core/templates/cotton/` may end with a newline. `n26/flair/staff.html` omits the newline and does not say the sentence, so it is not scanned. The pytest `test_component_files_have_no_trailing_newline` in `n23/core/tests/test_cotton_badge.py` stays until Pruner removes it. |
 | `scripts/rule_checks.py` `cotton-comment` | N26 `n26/core/templates/cotton/**/*.html` opens with `{% comment %}...{% endcomment %}` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Leading whitespace and `{% load %}` may come first. Matches `introspect._COMMENT`: `{% comment "name" %}` and `{%- comment %}` are not the block. "This renders inline" stays on `cotton-newline`. |
 | `scripts/rule_checks.py` `hash-comment` | a `{#` with no later `#}`, in `*.html` under `gyrinx/`, `n23/`, and `n26/`; and a `{#` whose next `#}` is on a later line, in `*.html` under `gyrinx/templates/cotton/` and `n26/core/templates/cotton/` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. djlint D058 covers a cross-line span in the templates it lints and skips a `{#` with no `#}`. Cotton directories are excluded from djlint. A `{#` inside `{% comment %}`, `{{ }}`, or `{% %}` is not a match. The pytest `test_no_multiline_hash_comments` in `n23/core/tests/test_cotton_call_site_gates.py` scans `gyrinx` and `n23` only. It stays until Pruner removes it. |
-| `scripts/rule_checks.py` `gallery-demos` | AST of `Component(slug=...)` literals in `n26/designsystem/catalog.py` against directory names under `templates/designsystem/demos/`, `NN-name.html` filenames for `*.html` in that tree, and two files in one directory whose stems strip with `^(\d+)[-_]` to the same slug | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `demos/refinement/` is the refinement lab, not a catalog slug. Its filenames still match `NN-name.html`. A repeated stripped slug shares `id="demo-{slug}"`. |
+| `scripts/rule_checks.py` `gallery-demos` | AST of `Component(slug=...)` literals in `n26/designsystem/catalog.py` against numbered TSX demos for `react_only` entries or directory names under `templates/designsystem/demos/` for Cotton, `NN-name.html` filenames for `*.html` in that tree, and two files in one directory whose stems strip with `^(\d+)[-_]` to the same slug | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `demos/refinement/` is the refinement lab, not a catalog slug. Its filenames still match `NN-name.html`. A repeated stripped slug shares `id="demo-{slug}"`. |
 | `scripts/rule_checks.py` `gallery-extends` | Django lexer scan of `{% extends %}` under `templates/designsystem/demos/` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `{# #}`, `{% comment %}`, `{% verbatim %}`, and `{{ }}` are not the tag. Pages outside `demos/` may extend. |
 | `scripts/rule_checks.py` `gallery-meta` | leading `{# key: value #}` comments under `templates/designsystem/demos/`; any other leading `{# #}` fails, the key must be `title`, `note`, or `layout`, and `layout` must be `row`, `col`, or `full` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Blank lines stay in the run, as in `demos.py`. A `{# ... #}` line continues the scan, and one that is not `key: value` fails. The first other line ends it, so `{# djlint:off #}` in the body is not a key and a `layout` there is not metadata. Omitting `layout` is the row default. |
 | `scripts/rule_checks.py` `gallery-template` | AST of non-empty `template` string literals on `Component` and `Part` in `n26/designsystem/catalog.py`, checked as files | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Roots match `designsystem.introspect`: `n26/core/templates/cotton/ui/`, `n26/core/templates/cotton/`, and installed `django-cotton-ui` `templates/cotton/ui/`. An empty path is not a file. |
@@ -704,16 +704,15 @@ scripts it deletes. Do not combine them.
 9. **Gallery demo directories.** Done. `gallery-demos`
    (`scripts/rule_checks/rules/gallery_demos.py`) reads
    `Component(slug=...)` string literals from
-   `n26/designsystem/catalog.py` and the directory names under
-   `n26/designsystem/templates/designsystem/demos/`. A directory that is
-   not a slug fails. A slug with no directory, or a directory with no
-   `.html` file, fails, because the component page then says "No examples
-   yet". `demos/refinement/` is allowed: `n26/designsystem/refinement.py`
-   loads it with `demos_for("refinement")` and it is not a catalog
-   component. `--self-test` uses
+   `n26/designsystem/catalog.py`. A `react_only` entry requires a
+   `NN-name.tsx` under `n26/frontend/islands/gallery-examples/<slug>/`.
+   A Cotton entry needs a directory and an HTML example under
+   `n26/designsystem/templates/designsystem/demos/`. Only the refinement
+   lab loads a demo directory outside the catalogue.
+   `--self-test` uses
    `scripts/rule_checks/examples/gallery-demos/`. The same `rule-checks`
    hook and ci-checks step run it. The hook's `files` pattern includes
-   `n26/designsystem/catalog.py`, so a catalog-only slug edit runs it.
+   `n26/designsystem/catalog.py` and TSX files under `gallery-examples/`.
 10. **N26 app wiring.** Done. `n26-apps`
     (`scripts/rule_checks/rules/n26_apps.py`) reads `AppConfig.name` and
     `label` from `n26/core/apps.py`, `n26/library/apps.py`, and

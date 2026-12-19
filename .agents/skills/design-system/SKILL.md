@@ -15,11 +15,12 @@ For **N26** use this workflow.
    a live example at `/n26/design/` and a page that uses it.
 2. Reuse the highest-level component that fits. Follow [n26-react](../n26-react/SKILL.md)
    for interactions. Search `/n26/design/react/ui/` for imports and props.
-   Compare both implementations at `/n26/design/gallery/?compare=1`.
+   Start with the React example. Compare existing pairs at `/n26/design/gallery/?compare=1`.
 3. Replace local copies within the area you touch when behaviour can be preserved.
    Extend a component if the same decision applies to other callers. Use tokens
    from `n26/designsystem/assets/app.css` for shared styles.
 4. For a reusable pattern, update the [catalogue and live examples](../../../n26/designsystem/AGENTS.md).
+   A React component can have its own entry and numbered TSX examples without Cotton.
 5. Check the example and the page at mobile and desktop widths in both themes.
    Follow the [browser checks](../../../docs/developing-gyrinx/testing.md#n26-design-checks)
    for shared changes.

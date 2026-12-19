@@ -15,12 +15,12 @@
             {% endfor %}
         </div>
     {% endif %}
-    {% if component.react_adapters or component.react_alternatives %}
+    {% if component.react_names %}
         <p class="max-w-prose text-sm text-muted">
             Open a component to see its import, props and types declared in the same file.
             Follow the source link for imported types.
         </p>
-        {% for name in component.react_adapters %}
+        {% for name in component.primary_react_names %}
             {% include "designsystem/_react_signature.html" with api=apis|get:name %}
         {% endfor %}
         {% if component.react_alternatives %}

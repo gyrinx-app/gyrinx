@@ -333,7 +333,7 @@ export function GalleryNav(props: GalleryNavProps) {
                 {standalone.length > 0 && (
                     <div className="py-2">
                         <Text variant="eyebrow" className="mb-1 px-3">
-                            React only
+                            Other React exports
                         </Text>
                         {standalone.map((page) => (
                             <PageLink key={page.href} page={page} />
