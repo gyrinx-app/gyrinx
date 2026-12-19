@@ -31,6 +31,46 @@
 
 @source inline("inline-block size-2 rounded-full bg-accent align-middle");
 
+/* Gang rows share one grid in the dashboard, gang index and Cotton fallback.
+   The narrow layout moves the artwork up beside the actions so every number
+   can use the full row. Tables size against their own query container. */
+@utility n26-gang-row {
+    @apply relative grid items-center gap-x-2 gap-y-2 px-1 py-3 hover:bg-ink-500/5 @md:gap-x-4;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "name art actions" "figures figures figures";
+
+    & .n26-row-link {
+        overflow-wrap: anywhere;
+    }
+
+    @variant @md {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas: "name actions" "figures actions";
+    }
+
+    @variant @2xl {
+        grid-template-areas: "name figures actions";
+    }
+}
+
+@utility n26-gang-totals {
+    @apply min-w-0 w-full justify-self-start @md:max-w-xs;
+    grid-area: figures;
+
+    /* Reserve the same column for rows with and without artwork. */
+    & > .n26-icon-inline {
+        --n26-icon-size: 2.25rem;
+        grid-area: art;
+        width: var(--n26-icon-size);
+    }
+    & dl {
+        @apply grid w-full grid-cols-[repeat(5,minmax(max-content,1fr))];
+    }
+    & dl > div {
+        @apply px-1.5 @max-3xs:px-0.5;
+    }
+}
+
 @utility n26-form-section-card {
     @apply rounded-box border border-box-border bg-white p-4 sm:p-6 dark:bg-surface;
 }

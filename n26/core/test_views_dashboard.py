@@ -192,8 +192,8 @@ class TestTheGangRows:
         gang.gang_type.save(update_fields=["icon_url"])
         client.force_login(tester)
         body = client.get(reverse("n26-dashboard")).content.decode()
-        assert "[--n26-icon-size:2.25rem]" in body
-        assert 'r="9"' in body
+        soup = BeautifulSoup(body, "html.parser")
+        assert soup.select_one('.n26-gang-totals .n26-icon-inline svg circle[r="9"]')
 
     def test_the_gangs_page_still_has_the_edit_button(self, client, tester, gang):
         client.force_login(tester)

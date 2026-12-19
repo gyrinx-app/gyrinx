@@ -9,7 +9,7 @@ Keep the actions cell relative so its buttons stay clickable above the stretched
 Name the column widths. Auto sizes each row to its own content, so wealth strips will not line up.
 Keep the type outside the name link so the accessible name stays the gang's name only.
 The colour mark sits inside the name link so the focus ring covers both and they cannot wrap apart.
-The actions cell spans both grid rows so the buttons sit against the name and the wealth strip together.
+At narrow widths keep actions beside the name. The wealth strip needs the whole next row.
 Campaign links must be supplied only for campaigns the reader can see.
 Pass the owner's name as text. A user object will not draw as a link here.
 The sheet must carry model_count. The strip leads with it.
@@ -24,10 +24,9 @@ In the menu layout, a type with no artwork still holds its slot on the wide layo
         owner="" campaign_name="" campaign_href="" class="" />
 
 <div data-record-row data-record-type="{{ type }}" data-record-search="{{ name|add:' '|add:type|lower }}"
-     class="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-1 py-3
-            hover:bg-ink-500/5 {% if layout == 'menu' %}@2xl:grid-cols-[minmax(0,1fr)_20rem_auto]{% else %}@2xl:grid-cols-[minmax(0,1fr)_17rem_9rem]{% endif %} {{ class }}">
+     class="n26-gang-row {% if layout == 'menu' %}@2xl:grid-cols-[minmax(0,1fr)_20rem_auto]{% else %}@2xl:grid-cols-[minmax(0,1fr)_17rem_9rem]{% endif %} {{ class }}">
 
-    <div class="col-start-1 row-start-1 min-w-0">
+    <div class="min-w-0 [grid-area:name]">
 
         <a href="{{ href }}"
            class="n26-row-link rounded-control text-base font-semibold text-ink-900 focus-ring dark:text-ink-100">
@@ -50,22 +49,21 @@ In the menu layout, a type with no artwork still holds its slot on the wide layo
     </div>
 
     {% if layout == "menu" %}
-        <div class="col-start-1 row-start-2 flex min-w-0 items-center gap-3 justify-self-start
-                    @2xl:col-start-2 @2xl:row-start-1">
+        <div class="n26-gang-totals contents items-center gap-3 @md:flex">
             {% with artwork=type_icon|safe_artwork %}
-                <span class="n26-icon-inline [--n26-icon-size:2.25rem] text-ink-800 dark:text-ink-200 {% if not artwork %}hidden @2xl:inline-flex{% endif %}"
+                <span class="n26-icon-inline text-ink-800 dark:text-ink-200 {% if not artwork %}hidden @2xl:inline-flex{% endif %}"
                       aria-hidden="true">{{ artwork }}</span>
             {% endwith %}
-            <c-n26.wealth :sheet="sheet" lead="models" class="min-w-0" />
+            <c-n26.wealth :sheet="sheet" lead="models" class="min-w-0 flex-1 [grid-area:figures]" />
         </div>
     {% else %}
         <c-n26.wealth :sheet="sheet" lead="models"
-                      class="col-start-1 row-start-2 justify-self-start @2xl:col-start-2 @2xl:row-start-1" />
+                      class="n26-gang-totals" />
     {% endif %}
 
-    <div class="relative col-start-2 row-start-1 row-span-2 flex shrink-0 flex-col
+    <div class="relative [grid-area:actions] flex shrink-0 flex-col
                 items-stretch gap-2 justify-self-end
-                @2xl:col-start-3 @2xl:row-span-1 @2xl:flex-row @2xl:items-center">
+                @2xl:flex-row @2xl:items-center">
         {% if layout == "menu" and static_menu %}
             <details class="relative text-sm">
                 <summary aria-label="Actions for {{ name }}" class="cursor-pointer focus-ring">Actions</summary>
