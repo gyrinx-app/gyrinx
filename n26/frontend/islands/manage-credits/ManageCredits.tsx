@@ -5,7 +5,7 @@ import {
     Button,
     ButtonLink,
     Field,
-    FieldErrors,
+    FieldErrorSummary,
     FormActions,
     FormSection,
     Input,
@@ -125,25 +125,11 @@ export function ManageCredits(
                 value={values.request_key}
             />
             {hasErrors && (
-                <div
+                <FieldErrorSummary
                     ref={summary}
-                    tabIndex={-1}
-                    role="alert"
                     aria-label="Save errors"
-                >
-                    <FieldErrors
-                        errors={[
-                            ...(errors.__all__ ?? []),
-                            ...(errors.request_key ?? []),
-                            ...(notice ? [notice] : []),
-                        ]}
-                    />
-                    {!notice &&
-                        !errors.__all__?.length &&
-                        !errors.request_key?.length && (
-                            <p>Check the highlighted fields.</p>
-                        )}
-                </div>
+                    messages={[errors.__all__, errors.request_key, notice]}
+                />
             )}
             <fieldset disabled={form.frozen} className="contents">
                 <FormSection boxed title="The change">

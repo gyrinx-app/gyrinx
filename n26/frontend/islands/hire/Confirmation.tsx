@@ -6,7 +6,7 @@ import {
     Dialog,
     Field,
     FieldDescription,
-    FieldErrors,
+    FieldErrorSummary,
     FormActions,
     Input,
     useWorkflowForm,
@@ -154,19 +154,11 @@ export function Confirmation(
                     />
                 ))}
             {(form.hasErrors || notice) && (
-                <div
+                <FieldErrorSummary
                     ref={form.summary}
-                    role="alert"
-                    tabIndex={-1}
                     aria-label="Hire errors"
-                >
-                    <FieldErrors
-                        errors={[...topErrors, ...(notice ? [notice] : [])]}
-                    />
-                    {!topErrors.length && !notice && (
-                        <p>Check the highlighted fields.</p>
-                    )}
-                </div>
+                    messages={[topErrors, notice]}
+                />
             )}
             <fieldset disabled={frozen} className="min-w-0 space-y-4">
                 <Field
