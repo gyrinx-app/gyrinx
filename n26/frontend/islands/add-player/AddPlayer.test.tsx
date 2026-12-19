@@ -1,9 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
     AddPlayer,
     inviteHref,
-    readPlayerPage,
     searchHref,
     type AddPlayerProps,
 } from "./AddPlayer";
@@ -14,6 +13,8 @@ function page(overrides: Partial<AddPlayerProps> = {}): AddPlayerProps {
     return {
         action: "/n26/campaigns/1/players/add/",
         csrfToken: "csrf",
+        viewer: "3",
+        removing: null,
         query: "",
         badges: {},
         players: [],
@@ -25,7 +26,13 @@ function page(overrides: Partial<AddPlayerProps> = {}): AddPlayerProps {
     };
 }
 
+afterEach(() => {
+    vi.unstubAllGlobals();
+    sessionStorage.clear();
+});
+
 beforeEach(() => {
+    history.replaceState(null, "", page().action);
     Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
         configurable: true,
         value(this: HTMLDialogElement) {
@@ -58,14 +65,8 @@ function foundPage(note = "") {
         result: "",
         people: [{ id: "9", person: vex, note }],
     });
-    return `<div data-react-name="add-player" data-react-props="player-props"></div><script id="player-props" type="application/json">${JSON.stringify(body)}</script>`;
+    return JSON.stringify(body);
 }
-
-it("reads the players island out of a page response", () => {
-    const read = readPlayerPage(foundPage("Already asked"));
-    expect(read?.people[0]?.note).toBe("Already asked");
-    expect(readPlayerPage("<p>Missing</p>")).toBeNull();
-});
 
 it("refreshes a search in place and keeps the field", async () => {
     vi.useFakeTimers();
@@ -74,7 +75,7 @@ it("refreshes a search in place and keeps the field", async () => {
         async () =>
             new Response(foundPage(), {
                 status: 200,
-                headers: { "Content-Type": "text/html" },
+                headers: { "Content-Type": "application/json" },
             }),
     );
     vi.stubGlobal("fetch", fetchMock);
@@ -92,7 +93,10 @@ it("refreshes a search in place and keeps the field", async () => {
         });
         expect(fetchMock).toHaveBeenCalledWith(
             "/n26/campaigns/1/players/add/?q=vex",
-            { credentials: "same-origin" },
+            {
+                credentials: "same-origin",
+                headers: { Accept: "application/json" },
+            },
         );
         expect(onNavigate).not.toHaveBeenCalled();
         expect(screen.getByRole("link", { name: "Invite" })).toBeTruthy();
@@ -300,12 +304,13 @@ it("does not run a queued search after the username has moved on", async () => {
 
 it("restores an invitation address without pushing another entry", async () => {
     const asking = {
+        requestKey: "first",
         id: "9",
         name: "nyx",
         title: "Invite nyx",
         lead: "This will send a notification. They can accept or decline.",
     };
-    const html = `<div data-react-name="add-player" data-react-props="player-props"></div><script id="player-props" type="application/json">${JSON.stringify(page({ query: "nyx", asking, result: "" }))}</script>`;
+    const html = JSON.stringify(page({ query: "nyx", asking, result: "" }));
     vi.stubGlobal(
         "fetch",
         vi.fn(async () => new Response(html, { status: 200 })),
@@ -343,6 +348,7 @@ it("names who is already in and who can be invited", () => {
                 empty: "",
                 players: [
                     {
+                        id: "9",
                         person: vex,
                         state: { label: "Invited", color: "orange" },
                         removeHref: "/n26/campaigns/1/players/9/remove/",
@@ -381,6 +387,7 @@ it("posts the invitation message for the person named in the address", () => {
             {...page({
                 query: "vex",
                 asking: {
+                    requestKey: "first",
                     id: "9",
                     name: "vex_ordo",
                     title: "Invite vex_ordo",
@@ -404,48 +411,224 @@ it("posts the invitation message for the person named in the address", () => {
     expect(data.get("user")).toBe("9");
     expect(data.get("message")).toBe("Sunday.");
     expect(data.get("csrfmiddlewaretoken")).toBe("csrf");
-    expect(
-        screen.getByRole("link", { name: "Cancel" }).getAttribute("href"),
-    ).toBe("/n26/campaigns/1/players/add/?q=vex");
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
 });
 
-it("ignores a second invitation while the first is still leaving the page", () => {
+const asking = {
+    requestKey: "first",
+    id: "9",
+    name: "vex_ordo",
+    title: "Invite vex_ordo",
+    lead: "",
+};
+const player = {
+    id: "9",
+    person: vex,
+    state: { label: "Invited", color: "orange" as const },
+    removeHref: "/n26/campaigns/1/players/9/remove/",
+};
+const result = { id: "9", person: vex, note: "" };
+const initial = page({ query: "vex", people: [result], result: "" });
+const invited = page({
+    query: "vex",
+    players: [player],
+    empty: "",
+    people: [{ ...result, note: "Already asked" }],
+    result: "",
+});
+const success = {
+    requestKey: "first",
+    roster: invited,
+    notice: "Invited vex_ordo.",
+};
+
+it("updates the roster without losing the filtered results", async () => {
+    const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ ...initial, asking }))
+        .mockResolvedValueOnce(Response.json(success));
+    vi.stubGlobal("fetch", fetchMock);
+    const onNavigate = vi.fn();
+    render(<AddPlayer {...initial} onNavigate={onNavigate} />);
+    const search = screen.getByRole("searchbox");
+    const link = screen.getByRole("link", { name: "Invite" });
+    fireEvent.click(link);
+    const message = await screen.findByRole("textbox", { name: "Message" });
+    expect(location.search).toBe("?q=vex&invite=9");
+    fireEvent.change(message, { target: { value: "Sunday." } });
+    const send = screen.getByRole<HTMLButtonElement>("button", {
+        name: "Send invitation",
+    });
+    const form = send.form!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(send.disabled).toBe(true);
+    expect(await screen.findByText("Invited vex_ordo.")).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [href, init] = fetchMock.mock.calls[1]!;
+    expect(href).toBe(initial.action + "?q=vex");
+    expect(Object.fromEntries(init.body)).toMatchObject({
+        user: "9",
+        message: "Sunday.",
+        request_key: "first",
+        csrfmiddlewaretoken: "csrf",
+    });
+    expect(screen.getByText("Already asked")).toBeTruthy();
+    expect(screen.getByText("Invited")).toBeTruthy();
+    expect(screen.getByRole("searchbox")).toBe(search);
+    expect(document.activeElement).toBe(search);
+    expect(search).toHaveProperty("value", "vex");
+    expect(location.search).toBe("?q=vex");
+    expect(onNavigate).not.toHaveBeenCalled();
+});
+
+it("retries the original invitation after a lost response and reload", async () => {
+    const fetchMock = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValueOnce(Response.json(success));
+    vi.stubGlobal("fetch", fetchMock);
+    const form = render(<AddPlayer {...initial} asking={asking} />);
+    fireEvent.change(screen.getByRole("textbox"), {
+        target: { value: "Sunday." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send invitation" }));
+    await screen.findByText("Retry save");
+    form.unmount();
     render(
-        <AddPlayer
-            {...page({
-                asking: {
-                    id: "9",
-                    name: "vex_ordo",
-                    title: "Invite vex_ordo",
-                    lead: "This will send a notification. They can accept or decline.",
-                },
-            })}
-        />,
+        <AddPlayer {...initial} asking={{ ...asking, requestKey: "new" }} />,
     );
+    expect(screen.getByRole("textbox")).toHaveProperty("value", "Sunday.");
+    expect(screen.getByRole("textbox")).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: "Retry save" }));
+    expect(await screen.findByText("Invited vex_ordo.")).toBeTruthy();
+    expect(fetchMock.mock.calls[1]![1].body.toString()).toBe(
+        fetchMock.mock.calls[0]![1].body.toString(),
+    );
+    expect(sessionStorage.length).toBe(0);
+});
+
+it("reviews a stale removal before updating the roster", async () => {
+    const removing: NonNullable<AddPlayerProps["removing"]> = {
+        title: "Remove vex_ordo?",
+        lead: "",
+        action: player.removeHref,
+        csrfToken: "csrf",
+        submitLabel: "Remove",
+        submitVariant: "danger",
+        cancelUrl: initial.action,
+        cancelLabel: "Cancel",
+        breadcrumbs: [],
+        alerts: [],
+        facts: [],
+        checkbox: null,
+        hidden: [],
+        notes: [],
+        sections: [],
+        empty: "",
+        bullets: [],
+        errors: [],
+        choice: {
+            name: "gangs",
+            legend: "Their gangs",
+            items: ["Rust Kings"],
+            options: [
+                {
+                    label: "Keep",
+                    description: "",
+                    value: "keep",
+                    checked: true,
+                },
+                {
+                    label: "Remove gangs",
+                    description: "",
+                    value: "remove",
+                    checked: false,
+                },
+            ],
+        },
+        command: { viewer: "3", requestKey: "first", revision: "old" },
+    };
+    const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ ...invited, removing }))
+        .mockResolvedValueOnce(
+            Response.json(
+                { errors: { __all__: ["Things changed."] } },
+                { status: 409 },
+            ),
+        )
+        .mockResolvedValueOnce(
+            Response.json({
+                ...invited,
+                removing: {
+                    ...removing,
+                    command: {
+                        ...removing.command,
+                        requestKey: "second",
+                        revision: "new",
+                    },
+                    choice: {
+                        ...removing.choice,
+                        items: ["Rust Kings", "Iron Hounds"],
+                    },
+                },
+            }),
+        )
+        .mockResolvedValueOnce(
+            Response.json({
+                requestKey: "second",
+                roster: initial,
+                notice: "Removed vex_ordo.",
+            }),
+        );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<AddPlayer {...invited} />);
+    fireEvent.click(screen.getByRole("link", { name: "Remove vex_ordo" }));
+    fireEvent.click(await screen.findByLabelText("Remove gangs"));
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(await screen.findByText("Things changed.")).toBeTruthy();
+    expect(screen.getByText("Invited")).toBeTruthy();
+    expect(fetchMock.mock.calls[1]![1].body.get("gangs")).toBe("remove");
+    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    await screen.findByText("Iron Hounds");
+    expect(screen.getByLabelText("Keep")).toHaveProperty("checked", true);
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(await screen.findByText("Removed vex_ordo.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Invite" })).toBeTruthy();
+    expect(Object.fromEntries(fetchMock.mock.calls[3]![1].body)).toMatchObject({
+        request_key: "second",
+        revision: "new",
+        gangs: "keep",
+    });
+});
+
+it("keeps Back guarded until the first submit completes", async () => {
+    let release: (response: Response) => void = () => {};
+    const fetchMock = vi.fn(
+        () =>
+            new Promise<Response>((resolve) => {
+                release = resolve;
+            }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    history.replaceState(null, "", initial.action + "?q=vex&invite=9");
+    render(<AddPlayer {...initial} asking={asking} />);
     const form = screen.getByRole<HTMLButtonElement>("button", {
         name: "Send invitation",
     }).form!;
-    const first = new Event("submit", { bubbles: true, cancelable: true });
-    const second = new Event("submit", { bubbles: true, cancelable: true });
-    act(() => {
-        form.dispatchEvent(first);
-        form.dispatchEvent(second);
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await act(async () => {
+        await Promise.resolve();
     });
-    expect(first.defaultPrevented).toBe(false);
-    expect(second.defaultPrevented).toBe(true);
-    expect(
-        screen.getByRole<HTMLButtonElement>("button", {
-            name: "Send invitation",
-        }).disabled,
-    ).toBe(true);
     act(() => {
-        window.dispatchEvent(
-            new PageTransitionEvent("pageshow", { persisted: true }),
-        );
+        history.replaceState(null, "", initial.action + "?q=vex");
+        window.dispatchEvent(new PopStateEvent("popstate"));
     });
-    expect(
-        screen.getByRole<HTMLButtonElement>("button", {
-            name: "Send invitation",
-        }).disabled,
-    ).toBe(false);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(location.search).toBe("?q=vex&invite=9");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => release(Response.json(success)));
+    expect(await screen.findByText("Invited vex_ordo.")).toBeTruthy();
 });

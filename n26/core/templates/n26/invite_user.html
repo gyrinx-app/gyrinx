@@ -1,23 +1,6 @@
 {% extends "n26/layouts/base.html" %}
 {% load react %}
-{% comment %}
-Choose one of your campaigns and send the invitation. The island posts this view's form.
-{% endcomment %}
 {% block head_title %}Invite {{ person.username }}{% endblock %}
 {% block content %}
-    <div class="max-w-3xl space-y-8">
-        <c-n26.page-header title="Invite {{ person.username }}"
-                           lead="Select a campaign and send an invitation.">
-            <c-slot name="breadcrumb">
-                <c-ui.breadcrumbs>
-                    <c-ui.breadcrumbs.item href="{% url 'n26-dashboard' %}">Home</c-ui.breadcrumbs.item>
-                    <c-ui.breadcrumbs.item href="{% url 'user-profile' person.username %}">{{ person.username }}</c-ui.breadcrumbs.item>
-                    <c-ui.breadcrumbs.item :current="True">
-                        Invite
-                    </c-ui.breadcrumbs.item>
-                </c-ui.breadcrumbs>
-            </c-slot>
-        </c-n26.page-header>
-        {% react_island "invite-user" invite_user %}
-    </div>
+    {% react_island "invite-user" invite_user %}
 {% endblock %}

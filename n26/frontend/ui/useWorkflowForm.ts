@@ -51,6 +51,7 @@ export function useWorkflowForm<
     ) => WorkflowResult | null;
     onNavigate?: (url: string) => void;
     onComplete?: () => void;
+    onPending?: (value: boolean) => void;
     onReload?: () => void;
 }) {
     const [fields] = useState(() =>
@@ -136,6 +137,7 @@ export function useWorkflowForm<
     async function submit(body: URLSearchParams, labels?: URLSearchParams) {
         if (inFlight.current || conflicted) return;
         inFlight.current = true;
+        options.onPending?.(true);
         unknownOutcome.current = true;
         setPending(true);
         setNotice("");
@@ -227,6 +229,7 @@ export function useWorkflowForm<
             setUncertain(unknownOutcome.current);
         } finally {
             inFlight.current = false;
+            options.onPending?.(false);
             setPending(false);
             setFailure((n) => n + 1);
         }

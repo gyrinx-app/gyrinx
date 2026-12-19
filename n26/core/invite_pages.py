@@ -1,7 +1,6 @@
-"""Props for the invite-user and add-player islands.
+"""The campaign roster and the two entry points for invitations."""
 
-Each island posts the fields the existing Django form already validates.
-"""
+from uuid import uuid4
 
 from django.middleware.csrf import get_token
 from django.urls import reverse
@@ -25,6 +24,10 @@ def invite_page(request, person, form, options, existing):
     """Campaign choice and message for inviting one person."""
     return {
         "action": reverse("n26-invite-user", args=[person.username]),
+        "homeUrl": reverse("n26-dashboard"),
+        "requestKey": str(uuid4()),
+        "viewer": str(request.user.pk),
+        "user": str(person.pk),
         "cancelUrl": reverse("user-profile", args=[person.username]),
         "csrfToken": get_token(request),
         "submitLabel": "Invite" if options else "",
@@ -64,9 +67,14 @@ def _state(state):
     return {"label": label, "color": color}
 
 
-def add_player_page(request, campaign, *, players, people, asked, query, asking):
+def add_player_page(request, campaign, *, players, people, query, asking, removing):
     """Players already in the campaign, and the accounts a search found."""
     badges = {}
+    asked = {
+        player.user_id
+        for player in players
+        if player.state != CampaignParticipant.State.DECLINED
+    }
     found = [
         {
             "id": str(person.pk),
@@ -79,9 +87,12 @@ def add_player_page(request, campaign, *, players, people, asked, query, asking)
         "action": reverse("n26-campaign-add-player", args=[campaign.pk]),
         "csrfToken": get_token(request),
         "query": query,
+        "viewer": str(request.user.pk),
+        "removing": removing,
         "badges": badges,
         "players": [
             {
+                "id": str(player.user_id),
                 "person": person_link(player.user, badges),
                 "state": _state(player.state),
                 "removeHref": reverse(
@@ -105,6 +116,7 @@ def add_player_page(request, campaign, *, players, people, asked, query, asking)
             if asking is None
             else {
                 "id": str(asking.pk),
+                "requestKey": str(uuid4()),
                 "name": asking.username,
                 "title": f"Invite {asking.username}",
                 "lead": "This will send a notification. They can accept or decline.",
