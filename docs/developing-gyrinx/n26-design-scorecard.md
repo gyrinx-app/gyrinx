@@ -54,27 +54,37 @@ level using each entry’s `demos`, `react_adapters`, `react_mounts`,
 
 ## Browser evidence
 
-These are historical Chromium measurements on macOS with fixed player data
-at 375, 768 and 1440px in light and dark. Keep them separate from current
-source counts until a full run on the same platform replaces them.
+Run the [full browser matrix](testing.md#n26-design-checks) using Chromium on
+macOS with fixed player data. The comparison uses widths of 375, 768 and
+1440px in both themes. The latest complete run at `39d06b788` produced
+2,412 screenshots. It covered 369 demos at each width and theme, 12 gallery
+views, the staff tools and seven player states. The dashboard and gang
+index are new, so compare the five original player states separately.
 
-| Measure | Reference | Later evidence or next review |
-| --- | ---: | --- |
-| Entries captured at all three widths in both themes | 136/136 | Full coverage in the original [browser checks](https://github.com/gyrinx-app/gyrinx/pull/3747) |
-| Detail pages wider than the viewport at each width | 13 / 1 / 0 | Review long source snippets and rich text |
-| Demo canvases with overflow at each width | 16 / 1 / 0 | Inspect intentional scrolling separately |
-| Entries with axe findings in light / dark | 55 / 53 | 46 / 39 after [button feedback](https://github.com/gyrinx-app/gyrinx/pull/3762) |
-| Player axe findings across states and widths | 54 | 6 after [gang figures](https://github.com/gyrinx-app/gyrinx/pull/3759) |
-| Unexplained differences in two repeat runs | 0/2,310 | Review every new diff |
+| Measure | Reference | Latest full run |
+| --- | ---: | ---: |
+| Entries captured at all three widths in both themes | 136/136 | 136/136 |
+| Detail pages wider than the viewport at each width | 13 / 1 / 0 | 6 / 1 / 0 |
+| Demo canvases with overflow at each width | 16 / 1 / 0 | 9 / 1 / 0 |
+| Entries with axe findings in light / dark | 55 / 53 | 45 / 38 |
+| Player axe findings across five states and six settings | 54 | 6 |
 
-A gallery entry counts once per affected theme. The player total counts
-each finding on the gang sheet, Hire, campaign, and initial and rejected
-credit forms at each width and theme. Dark Save text contrast rose from
-3.21 to 6.74 at rest, 8.40 on hover and 10.67 on press. That cleared six
-reports. Hire lost 18 name mismatches and 24 small targets. The six
-remaining reports were light Lore and Notes tabs. Linux also allows a
-small campaign gang link near its owner link. Both platforms reject player
-page overflow.
+At 375px, inspect rich text, radio cards, navigation, pagination, action
+bars and model cards. Only the rich text sanitising example still widens
+the page at 768px. The gang sheet budget example has internal overflow at
+375px. Distinguish an intentionally scrollable region from a hidden action.
+No measured gallery or player page exceeded its viewport.
+
+Each affected entry counts once per theme. The five player states are the
+gang sheet, Hire, campaign, and initial and rejected credit forms. Their
+remaining reports are the light Lore and Notes tabs. The dashboard adds
+one report per light width. Linux has a separate allowance for a campaign
+gang link near its owner link. These are review candidates. Player page
+overflow and new findings outside the recorded allowances fail the check.
+
+Two reference runs matched all 2,310 captures. The larger matrix has
+different routes and example counts. Compare matching routes at the
+same width and theme and inspect additions separately.
 
 The button run on top of `73f8647f5` changed 207 of 2,310 captures.
 Review identified updated success and danger colours and pending controls
