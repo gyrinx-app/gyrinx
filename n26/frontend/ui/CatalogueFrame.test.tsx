@@ -5,7 +5,7 @@ import { CatalogueFrame } from "./CatalogueFrame";
 
 afterEach(() => window.history.replaceState(null, "", "/"));
 
-const sections = [
+const sampleSections = [
     {
         name: "Armour",
         categories: [
@@ -30,6 +30,17 @@ const sections = [
         ],
     },
     {
+        name: "Uncategorised",
+        categories: [
+            {
+                name: "",
+                entries: [
+                    { key: "straps", name: "Loose straps", basePrice: 5 },
+                ],
+            },
+        ],
+    },
+    {
         name: "Tools",
         categories: [
             {
@@ -42,10 +53,16 @@ const sections = [
     },
 ];
 
-function renderCatalogue() {
+function renderCatalogue({
+    categoriesOpen = true,
+    sections = sampleSections,
+    filters = true,
+} = {}) {
     render(
         <CatalogueFrame
             sections={sections}
+            filters={filters}
+            categoriesOpen={categoriesOpen}
             categories={["Protective gear", "Travel equipment", "Workshop kit"]}
             categoryOptions={[
                 "Protective gear",
@@ -137,4 +154,77 @@ it("uses the live counted sections for keyboard focus, panel contents, and URL s
             .getByRole("tab", { name: "Tools 1" })
             .getAttribute("aria-selected"),
     ).toBe("true");
+});
+
+it("allows keyboard disclosure during a search and reveals fresh matches", async () => {
+    const user = userEvent.setup();
+    renderCatalogue();
+    const search = screen.getByRole("searchbox");
+    const category = screen.getByRole("button", { name: "Protective gear" });
+
+    await user.type(search, "scope");
+    category.focus();
+    await user.keyboard("{Enter}");
+    expect(category.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByText("Scope jacket").closest("[hidden]")).not.toBeNull();
+    expect(document.activeElement).toBe(category);
+
+    await user.type(search, " ");
+    expect(category.getAttribute("aria-expanded")).toBe("false");
+    await user.type(search, "jacket");
+    expect(category.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("Scope jacket").closest("[hidden]")).toBeNull();
+    await user.click(category);
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(category.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(search);
+});
+
+it("collapses matching categories across sections without overwriting the unfiltered choices", async () => {
+    const user = userEvent.setup();
+    renderCatalogue({ categoriesOpen: false });
+    const gear = () => screen.getByRole("button", { name: "Protective gear" });
+    const travel = () =>
+        screen.getByRole("button", { name: "Travel equipment" });
+    const search = screen.getByRole("searchbox");
+    await user.type(search, " ");
+    expect(gear().getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+    await user.click(gear());
+    await user.type(search, "Scope");
+    await user.click(screen.getByRole("button", { name: "Collapse all" }));
+    expect(gear().getAttribute("aria-expanded")).toBe("false");
+    await user.click(screen.getByRole("tab", { name: "Field gear 1" }));
+    expect(travel().getAttribute("aria-expanded")).toBe("false");
+    await user.click(screen.getByRole("button", { name: "Expand all" }));
+    expect(travel().getAttribute("aria-expanded")).toBe("true");
+
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(travel().getAttribute("aria-expanded")).toBe("false");
+    await user.click(screen.getByRole("tab", { name: "Armour 2" }));
+    expect(gear().getAttribute("aria-expanded")).toBe("true");
+});
+
+it("offers group actions only when the visible section has named results", async () => {
+    const user = userEvent.setup();
+    renderCatalogue();
+    const actions = () =>
+        screen.queryAllByRole("button", { name: /^(Expand|Collapse) all$/ });
+    await user.click(screen.getByRole("tab", { name: "Uncategorised 1" }));
+    expect(screen.getByText("Loose straps")).toBeTruthy();
+    expect(actions()).toHaveLength(0);
+
+    const search = screen.getByRole("searchbox");
+    await user.type(search, "no matches");
+    expect(actions()).toHaveLength(0);
+    await user.clear(search);
+    await user.type(search, "scope");
+    expect(actions()).toHaveLength(2);
+});
+
+it("omits both group actions from an empty catalogue", () => {
+    renderCatalogue({ sections: [], filters: false });
+    expect(screen.getByText("No equipment.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Expand all" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Collapse all" })).toBeNull();
 });
