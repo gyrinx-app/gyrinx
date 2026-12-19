@@ -3,7 +3,7 @@ import {
     useEffect,
     useRef,
     useState,
-    type FormEvent,
+    type MouseEvent,
 } from "react";
 import {
     Badge,
@@ -11,19 +11,30 @@ import {
     ButtonLink,
     Dialog,
     Field,
-    FormActions,
+    FormSection,
+    useWorkflowForm,
+    type WorkflowResult,
     Icon,
     SearchBar,
     SectionHeading,
     Stack,
     Text,
+    StatusText,
     Textarea,
     UserLink,
     type BadgeMark,
 } from "../../ui";
 
+import { fieldErrors } from "../../http/command";
+import { CommandActions } from "../../ui/CommandFormPage";
+import {
+    CommandConfirmation,
+    type ConfirmActionProps,
+} from "../../ui/Confirmation";
+
 type Person = { name: string; href?: string; badge: string | null };
 type Player = {
+    id: string;
     person: Person;
     state: { label: string; color: "green" | "ink" | "orange" };
     removeHref: string;
@@ -32,6 +43,7 @@ type Found = { id: string; person: Person; note: string };
 
 export type AddPlayerProps = {
     action: string;
+    viewer: string;
     csrfToken: string;
     query: string;
     badges: Record<string, BadgeMark>;
@@ -39,7 +51,13 @@ export type AddPlayerProps = {
     people: Found[];
     empty: string;
     result: string;
+    removing:
+        | (ConfirmActionProps & {
+              command: NonNullable<ConfirmActionProps["command"]>;
+          })
+        | null;
     asking: {
+        requestKey: string;
         id: string;
         name: string;
         title: string;
@@ -62,18 +80,132 @@ export function inviteHref(action: string, query: string, userId: string) {
     return `${action}?${params}`;
 }
 
-/** Read the players island embedded in a full page response. */
-export function readPlayerPage(html: string): AddPlayerProps | null {
-    const document = new DOMParser().parseFromString(html, "text/html");
-    const host = document.querySelector('[data-react-name="add-player"]');
-    const id = host?.getAttribute("data-react-props");
-    const script = id ? document.getElementById(id) : null;
-    if (!script?.textContent) return null;
-    try {
-        return JSON.parse(script.textContent) as AddPlayerProps;
-    } catch {
-        return null;
-    }
+function isRoster(
+    value: unknown,
+    action: string,
+    viewer: string,
+): value is AddPlayerProps {
+    if (!value || typeof value !== "object") return false;
+    const page = value as Partial<AddPlayerProps>;
+    return (
+        page.action === action &&
+        page.viewer === viewer &&
+        typeof page.csrfToken === "string" &&
+        typeof page.query === "string" &&
+        Array.isArray(page.players) &&
+        Array.isArray(page.people) &&
+        !!page.badges &&
+        typeof page.result === "string" &&
+        typeof page.empty === "string"
+    );
+}
+
+function Invitation({
+    page,
+    asking,
+    onDismiss,
+    onUpdated,
+    onReview,
+    onPending,
+}: {
+    page: AddPlayerProps;
+    asking: NonNullable<AddPlayerProps["asking"]>;
+    onDismiss: () => void;
+    onUpdated: (data: Record<string, unknown>) => boolean;
+    onReview: () => void;
+    onPending: (value: boolean) => void;
+}) {
+    const workflow = useWorkflowForm({
+        values: {
+            request_key: asking.requestKey,
+            user: asking.id,
+            message: "",
+        },
+        errors: {},
+        csrfToken: page.csrfToken,
+        commandHref: searchHref(page.action, page.query),
+        recoveryKey: `n26:invite:${page.viewer}:${page.action}:${asking.id}`,
+        interpret(status, data): WorkflowResult | null {
+            if ((status === 422 || status === 409) && fieldErrors(data.errors))
+                return {
+                    kind: status === 409 ? "conflict" : "invalid",
+                    errors: data.errors,
+                };
+            if (
+                status === 200 &&
+                data.requestKey === workflow.values.request_key &&
+                onUpdated(data)
+            )
+                return { kind: "updated" };
+            return null;
+        },
+    });
+    const { values } = workflow;
+    return (
+        <Dialog
+            title={asking.title}
+            lead={asking.lead}
+            pending={workflow.pending}
+            onDismiss={onDismiss}
+            onSubmit={(event) => {
+                onPending(true);
+                void workflow.save(event).finally(() => onPending(false));
+            }}
+            formProps={{ method: "post", action: page.action }}
+        >
+            <input
+                type="hidden"
+                name="csrfmiddlewaretoken"
+                value={page.csrfToken}
+            />
+            <input
+                type="hidden"
+                name="request_key"
+                value={values.request_key}
+            />
+            <input type="hidden" name="user" value={values.user} />
+            <FormSection boxed>
+                <Field
+                    label="Message"
+                    htmlFor="invite-message"
+                    description="Optional. Sent with the invitation."
+                    errors={workflow.errors.message}
+                >
+                    <Textarea
+                        name="message"
+                        rows={3}
+                        value={values.message}
+                        disabled={workflow.frozen}
+                        onChange={(event) => {
+                            workflow.clearFieldError("message");
+                            workflow.setValues({
+                                ...values,
+                                message: event.target.value,
+                            });
+                        }}
+                    />
+                </Field>
+            </FormSection>
+            <CommandActions
+                workflow={workflow}
+                inlineFields={["message"]}
+                onDismiss={onDismiss}
+                cancelUrl={searchHref(page.action, page.query)}
+                onReview={
+                    workflow.conflicted
+                        ? () => workflow.review(onReview)
+                        : undefined
+                }
+                submitLabel={
+                    workflow.conflicted
+                        ? "Review changes"
+                        : workflow.uncertain
+                          ? "Retry save"
+                          : "Send invitation"
+                }
+            />
+        </Dialog>
+    );
 }
 
 function Named({
@@ -97,158 +229,196 @@ export function AddPlayer({
     ...props
 }: AddPlayerProps) {
     const [query, setQuery] = useState(props.query);
-    const [applied, setApplied] = useState(props.query);
-    const [people, setPeople] = useState(props.people);
-    const [result, setResult] = useState(props.result);
-    const [badges, setBadges] = useState(props.badges);
-    const [players, setPlayers] = useState(props.players);
-    const [empty, setEmpty] = useState(props.empty);
-    const [asking, setAsking] = useState(props.asking);
-    const [note, setNote] = useState("");
-    const [pending, setPending] = useState(false);
+    const [page, setPage] = useState(props);
+    const {
+        query: applied,
+        people,
+        result,
+        badges,
+        players,
+        empty,
+        asking,
+        removing,
+    } = page;
+    const [notice, setNotice] = useState("");
     const [searching, setSearching] = useState(false);
     const submitting = useRef(false);
+    const dialogUrl = useRef(location.href);
+    const returning = useRef("");
+    const search = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (notice) search.current?.querySelector("input")?.focus();
+    }, [notice]);
+
     const generation = useRef(0);
+    type Read = { href: string; push: boolean; generation: number };
     const inflight = useRef(false);
-    const flying = useRef<string | null>(null);
-    const flyingGeneration = useRef(0);
-    const queued = useRef<{
-        href: string;
-        push: boolean;
-        generation: number;
-    } | null>(null);
-    const skipDebounce = useRef(false);
+    const queued = useRef<Read | null>(null);
     const debounce = useRef(0);
-    const action = useRef(props.action);
     const navigate = useRef(onNavigate);
-    const pump = useRef<() => void>(() => {});
-    action.current = props.action;
     navigate.current = onNavigate;
 
-    const enqueue = useCallback((href: string, push: boolean) => {
-        const job = { href, push, generation: generation.current };
-        // The read already in flight is this same search. A duplicate would
-        // only repeat it. A newer generation must still be queued: Enter
-        // retires the in-flight read, and dropping the replacement leaves
-        // the old results in place.
-        if (
-            flying.current === href &&
-            flyingGeneration.current === job.generation &&
-            !queued.current
-        ) {
-            return;
-        }
-        queued.current = job;
-        pump.current();
-    }, []);
-
-    useEffect(() => {
-        pump.current = () => {
+    // Run one read at a time. A keystroke, history change or command retires
+    // older results immediately, including failures and queued requests.
+    const enqueue = useCallback(
+        (href: string, push: boolean) => {
+            queued.current = { href, push, generation: generation.current };
             if (inflight.current) return;
-            const job = queued.current;
-            if (!job) return;
-            queued.current = null;
-            // The name may have changed while this search waited. Starting it
-            // under the newer generation would publish the old results, or
-            // navigate there if the read failed.
-            if (job.generation !== generation.current) {
-                if (queued.current) pump.current();
-                else setSearching(false);
-                return;
-            }
-            const id = job.generation;
             inflight.current = true;
-            flying.current = job.href;
-            flyingGeneration.current = id;
             setSearching(true);
-            void (async () => {
+            async function read(job: Read) {
                 try {
                     const response = await fetch(job.href, {
                         credentials: "same-origin",
+                        headers: { Accept: "application/json" },
                     });
-                    const page = readPlayerPage(await response.text());
-                    if (id !== generation.current) return;
-                    if (!response.ok || !page) {
+                    const result: unknown = await response.json();
+                    if (job.generation !== generation.current) return;
+                    if (
+                        !response.ok ||
+                        !isRoster(result, props.action, props.viewer)
+                    ) {
                         navigate.current(job.href);
                         return;
                     }
-                    setPeople(page.people);
-                    setResult(page.result);
-                    setBadges(page.badges);
-                    setPlayers(page.players);
-                    setEmpty(page.empty);
-                    setAsking(page.asking);
-                    setApplied(page.query);
-                    if (job.push) {
-                        const here = `${window.location.pathname}${window.location.search}`;
-                        if (here !== job.href)
-                            history.pushState(null, "", job.href);
-                    }
+                    setPage(result);
+                    const params = new URL(job.href, location.href)
+                        .searchParams;
+                    const missing = params.has("remove") && !result.removing;
+                    const gone = params.has("invite") && !result.asking;
+                    setNotice(
+                        missing
+                            ? "This player is no longer in the campaign."
+                            : gone
+                              ? "That account is no longer available."
+                              : "",
+                    );
+                    const here = location.pathname + location.search;
+                    if (job.push && here !== job.href)
+                        history.pushState(
+                            result.asking || result.removing
+                                ? { players: here }
+                                : null,
+                            "",
+                            job.href,
+                        );
+                    dialogUrl.current = location.href;
                 } catch {
-                    if (id === generation.current) navigate.current(job.href);
-                } finally {
-                    inflight.current = false;
-                    flying.current = null;
-                    if (queued.current) pump.current();
-                    else setSearching(false);
+                    if (job.generation === generation.current)
+                        navigate.current(job.href);
                 }
-            })();
-        };
-    });
-
-    useEffect(() => {
-        function restored(event: PageTransitionEvent) {
-            if (!event.persisted) return;
-            submitting.current = false;
-            setPending(false);
-        }
-        window.addEventListener("pageshow", restored);
-        return () => window.removeEventListener("pageshow", restored);
-    }, []);
+            }
+            async function drain() {
+                while (queued.current) {
+                    const job = queued.current;
+                    queued.current = null;
+                    if (job.generation === generation.current) await read(job);
+                }
+                inflight.current = false;
+                setSearching(false);
+            }
+            void drain();
+        },
+        [props.action, props.viewer],
+    );
 
     useEffect(() => {
         function onPop() {
-            const href = `${window.location.pathname}${window.location.search}`;
+            const href = location.pathname + location.search;
+            if (submitting.current) {
+                history.pushState({ players: href }, "", dialogUrl.current);
+                return;
+            }
+            const handled = returning.current === href;
+            returning.current = "";
+            if (handled) return;
+            setPage((current) => ({
+                ...current,
+                asking: null,
+                removing: null,
+            }));
+            window.clearTimeout(debounce.current);
             const next =
                 new URLSearchParams(window.location.search).get("q") ?? "";
-            skipDebounce.current = true;
             generation.current += 1;
             setQuery(next);
             enqueue(href, false);
         }
         window.addEventListener("popstate", onPop);
-        return () => window.removeEventListener("popstate", onPop);
+        return () => {
+            window.removeEventListener("popstate", onPop);
+            window.clearTimeout(debounce.current);
+            generation.current++;
+            queued.current = null;
+        };
     }, [enqueue]);
 
-    useEffect(() => {
-        if (skipDebounce.current) {
-            skipDebounce.current = false;
-            return;
-        }
-        const trimmed = query.trim();
-        if (trimmed === applied) return;
-        // A newer keystroke retires the previous read before its debounce.
-        generation.current += 1;
+    function change(value: string) {
+        setQuery(value);
+        setNotice("");
+        // Retire older results immediately, including when clearing the field.
+        generation.current++;
         window.clearTimeout(debounce.current);
-        debounce.current = window.setTimeout(() => {
-            enqueue(searchHref(action.current, trimmed), true);
-        }, 300);
-        return () => window.clearTimeout(debounce.current);
-    }, [query, applied, enqueue]);
+        const trimmed = value.trim();
+        if (trimmed === applied) return;
+        debounce.current = window.setTimeout(
+            () => enqueue(searchHref(props.action, trimmed), true),
+            300,
+        );
+    }
 
     function searchNow() {
         window.clearTimeout(debounce.current);
         generation.current += 1;
-        enqueue(searchHref(action.current, query.trim()), true);
+        enqueue(searchHref(props.action, query.trim()), true);
     }
 
-    function onSubmit(event: FormEvent) {
-        if (submitting.current) {
-            event.preventDefault();
+    function open(event: MouseEvent<HTMLAnchorElement>, href: string) {
+        if (
+            event.button ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.shiftKey ||
+            event.altKey ||
+            event.defaultPrevented
+        )
             return;
-        }
-        submitting.current = true;
-        setPending(true);
+        event.preventDefault();
+        window.clearTimeout(debounce.current);
+        generation.current++;
+        setQuery(applied);
+        enqueue(href, true);
+    }
+    function close(next: AddPlayerProps, notice: string) {
+        generation.current++;
+        queued.current = null;
+        setPage({ ...next, asking: null, removing: null });
+        setNotice(notice);
+        const href = searchHref(next.action, next.query);
+        if (history.state?.players === href) {
+            returning.current = href;
+            history.back();
+        } else history.replaceState(null, "", href);
+    }
+    function onUpdated(data: Record<string, unknown>) {
+        if (
+            !isRoster(data.roster, props.action, props.viewer) ||
+            data.roster.query !== applied ||
+            typeof data.notice !== "string"
+        )
+            return false;
+        close(data.roster, data.notice);
+        return true;
+    }
+    function onReview() {
+        generation.current++;
+        enqueue(location.pathname + location.search, false);
+    }
+    function onPending(value: boolean) {
+        submitting.current = value;
+    }
+    function onDismiss() {
+        close(page, "");
     }
 
     return (
@@ -276,6 +446,17 @@ export function AddPlayer({
                                     </Badge>
                                     <ButtonLink
                                         href={player.removeHref}
+                                        onClick={(event) => {
+                                            const params =
+                                                new URLSearchParams();
+                                            if (applied)
+                                                params.set("q", applied);
+                                            params.set("remove", player.id);
+                                            open(
+                                                event,
+                                                `${page.action}?${params}`,
+                                            );
+                                        }}
                                         size="sm"
                                         variant="ghost"
                                         className="shrink-0"
@@ -301,6 +482,7 @@ export function AddPlayer({
                     </SectionHeading>
                     <div
                         className="flex w-full max-w-xl items-center gap-2"
+                        ref={search}
                         onKeyDown={(event) => {
                             if (event.key !== "Enter") return;
                             if (!(event.target instanceof HTMLInputElement))
@@ -311,7 +493,7 @@ export function AddPlayer({
                         <div className="min-w-0 flex-1">
                             <SearchBar
                                 value={query}
-                                onChange={setQuery}
+                                onChange={change}
                                 label="Search by username"
                             />
                         </div>
@@ -325,6 +507,7 @@ export function AddPlayer({
                             Search
                         </Button>
                     </div>
+                    {notice && <StatusText>{notice}</StatusText>}
                     {people.length > 0 ? (
                         <ul className="flex flex-col">
                             {people.map((person) => (
@@ -344,6 +527,16 @@ export function AddPlayer({
                                         </Text>
                                     ) : (
                                         <ButtonLink
+                                            onClick={(event) =>
+                                                open(
+                                                    event,
+                                                    inviteHref(
+                                                        page.action,
+                                                        applied,
+                                                        person.id,
+                                                    ),
+                                                )
+                                            }
                                             href={inviteHref(
                                                 props.action,
                                                 applied,
@@ -365,47 +558,29 @@ export function AddPlayer({
                 </Stack>
             </section>
             {asking && (
-                <Dialog
-                    title={asking.title}
-                    lead={asking.lead}
-                    pending={pending}
-                    onDismiss={() =>
-                        onNavigate(searchHref(props.action, applied))
-                    }
-                    onSubmit={onSubmit}
-                    formProps={{ method: "post", action: props.action }}
-                >
-                    <input
-                        type="hidden"
-                        name="csrfmiddlewaretoken"
-                        value={props.csrfToken}
-                    />
-                    <input type="hidden" name="user" value={asking.id} />
-                    <Field label="Message" htmlFor="invite-message">
-                        <Textarea
-                            name="message"
-                            rows={3}
-                            value={note}
-                            onChange={(event) => setNote(event.target.value)}
-                        />
-                    </Field>
-                    <FormActions>
-                        <ButtonLink
-                            href={searchHref(props.action, applied)}
-                            variant="ghost"
-                        >
-                            Cancel
-                        </ButtonLink>
-                        <Button
-                            type="submit"
-                            variant="success"
-                            busy={pending}
-                            disabled={pending}
-                        >
-                            Send invitation
-                        </Button>
-                    </FormActions>
-                </Dialog>
+                <Invitation
+                    key={asking.requestKey}
+                    page={page}
+                    asking={asking}
+                    onDismiss={onDismiss}
+                    onUpdated={onUpdated}
+                    onReview={onReview}
+                    onPending={onPending}
+                />
+            )}
+            {removing && (
+                <CommandConfirmation
+                    key={removing.command.requestKey}
+                    page={removing}
+                    command={removing.command}
+                    dialog={{
+                        href: `${removing.action}?${new URLSearchParams({ roster: "1", q: applied })}`,
+                        onDismiss,
+                        onUpdated,
+                        onReview,
+                        onPending,
+                    }}
+                />
             )}
         </Stack>
     );

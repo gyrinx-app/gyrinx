@@ -2989,7 +2989,12 @@ def _person(value):
     from django.contrib.auth.models import User
 
     try:
-        return User.objects.filter(pk=int(value), is_active=True).first()
+        key = int(value)
+        return (
+            User.objects.filter(pk=key, is_active=True).first()
+            if 0 < key <= 2**31 - 1
+            else None
+        )
     except TypeError, ValueError:
         return None
 
@@ -3023,109 +3028,139 @@ def _players(campaign):
     )
 
 
-@login_required
-def add_player(request, pk):
-    """Search active accounts and invite a selected person.
-
-    Keep search and the selected invitation dialog in the URL for reloads.
-    """
+def _roster(request, campaign, *, selection=False):
+    """Return one snapshot of the roster, search and optional confirmation."""
     from django.contrib.auth.models import User
 
-    from n26.core.campaigns import campaign_operation
     from n26.core.invite_pages import add_player_page
-    from n26.core.operations import Refusal
+    from n26.core.views.player_commands import removal_page
 
-    found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
     query = request.GET.get("q", "").strip()
-
-    if request.method == "POST":
-        asked = _person(request.POST.get("user"))
-        if asked is None:
-            messages.error(request, "That account no longer exists.")
-        else:
-            try:
-                with campaign_operation(found, actor=request.user) as act:
-                    act.invite(asked, message=request.POST.get("message", "").strip())
-            except Refusal as refused:
-                messages.error(request, str(refused))
-            else:
-                messages.success(request, f"Invited {asked.username}.")
-        return redirect("n26-campaign-add-player", pk=found.pk)
-
-    players = list(_players(found))
-    # Mark existing participants in the search results.
-    asked_already = {player.user_id for player in players}
+    players = list(_players(campaign))
     people = []
     if query:
         people = list(
             User.objects.filter(username__icontains=query, is_active=True)
-            .exclude(pk=found.owner_id)
-            # Preload profile and grants for search-result badges.
+            .exclude(pk=campaign.owner_id)
             .select_related("profile")
             .prefetch_related("badge_grants")
             .order_by("username")[:PEOPLE_FOUND]
         )
+    asking = removing = None
+    if selection and request.GET.get("remove"):
+        player = next(
+            (p for p in players if str(p.user_id) == request.GET["remove"]), None
+        )
+        if player:
+            removing = removal_page(request, campaign, player)
+    elif selection and request.GET.get("invite"):
+        asking = _person(request.GET["invite"])
+        if asking == campaign.owner:
+            asking = None
 
-    asking = _person(request.GET.get("invite")) if request.GET.get("invite") else None
-
-    return render(
+    return add_player_page(
         request,
-        "n26/add_player.html",
-        {
-            "campaign": found,
-            "add_player": add_player_page(
-                request,
-                found,
-                players=players,
-                people=people,
-                asked=asked_already,
-                query=query,
-                asking=asking,
-            ),
-        },
+        campaign,
+        players=players,
+        people=people,
+        query=query,
+        asking=asking,
+        removing=removing,
     )
 
 
-@login_required
-def remove_player(request, pk, user_pk):
-    """Confirm removal of a player, optionally removing their gangs too."""
-    from n26.core.campaigns import campaign_operation
-    from n26.core.models import CampaignParticipant
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "POST"])
+@_campaign_form_login
+def add_player(request, pk):
+    """Search active accounts and send one invitation without clearing the search."""
+    from n26.core.operations import Refusal
+    from n26.core.views.campaign_commands import problem
+    from n26.core.views.player_commands import InvitationMessageForm, send_invitation
 
-    found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
-    players = CampaignParticipant.objects.select_related("user")
-    if request.method != "POST":
-        # Load player badges only for the confirmation page.
-        players = players.select_related("user__profile").prefetch_related(
-            "user__badge_grants"
-        )
-    player = get_object_or_404(players, campaign=found, user__pk=user_pk)
-
+    json = (
+        request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    )
+    found = _own_campaign_or_404(
+        request, pk, with_owner_badge=not json and request.method == "GET"
+    )
     if request.method == "POST":
-        name = player.user.username
-        # Remove gangs only when explicitly requested.
-        with_gangs = request.POST.get("gangs") == "remove"
-        with campaign_operation(found, actor=request.user) as act:
-            removed = act.remove_player(player, with_gangs=with_gangs)
-        if removed is None:
-            messages.info(request, f"{name} is no longer in {found.name}.")
-        elif removed:
-            gangs = "gangs" if len(removed) > 1 else "gang"
-            messages.success(
-                request, f"Removed {name} and their {gangs} from {found.name}."
-            )
+        asked = _person(request.POST.get("user"))
+        try:
+            if asked is None:
+                raise Refusal("That account no longer exists.")
+            form = InvitationMessageForm(request.POST)
+            if not form.is_valid():
+                if json:
+                    return _campaign_form_errors(form, inline=True)
+                raise Refusal(str(form.errors["message"][0]))
+            send_invitation(request, found, asked, form.cleaned_data["message"])
+        except Refusal as refused:
+            if json:
+                return problem(refused)
+            messages.error(request, refused.public_message)
         else:
-            messages.success(request, f"Removed {name}.")
+            notice = f"Invited {asked.username}."
+            if json:
+                return JsonResponse(
+                    {
+                        "requestKey": request.POST["request_key"],
+                        "notice": notice,
+                        "roster": _roster(request, found),
+                    }
+                )
+            messages.success(request, notice)
         return redirect("n26-campaign-add-player", pk=found.pk)
 
-    from n26.core.confirm_page import remove_player_page
+    roster = _roster(request, found, selection=True)
+    if json:
+        return JsonResponse(roster)
+    return render(
+        request, "n26/add_player.html", {"campaign": found, "add_player": roster}
+    )
 
-    gangs = list(_gangs_of(found, player.user))
+
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "POST"])
+@_campaign_form_login
+def remove_player(request, pk, user_pk):
+    """Confirm removal of a player, optionally removing their gangs too."""
+    from n26.core.operations import Refusal
+    from n26.core.views.campaign_commands import problem
+    from n26.core.views.player_commands import removal_page, remove_participant
+
+    found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
+    if request.method == "POST":
+        try:
+            notice = remove_participant(request, found, user_pk)
+        except Refusal as refused:
+            if _campaign_form_json(request):
+                return problem(refused)
+            messages.error(request, refused.public_message)
+        else:
+            if _campaign_form_json(request):
+                data = {"requestKey": request.POST["request_key"], "notice": notice}
+                if request.GET.get("roster") == "1":
+                    return JsonResponse({**data, "roster": _roster(request, found)})
+                messages.success(request, notice)
+                return JsonResponse(
+                    {
+                        **data,
+                        "nextUrl": reverse("n26-campaign-add-player", args=[found.pk]),
+                    }
+                )
+            messages.success(request, notice)
+        return redirect("n26-campaign-add-player", pk=found.pk)
+
+    player = get_object_or_404(_players(found), user_id=user_pk)
     return render(
         request,
         "n26/confirm_action.html",
         {
-            "page": remove_player_page(request, found, player, gangs),
+            "page": removal_page(request, found, player),
             "head_title": f"Remove {player.user.username}",
             "nav_here": "campaigns",
             "campaign": found,
@@ -3188,17 +3223,6 @@ def leave_campaign(request, pk):
             "back": back,
         },
     )
-
-
-def _gangs_of(campaign, user):
-    """List a player's active gangs in this campaign, ordered by name."""
-    from n26.core.models import Gang
-
-    return Gang.objects.filter(
-        owner=user,
-        campaign_memberships__campaign=campaign,
-        campaign_memberships__left__isnull=True,
-    ).order_by("name")
 
 
 @dataclass(frozen=True)

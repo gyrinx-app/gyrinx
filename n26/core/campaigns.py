@@ -222,7 +222,7 @@ class CampaignOperation:
         )
         return campaign
 
-    def invite(self, user, message=""):
+    def invite(self, user, message="", *, command_digest=None):
         """Invite a person, retaining one invitation record per campaign and person.
 
         Reinvite declined players through that record; accepted invitations remain
@@ -264,7 +264,9 @@ class CampaignOperation:
                 ]
             )
 
-        self.event(CampaignEvent.Kind.INVITED, about_user=user)
+        self.event(
+            CampaignEvent.Kind.INVITED, about_user=user, command_digest=command_digest
+        )
         asked_by = self.actor.username if self.actor else "An arbitrator"
         deliver(
             user,
@@ -310,7 +312,7 @@ class CampaignOperation:
         )
         return player
 
-    def remove_player(self, player, *, with_gangs=False):
+    def remove_player(self, player, *, with_gangs=False, command_digest=None):
         """Remove a player and optionally their gangs, retaining the history.
 
         Delete the invitation record so removal is distinct from declining.
@@ -329,7 +331,11 @@ class CampaignOperation:
         user = player.user
         gangs = self._remove_gangs_of(user) if with_gangs else []
         player.delete()
-        self.event(CampaignEvent.Kind.PLAYER_REMOVED, about_user=user)
+        self.event(
+            CampaignEvent.Kind.PLAYER_REMOVED,
+            about_user=user,
+            command_digest=command_digest,
+        )
         return gangs
 
     def leave(self):

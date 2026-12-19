@@ -1,17 +1,17 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { fieldErrors } from "../../http/command";
+import { CommandFormPage } from "../../ui/CommandFormPage";
 import {
     Alert,
-    Button,
-    ButtonLink,
+    Breadcrumbs,
     Field,
-    FieldErrors,
-    FormActions,
     FormSection,
     Link,
     NativeSelect,
     Stack,
     Text,
     Textarea,
+    useWorkflowForm,
+    type WorkflowResult,
 } from "../../ui";
 
 type TextField = {
@@ -23,6 +23,11 @@ type TextField = {
 
 export type InviteUserProps = {
     action: string;
+    homeUrl: string;
+    requestKey: string;
+    viewer: string;
+    user: string;
+    onNavigate?: (url: string) => void;
     cancelUrl: string;
     csrfToken: string;
     submitLabel: string;
@@ -32,73 +37,125 @@ export type InviteUserProps = {
         options: Array<{ value: string; label: string }>;
     };
     message: TextField;
-    existing: Array<{ name: string; href: string; status: string }>;
+    existing: Array<{
+        value: string;
+        name: string;
+        href: string;
+        status: string;
+    }>;
     emptyTitle: string;
     emptyBody: string;
 };
 
-export function InviteUser({
-    action,
-    cancelUrl,
-    csrfToken,
-    submitLabel,
-    errors,
-    campaign,
-    message,
-    existing,
-    emptyTitle,
-    emptyBody,
-}: InviteUserProps) {
-    const [choice, setChoice] = useState(campaign.value);
-    const [note, setNote] = useState(message.value);
-    const [pending, setPending] = useState(false);
-    const submitting = useRef(false);
-
-    useEffect(() => {
-        function restored(event: PageTransitionEvent) {
-            if (!event.persisted) return;
-            submitting.current = false;
-            setPending(false);
-        }
-        window.addEventListener("pageshow", restored);
-        return () => window.removeEventListener("pageshow", restored);
-    }, []);
-
-    function onSubmit(event: FormEvent) {
-        if (!submitLabel || submitting.current) {
-            event.preventDefault();
-            return;
-        }
-        submitting.current = true;
-        setPending(true);
-    }
-
+export function InviteUser(props: InviteUserProps) {
+    const {
+        action,
+        cancelUrl,
+        csrfToken,
+        campaign,
+        message,
+        existing,
+        username,
+    } = props;
+    const workflow = useWorkflowForm({
+        values: {
+            request_key: props.requestKey,
+            user: props.user,
+            campaign: campaign.value,
+            message: message.value,
+        },
+        errors: {
+            __all__: props.errors,
+            campaign: campaign.errors,
+            message: message.errors,
+        },
+        commandHref: action,
+        csrfToken,
+        recoveryKey: `n26:invite:${props.viewer}:${props.user}`,
+        onNavigate: props.onNavigate,
+        interpret(status, data): WorkflowResult | null {
+            if ((status === 422 || status === 409) && fieldErrors(data.errors))
+                return {
+                    kind: status === 409 ? "conflict" : "invalid",
+                    errors: data.errors,
+                };
+            if (
+                status === 200 &&
+                data.requestKey === workflow.values.request_key &&
+                typeof data.nextUrl === "string" &&
+                data.nextUrl.startsWith("/") &&
+                new URL(data.nextUrl, location.href).origin === location.origin
+            )
+                return { kind: "saved", nextUrl: data.nextUrl };
+            return null;
+        },
+    });
+    const { values, setValues } = workflow;
+    const retained =
+        workflow.uncertain &&
+        !campaign.options.some((option) => option.value === values.campaign);
+    const savedName = existing.find(
+        (item) => item.value === values.campaign,
+    )?.name;
     return (
-        <Stack
-            as="form"
-            spacing="page"
-            method="post"
+        <CommandFormPage
+            workflow={workflow}
+            title={`Invite ${username}`}
+            lead="Select a campaign and send an invitation."
+            breadcrumb={
+                <Breadcrumbs
+                    items={[
+                        { label: "Home", href: props.homeUrl },
+                        { label: username, href: cancelUrl },
+                        { label: "Invite" },
+                    ]}
+                />
+            }
             action={action}
-            aria-busy={pending}
-            data-busy="off"
-            onSubmit={onSubmit}
+            csrfToken={csrfToken}
+            cancelUrl={cancelUrl}
+            inlineFields={["campaign", "message"]}
+            onReview={
+                workflow.conflicted ? () => workflow.review(action) : undefined
+            }
+            submitLabel={
+                workflow.conflicted
+                    ? "Review changes"
+                    : workflow.uncertain
+                      ? "Retry save"
+                      : props.submitLabel
+            }
         >
-            <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />
-            {errors.length > 0 && <FieldErrors errors={errors} />}
-            {campaign.options.length > 0 ? (
-                <>
+            <input
+                type="hidden"
+                name="request_key"
+                value={values.request_key}
+            />
+            <input type="hidden" name="user" value={values.user} />
+            {campaign.options.length > 0 || retained ? (
+                <FormSection boxed>
                     <Field
                         label={`${campaign.label} *`}
                         htmlFor="invite-campaign"
-                        errors={campaign.errors}
+                        errors={workflow.errors.campaign}
                     >
                         <NativeSelect
                             name="campaign"
                             required
-                            value={choice}
-                            onChange={(event) => setChoice(event.target.value)}
+                            value={values.campaign}
+                            onChange={(event) =>
+                                setValues({
+                                    ...values,
+                                    campaign: event.target.value,
+                                })
+                            }
                         >
                             <option value="">Select a campaign</option>
+                            {retained && values.campaign && (
+                                <option value={values.campaign}>
+                                    {savedName ?? "Previous campaign"}
+                                </option>
+                            )}
                             {campaign.options.map((option) => (
                                 <option key={option.value} value={option.value}>
                                     {option.label}
@@ -111,28 +168,33 @@ export function InviteUser({
                         htmlFor="invite-message"
                         description={message.description}
                         descriptionPlacement="before"
-                        errors={message.errors}
+                        errors={workflow.errors.message}
                     >
                         <Textarea
                             name="message"
                             rows={3}
-                            value={note}
-                            onChange={(event) => setNote(event.target.value)}
+                            value={values.message}
+                            onChange={(event) =>
+                                setValues({
+                                    ...values,
+                                    message: event.target.value,
+                                })
+                            }
                         />
                     </Field>
-                </>
+                </FormSection>
             ) : (
                 <Alert tone="info" dismissible={false}>
                     <Text as="p" variant="strong">
-                        {emptyTitle}
+                        {props.emptyTitle}
                     </Text>
                     <Text as="p" variant="body">
-                        {emptyBody}
+                        {props.emptyBody}
                     </Text>
                 </Alert>
             )}
             {existing.length > 0 && (
-                <FormSection title="Already invited or playing">
+                <FormSection boxed title="Already invited or playing">
                     <Stack as="ul" spacing="standard">
                         {existing.map((item) => (
                             <li key={item.href}>
@@ -145,23 +207,6 @@ export function InviteUser({
                     </Stack>
                 </FormSection>
             )}
-            <div className="border-t border-box-border pt-6">
-                <FormActions>
-                    <ButtonLink href={cancelUrl} variant="ghost">
-                        Cancel
-                    </ButtonLink>
-                    {submitLabel ? (
-                        <Button
-                            type="submit"
-                            variant="success"
-                            busy={pending}
-                            disabled={pending}
-                        >
-                            {submitLabel}
-                        </Button>
-                    ) : null}
-                </FormActions>
-            </div>
-        </Stack>
+        </CommandFormPage>
     );
 }

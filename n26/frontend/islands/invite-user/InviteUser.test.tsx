@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { waitFor, fireEvent, render, screen } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
 import { InviteUser, type InviteUserProps } from "./InviteUser";
 
 const field = { description: "", errors: [], value: "" };
@@ -9,6 +9,10 @@ function page(overrides: Partial<InviteUserProps> = {}): InviteUserProps {
         action: "/n26/users/@vex/invite/",
         cancelUrl: "/user/@vex/",
         csrfToken: "csrf",
+        user: "9",
+        viewer: "3",
+        homeUrl: "/n26/",
+        requestKey: "first",
         submitLabel: "Invite",
         errors: [],
         username: "vex",
@@ -94,6 +98,7 @@ it("offers no invite when there is no campaign to choose", () => {
                 existing: [
                     {
                         name: "Dust Falls",
+                        value: "1",
                         href: "/n26/campaigns/1/",
                         status: "Already playing",
                     },
@@ -111,13 +116,59 @@ it("offers no invite when there is no campaign to choose", () => {
     expect(screen.getByText("Already playing")).toBeTruthy();
 });
 
-it("ignores a second submit while the first is still leaving the page", () => {
-    render(<InviteUser {...page()} />);
-    const { form } = submitted();
-    const first = new Event("submit", { bubbles: true, cancelable: true });
-    const second = new Event("submit", { bubbles: true, cancelable: true });
-    form.dispatchEvent(first);
-    form.dispatchEvent(second);
-    expect(first.defaultPrevented).toBe(false);
-    expect(second.defaultPrevented).toBe(true);
+it("keeps the message through validation and navigates after confirmation", async () => {
+    const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(
+            Response.json(
+                { errors: { campaign: ["Choose a campaign."] } },
+                { status: 422 },
+            ),
+        )
+        .mockResolvedValueOnce(
+            Response.json({
+                requestKey: "first",
+                nextUrl: "/n26/campaigns/2/",
+            }),
+        );
+    vi.stubGlobal("fetch", fetchMock);
+    const onNavigate = vi.fn();
+    try {
+        render(<InviteUser {...page()} onNavigate={onNavigate} />);
+        const message = screen.getByRole("textbox");
+        fireEvent.change(message, { target: { value: "Bring a gang." } });
+        const { form } = submitted();
+        fireEvent.submit(form);
+        fireEvent.submit(form);
+        expect(await screen.findByText("Choose a campaign.")).toBeTruthy();
+        expect(
+            screen.getByText("Please fix 1 issue in the form."),
+        ).toBeTruthy();
+        expect(screen.getByRole("combobox").getAttribute("aria-invalid")).toBe(
+            "true",
+        );
+        expect(message).toHaveProperty("value", "Bring a gang.");
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        fireEvent.change(screen.getByRole("combobox"), {
+            target: { value: "2" },
+        });
+        expect(
+            screen.queryByText("Please fix 1 issue in the form."),
+        ).toBeNull();
+        fireEvent.submit(form);
+        await waitFor(() =>
+            expect(onNavigate).toHaveBeenCalledWith("/n26/campaigns/2/"),
+        );
+        expect(
+            Object.fromEntries(fetchMock.mock.calls[1]![1].body),
+        ).toMatchObject({
+            user: "9",
+            campaign: "2",
+            message: "Bring a gang.",
+            request_key: "first",
+        });
+    } finally {
+        vi.unstubAllGlobals();
+        sessionStorage.clear();
+    }
 });

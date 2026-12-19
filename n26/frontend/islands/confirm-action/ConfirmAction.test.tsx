@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { ConfirmAction, type ConfirmActionProps } from "./ConfirmAction";
 
 const owner = { name: "player", href: "/u/player/", badge: null };
@@ -337,4 +337,73 @@ it("ignores a second submit while the first is still leaving the page", () => {
     form.dispatchEvent(second);
     expect(first.defaultPrevented).toBe(false);
     expect(second.defaultPrevented).toBe(true);
+});
+
+it("keeps the removal decision when the server rejects it", async () => {
+    const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(
+            Response.json(
+                { errors: { gangs: ["Check the gangs."] } },
+                { status: 422 },
+            ),
+        );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+        render(
+            <ConfirmAction
+                {...page({
+                    title: "Remove vex?",
+                    action: "/players/9/remove/",
+                    submitLabel: "Remove",
+                    command: {
+                        requestKey: "first",
+                        viewer: "3",
+                        revision: "original",
+                    },
+                    choice: {
+                        name: "gangs",
+                        legend: "Their gangs",
+                        items: ["Iron Hounds"],
+                        options: [
+                            {
+                                label: "Keep",
+                                description: "",
+                                value: "keep",
+                                checked: true,
+                            },
+                            {
+                                label: "Remove gangs",
+                                description: "",
+                                value: "remove",
+                                checked: false,
+                            },
+                        ],
+                    },
+                })}
+            />,
+        );
+        fireEvent.click(screen.getByLabelText("Remove gangs"));
+        fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+        expect(await screen.findByText("Check the gangs.")).toBeTruthy();
+        expect(
+            screen.getByText("Please fix 1 issue in the form."),
+        ).toBeTruthy();
+        expect(screen.getByLabelText("Remove gangs")).toHaveProperty(
+            "checked",
+            true,
+        );
+        expect(
+            Object.fromEntries(fetchMock.mock.calls[0]![1].body),
+        ).toMatchObject({
+            gangs: "remove",
+            request_key: "first",
+            revision: "original",
+        });
+        fireEvent.click(screen.getByLabelText("Keep"));
+        expect(screen.queryByText("Check the gangs.")).toBeNull();
+    } finally {
+        vi.unstubAllGlobals();
+        sessionStorage.clear();
+    }
 });

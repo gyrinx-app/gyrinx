@@ -30,16 +30,23 @@ type Props = Pick<
     >;
 };
 
-export function CommandFormPage({
-    csrfToken,
+export function CommandActions({
     cancelUrl,
     submitLabel,
     workflow,
-    onReview,
-    children,
     inlineFields = [],
-    ...page
-}: Props) {
+    onReview,
+    cancelLabel = "Cancel",
+    variant = "success",
+    onDismiss,
+}: Pick<
+    Props,
+    "cancelUrl" | "submitLabel" | "workflow" | "inlineFields" | "onReview"
+> & {
+    cancelLabel?: string;
+    variant?: ComponentProps<typeof Button>["variant"];
+    onDismiss?: () => void;
+}) {
     const issueCount = inlineFields.reduce(
         (total, field) => total + (workflow.errors[field]?.length ?? 0),
         0,
@@ -50,6 +57,58 @@ export function CommandFormPage({
             .filter(([name]) => !inlineFields.includes(name))
             .flatMap(([, messages]) => messages),
     ].filter(Boolean);
+    return (
+        <FormActions
+            issueCount={issueCount}
+            issueRef={errors.length ? undefined : workflow.summary}
+        >
+            {errors.length > 0 && (
+                <FieldErrorSummary
+                    ref={workflow.summary}
+                    aria-label="Save errors"
+                >
+                    <FieldErrors errors={errors} />
+                </FieldErrorSummary>
+            )}
+            {onDismiss ? (
+                <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={workflow.pending}
+                    onClick={onDismiss}
+                >
+                    {cancelLabel}
+                </Button>
+            ) : cancelUrl ? (
+                <ButtonLink href={cancelUrl} variant="ghost">
+                    {cancelLabel}
+                </ButtonLink>
+            ) : null}
+            {submitLabel && (
+                <Button
+                    type={onReview ? "button" : "submit"}
+                    onClick={onReview}
+                    variant={variant}
+                    busy={workflow.pending}
+                    disabled={workflow.pending}
+                >
+                    {submitLabel}
+                </Button>
+            )}
+        </FormActions>
+    );
+}
+
+export function CommandFormPage({
+    csrfToken,
+    cancelUrl,
+    submitLabel,
+    workflow,
+    onReview,
+    children,
+    inlineFields = [],
+    ...page
+}: Props) {
     return (
         <WorkflowPage
             {...page}
@@ -68,33 +127,13 @@ export function CommandFormPage({
             }}
             aria-busy={workflow.pending}
             footer={
-                <FormActions
-                    issueCount={issueCount}
-                    issueRef={errors.length ? undefined : workflow.summary}
-                >
-                    {errors.length > 0 && (
-                        <FieldErrorSummary
-                            ref={workflow.summary}
-                            aria-label="Save errors"
-                        >
-                            <FieldErrors errors={errors} />
-                        </FieldErrorSummary>
-                    )}
-                    <ButtonLink href={cancelUrl} variant="ghost">
-                        Cancel
-                    </ButtonLink>
-                    {submitLabel && (
-                        <Button
-                            type={onReview ? "button" : "submit"}
-                            onClick={onReview}
-                            variant="success"
-                            busy={workflow.pending}
-                            disabled={workflow.pending}
-                        >
-                            {submitLabel}
-                        </Button>
-                    )}
-                </FormActions>
+                <CommandActions
+                    cancelUrl={cancelUrl}
+                    submitLabel={submitLabel}
+                    workflow={workflow}
+                    inlineFields={inlineFields}
+                    onReview={onReview}
+                />
             }
         >
             <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />

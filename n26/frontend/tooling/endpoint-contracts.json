@@ -355,5 +355,82 @@
     ],
     "django_test": "n26/tests/test_campaign_asset_detail.py::test_ownership_commands",
     "react_test": "n26/frontend/islands/asset-gang/AssetGang.test.tsx::updates ownership without replacing neighbouring controls"
+  },
+  "Campaign players / send invitation": {
+    "page": "n26-campaign-add-player",
+    "mount": "n26/core/templates/n26/add_player.html#add-player",
+    "endpoint": "n26-campaign-add-player#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/add-player/AddPlayer.tsx#Invitation useWorkflowForm",
+      "n26/frontend/islands/add-player/AddPlayer.tsx#Invitation form Dialog inline"
+    ],
+    "django_test": "n26/tests/test_campaign_players.py::test_invite_updates_search_and_replays_once",
+    "react_test": "n26/frontend/islands/add-player/AddPlayer.test.tsx::updates the roster without losing the filtered results"
+  },
+  "Campaign players / remove from roster": {
+    "page": "n26-campaign-add-player",
+    "mount": "n26/core/templates/n26/add_player.html#add-player",
+    "endpoint": "n26-campaign-remove-player#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation useWorkflowForm",
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation form Dialog inline"
+    ],
+    "django_test": "n26/tests/test_campaign_players.py::test_remove_updates_roster_once",
+    "react_test": "n26/frontend/islands/add-player/AddPlayer.test.tsx::reviews a stale removal before updating the roster"
+  },
+  "Campaign players / standalone removal": {
+    "page": "n26-campaign-remove-player",
+    "mount": "n26/core/templates/n26/confirm_action.html#confirm-action",
+    "endpoint": "n26-campaign-remove-player#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation useWorkflowForm",
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation form WorkflowPage save"
+    ],
+    "django_test": "n26/tests/test_campaign_players.py::test_remove_updates_roster_once",
+    "react_test": "n26/frontend/islands/confirm-action/ConfirmAction.test.tsx::keeps the removal decision when the server rejects it"
+  },
+  "Campaign players / invite from profile": {
+    "page": "n26-invite-user",
+    "mount": "n26/core/templates/n26/invite_user.html#invite-user",
+    "endpoint": "n26-invite-user#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/islands/invite-user/InviteUser.tsx#InviteUser useWorkflowForm",
+      "n26/frontend/islands/invite-user/InviteUser.tsx#InviteUser form CommandFormPage command",
+      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage save"
+    ],
+    "django_test": "n26/tests/test_campaign_players.py::test_profile_invite_accepts_both_addresses_once",
+    "react_test": "n26/frontend/islands/invite-user/InviteUser.test.tsx::keeps the message through validation and navigates after confirmation"
+  },
+  "Campaign players / legacy account number": {
+    "page": "n26-invite-user-by-id",
+    "mount": "n26/core/templates/n26/invite_user.html#invite-user",
+    "endpoint": "n26-invite-user#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/islands/invite-user/InviteUser.tsx#InviteUser useWorkflowForm",
+      "n26/frontend/islands/invite-user/InviteUser.tsx#InviteUser form CommandFormPage command",
+      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage save"
+    ],
+    "django_test": "n26/tests/test_campaign_players.py::test_profile_invite_accepts_both_addresses_once",
+    "react_test": "n26/frontend/islands/invite-user/InviteUser.test.tsx::keeps the message through validation and navigates after confirmation",
+    "native_routes": ["n26-invite-user-by-id#write"]
+  },
+  "Campaign players / legacy profile address": {
+    "page": "users/<str:username>/invite/",
+    "mount": "n26/core/templates/n26/invite_user.html#invite-user",
+    "endpoint": "n26-invite-user#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/islands/invite-user/InviteUser.tsx#InviteUser useWorkflowForm",
+      "n26/frontend/islands/invite-user/InviteUser.tsx#InviteUser form CommandFormPage command",
+      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage save"
+    ],
+    "django_test": "n26/tests/test_campaign_players.py::test_profile_invite_accepts_both_addresses_once",
+    "react_test": "n26/frontend/islands/invite-user/InviteUser.test.tsx::keeps the message through validation and navigates after confirmation",
+    "native_routes": ["users/<str:username>/invite/#write"]
   }
 }
