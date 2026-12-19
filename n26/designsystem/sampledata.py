@@ -731,11 +731,68 @@ def post_cycle_examples():
     }
 
 
+def _territory_inventory():
+    return {
+        "label": "Example territory inventory",
+        "columns": [
+            {
+                "token": column,
+                "label": label,
+                "className": "text-right" if column == "income" else "",
+            }
+            for column, label in (
+                ("name", "Territory"),
+                ("income", "Income"),
+                ("holder", "Held by"),
+            )
+        ],
+        "rows": [
+            {
+                "id": "ruins-one",
+                "values": {
+                    "name": "Old Ruins",
+                    "income": 20,
+                    "holder": "Unclaimed",
+                },
+                "groups": {"status": "Unclaimed", "holder": "Unclaimed"},
+            },
+            {
+                "id": "ruins-two",
+                "values": {
+                    "name": "Old Ruins",
+                    "income": 30,
+                    "holder": "Cinder Crew",
+                },
+                "groups": {"status": "Held", "holder": "Cinder Crew"},
+            },
+            {
+                "id": "workshop",
+                "values": {
+                    "name": "Workshop",
+                    "income": 25,
+                    "holder": "Rust Kings",
+                },
+                "groups": {"status": "Held", "holder": "Rust Kings"},
+            },
+        ],
+        "groupOptions": [
+            {"token": column, "label": label}
+            for column, label in (
+                ("status", "Held or unclaimed"),
+                ("holder", "Holding gang"),
+            )
+        ],
+        "sort": "name",
+        "group": "status",
+    }
+
+
 def context():
     from n26.core.checkbox_card import CheckboxCardItem
     from n26.core.effects import stacked_name_items
     from n26.core.rating import RatingContribution, RatingReceipt
 
+    inventory = _territory_inventory()
     return {
         "post_cycle_examples": post_cycle_examples(),
         "action_facts_undo": {"undo": True},
@@ -864,59 +921,8 @@ def context():
         "houses": HOUSES,
         "gang_owner": OWNER,
         "sample_user": SampleUser("kesh"),
-        "sortable_table": {
-            "label": "Example territory inventory",
-            "columns": [
-                {
-                    "token": column,
-                    "label": label,
-                    "className": "text-right" if column == "income" else "",
-                }
-                for column, label in (
-                    ("name", "Territory"),
-                    ("income", "Income"),
-                    ("holder", "Held by"),
-                )
-            ],
-            "rows": [
-                {
-                    "id": "ruins-one",
-                    "values": {
-                        "name": "Old Ruins",
-                        "income": 20,
-                        "holder": "Unclaimed",
-                    },
-                    "groups": {"status": "Unclaimed", "holder": "Unclaimed"},
-                },
-                {
-                    "id": "ruins-two",
-                    "values": {
-                        "name": "Old Ruins",
-                        "income": 30,
-                        "holder": "Cinder Crew",
-                    },
-                    "groups": {"status": "Held", "holder": "Cinder Crew"},
-                },
-                {
-                    "id": "workshop",
-                    "values": {
-                        "name": "Workshop",
-                        "income": 25,
-                        "holder": "Rust Kings",
-                    },
-                    "groups": {"status": "Held", "holder": "Rust Kings"},
-                },
-            ],
-            "groupOptions": [
-                {"token": column, "label": label}
-                for column, label in (
-                    ("status", "Held or unclaimed"),
-                    ("holder", "Holding gang"),
-                )
-            ],
-            "sort": "name",
-            "group": "status",
-        },
+        "sortable_table": inventory,
+        "empty_sortable_table": inventory | {"rows": []},
         "campaign_sheet": campaign_sheet(),
         "sample_miniature": sample_miniature(),
         "sample_roster_summary": roster_summary(),

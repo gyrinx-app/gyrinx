@@ -9,7 +9,13 @@ const columns = [
     { token: "income", label: "Income" },
     { token: "actions", label: "Actions", sortable: false, hiddenLabel: true },
 ];
-function Example({ disabled = false }: { disabled?: boolean }) {
+function Example({
+    disabled = false,
+    rows = ["One", "Two"],
+}: {
+    disabled?: boolean;
+    rows?: string[];
+}) {
     const [view, setView] = useState<TableView>({
         sort: "name",
         group: "status",
@@ -26,8 +32,10 @@ function Example({ disabled = false }: { disabled?: boolean }) {
                     id: "held",
                     label: "Held",
                     colour: "#123456",
-                    countLabel: "2 territories",
-                    rows: ["One", "Two"],
+                    countLabel:
+                        rows.length +
+                        (rows.length === 1 ? " territory" : " territories"),
+                    rows,
                 },
             ]}
             onViewChange={setView}
@@ -86,6 +94,31 @@ test("busy tables pause both selectors and header changes", async () => {
     ).toBe("ascending");
 });
 
+test("sorting and grouping follow the rows without resetting the selected view", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<Example />);
+    await user.selectOptions(
+        screen.getByRole("combobox", { name: "Sort by" }),
+        "-income",
+    );
+    rerender(<Example rows={[]} />);
+    expect(screen.getByText("No entries yet.")).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+
+    rerender(<Example rows={["One"]} />);
+    expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveProperty(
+        "value",
+        "-income",
+    );
+    expect(
+        screen.getByRole("combobox", { name: "View groups by" }),
+    ).toHaveProperty("value", "status");
+    expect(screen.getByRole("status").textContent).toContain(
+        "Sorted by Income, descending.",
+    );
+});
+
 test("empty and error states remain visible and labelled", () => {
     render(
         <SortableTable
@@ -103,6 +136,7 @@ test("empty and error states remain visible and labelled", () => {
     );
     expect(screen.getByRole("region", { name: "Inventory" })).toBeTruthy();
     expect(screen.getByText("No territories yet.")).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.getByRole("alert").textContent).toBe(
         "The form could not load.",
     );
