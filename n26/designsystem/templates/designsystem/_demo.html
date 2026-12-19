@@ -41,7 +41,8 @@
     {% comment %}Cotton examples such as the toast triggers use the canvas as their Alpine scope.{% endcomment %}
     <div {% if preview_demo %}data-gallery-example{% else %}class="rounded-box border border-box-border"{% endif %}
          {% if not use_react %}x-data="{}"{% endif %}>
-        <div class="{% if preview_demo %}p-4{% if component.slug == 'toast' %} min-h-72 content-start{% endif %}{% else %}demo-canvas rounded-box {% if demo.layout == 'full' %}is-plain{% endif %} p-6{% endif %} {% if demo.layout == 'row' %}flex flex-wrap items-center gap-3{% elif demo.layout == 'col' %}flex flex-col gap-4{% endif %}">
+        {# On phones the site bar supplies its own horizontal padding around the guest controls. #}
+        <div class="{% if preview_demo %}p-4{% if component.slug == 'toast' %} min-h-72 content-start{% endif %}{% else %}demo-canvas rounded-box {% if demo.layout == 'full' %}is-plain{% endif %} p-6{% endif %} max-[26rem]:has-[.n26-site-nav]:px-0 {% if demo.layout == 'row' %}flex flex-wrap items-center gap-3{% elif demo.layout == 'col' %}flex flex-col gap-4{% endif %}">
             {% if use_react %}
                 {% comment %}Keep the same flex and grid children as the Cotton example.{% endcomment %}
                 <div class="contents [&>div]:contents">{% react_island "gallery-examples" demo.react_props %}</div>

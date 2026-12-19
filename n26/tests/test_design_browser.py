@@ -67,7 +67,7 @@ def targets(gang, campaign):
             "designsystem:gallery", query={"component": "button", "compare": "1"}
         )
         yield "galleries/compare-button", path, None
-    for slug in ("button", "owned-actions", "toast"):
+    for slug in ("button", "dialog", "owned-actions", "site-nav", "toast"):
         path = reverse("designsystem:gallery", query={"component": slug})
         yield f"galleries/{slug}", path, None
     yield "gallery/model-preview", reverse("designsystem:react_model_preview"), None
@@ -378,6 +378,15 @@ def check_gallery(page, name):
         link.click()
         expect(submit).to_be_enabled()
         expect(link).not_to_have_attribute("data-busy", "on")
+    elif name == "galleries/dialog":
+        frame = frames.first.content_frame
+        trigger = frame.get_by_role("button", name="Retire fighter")
+        trigger.press("Enter")
+        cancel = frame.get_by_role("button", name="Cancel", exact=True)
+        expect(cancel).to_be_in_viewport(ratio=1)
+        page.keyboard.press("Escape")
+        expect(cancel).to_be_hidden()
+        expect(trigger).to_be_focused()
     elif name == "galleries/owned-actions":
         frame = frames.first.content_frame
         more = frame.get_by_role("button", name="More for Meltagun")
@@ -387,6 +396,21 @@ def check_gallery(page, name):
         page.keyboard.press("Escape")
         expect(more).to_be_focused()
         expect(last).to_be_hidden()
+    elif name == "galleries/site-nav":
+        preview = page.get_by_title("site-nav · Signed out", exact=True)
+        preview.evaluate("frame => frame.scrollIntoView({block: 'start'})")
+        height = preview.evaluate("frame => frame.clientHeight")
+        frame = preview.content_frame
+        trigger = frame.get_by_role("button", name="Open navigation menu")
+        trigger.press("Enter")
+        # The fixed drawer lives outside the sample. Its last link must fit
+        # without scrolling through a strip the height of the closed bar.
+        last = frame.get_by_role("dialog").get_by_role("link").last
+        expect(last).to_be_in_viewport(ratio=1)
+        page.keyboard.press("Escape")
+        expect(last).to_be_hidden()
+        expect(trigger).to_be_focused()
+        expect(preview).to_have_css("height", f"{height}px")
     elif name == "galleries/toast":
         # The fixed dismiss button is inside the second frame, below the fold
         # on phones. Scroll its viewport into view before opening the toast.
@@ -721,6 +745,24 @@ def check_authoring_header(context, server, directory, theme):
     page.close()
 
 
+def check_guest_nav_demo(context, server, directory, theme):
+    """A second layer of canvas padding can put the menu outside a phone."""
+    page = context.new_page()
+    page.set_viewport_size({"width": 320, "height": 900})
+    visit(page, server + reverse("designsystem:component", args=["site-nav"]), theme)
+    demo = page.locator("#demo-signed-out")
+    screenshot(demo, directory / "components" / f"site-nav-320-{theme}")
+    header = demo.locator(".n26-site-nav")
+    # Exercise the tighter embed even when the browser uses overlay scrollbars.
+    for width in (320, 305):
+        page.set_viewport_size({"width": width, "height": 900})
+        client, content = header.evaluate("el => [el.clientWidth, el.scrollWidth]")
+        assert content <= client, (width, client, content)
+    header.get_by_role("button", name="Open navigation menu").click()
+    expect(page.get_by_role("link", name="Campaigns", exact=True)).to_be_visible()
+    page.close()
+
+
 def check_public_headers(context, server, directory, theme, gang):
     """Check the anonymous controls before this browser signs in."""
     page = context.new_page()
@@ -839,6 +881,7 @@ def test_n26_examples_and_player_workflows_render_in_both_themes(
                 )
                 if width == 375:
                     check_authoring_header(context, live_server.url, directory, theme)
+                    check_guest_nav_demo(context, live_server.url, directory, theme)
                 reports[theme] = capture(
                     context,
                     live_server.url,

@@ -1,9 +1,9 @@
-{# title: Something waiting #}
+{# title: Unread notifications #}
 {# layout: full #}
-{# note: `unread` puts a c-n26.count-badge on the corner of the account button, and the menu behind it draws the same pill against the entry it belongs to — so the mark seen from outside is the mark found inside. Nothing is drawn at zero. #}
-{% load static %}
+{# note: Show the same unread count on the account button and beside Notifications in the menu. Hide both badges at zero. #}
+{% load static navigation %}
 <c-n26.site.nav title="Gyrinx"
-                href="#"
+                href="{% n26_home sample_nav_user %}"
                 user_label="tom"
                 :account="sample_account_menu_unread"
                 :unread="sample_unread"
@@ -15,10 +15,5 @@
              height="24"
              class="size-6">
     </c-slot>
-    <c-ui.navbar.item href="#" current="1">
-        Home
-    </c-ui.navbar.item>
-    <c-ui.navbar.item href="#">
-        Gangs
-    </c-ui.navbar.item>
+    {% include "n26/_nav.html" with here="home" user=sample_nav_user only %}
 </c-n26.site.nav>

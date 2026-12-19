@@ -101,29 +101,49 @@ function Preview({
         syncTheme();
         const theme = new MutationObserver(syncTheme);
         theme.observe(document.documentElement, { attributeFilter: ["class"] });
-        // Fixed menus do not contribute to the sample's measured height.
-        // Leave space below the trigger while the menu is open.
+        // Fixed overlays do not contribute to the sample's measured height.
+        // Cotton dialogs toggle aria-modal. Drawers keep it while hidden, so
+        // observe their size too and count only those with a rendered box.
+        const modal = '[aria-modal="true"]';
         const resize = () => {
-            const open = doc.querySelector(
-                '[aria-expanded="true"], dialog[open], :popover-open',
-            );
+            const open =
+                doc.querySelector(
+                    '[aria-expanded="true"], dialog[open], :popover-open',
+                ) ||
+                Array.from(doc.querySelectorAll(modal)).some(
+                    (element) => element.getClientRects().length > 0,
+                );
             const height = String(sample.offsetHeight);
             if (frame.height !== height) frame.height = height;
             frame.classList.toggle("min-h-96", Boolean(open));
             frame.classList.toggle("min-h-20", !open);
             if (!focused) setClipped(sample.offsetHeight > frame.clientHeight);
         };
-        const size = new ResizeObserver(resize);
+        // Changing the frame height also resizes its fixed drawer. Defer
+        // those writes until the current observer delivery has finished.
+        let pending = 0;
+        const size = new ResizeObserver(() => {
+            cancelAnimationFrame(pending);
+            pending = requestAnimationFrame(resize);
+        });
         size.observe(sample);
         size.observe(frame);
-        const overlays = new MutationObserver(resize);
+        const watchOverlays = () => {
+            doc.querySelectorAll(modal).forEach((element) =>
+                size.observe(element),
+            );
+            resize();
+        };
+        watchOverlays();
+        const overlays = new MutationObserver(watchOverlays);
         overlays.observe(doc.body, {
             subtree: true,
-            attributeFilter: ["aria-expanded", "open"],
+            attributeFilter: ["aria-expanded", "aria-modal", "open"],
         });
         doc.addEventListener("toggle", resize, true);
         dispose.current = () => {
             size.disconnect();
+            cancelAnimationFrame(pending);
             overlays.disconnect();
             doc.removeEventListener("toggle", resize, true);
             doc.removeEventListener("submit", keepForm, true);

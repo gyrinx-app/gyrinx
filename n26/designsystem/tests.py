@@ -7,6 +7,7 @@ import pytest
 from bs4 import BeautifulSoup
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.urls import reverse
 
 from n26.core.forms import EditCampaignForm
 from n26.designsystem import catalog, introspect
@@ -290,6 +291,24 @@ class TestTheReactMarks:
         )
         assert "ButtonLink" in button["reactNames"]
         assert "buttonlink" in catalog.BY_SLUG["button"].search_term
+
+
+def test_site_nav_examples_use_the_example_identity_even_for_a_staff_reader(reader):
+    page = BeautifulSoup(reader.get("/n26/design/c/site-nav/").content, "html.parser")
+    guest = page.select_one("#demo-signed-out .n26-site-nav")
+    links = {link["href"] for link in guest.select("a[href]")}
+    assert reverse("n26-campaigns") in links
+    assert reverse("account_login") in links
+    assert reverse("account_signup") in links
+
+    bars = page.select(".demo-canvas .n26-site-nav")
+    assert len(bars) > 1
+    for bar in bars:
+        home = reverse("core:index" if bar is guest else "n26-dashboard")
+        anchors = bar.select("a[href]")
+        destinations = {a.get_text(strip=True): a["href"] for a in anchors}
+        assert destinations["Gyrinx"] == destinations["Home"] == home
+        assert reverse("authoring-index") not in [a["href"] for a in anchors]
 
 
 class TestHelpPopoverGallery:

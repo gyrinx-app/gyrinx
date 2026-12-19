@@ -1,8 +1,10 @@
 {# title: Signed out #}
 {# layout: full #}
-{# note: The same bar with the actions a visitor sees. Sign Up is the accent button and Sign In is not, because one of them is the thing the page is asking for. No user_label, so there is no account menu — a visitor has no account to open — and the drawer's gangs section is absent rather than empty. #}
+{# note: Use the actions slot for the theme toggle, Sign In and Sign Up. Omit account and gangs for visitors. #}
 {% load static %}
-<c-n26.site.nav title="Gyrinx" href="#" class="rounded-box border border-box-border">
+<c-n26.site.nav title="Gyrinx"
+                href="{% url 'core:index' %}"
+                class="rounded-box border border-box-border max-[21rem]:[&>div]:px-2 max-[21rem]:[&>div]:gap-1 max-[21rem]:[&>div>div]:gap-1">
     <c-slot name="logo">
         <img src="{% static 'n26/gyrinx-logo.svg' %}"
              alt=""
@@ -10,19 +12,19 @@
              height="24"
              class="size-6">
     </c-slot>
-    <c-ui.navbar.item href="#" current="1">
-        Home
-    </c-ui.navbar.item>
-    <c-ui.navbar.item href="#">
-        Gangs
-    </c-ui.navbar.item>
-    <span>Campaigns <span class="text-xs tracking-wide uppercase">Soon</span></span>
+    {% include "n26/_nav.html" with here="home" only %}
     <c-slot name="actions">
-        <c-ui.mode-toggle storage_key="n26-theme" default="system" size="sm" />
-        <c-ui.button href="#" variant="default" size="sm">
+        <c-ui.mode-toggle storage_key="n26-theme" default="system" size="sm" class="min-w-8" />
+        <c-ui.button size="sm"
+                     class="max-[26rem]:px-1!"
+                     variant="default"
+                     href="{% url 'account_login' %}">
             Sign In
         </c-ui.button>
-        <c-ui.button href="#" variant="primary" size="sm">
+        <c-ui.button size="sm"
+                     class="max-[26rem]:px-1!"
+                     variant="primary"
+                     href="{% url 'account_signup' %}">
             Sign Up
         </c-ui.button>
     </c-slot>
