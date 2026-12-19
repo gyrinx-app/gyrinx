@@ -35,7 +35,7 @@ SALT = "n26.remove-holding"
 
 
 def _facts(holding, user):
-    battles = list(holding.staked_in.order_by("pk").values_list("pk", flat=True))
+    battles = list(holding.staked_in.order_by("pk").values_list("pk", "archived"))
     return {
         "actor": user.pk,
         "campaign": str(holding.campaign_id),
@@ -46,6 +46,7 @@ def _facts(holding, user):
         "revision": holding.ownership_revision,
         "battles": fingerprint(battles),
         "count": len(battles),
+        "archived": sum(archived for _, archived in battles),
     }
 
 
@@ -181,7 +182,23 @@ def remove_asset(request, pk, asset_pk):
     if holding.held:
         page["submitLabel"] = ""
     elif count := facts["count"]:
-        affected = "one battle" if count == 1 else f"{count} battles"
+        archived = facts["archived"]
+        active = count - archived
+        groups = []
+        if active:
+            qualifier = "active " if archived else ""
+            groups.append(
+                f"one {qualifier}battle"
+                if active == 1
+                else f"{active} {qualifier}battles"
+            )
+        if archived:
+            groups.append(
+                "one archived battle"
+                if archived == 1
+                else f"{archived} archived battles"
+            )
+        affected = " and ".join(groups)
         page["notes"] = [
             f"Removing this asset clears the stake from {affected}. Battle results and gang history stay in place."
         ]

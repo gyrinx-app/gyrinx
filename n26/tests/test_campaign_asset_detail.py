@@ -1348,3 +1348,33 @@ def test_holding_review_uses_current_details_and_checks_permissions(client, setu
     assert "asset_sort=-income" in response.json()["breadcrumbs"][1]["href"]
     client.force_login(player)
     assert client.get(target, HTTP_ACCEPT="application/json").status_code == 404
+
+
+def test_removing_an_asset_counts_archived_stakes_separately(client, setup):
+    arb, _, campaign, holding, first, second = setup
+    with campaign_operation(campaign, actor=arb) as op:
+        op.unassign(holding)
+    archived = stake_battle(campaign, holding, first, second, 1)
+    original = holding_editor(client, campaign, holding, "remove")
+    with campaign_operation(campaign, actor=arb) as op:
+        op.remove_battle(archived, revision=archived.revision)
+    response = client.post(
+        original["action"], removal_data(original), HTTP_ACCEPT="application/json"
+    )
+    assert response.status_code == 409
+    page = holding_editor(client, campaign, holding, "remove")
+    assert "from one archived battle." in page["notes"][0]
+    active = stake_battle(campaign, holding, first, second, 2)
+    reviewed = holding_editor(client, campaign, holding, "remove")
+    assert "one active battle and one archived battle" in reviewed["notes"][0]
+    assert (
+        client.post(
+            reviewed["action"], removal_data(reviewed), HTTP_ACCEPT="application/json"
+        ).status_code
+        == 200
+    )
+    for battle in (archived, active):
+        battle.refresh_from_db()
+        assert battle.stake_id is None
+        assert battle.result == Battle.Result.DRAW
+    assert archived.archived and not active.archived

@@ -217,7 +217,9 @@ test("records multiple winners and refreshes the battle without navigation", asy
     expect(body().get("action")).toBe("outcome");
     expect(body().get("csrfmiddlewaretoken")).toBe("token");
     expect(location.pathname).toBe(href);
-    expect(document.activeElement?.id).toBe("battle-outcome");
+    await waitFor(() =>
+        expect(document.activeElement?.id).toBe("battle-outcome"),
+    );
     expect(toast).toHaveBeenCalledTimes(1);
 });
 
@@ -272,7 +274,9 @@ test("archives the reviewed battle and restores it without leaving the page", as
     expect(
         await screen.findByRole("button", { name: "Restore battle" }),
     ).toBeTruthy();
-    expect(document.activeElement?.id).toBe("battle-restore");
+    await waitFor(() =>
+        expect(document.activeElement?.id).toBe("battle-restore"),
+    );
     expect(body().get("action")).toBe("archive");
     expect(screen.queryByRole("link", { name: "Edit battle" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Record results/ })).toBeNull();
@@ -280,7 +284,7 @@ test("archives the reviewed battle and restores it without leaving the page", as
     expect(
         await screen.findByRole("link", { name: "Edit battle" }),
     ).toBeTruthy();
-    expect(document.activeElement?.id).toBe("battle-edit");
+    await waitFor(() => expect(document.activeElement?.id).toBe("battle-edit"));
     expect(body(1).get("request_key")).toBe("archive");
     expect(body(1).get("revision")).toBe("3");
     expect(body(1).get("action")).toBe("restore");
