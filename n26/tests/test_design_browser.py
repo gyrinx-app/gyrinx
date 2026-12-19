@@ -338,7 +338,7 @@ def check_gallery(page, name):
         expect(
             frames.first.content_frame.get_by_role("button", name="2xl")
         ).to_be_visible()
-        expect(page.get_by_label("Cotton code for button · Sizes")).to_have_attribute(
+        expect(page.get_by_label("React code for button · Sizes")).to_have_attribute(
             "href",
             reverse(
                 "designsystem:component",
