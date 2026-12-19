@@ -7,6 +7,7 @@ limit.
 
 import pytest
 from django.contrib.auth.models import User
+from django.urls import reverse
 
 from n26.core.browse import EQUIPMENT_LIST, TRADING_POST, browse, terms_for
 from n26.core.models import Activity, LedgerEvent
@@ -1123,3 +1124,40 @@ class TestWhatTheOlderHistorySays:
         as_it_was(gang, brought=0, note="closed")
 
         assert [act.note for act in history.build(gang)[-2:]] == ["", ""]
+
+
+def test_finishing_a_reviewed_visit_checks_for_purchases_since_the_preview(
+    client, player, gang, fighter, post
+):
+    visit_trading_post(gang, brought=4)
+    client.force_login(player)
+    at = reverse("n26-gang-trade-points", args=[gang.pk])
+    headers = {"HTTP_ACCEPT": "application/json"}
+    reviewed = client.get(at, **headers).json()["visit"]
+    assert reviewed["receipt"]["remaining"] == 4
+
+    buy(fighter, line_for(browse(post, TRADING_POST), "Mesh armour"))
+
+    def finish(visit):
+        return client.post(
+            at,
+            {
+                "act": "finish",
+                "activity": visit["activity"],
+                "revision": visit["revision"],
+                "request_key": visit["requestKey"],
+            },
+            **headers,
+        )
+
+    refused = finish(reviewed)
+    assert refused.status_code == 409
+    latest = refused.json()["panel"]["visit"]
+    assert latest["activity"] == reviewed["activity"]
+    assert latest["receipt"]["spent"] == 1
+    assert latest["receipt"]["remaining"] == 3
+    assert {row["name"] for row in latest["receipt"]["roster"]} == {fighter.name}
+    assert "3 unspent Trade Points were discarded" in finish(latest).json()["message"]
+    gang.refresh_from_db()
+    assert not gang.visiting_trading_post
+    assert_reconciled(gang)

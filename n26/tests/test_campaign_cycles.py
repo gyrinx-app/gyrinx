@@ -4097,13 +4097,15 @@ def test_paid_visit_uses_the_counter_at_each_change_and_links_the_mixed_receipt(
     assert closed["visit_note"] == "This Trading Post visit has ended."
 
 
+@pytest.mark.parametrize("as_json", [False, True])
 def test_owner_can_finish_manual_visit_and_resume_the_same_cycle_action(
-    ended_sequence, owner, player, client
+    ended_sequence, owner, player, client, as_json
 ):
     from django.urls import reverse
 
     from n26.core.operations import operation
     from n26.library import authoring as a
+    from n26.tests.fixtures import island_props
 
     gang, fighter, start = ended_sequence
     action = a.create_action(
@@ -4135,16 +4137,36 @@ def test_owner_can_finish_manual_visit_and_resume_the_same_cycle_action(
     ]
     assert client.get(manage).status_code == 404
     client.force_login(player)
-    finish = client.get(manage).context["visit_card"].action
-    resumed = client.post(finish, {"act": "finish"}, follow=True).context[
-        "action_props"
-    ]
+    visit = island_props(client.get(manage).content, "gang-edit")["visit"]
+    finish = visit["href"]
+    command = {"act": "finish"}
+    headers = {}
+    if as_json:
+        headers["HTTP_ACCEPT"] = "application/json"
+        command.update(
+            activity=visit["activity"],
+            revision=visit["revision"],
+            request_key=visit["requestKey"],
+        )
+    response = client.post(finish, command, **headers)
+    if as_json:
+        assert response.status_code == 200
+        assert response.json()["requestKey"] == visit["requestKey"]
+        resume = response.json()["nextUrl"]
+    else:
+        assert response.status_code == 302
+        resume = response.url
+    resumed = client.get(resume, follow=True).context["action_props"]
     assert resumed["facts"]["stage"] == "review"
     saved = client.post(resumed["commandHref"], resumed["values"])
     assert saved.status_code == 200, saved.content
     done = saved.json()["nextUrl"]
     # Replaying the old finish form leaves the replacement cycle visit open.
-    client.post(finish, {"act": "finish"})
+    replay = client.post(finish, command, **headers)
+    if as_json:
+        assert replay.json()["nextUrl"] == resume
+    else:
+        assert replay.url == resume
     assert client.get(done).context["action_props"]["facts"]["undo_href"]
     client.force_login(owner)
     receipt = client.get(done).context["action_props"]["facts"]

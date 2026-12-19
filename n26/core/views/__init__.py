@@ -99,12 +99,10 @@ from n26.core.views.gangs import (
     delete_fighter,
     delete_gang,
     dismiss_campaign_budget,
-    gang_founding_action,
     gang_lore,
     gang_notes,
     gang_other_actions,
     gang_sheet,
-    gang_trade_points,
     gangs,
     mark_fighter,
     pay_ransom,
@@ -156,7 +154,11 @@ from n26.core.views.tactics import (
     gang_tactic_notes,
     gang_tactics,
 )
-from n26.core.views.trade_points import fighter_hire_time_action
+from n26.core.views.trade_points import (
+    fighter_hire_time_action,
+    gang_founding_action,
+    gang_trade_points,
+)
 
 __all__ = [
     "fighter_hire_time_action",

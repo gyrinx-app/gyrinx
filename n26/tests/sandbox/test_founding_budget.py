@@ -30,7 +30,7 @@ from n26.library.models import (
     Subtype,
     get_default_pack,
 )
-from n26.tests.fixtures import library_setup
+from n26.tests.fixtures import island_props, library_setup
 from n26.tests.sandbox.actions import (
     add_entry,
     assign,
@@ -1276,7 +1276,6 @@ class TestHireTimeTradePoints:
     def test_a_zero_grant_gang_can_finish_founding_before_its_first_tp_recruit(
         self, client, outcast, player, hire_into
     ):
-        from bs4 import BeautifulSoup
         from django.urls import reverse
 
         gang = found_gang("The Quiet Ones", outcast, owner=player, budget=1000)
@@ -1285,19 +1284,16 @@ class TestHireTimeTradePoints:
         client.force_login(player)
         tab = reverse("n26-gang-trade-points", args=[gang.pk])
         action = reverse("n26-gang-founding-action", args=[gang.pk])
-        page = BeautifulSoup(client.get(tab).content, "html.parser")
-        start = page.select_one('input[name="act"][value="start"]')
-        assert start is not None
-        assert start.find_parent("form")["action"].startswith(action)
-
-        response = client.post(start.find_parent("form")["action"], {"act": "start"})
+        start = island_props(client.get(tab).content, "gang-edit")["founding"]
+        assert start["act"] == "start"
+        assert start["href"].startswith(action)
+        assert start["allowances"] == []
+        response = client.post(start["href"], {"act": "start"})
         assert response.url == tab
-        page = BeautifulSoup(client.get(tab).content, "html.parser")
-        finish = page.select_one('input[name="act"][value="finish"]')
-        activity = finish.find_parent("form").select_one('input[name="activity"]')
+        finish = island_props(client.get(tab).content, "gang-edit")["founding"]
+        assert finish["act"] == "finish"
         response = client.post(
-            finish.find_parent("form")["action"],
-            {"act": "finish", "activity": activity["value"]},
+            finish["href"], {"act": "finish", "activity": finish["activity"]}
         )
         assert response.url == tab
         gang.refresh_from_db()
@@ -1636,59 +1632,53 @@ class TestHireTimeTradePoints:
         assert page.select_one('input[name="act"][value="start"]') is None
         assert page.select_one('input[name="act"][value="reopen"]') is None
         trade_points = reverse("n26-gang-trade-points", args=[gang.pk])
-        page = BeautifulSoup(client.get(trade_points).content, "html.parser")
-        form = page.select_one('input[name="act"][value="reopen"]').find_parent("form")
-        assert "Reopen action" in form.get_text()
+        panel = island_props(client.get(trade_points).content, "gang-edit")["founding"]
+        assert panel["act"] == "reopen"
         client.post(action, {"act": "start"})
         gang.refresh_from_db()
         assert gang.open_activity(FOUNDING_KIND) is None
         answer = client.post(
-            form["action"],
-            {
-                "act": "reopen",
-                "activity": form.select_one('input[name="activity"]')["value"],
-            },
+            panel["href"], {"act": "reopen", "activity": panel["activity"]}
         )
         assert answer.url == trade_points
         gang.refresh_from_db()
         assert gang.open_activity(FOUNDING_KIND) is not None
-        assert "Complete action" in client.get(trade_points).content.decode()
+        assert (
+            island_props(client.get(trade_points).content, "gang-edit")["founding"][
+                "act"
+            ]
+            == "finish"
+        )
 
     def test_a_stale_founding_reopen_cannot_start_another_correction(
         self, client, gang, recruit, player
     ):
-        from bs4 import BeautifulSoup
         from django.urls import reverse
 
         client.force_login(player)
         tab = reverse("n26-gang-trade-points", args=[gang.pk])
-        page = BeautifulSoup(client.get(tab).content, "html.parser")
-        form = page.select_one('input[name="act"][value="reopen"]').find_parent("form")
-        previous = form.select_one('input[name="activity"]')["value"]
+        panel = island_props(client.get(tab).content, "gang-edit")["founding"]
+        assert panel["act"] == "reopen"
+        previous = panel["activity"]
         payload = {"act": "reopen", "activity": previous}
-        client.post(form["action"], payload)
+        client.post(panel["href"], payload)
         gang.refresh_from_db()
         current = gang.open_activity(FOUNDING_KIND)
-        client.post(form["action"], {"act": "finish", "activity": str(current.pk)})
+        client.post(panel["href"], {"act": "finish", "activity": str(current.pk)})
         before = Activity.objects.filter(gang=gang).count()
 
-        answer = client.post(form["action"], payload, follow=True)
+        answer = client.post(panel["href"], payload, follow=True)
 
         gang.refresh_from_db()
         assert gang.open_activity(FOUNDING_KIND) is None
         assert Activity.objects.filter(gang=gang).count() == before
         assert "Reload the page before reopening it." in answer.content.decode()
-        client.post(form["action"], {"act": "reopen"})
+        client.post(panel["href"], {"act": "reopen"})
         gang.refresh_from_db()
         assert gang.open_activity(FOUNDING_KIND) is None
-        fresh = BeautifulSoup(client.get(tab).content, "html.parser")
-        activity = (
-            fresh.select_one('input[name="act"][value="reopen"]')
-            .find_parent("form")
-            .select_one('input[name="activity"]')
-        )
-        assert activity["value"] == str(current.pk)
-        client.post(form["action"], {"act": "reopen", "activity": activity["value"]})
+        fresh = island_props(client.get(tab).content, "gang-edit")["founding"]
+        assert fresh["activity"] == str(current.pk)
+        client.post(fresh["href"], {"act": "reopen", "activity": fresh["activity"]})
         gang.refresh_from_db()
         assert gang.open_activity(FOUNDING_KIND) is not None
 
@@ -1791,7 +1781,10 @@ class TestHireTimeTradePoints:
             with CaptureQueriesContext(connection) as captured:
                 response = client.get(at)
             assert response.status_code == 200
-            assert "Reopen action" in response.content.decode()
+            assert (
+                island_props(response.content, "gang-edit")["founding"]["act"]
+                == "reopen"
+            )
             return len(captured)
 
         few = measure()
@@ -1868,7 +1861,6 @@ class TestHireTimeTradePoints:
     def test_founding_reopen_rechecks_original_model_eligibility(
         self, client, outcast, player, hire_into, monkeypatch, loss
     ):
-        from bs4 import BeautifulSoup
         from django.urls import reverse
 
         gang = open_founding(
@@ -1879,16 +1871,16 @@ class TestHireTimeTradePoints:
         complete_action(gang, FOUNDING_KIND)
         client.force_login(player)
         tab = reverse("n26-gang-trade-points", args=[gang.pk])
-        page = BeautifulSoup(client.get(tab).content, "html.parser")
-        form = page.select_one('input[name="act"][value="reopen"]').find_parent("form")
-        previous = form.select_one('input[name="activity"]')["value"]
+        panel = island_props(client.get(tab).content, "gang-edit")["founding"]
+        assert panel["act"] == "reopen"
+        previous = panel["activity"]
         change_before_lock(
             monkeypatch,
             lambda op: op.remove(extra if loss == "grant" else original.membership),
         )
 
         response = client.post(
-            form["action"], {"act": "reopen", "activity": previous}, follow=True
+            panel["href"], {"act": "reopen", "activity": previous}, follow=True
         )
 
         gang.refresh_from_db()
