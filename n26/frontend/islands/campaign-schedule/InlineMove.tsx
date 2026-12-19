@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fieldErrors } from "../../http/command";
 import { Text, Alert, Button, FieldErrors, useWorkflowForm } from "../../ui";
-import { clearMove } from "./moveRecovery";
+import { clearMove, restoreMove } from "./moveRecovery";
 import type { DropIntent, Editor } from "./types";
 
 export type PreparedMove = { editor: Editor; intent: DropIntent; href: string };
@@ -101,12 +101,19 @@ export function InlineMove({
     useEffect(() => {
         if (submitted.current) return;
         submitted.current = true;
-        if (intent.recoveryKey && !form.recovered) {
-            clearMove(markerKey);
-            onDismiss(false);
-            return;
+        // A cached page may already be recovering a different move by the
+        // time this effect runs. Only repair a missing marker.
+        const retained = restoreMove(markerKey);
+        if (intent.recoveryKey) {
+            if (retained && retained.recoveryKey !== intent.recoveryKey) return;
+            if (!form.recovered) {
+                clearMove(markerKey);
+                onDismiss(false);
+                return;
+            }
+        } else if (form.recovered && form.uncertain && !retained) {
+            retainMarker();
         }
-        if (form.recovered && form.uncertain) retainMarker();
         if (
             !stale &&
             !unavailable &&
