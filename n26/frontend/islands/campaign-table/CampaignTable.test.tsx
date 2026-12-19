@@ -113,8 +113,19 @@ function withResult(request_key: string, revision: string): CampaignTableProps {
 const saved = (requestKey: string, updated: CampaignTableProps) =>
     json({ requestKey, notice: "Saved.", page: updated });
 const removed = () => saved(page.rows[0].requestKey, noRows);
-const conflict = (next: CampaignTableProps) =>
-    json({ errors: { __all__: ["This table has changed."] }, page: next }, 409);
+const conflict = (
+    next: CampaignTableProps,
+    requestKey = page.values.request_key,
+) =>
+    json(
+        {
+            recorded: true,
+            requestKey,
+            errors: { __all__: ["This table has changed."] },
+            page: next,
+        },
+        409,
+    );
 const button = (name: string) => screen.getByRole("button", { name });
 const asset = () => screen.getByRole("combobox", { name: "Territory *" });
 const low = () => screen.getByRole("spinbutton", { name: "Lowest roll" });
@@ -356,7 +367,9 @@ test("reviews an older add against the latest table and preserves its draft", as
 });
 
 test("reviews a row removed elsewhere without posting another change", async () => {
-    const fetch = vi.fn().mockResolvedValueOnce(conflict(noRows));
+    const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(conflict(noRows, page.rows[0].requestKey));
     vi.stubGlobal("fetch", fetch);
     render(<CampaignTable {...page} />);
     await draft();
@@ -396,6 +409,7 @@ test("a confirmed rejection after a lost reply restores an editable draft", asyn
             json(
                 {
                     errors: { roll_high: ["Enter 2 or more."] },
+                    recorded: true,
                     requestKey: page.values.request_key,
                     page: {
                         ...page,
@@ -456,4 +470,64 @@ test("emits exactly one shell toast per confirmed edit, including a retry", asyn
     } finally {
         window.removeEventListener("toast", toast);
     }
+});
+
+test("correcting a recorded refusal keeps the draft with a fresh key", async () => {
+    const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+            json(
+                {
+                    recorded: true,
+                    requestKey: page.values.request_key,
+                    page: {
+                        ...page,
+                        values: { ...page.values, request_key: "fresh" },
+                    },
+                    errors: { roll_high: ["Enter 2 or more."] },
+                },
+                422,
+            ),
+        )
+        .mockResolvedValueOnce(saved("fresh", withResult("next", "saved")));
+    vi.stubGlobal("fetch", fetch);
+    render(<CampaignTable {...page} />);
+    await draft();
+    await userEvent.type(high(), "1");
+    await add();
+    expect(high().getAttribute("aria-invalid")).toBe("true");
+    await userEvent.clear(high());
+    await add();
+    expect(fetch.mock.calls[1][1].body.get("request_key")).toBe("fresh");
+    expect(fetch.mock.calls[1][1].body.get("asset")).toBe("chem");
+    expect(screen.getByRole("cell", { name: "Chem Pit" })).toBeTruthy();
+});
+
+test("a generic refusal cannot release a lost submission", async () => {
+    const fetch = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("lost reply"))
+        .mockResolvedValueOnce(
+            json(
+                {
+                    requestKey: page.values.request_key,
+                    page,
+                    errors: { asset: ["Unavailable."] },
+                },
+                422,
+            ),
+        )
+        .mockResolvedValueOnce(conflict(noRows, "different"));
+    vi.stubGlobal("fetch", fetch);
+    render(<CampaignTable {...page} />);
+    await draft();
+    await add();
+    await userEvent.click(button("Retry save"));
+    await userEvent.click(button("Retry save"));
+    expect(button("Retry save")).toBeTruthy();
+    expect(asset().closest("fieldset[disabled]")).toBeTruthy();
+    expect(String(fetch.mock.calls[2][1].body)).toBe(
+        String(fetch.mock.calls[0][1].body),
+    );
+    expect(sessionStorage.getItem(page.recoveryKey)).not.toBeNull();
 });

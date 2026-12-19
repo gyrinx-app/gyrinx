@@ -82,6 +82,8 @@ def _recall(campaign, user, key, command, payload):
         or not isinstance(stored, dict)
     ):
         return Outcome(errors={"__all__": [CONFLICT_MESSAGE]}, status=409)
+    if stored.get("rejected") and isinstance(stored.get("errors"), dict):
+        return Outcome(errors=stored["errors"], status=stored["status"])
     message = stored.get("message")
     next_url = stored.get("nextUrl")
     if not isinstance(message, str) or not isinstance(next_url, str):
@@ -96,7 +98,11 @@ def _remember(campaign, user, key, command, payload, outcome):
         request_key=key,
         command=command,
         payload=payload,
-        result={"message": outcome.message, "nextUrl": outcome.next_url},
+        result=(
+            {"rejected": True, "errors": outcome.errors, "status": outcome.status}
+            if outcome.errors
+            else {"message": outcome.message, "nextUrl": outcome.next_url}
+        ),
     )
 
 
@@ -667,7 +673,7 @@ def remove_table_entry_page(request, pk, table_pk, entry_pk):
 def _edit_entry(request, campaign, table_pk, *, entry_pk=None):
     """Serialise changes, including permission and preview checks, with the campaign."""
     from n26.core.campaigns import campaign_operation
-    from n26.core.views.campaign_commands import check_owner
+    from n26.core.views.campaign_commands import check_owner, fingerprint
 
     adding = entry_pk is None
     command = "add" if adding else "remove"
@@ -682,7 +688,9 @@ def _edit_entry(request, campaign, table_pk, *, entry_pk=None):
         payload["entry"] = str(entry_pk)
     revision = request.POST.get("revision")
     if revision is not None:
-        payload["revision"] = revision
+        # A rejected draft can contain arbitrary invalid input. Keep only its
+        # fingerprint, while retaining the receipt format for pre-revision forms.
+        payload = {"digest": fingerprint(command, payload, revision)}
     json = accepts_json(request)
     key = posted_key(request)
     with campaign_operation(campaign, actor=request.user) as act:
@@ -704,16 +712,17 @@ def _edit_entry(request, campaign, table_pk, *, entry_pk=None):
         else:
             form, offered = _table_form(request, campaign, table, data=request.POST)
             outcome = _write_entry(act, table, entry_pk, revision, form, offered)
-            if key and outcome.errors is None:
+            # A stale request must stay refused even if the table later returns
+            # to the exact state it had when that request was first drafted.
+            if key and (outcome.errors is None or revision is not None):
                 _remember(campaign, request.user, key, command, payload, outcome)
 
         if outcome.errors:
             if json:
-                # Only a rejection after the locked receipt check can resolve a
-                # retry whose original response never reached the browser.
                 return JsonResponse(
                     {
                         "requestKey": str(key),
+                        "recorded": prior is not None or revision is not None,
                         "errors": outcome.errors,
                         "page": _editor(request, campaign, table),
                     },

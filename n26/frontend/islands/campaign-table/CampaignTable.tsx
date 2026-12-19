@@ -111,23 +111,28 @@ function interpret(
     uncertain: boolean,
     onSaved: (page: CampaignTableProps) => void,
     onConflict: (page: CampaignTableProps) => void,
+    onRejected?: (nextKey: string) => void,
 ): WorkflowResult | null {
-    if (status === 422 && fieldErrors(data.errors)) {
-        if (
-            uncertain &&
-            data.requestKey === requestKey &&
-            isPage(data.page, initial)
-        ) {
-            onConflict({ ...data.page, errors: data.errors });
+    if ((status === 409 || status === 422) && fieldErrors(data.errors)) {
+        if (data.recorded !== true) {
+            return status === 422
+                ? { kind: "invalid", errors: data.errors }
+                : null;
+        }
+        if (data.requestKey !== requestKey || !isPage(data.page, initial))
+            return null;
+        if (status === 409 || uncertain) {
+            onConflict(
+                status === 409
+                    ? data.page
+                    : { ...data.page, errors: data.errors },
+            );
             return { kind: "conflict", errors: data.errors };
         }
+        onRejected?.(data.page.values.request_key);
         return { kind: "invalid", errors: data.errors };
     }
     if (!isPage(data.page, initial)) return null;
-    if (status === 409 && fieldErrors(data.errors)) {
-        onConflict(data.page);
-        return { kind: "conflict", errors: data.errors };
-    }
     if (
         status !== 200 ||
         data.requestKey !== requestKey ||
@@ -211,7 +216,7 @@ function RemoveEntry({
     function cancel() {
         if (form.pending) return;
         if (form.uncertain && !form.conflicted) setMinimised(true);
-        else if (form.conflicted) form.review(onCancel);
+        else if (form.conflicted) form.review(() => onReview(latest.current!));
         else onCancel();
     }
     if (minimised)
@@ -350,6 +355,8 @@ function TableEditor({
                 (updated) => {
                     latest.current = updated;
                 },
+                (nextKey) =>
+                    form.setValues({ ...form.values, request_key: nextKey }),
             ),
     });
     const { values, errors } = form;

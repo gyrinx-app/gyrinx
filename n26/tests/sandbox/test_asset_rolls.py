@@ -2573,10 +2573,17 @@ def test_roll_validation_is_attached_to_the_repairable_field(
     failed = json_post(client, url, {**data, **fields})
     assert failed.status_code == 422 and list(failed.json()["errors"]) == [expected]
     assert failed.json()["requestKey"] == data["request_key"]
+    assert failed.json()["recorded"] is True
+    assert (
+        json_post(client, url, {**data, **fields}).json()["errors"]
+        == failed.json()["errors"]
+    )
+    assert json_post(client, url, data).status_code == 409
     current = failed.json()["page"]["values"]
     assert current["revision"] == page["values"]["revision"]
     assert current["request_key"] != data["request_key"]
     assert not table.entries.exists()
+    data["request_key"] = current["request_key"]
     assert json_post(client, url, data).status_code == 200
     changed = json_post(client, url, {**data, "roll_low": "2"})
     assert changed.status_code == 409
@@ -2664,4 +2671,21 @@ def test_simultaneous_table_adds_replay_or_show_a_conflict(
         statuses = list(pool.map(save, [first, second]))
     assert sorted(statuses) == ([200, 200] if duplicate else [200, 409])
     assert table.entries.count() == 1
-    assert TableCommandReceipt.objects.count() == 1
+    assert TableCommandReceipt.objects.count() == (1 if duplicate else 2)
+
+
+def test_a_stale_add_stays_rejected_when_another_editor_undoes_the_change(
+    client, editor
+):
+    table, url, page = editor
+    old = table_add(page, 2)
+    other = client.get(url, HTTP_ACCEPT="application/json").json()
+    changed = json_post(client, url, table_add(other, 1)).json()["page"]
+    refused = json_post(client, url, old)
+    assert refused.status_code == 409 and refused.json()["recorded"]
+    restored = json_post(client, *table_remove(changed)).json()["page"]
+    assert restored["values"]["revision"] == page["values"]["revision"]
+    assert json_post(client, url, old).status_code == 409
+    assert not table.entries.exists()
+    assert json_post(client, url, table_add(restored, 2)).status_code == 200
+    assert table.entries.get().roll_low == 2
