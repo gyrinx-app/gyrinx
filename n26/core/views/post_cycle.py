@@ -13,7 +13,7 @@ from django.views.decorators.http import require_http_methods
 from n26 import flags
 from n26.core import post_cycle
 from n26.core.action_participants import participants
-from n26.core.action_stages import flow_url, single_outcome
+from n26.core.action_stages import draft_step, flow_url, single_outcome
 from n26.core.card import build_gang_card, build_modifier_index, carriers
 from n26.core.cycle_context import CycleContext
 from n26.core.fields import to_ulid
@@ -180,7 +180,13 @@ def sequence(request, pk, gang_pk, cycle_pk):
                         record = op.save_action_choices(
                             record, outcome=outcome, terms={}
                         )
-                return JsonResponse({"href": flow_url(fighter, record, "resume")})
+                # Replayed requests for closed actions still need the historical route.
+                step = (
+                    draft_step(record)
+                    if record.state == ActionRecord.State.STARTED
+                    else "resume"
+                )
+                return JsonResponse({"href": flow_url(fighter, record, step)})
         except Refusal as exc:
             return JsonResponse({"error": exc.public_message}, status=422)
         except ValueError, KeyError, ValidationError:

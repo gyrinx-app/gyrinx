@@ -2148,12 +2148,13 @@ def test_post_cycle_handoff(
     }
     result = client.post(url, start)
     assert result.status_code == 200
-    resume = result.json()["href"]
-    assert client.get(resume, follow=True).status_code == 200
-    assert client.post(url, start).json()["href"] == resume
+    review = result.json()["href"]
+    assert client.get(review).context["action_props"]["facts"]["stage"] == "review"
+    assert client.post(url, start).json()["href"] == review
     older = client.get(props["history"][-1]["href"]).context["props"]
     assert older["otherDrafts"][0]["profile"] == "Hunter"
-    assert older["otherDrafts"][0]["href"] == resume
+    resume = older["otherDrafts"][0]["href"]
+    assert client.get(resume).url == review
     assert not older["fighters"][0]["actions"]
     assert older["records"] == []
     record = ActionRecord.objects.get(fighter=fighter, action=offered)
@@ -2162,6 +2163,11 @@ def test_post_cycle_handoff(
         record = op.complete_action(
             record, revision=record.revision, review=record.review, outcome=outcome
         )
+    assert client.post(url, start).json()["href"] == resume
+    assert (
+        client.get(resume, follow=True).context["action_props"]["facts"]["stage"]
+        == "done"
+    )
     completed = client.get(url).context["props"]
     assert completed["records"][0]["profile"] == "Hunter"
     assert completed["records"][0]["actor"] == ""
@@ -2272,7 +2278,7 @@ def test_train_warns_on_repeats_and_undo_leaves_an_audited_result(
         assert response.status_code == 200
         assert client.post(url, payload).json() == response.json()
         start_href = response.json()["href"]
-        review = client.get(start_href, follow=True).context["action_props"]
+        review = client.get(start_href).context["action_props"]
         assert review["facts"]["stage"] == "review"
         return review
 
@@ -2859,7 +2865,9 @@ def ended_sequence(
             },
         )
         assert response.status_code == 200, response.content
-        return client.get(response.json()["href"], follow=True).context["action_props"]
+        first_page = client.get(response.json()["href"])
+        assert first_page.status_code == 200
+        return first_page.context["action_props"]
 
     return gang, fighter, start
 

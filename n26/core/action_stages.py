@@ -217,6 +217,20 @@ def single_outcome(action, fighter):
     return outcomes[0] if len(outcomes) == 1 else None
 
 
+def draft_step(record):
+    """Open the saved draft at the next decision, or review if none remain."""
+    if not record.outcome_id:
+        return "outcome"
+    if record.review:
+        return "review"
+    configured = record.outcome.operation
+    if isinstance(configured, _REVIEW_WITHOUT_SELECTION):
+        return "review"
+    if isinstance(configured, ResolveAdvancement) and record.terms.get("pickable_id"):
+        return "skill"
+    return "choose"
+
+
 def _has_outcome_choice(outcomes, record):
     return len(outcomes) != 1 or (
         record is not None and record.outcome_id not in (None, outcomes[0].pk)
@@ -1476,17 +1490,7 @@ def action_flow(command, fighter, record_id, step):
         next_step = (
             "done"
             if record.state == ActionRecord.State.COMPLETED
-            else (
-                "review"
-                if record.review
-                or isinstance(record.outcome.operation, _REVIEW_WITHOUT_SELECTION)
-                else (
-                    "skill"
-                    if isinstance(record.outcome.operation, ResolveAdvancement)
-                    and record.terms.get("pickable_id")
-                    else "choose"
-                )
-            )
+            else draft_step(record)
         )
         return navigate(flow_url(fighter, record, next_step))
     if step == "cancel":
