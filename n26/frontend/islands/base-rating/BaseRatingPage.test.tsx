@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
-import { expect, test } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { expect, test, vi } from "vitest";
 import { BaseRatingPage, type BaseRatingPageProps } from "./BaseRatingPage";
 
 const props: BaseRatingPageProps = {
@@ -54,6 +55,39 @@ test("boxes the rating field and leaves the heading and actions outside the card
             .querySelector('input[name="csrfmiddlewaretoken"]')
             ?.getAttribute("value"),
     ).toBe("token");
+});
+
+test("Enter saves the entered rating and only Remove Override clears it", async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn();
+    render(
+        <form
+            onSubmit={(event) => {
+                event.preventDefault();
+                const { submitter } = event.nativeEvent as SubmitEvent;
+                submit(
+                    Object.fromEntries(
+                        new FormData(event.currentTarget, submitter),
+                    ),
+                );
+            }}
+        >
+            <BaseRatingPage {...props} />
+        </form>,
+    );
+
+    const input = screen.getByRole("spinbutton");
+    await user.clear(input);
+    await user.type(input, "150{Enter}");
+    expect(submit).toHaveBeenCalledExactlyOnceWith({
+        csrfmiddlewaretoken: "token",
+        rating: "150",
+    });
+
+    await user.click(screen.getByRole("button", { name: "Remove Override" }));
+    expect(submit).toHaveBeenLastCalledWith(
+        expect.objectContaining({ act: "remove-override" }),
+    );
 });
 
 test("shows a refused rating beside the field", () => {
