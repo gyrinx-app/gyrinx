@@ -24,11 +24,15 @@ test("dismissal stays with its campaign and completion preserves management link
     ).toBe("/cycles/");
     expect(screen.getByLabelText("Complete")).toBeTruthy();
     expect(
-        screen.getByRole("heading", { name: "Set up your campaign", level: 2 }),
+        screen.getByRole("heading", { name: "Campaign setup", level: 2 }),
     ).toBeTruthy();
+    expect(screen.getAllByRole("heading")).toHaveLength(1);
+    expect(screen.getAllByRole("listitem")).toHaveLength(props.items.length);
     expect(
-        screen.getByRole("heading", { name: "Manage your campaign", level: 3 }),
-    ).toBeTruthy();
+        screen
+            .getByRole("link", { name: "Invite players" })
+            .getAttribute("href"),
+    ).toBe("/invite/");
     await userEvent.click(
         screen.getByRole("button", { name: "Dismiss setup checklist" }),
     );
@@ -44,7 +48,5 @@ test("dismissal stays with its campaign and completion preserves management link
     second.rerender(
         <CampaignSetup {...props} key="other" storageKey="actor:campaign-b" />,
     );
-    expect(
-        screen.getByRole("region", { name: "Set up your campaign" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Campaign setup" })).toBeTruthy();
 });

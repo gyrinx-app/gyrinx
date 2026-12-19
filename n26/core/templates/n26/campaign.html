@@ -40,7 +40,9 @@ checked action URLs. The gallery preview uses designsystem/shell/campaign.html.
         <c-slot name="breadcrumb">
             <c-ui.breadcrumbs>
                 <c-ui.breadcrumbs.item>
-                    <c-n26.user-link :user="campaign.owner" tone="current" />
+                    <c-n26.user-link :user="campaign.owner"
+                                     tone="current"
+                                     class="max-w-full wrap-anywhere whitespace-normal!" />
                 </c-ui.breadcrumbs.item>
                 <c-ui.breadcrumbs.item href="{% url 'n26-campaigns' %}">Campaigns</c-ui.breadcrumbs.item>
                 <c-ui.breadcrumbs.item :current="True">
@@ -49,7 +51,9 @@ checked action URLs. The gallery preview uses designsystem/shell/campaign.html.
             </c-ui.breadcrumbs>
         </c-slot>
         <c-slot name="arbitrator">
-            <c-n26.user-link :user="campaign.owner" tone="current" />
+            <c-n26.user-link :user="campaign.owner"
+                             tone="current"
+                             class="max-w-full wrap-anywhere whitespace-normal!" />
         </c-slot>
         {% if yours %}
             <c-slot name="trailing">
@@ -100,7 +104,7 @@ checked action URLs. The gallery preview uses designsystem/shell/campaign.html.
         {% if may_add_gang %}
             <c-slot name="gangs_actions">
                 <c-ui.button size="sm"
-                             variant="primary"
+                             variant="default"
                              href="{% url 'n26-campaign-add-gang' campaign.pk %}">
                     Add gang
                 </c-ui.button>
@@ -109,7 +113,7 @@ checked action URLs. The gallery preview uses designsystem/shell/campaign.html.
         {% if yours %}
             <c-slot name="players_actions">
                 <c-ui.button size="sm"
-                             variant="primary"
+                             variant="{% if cycle_summary.action_href %}default{% else %}primary{% endif %}"
                              href="{% url 'n26-campaign-add-player' campaign.pk %}">
                     Invite players
                 </c-ui.button>
@@ -127,9 +131,9 @@ checked action URLs. The gallery preview uses designsystem/shell/campaign.html.
                 {% endif %}
                 {% if may_record %}
                     <c-ui.button size="sm"
-                                 variant="primary"
+                                 variant="default"
                                  href="{% url 'n26-campaign-add-battle' campaign.pk %}">
-                        Record battle
+                        Record a battle
                     </c-ui.button>
                 {% endif %}
             </div>

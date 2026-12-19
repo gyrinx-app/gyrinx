@@ -197,6 +197,7 @@ def test_empty_description_does_not_offer_an_empty_popover(client, campaign):
     overview = BeautifulSoup(response.content, "html.parser").find(
         id="campaign-overview"
     )
-    assert "No description yet." in overview.get_text()
+    assert "No description yet." not in overview.get_text()
+    assert overview.find("dt", string="Gang budget")
     assert not overview.find("details")
     assert not overview.find(attrs={"popover": True})

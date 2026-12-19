@@ -68,40 +68,44 @@ log_count may be markup: the campaign page passes a host that a roll update redr
     <div class="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2" id="campaign-overview">
         {% if cycle_summary.strip %}{{ cycle_summary }}{% endif %}
         {% if setup.strip %}{{ setup }}{% endif %}
-        <c-ui.card padding="none" class="min-w-0 h-full" aria-label="Campaign info">
-            <dl class="divide-y divide-box-border px-4">
-                <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-center gap-3 py-2.5">
-                    <dt class="text-sm text-muted">Type</dt>
-                    <dd class="min-w-0 text-right text-sm">
-                        {% if sheet.campaign_type_description %}
-                            <c-ui.tooltip size="sm">
-                                <span class="cursor-help underline decoration-dotted underline-offset-2">{{ sheet.campaign_type }}</span>
-                                <c-slot name="content">{{ sheet.campaign_type_description }}</c-slot>
-                            </c-ui.tooltip>
-                        {% else %}{{ sheet.campaign_type }}{% endif %}
-                    </dd>
-                </div>
-                <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-center gap-3 py-2.5">
-                    <dt class="flex items-center gap-2 text-sm text-muted"><img src="{% static 'n26/arbitrator.svg' %}" width="24" height="24" alt="" class="size-6 shrink-0" />Arbitrator</dt>
-                    <dd class="min-w-0 text-right text-sm">{% if arbitrator.strip %}{{ arbitrator }}{% else %}{{ sheet.arbitrator }}{% endif %}</dd>
-                </div>
-                <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-center gap-3 py-2.5">
-                    <dt class="text-sm text-muted">Status</dt>
-                    <dd class="flex items-center justify-end gap-2 text-sm">
-                        {{ sheet.status }}
-                        {% if edit_href %}<c-ui.button href="{{ edit_href }}#campaign-status" size="xs" variant="text" aria-label="Edit campaign status" class="inline-flex! size-6! items-center justify-center p-0!"><span class="n26-icon-inline"><c-n26.icon name="pencil" /></span></c-ui.button>{% endif %}
-                    </dd>
-                </div>
-                <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-center gap-3 py-2.5">
-                    <dt class="text-sm text-muted">Gang budget</dt>
-                    <dd class="flex items-center justify-end gap-2 text-sm tabular-nums">
-                        {% if sheet.budget is None %}None set{% else %}{{ sheet.budget }}¢{% endif %}
-                        {% if edit_href %}<c-ui.button href="{{ edit_href }}" size="xs" variant="text" aria-label="Edit gang budget" class="inline-flex! size-6! items-center justify-center p-0!"><span class="n26-icon-inline"><c-n26.icon name="pencil" /></span></c-ui.button>{% endif %}
-                    </dd>
-                </div>
-            </dl>
+        <c-ui.card padding="none" class="min-w-0 h-full {% if not sheet.summary %}md:col-span-2{% endif %}" role="group" aria-label="Campaign info">
+            {% with fact_class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 py-2.5 md:grid-cols-1 md:justify-items-start md:gap-1" %}
+                <dl class="divide-y divide-box-border px-4 text-sm md:grid md:grid-cols-2 md:items-start md:gap-x-6 md:divide-y-0 md:leading-6 {% if not sheet.summary %}lg:grid-cols-4{% endif %}">
+                    <div class="{{ fact_class }}">
+                        <dt class="text-muted">Type</dt>
+                        <dd class="min-w-0 wrap-anywhere text-right md:text-left">
+                            {% if sheet.campaign_type_description %}
+                                <c-ui.tooltip size="sm">
+                                    <span class="cursor-help underline decoration-dotted underline-offset-2">{{ sheet.campaign_type }}</span>
+                                    <c-slot name="content">{{ sheet.campaign_type_description }}</c-slot>
+                                </c-ui.tooltip>
+                            {% else %}{{ sheet.campaign_type }}{% endif %}
+                        </dd>
+                    </div>
+                    <div class="{{ fact_class }}">
+                        <dt class="flex items-center gap-2 text-muted"><img src="{% static 'n26/arbitrator.svg' %}" width="24" height="24" alt="" class="size-6 shrink-0" />Arbitrator</dt>
+                        <dd class="min-w-0 wrap-anywhere text-right md:text-left">{% if arbitrator.strip %}{{ arbitrator }}{% else %}{{ sheet.arbitrator }}{% endif %}</dd>
+                    </div>
+                    <div class="{{ fact_class }}">
+                        <dt class="text-muted">Status</dt>
+                        <dd class="flex items-center justify-end gap-2">
+                            {{ sheet.status }}
+                            {% if edit_href %}<c-ui.button href="{{ edit_href }}#campaign-status" size="xs" variant="text" aria-label="Edit campaign status" class="inline-flex! size-6! items-center justify-center p-0!"><span class="n26-icon-inline"><c-n26.icon name="pencil" /></span></c-ui.button>{% endif %}
+                        </dd>
+                    </div>
+                    <div class="{{ fact_class }}">
+                        <dt class="text-muted">Gang budget</dt>
+                        <dd class="flex items-center justify-end gap-2 tabular-nums">
+                            {% if sheet.budget is None %}None set{% else %}{{ sheet.budget }}¢{% endif %}
+                            {% if edit_href %}<c-ui.button href="{{ edit_href }}" size="xs" variant="text" aria-label="Edit gang budget" class="inline-flex! size-6! items-center justify-center p-0!"><span class="n26-icon-inline"><c-n26.icon name="pencil" /></span></c-ui.button>{% endif %}
+                        </dd>
+                    </div>
+                </dl>
+            {% endwith %}
         </c-ui.card>
-        <c-n26.campaign-description :summary="sheet.summary" />
+        {% if sheet.summary %}
+            <c-n26.campaign-description :summary="sheet.summary" />
+        {% endif %}
     </div>
 
     <div class="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-3" id="campaign-sections">
