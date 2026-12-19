@@ -7,7 +7,10 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { useLayoutEffect } from "react";
 import { CampaignSchedule } from "./CampaignSchedule";
+import { InlineMove } from "./InlineMove";
+import { restoreMove } from "./moveRecovery";
 import type { Editor, ScheduleProps } from "./types";
 
 const base = "/n26/campaigns/campaign/cycles/";
@@ -1024,6 +1027,72 @@ test("an actor change during cached recovery removes the old actor's move UI", a
         fetch.mock.calls.every(([, options]) => options.method !== "POST"),
     ).toBe(true);
 });
+
+test.each([
+    { next: "phase", retained: true },
+    { next: "phase", retained: false },
+    { next: "same cycle", retained: false },
+])(
+    "a late recovery preserves a newer move of $next with the old body present=$retained",
+    ({ next, retained }) => {
+        const open = keepUnknownMove();
+        if (!retained) sessionStorage.removeItem(open.recoveryKey);
+        const key = `schedule-move:${base}`;
+        const cycle = restoreMove(key)!;
+        const marker =
+            next === "same cycle"
+                ? sessionStorage.getItem(key)!
+                : JSON.stringify({
+                      sourceId: "phase:second",
+                      revision: 4,
+                      destination: { after_occurrence_id: "first" },
+                      href: phaseMove,
+                      recoveryKey: "phase-recovery",
+                  });
+        function RestoreMove() {
+            useLayoutEffect(() => {
+                if (next === "same cycle") {
+                    // Even the destination can be identical. Only the command changed.
+                    sessionStorage.setItem(
+                        open.recoveryKey,
+                        new URLSearchParams({
+                            ...open.values,
+                            request_key: "new-key",
+                            ...cycle.destination,
+                        }).toString(),
+                    );
+                } else {
+                    sessionStorage.setItem(
+                        "phase-recovery",
+                        "request_key=phase-key",
+                    );
+                }
+                sessionStorage.setItem(key, marker);
+            }, []);
+            return null;
+        }
+        const fetch = vi.fn();
+        const dismiss = vi.fn();
+        vi.stubGlobal("fetch", fetch);
+        render(
+            <>
+                <InlineMove
+                    move={{ editor: open, intent: cycle, href: move }}
+                    markerKey={key}
+                    setGuard={vi.fn()}
+                    onPending={vi.fn()}
+                    preparing={false}
+                    onComplete={vi.fn()}
+                    onDismiss={dismiss}
+                />
+                <RestoreMove />
+            </>,
+        );
+        expect(sessionStorage.getItem(key)).toBe(marker);
+        expect(dismiss).not.toHaveBeenCalled();
+        expect(fetch).not.toHaveBeenCalled();
+    },
+);
 
 test("cached recovery replaces older retry UI and keeps its guard if the new read fails", async () => {
     keepUnknownMove();

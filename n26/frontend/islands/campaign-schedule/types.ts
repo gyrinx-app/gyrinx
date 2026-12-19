@@ -81,6 +81,7 @@ export type DropIntent = {
     revision: number;
     destination: Record<string, string>;
     recoveryKey?: string;
+    retainedRequestKey?: string | null;
 };
 export type Editor = {
     kind: string;

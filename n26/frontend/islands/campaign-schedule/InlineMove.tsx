@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { fieldErrors } from "../../http/command";
 import { Text, Alert, Button, FieldErrors, useWorkflowForm } from "../../ui";
-import { clearMove } from "./moveRecovery";
+import { clearMove, restoreMove } from "./moveRecovery";
 import type { DropIntent, Editor } from "./types";
 
 export type PreparedMove = { editor: Editor; intent: DropIntent; href: string };
@@ -68,7 +68,7 @@ export function InlineMove({
             sessionStorage.setItem(
                 markerKey,
                 JSON.stringify({
-                    ...intent,
+                    sourceId: intent.sourceId,
                     revision: Number(form.values.expected_revision),
                     destination:
                         editor.kind === "move-phase"
@@ -98,15 +98,25 @@ export function InlineMove({
         if (preparing || form.pending || !retainMarker()) return;
         await form.submit(new URLSearchParams(form.values));
     }
-    useEffect(() => {
-        if (submitted.current) return;
-        submitted.current = true;
-        if (intent.recoveryKey && !form.recovered) {
-            clearMove(markerKey);
-            onDismiss(false);
-            return;
+    const prepare = useEffectEvent(() => {
+        // A cached page may already be recovering a different move by the
+        // time this effect runs. Only repair a missing marker.
+        const retained = restoreMove(markerKey);
+        if (intent.recoveryKey) {
+            if (
+                retained &&
+                (retained.recoveryKey !== intent.recoveryKey ||
+                    retained.retainedRequestKey !== intent.retainedRequestKey)
+            )
+                return;
+            if (!form.recovered) {
+                clearMove(markerKey);
+                onDismiss(false);
+                return;
+            }
+        } else if (form.recovered && form.uncertain && !retained) {
+            retainMarker();
         }
-        if (form.recovered && form.uncertain) retainMarker();
         if (
             !stale &&
             !unavailable &&
@@ -115,6 +125,11 @@ export function InlineMove({
             !form.frozen
         )
             void save();
+    });
+    useEffect(() => {
+        if (submitted.current) return;
+        submitted.current = true;
+        prepare();
     }, []);
     useEffect(() => {
         setGuard(form.pending || form.uncertain);
