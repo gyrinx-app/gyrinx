@@ -76,7 +76,15 @@ def _roll_props(body):
     """Read props for the starting dialog’s campaign-roll island."""
     document = BeautifulSoup(body, "html.parser")
     host = document.select_one('[data-react-name="campaign-roll"]')
-    return json.loads(document.find(id=host["data-react-props"]).string)
+    return json.loads(document.find(id=host["data-react-props"]).string)["prompt"]
+
+
+def _pool_key(client, campaign, territory):
+    """Submit the UUID issued by the pool form, including for plain HTML tests."""
+    page = client.get(
+        reverse("n26-campaign", args=[campaign.pk]), {"roll": str(territory.pk)}
+    )
+    return _roll_props(page.content.decode())["requestKey"]
 
 
 @pytest.fixture
@@ -947,8 +955,9 @@ class TestThePages:
         props = _roll_props(body)
         assert props["inputId"] == "starting-roll"
         assert props["cancelUrl"] == page
-        # A Cancel link targeting the dialog’s cancel URL closes it without navigation.
-        assert f"cancelUrl: '{page}'" in body
+        assert props["action"] == reverse(
+            "n26-campaign-roll-starting", args=[campaign.pk, slag_kings.pk]
+        )
         assert props["rolled"] == {
             "label": "Your own roll",
             "helpText": "Optional. Leave blank and the roll is made for you.",
@@ -966,7 +975,8 @@ class TestThePages:
         # browser’s first-attribute handling.
         document = BeautifulSoup(body, "html.parser", on_duplicate_attribute="ignore")
         dialog = document.find("dialog")
-        host = dialog.select_one('[data-react-name="campaign-roll"]')
+        host = document.select_one('[data-react-name="campaign-roll"]')
+        assert host in dialog.parents
         # The unmounted fallback submits Roll.
         assert [b.get_text(strip=True) for b in dialog.select("[type=submit]")] == [
             "Roll"
@@ -976,7 +986,9 @@ class TestThePages:
         ]
         assert [a["href"] for a in cancels] == [page]
         assert host in cancels[0].parents
-        assert not host.select("[x-data], [x-model], [x-show], [x-text]")
+        assert not host.select(
+            "[data-react-name], [x-data], [x-model], [x-show], [x-text]"
+        )
 
         cats = client.get(
             f"{page}?starting={wild_cats.pk}&type={territory.pk}",
@@ -996,8 +1008,7 @@ class TestThePages:
         assert "Your own roll" in body
         assert "Optional. Enter a dice roll you have already made." in body
         document = BeautifulSoup(body, "html.parser")
-        island = document.select_one('[data-react-name="campaign-pool-roll"]')
-        props = json.loads(document.find(id=island["data-react-props"]).string)
+        props = _roll_props(str(document))
         assert props["count"]["value"] == "1"
         assert props["rolled"]["value"] == ""
         assert props["tables"][0]["die"] == "D66"
@@ -1021,6 +1032,7 @@ class TestThePages:
         response = client.post(
             reverse("n26-campaign-roll-asset", args=[campaign.pk]),
             {
+                "request_key": _pool_key(client, campaign, territory),
                 "type": str(territory.pk),
                 "table": str(selection_table.pk),
                 "rolled": "63",
@@ -1049,6 +1061,7 @@ class TestThePages:
         response = client.post(
             reverse("n26-campaign-roll-asset", args=[campaign.pk]),
             {
+                "request_key": _pool_key(client, campaign, territory),
                 "type": str(territory.pk),
                 "table": str(selection_table.pk),
                 "rolled": "7",
@@ -1110,6 +1123,7 @@ class TestThePages:
         response = client.post(
             reverse("n26-campaign-roll-asset", args=[campaign.pk]),
             {
+                "request_key": _pool_key(client, campaign, territory),
                 "type": str(territory.pk),
                 "table": str(selection_table.pk),
                 "rolled": "63",
@@ -1192,6 +1206,7 @@ class TestThePages:
         response = client.post(
             reverse("n26-campaign-roll-asset", args=[campaign.pk]),
             {
+                "request_key": _pool_key(client, campaign, territory),
                 "type": str(territory.pk),
                 "table": str(selection_table.pk),
                 "rolled": "63",
@@ -1235,6 +1250,7 @@ class TestThePages:
         response = client.post(
             reverse("n26-campaign-roll-asset", args=[campaign.pk]),
             {
+                "request_key": _pool_key(client, campaign, territory),
                 "type": str(territory.pk),
                 "table": str(selection_table.pk),
                 "rolled": "7",
@@ -1560,6 +1576,7 @@ class TestThePages:
         assert "<dialog" in response.content.decode()
         assert not badge_reads(asked)
 
+        refused_key = _pool_key(client, campaign, territory)
         with CaptureQueriesContext(connection) as refused:
             response = client.post(
                 reverse("n26-campaign-roll-asset", args=[campaign.pk]),
@@ -1567,6 +1584,7 @@ class TestThePages:
                     "type": str(territory.pk),
                     "table": str(selection_table.pk),
                     "rolled": "7",
+                    "request_key": refused_key,
                 },
                 HTTP_HX_REQUEST="true",
             )
@@ -1654,8 +1672,7 @@ class TestBatchPool:
         assert response.status_code == 200
         assert "Set the number to 1 to use your own roll." in response.content.decode()
         document = BeautifulSoup(response.content, "html.parser")
-        island = document.select_one('[data-react-name="campaign-pool-roll"]')
-        props = json.loads(document.find(id=island["data-react-props"]).string)
+        props = _roll_props(str(document))
         assert props["count"]["value"] == "3"
         assert props["rolled"]["value"] == "34"
         assert props["rolled"]["errors"] == [
@@ -1686,7 +1703,11 @@ class TestBatchPool:
         client.force_login(arbitrator)
         response = client.post(
             reverse("n26-campaign-roll-asset", args=[campaign.pk]),
-            {"type": str(territory.pk), "count": "2"},
+            {
+                "type": str(territory.pk),
+                "count": "2",
+                "request_key": _pool_key(client, campaign, territory),
+            },
             HTTP_HX_REQUEST="true",
         )
         assert response.status_code == 200

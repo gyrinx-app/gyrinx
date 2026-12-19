@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 const VIEW_KEYS = ["sort", "group", "asset_sort", "asset_group"];
 
@@ -157,4 +157,54 @@ export function registerCampaignDialogLifecycle() {
             );
         }
     };
+}
+
+/** A roll affects the inventory, gangs, setup checklist and recent activity together. */
+type CampaignChanges = {
+    href: string;
+    gangs: { gangs: unknown[]; counters: unknown[]; labels: unknown[] };
+    assets: { typeId: string; entries: unknown[] }[];
+    activity: { acts: unknown[]; earlier: string };
+    setup: { storageKey: string; items: unknown[] } | null;
+};
+export function applyCampaignChanges(data: unknown) {
+    const changes = data as CampaignChanges | null;
+    if (
+        !changes ||
+        changes.href !== location.pathname ||
+        !Array.isArray(changes.gangs?.gangs) ||
+        !Array.isArray(changes.gangs.counters) ||
+        !Array.isArray(changes.gangs.labels) ||
+        !Array.isArray(changes.assets) ||
+        !changes.assets.every((t) => t?.typeId && Array.isArray(t.entries)) ||
+        !Array.isArray(changes.activity?.acts) ||
+        (changes.setup !== null && !Array.isArray(changes.setup?.items))
+    )
+        return false;
+    window.dispatchEvent(
+        new CustomEvent("n26:campaign-updated", { detail: changes }),
+    );
+    return true;
+}
+
+export function useCampaignChanges(apply: (changes: CampaignChanges) => void) {
+    const receive = useEffectEvent(apply);
+    useEffect(() => {
+        function changed(event: Event) {
+            receive((event as CustomEvent<CampaignChanges>).detail);
+        }
+        window.addEventListener("n26:campaign-updated", changed);
+        return () =>
+            window.removeEventListener("n26:campaign-updated", changed);
+    }, []);
+}
+
+/** Let the single campaign roll editor handle links from both tables. */
+export async function openCampaignRoll(href: string) {
+    const request: { href: string; opening?: Promise<void> } = { href };
+    window.dispatchEvent(
+        new CustomEvent("n26:campaign-roll", { detail: request }),
+    );
+    if (request.opening) await request.opening;
+    else window.location.assign(href);
 }

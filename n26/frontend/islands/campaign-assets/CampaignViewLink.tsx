@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { mount as mountRoot } from "../../runtime/mount";
+
 import {
     ButtonLink,
     campaignViewHref,
-    openCampaignDialog,
-    registerCampaignDialogLifecycle,
+    FieldErrors,
     runCampaignDialog,
+    useCampaignDialogRequests,
     type ButtonLinkVariant,
 } from "../../ui";
 
@@ -24,6 +24,8 @@ export function CampaignViewLink(
     const [search, setSearch] = useState(window.location.search);
     const [error, setError] = useState(false);
     const opening = useRef(false);
+    const { pending, requests } = useCampaignDialogRequests();
+    const [busy, setBusy] = useState(false);
     useEffect(() => {
         const update = () => setSearch(window.location.search);
         window.addEventListener("popstate", update);
@@ -45,8 +47,9 @@ export function CampaignViewLink(
         )
             return;
         event.preventDefault();
-        if (opening.current) return;
+        if (opening.current || requests.current.size) return;
         opening.current = true;
+        setBusy(true);
         setError(false);
         try {
             await runCampaignDialog(() => props.onOpenDialog?.(href));
@@ -54,6 +57,7 @@ export function CampaignViewLink(
             setError(true);
         } finally {
             opening.current = false;
+            setBusy(false);
         }
     }
     return (
@@ -63,27 +67,19 @@ export function CampaignViewLink(
                 size="sm"
                 variant={props.variant}
                 className={props.className}
+                busy={busy}
+                aria-disabled={props.dialog && pending}
                 onClick={open}
             >
                 <span className="truncate">{props.label}</span>
             </ButtonLink>
             {error && (
-                <span role="alert">
-                    The form could not load. Reload the page and try again.
-                </span>
+                <FieldErrors
+                    errors={[
+                        "The form could not load. Reload the page and try again.",
+                    ]}
+                />
             )}
         </>
     );
-}
-export function mount(element: HTMLElement, props: Props) {
-    const source = element.closest<HTMLElement>("#n26-campaign-assets");
-    const releaseDialogs = registerCampaignDialogLifecycle();
-    const dispose = mountRoot(element, CampaignViewLink, {
-        ...props,
-        onOpenDialog: (href: string) => openCampaignDialog(source, href),
-    });
-    return () => {
-        releaseDialogs();
-        dispose();
-    };
 }

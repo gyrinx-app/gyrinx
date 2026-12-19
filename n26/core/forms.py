@@ -1044,7 +1044,9 @@ class PoolRollForm(RollAssetForm):
         help_text="Choose how many to add to the unclaimed pool, up to 100 at a time.",
         initial=1,
     )
-    request_key = forms.UUIDField(required=False)
+    request_key = forms.UUIDField(
+        error_messages={"required": "Reload the campaign before rolling again."}
+    )
 
     def __init__(self, *args, **kwargs):
         from uuid import uuid4
@@ -1061,11 +1063,8 @@ class PoolRollForm(RollAssetForm):
         ].help_text = "Optional. Enter a dice roll you have already made."
 
     def clean(self):
-        from uuid import uuid4
-
         data = super().clean()
         assert data is not None
-        data["request_key"] = data.get("request_key") or uuid4()
         if (data.get("count") or 0) > 1 and data.get("rolled") is not None:
             self.add_error("rolled", "Set the number to 1 to use your own roll.")
         return data

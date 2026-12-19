@@ -30,6 +30,10 @@ export type CampaignAssetsProps = {
     label: string;
     plural: string;
     typeId: string;
+    holdingCount?: string;
+    description?: string;
+    addHref?: string;
+    rollHref?: string;
     href: string;
     sort: string;
     group: string;

@@ -1,17 +1,25 @@
 import { mount as mountRoot } from "../../runtime/mount";
-import { openCampaignDialog, registerCampaignDialogLifecycle } from "../../ui";
+import {
+    applyCampaignChanges,
+    registerCampaignDialogLifecycle,
+} from "../../ui";
 import { CampaignAssets } from "./CampaignAssets";
 import type { CampaignAssetsProps } from "./table";
 
 export function mount(element: HTMLElement, props: CampaignAssetsProps) {
-    const source = element.closest<HTMLElement>("#n26-campaign-assets");
     const releaseDialogs = registerCampaignDialogLifecycle();
     const dispose = mountRoot(element, CampaignAssets, {
         ...props,
-        refresh: () => {
+        refresh: async () => {
             const url = new URL(location.href);
             url.searchParams.set("ownership_summary", "1");
-            return openCampaignDialog(source, url.pathname + url.search);
+            const response = await fetch(url.pathname + url.search, {
+                headers: { Accept: "application/json" },
+                redirect: "error",
+                cache: "no-store",
+            });
+            if (!response.ok || !applyCampaignChanges(await response.json()))
+                throw new Error("Could not refresh the campaign");
         },
     });
     return () => {

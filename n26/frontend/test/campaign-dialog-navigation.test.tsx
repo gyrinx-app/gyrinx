@@ -1,8 +1,12 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
+import { applyCampaignChanges } from "../ui";
+import { CampaignAssets } from "../islands/campaign-assets/CampaignAssets";
+import { CampaignSetup } from "../islands/campaign-setup/CampaignSetup";
+import { RecentActivity } from "../islands/campaign-log/CampaignLog";
 import { CampaignGangs } from "../islands/campaign-gangs/CampaignGangs";
-import { CampaignViewLink } from "../islands/campaign-view-link/entry";
+import { CampaignViewLink } from "../islands/campaign-assets/CampaignViewLink";
 
 test.each([false, true])(
     "an external asset dialog holds the table view until completion (failure=%s)",
@@ -103,3 +107,159 @@ test.each([false, true])(
         ).toBe("/assets/transfer/?sort=rating&group=");
     },
 );
+
+test("the same roll updates all four sections without replacing the current table controls", () => {
+    const href = "/campaign/";
+    const search = "?sort=-rating&group=&asset_sort=-income&asset_group=holder";
+    history.replaceState(null, "", href + search);
+    const gang = {
+        id: "kings",
+        name: "Rust Kings",
+        type: "Goliath",
+        artwork: "",
+        owner: null,
+        colour: "",
+        href: "/gang/",
+        rating: 100,
+        credits: 0,
+        wealth: 100,
+        creditsHref: "",
+        removeHref: "",
+        overBudget: false,
+        sortValues: { name: "rust kings", rating: 100 },
+        labels: [],
+        assets: [],
+        counters: [],
+        rolls: [
+            {
+                label: "Roll starting territory",
+                href: href + "?starting=kings&type=territory",
+            },
+        ],
+    };
+    const gangs = {
+        href,
+        sort: "-rating",
+        group: "",
+        defaultGroup: "",
+        counters: [],
+        labels: [],
+        gangs: [gang],
+        artwork: {},
+        badges: {},
+    };
+    const table = {
+        href,
+        sort: "-income",
+        group: "holder",
+        typeId: "territory",
+        label: "Territory",
+        plural: "Territories",
+        holdingCount: "0 held",
+        entries: [],
+    };
+    const setup = {
+        storageKey: "campaign-setup:1",
+        items: [
+            { label: "Roll territories", complete: false, href: "#assets" },
+        ],
+    };
+    const activity = {
+        href,
+        logHref: "/log/",
+        recordHref: "",
+        recent: { acts: [], earlier: "" },
+    };
+    render(
+        <>
+            <CampaignGangs {...gangs} onOpenDialog={vi.fn()} />
+            <CampaignAssets {...table} />
+            <CampaignSetup {...setup} />
+            <RecentActivity {...activity} />
+        </>,
+    );
+    const sort = screen.getAllByLabelText("Sort by");
+    expect(screen.getByText("Roll starting territory")).toBeTruthy();
+    expect(screen.getByText("Nothing in the log yet.")).toBeTruthy();
+    const facts = {
+        href,
+        gangs: {
+            ...gangs,
+            gangs: [
+                {
+                    ...gang,
+                    rolls: [],
+                    assets: [
+                        {
+                            label: "Territory",
+                            names: [{ name: "Ruins", count: 1, text: "Ruins" }],
+                        },
+                    ],
+                },
+            ],
+        },
+        assets: [
+            {
+                ...table,
+                holdingCount: "1 held",
+                entries: [
+                    {
+                        id: "one",
+                        href: "/assets/one/",
+                        name: "Ruins",
+                        assetName: "",
+                        boon: "",
+                        held: true,
+                        holder: "Rust Kings",
+                        holderId: "kings",
+                        holderHref: "/gang/",
+                        actions: [],
+                        income: {
+                            value: 10,
+                            contributed: 10,
+                            adjustment: 0,
+                            currency: true,
+                        },
+                        sortValues: {
+                            name: "ruins",
+                            holder: "rust kings",
+                            income: 10,
+                        },
+                    },
+                ],
+            },
+        ],
+        setup: { ...setup, items: [{ ...setup.items[0], complete: true }] },
+        activity: {
+            earlier: "",
+            acts: [
+                {
+                    actor: "You",
+                    time: "12:34",
+                    datetime: "2026-01-01",
+                    spans: [{ text: "rolled a 2." }],
+                },
+            ],
+        },
+    };
+    expect(applyCampaignChanges({ ...facts, href: "/elsewhere/" })).toBe(false);
+    expect(screen.getByText("0 held")).toBeTruthy();
+    act(() => {
+        expect(applyCampaignChanges(facts)).toBe(true);
+    });
+    expect(screen.queryByText("Roll starting territory")).toBeNull();
+    expect(screen.getAllByText("Ruins").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("1 held")).toBeTruthy();
+    expect(screen.getByText("rolled a 2.")).toBeTruthy();
+    expect(screen.getByLabelText("Complete")).toBeTruthy();
+    expect(screen.getAllByLabelText("Sort by")[0]).toBe(sort[0]);
+    // The inventory first gains controls when it gains an entry.
+    expect(sort).toHaveLength(1);
+    const inventorySort = screen.getAllByLabelText("Sort by")[1];
+    expect(inventorySort).toHaveProperty("value", "-income");
+    act(() => {
+        expect(applyCampaignChanges(facts)).toBe(true);
+    });
+    expect(screen.getAllByLabelText("Sort by")[1]).toBe(inventorySort);
+    expect(location.search).toBe(search);
+});

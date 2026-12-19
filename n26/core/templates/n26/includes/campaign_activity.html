@@ -1,0 +1,12 @@
+<c-n26.section :boxed="True" class="xl:col-span-2" id="log" title="Latest activity">
+    {% if log_count.strip %}<c-slot name="count">{{ log_count }}</c-slot>{% endif %}
+    {% if log_href or log_actions.strip %}
+        <c-slot name="actions">
+            {{ log_actions }}
+            {% if log_href %}<c-ui.button size="sm"
+                                          variant="default"
+                                          href="{{ log_href }}">Full log</c-ui.button>{% endif %}
+        </c-slot>
+    {% endif %}
+    {{ log }}
+</c-n26.section>

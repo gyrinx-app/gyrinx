@@ -19,6 +19,7 @@ import {
     NameList,
     runCampaignDialog,
     useCampaignDialogRequests,
+    useCampaignChanges,
     UserLink,
 } from "../../ui";
 import {
@@ -122,6 +123,13 @@ export function CampaignGangs(
         history.pushState({ ...history.state, htmx: false }, "", labelUrl(key));
         setLabelKey(key);
     }
+    useCampaignChanges(({ gangs }) => {
+        const next = gangs as CampaignGangsProps;
+        setProps({ ...initial, ...next });
+        setView(readView(next, window.location.search));
+        setMessage("");
+        setError("");
+    });
     function updated(table: CampaignGangsProps, notice: string) {
         const next = readView(table, new URL(back, location.href).search);
         if (labelKey) closeLabel();
@@ -548,6 +556,7 @@ export function CampaignGangs(
                                             size="sm"
                                             variant="text"
                                             className="py-0! text-xs!"
+                                            busy={pending === href}
                                             aria-disabled={pending === href}
                                             onClick={(event) =>
                                                 void open(event, href)

@@ -692,7 +692,12 @@ class TestTheLogOnTheCampaignsPage:
                 {"name": f"Dust Falls {number}", "budget": "1000", "summary": ""},
             )
         drawn = self.page(client, campaign)
-        assert drawn.count("renamed the campaign") == LOG_ON_THE_PAGE
+        log = BeautifulSoup(drawn, "html.parser").find(id="n26-campaign-log")
+        assert log.get_text().count("renamed the campaign") == LOG_ON_THE_PAGE
+        assert (
+            len(island_props(drawn, "campaign-log")["recent"]["acts"])
+            == LOG_ON_THE_PAGE
+        )
         # The fixture has 15 acts: founding and 14 renames.
         assert "5 earlier acts not shown" in drawn
 

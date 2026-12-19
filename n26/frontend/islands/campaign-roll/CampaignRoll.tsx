@@ -1,186 +1,316 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
+    Alert,
     Button,
-    ButtonLink,
-    CheckboxCardItem,
-    Field,
-    FieldErrors,
+    campaignViewHref,
+    Dialog,
     FormActions,
-    Input,
-    RadioCard,
-    RadioCards,
-    Text,
+    InlineGroup,
     Stack,
+    Text,
 } from "../../ui";
+import { RollForm } from "./RollForm";
+import {
+    recoveryHref,
+    validPrompt,
+    validResult,
+    type CampaignRollProps,
+    type RollResult,
+} from "./roll";
 
-export type CampaignRollProps = {
-    rolled: {
-        label: string;
-        helpText: string;
-        value: string;
-        errors: string[];
-    };
-    allocating?: boolean;
-    inputId: string;
-    avoidDuplicates?: {
-        label: string;
-        helpText: string;
-        checked: boolean;
-    } | null;
-    table: string;
-    tableErrors: string[];
-    tables: {
-        value: string;
-        label: string;
-        die: string;
-        lowest: number;
-        highest: number;
-        availableCount?: number;
-    }[];
-    cancelUrl: string;
-    /** The control focused before mount: rolled, submit, cancel or table:<value>. */
-    focused?: string;
-};
+function rollLocation(href: string) {
+    const url = new URL(href, location.href);
+    if (url.origin !== location.origin || url.pathname !== location.pathname)
+        return "";
+    const query = url.searchParams;
+    if (query.has("asset_roll")) return "result:" + query.get("asset_roll");
+    if (query.has("starting"))
+        return "starting:" + query.get("starting") + ":" + query.get("type");
+    return query.has("roll") ? "pool:" + query.get("roll") : "";
+}
 
-/** One roll on a campaign table, with the dialog's Cancel and submit. */
-export function CampaignRoll(props: CampaignRollProps) {
-    const duplicateHelpId = useId();
-    const [avoidDuplicates, setAvoidDuplicates] = useState(
-        props.avoidDuplicates?.checked ?? false,
-    );
-    const [table, setTable] = useState(props.table);
-    const [rolled, setRolled] = useState(props.rolled.value);
-    const rollRef = useRef<HTMLInputElement>(null);
-    const cancelRef = useRef<HTMLAnchorElement>(null);
-    const submitRef = useRef<HTMLButtonElement>(null);
-    const only = props.tables.length === 1 ? props.tables[0] : null;
-    const selected = props.tables.find((option) => option.value === table);
+function address(href: string, push = false) {
+    const state = { ...history.state, htmx: false };
+    if (push) {
+        history.replaceState(state, "", location.href);
+        history.pushState({ ...state, campaignRoll: true }, "", href);
+    } else history.replaceState(state, "", href);
+    window.dispatchEvent(new Event("n26:location-changed"));
+}
 
-    useLayoutEffect(() => {
-        const refs = { rolled: rollRef, cancel: cancelRef, submit: submitRef };
-        refs[props.focused as keyof typeof refs]?.current?.focus();
-    }, [props.focused]);
-
+function Result({
+    result,
+    open,
+    close,
+    opening,
+    error,
+}: {
+    result: RollResult;
+    open: (href: string) => void;
+    close: () => void;
+    opening: string;
+    error: string;
+}) {
+    const { nextGang, again, draws, gangName } = result;
     return (
-        <>
-            {only ? (
-                <>
-                    <input type="hidden" name="table" value={only.value} />
-                    <Stack spacing="tight" as="dl">
-                        <dt className="text-base font-semibold text-ink-900 dark:text-ink-100">
-                            Table
-                        </dt>
-                        <dd className="text-base">
-                            {only.label}{" "}
-                            <span className="text-muted">· {only.die}</span>
-                        </dd>
-                    </Stack>
-                    {props.tableErrors.length > 0 && (
-                        <FieldErrors errors={props.tableErrors} />
-                    )}
-                </>
-            ) : (
-                <RadioCards
-                    legend="Table"
-                    errors={props.tableErrors}
-                    min="12rem"
-                >
-                    {props.tables.map((option) => (
-                        <RadioCard
-                            key={option.value}
-                            name="table"
-                            value={option.value}
-                            label={option.label}
-                            description={option.die}
-                            checked={table === option.value}
-                            onChange={() => setTable(option.value)}
-                            autoFocus={
-                                props.focused === `table:${option.value}`
-                            }
-                        />
-                    ))}
-                </RadioCards>
-            )}
-            {props.allocating && selected && (
-                <Text variant="supporting">
-                    {selected.availableCount
-                        ? `${selected.availableCount} matching territories available in the pool.`
-                        : "No unclaimed territories from this table in the pool."}
-                </Text>
-            )}
-            <Field
-                label={props.rolled.label}
-                htmlFor={props.inputId}
-                errors={props.rolled.errors}
-                descriptionPlacement="before"
-                description={
-                    <>
-                        {props.rolled.helpText}{" "}
-                        {selected && (
-                            <span className="block">
-                                A {selected.die} roll is {selected.lowest} to{" "}
-                                {selected.highest}.
-                            </span>
-                        )}
-                    </>
-                }
+        <Dialog
+            title={gangName ? "Assigned to " + gangName : "Added to the pool"}
+            lead={result.table + " · " + result.die}
+            pending={!!opening}
+            onDismiss={close}
+            onSubmit={(event) => event.preventDefault()}
+        >
+            <ol
+                className="max-h-[40vh] divide-y divide-box-border overflow-y-auto"
+                aria-label="Roll results"
             >
-                <Input
-                    ref={rollRef}
-                    id={props.inputId}
-                    name="rolled"
-                    type="number"
-                    min={1}
-                    inputMode="numeric"
-                    autoComplete="off"
-                    value={rolled}
-                    onChange={(event) => setRolled(event.target.value)}
-                />
-            </Field>
-            {/* The dialog closes on a click of a link to its own cancel address. */}
-            {props.avoidDuplicates && (
-                <div>
-                    <CheckboxCardItem
-                        name="avoid_duplicates"
-                        value="on"
-                        label={props.avoidDuplicates.label}
-                        checked={avoidDuplicates}
-                        disabled={rolled !== ""}
-                        onCheckedChange={setAvoidDuplicates}
-                        describedBy={duplicateHelpId}
-                    />
-                    <p id={duplicateHelpId} className="mt-1 text-sm text-muted">
-                        {rolled !== ""
-                            ? "Your own roll is recorded as entered."
-                            : props.avoidDuplicates.helpText}
-                    </p>
-                </div>
+                {draws.map((draw, i) => (
+                    <li key={i} className="flex items-baseline gap-3 py-2">
+                        <Text
+                            as="span"
+                            variant="strong"
+                            className="min-w-6 text-right tabular-nums"
+                        >
+                            {draw.face}
+                        </Text>
+                        <Text
+                            as="span"
+                            variant="body"
+                            className="min-w-0 wrap-anywhere"
+                        >
+                            {draw.name}
+                        </Text>
+                    </li>
+                ))}
+            </ol>
+            {error && (
+                <Alert tone="error" dismissible={false}>
+                    {error}
+                </Alert>
             )}
-            <FormActions>
-                <ButtonLink
-                    ref={cancelRef}
-                    href={props.cancelUrl}
-                    variant="ghost"
-                >
-                    Cancel
-                </ButtonLink>
-                <Button
-                    ref={submitRef}
-                    type="submit"
-                    variant="success"
-                    disabled={
-                        props.allocating && selected?.availableCount === 0
-                    }
-                >
-                    {props.allocating
-                        ? rolled
-                            ? "Use my roll and allocate"
-                            : "Roll and allocate"
-                        : rolled
-                          ? "Use my roll"
-                          : "Roll"}
-                </Button>
+            <FormActions className="border-t border-box-border pt-5">
+                <InlineGroup>
+                    <Button
+                        onClick={close}
+                        variant={again || nextGang ? "ghost" : "primary"}
+                        disabled={!!opening}
+                    >
+                        Done
+                    </Button>
+                    {again && (
+                        <Button
+                            onClick={() => open(again)}
+                            busy={opening === again}
+                            disabled={!!opening}
+                            variant={nextGang ? "default" : "primary"}
+                        >
+                            Roll again
+                        </Button>
+                    )}
+                    {nextGang && (
+                        <Button
+                            onClick={() => open(nextGang.href)}
+                            busy={opening === nextGang.href}
+                            disabled={!!opening}
+                            variant="primary"
+                        >
+                            Next gang · {nextGang.label}
+                        </Button>
+                    )}
+                </InlineGroup>
             </FormActions>
-        </>
+        </Dialog>
     );
+}
+
+const unavailable =
+    "The roll could not load. Try again or reload the campaign.";
+
+/** One owner for direct links, both campaign tables and the next roll. */
+export function CampaignRoll(initial: CampaignRollProps) {
+    const [recovery] = useState(() => recoveryHref(initial));
+    const [page, setPage] = useState<CampaignRollProps | null>(() =>
+        recovery && rollLocation(recovery) !== rollLocation(location.href)
+            ? null
+            : initial,
+    );
+    const [opening, setOpening] = useState("");
+    const [error, setError] = useState("");
+    const read = useRef<AbortController | null>(null);
+    const writing = useRef("");
+    const trigger = useRef<HTMLElement | null>(null);
+
+    function focusTable() {
+        const source = trigger.current;
+        const id =
+            page?.prompt?.gangId || page?.result?.gangId ? "gangs" : "assets";
+        requestAnimationFrame(() => {
+            if (document.querySelector("dialog[open]")) return;
+            if (source?.isConnected) source.focus({ preventScroll: true });
+            else {
+                const section = document.getElementById(id);
+                if (section) {
+                    if (!section.hasAttribute("tabindex"))
+                        section.tabIndex = -1;
+                    section.focus({ preventScroll: true });
+                }
+            }
+        });
+    }
+
+    async function load(href: string, mode: "open" | "replace" | "restore") {
+        if (writing.current) return;
+        const recovery = recoveryHref(initial);
+        const url = campaignViewHref(recovery || href);
+        const expected = rollLocation(url);
+        if (!expected) throw new Error("Missing roll");
+        read.current?.abort();
+        const controller = new AbortController();
+        read.current = controller;
+        setOpening(href);
+        setError("");
+        const before = location.href;
+        try {
+            const response = await fetch(url, {
+                headers: { Accept: "application/json" },
+                redirect: "error",
+                cache: "no-store",
+                signal: controller.signal,
+            });
+            if (!response.ok) throw new Error(unavailable);
+            const next: CampaignRollProps = await response.json();
+            if (controller.signal.aborted || location.href !== before) return;
+            if (
+                next.href !== initial.href ||
+                next.recoveryKey !== initial.recoveryKey ||
+                !next.csrfToken ||
+                (next.prompt &&
+                    (!validPrompt(next.prompt) ||
+                        next.prompt.action !== next.action ||
+                        rollLocation(next.prompt.href) !== expected)) ||
+                (next.result &&
+                    (!validResult(next.result) ||
+                        rollLocation(next.result.href) !== expected)) ||
+                (!next.prompt && !next.result && !next.unavailable)
+            )
+                throw new Error(unavailable);
+            if (mode !== "restore" || recovery) address(url, mode === "open");
+            setPage(next);
+        } catch (problem) {
+            if (controller.signal.aborted || location.href !== before) return;
+            if (mode === "open") throw problem;
+            setError(unavailable);
+        } finally {
+            if (read.current === controller) {
+                read.current = null;
+                setOpening("");
+            }
+        }
+    }
+    const opened = useEffectEvent(
+        (request: { href: string; opening?: Promise<void> }) => {
+            trigger.current =
+                document.activeElement instanceof HTMLElement
+                    ? document.activeElement
+                    : null;
+            request.opening = load(request.href, "open");
+        },
+    );
+    const restore = useEffectEvent(() => {
+        if (writing.current) {
+            // Retain the exact in-flight command until it has a known outcome.
+            address(writing.current, true);
+            return;
+        }
+        read.current?.abort();
+        setPage(null);
+        setError("");
+        setOpening("");
+        if (rollLocation(location.href)) void load(location.href, "restore");
+        else if (page?.prompt || page?.result) focusTable();
+    });
+    const resume = useEffectEvent(() => {
+        if (recovery && rollLocation(recovery) !== rollLocation(location.href))
+            void load(recovery, "replace");
+    });
+    useEffect(() => {
+        const listener = (event: Event) =>
+            opened((event as CustomEvent).detail);
+        const back = () => restore();
+        window.addEventListener("n26:campaign-roll", listener);
+        window.addEventListener("popstate", back);
+        resume();
+        return () => {
+            read.current?.abort();
+            window.removeEventListener("n26:campaign-roll", listener);
+            window.removeEventListener("popstate", back);
+        };
+    }, []);
+    function close() {
+        if (writing.current || read.current) return;
+        setPage(null);
+        setError("");
+        if (history.state?.campaignRoll) history.back();
+        else address(campaignViewHref(initial.href));
+        focusTable();
+    }
+    function saved(result: RollResult, notice: string) {
+        address(campaignViewHref(result.href));
+        setPage({
+            ...initial,
+            prompt: null,
+            action: "",
+            result,
+            unavailable: "",
+        });
+        window.dispatchEvent(
+            new CustomEvent("toast", {
+                detail: { message: notice, variant: "success", duration: 4000 },
+            }),
+        );
+    }
+    if (page?.result)
+        return (
+            <Result
+                result={page.result}
+                open={(href) => void load(href, "replace")}
+                close={close}
+                opening={opening}
+                error={error}
+            />
+        );
+    if (page && (page.prompt || (page.action && recoveryHref(page))))
+        return (
+            <RollForm
+                key={page.prompt?.requestKey ?? page.action}
+                page={page}
+                onSaved={saved}
+                onPending={(pending) => {
+                    writing.current = pending ? location.href : "";
+                }}
+                onChange={(prompt) =>
+                    setPage({ ...page, prompt, unavailable: "" })
+                }
+                onDismiss={close}
+                opening={!!opening}
+                openPool={(href) => void load(href, "replace")}
+                error={error}
+            />
+        );
+    if (page?.unavailable || error)
+        return (
+            <Dialog
+                title="Roll unavailable"
+                onDismiss={close}
+                onSubmit={(event) => event.preventDefault()}
+            >
+                <Stack>
+                    <Text variant="body">{error || page?.unavailable}</Text>
+                    <FormActions>
+                        <Button onClick={close}>Close</Button>
+                    </FormActions>
+                </Stack>
+            </Dialog>
+        );
+    return null;
 }

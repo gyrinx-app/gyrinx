@@ -27,8 +27,6 @@
   "n26-campaign-remove-battle#write": 1,
   "n26-campaign-restore-battle#write": 1,
   "n26-campaign-roll#write": 1,
-  "n26-campaign-roll-asset#write": 1,
-  "n26-campaign-roll-starting#write": 1,
   "n26-campaign-scenario-print#unclassified": 1,
   "n26-campaigns#unclassified": 1,
   "n26-changelog#unclassified": 1,
