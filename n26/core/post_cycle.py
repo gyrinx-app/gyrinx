@@ -308,14 +308,18 @@ def fighter_rows(gang, card, index, cycle, drafts, *, tracking=None):
 
     outcomes = defaultdict(list)
     action_ids = {pk for options, _ in offers.values() for pk in options}
-    for action_id, outcome_id, extra, counter in (
+    for action_id, outcome_id, name, extra, counter in (
         ActionOutcome.objects.filter(action_id__in=action_ids)
-        .order_by()
+        .order_by("position", "created")
         .values_list(
-            "action_id", "outcome_id", "additional_use", "eligibility_counter_id"
+            "action_id",
+            "outcome_id",
+            "outcome__name",
+            "additional_use",
+            "eligibility_counter_id",
         )
     ):
-        outcomes[action_id].append((outcome_id, extra, counter))
+        outcomes[action_id].append((outcome_id, name, extra, counter))
 
     rows = []
     for fighter in fighters:
@@ -325,7 +329,7 @@ def fighter_rows(gang, card, index, cycle, drafts, *, tracking=None):
         mine = usage[str(fighter.pk)]
         options, computed = offers.get(fighter.pk, ({}, None))
         readings = {}
-        if any(counter for pk in options for _, _, counter in outcomes[pk]):
+        if any(counter for pk in options for _, _, _, counter in outcomes[pk]):
             for reading in counter_readings(member, computed):
                 readings.setdefault(reading.thing.pk, reading.value > 0)
         allowances = {
@@ -333,12 +337,22 @@ def fighter_rows(gang, card, index, cycle, drafts, *, tracking=None):
             for pk, name in earned[fighter.pk].items()
             if (fighter.pk, pk) not in blocked
         }
-        available = bool(allowances) or any(
-            mine.can_use(action, outcome_id, additional=extra)
-            for pk, action in options.items()
-            for outcome_id, extra, counter in outcomes[pk]
-            if not counter or readings.get(counter, False)
-        )
+        # An action can offer both ordinary and additional outcomes. Surface
+        # the remaining uses without choosing an outcome on the player's behalf.
+        available = {pk: "" for pk in allowances}
+        for pk, action in options.items():
+            extras = []
+            for outcome_id, name, extra, counter in outcomes[pk]:
+                if counter and not readings.get(counter):
+                    continue
+                if not mine.can_use(action, outcome_id, additional=extra):
+                    continue
+                if not extra:
+                    available[pk] = ""
+                    break
+                extras.append(name)
+            if extras:
+                available.setdefault(pk, ", ".join(extras))
         names = {pk: str(action) for pk, action in options.items()} | allowances
         rows.append(
             {
@@ -353,16 +367,15 @@ def fighter_rows(gang, card, index, cycle, drafts, *, tracking=None):
                 )
                 if fighter.status in OUT_OF_ACTION
                 else "",
-                "selectedFor": list(
-                    dict.fromkeys(row.action_name for row in mine.restricted_by)
-                ),
-                "hasAvailableAction": available,
+                "hasAvailableAction": bool(available),
                 "actions": [
                     {
                         "id": str(pk),
                         "name": name,
                         "key": str(uuid4()),
                         "earned": pk in allowances,
+                        "available": pk in available,
+                        "additional": available.get(pk, ""),
                     }
                     for pk, name in names.items()
                 ],

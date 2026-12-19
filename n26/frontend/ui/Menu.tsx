@@ -31,8 +31,9 @@ export function MenuButton({
     label,
     title,
     size = "default",
+    variant = "default",
     disabled = false,
-    className = buttonClasses({ size }),
+    className = buttonClasses({ size, variant, compact: variant === "ghost" }),
     trigger,
     align = "end",
     minWidth = "12rem",
@@ -42,6 +43,7 @@ export function MenuButton({
     label: string;
     title?: string;
     size?: "default" | "sm";
+    variant?: "default" | "ghost";
     disabled?: boolean;
     className?: string;
     /** What the button shows. */

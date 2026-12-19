@@ -2153,6 +2153,7 @@ def test_post_cycle_handoff(
     assert client.post(url, start).json()["href"] == review
     older = client.get(props["history"][-1]["href"]).context["props"]
     assert older["otherDrafts"][0]["profile"] == "Hunter"
+    assert older["otherDrafts"][0]["fighterId"] == row["id"]
     resume = older["otherDrafts"][0]["href"]
     assert client.get(resume).url == review
     assert not older["fighters"][0]["actions"]
@@ -2172,7 +2173,9 @@ def test_post_cycle_handoff(
     assert completed["records"][0]["profile"] == "Hunter"
     assert completed["records"][0]["actor"] == ""
     model_row = completed["fighters"][0]
-    assert model_row["completedActions"] == ["Suit evolution"]
+    assert completed["records"][0]["fighterId"] == model_row["id"]
+    assert completed["records"][0]["action"] == "Suit evolution"
+    assert not model_row["actions"][0]["available"]
     assert [option["id"] for option in model_row["actions"]] == [str(offered.pk)]
     assert client.post(url, {**start, "key": str(uuid4())}).status_code == 200
 
@@ -2303,7 +2306,11 @@ def test_train_warns_on_repeats_and_undo_leaves_an_audited_result(
     assert saved.status_code == 200
     assert xp_value() == 7
     sequence = client.get(url).context["props"]
-    assert sequence["fighters"][0]["completedActions"] == ["Train", "Train"]
+    assert [row["action"] for row in sequence["records"]] == ["Train", "Train"]
+    assert all(
+        row["fighterId"] == sequence["fighters"][0]["id"] for row in sequence["records"]
+    )
+    assert not sequence["fighters"][0]["actions"][0]["available"]
     assert [row["outcome"] for row in sequence["records"]] == ["Gain 2 XP", "Gain 2 XP"]
 
     result = client.get(saved.json()["nextUrl"]).context["action_props"]
@@ -2329,7 +2336,9 @@ def test_train_warns_on_repeats_and_undo_leaves_an_audited_result(
         assert client.post(undo["commandHref"], undo["values"]).json()["replayed"]
     assert xp_value() == 5
     sequence = client.get(url).context["props"]
-    assert sequence["fighters"][0]["completedActions"] == ["Train"]
+    assert [
+        row["action"] for row in sequence["records"] if row["state"] == "Completed"
+    ] == ["Train"]
     assert [row["state"] for row in sequence["records"]] == ["Undone", "Completed"]
     record = ActionRecord.objects.get(action=train, state=ActionRecord.State.UNDONE)
     assert str(record.cycle_id) == cycle_id
@@ -3625,7 +3634,8 @@ def test_counter_undo_uses_the_completed_award_and_fresh_balance(
         "Gain three marks",
         "Undone",
     )
-    assert not history["fighters"][0]["completedActions"]
+    assert row["fighterId"] == history["fighters"][0]["id"]
+    assert history["fighters"][0]["actions"][0]["available"]
 
 
 def test_counter_undo_rejects_extra_tallies_even_if_the_balance_matches(
@@ -4299,8 +4309,15 @@ def test_connected_and_ordinary_visit_each_have_one_use(
         assert response.status_code == 200, response.content
         history = client.get(page["postCycleHref"]).context["props"]
         (row,) = history["fighters"]
-        assert row["completedActions"] == ["Visit Trading Post"] * (position + 1)
+        assert [
+            r["action"] for r in history["records"] if r["fighterId"] == row["id"]
+        ] == ["Visit Trading Post"] * (position + 1)
         assert row["hasAvailableAction"] is (position == 0)
+        (visit,) = row["actions"]
+        assert visit["available"] is (position == 0)
+        assert visit["additional"] == (
+            "Connected visit" if not extra_first and position == 0 else ""
+        )
         assert history["records"][0]["participation"] == (
             ["Additional action"] if additional else []
         )
@@ -4559,7 +4576,9 @@ def test_fit_bionics_warns_in_both_orders_and_undo_restores_only_treatment(
 
     selected, result = participation()
     assert not selected["hasAvailableAction"]
-    assert selected["actions"] and selected["selectedFor"] == ["Fit Bionics"]
+    assert selected["actions"] and not any(a["available"] for a in selected["actions"])
+    assert result["usesActionOf"] == selected["id"]
+    assert result["selectedName"] == "Mae"
     assert result["participation"] == ["Uses Mae’s action"]
     assert "Mae" not in result["outcome"]
     assert (
@@ -4578,7 +4597,7 @@ def test_fit_bionics_warns_in_both_orders_and_undo_restores_only_treatment(
         assert not row.archived
     # Undo releases participation. The injury still warrants its own warning.
     selected, result = participation()
-    assert selected["hasAvailableAction"] and not selected["selectedFor"]
+    assert selected["hasAvailableAction"] and not result["usesActionOf"]
     assert result["state"] == "Undone" and result["participation"] == ["Selected Mae"]
     fresh = start(train, patient)["facts"]
     assert fresh["post_cycle_warning"] == "Mae is critically injured."
@@ -5000,7 +5019,7 @@ def test_auguries_single_and_multiple_target_flow(
         "Uses Rook’s action" if warn else "Selected Rook"
     ]
     selected = next(row for row in history["fighters"] if row["name"] == "Rook")
-    assert selected["selectedFor"] == (["Auguries"] if warn else [])
+    assert history["records"][0]["usesActionOf"] == (selected["id"] if warn else "")
     choice = receipt["facts"]["reviewChoice"]
     assert choice["passed"] is (rolled <= 7)
     assert history["records"][0]["outcome"] == (
@@ -6232,7 +6251,7 @@ def test_lead_ritual_uses_focus_and_does_not_change_dedication(
     assert receipt["title"] == result
     history = client.get(completed["postCycleHref"]).context["props"]
     assert history["records"][0]["participation"] == [f"{focus.name}: Rune"]
-    assert all(not row["selectedFor"] for row in history["fighters"])
+    assert not history["records"][0]["usesActionOf"]
     assert client.post(page["commandHref"], body).json()["replayed"]
     assert gang.recompute_credits() == before
     assert Assignment.objects.filter(

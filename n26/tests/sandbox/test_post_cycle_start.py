@@ -53,6 +53,58 @@ def give_xp(fighter):
     tally(held or assign(xp, miniature=fighter), 4)
 
 
+class TestFighterTable:
+    """Group by stable fighter identity and expose each available choice."""
+
+    def test_results_and_remaining_actions_load_together_as_the_roster_grows(
+        self, ended_sequence, sequence, client
+    ):
+        gang, fighter, start = ended_sequence
+        url, _ = sequence
+        scout = authoring.create_action(
+            "Scout",
+            Action.Timing.POST_CYCLE,
+            outcomes=[
+                authoring.create_outcome("Report back", authoring.record_action())
+            ],
+            requires_ended_cycle=True,
+            allow_repeat_in_cycle=True,
+        )
+        watch = authoring.create_action(
+            "Keep watch",
+            Action.Timing.POST_CYCLE,
+            outcomes=[authoring.create_outcome("Look out", authoring.record_action())],
+            requires_ended_cycle=True,
+        )
+
+        def report(model):
+            assign(scout, miniature=model)
+            assign(watch, miniature=model)
+            review = start(scout, model)
+            saved = client.post(review["commandHref"], review["values"])
+            assert saved.status_code == 200, saved.content
+
+        def check_table(size):
+            with CaptureQueriesContext(connection) as queries:
+                props = client.get(url).context["props"]
+            assert len(props["fighters"]) == len(props["records"]) == size
+            assert {row["fighterId"] for row in props["records"]} == {
+                row["id"] for row in props["fighters"]
+            }
+            for row in props["fighters"]:
+                assert {a["name"]: a["available"] for a in row["actions"]} == {
+                    "Scout": True,
+                    "Keep watch": False,
+                }
+            return len(queries)
+
+        report(fighter)
+        count = check_table(1)
+        for _ in range(4):
+            report(hire(gang, fighter.membership.profile, fighter.name))
+        assert check_table(5) <= count
+
+
 class TestPostCycleStart:
     """Only a new draft can use its initial eligibility check."""
 
