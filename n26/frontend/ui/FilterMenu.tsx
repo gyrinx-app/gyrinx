@@ -105,6 +105,8 @@ export function FilterMenu({
     const [values, setValues] = useState(() =>
         openingValues(options, selected, selectAll),
     );
+    // A draft count would shift nearby controls when a pointer dismisses the menu.
+    const [appliedCount, setAppliedCount] = useState(values.length);
 
     useEffect(() => {
         if (name === undefined) return;
@@ -112,6 +114,7 @@ export function FilterMenu({
             const detail = (event as CustomEvent<{ name?: string }>).detail;
             if (!detail || detail.name !== name) return;
             setValues(options.map((option) => option.value));
+            setAppliedCount(options.length);
         }
         window.addEventListener("filter-reset", onReset);
         return () => window.removeEventListener("filter-reset", onReset);
@@ -178,9 +181,9 @@ export function FilterMenu({
             >
                 <span className={cotton.filterMenu.triggerContent}>
                     {label}
-                    {values.length !== options.length && (
+                    {appliedCount !== options.length && (
                         <span className={cotton.filterMenu.count}>
-                            {values.length}
+                            {appliedCount}
                         </span>
                     )}
                     <ChevronDown />
@@ -329,6 +332,7 @@ export function FilterMenu({
                                 type="button"
                                 className={cotton.filterMenu.apply}
                                 onClick={() => {
+                                    setAppliedCount(values.length);
                                     onApply(values);
                                     closeAndFocus();
                                 }}

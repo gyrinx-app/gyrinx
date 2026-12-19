@@ -171,6 +171,7 @@ export function CatalogueFrame<T extends CatalogueEntry>(
                                     <FilterMenu
                                         key={reset}
                                         label="Category"
+                                        applyLabel="Apply filters"
                                         options={categoryOptions}
                                         onApply={setCategories}
                                     />
