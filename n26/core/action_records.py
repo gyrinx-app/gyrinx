@@ -694,10 +694,7 @@ def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=Fa
             "Fighter actions are unavailable until counter tracking is active."
         )
 
-    requires_ended_cycle = action.requires_ended_cycle or is_standard_action(
-        action, TRAIN
-    )
-    if requires_ended_cycle:
+    if action.requires_ended_cycle:
         from n26.core.post_cycle import can_use_ended_cycle
 
         cycle = op.cycle_context.resolve() if op.cycle_context else None
@@ -784,7 +781,7 @@ def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=Fa
         source={
             "action": str(action.pk),
             "name": str(action),
-            "requires_ended_cycle": requires_ended_cycle,
+            "requires_ended_cycle": action.requires_ended_cycle,
             "assignment": str(source_assignment.pk) if source_assignment else None,
         },
     )
@@ -814,7 +811,7 @@ def check_record_cycle(actor, gang, record, *, historical):
     pinned = record.source.get(
         "requires_ended_cycle",
         bool(record.cycle_id and record.action.requires_ended_cycle),
-    ) or is_standard_action(record.action, TRAIN)
+    )
     if not pinned and (historical or not record.action.requires_ended_cycle):
         return
 

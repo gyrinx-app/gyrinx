@@ -2863,6 +2863,7 @@ def _train_definition_matches(action, xp):
             counter_change__amount=2,
         ).exists()
         and action.timing == "post_cycle"
+        and action.requires_ended_cycle
         and not action.archived
         and not action.staged
         and not action.allowance_rule
@@ -2924,7 +2925,9 @@ def _create_train_action():
         outcome = authoring.create_outcome(
             "Gain 2 XP", authoring.apply_changes(authoring.counter_change(xp, "add", 2))
         )
-        action = authoring.create_action(TRAIN, "post_cycle", outcomes=[outcome])
+        action = authoring.create_action(
+            TRAIN, "post_cycle", outcomes=[outcome], requires_ended_cycle=True
+        )
     if not _train_definition_matches(action, xp):
         raise ValidationError(
             "Another Train action in the default pack conflicts with this setup."

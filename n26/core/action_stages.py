@@ -520,14 +520,27 @@ def _page(
 ):
     back = record_home(fighter, record, command.actor)
     sequence = back != reverse("n26-edit-fighter", args=[fighter.pk])
-    direct_train = is_standard_action(action, TRAIN) and stage in {"review", "done"}
-    if available_outcomes is None and not direct_train:
+    if available_outcomes is None:
         available_outcomes = eligible_outcomes(action, fighter)
+    direct = (
+        stage in {"review", "done"}
+        and not correction
+        and not _has_outcome_choice(available_outcomes, record)
+        and isinstance(available_outcomes[0].operation, _REVIEW_WITHOUT_SELECTION)
+    )
+    current = record or preview
+    if direct and current and isinstance(available_outcomes[0].operation, ApplyChanges):
+        target = current.review.get("target")
+        if (
+            isinstance(target, list)
+            and target
+            and all(line["kind"] in {"counter", "credits"} for line in target)
+        ):
+            context["show_outcome"] = False
     cancel_href = flow_url(fighter, record, "cancel") if _can_cancel(record) else ""
     outcome_href = (
         flow_url(fighter, record, "outcome")
         if _can_cancel(record)
-        and not direct_train
         and not correction
         and stage not in {"start", "done", "cancel", "by-hand", "on-hold"}
         and _has_outcome_choice(available_outcomes, record)
@@ -541,7 +554,7 @@ def _page(
     elif stage == "undo":
         back_href = flow_url(fighter, record, "done")
         back_label = "← Back to result"
-    elif direct_train:
+    elif direct and sequence:
         back_href = ""
         back_label = ""
     elif stage == "cancel":
@@ -609,9 +622,9 @@ def _page(
             "stage": stage,
             "correction": correction,
             "steps": []
-            if direct_train
+            if direct
             else _steps(
-                record or preview,
+                current,
                 action=action,
                 stage=stage,
                 correction=correction,
@@ -998,7 +1011,6 @@ def _applied_facts(record):
                 ModifyWeaponProfile,
             ),
         )
-        and not is_standard_action(record.action, TRAIN)
         and not credit_action
         and (not isinstance(configured, ResolveAdvancement) or choice is None),
         "outcome_description": _description(record.outcome),
@@ -2057,19 +2069,15 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         return navigate(
             flow_url(fighter, record, "correct" if correction else "outcome")
         )
-    train = is_standard_action(record.action, TRAIN)
-    outcomes = [] if train else eligible_outcomes(record.action, fighter)
+    outcomes = eligible_outcomes(record.action, fighter)
     change_href = ""
-    if not train:
-        if applies_changes or record_only or rolls_result:
-            if start is None and _has_outcome_choice(outcomes, record):
-                change_href = flow_url(fighter, record, "outcome")
-        elif (not generates_tactic or other_tables) and not (
-            (removes_effects or checks_model or modifies_weapon) and start is not None
-        ):
-            change_href = flow_url(
-                fighter, record, "correct" if correction else "choose"
-            )
+    if applies_changes or record_only or rolls_result:
+        if start is None and _has_outcome_choice(outcomes, record):
+            change_href = flow_url(fighter, record, "outcome")
+    elif (not generates_tactic or other_tables) and not (
+        (removes_effects or checks_model or modifies_weapon) and start is not None
+    ):
+        change_href = flow_url(fighter, record, "correct" if correction else "choose")
     form = with_start_fields(ConfirmActionForm(command.data or None), start_form)
     reviewed = None
     review_record = record
@@ -2242,18 +2250,12 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         payment_tallies=() if correction else _review_payments(record),
         outcome_description=_description(record.outcome),
         review_choice=_review_choice(record),
-        show_outcome=not train
-        and not rolls_result
+        show_outcome=not rolls_result
         and not record_only
         and not checks_model
         and not changes_fittings
         and not modifies_weapon
         and not generates_tactic
-        and not (
-            credit_rewards
-            and len(credit_rewards) == len(changes)
-            and len(outcomes) == 1
-        )
         and not record._state.adding
         and not isinstance(record.outcome.operation, ResolveAdvancement),
         post_cycle_warning=warning,

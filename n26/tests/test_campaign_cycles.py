@@ -2194,6 +2194,7 @@ def test_train_warns_on_repeats_and_undo_leaves_an_audited_result(
     assert foundation.status() == "complete"
     xp = Counter.objects.in_default_pack().get(name="XP")
     train = Action.objects.in_default_pack().get(name="Train")
+    assert train.requires_ended_cycle
     gang = found_gang("Ash Lanterns", gang_type, owner=player, budget=1000)
     join_campaign(gang, campaign)
     fighter = hire(gang, make_profile("Hunter"), "Vesper")
@@ -2320,10 +2321,7 @@ def test_train_warns_on_repeats_and_undo_leaves_an_audited_result(
         review = client.get(started.json()["href"], follow=True).context["action_props"]
         assert review["facts"]["stage"] == "review"
         assert not review["facts"]["outcome_href"]
-        assert [step["label"] for step in review["facts"]["steps"]] == [
-            "Review",
-            "Completed",
-        ]
+        assert review["facts"]["steps"] == []
         return review
 
     evolution = start_evolution()
@@ -3317,6 +3315,65 @@ def test_chop_shop_rejects_duplicate_stale_or_foreign_effects(
     assert not start(action, vehicle)["facts"]["post_cycle_warning"]
 
 
+def test_pack_counter_award_only_shows_decisions_the_player_can_make(
+    ended_sequence, player, client, homebrew
+):
+    from django.urls import reverse
+
+    from n26.core.operations import operation
+    from n26.library import authoring
+
+    gang, fighter, start = ended_sequence
+    marks = authoring.create_counter("Marks", pack=homebrew)
+
+    def award(amount):
+        return authoring.create_outcome(
+            f"Gain {amount} marks",
+            authoring.apply_changes(
+                authoring.counter_change(marks, "add", amount, pack=homebrew),
+                pack=homebrew,
+            ),
+            pack=homebrew,
+        )
+
+    action = authoring.create_action(
+        "Intensive Training",
+        "post_cycle",
+        outcomes=[award(3)],
+        requires_ended_cycle=True,
+        pack=homebrew,
+    )
+    with operation(gang, actor=player) as op:
+        op.assign(action, miniature=fighter)
+        op.open_counter(op.assign(marks, miniature=fighter), 0)
+    url = reverse("n26-action-start", args=[fighter.pk, action.pk])
+    assert client.get(url).status_code == 404
+    with (
+        pytest.raises(Refusal, match="ended cycle"),
+        operation(gang, actor=player) as op,
+    ):
+        op.start_action(fighter, action, uuid4())
+
+    review = start(action)
+    facts = review["facts"]
+    assert facts["stage"] == "review" and facts["cancel_href"]
+    assert not facts["steps"] and not facts["show_outcome"]
+    assert not facts["change_href"] and not facts["back_href"]
+    assert facts["changes"][0]["after"] == 3
+    saved = client.post(review["commandHref"], review["values"])
+    receipt = client.get(saved.json()["nextUrl"]).context["action_props"]
+    assert not receipt["facts"]["steps"] and not receipt["facts"]["show_outcome"]
+
+    authoring.add_action_outcome(action, award(1), pack=homebrew)
+    choices = start(action)
+    assert choices["facts"]["stage"] == "start"
+    assert [step["label"] for step in choices["facts"]["steps"]] == [
+        "Choice",
+        "Review",
+        "Completed",
+    ]
+
+
 def test_train_cannot_undo_only_the_xp_from_a_mixed_reward(
     ended_sequence, player, client, campaign
 ):
@@ -3363,9 +3420,41 @@ def test_train_cannot_undo_only_the_xp_from_a_mixed_reward(
     # Older Train records saved the editable field even though Train always required a cycle.
     draft.source["requires_ended_cycle"] = False
     draft.save(update_fields=["source"])
+    authoring.revise(train, requires_ended_cycle=False)
+    _migrate_train_entry()
+    draft.refresh_from_db()
+    assert draft.source["requires_ended_cycle"] and draft.source["name"] == "Train"
     destroy_campaign(campaign)
     assert client.post(stale["commandHref"], stale["values"]).status_code == 422
     assert gang.recompute_credits() == balance + 15
+
+
+def _migrate_train_entry():
+    from importlib import import_module
+    from types import SimpleNamespace
+
+    from gyrinx.historical_state import historical_state
+
+    node = "0152_train_cycle_entry"
+    migration = import_module(f"n26.library.migrations.{node}")
+    migration.pin_cycle_entry(
+        historical_state([("library", node)]).apps,
+        SimpleNamespace(connection=connection),
+    )
+
+
+def test_train_entry_migration_preserves_other_packs_and_qualified_actions(homebrew):
+    from n26.library import authoring
+
+    normal = authoring.create_action("TRAIN", "post_cycle")
+    other = authoring.create_action("Train", "post_cycle", pack=homebrew)
+    qualified = authoring.create_action("Train", "post_cycle", qualifier="Alternative")
+    _migrate_train_entry()
+    _migrate_train_entry()
+    for action in (normal, other, qualified):
+        action.refresh_from_db()
+    assert normal.requires_ended_cycle
+    assert not other.requires_ended_cycle and not qualified.requires_ended_cycle
 
 
 def test_deleted_campaign_preserves_owner_access_to_receipts_and_cancel(
