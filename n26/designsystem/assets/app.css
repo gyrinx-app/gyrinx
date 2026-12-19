@@ -31,34 +31,46 @@
 
 @source inline("inline-block size-2 rounded-full bg-accent align-middle");
 
-/* Gang rows share one grid in the dashboard, gang index and Cotton fallback.
-   The narrow layout moves the artwork up beside the actions so every number
-   can use the full row. Tables size against their own query container. */
+/* Home, Gangs and the server preview use the space in their own list.
+   At narrow widths the artwork and actions sit alongside the name.
+   The figures get the full row below, even when there is no artwork. */
 @utility n26-gang-row {
-    @apply relative grid items-center gap-x-2 gap-y-2 px-1 py-3 hover:bg-ink-500/5 @md:gap-x-4;
-    --n26-row-figures: var(--container-sm);
-    --n26-row-actions: minmax(9rem, max-content);
-    &[data-layout="menu"] {
-        /* The type artwork and its gap take 3rem beside the same five figures. */
-        --n26-row-figures: calc(var(--container-sm) + 3rem);
-        --n26-row-actions: max-content;
-    }
+    @apply relative grid items-center gap-2 px-1 py-3 hover:bg-ink-500/5;
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas: "name art actions" "figures figures figures";
-    /* Follow the visible rows when actions move ahead of the figure tips. */
     reading-flow: grid-rows;
 
-    @variant @md {
-        grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-areas: "name actions" "figures actions";
+    /* Home can have just 41rem beside the changelog. Rows with a separate
+       Print action need more space before all five figures can sit inline. */
+    &:not([data-layout="buttons"]) {
+        @apply @xl:n26-gang-line;
     }
+    &[data-layout="buttons"] {
+        @apply @2xl:n26-gang-line;
+    }
+    &[data-layout="menu"] {
+        /* Keep the same column for rows with and without artwork. */
+        --n26-row-figures: calc(var(--container-sm) + 3rem);
 
-    @variant @2xl {
-        /* Keep a readable name column. Let the figures wrap inside a tight row. */
-        grid-template-columns:
-            minmax(10rem, 1fr) minmax(0, var(--n26-row-figures))
-            var(--n26-row-actions);
-        grid-template-areas: "name figures actions";
+        & .n26-gang-totals {
+            @apply contents items-center gap-3 @xl:flex;
+        }
+    }
+}
+
+@utility n26-gang-line {
+    @apply gap-x-4;
+    grid-template-columns:
+        minmax(12rem, 1fr) minmax(
+            0,
+            var(--n26-row-figures, var(--container-sm))
+        )
+        max-content;
+    grid-template-areas: "name figures actions";
+
+    /* Match the two lines of the name and type. */
+    & dl {
+        @apply min-h-11;
     }
 }
 
@@ -70,21 +82,24 @@
 
 @utility n26-gang-totals {
     @apply min-w-0 w-full justify-self-start;
-    @variant @md {
-        max-width: var(--n26-row-figures);
-    }
     grid-area: figures;
 
-    /* Reserve the same column for rows with and without artwork. */
     & > .n26-icon-inline {
         --n26-icon-size: 2.25rem;
         grid-area: art;
         width: var(--n26-icon-size);
+
+        &:empty {
+            @apply hidden @xl:inline-flex;
+        }
     }
     & dl {
         /* The row link catches swipes, so keep each label with its value
            and let unusually large balances wrap onto another line. */
         @apply @container flex w-full flex-wrap gap-y-2;
+    }
+    & dt {
+        @apply flex grow items-center;
     }
     & dl > div {
         @apply min-w-max flex-1 px-1 @max-sm:px-0.5;
