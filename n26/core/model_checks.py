@@ -255,11 +255,10 @@ def summary(target, result):
         title = f"{target['actor']} will roll for {target['subject_name']}"
         description = f"Roll 2D6. A total of {target['threshold']} or less passes the {target['stat']} check."
         if result:
-            verdict = "passed" if result["passed"] else "failed"
-            title = f"{target['actor']} {verdict} the {target['stat']} check for {target['subject_name']}"
             return {
                 "label": "",
-                "title": title,
+                "passed": result["passed"],
+                "title": f"{target['actor']}’s {target['stat']} check for {target['subject_name']}",
                 "description": "",
                 "details": result["details"],
                 "meta": "",
@@ -277,10 +276,10 @@ def summary(target, result):
             "meta": "",
         }
     if result:
-        verdict = "passed" if result["passed"] else "failed"
         return {
             "label": "",
-            "title": f"{target['actor']} {verdict} the {target['stat']} check",
+            "passed": result["passed"],
+            "title": f"{target['actor']}’s {target['stat']} check",
             "description": "",
             "details": [f"Target: {target['subject_name']}"],
             "meta": "",

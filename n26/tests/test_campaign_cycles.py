@@ -4901,6 +4901,8 @@ def test_auguries_single_and_multiple_target_flow(
         review = start(action, shivver)
     assert review["facts"]["stage"] == "review"
     assert "Serra" in review["facts"]["reviewChoice"]["title"]
+    assert review["facts"]["submit_label"] == "Roll 2D6"
+    assert "passed" not in review["facts"]["reviewChoice"]
     faces = [2, 4] if rolled == 6 else [5, 6]
     rolls = iter(faces)
     monkeypatch.setattr(Dice, "roll", lambda *args: next(rolls))
@@ -4923,6 +4925,10 @@ def test_auguries_single_and_multiple_target_flow(
     selected = next(row for row in history["fighters"] if row["name"] == "Rook")
     assert selected["selectedFor"] == (["Auguries"] if warn else [])
     choice = receipt["facts"]["reviewChoice"]
+    assert choice["passed"] is (rolled <= 7)
+    assert history["records"][0]["outcome"] == (
+        "Passed (+2 XP)" if rolled <= 7 else "Failed (-1 XP)"
+    )
     assert "Rook" in choice["details"][0]
     assert choice["rolls"][0]["faces"] == faces
     assert choice["rolls"][0]["total"] == rolled
@@ -4975,6 +4981,7 @@ def test_tend_arthromite_resolves_the_creature_only(
     monkeypatch.setattr(Dice, "roll", roll)
     review = start(action, herder)
     assert review["facts"]["stage"] == "review"
+    assert review["facts"]["submit_label"] == ("Confirm" if critical else "Roll D6")
     response = client.post(review["commandHref"], review["values"])
     assert response.status_code == 200, response.content
     assert client.post(review["commandHref"], review["values"]).json()["replayed"]
@@ -5093,9 +5100,19 @@ def test_medical_escort_confirmed_treatment(
             lines = {
                 line["label"]: line["value"] for line in page["facts"]["payments"][0]
             }
-            assert lines["Treatment"] == "30¢"
+            if actor_name == "Leader":
+                assert "Treatment" not in lines
+                assert list(lines.values()).count("30¢") == 1
+            else:
+                assert lines["Treatment"] == "30¢"
             assert lines["This action"] == f"{amount}¢"
+        assert review["facts"]["submit_label"] == (
+            f"Pay {amount}¢ and roll D6" if amount else "Roll D6"
+        )
         assert review["facts"]["reviewChoice"]["groups"][-1]["summary"] == "Recovery"
+    else:
+        assert review["facts"]["submit_label"] == "Confirm death"
+        assert review["facts"]["payments"] == []
     assert record.review["model_result"]["injury_roll"] == injury
     assert gang.recompute_credits() == balance - amount
     patient.refresh_from_db()
@@ -5221,6 +5238,17 @@ def test_custom_treatment_keeps_equipment_together(
     )
     assert response.status_code == 200, response.content
     review = client.get(response.json()["nextUrl"], follow=True).context["action_props"]
+    assert choose["facts"]["medicalOptions"]["supplyPrice"] == 9
+    assert review["facts"]["submit_label"] == "Pay 20¢ and roll D6"
+    assert any(
+        row["label"] == "+1 to the roll" and row["value"] == "9¢" and not row["sub"]
+        for row in review["facts"]["payments"][0]
+    )
+    if kit == "lost":
+        assert (
+            "loses eligible equipment permanently"
+            in review["facts"]["reviewChoice"]["description"]
+        )
     assert [row["label"] for row in review["facts"]["reviewChoice"]["groups"]] == [
         "1–2",
         "3–4",
@@ -5288,7 +5316,11 @@ def test_medical_escort_supplier_and_conflicting_bionics(
         suppliers=str(dealer.pk),
     )
     assert "already received Fit Bionics" in review["facts"]["post_cycle_warning"]
-    assert review["facts"]["submit_label"] == "Continue anyway"
+    assert review["facts"]["submit_label"] == "Pay 50¢ and roll D6 anyway"
+    assert (
+        "eligible equipment goes to the stash"
+        in review["facts"]["reviewChoice"]["description"]
+    )
     before = gang.recompute_credits()
     monkeypatch.setattr(Dice, "roll", lambda *args, **kwargs: 4)
     submit(review)

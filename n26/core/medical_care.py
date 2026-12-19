@@ -257,12 +257,12 @@ def treatment_charges(target):
     from n26.core.confirm import Fact
 
     charges = [Fact("Treatment", f"{target['base']}¢")]
-    if target["units"]:
+    if units := target["units"]:
         charges.append(
             Fact(
-                "Extra supplies",
+                f"+{units} to the roll",
                 f"{target['supplies']}¢",
-                sub=f"+{target['units']} to the D6",
+                sub=f"{units} × {target['supplies'] // units}¢" if units > 1 else "",
             )
         )
     if target["supply_discount"]:
@@ -283,8 +283,8 @@ def summary(target, result):
     declined = target["plan"] == "decline"
     kit = {
         "keep": "Equipment stays on the card",
-        "stash": "Move eligible equipment to the stash",
-        "lost": "Remove eligible equipment",
+        "stash": "Eligible equipment goes to the stash",
+        "lost": "The gang loses eligible equipment permanently",
     }[target["kit"]]
     if result is None:
         low = target["stabilised"]

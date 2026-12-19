@@ -81,9 +81,13 @@ def _recorded_outcome(record):
         record.completed_event_id
         and isinstance(target, dict)
         and isinstance(result, dict)
-        and "delta" in result
     ):
-        return f"{result['delta']:+d} {target['counter']}"
+        verdict = "Passed" if result.get("passed") else "Failed"
+        if "delta" in result:
+            amount = f"{result['delta']:+d} {target['counter']}"
+            return f"{verdict} ({amount})" if "passed" in result else amount
+        if "passed" in result:
+            return f"{verdict} the {target['stat']} check"
     if (
         record.completed_event_id
         and isinstance(target, dict)
