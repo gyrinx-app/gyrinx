@@ -388,7 +388,14 @@ test("does not send a save when its recovery payload cannot be retained", async 
         /Your browser could not keep this save for recovery/,
     );
     expect(fetch).not.toHaveBeenCalled();
-    expect(screen.getByRole("spinbutton").matches(":disabled")).toBe(false);
+    const amount = screen.getByRole("spinbutton");
+    expect(amount.matches(":disabled")).toBe(false);
+    await userEvent.clear(amount);
+    await userEvent.type(amount, "25");
+    expect(screen.getByText("125¢ after saving")).toBeTruthy();
+    expect(
+        screen.getByText(/Your browser could not keep this save/),
+    ).toBeTruthy();
 });
 
 test.each([422, 409])(

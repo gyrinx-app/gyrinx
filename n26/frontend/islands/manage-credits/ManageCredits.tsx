@@ -75,7 +75,6 @@ export function ManageCredits(
         // A conflict or lost response may mean the balance already includes this change.
         if (
             uncertain ||
-            form.notice ||
             !validAmount ||
             (!removing && values.direction !== "add")
         )
