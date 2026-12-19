@@ -46,6 +46,116 @@ afterEach(() => {
     sessionStorage.clear();
 });
 
+test("Tab from Note reaches Cancel and then Save, and Enter still saves", async () => {
+    const fetch = vi.fn().mockResolvedValue(json({ nextUrl: props.back }));
+    vi.stubGlobal("fetch", fetch);
+    const navigate = vi.fn();
+    const user = userEvent.setup();
+    render(<ManageCredits {...props} onNavigate={navigate} />);
+
+    const amount = screen.getByRole("spinbutton", { name: "Credits *" });
+    const cancel = screen.getByRole("link", { name: "Cancel" });
+    await user.type(amount, "25");
+    await user.click(screen.getByRole("textbox", { name: "Note" }));
+    await user.tab();
+    expect(document.activeElement).toBe(cancel);
+    expect(cancel.getAttribute("href")).toBe(props.back);
+    await user.tab();
+    expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Save" }),
+    );
+
+    await user.click(amount);
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith(props.back));
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch.mock.calls[0][1].body.get("amount")).toBe("25");
+});
+
+test("previews the balance for a valid amount and either direction", async () => {
+    const user = userEvent.setup();
+    render(<ManageCredits {...props} />);
+    const amount = screen.getByRole("spinbutton", { name: "Credits *" });
+    expect(screen.queryByText(/after saving/)).toBeNull();
+    await user.type(amount, "25");
+    expect(screen.getByText("125¢ after saving")).toBeTruthy();
+    await user.click(screen.getByRole("radio", { name: /Remove credits/ }));
+    expect(screen.getByText("75¢ after saving")).toBeTruthy();
+    await user.clear(amount);
+    await user.type(amount, "100");
+    expect(screen.getByText("0¢ after saving")).toBeTruthy();
+    await user.type(amount, "1");
+    expect(screen.queryByText(/after saving/)).toBeNull();
+    expect(screen.getByText("Only 100¢ available")).toBeTruthy();
+    await user.clear(amount);
+    expect(screen.queryByText(/available/)).toBeNull();
+    for (const value of ["0", "1.5", "1000001"]) {
+        await user.type(amount, value);
+        expect(screen.queryByText(/after saving|available/)).toBeNull();
+        await user.clear(amount);
+    }
+});
+
+test("changing direction clears an overdraft warning but keeps other field errors", async () => {
+    const user = userEvent.setup();
+    render(
+        <ManageCredits
+            {...props}
+            values={{ ...props.values, direction: "remove", amount: "101" }}
+            errors={{
+                amount: ["Not enough credits."],
+                note: ["Check this note."],
+            }}
+        />,
+    );
+    const issues = screen.getByRole("alert", { name: "Form issues" });
+    expect(issues.textContent).toContain("2 issues");
+    await user.click(screen.getByRole("radio", { name: /Add credits/ }));
+    expect(screen.queryByText("Not enough credits.")).toBeNull();
+    expect(screen.getByText("201¢ after saving")).toBeTruthy();
+    expect(issues.textContent).toContain("1 issue");
+    expect(screen.getByText("Check this note.")).toBeTruthy();
+    await user.type(screen.getByRole("textbox", { name: "Note" }), "Supplies");
+    expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a conflict shows the saved balance without predicting a second change", async () => {
+    vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+            json(
+                {
+                    balance: 130,
+                    errors: {
+                        __all__: [
+                            "A different change was already saved from this form. Reload the page.",
+                        ],
+                    },
+                },
+                409,
+            ),
+        ),
+    );
+    render(
+        <ManageCredits {...props} values={{ ...props.values, amount: "20" }} />,
+    );
+    expect(screen.getByText("120¢ after saving")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText(/Reload the page/);
+    expect(screen.getByText("Ashen Choir has 130¢.")).toBeTruthy();
+    expect(screen.queryByText(/after saving/)).toBeNull();
+});
+
+test("skips the preview for exponent notation rejected by the credits form", () => {
+    render(
+        <ManageCredits
+            {...props}
+            values={{ ...props.values, amount: "1e2" }}
+        />,
+    );
+    expect(screen.queryByText(/after saving/)).toBeNull();
+});
+
 test("saves the selected direction, note, request key and exact return URL", async () => {
     const fetch = vi.fn().mockResolvedValue(json({ nextUrl: props.back }));
     vi.stubGlobal("fetch", fetch);
@@ -105,6 +215,12 @@ test("shows fresh server balance and accessible field errors without losing the 
     ).toBe("You cannot remove more than Ashen Choir has (70¢).");
     expect(amount.matches(":disabled")).toBe(false);
     expect(screen.getByText("Ashen Choir has 70¢.")).not.toBeNull();
+    expect(screen.queryByText(/after saving/)).toBeNull();
+    await userEvent.clear(amount);
+    await userEvent.type(amount, "25");
+    expect(amount.hasAttribute("aria-invalid")).toBe(false);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("45¢ after saving")).toBeTruthy();
 });
 
 test("freezes an uncertain save and retries the identical payload before allowing another change", async () => {
@@ -123,6 +239,7 @@ test("freezes an uncertain save and retries the identical payload before allowin
     );
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByRole("button", { name: "Retry save" });
+    expect(screen.queryByText(/after saving/)).toBeNull();
     expect(screen.getByRole("spinbutton").matches(":disabled")).toBe(true);
     expect(
         screen.getByRole("textbox", { name: "Note" }).matches(":disabled"),
@@ -271,7 +388,14 @@ test("does not send a save when its recovery payload cannot be retained", async 
         /Your browser could not keep this save for recovery/,
     );
     expect(fetch).not.toHaveBeenCalled();
-    expect(screen.getByRole("spinbutton").matches(":disabled")).toBe(false);
+    const amount = screen.getByRole("spinbutton");
+    expect(amount.matches(":disabled")).toBe(false);
+    await userEvent.clear(amount);
+    await userEvent.type(amount, "25");
+    expect(screen.getByText("125¢ after saving")).toBeTruthy();
+    expect(
+        screen.getByText(/Your browser could not keep this save/),
+    ).toBeTruthy();
 });
 
 test.each([422, 409])(

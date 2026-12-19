@@ -265,11 +265,17 @@ def credit_states(page, directory, command):
     with page.expect_response(command) as response:
         held[0].continue_()
     assert response.value.status == 422
-    expect(page.get_by_role("alert", name="Save errors")).to_be_visible()
+    issues = page.get_by_role("alert", name="Form issues")
+    expect(issues).to_be_focused()
+    expect(issues).to_contain_text("1 issue")
     expect(page.locator("#credits-amount")).to_have_attribute("aria-invalid", "true")
     expect(save).to_be_enabled()
     screenshot(page, directory / "invalid")
-    return page.evaluate("measureDesign()")
+    invalid = page.evaluate("measureDesign()")
+    page.locator("#credits-amount").fill("25")
+    expect(issues).to_have_count(0)
+    expect(page.get_by_text("75¢ after saving", exact=True)).to_be_visible()
+    return invalid
 
 
 def wait_for_gallery(page):
