@@ -1,9 +1,13 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import {
-    CampaignRollAttribution,
-    type CampaignRollAttributionProps,
-} from "./CampaignRollAttribution";
+import type { CampaignRollAttributionProps } from "./CampaignRollAttribution";
+
+import { CampaignDice } from "./CampaignDice";
+import { formPage } from "./diceFixtures";
+
+function Fields(props: CampaignRollAttributionProps) {
+    return <CampaignDice {...formPage} attribution={props} />;
+}
 
 const props: CampaignRollAttributionProps = {
     gang: "",
@@ -22,11 +26,7 @@ const props: CampaignRollAttributionProps = {
 
 describe("campaign roll attribution", () => {
     it("limits models to the selected gang and clears the model on gang changes", () => {
-        const view = render(
-            <form>
-                <CampaignRollAttribution {...props} />
-            </form>,
-        );
+        const view = render(<Fields {...props} />);
         const gang = screen.getByRole("combobox", { name: "Gang" });
         const model = screen.getByRole("combobox", {
             name: "Model",
@@ -51,7 +51,7 @@ describe("campaign roll attribution", () => {
 
     it("preserves selected attribution and displays server errors", () => {
         render(
-            <CampaignRollAttribution
+            <Fields
                 {...props}
                 gang="a"
                 miniature="1"
@@ -71,7 +71,7 @@ describe("campaign roll attribution", () => {
     });
 
     it("allows gang-only attribution when the gang has no models", () => {
-        render(<CampaignRollAttribution {...props} gang="a" models={[]} />);
+        render(<Fields {...props} gang="a" models={[]} />);
         expect(screen.getByText("No models in this gang.")).toBeTruthy();
         expect(
             screen.getByRole("option", { name: "No related model" }),

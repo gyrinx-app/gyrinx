@@ -1,40 +1,217 @@
-"""Record dice and describe their outcome on dedicated campaign pages."""
+"""Record campaign dice and edit an outcome through the same HTML and JSON views."""
+
+from uuid import uuid4
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_GET
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.vary import vary_on_headers
 
 from n26.core.campaign_permissions import may_record_campaign
-from n26.core.campaign_records import record_roll_page, recorded_roll_page
+from n26.core.campaign_records import (
+    outcome_revision,
+    record_roll_page,
+    recorded_roll_page,
+)
 from n26.core.campaigns import campaign_operation
 from n26.core.forms import CampaignRollForm, CampaignRollOutcomeForm
-from n26.core.models import CampaignRoll
+from n26.core.models import CampaignRoll, TableCommandReceipt
 from n26.core.operations import Refusal
+from n26.core.views.campaign_commands import fingerprint
+from n26.core.views.campaign_table_pages import form_errors, posted_key
 from n26.core.views.permissions import (
     _any_campaign_or_404,
+    _campaign_form_login,
     _own_campaign_or_404,
     _recording_campaign_or_404,
 )
 
 
-@login_required
+def _roll(campaign, key):
+    try:
+        return get_object_or_404(
+            CampaignRoll.objects.select_related("gang", "miniature", "battle"),
+            campaign=campaign,
+            pk=key,
+        )
+    except ValidationError:
+        raise Http404("No such dice roll") from None
+
+
+def _editable(roll, actor):
+    return roll.actor_id == actor.pk and not (roll.battle_id and roll.battle.archived)
+
+
+def _json(request):
+    return (
+        request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    )
+
+
+def _conflict(message):
+    return {"errors": {"__all__": [message]}, "status": 409}
+
+
+def _save(request, op, form, roll):
+    """Resolve retries under the campaign lock, before choices can invalidate a saved roll."""
+    campaign, actor = op.campaign, op.actor
+    if actor is None or not may_record_campaign(campaign, actor):
+        raise Http404
+    note = roll is not None
+    if note and not _editable(roll, actor):
+        raise Http404
+    key = posted_key(request)
+    revision = request.POST.get("revision", "")
+    if note and (_json(request) or revision or "request_key" in request.POST):
+        if not key or not revision:
+            return _conflict("Reload the saved roll before editing this note.")
+    if not note and not key:
+        if "request_key" not in form.errors:
+            form.add_error("request_key", "Reload this page before rolling.")
+        return {"errors": form_errors(form), "status": 422}
+    command = "dice-note" if note else "dice-roll"
+    # Only keep a digest of submitted text. The roll and log own the actual note.
+    payload = {
+        "digest": fingerprint(
+            str(roll.pk) if note else "",
+            revision,
+            {
+                name: request.POST.get(name, "")
+                for name in form.fields
+                if name != "request_key"
+            },
+        )
+    }
+    if key:
+        receipt = TableCommandReceipt.objects.filter(
+            campaign=campaign, request_key=key
+        ).first()
+        if receipt:
+            if (
+                receipt.actor_id != actor.pk
+                or receipt.command != command
+                or receipt.payload != payload
+            ):
+                return _conflict(
+                    "This save key was used for another change. Review the form before saving."
+                )
+            result = receipt.result
+            if (
+                note
+                and "version" in result
+                and result["version"] != outcome_revision(roll)
+            ):
+                result = _conflict(
+                    "Your earlier save succeeded, but the note has since changed."
+                )
+            return {**result, "recorded": True}
+        if not note and campaign.dice_rolls.filter(request_key=key).exists():
+            # Older page submissions have no receipt to compare with this request.
+            return _conflict(
+                "This roll has already been recorded. Check the campaign log."
+            )
+
+    if note and revision and revision != outcome_revision(roll):
+        result = _conflict(
+            "This note changed in another tab. Compare the saved note with your draft."
+        )
+    else:
+        if form.is_valid():
+            try:
+                if note:
+                    roll = op.note_roll(roll, form.cleaned_data["outcome"])
+                else:
+                    roll = op.record_roll(**form.cleaned_data)
+            except Refusal as exc:
+                form.add_error(None, exc.public_message)
+        if form.errors:
+            result = {"errors": form_errors(form), "status": 422}
+        else:
+            result = {"roll": str(roll.pk), "version": outcome_revision(roll)}
+    if key and (_json(request) or "roll" in result):
+        TableCommandReceipt.objects.create(
+            campaign=campaign,
+            actor=actor,
+            request_key=key,
+            command=command,
+            payload=payload,
+            result=result,
+        )
+        return {**result, "recorded": True}
+    return result
+
+
+def _failure(request, result, page):
+    return JsonResponse(
+        {
+            "errors": result["errors"],
+            "recorded": result.get("recorded", False),
+            "requestKey": request.POST.get("request_key", ""),
+            "page": page,
+        },
+        status=result["status"],
+    )
+
+
+def _success(request, page, notice):
+    return JsonResponse(
+        {
+            "requestKey": request.POST["request_key"],
+            "page": page,
+            "notice": notice,
+        }
+    )
+
+
+def _result(request, campaign, roll, form=None):
+    may_note = _editable(roll, request.user) and may_record_campaign(
+        campaign, request.user
+    )
+    if form is None:
+        form = CampaignRollOutcomeForm(initial={"outcome": roll.outcome})
+    return recorded_roll_page(request, campaign, roll, form, may_note=may_note)
+
+
+@never_cache
+@vary_on_headers("Accept")
+@_campaign_form_login
+@require_http_methods(["GET", "HEAD", "POST"])
 def record_campaign_roll(request, pk):
     campaign = _recording_campaign_or_404(request, pk)
-    form = CampaignRollForm(
-        request.POST if request.method == "POST" else None, campaign=campaign
-    )
-    if request.method == "POST" and form.is_valid():
-        try:
-            with campaign_operation(campaign, actor=request.user) as act:
-                roll = act.record_roll(**form.cleaned_data)
-        except Refusal as exc:
-            form.add_error(None, str(exc))
-        else:
-            return redirect("n26-campaign-roll", pk=campaign.pk, roll_pk=roll.pk)
-    page = record_roll_page(request, campaign, form)
+    saving = request.method == "POST"
+    again = request.GET.get("again") if not saving else None
+    previous = _roll(campaign, again) if again else None
+    if previous and previous.actor_id != request.user.pk:
+        raise Http404
+    form = CampaignRollForm(request.POST if saving else None, campaign=campaign)
+    if saving:
+        with campaign_operation(campaign, actor=request.user) as op:
+            result = _save(request, op, form, None)
+        if "roll" in result:
+            if not _json(request):
+                return redirect(
+                    "n26-campaign-roll", pk=campaign.pk, roll_pk=result["roll"]
+                )
+            roll = _roll(campaign, result["roll"])
+            return _success(
+                request, _result(request, campaign, roll), "Dice roll recorded."
+            )
+        if _json(request):
+            fresh = CampaignRollForm(campaign=campaign)
+            return _failure(request, result, record_roll_page(request, campaign, fresh))
+        if not form.errors:
+            form.add_error(None, result["errors"])
+        # A corrected submission from a native error page is a new command.
+        form.data = request.POST.copy()
+        form.data["request_key"] = str(uuid4())
+    page = record_roll_page(request, campaign, form, previous=previous)
+    if _json(request):
+        return JsonResponse(page)
     return render(
         request,
         "n26/record_campaign_roll.html",
@@ -48,38 +225,38 @@ def record_campaign_roll(request, pk):
     )
 
 
-@login_required
+@never_cache
+@vary_on_headers("Accept")
+@_campaign_form_login
+@require_http_methods(["GET", "HEAD", "POST"])
 def campaign_roll(request, pk, roll_pk):
     campaign = _any_campaign_or_404(request, pk)
-    try:
-        roll = get_object_or_404(
-            CampaignRoll.objects.select_related("gang", "miniature", "battle"),
-            campaign=campaign,
-            pk=roll_pk,
-        )
-    except ValidationError:
-        raise Http404("No such dice roll") from None
-    may_note = (
-        (not roll.battle_id or not roll.battle.archived)
-        and roll.actor_id == request.user.pk
-        and may_record_campaign(campaign, request.user)
-    )
-    if request.method == "POST" and not may_note:
-        raise Http404("No such dice roll")
-    form = CampaignRollOutcomeForm(
-        request.POST if request.method == "POST" else None,
-        initial={"outcome": roll.outcome},
-    )
-    if request.method == "POST" and form.is_valid():
-        try:
-            with campaign_operation(campaign, actor=request.user) as act:
-                act.note_roll(roll, form.cleaned_data["outcome"])
-        except Refusal as exc:
-            form.add_error(None, str(exc))
-        else:
+    if request.method == "POST":
+        form = CampaignRollOutcomeForm(request.POST)
+        with campaign_operation(campaign, actor=request.user) as op:
+            roll = _roll(campaign, roll_pk)
+            result = _save(request, op, form, roll)
+            # Read the saved revision before releasing the lock to another editor.
+            if "roll" in result and _json(request):
+                roll = _roll(campaign, roll_pk)
+        if "roll" in result:
+            if _json(request):
+                message = (
+                    "Outcome note saved." if roll.outcome else "Outcome note cleared."
+                )
+                return _success(request, _result(request, campaign, roll), message)
             messages.success(request, "Outcome note saved.")
             return redirect("n26-campaign", pk=campaign.pk)
-    page = recorded_roll_page(request, campaign, roll, form, may_note=may_note)
+        if _json(request):
+            return _failure(request, result, _result(request, campaign, roll))
+        if not form.errors:
+            form.add_error(None, result["errors"])
+    else:
+        roll = _roll(campaign, roll_pk)
+        form = CampaignRollOutcomeForm(initial={"outcome": roll.outcome})
+    page = _result(request, campaign, roll, form)
+    if _json(request):
+        return JsonResponse(page)
     return render(
         request,
         "n26/campaign_roll.html",
@@ -87,7 +264,7 @@ def campaign_roll(request, pk, roll_pk):
             "campaign": campaign,
             "roll": roll,
             "form": form,
-            "may_note": may_note,
+            "may_note": page["mayNote"],
             "faces": page["faces"],
             "dice_groups": page["groups"],
             "recorded_roll": page,

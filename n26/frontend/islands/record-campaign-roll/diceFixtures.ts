@@ -1,11 +1,12 @@
-import { render, screen, within } from "@testing-library/react";
-import { expect, it } from "vitest";
-import {
-    RecordCampaignRoll,
-    type RecordCampaignRollProps,
-} from "./RecordCampaignRoll";
+import type { RecordCampaignRollProps } from "./RecordCampaignRoll";
+import type { RecordedRollProps } from "./RecordedRoll";
 
-const page: RecordCampaignRollProps = {
+export const formPage: RecordCampaignRollProps = {
+    kind: "new",
+    href: "/n26/campaigns/dust/rolls/new/",
+    viewer: "actor",
+    recoveryKey: "log-roll",
+    warning: "",
     title: "Log a dice roll",
     lead: "Generate a roll or record a result you already rolled. Add an outcome note after saving.",
     action: "/n26/campaigns/dust/rolls/new/",
@@ -72,30 +73,32 @@ const page: RecordCampaignRollProps = {
     },
 };
 
-it("keeps the roll and its related gang, model and battle in one form", () => {
-    const { container } = render(<RecordCampaignRoll {...page} />);
-    const form = container.querySelector("form");
-    expect(form?.getAttribute("action")).toBe(page.action);
-    expect(container.querySelectorAll("form")).toHaveLength(1);
-    expect((screen.getByLabelText("Reason *") as HTMLInputElement).value).toBe(
-        "Rare trade",
-    );
-    expect(
-        (screen.getByRole("radio", { name: "D6" }) as HTMLInputElement).checked,
-    ).toBe(true);
-    const related = screen
-        .getByRole("heading", { name: "Related to" })
-        .closest("section");
-    expect(related).toBeTruthy();
-    expect(within(related as HTMLElement).getByLabelText("Gang")).toBeTruthy();
-    expect(within(related as HTMLElement).getByLabelText("Model")).toBeTruthy();
-    expect(
-        within(related as HTMLElement).getByLabelText("Battle"),
-    ).toBeTruthy();
-    expect(
-        screen.getByRole("button", { name: "Record roll" }).className,
-    ).toContain("bg-green-700");
-    expect(
-        screen.getByRole("link", { name: "Cancel" }).getAttribute("href"),
-    ).toBe(page.cancelUrl);
-});
+export const resultPage: RecordedRollProps = {
+    kind: "result",
+    href: "/n26/campaigns/dust/rolls/roll/",
+    viewer: "actor",
+    recoveryKey: "first-note",
+    requestKey: "note1",
+    revision: "v1",
+    againUrl: "/n26/campaigns/dust/rolls/new/?again=roll",
+    title: "Rare trade",
+    lead: "Dice roll recorded",
+    action: "/n26/campaigns/dust/rolls/roll/",
+    csrfToken: "token",
+    submitLabel: "Save note",
+    cancelUrl: "/n26/campaigns/dust/",
+    cancelLabel: "Done",
+    breadcrumbs: [{ label: "Dice roll" }],
+    errors: [],
+    sourceLine: "Result · Physical dice",
+    groups: [{ value: 42, faces: ["4", "2"] }],
+    beforeModifier: "",
+    total: 44,
+    calculation: "D66: 42 + 2 = 44",
+    modifierLine: "",
+    details: ["Model: Skabb"],
+    battle: { label: "Stand-off", href: "/n26/campaigns/dust/battles/one/" },
+    mayNote: true,
+    outcome: { value: "", errors: [] },
+    savedOutcome: "",
+};

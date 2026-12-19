@@ -1,8 +1,6 @@
-"""Props for the campaign log and dice pages.
+"""Shared HTML and JSON display data for campaign activity and dice."""
 
-Each island posts the form the view already validates. The log view stays
-where it is and passes the filtered acts in; this module only describes them.
-"""
+from uuid import uuid4
 
 from django.contrib.humanize.templatetags.humanize import naturalday
 from django.middleware.csrf import get_token
@@ -204,15 +202,51 @@ def _roll_attribution(form):
     }
 
 
-def record_roll_page(request, campaign, form):
-    """The record-roll island, including the related gang, model and battle."""
+def record_roll_page(request, campaign, form, *, previous=None):
+    """Repeat the setup using only choices still available to this player."""
+    action = reverse("n26-campaign-record-roll", args=[campaign.pk])
+    source = _roll_source(form)
+    attribution = _roll_attribution(form)
+    battle = _choice(form, "battle", "roll-battle")
+    missing = False
+    if previous:
+        source.update(
+            source=previous.source,
+            count=str(previous.count),
+            modifier=str(previous.modifier or ""),
+            modifierApplication=previous.modifier_application,
+        )
+        gang = str(previous.gang_id or "")
+        model = str(previous.miniature_id or "")
+        related = str(previous.battle_id or "")
+        if gang and any(row["value"] == gang for row in attribution["gangs"]):
+            attribution["gang"] = gang
+            if any(
+                row["value"] == model and row["gang"] == gang
+                for row in attribution["models"]
+            ):
+                attribution["miniature"] = model
+        if any(option["value"] == related for option in battle["options"]):
+            battle["value"] = related
+        missing = (gang, model, related) != (
+            attribution["gang"],
+            attribution["miniature"],
+            battle["value"],
+        )
     return {
+        "kind": "new",
+        "viewer": str(request.user.pk),
+        "recoveryKey": f"n26:dice:{request.user.pk}:{campaign.pk}",
+        "href": f"{action}?again={previous.pk}" if previous else action,
+        "warning": "Some links from the last roll are no longer available. Check the gang, model and battle."
+        if missing
+        else "",
         "title": "Log a dice roll",
         "lead": (
             "Generate a roll or record a result you already rolled. "
             "Add an outcome note after saving."
         ),
-        "action": reverse("n26-campaign-record-roll", args=[campaign.pk]),
+        "action": action,
         "csrfToken": get_token(request),
         "submitLabel": "Record roll",
         "cancelUrl": reverse("n26-campaign", args=[campaign.pk]),
@@ -221,17 +255,17 @@ def record_roll_page(request, campaign, form):
         "errors": [str(error) for error in form.non_field_errors()],
         "requestKeyErrors": [str(error) for error in form["request_key"].errors],
         "reason": {
-            "value": _text(form["reason"]),
+            "value": previous.reason if previous else _text(form["reason"]),
             "errors": [str(error) for error in form["reason"].errors],
         },
         "dice": {
-            "value": _text(form["dice"]),
+            "value": previous.dice if previous else _text(form["dice"]),
             "errors": [str(error) for error in form["dice"].errors],
             "choices": _options(form.fields["dice"].choices),
         },
-        "source": _roll_source(form),
-        "attribution": _roll_attribution(form),
-        "battle": _choice(form, "battle", "roll-battle"),
+        "source": source,
+        "attribution": attribution,
+        "battle": battle,
     }
 
 
@@ -248,6 +282,10 @@ def _dice_groups(roll):
         }
         for result in results
     ]
+
+
+def outcome_revision(roll):
+    return f"{roll.pk}:{roll.modified.isoformat()}"
 
 
 def recorded_roll_page(request, campaign, roll, form, *, may_note):
@@ -270,10 +308,19 @@ def recorded_roll_page(request, campaign, roll, form, *, may_note):
             "href": reverse("n26-battle", args=[campaign.pk, roll.battle.pk]),
         }
     outcome = _text(form["outcome"])
+    action = reverse("n26-campaign-roll", args=[campaign.pk, roll.pk])
+    record = reverse("n26-campaign-record-roll", args=[campaign.pk])
     return {
+        "kind": "result",
+        "viewer": str(request.user.pk),
+        "href": action,
+        "againUrl": f"{record}?again={roll.pk}" if may_note else "",
+        "revision": outcome_revision(roll) if may_note else "",
+        "requestKey": str(uuid4()) if may_note else "",
+        "recoveryKey": f"n26:dice-note:{request.user.pk}:{roll.pk}" if may_note else "",
         "title": roll.reason,
         "lead": "Dice roll recorded",
-        "action": reverse("n26-campaign-roll", args=[campaign.pk, roll.pk]),
+        "action": action,
         "csrfToken": get_token(request),
         "submitLabel": "Save note",
         "cancelUrl": reverse("n26-campaign", args=[campaign.pk]),
@@ -293,6 +340,6 @@ def recorded_roll_page(request, campaign, roll, form, *, may_note):
             "value": outcome,
             "errors": [str(error) for error in form["outcome"].errors],
         },
-        "savedOutcome": "" if may_note else roll.outcome,
+        "savedOutcome": roll.outcome,
         "faces": [face for group in groups for face in group["faces"]],
     }

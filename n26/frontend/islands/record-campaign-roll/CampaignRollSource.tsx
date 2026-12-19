@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useId } from "react";
 import { Field, Input, RadioCard, RadioCards, Text, Stack } from "../../ui";
 
 export type CampaignRollSourceProps = {
@@ -18,23 +18,32 @@ export type CampaignRollSourceProps = {
     modifierChoices: { value: string; label: string }[];
 };
 
-export function CampaignRollSource(props: CampaignRollSourceProps) {
+export function CampaignRollSource(
+    props: CampaignRollSourceProps & {
+        frozen: boolean;
+        onChange: (
+            changes: Partial<
+                Pick<
+                    CampaignRollSourceProps,
+                    | "source"
+                    | "rolled"
+                    | "count"
+                    | "modifier"
+                    | "modifierApplication"
+                >
+            >,
+        ) => void;
+    },
+) {
     const id = useId();
-    const [source, setSource] = useState(props.source);
-    const [rolled, setRolled] = useState(props.rolled);
-    const [count, setCount] = useState(props.count);
-    const [modifier, setModifier] = useState(props.modifier);
-    const [application, setApplication] = useState(props.modifierApplication);
-    const [requestKey, setRequestKey] = useState(props.requestKey);
-    useEffect(() => {
-        // A restored form starts a new submission; retries of its POST keep
-        // the same key until the browser returns from the result page.
-        const restored = (event: PageTransitionEvent) => {
-            if (event.persisted) setRequestKey(crypto.randomUUID());
-        };
-        window.addEventListener("pageshow", restored);
-        return () => window.removeEventListener("pageshow", restored);
-    }, []);
+    const {
+        source,
+        count,
+        rolled,
+        modifier,
+        modifierApplication: application,
+        requestKey,
+    } = props;
     const manual = source === "manual";
     const quantity = Number(count);
     const boundedCount = Math.min(props.maxDice, Math.max(1, quantity || 1));
@@ -47,6 +56,7 @@ export function CampaignRollSource(props: CampaignRollSourceProps) {
                 errors={props.countErrors}
             >
                 <Input
+                    disabled={props.frozen}
                     id={`${id}-count`}
                     name="count"
                     type="number"
@@ -56,7 +66,9 @@ export function CampaignRollSource(props: CampaignRollSourceProps) {
                     required
                     className="max-w-32"
                     value={count}
-                    onChange={(event) => setCount(event.target.value)}
+                    onChange={(event) =>
+                        props.onChange({ count: event.target.value })
+                    }
                 />
             </Field>
             <RadioCards
@@ -66,12 +78,15 @@ export function CampaignRollSource(props: CampaignRollSourceProps) {
             >
                 {props.choices.map((choice) => (
                     <RadioCard
+                        disabled={props.frozen}
                         key={choice.value}
                         name="source"
                         value={choice.value}
                         label={choice.label}
                         checked={source === choice.value}
-                        onChange={() => setSource(choice.value)}
+                        onChange={() =>
+                            props.onChange({ source: choice.value })
+                        }
                     >
                         {choice.value === "manual" && (
                             <Field
@@ -90,11 +105,13 @@ export function CampaignRollSource(props: CampaignRollSourceProps) {
                                     min={boundedCount}
                                     max={66 * boundedCount}
                                     inputMode="numeric"
-                                    disabled={!manual}
+                                    disabled={props.frozen || !manual}
                                     required={manual}
                                     value={rolled}
                                     onChange={(event) =>
-                                        setRolled(event.target.value)
+                                        props.onChange({
+                                            rolled: event.target.value,
+                                        })
                                     }
                                 />
                             </Field>
@@ -109,6 +126,7 @@ export function CampaignRollSource(props: CampaignRollSourceProps) {
                 description="A positive or negative whole number. Leave blank for no modifier."
             >
                 <Input
+                    disabled={props.frozen}
                     id={`${id}-modifier`}
                     name="modifier"
                     type="number"
@@ -116,7 +134,9 @@ export function CampaignRollSource(props: CampaignRollSourceProps) {
                     max={2147483647}
                     placeholder="0"
                     value={modifier}
-                    onChange={(event) => setModifier(event.target.value)}
+                    onChange={(event) =>
+                        props.onChange({ modifier: event.target.value })
+                    }
                 />
             </Field>
             <RadioCards
@@ -126,12 +146,17 @@ export function CampaignRollSource(props: CampaignRollSourceProps) {
             >
                 {props.modifierChoices.map((choice) => (
                     <RadioCard
+                        disabled={props.frozen}
                         key={choice.value}
                         name="modifier_application"
                         value={choice.value}
                         label={choice.label}
                         checked={application === choice.value}
-                        onChange={() => setApplication(choice.value)}
+                        onChange={() =>
+                            props.onChange({
+                                modifierApplication: choice.value,
+                            })
+                        }
                     />
                 ))}
             </RadioCards>

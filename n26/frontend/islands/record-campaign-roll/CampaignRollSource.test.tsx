@@ -1,10 +1,14 @@
-import { act, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import {
-    CampaignRollSource,
-    type CampaignRollSourceProps,
-} from "./CampaignRollSource";
+import type { CampaignRollSourceProps } from "./CampaignRollSource";
+
+import { CampaignDice } from "./CampaignDice";
+import { formPage } from "./diceFixtures";
+
+function Fields(props: CampaignRollSourceProps) {
+    return <CampaignDice {...formPage} source={props} />;
+}
 
 const props: CampaignRollSourceProps = {
     requestKey: "9db976dd-3e3e-4392-84ee-dfa3dd31a1bd",
@@ -31,7 +35,7 @@ const props: CampaignRollSourceProps = {
 
 describe("campaign roll source", () => {
     it("associates the modifier guidance with its input", () => {
-        render(<CampaignRollSource {...props} />);
+        render(<Fields {...props} />);
         const modifier = screen.getByRole("spinbutton", { name: "Modifier" });
         const description = document.getElementById(
             modifier.getAttribute("aria-describedby")!,
@@ -41,37 +45,9 @@ describe("campaign roll source", () => {
         );
     });
 
-    it("starts a fresh submission when browser Back restores the form", () => {
-        const view = render(
-            <form>
-                <CampaignRollSource {...props} />
-            </form>,
-        );
-        const form = view.container.querySelector("form")!;
-        expect(new FormData(form).get("request_key")).toBe(props.requestKey);
-        act(() =>
-            window.dispatchEvent(
-                new PageTransitionEvent("pageshow", { persisted: false }),
-            ),
-        );
-        expect(new FormData(form).get("request_key")).toBe(props.requestKey);
-        act(() =>
-            window.dispatchEvent(
-                new PageTransitionEvent("pageshow", { persisted: true }),
-            ),
-        );
-        expect(new FormData(form).get("request_key")).not.toBe(
-            props.requestKey,
-        );
-    });
-
     it("enables and submits the physical result only for physical dice", async () => {
         const user = userEvent.setup();
-        const view = render(
-            <form>
-                <CampaignRollSource {...props} />
-            </form>,
-        );
+        const view = render(<Fields {...props} />);
         const result = screen.getByRole("spinbutton", {
             name: "Result if already rolled",
         }) as HTMLInputElement;
@@ -106,7 +82,7 @@ describe("campaign roll source", () => {
 
     it("restores a submitted physical result and its validation error", () => {
         render(
-            <CampaignRollSource
+            <Fields
                 {...props}
                 source="manual"
                 rolled="17"
@@ -129,11 +105,7 @@ describe("campaign roll source", () => {
     });
     it("records a manual total with a modifier applied to each die", async () => {
         const user = userEvent.setup();
-        const view = render(
-            <form>
-                <CampaignRollSource {...props} />
-            </form>,
-        );
+        const view = render(<Fields {...props} />);
         const count = screen.getByRole("spinbutton", {
             name: "Number of dice *",
         });
@@ -175,7 +147,7 @@ describe("campaign roll source", () => {
 
     it("keeps invalid quantities and server errors visible", () => {
         render(
-            <CampaignRollSource
+            <Fields
                 {...props}
                 count="21"
                 countErrors={["Ensure this value is less than or equal to 20."]}
