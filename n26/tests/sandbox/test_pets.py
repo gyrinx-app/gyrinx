@@ -744,9 +744,17 @@ class TestThePetCardNamesItsOwner:
     def test_the_print_page_and_the_text_card_say_the_same_words(
         self, client, gang, bought
     ):
+        from n26.tests.fixtures import island_props
+
         client.force_login(gang.owner)
-        paper = client.get(reverse("n26-print", args=[gang.pk])).content.decode()
-        assert "Cyber-mastiff · Owned by Yolanda" in paper
+        paper = island_props(
+            client.get(reverse("n26-print", args=[gang.pk])).content, "print-gang"
+        )
+        assert any(
+            model["subtitle"] == "Cyber-mastiff · Owned by Yolanda"
+            or "Cyber-mastiff · Owned by Yolanda" in model["subtitle"]
+            for model in paper["models"]
+        )
         assert "(Owned by Yolanda)" in gang_to_text(gang)
 
 

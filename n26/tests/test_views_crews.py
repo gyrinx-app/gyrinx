@@ -635,29 +635,35 @@ class TestCrewPagePermissions:
         assert "n26/print_gang.html" in {
             template.name for template in response.templates
         }
+        from n26.tests.fixtures import island_props
+
         document = BeautifulSoup(response.content, "html.parser")
         assert not document.select(".n26-card-tabs, form")
-        paper = document.select_one(".n26-print-sheet")
-        assert paper["data-page"] == "a4"
-        assert paper["data-orientation"] == "portrait"
-        assert "Autogun" in paper.get_text()
-        assert "Toll bridge" in paper.get_text()
-        assert "Starting crew · Long range" in paper.get_text()
-        assert "Reinforcements · All equipment" in paper.get_text()
-        header = paper.select_one(".n26-print-card")
+        paper = island_props(response.content, "print-gang")
+        body = response.content.decode()
+        assert paper["page"] == "a4"
+        assert paper["orientation"] == "portrait"
+        assert "Autogun" in body
+        assert "Toll bridge" in body
+        assert any(
+            "Starting crew · Long range" in model["subtitle"]
+            for model in paper["models"]
+        )
+        assert any(
+            "Reinforcements · All equipment" in model["subtitle"]
+            for model in paper["models"]
+        )
         entries = {
-            entry.select_one(".n26-print-entry-label").get_text(
-                strip=True
-            ): entry.select_one(".n26-print-entry-value").get_text(" ", strip=True)
-            for entry in header.select(".n26-print-entry")
+            entry["label"]: entry["value"]
+            for column in paper["header"]["columns"]
+            for entry in column
         }
         assert entries["Starting crew"] == "1 · 0¢"
         assert entries["Reinforcements"] == "1 · 5¢"
-        assert "when selected" not in paper.get_text()
-        toolbar = document.select_one('[aria-label="Crew print controls"]')
-        assert "print:hidden" in toolbar["class"]
-        assert toolbar.find("button", onclick="window.print()") is not None
-        assert toolbar.find("a", href=address(table, sheet=True)) is not None
+        assert "when selected" not in body
+        assert paper["toolbar"]["label"] == "Crew print controls"
+        assert paper["toolbar"]["backHref"] == address(table, sheet=True)
+        assert paper["toolbar"]["backLabel"] == "Back to crew"
         crew.refresh_from_db()
         assert crew.revision == revision
         assert PrintConfig.objects.count() == config_count
@@ -688,12 +694,13 @@ class TestCrewPagePermissions:
             miniature=None
         )
         response = client.get(address(table, sheet=True) + "?print=1")
-        document = BeautifulSoup(response.content, "html.parser")
-        printed_cards = document.select(".n26-print-grid .n26-print-card")
+        from n26.tests.fixtures import island_props
+
+        printed_cards = island_props(response.content, "print-gang")["models"]
         assert len(printed_cards) == 2
-        assert "Mara" in printed_cards[0].get_text()
-        assert "Starting crew · Long range" in printed_cards[0].get_text()
-        assert "This model is no longer on the roster." in printed_cards[0].get_text()
+        assert printed_cards[0]["title"] == "Mara"
+        assert "Starting crew · Long range" in printed_cards[0]["subtitle"]
+        assert printed_cards[0]["absent"] == "This model is no longer on the roster."
 
     def test_bad_addresses_are_not_server_errors(self, client, table):
         path = address(table).replace(str(table.gang.pk), "not-an-id")

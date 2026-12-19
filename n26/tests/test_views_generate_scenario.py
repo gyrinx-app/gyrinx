@@ -512,9 +512,13 @@ class TestPrinting:
             "deployment",
             "crew",
         ]
+        from n26.tests.fixtures import island_props
+
         body = response.content.decode()
+        props = island_props(response.content, "print-scenario")
+        assert props["title"] == "Your scenario"
+        assert props["backLabel"] == "Back to scenario"
         assert "Your scenario" in body
-        assert "window.print()" in body
         assert "scenarios/deployment-4.png" in body
         assert name_of("crew", 3) in body
         assert parse_qs(urlparse(response.context["back_url"]).query) == {

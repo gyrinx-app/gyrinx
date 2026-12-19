@@ -843,3 +843,43 @@
         height: calc(3.7mm * var(--tactic-scale, 1));
     }
 }
+
+.n26-print-scenario-list {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--spacing) * 3);
+}
+
+.n26-print-scenario-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: calc(var(--spacing) * 3);
+}
+
+.n26-print-scenario-copy {
+    min-width: 0;
+}
+
+.n26-print-scenario-kicker {
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line-height);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: var(--tracking-wide);
+    text-transform: uppercase;
+}
+
+.n26-print-scenario-body {
+    margin-top: calc(var(--spacing) * 2);
+}
+
+.n26-print-scenario-figure {
+    margin-top: calc(var(--spacing) * 2);
+    width: 100%;
+    max-width: 20rem;
+}
+
+.n26-print-die {
+    font-size: var(--text-2xl);
+    line-height: var(--text-2xl--line-height);
+}

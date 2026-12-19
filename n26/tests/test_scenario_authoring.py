@@ -245,13 +245,13 @@ def test_uploaded_diagrams_reach_both_prop_and_print_renderers(
     assert response.status_code == 302
     entry.refresh_from_db()
     assert entry.diagram.name.startswith("n26/scenario-diagrams/")
+    from n26.tests.fixtures import island_props
+
     response = client.get(reverse("n26-scenario-print"), {"deployment": "1"})
-    assert (
-        BeautifulSoup(response.content, "html.parser").find(
-            "img", alt="Two synthetic deployment areas."
-        )["src"]
-        == entry.diagram.url
-    )
+    props = island_props(response.content, "print-scenario")
+    image = next(result for result in props["results"] if result["imageAlt"])
+    assert image["imageAlt"] == "Two synthetic deployment areas."
+    assert image["imageUrl"] == entry.diagram.url
     assert "Two synthetic deployment areas." in response.content.decode()
     from n26.core.views.scenario_props import battle_scenario_props
 
@@ -364,13 +364,27 @@ def test_inline_props_separate_retained_results_from_new_choices(draft):
 def test_original_deployment_diagrams_are_not_prefixed_twice(client, staff):
     from django.templatetags.static import static
 
+    from n26.tests.fixtures import island_props
+
     for route in ("n26-generate-scenario", "n26-scenario-print"):
         response = client.get(reverse(route), {"deployment": "1"})
-        images = BeautifulSoup(response.content, "html.parser").find_all("img")
-        assert static("n26/scenarios/deployment-1.png") in [
-            image.get("src") for image in images
-        ]
-        assert not any("/static/static/" in image.get("src", "") for image in images)
+        if route == "n26-scenario-print":
+            sources = [
+                result["imageUrl"]
+                for result in island_props(response.content, "print-scenario")[
+                    "results"
+                ]
+                if result["imageUrl"]
+            ]
+        else:
+            sources = [
+                image.get("src")
+                for image in BeautifulSoup(response.content, "html.parser").find_all(
+                    "img"
+                )
+            ]
+        assert static("n26/scenarios/deployment-1.png") in sources
+        assert not any("/static/static/" in (src or "") for src in sources)
 
 
 def test_single_staged_page_publication_shows_an_incomplete_table_error(

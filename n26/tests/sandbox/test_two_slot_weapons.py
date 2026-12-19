@@ -381,11 +381,15 @@ class TestTwoOfATwoSlotWeapon:
         assert "(x2)" not in body
 
     def test_the_print_page_writes_both_marked(self, client, doubled):
-        client.force_login(doubled.owner)
-        paper = client.get(reverse("n26-print", args=[doubled.pk])).content.decode()
+        from n26.tests.fixtures import island_props
 
-        assert paper.count("<td>Heavy stubber*</td>") == 2
-        assert "(x2)" not in paper
+        client.force_login(doubled.owner)
+        props = island_props(
+            client.get(reverse("n26-print", args=[doubled.pk])).content, "print-gang"
+        )
+        names = [row["name"] for row in props["stash"]["rows"]]
+        assert names.count("Heavy stubber*") == 2
+        assert "(x2)" not in json.dumps(props)
 
     def test_the_text_sheet_writes_both_marked(self, doubled):
         text = gang_to_text(doubled)

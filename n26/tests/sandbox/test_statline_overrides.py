@@ -5,7 +5,6 @@ ledger entries.
 """
 
 import pytest
-from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 from django.urls import reverse
 
@@ -321,15 +320,20 @@ class TestOnPaper:
     ):
         set_by_hand(yolanda, cell_for, toughness="12")
         client.force_login(player)
+        from n26.tests.fixtures import island_props
+
         response = client.get(reverse("n26-print", args=[gang.pk]))
         assert response.status_code == 200
-        document = BeautifulSoup(response.content, "html.parser")
-        headings = document.find_all("th", string="T")
-        assert len(headings) == 1
-        heading = headings[0]
-        index = heading.parent.find_all("th").index(heading)
-        cells = heading.parent.find_next_sibling("tr").find_all("td")
-        assert cells[index].get_text(" ", strip=True) == "12"
+        paper = island_props(response.content, "print-gang")
+        values = [
+            cell["value"]
+            for model in paper["models"]
+            if model["statline"]
+            for group in model["statline"]
+            for cell in group
+            if cell["shortName"] == "T"
+        ]
+        assert values == ["12"]
 
     def test_the_text_card_carries_it_too(self, yolanda, cell_for):
         from n26.core.render_text import render_model_card

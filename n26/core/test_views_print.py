@@ -15,6 +15,7 @@ from django.urls import reverse
 
 from n26.core.models import Gang, PrintConfig
 from n26.core.operations import operation
+from n26.tests.fixtures import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -376,9 +377,22 @@ class TestThePrintPage:
             op.give_weapon(vex, combi, paid=30)
 
         client.force_login(tester)
-        body = client.get(print_url(gang)).content.decode()
-        assert 'title="Short Range"' in body
-        assert 'title="Strength"' in body
+        paper = island_props(client.get(print_url(gang)).content, "print-gang")
+        columns = [
+            column["fullName"]
+            for model in paper["models"]
+            if model["weapons"]
+            for column in model["weapons"]["columns"]
+        ]
+        combi = next(
+            weapon
+            for model in paper["models"]
+            if model["weapons"]
+            for weapon in model["weapons"]["rows"]
+            if weapon["name"] == "Combi-weapon"
+        )
+        assert combi["stats"] is None
+        assert columns == ["Short Range", "Strength"]
 
     def test_a_bigger_roster_costs_no_more_queries_to_print(
         self, client, tester, gang, roster, make_profile
@@ -466,14 +480,8 @@ class TestThePrintPage:
         assert setup_url(gang) in body
 
 
-def _print_cards(body):
-    """Each printed card's markup, split on the card shell class.
-
-    The space after the class name is load-bearing: without it this
-    would also split on ``n26-print-card-head`` and the rest of the
-    card's inner classes.
-    """
-    return body.split('class="n26-print-card ')
+def _paper(body):
+    return island_props(body, "print-gang")
 
 
 def _give_picture(op, miniature):
@@ -515,39 +523,31 @@ class TestNotesOnPaper:
 
     def test_a_models_notes_sit_on_its_card(self, client, tester, gang, written):
         client.force_login(tester)
-        body = client.get(print_url(gang)).content.decode()
-        vex_card = next(
-            card
-            for card in _print_cards(body)
-            if "n26-print-card-title" in card and "Vex" in card
-        )
-        assert "Remember the toxin reroll" in vex_card
-        # A separate notes card used this as its subtitle. The write-in
-        # label is also "Notes", so match the subtitle class specifically.
-        assert 'n26-print-card-sub">Notes' not in body
+        paper = _paper(client.get(print_url(gang)).content)
+        vex = next(model for model in paper["models"] if model["title"] == "Vex")
+        assert "Remember the toxin reroll" in str(vex["foot"]["notes"])
+        assert all(model["subtitle"] != "Notes" for model in paper["models"])
 
     def test_each_card_leaves_space_to_write(self, client, tester, gang, written):
         client.force_login(tester)
-        body = client.get(print_url(gang)).content.decode()
+        paper = _paper(client.get(print_url(gang)).content)
         fighter_cards = [
-            card
-            for card in _print_cards(body)
-            if "n26-print-card-title" in card and ("Vex" in card or "Sull" in card)
+            model for model in paper["models"] if model["title"] in {"Vex", "Sull"}
         ]
         assert len(fighter_cards) == 2
-        for card in fighter_cards:
-            assert "n26-print-field" in card
+        assert all(model["foot"] is not None for model in fighter_cards)
 
     def test_the_toggle_takes_every_note_off(self, client, tester, gang, written):
         client.force_login(tester)
-        body = client.get(
+        response = client.get(
             print_url(gang),
             {"pick": "1", "fighters": [str(m.pk) for m in written]},
-        ).content.decode()
+        )
+        body = response.content.decode()
+        paper = _paper(response.content)
         assert "Remember the toxin reroll" not in body
         assert "Meet at the sump gate" not in body
-        # An empty write-in has no text, so the class is the sign it left.
-        assert "n26-print-field" not in body
+        assert all(model["foot"] is None for model in paper["models"])
 
     def test_a_config_remembers_the_choice(self, client, tester, gang, written):
         client.force_login(tester)
@@ -584,13 +584,9 @@ class TestNotesOnPaper:
             _give_picture(op, vex)
         client.force_login(tester)
         vex.refresh_from_db()
-        body = client.get(print_url(gang)).content.decode()
-        vex_card = next(
-            card
-            for card in _print_cards(body)
-            if "n26-print-card-title" in card and "Vex" in card
-        )
-        assert vex.image.url in vex_card
+        paper = _paper(client.get(print_url(gang)).content)
+        card = next(model for model in paper["models"] if model["title"] == "Vex")
+        assert card["foot"]["imageUrl"] == vex.image.url
 
     def test_the_toggle_takes_pictures_off_too(
         self, client, tester, gang, roster, own_storage
@@ -1247,10 +1243,7 @@ class TestWhatPaperLeavesOut:
 
 
 def _sheet(body):
-    from bs4 import BeautifulSoup
-
-    soup = BeautifulSoup(body, "html.parser")
-    return soup.select_one(".n26-print-sheet"), soup.select_one(".n26-print-grid")
+    return island_props(body, "print-gang")
 
 
 class TestPaperOrientation:
@@ -1262,9 +1255,9 @@ class TestPaperOrientation:
 
     def test_a_plain_print_is_portrait_two_across(self, client, tester, gang, roster):
         client.force_login(tester)
-        sheet, grid = _sheet(client.get(print_url(gang)).content)
-        assert sheet["data-orientation"] == "portrait"
-        assert grid["data-print-cols"] == "2"
+        sheet = _sheet(client.get(print_url(gang)).content)
+        assert sheet["orientation"] == "portrait"
+        assert sheet["gridColumns"] == 2
 
     def test_a_landscape_config_prints_three_across(self, client, tester, gang, roster):
         config = PrintConfig.objects.create(
@@ -1275,9 +1268,9 @@ class TestPaperOrientation:
 
         body = client.get(f"{print_url(gang)}?config={config.pk}").content.decode()
 
-        sheet, grid = _sheet(body)
-        assert sheet["data-orientation"] == "landscape"
-        assert grid["data-print-cols"] == "3"
+        sheet = _sheet(body)
+        assert sheet["orientation"] == "landscape"
+        assert sheet["gridColumns"] == 3
         # The browser prints @page. data-orientation only sizes the sheet on screen.
         assert "@page { size: a4 landscape" in " ".join(body.split())
 
@@ -1321,6 +1314,6 @@ class TestPaperOrientation:
             print_url(gang),
             {"pick": "1", "fighters": [str(vex.pk)], "orientation": "landscape"},
         ).content
-        sheet, grid = _sheet(body)
-        assert sheet["data-orientation"] == "landscape"
-        assert grid["data-print-cols"] == "3"
+        sheet = _sheet(body)
+        assert sheet["orientation"] == "landscape"
+        assert sheet["gridColumns"] == 3
