@@ -23,9 +23,13 @@ underlying spec. Import boundaries for this package are checked by
 
 - Never create or modify an `Assignment`, `LedgerEntry`, or `LedgerEvent`
   outside `operation(gang, actor=...)`. A bare `objects.create()` skips the
-  ledger entry, event and repin. Conversions in `n26.library` are the exception:
-  they move no money, emit no event and must prove that every affected gang
-  reconciles or unwind the whole conversion.
+  ledger entry, event and repin.
+  `no-ledger-create-outside-operation` rejects `create`, `get_or_create`,
+  `update_or_create`, and `bulk_create` on those querysets. A queryset
+  stored on another name is outside the check. Conversions in
+  `n26.library` are the exception: they move no money, emit no event and
+  must prove that every affected gang reconciles or unwind the whole
+  conversion.
 - Removing an assignment recursively removes everything in its `caused_by`
   chain. Hire, built-ins and grants depend on this behaviour.
 - Recompute totals rather than applying deltas. `settle()` repins every touched

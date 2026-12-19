@@ -48,5 +48,7 @@ prove fail no-full-clean-in-save "${EXAMPLES}/no-full-clean-in-save/fail.py" 3
 prove pass no-full-clean-in-save "${EXAMPLES}/no-full-clean-in-save/ok.py" 0
 prove fail no-assignment-queryset-update "${EXAMPLES}/no-assignment-queryset-update/fail.py" 7
 prove pass no-assignment-queryset-update "${EXAMPLES}/no-assignment-queryset-update/ok.py" 0
+prove fail no-ledger-create-outside-operation "${EXAMPLES}/no-ledger-create-outside-operation/fail.py" 7
+prove pass no-ledger-create-outside-operation "${EXAMPLES}/no-ledger-create-outside-operation/ok.py" 0
 
 "$SG" scan --color=never --globs '!scripts/rule_checks/examples/**' .
