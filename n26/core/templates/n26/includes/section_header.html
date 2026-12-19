@@ -1,0 +1,22 @@
+{% comment %}
+The same title and actions appear in plain sections and card headers.
+Keep the target for a count that can change without replacing the section.
+{% endcomment %}
+<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 {% if boxed %}-mx-2{% endif %}">
+    <div class="min-w-0 wrap-anywhere {% if description or help_text %}flex-1 basis-full sm:basis-0{% else %}flex-auto{% endif %}">
+        <div class="flex items-center gap-2">
+            <c-n26.typography element="{{ subsection|yesno:'h3,h2' }}"
+                              variant="{{ variant }}"
+                              class="min-w-0 {{ heading_class }}">
+                {{ title }}
+                {% if count or count_id %}
+                    <span {% if count_id %}id="{{ count_id }}"{% endif %}
+                          class="max-w-full font-normal text-muted empty:hidden {% if subsection %}block text-xs sm:ml-2 sm:inline-block{% else %}ml-2 inline-block text-sm{% endif %}">{{ count }}</span>
+                {% endif %}
+            </c-n26.typography>
+            {% if help_text %}<c-n26.help-popover label="{{ help_label }}" text="{{ help_text }}" />{% endif %}
+        </div>
+        {% if description %}<c-n26.typography class="mt-1">{{ description }}</c-n26.typography>{% endif %}
+    </div>
+    {% if actions.strip %}<div class="flex max-w-full flex-wrap items-center gap-2">{{ actions }}</div>{% endif %}
+</div>

@@ -4,12 +4,48 @@ import os
 from pathlib import Path
 
 import pytest
+from bs4 import BeautifulSoup
 from django.contrib.staticfiles import finders
 from django.template import Context, Template
 from django_cotton.compiler_regex import CottonCompiler
 from playwright.sync_api import sync_playwright
 
-from n26.core.render import CampaignAssetTable
+from n26.core.render import CampaignAssetEntry, CampaignAssetTable
+
+
+def test_empty_inventory_keeps_the_count_target_without_repeating_the_empty_state():
+    asset = CampaignAssetTable(asset_type_id="zone", label="Zone", plural="Zones")
+    template = Template(
+        CottonCompiler().process(
+            '<c-n26.campaign-assets :table="asset" :subsection="True" />'
+        )
+    )
+
+    def count():
+        html = BeautifulSoup(template.render(Context({"asset": asset})), "html.parser")
+        return html.select_one("h3 #holding-count-zone").get_text(strip=True)
+
+    assert count() == ""
+    asset.entries.extend(
+        [
+            CampaignAssetEntry("1", "Foundry", held=True),
+            CampaignAssetEntry("2", "Mine"),
+        ]
+    )
+    assert count() == "1 held, 1 unclaimed"
+
+
+def test_section_preserves_explicit_heading_style_and_count():
+    template = Template(
+        CottonCompiler().process(
+            '<c-n26.section title="Sequence" heading_class="text-sm" :subsection="True" count="Cycle 4" />'
+        )
+    )
+    heading = BeautifulSoup(template.render(Context()), "html.parser").h3
+    assert "text-sm" in heading["class"]
+    assert "text-base" not in heading["class"]
+    assert "text-lg" not in heading["class"]
+    assert heading.get_text(" ", strip=True) == "Sequence Cycle 4"
 
 
 @pytest.mark.skipif(
@@ -18,7 +54,7 @@ from n26.core.render import CampaignAssetTable
 )
 def test_boxed_section_actions_wrap_before_they_squeeze_the_heading():
     source = """
-        <c-n26.section :boxed="True" title="Latest activity" count="2 earlier acts not shown">
+        <c-n26.section :boxed="True" id="log" title="Latest activity" count="2 earlier acts not shown">
             <c-slot name="actions">
                 <c-ui.button size="sm" href="#roll">Log a dice roll</c-ui.button>
                 <c-ui.button size="sm" href="#history">Full log</c-ui.button>
@@ -60,12 +96,21 @@ def test_boxed_section_actions_wrap_before_they_squeeze_the_heading():
         title = activity.bounding_box()
         action = roll.bounding_box()
         assert title and action
+        assert page.locator("#log").evaluate(
+            "el => parseFloat(getComputedStyle(el).scrollMarginTop) > 0"
+        )
         assert action["y"] >= title["y"] + title["height"]
 
         gangs = page.get_by_role("heading", name="Gangs 2 gangs").bounding_box()
         add = page.get_by_role("link", name="Add gang").bounding_box()
         assert gangs and add
         assert add["y"] <= gangs["y"] < add["y"] + add["height"]
+
+        # Inventory headings sit one level below campaign sections.
+        size = "element => parseFloat(getComputedStyle(element).fontSize)"
+        child = page.get_by_role("heading", level=3)
+        assert activity.evaluate(size) > child.evaluate(size)
+        assert child.get_by_text("0 held, 0 unclaimed").count() == 0
 
         # A custom asset label can be a single word wider than the card.
         assert page.get_by_role("heading", level=3).evaluate(

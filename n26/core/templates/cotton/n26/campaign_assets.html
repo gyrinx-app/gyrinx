@@ -13,7 +13,7 @@ Roll is primary because it begins a form. The other controls do not.
 
 <c-vars :table="None" :subsection="False" class="" />
 
-<c-n26.section :boxed="True" :flush="True" :subsection="subsection" title="{{ table.plural }}" count_id="holding-count-{{ table.asset_type_id }}" count="{{ table.held }} held, {{ table.unclaimed }} unclaimed" description="{{ table.header_description }}" class="wrap-anywhere {{ class }}">
+<c-n26.section :boxed="True" :flush="True" :subsection="subsection" title="{{ table.plural }}" count_id="holding-count-{{ table.asset_type_id }}" count="{{ table.holding_count }}" description="{{ table.header_description }}" class="wrap-anywhere {{ class }}">
     {% if table.add_href or table.roll_href %}
         <c-slot name="actions">
             {% if table.roll_href %}

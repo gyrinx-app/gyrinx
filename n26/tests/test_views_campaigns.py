@@ -619,7 +619,9 @@ class TestCampaignDashboardLayout:
         assert heading.parent.select_one('[data-react-name="help"]') is not None
         asset_heading = assets.find("h3")
         assert "Territories" in asset_heading.get_text()
-        assert asset_heading["class"] == document.select_one("#gangs h2")["class"]
+        # Campaign assets and Gangs are peers. Territories belongs to Campaign assets.
+        assert heading["class"] == document.select_one("#gangs h2")["class"]
+        assert asset_heading["class"] != heading["class"]
         header = assets.find("div", recursive=False)
         tables = header.find(
             "a", href=reverse("n26-campaign-tables", args=[campaign.pk])

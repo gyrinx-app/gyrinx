@@ -1727,16 +1727,16 @@ def _by_slug() -> dict[str, Component]:
                 template="n26/section.html",
                 summary="A titled block of a page, with an optional count and controls.",
                 notes=(
-                    "Pass :boxed to give the section a card and a compact header; "
-                    "pass :flush for tables that provide their own cell padding. "
-                    "Use help_text for optional context behind a question-mark button, "
-                    "and give it a specific help_label. "
-                    "The title renders as an h2, the same rank c-n26.form-section "
-                    "gives a form's groups, so a detail section and a form group "
-                    "read at the same rank. The count sits inside the heading, so "
-                    "it is announced with the title. id lands on the section and is "
-                    "the fragment target; omit it and the section cannot be linked "
-                    "to."
+                    "Use a section for a main part of the page. It has an h2 and "
+                    "the section heading style. Nest a :subsection for each group "
+                    "inside it, with an h3 and the smaller group style. In React, "
+                    "use SectionHeading with level 2, then level 3 and the group "
+                    "variant. The count belongs with its title. Give the section "
+                    "an id to link to it below the site header. "
+                    "Use :boxed to place the same heading and actions in a card. "
+                    "Add :flush when a table supplies its own padding. "
+                    "Use help_text for extra context and name the help button "
+                    "with help_label."
                 ),
             ),
             Component(

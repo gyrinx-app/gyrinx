@@ -7,10 +7,8 @@ rolls, including headings and counts. Possessions remain on their gang.
      {% if redrawn %}hx-swap-oob="true"{% endif %}>
     <c-n26.section id="assets"
                    title="Campaign assets"
-                   heading_class="text-sm font-semibold text-ink-900 dark:text-ink-100"
                    help_text="Track territories and other assets that gangs can claim and transfer."
-                   help_label="About campaign assets"
-                   class="scroll-mt-20">
+                   help_label="About campaign assets">
         <c-slot name="actions">
             {% if sheet.assets and sheet.tables_href %}
                 <c-ui.button size="sm" variant="default" href="{{ sheet.tables_href }}">
