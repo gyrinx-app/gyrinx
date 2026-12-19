@@ -267,6 +267,45 @@ test("the advancement roll result shows the recorded total without individual di
     expect(screen.queryByRole("button", { name: "Roll again" })).toBeNull();
 });
 
+test("a post-cycle draft cancels without submitting choices and retries only that cancellation", async () => {
+    const navigate = vi.fn();
+    const fetch = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("lost"))
+        .mockResolvedValueOnce(
+            json({
+                saved: true,
+                facts: { ...saved, state: "cancelled" },
+                nextUrl: "/cycle/",
+            }),
+        );
+    vi.stubGlobal("fetch", fetch);
+    const draft = {
+        ...props,
+        title: "Field work",
+        postCycleHref: "/cycle/",
+        facts: { ...props.facts, cancel_href: "/cancel/" },
+        onNavigate: navigate,
+    };
+    const view = render(<ActionWorkflow {...draft} />);
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(cancel.getAttribute("type")).toBe("button");
+    await userEvent.click(cancel);
+    expect(screen.getByText("Cancel Field work for Mara")).toBeTruthy();
+    const command = new URLSearchParams(fetch.mock.calls[0][1].body);
+    expect(command.get("target_step")).toBe("cancel");
+    expect(command.get("target_id")).toBe("record");
+    expect(command.get("revision")).toBe("1");
+    expect(command.has("roll_mode")).toBe(false);
+    view.unmount();
+    render(<ActionWorkflow {...draft} />);
+    await userEvent.click(screen.getByRole("button", { name: "Retry save" }));
+    expect(new URLSearchParams(fetch.mock.calls[1][1].body).toString()).toBe(
+        command.toString(),
+    );
+    expect(navigate).toHaveBeenCalledWith("/cycle/");
+});
+
 test("lost responses retain readable entered rolls immediately and exact retry values", async () => {
     const fetch = vi
         .fn()

@@ -3804,10 +3804,10 @@ def roster(gang):
             "membership__profile__profile_type",
         )
     )
-    return _mustered(members)
+    return roster_order(members)
 
 
-def _mustered(members, recategorised=None):
+def roster_order(members, recategorised=None):
     """Those members in the order the gang list reads.
 
     ``recategorised`` maps a model's pk to the category a rule re-files
@@ -4034,7 +4034,7 @@ def render_gang(
             if folded.sorted_under is not None
         }
         if recategorised:
-            models = _mustered(models, recategorised)
+            models = roster_order(models, recategorised)
     # What each purchase brought onto the roster, read off the roster
     # already fetched: every card and the stash name their pets from
     # this one map, and none of them asks the database. Built once the
