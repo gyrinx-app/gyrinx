@@ -212,11 +212,6 @@ def _outcomes(action):
     ]
 
 
-def single_outcome(action, fighter):
-    outcomes = eligible_outcomes(action, fighter)
-    return outcomes[0] if len(outcomes) == 1 else None
-
-
 def draft_step(record):
     """Open the saved draft at the next decision, or review if none remain."""
     if not record.outcome_id:
@@ -373,14 +368,24 @@ def _steps(
 
 def _record_or_404(fighter, key):
     try:
-        return get_object_or_404(
+        record = get_object_or_404(
             ActionRecord.objects.select_related(
-                "action", "outcome", "completed_event", "allowance__rank_table__counter"
+                "action",
+                "outcome",
+                "cycle__campaign",
+                "advancement_selection",
+                "skill_selection",
+                "completed_event",
+                "allowance__rank_table__counter",
             ),
             pk=key,
             fighter=fighter,
             gang=fighter.gang,
         )
+        # The workflow already loaded these along with the fighter's membership.
+        record.fighter = fighter
+        record.gang = fighter.gang
+        return record
     except ValidationError:
         raise Http404("No such action use") from None
 

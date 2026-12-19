@@ -116,17 +116,15 @@ def fighter_for(actor, pk, *, recover=False, target=None):
                 "membership__profile__category",
             ),
             pk=pk,
-            **(
-                {}
-                if manages_record(actor, pk, target)
-                else {"membership__gang__owner": actor}
-            ),
         )
     except ValidationError:
         raise Http404("No such model") from None
     membership = fighter.membership
-    assert membership is not None
-    if not recover and (membership.archived or fighter.gang.archived):
+    if membership is None or membership.gang is None:
+        raise Http404("No such model")
+    if membership.gang.owner_id != actor.pk and not manages_record(actor, pk, target):
+        raise Http404("No such model")
+    if not recover and (membership.archived or membership.gang.archived):
         raise Http404("No such model")
     return fighter
 
