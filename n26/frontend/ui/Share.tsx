@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { useQueryHref } from "../../runtime/useQueryHref";
+import { useQueryHref } from "../runtime/useQueryHref";
 import {
     ButtonLink,
     type ButtonLinkSize,
     type ButtonLinkVariant,
     Icon,
-} from "../../ui";
+} from ".";
+import { StatusText } from "./Typography";
 
 export type ShareProps = {
     url: string;
@@ -131,12 +132,13 @@ export function Share({
              * Mount the live region before its content changes so screen readers announce
              * the result.
              */}
-            <span
-                role="status"
-                className={copied ? "text-xs text-muted" : "sr-only"}
+            <StatusText
+                as="span"
+                variant="caption"
+                className={copied ? undefined : "sr-only"}
             >
                 {copied ? message : ""}
-            </span>
+            </StatusText>
         </>
     );
 }

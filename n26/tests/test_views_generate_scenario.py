@@ -623,15 +623,17 @@ def test_battle_creation_accepts_an_optional_name_and_generated_components(
     assert created.scenario == "Battle #1"
     assert created.scenario_rolls == {"deployment": 4, "crew": 2}
     detail = client.get(response["Location"])
-    assert 'aria-label="Share result"' not in detail.content.decode()
-    assert "View scenario" in detail.content.decode()
-    assert "Generate again" in detail.content.decode()
+    props = detail.context["page"]
+    assert "crew=2" in props["viewUrl"]
+    assert props["scenario"]["rolls"]["deployment"] == "4"
 
 
 def test_a_battle_without_components_offers_generation(client, campaign, battle):
     response = client.get(reverse("n26-battle", args=[campaign.pk, battle.pk]))
-    assert "Generate scenario" in response.content.decode()
-    assert "battle=" + str(battle.pk) in response.context["scenario_generate_url"]
+    props = response.context["page"]
+    assert props["scenario"]["tables"]
+    assert not any(props["scenario"]["rolls"].values())
+    assert props["href"] == reverse("n26-battle", args=[campaign.pk, battle.pk])
 
 
 def test_saved_battle_supplies_the_inline_editor_only_to_its_arbitrator(
@@ -640,9 +642,10 @@ def test_saved_battle_supplies_the_inline_editor_only_to_its_arbitrator(
     url = reverse("n26-battle", args=[campaign.pk, battle.pk])
     assert client.get(url).context["battle_scenario"] is None
     client.force_login(campaign.owner)
-    props = client.get(url).context["battle_scenario"]
-    assert props["save"]["battle"] == str(battle.pk)
-    assert props["save"]["revision"] == battle.revision
+    props = client.get(url).context["page"]
+    assert props["scenario"]["tables"]
+    assert props["href"] == url
+    assert props["revision"] == battle.revision
 
 
 def test_inline_save_returns_the_battle_url_and_refuses_stale_changes(

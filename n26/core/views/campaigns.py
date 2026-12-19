@@ -1382,6 +1382,7 @@ def add_battle(request, pk):
     return editor(request, pk)
 
 
+@never_cache
 @login_required
 def remove_battle(request, pk, battle_pk):
     """Confirm on GET and remove the battle at the submitted revision on POST."""
@@ -1411,18 +1412,9 @@ def remove_battle(request, pk, battle_pk):
             messages.success(request, "Battle archived.")
             return redirect("n26-campaign", pk=found.pk)
 
-    from n26.core.confirm_page import remove_battle_page
+    from n26.core.views.battles import render_battle
 
-    return render(
-        request,
-        "n26/confirm_action.html",
-        {
-            "page": remove_battle_page(request, found, battle),
-            "head_title": f"Archive {battle.title}",
-            "nav_here": "campaigns",
-            "campaign": found,
-        },
-    )
+    return render_battle(request, found, battle, task="archive")
 
 
 def _holding_assets(campaign, *, include_staged=False):

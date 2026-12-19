@@ -1,15 +1,17 @@
-"""Props for the campaign battle list and its archive.
+"""Battle details, choices and lists for campaign pages."""
 
-Each island posts the form the view already validates. These functions only
-describe the rows and fields that view has already chosen.
-"""
+from urllib.parse import urlencode
+from uuid import uuid4
 
 from django.middleware.csrf import get_token
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.formats import date_format
 
 from n26.core.confirm_page import page_owner
+from n26.core.listing_display import artwork_node, swatch
 from n26.core.templatetags.theme import css_color
+from n26.core.views.scenario_props import scenario_entry
 
 
 def _crumb(label, href=""):
@@ -56,20 +58,15 @@ def _choice(form, name, field_id, *, value=None):
     }
 
 
-def battle_outcome_page(request, campaign, battle, form):
+def battle_outcome_page(campaign, battle, form):
     """Project the bound outcome form, including its original battle revision."""
     route = [campaign.pk, battle.pk]
     back = reverse("n26-battle", args=route)
     winners = form["winners"]
     checked = {str(value) for value in winners.value() or []}
-    breadcrumbs = _trail(campaign, "Record outcome")
-    breadcrumbs.insert(-1, _crumb(battle.title, back))
     return {
         "action": reverse("n26-campaign-battle-outcome", args=route),
         "cancelUrl": back,
-        "battleTitle": battle.title,
-        "breadcrumbs": breadcrumbs,
-        "csrfToken": get_token(request),
         "revision": _text(form["revision"]),
         "result": _choice(form, "result", "battle-result"),
         "winners": {
@@ -86,6 +83,122 @@ def battle_outcome_page(request, campaign, battle, form):
             ],
         },
         "errors": [*form.non_field_errors(), *_errors(form["revision"])],
+    }
+
+
+def _participant(route, person):
+    gang, crew, report = person.gang, person.crew, person.report
+    args = [*route, person.id]
+    results = None
+    if person.may_record:
+        results = {
+            "label": person.report_label,
+            "href": reverse("n26-battle-report", args=args),
+            "requestKey": str(uuid4()) if not report else "",
+        }
+    elif report and report.latest_sequence:
+        results = {
+            "label": "View results",
+            "href": reverse("n26-post-battle-receipt", args=[report.pk]),
+            "requestKey": "",
+        }
+    confirmed = None
+    if crew and crew.confirmed:
+        confirmed = {
+            "href": reverse("n26-battle-crew-sheet", args=args),
+            "starting": crew.starting_count,
+            "startingRating": crew.starting_rating,
+            "reserve": crew.reserve_count,
+            "reserveRating": crew.reserve_rating,
+        }
+    return {
+        "id": person.id,
+        "href": reverse("n26-gang", args=[person.id]),
+        "name": person.name,
+        "colour": swatch(gang.colour),
+        "gangType": gang.gang_type.name,
+        "artwork": artwork_node(gang.gang_type.artwork),
+        "winner": person.winner,
+        "crew": confirmed,
+        "hasCrew": crew is not None,
+        "editCrew": reverse("n26-battle-crew", args=args) if person.may_record else "",
+        "report": results,
+        "reportLabel": (
+            "Results recorded"
+            if report and report.latest_sequence
+            else "Draft saved"
+            if report
+            else "Not recorded"
+        ),
+    }
+
+
+def battle_detail_page(
+    request,
+    *,
+    campaign,
+    battle,
+    participants,
+    recorded,
+    stake,
+    cycle,
+    scenario,
+    selected,
+    outcome,
+    task,
+):
+    route = [campaign.pk, battle.pk]
+    owner = campaign.owner_id == request.user.pk
+    can_edit = owner and not battle.archived
+    query = urlencode(battle.scenario_rolls or {})
+    return {
+        "task": task,
+        "href": reverse("n26-battle", args=route),
+        "csrfToken": get_token(request),
+        "requestKey": str(uuid4()),
+        "recoveryKey": f"n26:battle:{request.user.pk}:{battle.pk}",
+        "revision": battle.revision,
+        "title": battle.title,
+        "date": date_format(battle.date, "j F Y"),
+        "campaign": campaign.name,
+        "breadcrumbs": _trail(campaign, battle.title),
+        "cycle": cycle,
+        "archived": battle.archived,
+        "canRestore": owner and battle.archived,
+        "archiveHref": reverse("n26-campaign-remove-battle", args=route)
+        if can_edit
+        else "",
+        "editHref": reverse("n26-campaign-edit-battle", args=route) if can_edit else "",
+        "outcome": outcome,
+        "resultLabel": battle.result_label,
+        "stake": {
+            "label": stake.label,
+            "name": stake.name,
+            "outcome": stake.outcome,
+            "note": stake.note,
+        }
+        if stake
+        else None,
+        "scenario": scenario,
+        "results": [
+            {
+                "key": item.table.key,
+                "heading": item.heading,
+                "entry": scenario_entry(item.entry),
+            }
+            for item in selected
+        ]
+        if not scenario
+        else [],
+        "printUrl": f"{reverse('n26-scenario-print')}?{query}",
+        "viewUrl": f"{reverse('n26-generate-scenario')}?{query}",
+        "participants": [_participant(route, person) for person in participants],
+        "recorded": {
+            "actor": page_owner(recorded.actor) if recorded.actor else None,
+            "date": date_format(timezone.localtime(recorded.created), "j F Y"),
+        }
+        if recorded
+        else None,
     }
 
 

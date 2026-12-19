@@ -308,59 +308,54 @@ def generate_scenario(request):
     return _render_generator(request, dialog=request.GET.get("dialog"))
 
 
+def connection_form(request, *, battle=None):
+    """Validate choices before attaching them. A battle page fixes both destination IDs."""
+    from n26.core.campaign_permissions import recording_campaigns
+    from n26.core.forms import ConnectScenarioToBattleForm, ScenarioGeneratorForm
+    from n26.core.views.campaign_table_pages import form_errors
+    from n26.library.scenario_tables import PRIMARY_KEYS, SIDE_JOB_KEYS
+
+    data = request.POST.copy()
+    catalogue = request_catalogue(request)
+    if battle is not None:
+        data["campaign"] = str(battle.campaign_id)
+        data["battle"] = str(battle.pk)
+    if data.get("generate") == "1":
+        generator = ScenarioGeneratorForm(data, catalogue=catalogue)
+        if not generator.is_valid():
+            return None, form_errors(generator)
+        rolls = generator.generate()
+    elif data.get("reroll_set"):
+        rolls = rerolled_rolls(data, catalogue)
+        if rolls is None:
+            return None, {"__all__": [REROLL_REFUSED]}
+    else:
+        rolls = None
+    if rolls is not None:
+        for key in (*PRIMARY_KEYS, *SIDE_JOB_KEYS):
+            data.pop(key, None)
+        data.update(rolls)
+    return ConnectScenarioToBattleForm(
+        data,
+        catalogue=catalogue,
+        campaigns=recording_campaigns(request.user),
+    ), {}
+
+
 @login_required
 def save_scenario_to_campaign(request):
-    """Attach scenario components to an existing battle on POST.
-
-    Support generation or one side-job reroll in the same request. Return JSON
-    for battle islands or redisplay a refused generator dialog with its values.
-    """
-    from n26.core.campaign_permissions import recording_campaigns
+    """Attach generated components to an existing battle or redisplay the dialog."""
     from n26.core.campaigns import campaign_operation
-    from n26.core.forms import ConnectScenarioToBattleForm, ScenarioGeneratorForm
     from n26.core.operations import Refusal
 
     if request.method != "POST":
         raise Http404("Nothing to save")
-    data = request.POST
-    if request.POST.get("generate") == "1":
-        generator = ScenarioGeneratorForm(
-            request.POST, catalogue=request_catalogue(request)
+    form, errors = connection_form(request)
+    if errors:
+        return JsonResponse(
+            {"errors": [error for group in errors.values() for error in group]},
+            status=400,
         )
-        if not generator.is_valid():
-            return JsonResponse(
-                {
-                    "errors": [
-                        str(error)
-                        for errors in generator.errors.values()
-                        for error in errors
-                    ]
-                },
-                status=400,
-            )
-        data = request.POST.copy()
-        from n26.library.scenario_tables import PRIMARY_KEYS, SIDE_JOB_KEYS
-
-        for key in list(PRIMARY_KEYS) + list(SIDE_JOB_KEYS):
-            data.pop(key, None)
-        data.update(generator.generate())
-    elif request.POST.get("reroll_set"):
-        rolls = rerolled_rolls(request.POST, request_catalogue(request))
-        if rolls is None:
-            return JsonResponse({"errors": [REROLL_REFUSED]}, status=400)
-        data = request.POST.copy()
-        from n26.library.scenario_tables import PRIMARY_KEYS, SIDE_JOB_KEYS
-
-        for key in list(PRIMARY_KEYS) + list(SIDE_JOB_KEYS):
-            data.pop(key, None)
-        data.update(rolls)
-    form = ConnectScenarioToBattleForm(
-        data,
-        catalogue=request_catalogue(request),
-        # Players in a battle may change its scenario too, so the campaign
-        # is any they record in; connect_scenario checks the battle.
-        campaigns=recording_campaigns(request.user),
-    )
     if form.is_valid():
         campaign = form.cleaned_data["campaign"]
         rolls = form.cleaned_data["scenario_rolls"]

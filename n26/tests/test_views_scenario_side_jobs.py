@@ -211,9 +211,9 @@ def test_creating_a_battle_saves_every_side_job(client, campaign):
         "side_job_2": "general-1",
     }
     page = client.get(reverse("n26-battle", args=[campaign.pk, battle.pk]))
-    assert "Side job 2 (General)" in page.content.decode()
-    props = page.context["battle_scenario"]
+    props = page.context["page"]["scenario"]
     assert props["rolls"]["side_job_2"] == "general-1"
+    assert any(item["name"] == "General" for item in props["sideJobSets"])
 
 
 def test_a_prefilled_battle_with_gaps_can_reroll_its_numbered_side_job(
@@ -488,3 +488,55 @@ def test_a_battle_reroll_replaces_only_that_side_job(client, campaign):
         "side_job_4": "escher-4",
         "side_job_5": "escher-5",
     }
+
+
+def test_battle_detail_reroll_cannot_move_to_a_different_battle_or_roll_twice(
+    client, campaign, monkeypatch
+):
+    from n26.core.models import CampaignEvent
+
+    with campaign_operation(campaign, actor=campaign.owner) as act:
+        battle = act.record_battle(
+            date(2026, 11, 3),
+            scenario="Sump clash",
+            scenario_rolls={
+                "crew": 2,
+                "side_job": "escher-1",
+                "side_job_2": "escher-2",
+            },
+        )
+        other = act.record_battle(date(2026, 11, 4), scenario="Untouched")
+    url = reverse("n26-battle", args=[campaign.pk, battle.pk])
+    page = client.get(url, HTTP_ACCEPT="application/json").json()
+    data = {
+        **battle.scenario_rolls,
+        "action": "scenario",
+        "request_key": page["requestKey"],
+        "revision": page["revision"],
+        "battle": str(other.pk),
+        "reroll": "side_job_2",
+        "reroll_set": "escher",
+    }
+    result = client.post(url, data)
+    assert result.status_code == 200
+    battle.refresh_from_db()
+    other.refresh_from_db()
+    assert other.revision == 0 and not other.scenario_rolls
+    assert battle.scenario_rolls["crew"] == 2
+    assert battle.scenario_rolls["side_job"] == "escher-1"
+    rolled = battle.scenario_rolls["side_job_2"]
+    assert rolled not in ("escher-1", "escher-2")
+    assert result.json()["page"]["scenario"]["rolls"]["side_job_2"] == rolled
+    monkeypatch.setattr(
+        "n26.core.views.scenarios.rerolled_rolls",
+        lambda *_: pytest.fail("Rolled twice"),
+    )
+    retry = client.post(url, data).json()
+    assert retry["replayed"]
+    assert retry["page"]["scenario"]["rolls"]["side_job_2"] == rolled
+    assert (
+        CampaignEvent.objects.filter(
+            battle=battle, kind=CampaignEvent.Kind.SCENARIO_CHANGED
+        ).count()
+        == 1
+    )

@@ -742,5 +742,63 @@
     ],
     "django_test": "n26/tests/test_views_assignment_sets.py::test_manage_model_cards",
     "react_test": "n26/frontend/islands/model-cards/ModelCards.test.tsx::adds, edits and removes named cards in place"
+  },
+  "Battle detail / record outcome": {
+    "page": "n26-campaign-battle-outcome",
+    "mount": "n26/core/templates/n26/battle.html#battle-detail",
+    "endpoint": "n26-battle#action=outcome",
+    "success": "in-place",
+    "native_routes": ["n26-campaign-battle-outcome#write"],
+    "client_sites": [
+      "n26/frontend/islands/battle-detail/useBattle.ts#useBattle useWorkflowForm"
+    ],
+    "django_test": "n26/tests/test_views_battle_scenario_players.py::test_one_outcome_updates_winners_permissions_and_reports",
+    "react_test": "n26/frontend/islands/battle-detail/BattleDetail.test.tsx::records multiple winners and refreshes the battle without navigation"
+  },
+  "Battle detail / archive": {
+    "page": "n26-campaign-remove-battle",
+    "mount": "n26/core/templates/n26/battle.html#battle-detail",
+    "endpoint": "n26-battle#action=archive",
+    "success": "in-place",
+    "native_routes": ["n26-campaign-remove-battle#write"],
+    "client_sites": [
+      "n26/frontend/islands/battle-detail/useBattle.ts#useBattle useWorkflowForm"
+    ],
+    "django_test": "n26/tests/test_views_battles.py::TestArchivedBattles::test_archiving_and_restoring_refresh_saved_crews_and_reports",
+    "react_test": "n26/frontend/islands/battle-detail/BattleDetail.test.tsx::archives the reviewed battle and restores it without leaving the page"
+  },
+  "Battle detail / restore": {
+    "page": "n26-campaign-restore-battle",
+    "mount": "n26/core/templates/n26/battle.html#battle-detail",
+    "endpoint": "n26-battle#action=restore",
+    "success": "in-place",
+    "native_routes": ["n26-campaign-restore-battle#write"],
+    "client_sites": [
+      "n26/frontend/islands/battle-detail/useBattle.ts#useBattle useWorkflowForm"
+    ],
+    "django_test": "n26/tests/test_views_battles.py::TestArchivedBattles::test_archiving_and_restoring_refresh_saved_crews_and_reports",
+    "react_test": "n26/frontend/islands/battle-detail/BattleDetail.test.tsx::archives the reviewed battle and restores it without leaving the page"
+  },
+  "Battle detail / generate or reroll a scenario": {
+    "page": "n26-battle",
+    "mount": "n26/core/templates/n26/battle.html#battle-detail",
+    "endpoint": "n26-battle#action=scenario",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/battle-detail/useBattle.ts#useBattle useWorkflowForm"
+    ],
+    "django_test": "n26/tests/test_views_battle_scenario_players.py::test_scenario_and_outcome_share_the_battle_revision",
+    "react_test": "n26/frontend/islands/battle-detail/BattleDetail.test.tsx::uses the scenario revision when recording a draw"
+  },
+  "Battle detail / start a report": {
+    "page": "n26-battle",
+    "mount": "n26/core/templates/n26/battle.html#battle-detail",
+    "endpoint": "n26-battle-report#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/islands/battle-detail/ParticipantCard.tsx#StartReport useWorkflowForm"
+    ],
+    "django_test": "n26/tests/test_views_post_battle.py::TestRecordResultsEntry::test_battle_detail_starts_and_reopens_one_report",
+    "react_test": "n26/frontend/islands/battle-detail/BattleDetail.test.tsx::opens the saved report for the selected gang"
   }
 }

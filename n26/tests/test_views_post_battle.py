@@ -350,32 +350,15 @@ def first_credits(payload):
     return payload["credit_lines"][0]["amount"]
 
 
-def record_results_form(response, url):
-    """The Record results form that posts to ``url`` on a rendered page."""
-    document = BeautifulSoup(response.content, "html.parser")
-    form = document.find("form", action=url)
-    assert form is not None
-    return form
+def battle_entry(response, url):
+    from n26.tests.test_react_helpers import island_props
 
-
-def record_results_fields(response, url):
-    document = BeautifulSoup(response.content, "html.parser")
-    form = document.find("form", action=url)
-    if form is None:
-        entry = next(
-            (
-                row
-                for row in list_props(response)["campaign"]["entries"]
-                if row["startUrl"] == url
-            ),
-            None,
-        )
-        assert entry is not None
-        return {"request_key": entry["requestKey"]}
-    return {
-        element["name"]: element.get("value", "")
-        for element in form.select("input[name]")
-    }
+    page = island_props(response, "battle-detail")
+    return next(
+        row
+        for row in page["participants"]
+        if row["report"] and row["report"]["href"] == url
+    )
 
 
 def start(client, table, *, standalone=False):
@@ -398,7 +381,8 @@ def start_through_page(client, table, *, standalone=False):
         data = html_fields(client.get(url), date="2026-09-20", reference="Stand-off")
     else:
         battle_page = reverse("n26-battle", args=[table.campaign.pk, table.battle.pk])
-        data = record_results_fields(client.get(battle_page), url)
+        report = battle_entry(client.get(battle_page), url)["report"]
+        data = {"request_key": report["requestKey"]}
     response = client.post(url, data)
     assert response.status_code == 302
     report = PostBattleReport.objects.get(gang=table.gang)
@@ -1713,6 +1697,24 @@ class TestXpBlockedModels:
 class TestRecordResultsEntry:
     """Record results starts the draft on POST and opens the editor straight away."""
 
+    def test_battle_detail_starts_and_reopens_one_report(
+        self, client, table, endpoint_result
+    ):
+        address = reverse("n26-battle", args=[table.campaign.pk, table.battle.pk])
+        start = battle_entry(client.get(address), start_url(table))["report"]
+        data = {"request_key": start["requestKey"]}
+        saved = endpoint_result(
+            client.post(start["href"], data, HTTP_ACCEPT="application/json")
+        )
+        report = PostBattleReport.objects.get(battle=table.battle, gang=table.gang)
+        assert saved["nextUrl"] == editor_url(report)
+        retry = client.post(start["href"], data, HTTP_ACCEPT="application/json")
+        assert retry.json()["nextUrl"] == saved["nextUrl"]
+        entry = battle_entry(client.get(address), start["href"])
+        assert not entry["report"]["requestKey"]
+        assert entry["report"]["label"] == "Continue draft"
+        assert PostBattleReport.objects.filter(gang=table.gang).count() == 1
+
     def test_battle_entry_reads_and_refusals_then_start_and_resume(self, client, table):
         response = client.get(start_url(table))
         assert response.status_code == 302
@@ -1726,10 +1728,10 @@ class TestRecordResultsEntry:
         )
         assert not PostBattleReport.objects.exists()
         battle_page = reverse("n26-battle", args=[table.campaign.pk, table.battle.pk])
-        button = record_results_form(client.get(battle_page), start_url(table)).find(
-            "button"
-        )
-        assert button["aria-label"] == f"Record results for {table.gang.name}"
+        entry = battle_entry(client.get(battle_page), start_url(table))
+        assert entry["name"] == table.gang.name
+        assert entry["report"]["label"] == "Record results"
+        assert entry["report"]["requestKey"]
         report = start_through_page(client, table)
         assert report.battle_id == table.battle.pk
         assert report.date == table.battle.date
@@ -1737,10 +1739,9 @@ class TestRecordResultsEntry:
         response = client.get(start_url(table))
         assert response.status_code == 302
         assert response.url == editor_url(report)
-        document = BeautifulSoup(client.get(battle_page).content, "html.parser")
-        link = document.find("a", href=start_url(table))
-        assert link.get_text(strip=True) == "Continue draft"
-        assert link["aria-label"] == f"Continue draft for {table.gang.name}"
+        entry = battle_entry(client.get(battle_page), start_url(table))
+        assert entry["report"]["label"] == "Continue draft"
+        assert not entry["report"]["requestKey"]
 
     def test_a_second_request_key_still_opens_the_one_battle_report(
         self, client, table
@@ -1753,7 +1754,11 @@ class TestRecordResultsEntry:
 
     def test_the_post_battle_list_starts_a_campaign_report_by_post(self, client, table):
         url = start_url(table)
-        data = record_results_fields(client.get(start_url(table, standalone=True)), url)
+        page = list_props(client.get(start_url(table, standalone=True)))
+        entry = next(
+            row for row in page["campaign"]["entries"] if row["startUrl"] == url
+        )
+        data = {"request_key": entry["requestKey"]}
         assert data["request_key"]
         response = client.post(url, data)
         report = PostBattleReport.objects.get(gang=table.gang)
@@ -3129,6 +3134,7 @@ class TestArchivedBattleReceipts:
         detail = client.get(
             reverse("n26-battle", args=[table.campaign.pk, table.battle.pk])
         )
-        assert "View results" in detail.content.decode()
-        assert "Edit crew" not in detail.content.decode()
+        entry = battle_entry(detail, receipt_url(report))
+        assert entry["report"]["label"] == "View results"
+        assert not entry["editCrew"]
         assert_books(table)

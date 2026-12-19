@@ -240,12 +240,10 @@ class TestBattlePages:
         assert crew.reserve_rating == 35
         assert crew.starting_count == 1
         assert crew.reserve_count == 1
-        soup = BeautifulSoup(response.content, "html.parser")
-        drawn = soup.get_text(" ", strip=True)
-        assert "Crew rating: 20¢" in drawn
-        assert "Reinforcements rating: 35¢" in drawn
-        assert "when selected" not in drawn
-        assert "Crew rating: 55¢" not in drawn
+        saved = island_props(response, "battle-detail")["participants"][0]["crew"]
+        assert saved["startingRating"] == 20
+        assert saved["reserveRating"] == 35
+        assert saved["starting"] == saved["reserve"] == 1
         assert_reconciled(gang)
 
     def test_zero_rating_is_shown_for_a_confirmed_crew(
@@ -260,9 +258,10 @@ class TestBattlePages:
             selections=[CrewSelection(str(model.pk), "starting")],
             confirm=True,
         )
-        drawn = client.get(address(campaign, battle)).content.decode()
-        assert "Crew rating: 0¢" in drawn
-        assert "Reinforcements rating:" not in drawn
+        detail = island_props(client.get(address(campaign, battle)), "battle-detail")
+        crew = detail["participants"][0]["crew"]
+        assert crew["startingRating"] == 0
+        assert crew["reserve"] == 0
 
     def test_draft_crew_rating_is_not_published(
         self, client, campaign, battle, gang, arbitrator, default_pack, make_profile
@@ -276,27 +275,21 @@ class TestBattlePages:
             selections=[CrewSelection(str(model.pk), "starting")],
         )
         client.force_login(User.objects.create_user("spectator"))
-        drawn = client.get(address(campaign, battle)).content.decode()
-        assert "Draft saved" in drawn
-        assert "Crew rating:" not in drawn
-        assert "Reinforcements rating:" not in drawn
+        detail = island_props(client.get(address(campaign, battle)), "battle-detail")
+        assert detail["participants"][0]["hasCrew"]
+        assert detail["participants"][0]["crew"] is None
         assert_reconciled(gang)
 
     def test_participant_actions_and_recorded_by_have_no_extra_footer_explanation(
         self, client, campaign, battle
     ):
         response = client.get(address(campaign, battle))
-        soup = BeautifulSoup(response.content, "html.parser")
-        assert (
-            soup.select_one("#battle-participants-heading").get_text() == "Participants"
-        )
-        assert soup.find("h3", string="Post-battle actions") is not None
-        assert "Recorded by arbitrator on" in soup.get_text(" ", strip=True)
-        drawn = response.content.decode()
-        assert "Each player records their gang" not in drawn
-        assert "Editing this battle does not change" not in drawn
-        assert "Crew rating:" not in drawn
-        assert address(campaign, battle, "remove/") in drawn
+        detail = island_props(response, "battle-detail")
+        assert detail["participants"][0]["report"]["label"] == "Record results"
+        assert detail["participants"][0]["crew"] is None
+        assert detail["recorded"]["actor"]["name"] == "arbitrator"
+        assert detail["recorded"]["date"]
+        assert detail["archiveHref"] == address(campaign, battle, "remove/")
 
     def test_own_gang_first_with_shared_colour_and_type_flair(
         self, client, campaign, battle, gang, gang_type, arbitrator, monkeypatch
@@ -324,11 +317,10 @@ class TestBattlePages:
 
         response = client.get(address(campaign, battle))
         assert response.context["participants"][0].id == str(gang.pk)
-        soup = BeautifulSoup(response.content, "html.parser")
-        first = soup.select_one('[aria-labelledby="battle-participants-heading"] li')
-        assert gang.name in first.get_text()
-        assert first.select_one(".n26-icon-inline svg") is not None
-        assert "--color-amber-500" in first.select_one("[style]")["style"]
+        first = island_props(response, "battle-detail")["participants"][0]
+        assert first["name"] == gang.name
+        assert first["artwork"]
+        assert "--color-amber-500" in first["colour"]
 
     def test_full_campaign_log_links_to_older_battle(self, client, campaign, battle):
         props = island_props(
@@ -351,12 +343,11 @@ class TestBattlePages:
         assert response.url == address(campaign, battle)
         response = client.get(response.url)
         assert response.status_code == 200
-        assert "Stand-off" in response.content.decode()
-        assert "Not recorded" in response.content.decode()
-        assert "Edit battle" in response.content.decode()
-        assert f'href="{address(campaign, battle, "edit/")}#outcome"' in (
-            response.content.decode()
-        )
+        detail = island_props(response, "battle-detail")
+        assert detail["title"] == "Stand-off"
+        assert detail["resultLabel"] == "Not recorded"
+        assert detail["editHref"] == address(campaign, battle, "edit/")
+        assert detail["outcome"]["action"] == address(campaign, battle, "outcome/")
 
     def test_create_ignores_an_outcome_sent_with_it(self, client, campaign, gang):
         client.post(
@@ -375,10 +366,10 @@ class TestBattlePages:
 
     def test_legacy_detail_and_campaign_do_not_invent_results(self, client, campaign):
         legacy = Battle.objects.create(campaign=campaign, date=date(2026, 8, 3))
-        detail = client.get(address(campaign, legacy)).content.decode()
-        assert "Battle on 3 Aug 2026" in detail
-        assert "No generated scenario attached." in detail
-        assert "Not recorded" in detail
+        detail = island_props(client.get(address(campaign, legacy)), "battle-detail")
+        assert detail["title"] == "Battle on 3 Aug 2026"
+        assert not any(detail["scenario"]["rolls"].values())
+        assert detail["resultLabel"] == "Not recorded"
         campaign_page = client.get(f"/n26/campaigns/{campaign.pk}/").content.decode()
         assert address(campaign, legacy) in campaign_page
         assert 'aria-label="Winner"' not in campaign_page
@@ -482,10 +473,10 @@ class TestBattlePages:
         )
         url = address(campaign, battle, "remove/")
         assert url in client.get(address(campaign, battle)).content.decode()
-        props = island_props(client.get(url), "confirm-action")
-        assert props["submitLabel"] == "Archive battle"
-        assert props["action"] == url
-        assert "stake transfers will stay in effect" in props["notes"][0]["text"]
+        props = island_props(client.get(url), "battle-detail")
+        assert props["task"] == "archive"
+        assert props["archiveHref"] == url
+        assert props["campaign"] == campaign.name
         response = client.post(url, {"revision": battle.revision}, follow=True)
         assert response.status_code == 200
         battle.refresh_from_db()
@@ -497,9 +488,9 @@ class TestBattlePages:
         self, client, campaign, battle
     ):
         url = address(campaign, battle, "remove/")
-        props = island_props(client.get(url), "confirm-action")
-        revision = dict(props["hidden"])["revision"]
-        assert revision == str(battle.revision)
+        props = island_props(client.get(url), "battle-detail")
+        revision = props["revision"]
+        assert revision == battle.revision
         assert client.post(url, {"revision": revision}).status_code == 302
         assert Battle.objects.get(pk=battle.pk).archived
 
@@ -507,8 +498,8 @@ class TestBattlePages:
         self, client, campaign, battle, gang
     ):
         url = address(campaign, battle, "remove/")
-        props = island_props(client.get(url), "confirm-action")
-        revision = dict(props["hidden"])["revision"]
+        props = island_props(client.get(url), "battle-detail")
+        revision = props["revision"]
         assert (
             client.post(
                 address(campaign, battle, "edit/"),
@@ -548,9 +539,7 @@ class TestBattlePages:
                 gang, battle=battle, actor=arbitrator, request_key=uuid4()
             )
         url = address(campaign, battle, "remove/")
-        assert island_props(client.get(url), "confirm-action")["submitLabel"] == (
-            "Archive battle"
-        )
+        assert island_props(client.get(url), "battle-detail")["task"] == "archive"
         assert client.post(url, {"revision": battle.revision}).status_code == 302
         battle.refresh_from_db()
         saved.refresh_from_db()
@@ -567,9 +556,10 @@ class TestBattlePermissions:
         page = client.get(address(campaign, battle))
         assert page.status_code == 200
         drawn = page.content.decode()
-        assert "Edit battle" not in drawn
-        assert "Remove battle" not in drawn
-        assert "Archive battle" not in drawn
+        detail = island_props(page, "battle-detail")
+        assert not detail["editHref"]
+        assert not detail["archiveHref"]
+        assert not detail["canRestore"]
         assert f"/n26/gangs/{gang.pk}/history/" not in drawn
         for url in (
             address(campaign, battle, "edit/"),
@@ -662,12 +652,13 @@ class TestBattleQueryGrowth:
             (20, 40),
         ]
 
-    @pytest.mark.parametrize("screen", ["detail", "edit", "create", "campaign"])
+    @pytest.mark.parametrize("screen", ["detail", "json", "edit", "create", "campaign"])
     def test_participants_and_winners_add_no_queries(
         self, client, campaign, battle, gang, gang_type, arbitrator, screen
     ):
         urls = {
             "detail": address(campaign, battle),
+            "json": address(campaign, battle),
             "edit": address(campaign, battle, "edit/"),
             "create": f"/n26/campaigns/{campaign.pk}/battles/new/",
             "campaign": f"/n26/campaigns/{campaign.pk}/",
@@ -676,16 +667,21 @@ class TestBattleQueryGrowth:
         battle.save(update_fields=["result"])
         battle.winners.add(gang)
         url = urls[screen]
-        client.get(url)
+        headers = {"HTTP_ACCEPT": "application/json"} if screen == "json" else {}
+        client.get(url, **headers)
         with CaptureQueriesContext(connection) as few:
-            assert client.get(url).status_code == 200
+            assert client.get(url, **headers).status_code == 200
         for index in range(3):
             extra = found_gang(f"Gang {index}", gang_type, owner=arbitrator)
             join_campaign(extra, campaign)
             battle.gangs.add(extra)
             battle.winners.add(extra)
         with CaptureQueriesContext(connection) as many:
-            assert client.get(url).status_code == 200
+            response = client.get(url, **headers)
+            assert response.status_code == 200
+        if screen == "json":
+            assert len(response.json()["participants"]) == 4
+            assert all(row["winner"] for row in response.json()["participants"])
         assert len(many) == len(few)
 
     def test_campaign_battle_rows_add_no_queries(
@@ -732,6 +728,58 @@ class TestArchivedBattles:
         assert battle not in first.context["page"]
         assert battle not in second.context["page"]
 
+    def test_archiving_and_restoring_refresh_saved_crews_and_reports(
+        self, client, campaign, battle, gang, arbitrator, endpoint_result
+    ):
+        url = address(campaign, battle)
+        save_crew(battle=battle, gang=gang, actor=arbitrator, revision=0, selections=[])
+        report = start_report(
+            gang, battle=battle, actor=arbitrator, request_key=uuid4()
+        )
+        history = LedgerEvent.objects.count()
+        page = client.get(url, HTTP_ACCEPT="application/json").json()
+        data = {
+            "action": "archive",
+            "request_key": page["requestKey"],
+            "revision": page["revision"],
+        }
+        saved = endpoint_result(client.post(url, data))
+        archived = saved["page"]
+        assert archived["canRestore"] and archived["archived"]
+        assert archived["outcome"] is None and archived["scenario"] is None
+        row = archived["participants"][0]
+        assert row["hasCrew"] and not row["editCrew"] and row["report"] is None
+        assert client.post(url, data).json()["replayed"]
+        restore = {
+            "action": "restore",
+            "request_key": archived["requestKey"],
+            "revision": archived["revision"],
+        }
+        result = endpoint_result(client.post(url, restore))
+        current = result["page"]
+        assert not current["archived"] and current["outcome"] and current["scenario"]
+        assert current["revision"] == page["revision"] + 2
+        assert current["participants"][0]["editCrew"]
+        assert current["participants"][0]["report"]["label"] == "Continue draft"
+        assert client.post(url, restore).json()["replayed"]
+        late = client.post(url, data).json()
+        assert late["replayed"] and not late["page"]["archived"]
+        assert late["version"] == archived["revision"]
+        assert (
+            client.post(url, {**data, "request_key": current["requestKey"]}).status_code
+            == 409
+        )
+        assert (
+            campaign.events.filter(kind=CampaignEvent.Kind.BATTLE_ARCHIVED).count() == 1
+        )
+        assert (
+            campaign.events.filter(kind=CampaignEvent.Kind.BATTLE_RESTORED).count() == 1
+        )
+        assert LedgerEvent.objects.count() == history
+        assert battle.crews.get().gang_id == gang.pk
+        report.refresh_from_db()
+        assert report.battle_id == battle.pk
+
     def test_archive_hides_the_battle_and_restore_returns_it(
         self, client, campaign, battle, gang, arbitrator
     ):
@@ -755,9 +803,10 @@ class TestArchivedBattles:
         archive_url = reverse("n26-campaign-archived-battles", args=[campaign.pk])
         assert list(client.get(archive_url).context["page"]) == [archived]
         detail = client.get(address(campaign, battle))
-        assert "This battle is archived" in detail.content.decode()
-        assert "Edit battle" not in detail.content.decode()
-        assert "Continue draft" not in detail.content.decode()
+        props = island_props(detail, "battle-detail")
+        assert props["archived"] and props["canRestore"]
+        assert not props["editHref"]
+        assert props["participants"][0]["report"] is None
         assert (
             client.get(reverse("n26-post-battle-editor", args=[draft.pk])).status_code
             == 404
@@ -911,10 +960,8 @@ class TestArchivedBattles:
         with campaign_operation(campaign, actor=arbitrator) as act:
             act.remove_battle(battle, revision=0)
         assert client.get(address(campaign, battle)).status_code == 200
-        assert (
-            "Restore battle"
-            not in client.get(address(campaign, battle)).content.decode()
-        )
+        detail = client.get(address(campaign, battle))
+        assert not island_props(detail, "battle-detail")["canRestore"]
 
     def test_archived_list_has_no_query_growth_per_battle(
         self, client, campaign, battle, gang, arbitrator

@@ -10,7 +10,7 @@ from n26.library.scenario_tables import (
 )
 
 
-def _entry(entry):
+def scenario_entry(entry):
     return {
         "roll": entry.roll,
         "name": entry.label,
@@ -34,7 +34,7 @@ def battle_scenario_props(mapping, catalogue=None):
             {
                 "key": table.key,
                 "name": table.name,
-                "entries": [_entry(entry) for entry in table.entries],
+                "entries": [scenario_entry(entry) for entry in table.entries],
             }
             for table in catalogue.tables
         ],
@@ -45,7 +45,7 @@ def battle_scenario_props(mapping, catalogue=None):
                 "key": each.key,
                 "name": each.name,
                 "label": each.label,
-                "entries": [_entry(entry) for entry in each.entries],
+                "entries": [scenario_entry(entry) for entry in each.entries],
             }
             for each in {
                 result.table.side_job_set.key: result.table.side_job_set
@@ -58,7 +58,7 @@ def battle_scenario_props(mapping, catalogue=None):
                 "key": found.key,
                 "name": found.name,
                 "label": found.label,
-                "entries": [_entry(entry) for entry in found.entries],
+                "entries": [scenario_entry(entry) for entry in found.entries],
             }
             for found in catalogue.side_job_sets
         ],

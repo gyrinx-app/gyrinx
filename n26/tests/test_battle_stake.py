@@ -453,16 +453,15 @@ class TestWhoMovesTheStake:
             reverse("n26-battle", args=[table.campaign.pk, table.battle.pk])
         )
 
-        stake = BeautifulSoup(page.content, "html.parser").select_one(
-            "[data-battle-stake]"
+        stake = page.context["page"]["stake"]
+        assert stake["label"] == "Territory staked"
+        assert stake["name"] == f"Old Ruins [{str(table.ruins.pk)[-6:]}]"
+        assert stake["outcome"] == "Goes to Rust Kings"
+        assert (
+            stake["note"]
+            == "Only the campaign's arbitrator can change this on Edit battle."
         )
-        text = " ".join(stake.get_text().split())
-        assert "Territory staked" in text
-        assert f"Old Ruins [{str(table.ruins.pk)[-6:]}] · Goes to Rust Kings" in text
-        # It is where it went, so the holder is not named twice.
-        assert "Held by" not in text
-        assert "Only the campaign's arbitrator can change this on Edit battle." in text
-        assert stake.select("select, input, button") == []
+        assert not page.context["page"]["editHref"]
 
     def test_the_arbitrator_is_not_told_to_ask_themselves(self, client, table):
         stake_as(table, table.kings)
@@ -556,9 +555,9 @@ def stake_text(response):
         recorded = receipt_props(response)["stake"]
         assert recorded is not None
         return " ".join(recorded[key] for key in ("label", "name", "outcome", "note"))
-    stake = document.select_one("[data-battle-stake]")
+    stake = response.context["page"]["stake"]
     assert stake is not None
-    return " ".join(stake.get_text().split())
+    return f"{stake['label']} {stake['name']} · {stake['outcome']} {stake['note']}"
 
 
 class TestGangHistory:
