@@ -3,7 +3,9 @@
 from uuid import uuid4
 
 import pytest
+from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
+from django.contrib.messages import get_messages
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -88,6 +90,39 @@ def test_reply_to_invitation(
         ).status_code
         == 409
     )
+
+
+@pytest.mark.parametrize("surface", ["dashboard", "campaigns", "campaign"])
+@pytest.mark.parametrize("answer", ["accept", "decline"])
+def test_retrying_a_native_reply_recognises_the_first_answer(
+    client, table, surface, answer
+):
+    campaign, player = table
+    detail = reverse("n26-campaign", args=[campaign.pk])
+    url = {
+        "dashboard": reverse("n26-dashboard") + "?tab=Campaigns",
+        "campaigns": reverse("n26-campaigns"),
+        "campaign": detail,
+    }[surface]
+    page = client.get(url)
+    island = "dashboard-tabs" if surface == "dashboard" else "campaign-invitations"
+    row = island_props(page, island)["invitations"][0]
+    form = BeautifulSoup(page.content, "html.parser").find(
+        "form", action=row["answerHref"]
+    )
+    assert form is not None
+    data = {
+        field["name"]: field["value"] for field in form.select("input[type=hidden]")
+    }
+    assert data["request_key"] == row["requestKey"]
+    assert data["revision"] == row["revision"]
+    data["answer"] = answer
+    for _ in range(2):
+        response = client.post(form["action"], data)
+        assert response.url == (detail if answer == "accept" else url)
+    feedback = list(get_messages(response.wsgi_request))
+    assert "already" in str(feedback[-1])
+    assert campaign.events.filter(actor=player, batch=row["requestKey"]).count() == 1
 
 
 def test_a_new_invitation_cannot_be_answered_by_an_earlier_form(client, table):

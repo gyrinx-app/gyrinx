@@ -36,8 +36,11 @@ the campaign; declining uses the validated return address.
                                   class="mt-auto flex shrink-0 items-center gap-3">
                                 {% csrf_token %}
                                 <input type="hidden"
+                                       name="request_key"
+                                       value="{{ invitation.answer_request_key }}">
+                                <input type="hidden"
                                        name="revision"
-                                       value="{{ invitation.pk }}:{{ invitation.modified|date:'U.u' }}">
+                                       value="{{ invitation.answer_revision }}">
                                 <input type="hidden" name="next" value="{{ back }}">
                                 <c-ui.button type="submit"
                                              name="answer"

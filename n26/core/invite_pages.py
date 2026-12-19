@@ -132,23 +132,28 @@ def invitation_revision(invitation):
 
 
 def invitation_rows(invitations, badges):
-    return [
-        {
-            "id": str(invitation.pk),
-            "name": invitation.campaign.name,
-            "href": reverse("n26-campaign", args=[invitation.campaign_id]),
-            "answerHref": reverse(
-                "n26-campaign-answer-invitation", args=[invitation.campaign_id]
-            ),
-            "owner": person_link(invitation.campaign.owner, badges)
-            if invitation.campaign.owner
-            else None,
-            "message": invitation.message,
-            "requestKey": str(uuid4()),
-            "revision": invitation_revision(invitation),
-        }
-        for invitation in invitations
-    ]
+    """Share each reply's key and revision with the HTML fallback."""
+    rows = []
+    for invitation in invitations:
+        invitation.answer_request_key = str(uuid4())
+        invitation.answer_revision = invitation_revision(invitation)
+        rows.append(
+            {
+                "id": str(invitation.pk),
+                "name": invitation.campaign.name,
+                "href": reverse("n26-campaign", args=[invitation.campaign_id]),
+                "answerHref": reverse(
+                    "n26-campaign-answer-invitation", args=[invitation.campaign_id]
+                ),
+                "owner": person_link(invitation.campaign.owner, badges)
+                if invitation.campaign.owner
+                else None,
+                "message": invitation.message,
+                "requestKey": invitation.answer_request_key,
+                "revision": invitation.answer_revision,
+            }
+        )
+    return rows
 
 
 def invitation_panel(request, invitations, *, campaign=False):
