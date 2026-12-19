@@ -1,5 +1,6 @@
 import { Button, Dialog, Link, Table, Text } from "../../ui";
 import type { ActionRecord, Roster } from "./actions";
+import type { OpenAction } from "./ActionDialog";
 
 export function RecordedBy({ record }: { record: ActionRecord }) {
     return record.actor ? (
@@ -13,15 +14,20 @@ export function RecordedBy({ record }: { record: ActionRecord }) {
 export function Result({
     record,
     label,
+    openLink,
+    fighterId = record.fighterId,
 }: {
     record: ActionRecord;
     label?: string;
+    openLink: OpenAction;
+    fighterId?: string;
 }) {
     const description = label || record.outcome || record.state;
     if (!record.href) return description;
     return (
         <Link
             href={record.href}
+            onClick={(event) => openLink(event, fighterId)}
             underline="dashed"
             aria-label={`View ${record.action} result for ${record.name}, ${description}`}
         >
@@ -33,9 +39,11 @@ export function Result({
 export function ActionHistory({
     roster,
     close,
+    openLink,
 }: {
     roster: Roster;
     close: () => void;
+    openLink: OpenAction;
 }) {
     return (
         <Dialog
@@ -49,7 +57,9 @@ export function ActionHistory({
             }}
             footer={
                 <div className="flex justify-end">
-                    <Button type="submit">Close history</Button>
+                    <Button id="close-action-history" type="submit">
+                        Close history
+                    </Button>
                 </div>
             }
         >
@@ -97,6 +107,12 @@ export function ActionHistory({
                                         record.href ? (
                                             <Link
                                                 href={record.href}
+                                                onClick={(event) =>
+                                                    openLink(
+                                                        event,
+                                                        record.fighterId,
+                                                    )
+                                                }
                                                 aria-label={`Resume ${record.action} for ${record.name}`}
                                             >
                                                 Resume
@@ -114,7 +130,10 @@ export function ActionHistory({
                                             {(record.outcome ||
                                                 record.status ===
                                                     "completed") && (
-                                                <Result record={record} />
+                                                <Result
+                                                    record={record}
+                                                    openLink={openLink}
+                                                />
                                             )}
                                         </>
                                     )}

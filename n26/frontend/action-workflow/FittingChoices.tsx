@@ -7,7 +7,7 @@ import {
     Stack,
     Table,
     Text,
-} from "../../ui";
+} from "../ui";
 
 type Part = {
     key: string;

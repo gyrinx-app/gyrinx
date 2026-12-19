@@ -138,7 +138,14 @@ def action_by_hand(request, pk, action_id):
 @never_cache
 @login_required
 def action_flow(request, pk, record_id, step):
-    return _native(request, pk, _target("flow", record_id, request, step))
+    target = _target("flow", record_id, request, step)
+    if (
+        request.method == "GET"
+        and request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    ):
+        return _display(request, pk, target, dialog=True)
+    return _native(request, pk, target)
 
 
 def _editor_command(request, pk, target):
@@ -202,7 +209,8 @@ def action_command(request, pk):
             },
             status=409 if result.conflict else 422,
         )
-    if not result.replayed:
+    # A dialog consumes these notices without a full page navigation.
+    if not result.replayed and request.GET.get("presentation") != "dialog":
         _notices(request, result.notices)
     return JsonResponse(
         {
@@ -223,7 +231,10 @@ def action_display(request, pk):
         return JsonResponse(
             {"error": "Sign in again to continue this flow."}, status=401
         )
-    target = target_from(request.GET)
+    return _display(request, pk, target_from(request.GET))
+
+
+def _display(request, pk, target, *, dialog=False):
     page = read(
         request.user,
         pk,
@@ -232,6 +243,8 @@ def action_display(request, pk):
         gang_id=request.GET.get("gang_id", ""),
     )
     if isinstance(page, StageNavigation):
+        if dialog:
+            return JsonResponse({"nextUrl": page.href, "notices": page.notices})
         _notices(request, page.notices)
         return JsonResponse({"nextUrl": page.href})
     # Native form destinations stay canonical; a display URL is never a form target.
@@ -246,6 +259,8 @@ def action_display(request, pk):
         )
     )
     props = page_data(request, page, target)
+    if dialog:
+        props["commandHref"] += "?presentation=dialog"
     from urllib.parse import urlencode
 
     props["action"] = here + ("?" + urlencode(target.query) if target.query else "")

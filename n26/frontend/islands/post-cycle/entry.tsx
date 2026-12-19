@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { postForm } from "../../http/command";
 import { mount as mountRoot } from "../../runtime/mount";
 import {
@@ -16,6 +16,7 @@ import {
 } from "../../ui";
 
 import { FighterActions } from "./FighterActions";
+import { useActionDialog } from "./ActionDialog";
 import type { Roster } from "./actions";
 
 type Props = Roster & {
@@ -61,20 +62,62 @@ function isIncomeReceipt(value: unknown): value is IncomeReceipt {
     );
 }
 
-function Sequence(p: Props) {
-    const [receipt, setReceipt] = useState<IncomeReceipt | null>(
-        p.paid ? { collector: p.collector, income: p.income } : null,
-    );
-    const income = receipt?.income ?? p.income;
+function Sequence(initial: Props) {
+    const [p, setSequence] = useState(initial);
+    const [home] = useState(() => location.pathname);
+    const { income } = p;
     const [error, setError] = useState("");
     const [pending, setPending] = useState<string | null>(null);
+    const latest = useRef<AbortController | null>(null);
+    const { dialog, open, openLink } = useActionDialog(
+        refresh,
+        pending !== null,
+    );
+
+    async function refresh() {
+        latest.current?.abort();
+        const request = new AbortController();
+        latest.current = request;
+        setPending("refresh");
+        setError("");
+        try {
+            const response = await fetch(home, {
+                signal: request.signal,
+                headers: { Accept: "application/json" },
+                credentials: "same-origin",
+                redirect: "error",
+            });
+            const { props } = await response.json();
+            if (
+                !response.ok ||
+                !isIncomeReceipt(props) ||
+                !("fighters" in props) ||
+                !Array.isArray(props.fighters) ||
+                !("records" in props) ||
+                !Array.isArray(props.records) ||
+                !("otherDrafts" in props) ||
+                !Array.isArray(props.otherDrafts) ||
+                !("history" in props) ||
+                !Array.isArray(props.history)
+            )
+                throw new Error();
+            if (request.signal.aborted) return;
+            setSequence(props as Props);
+            setPending(null);
+        } catch {
+            if (!request.signal.aborted)
+                setError(
+                    "Could not refresh the sequence. Reload to check the latest actions.",
+                );
+        }
+    }
 
     async function submit(key: string, fields: Record<string, string>) {
         setPending(key);
         setError("");
         try {
             const { status, data } = await postForm(
-                location.pathname,
+                home,
                 new URLSearchParams(fields),
                 p.csrf,
             );
@@ -93,11 +136,13 @@ function Sequence(p: Props) {
                     throw new Error(
                         "Try collecting again to check whether the gang received its income.",
                     );
-                setReceipt(data.receipt);
+                const { collector, income } = data.receipt;
+                setSequence({ ...p, collector, income, paid: true });
                 setPending(null);
                 showSuccessToast(data.message);
-            } else if (typeof data.href === "string") {
-                location.assign(data.href);
+            } else if (typeof data.href === "string" && data.href) {
+                open(data.href, fields.fighter, true);
+                setPending(null);
             } else {
                 throw new Error("Reload to check the sequence.");
             }
@@ -142,7 +187,7 @@ function Sequence(p: Props) {
                         <NativeSelect
                             className="min-w-0"
                             controlSize="sm"
-                            value={location.pathname}
+                            value={home}
                             disabled={pending !== null}
                             onChange={(event) => {
                                 const cycle =
@@ -163,15 +208,22 @@ function Sequence(p: Props) {
             }
             footer={null}
         >
+            {dialog}
             {error && (
                 <Alert tone="error" dismissible={false}>
                     {error}
+                    {pending === "refresh" && (
+                        <Button size="sm" onClick={refresh}>
+                            Retry refresh
+                        </Button>
+                    )}
                 </Alert>
             )}
             <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-3">
                 <div className="grid min-w-0 grid-cols-1 gap-4 lg:col-span-2">
                     <FighterActions
                         roster={p}
+                        openLink={openLink}
                         pending={pending}
                         submit={submit}
                     />
@@ -227,15 +279,15 @@ function Sequence(p: Props) {
                         </tfoot>
                     </Table>
                     <div className="flex justify-end border-t border-box-border px-4 py-3">
-                        {receipt ? (
+                        {p.paid ? (
                             <HelpPopover
                                 label={`${income.amount}¢ received`}
                                 triggerContent={`${income.amount}¢ received`}
                                 placement="top"
                             >
                                 <Text variant="small">
-                                    {receipt.collector
-                                        ? `Collected by ${receipt.collector}.`
+                                    {p.collector
+                                        ? `Collected by ${p.collector}.`
                                         : "Income collected."}
                                 </Text>
                             </HelpPopover>

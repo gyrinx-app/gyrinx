@@ -2,7 +2,19 @@ import { useEffect, useState } from "react";
 import { Button, Card, Icon, SectionHeading, Table, Text } from "../../ui";
 import { ActionHistory } from "./ActionHistory";
 import { FighterRows, type Controls } from "./FighterRows";
-import { groupActions, type Roster } from "./actions";
+import { groupActions, type FighterGroup, type Roster } from "./actions";
+
+// Reset only the picker whose participation changed.
+function groupKey(group: FighterGroup) {
+    return [
+        group.fighter.id,
+        ...group.results.map((r) => r.id),
+        "drafts",
+        ...group.drafts.map((r) => r.id),
+        "selected",
+        ...group.selected.map((r) => r.id),
+    ].join("/");
+}
 
 function showingHistory() {
     return new URLSearchParams(location.search).get("actions") === "recorded";
@@ -52,6 +64,7 @@ export function FighterActions({
                         size="sm"
                         compact
                         disabled={controls.pending !== null}
+                        busy={controls.pending === "refresh"}
                         onClick={() => showHistory(true)}
                     >
                         <Icon name="history" /> History
@@ -100,7 +113,7 @@ export function FighterActions({
                         </thead>
                         {active.map((group) => (
                             <FighterRows
-                                key={group.fighter.id}
+                                key={groupKey(group)}
                                 group={group}
                                 {...controls}
                             />
@@ -118,7 +131,7 @@ export function FighterActions({
                         )}
                         {resting.map((group) => (
                             <FighterRows
-                                key={group.fighter.id}
+                                key={groupKey(group)}
                                 group={group}
                                 {...controls}
                             />
@@ -159,6 +172,7 @@ export function FighterActions({
             {historyOpen && (
                 <ActionHistory
                     roster={roster}
+                    openLink={controls.openLink}
                     close={() => showHistory(false)}
                 />
             )}

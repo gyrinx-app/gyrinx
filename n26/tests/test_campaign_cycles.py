@@ -5804,8 +5804,7 @@ def test_record_only_action_warns_names_and_releases_cycle_use(
         undo = client.get(result["facts"]["undo_href"]).context["action_props"]
         assert undo["facts"]["submit_label"] == "Undo Stand watch"
         assert (
-            undo["facts"]["undo_detail"]
-            == "Recorded actions will show this action as undone."
+            undo["facts"]["undo_detail"] == "History will show this action as undone."
         )
         assert client.post(undo["commandHref"], undo["values"]).status_code == 200
     assert not ActionRecord.objects.filter(

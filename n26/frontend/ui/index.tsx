@@ -32,6 +32,7 @@ export function showSuccessToast(message: string) {
 export function Dialog({
     title,
     lead,
+    closeLabel,
     children,
     onDismiss,
     onSubmit,
@@ -42,6 +43,8 @@ export function Dialog({
 }: {
     title: string;
     lead?: string;
+    /** Accessible name and tooltip for an optional close button in the header. */
+    closeLabel?: string;
     children: ReactNode;
     onDismiss: () => void;
     onSubmit: ComponentProps<"form">["onSubmit"];
@@ -73,6 +76,21 @@ export function Dialog({
     const body = (
         <>
             <div className={cotton.dialog.header}>
+                {closeLabel && (
+                    <div className="float-right -mt-1 -mr-1 ml-2">
+                        <Button
+                            size="sm"
+                            compact
+                            variant="ghost"
+                            aria-label={closeLabel}
+                            title={closeLabel}
+                            disabled={pending}
+                            onClick={onDismiss}
+                        >
+                            <Icon name="x" />
+                        </Button>
+                    </div>
+                )}
                 <h2 id={titleId} className={cotton.dialog.title}>
                     {title}
                 </h2>

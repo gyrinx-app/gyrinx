@@ -7,7 +7,7 @@ import {
     useState,
 } from "react";
 import { flushSync } from "react-dom";
-import { fieldErrors, type FormErrors } from "../../http/command";
+import { fieldErrors, type FormErrors } from "../http/command";
 import {
     Alert,
     ActionFacts,
@@ -22,6 +22,7 @@ import {
     BusyControlScope,
     Button,
     ButtonLink,
+    Dialog,
     Field,
     FieldErrors,
     CheckboxCard,
@@ -46,7 +47,7 @@ import {
     choiceRecipes,
     useWorkflowForm,
     Stack,
-} from "../../ui";
+} from "../ui";
 import type { AdvancementRollProps } from "./rollTypes";
 
 import {
@@ -213,6 +214,12 @@ export type ActionWorkflowProps = {
     recoveryHref: string;
     signInHref: string;
     onNavigate?: (url: string) => void;
+    dialog?: {
+        fromHistory: boolean;
+        dismiss: (recovering: boolean, confirmed?: string) => void;
+        onPending: (value: boolean) => void;
+        saved: (url: string, facts: SavedFacts, notices: string[]) => void;
+    };
 };
 const metadata = [
     "draft_key",
@@ -230,6 +237,7 @@ const metadata = [
 ];
 
 type SavedFacts = {
+    counterAward?: { amount: number; name: string } | null;
     action: string;
     record: string;
     revision: number | null;
@@ -898,6 +906,8 @@ function savedFacts(value: unknown): value is SavedFacts {
     if (!value || typeof value !== "object" || Array.isArray(value))
         return false;
     const facts = value as Record<string, unknown>;
+    const award = facts.counterAward as
+        Record<string, unknown> | null | undefined;
     const attempt = facts.skill_attempt as
         Record<string, unknown> | null | undefined;
     return (
@@ -905,6 +915,12 @@ function savedFacts(value: unknown): value is SavedFacts {
             (name) => typeof facts[name] === "string",
         ) &&
         (facts.revision === null || typeof facts.revision === "number") &&
+        (award == null ||
+            (typeof award.name === "string" &&
+                !!award.name &&
+                typeof award.amount === "number" &&
+                Number.isSafeInteger(award.amount) &&
+                award.amount > 0)) &&
         (attempt == null ||
             (typeof attempt.roll === "number" &&
                 typeof attempt.is_available === "boolean" &&
@@ -1612,6 +1628,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
             (name) => !metadata.includes(name),
         ),
         onNavigate: navigate,
+        onPending: props.dialog?.onPending,
         onComplete: () => undefined,
         interpret(status, data) {
             if (
@@ -1634,6 +1651,20 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                 : data.nextUrl,
                         facts: data.facts,
                     });
+                    return { kind: "completed" };
+                }
+                if (props.dialog) {
+                    props.dialog.saved(
+                        data.nextUrl,
+                        data.facts,
+                        Array.isArray(data.notices)
+                            ? data.notices.flatMap((notice) =>
+                                  typeof notice?.text === "string"
+                                      ? [notice.text]
+                                      : [],
+                              )
+                            : [],
+                    );
                     return { kind: "completed" };
                 }
                 return { kind: "saved", nextUrl: data.nextUrl };
@@ -1989,6 +2020,9 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
             ) : (
                 <>
                     {f.back_href &&
+                        !(
+                            props.dialog && f.back_href === props.postCycleHref
+                        ) &&
                         link(f.back_href, f.back_label || "← Back to model")}
                     {f.cancel_href &&
                         !["done", "cancel", "by-hand"].includes(f.stage) &&
@@ -2001,7 +2035,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                 disabled={frozen}
                                 onClick={cancelDraft}
                             >
-                                Cancel
+                                {props.dialog ? "Cancel action" : "Cancel"}
                             </Button>
                         ) : (
                             link(f.cancel_href, "Cancel")
@@ -2009,7 +2043,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                     {link(f.undo_href, f.undo_label || "Undo advancement")}
                     {link(
                         f.done_href,
-                        "Done",
+                        props.dialog?.fromHistory ? "Back to history" : "Done",
                         f.weapon_bearer_href || f.visit_href || f.tactics_href
                             ? "default"
                             : "primary",
@@ -2042,61 +2076,41 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
             )}
         </FormActions>
     );
-    return (
-        <BusyControlScope value={workflow.pending ? busyControl : null}>
-            <WorkflowPage
-                ref={formRef}
-                title={props.title}
-                lead={[
-                    props.modelName,
-                    props.postCycleName,
-                    f.earned_threshold && `Earned at ${f.earned_threshold}`,
-                ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                action={props.action}
-                method="post"
-                onSubmit={save}
-                aria-busy={workflow.pending}
-                onClickCapture={(event) => {
-                    if (
-                        frozen &&
-                        event.target instanceof Element &&
-                        event.target.closest("a[href]")
-                    )
-                        event.preventDefault();
-                }}
-                breadcrumb={
-                    <Breadcrumbs
-                        items={[
-                            { label: props.gangName, href: props.gangHref },
-                            props.postCycleHref
-                                ? {
-                                      label: "Post-cycle sequence",
-                                      href: props.postCycleHref,
-                                  }
-                                : {
-                                      label: props.modelName,
-                                      href: props.modelHref,
-                                  },
-                            { label: props.title },
-                        ]}
-                    />
-                }
-                progress={
-                    !acknowledged &&
-                    !recovering &&
-                    f.steps.some((step) => step.current) && (
-                        <FlowProgress
-                            steps={f.steps}
-                            layout="sidebar"
-                            onNavigate={leave}
-                            disabled={frozen}
-                        />
-                    )
-                }
-                footer={footer}
-            >
+    const lead = [
+        props.modelName,
+        props.postCycleName,
+        f.earned_threshold && `Earned at ${f.earned_threshold}`,
+    ]
+        .filter(Boolean)
+        .join(" · ");
+    const progress = !acknowledged &&
+        !recovering &&
+        (!props.dialog ||
+            (f.steps.length > 3 && !["done", "undo"].includes(f.stage))) &&
+        f.steps.some((step) => step.current) && (
+            <FlowProgress
+                steps={f.steps}
+                layout={props.dialog ? "inline" : "sidebar"}
+                onNavigate={leave}
+                disabled={frozen}
+            />
+        );
+    const form = {
+        ref: formRef,
+        action: props.action,
+        "aria-busy": workflow.pending,
+        onClickCapture(event) {
+            if (
+                frozen &&
+                event.target instanceof Element &&
+                event.target.closest("a[href]")
+            )
+                event.preventDefault();
+        },
+    } satisfies ComponentProps<"form">;
+    function renderFields() {
+        return (
+            <>
                 {metadata.map((name) => (
                     <input
                         type="hidden"
@@ -2785,15 +2799,19 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                         )}
                                         {f.attempts.length > 0 && (
                                             <details
-                                                className="text-sm"
                                                 open={
                                                     f.skill_random &&
                                                     !f.skill_resolved &&
                                                     !f.skillResultRoll
                                                 }
                                             >
-                                                <summary className="cursor-pointer font-semibold text-muted">
-                                                    Roll history
+                                                <summary className="cursor-pointer">
+                                                    <Text
+                                                        as="span"
+                                                        variant="summary"
+                                                    >
+                                                        Roll history
+                                                    </Text>
                                                 </summary>
                                                 <div className="mt-3">
                                                     <ActionAttempts
@@ -2828,6 +2846,11 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                         ) : null}
                                         <ActionFacts
                                             facts={rollFacts(f, values)}
+                                            backHref={
+                                                props.dialog
+                                                    ? f.back_href
+                                                    : undefined
+                                            }
                                             completedAction={link(
                                                 f.weapon_bearer_href ||
                                                     f.tactics_href ||
@@ -2865,7 +2888,57 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                         )}
                     </>
                 )}
-            </WorkflowPage>
+            </>
+        );
+    }
+    return (
+        <BusyControlScope value={workflow.pending ? busyControl : null}>
+            {props.dialog ? (
+                <Dialog
+                    title={props.title}
+                    lead={lead}
+                    closeLabel="Close"
+                    onDismiss={() =>
+                        props.dialog?.dismiss(recovering, acknowledged?.nextUrl)
+                    }
+                    onSubmit={save}
+                    pending={workflow.pending}
+                    formProps={{ ...form, method: "post" }}
+                    footer={footer}
+                >
+                    {progress}
+                    {renderFields()}
+                </Dialog>
+            ) : (
+                <WorkflowPage
+                    {...form}
+                    method="post"
+                    title={props.title}
+                    lead={lead}
+                    onSubmit={save}
+                    breadcrumb={
+                        <Breadcrumbs
+                            items={[
+                                { label: props.gangName, href: props.gangHref },
+                                props.postCycleHref
+                                    ? {
+                                          label: "Post-cycle sequence",
+                                          href: props.postCycleHref,
+                                      }
+                                    : {
+                                          label: props.modelName,
+                                          href: props.modelHref,
+                                      },
+                                { label: props.title },
+                            ]}
+                        />
+                    }
+                    progress={progress}
+                    footer={footer}
+                >
+                    {renderFields()}
+                </WorkflowPage>
+            )}
         </BusyControlScope>
     );
 }

@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 from django.contrib.auth.models import User
+from django.contrib.messages import get_messages
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -23,6 +24,7 @@ pytestmark = pytest.mark.django_db
 
 campaign = cycles.campaign
 configured = cycles.configured
+counter_action = cycles.counter_action
 ended_sequence = cycles.ended_sequence
 opened = cycles.opened
 owner = cycles.owner
@@ -103,6 +105,97 @@ class TestFighterTable:
         for _ in range(4):
             report(hire(gang, fighter.membership.profile, fighter.name))
         assert check_table(5) <= count
+
+
+class TestSequenceDialog:
+    accept = {"Accept": "application/json"}
+
+    def test_start_confirm_and_refresh(
+        self, ended_sequence, sequence, counter_action, client, endpoint_result, owner
+    ):
+        _, fighter, _ = ended_sequence
+        url, _ = sequence
+        action, _, _, balance = counter_action
+        start = start_body(fighter, action)
+        href = endpoint_result(client.post(url, start))["href"]
+        before = LedgerEvent.objects.count()
+        page = client.get(href, headers=self.accept).json()["props"]
+        assert page["action"] == href
+        assert page["facts"]["stage"] == "review"
+        assert page["commandHref"].endswith("?presentation=dialog")
+        direct = client.get(href).context["action_props"]
+        assert direct["facts"]["changes"] == page["facts"]["changes"]
+        assert "presentation" not in direct["commandHref"]
+        assert LedgerEvent.objects.count() == before
+
+        response = client.post(page["commandHref"], page["values"])
+        saved = endpoint_result(response)
+        assert saved["facts"]["counterAward"] == {"name": "Marks", "amount": 3}
+        assert not list(get_messages(response.wsgi_request))
+        replay = client.post(page["commandHref"], page["values"]).json()
+        assert replay["replayed"] and replay["facts"] == saved["facts"]
+        balance.counter_value.refresh_from_db()
+        assert balance.counter_value.value == 3
+        roster = client.get(url, headers=self.accept).json()["props"]
+        assert [r["status"] for r in roster["records"]] == ["completed"]
+        assert roster["records"][0]["href"] == saved["nextUrl"]
+        assert not roster["fighters"][0]["actions"][0]["available"]
+
+        client.force_login(owner)
+        done = client.get(saved["nextUrl"], headers=self.accept).json()["props"]
+        assert done["facts"]["stage"] == "done"
+        assert done["facts"]["undo_label"] == "Undo Field study"
+        assert client.get(url, headers=self.accept).json()["props"]["arbitrator"]
+
+    def test_the_quick_result_uses_the_actual_counter_change(
+        self, ended_sequence, sequence, counter_action, client
+    ):
+        _, fighter, _ = ended_sequence
+        url, _ = sequence
+        action, _, change, balance = counter_action
+        # The author raised the minimum after this fighter started on zero.
+        authoring.revise(change.counter, minimum=5)
+        href = client.post(url, start_body(fighter, action)).json()["href"]
+        page = client.get(href, headers=self.accept).json()["props"]
+        saved = client.post(page["commandHref"], page["values"]).json()
+        balance.counter_value.refresh_from_db()
+        assert balance.counter_value.value == 5
+        assert saved["facts"]["counterAward"] == {"name": "Marks", "amount": 5}
+
+    def test_resume_cancel_and_start_again(
+        self, ended_sequence, sequence, counter_action, client
+    ):
+        _, fighter, _ = ended_sequence
+        url, _ = sequence
+        action = counter_action[0]
+        href = client.post(url, start_body(fighter, action)).json()["href"]
+        draft = client.get(url, headers=self.accept).json()["props"]["records"][0]
+        assert draft["status"] == "started"
+        resumed = client.get(draft["href"], headers=self.accept).json()
+        assert resumed["nextUrl"] == href
+        page = client.get(href, headers=self.accept).json()["props"]
+        body = {**page["values"], "target_step": "cancel"}
+        saved = client.post(page["commandHref"], body).json()
+        assert saved["facts"]["state"] == "cancelled"
+        assert saved["facts"]["counterAward"] is None
+        assert client.post(page["commandHref"], body).json()["replayed"]
+        roster = client.get(url, headers=self.accept).json()["props"]
+        assert roster["fighters"][0]["actions"][0]["available"]
+        assert client.post(url, start_body(fighter, action)).json()["href"] != href
+
+    def test_json_reads_and_writes_still_require_access(
+        self, ended_sequence, sequence, counter_action, client
+    ):
+        _, fighter, _ = ended_sequence
+        url, _ = sequence
+        href = client.post(url, start_body(fighter, counter_action[0])).json()["href"]
+        page = client.get(href, headers=self.accept).json()["props"]
+        client.force_login(User.objects.create_user("bystander"))
+        before = LedgerEvent.objects.count()
+        assert client.get(url, headers=self.accept).status_code == 404
+        assert client.get(href, headers=self.accept).status_code == 404
+        assert client.post(page["commandHref"], page["values"]).status_code == 404
+        assert LedgerEvent.objects.count() == before
 
 
 class TestPostCycleStart:

@@ -2378,7 +2378,7 @@ def _undo(command, fighter, record):
     if counter or record_only:
         facts = {
             "undo_label": label,
-            "undo_detail": "Recorded actions will show this action as undone.",
+            "undo_detail": "History will show this action as undone.",
         }
         if counter:
             if expected["holds"]:
@@ -2426,7 +2426,7 @@ def _undo(command, fighter, record):
     elif credit_action:
         facts = {
             "undo_label": label,
-            "undo_detail": "Recorded actions will show this result as undone.",
+            "undo_detail": "History will show this result as undone.",
             "receipt": [
                 ReceiptLine("Credits from stash", f"−{expected['credits']}¢", "credits")
             ],

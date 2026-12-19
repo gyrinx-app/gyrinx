@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { Dialog } from "./index";
 
@@ -24,4 +24,29 @@ test("a modal adds no child to the page spacing container and restores trigger f
     view.unmount();
     expect(document.activeElement).toBe(trigger);
     trigger.remove();
+});
+
+test("the optional header close button never submits or interrupts a save", () => {
+    HTMLDialogElement.prototype.showModal = vi.fn();
+    HTMLDialogElement.prototype.close = vi.fn();
+    const props = {
+        title: "Edit cycle",
+        closeLabel: "Close",
+        onSubmit: vi.fn(),
+        onDismiss: vi.fn(),
+    };
+    const view = render(
+        <Dialog {...props} pending>
+            Dates
+        </Dialog>,
+    );
+    const close = screen.getByTitle<HTMLButtonElement>("Close");
+    expect(close.type).toBe("button");
+    expect(close.disabled).toBe(true);
+    fireEvent.click(close);
+    expect(props.onDismiss).not.toHaveBeenCalled();
+    view.rerender(<Dialog {...props}>Dates</Dialog>);
+    fireEvent.click(close);
+    expect(props.onDismiss).toHaveBeenCalledOnce();
+    expect(props.onSubmit).not.toHaveBeenCalled();
 });
