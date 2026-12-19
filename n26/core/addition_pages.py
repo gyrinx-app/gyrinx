@@ -74,6 +74,10 @@ def add_counter_page(request, campaign, form, back):
         section_title="The counter",
         back=back,
     )
+    from uuid import uuid4
+
+    page["requestKey"] = str(uuid4())
+    page["recoveryKey"] = f"counter-create:{request.user.pk}:{campaign.pk}"
     page["kind"] = "counter"
     page["opening"] = _field(form, "opening")
     return page

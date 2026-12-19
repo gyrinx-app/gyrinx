@@ -4,7 +4,6 @@ All views require sign-in; each write checks its own campaign role.
 """
 
 from dataclasses import dataclass
-from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -28,6 +27,8 @@ from n26.core.views.campaign_table_pages import (
 )
 from n26.core.views.permissions import (
     _any_campaign_or_404,
+    _campaign_form_json,
+    _campaign_form_login,
     _own_campaign_or_404,
     _recording_campaign_or_404,
 )
@@ -1807,28 +1808,6 @@ def _asset_type_asked_for(campaign, value):
         return None
 
 
-def _campaign_form_json(request):
-    return (
-        request.method == "POST"
-        and request.get_preferred_type(["text/html", "application/json"])
-        == "application/json"
-    )
-
-
-def _campaign_form_login(view):
-    html_login = login_required(view)
-
-    @wraps(view)
-    def authenticated(request, *args, **kwargs):
-        if not request.user.is_authenticated and _campaign_form_json(request):
-            return JsonResponse(
-                {"error": "Sign in again to save this change."}, status=401
-            )
-        return html_login(request, *args, **kwargs)
-
-    return authenticated
-
-
 def _campaign_form_errors(form, *, status=422, inline=False):
     errors = {
         name: [
@@ -2614,16 +2593,19 @@ def _campaign_settings_url(campaign):
     return reverse("n26-edit-campaign", args=[campaign.pk]) + "?tab=counters-and-labels"
 
 
-@login_required
+@_campaign_form_login
 def add_counter(request, pk):
     """Give every gang in the campaign a counter, opening at a value."""
     from n26.core.forms import AddCounterForm
+    from n26.core.models import CampaignEvent
 
     found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
-    form = AddCounterForm(request.POST or None)
+    form = AddCounterForm(request.POST if request.method == "POST" else None)
 
-    def act(op, data):
-        counter = op.add_counter(data["name"], opening=data["opening"])
+    def act(op, data, *, command_digest):
+        counter = op.add_counter(
+            data["name"], opening=data["opening"], command_digest=command_digest
+        )
         return f"Added the counter {counter}. Every gang starts at {data['opening']}."
 
     back = _campaign_settings_url(found)
@@ -2635,7 +2617,10 @@ def add_counter(request, pk):
         form,
         "n26/add_counter.html",
         act,
-        back,
+        reverse("n26-campaign", args=[found.pk]) + "#gangs"
+        if _campaign_form_json(request)
+        else back,
+        command_kind=CampaignEvent.Kind.COUNTER_ADDED,
         island=lambda: add_counter_page(request, found, form, back),
     )
 

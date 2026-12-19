@@ -512,3 +512,61 @@ test("cancelled inventory dialogs keep modified gang header navigation on the ca
     fireEvent.click(header, { metaKey: true });
     expect(window.location.pathname + window.location.search).toBe(returnUrl);
 });
+
+test("saving a counter refreshes sorted rows and returns focus to its pencil", async () => {
+    HTMLDialogElement.prototype.showModal = function () {
+        this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+        this.open = false;
+    };
+    const user = userEvent.setup();
+    const table = props();
+    table.gangs[1] = gang("Alpha", 100, 10, "Upper", 0);
+    table.focusCounter = "Alpha";
+    vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+            Response.json({
+                table,
+                value: 0,
+                recorded: 0,
+                requestKey: "key",
+            }),
+        ),
+    );
+    const loadCounter = async () => ({
+        value: 3,
+        recorded: 3,
+        maximum: 1000,
+        change: "",
+        errors: [],
+        page: {
+            title: "Edit Reputation",
+            csrfToken: "csrf",
+            action: "/tally/Alpha/",
+            back: "/campaign/",
+            cancelUrl: "/campaign/",
+            breadcrumbs: [],
+            requestKey: "key",
+            recoveryKey: "test-alpha",
+            submitLabel: "Save",
+        },
+    });
+    render(
+        <CampaignGangs
+            {...props()}
+            loadCounter={loadCounter}
+            onOpenDialog={vi.fn()}
+        />,
+    );
+    await user.selectOptions(screen.getByLabelText("Sort by"), "-counter:rep");
+    const pencil = () =>
+        screen.getByRole("link", { name: "Edit Reputation for Alpha" });
+    await user.click(pencil());
+    await user.type(await screen.findByRole("spinbutton"), "-3");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Reputation is now 0.");
+    expect(gangNames()).toEqual(["Gamma", "Alpha", "Beta"]);
+    expect(document.activeElement).toBe(pencil());
+});

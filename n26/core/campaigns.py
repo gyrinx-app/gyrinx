@@ -1710,14 +1710,14 @@ class CampaignOperation:
         )
         return asset
 
-    def add_counter(self, name, opening=0):
+    def add_counter(self, name, opening=0, *, command_digest=None):
         """Create a campaign counter and build its opening value into additions.
 
         Future gangs receive it on joining; current gangs receive it through
         propagation. Refuse names already used by the pack or shared counters,
         which would merge otherwise distinct table columns.
         """
-        from n26.core.operations import Refusal
+        from n26.core.operations import FieldRefusal
         from n26.library.authoring import add_built_in, create_counter
         from n26.library.models import Counter, DefaultAssignment
 
@@ -1726,9 +1726,10 @@ class CampaignOperation:
             pack=self.campaign.pack, name__iexact=name, archived=True
         ).first()
         if archived is not None:
-            raise Refusal(
+            raise FieldRefusal(
+                "name",
                 f"{self.campaign.name} has an archived counter called "
-                f"{archived.name}. Unarchive it, or use another name."
+                f"{archived.name}. Unarchive it, or use another name.",
             )
         taken = (
             Counter.objects.filter(pack=self.campaign.pack, name__iexact=name).exists()
@@ -1739,12 +1740,18 @@ class CampaignOperation:
             ).exists()
         )
         if taken:
-            raise Refusal(f"{self.campaign.name} already has a counter called {name}.")
+            raise FieldRefusal(
+                "name", f"{self.campaign.name} already has a counter called {name}."
+            )
         counter = create_counter(name, pack=self.campaign.pack)
         add_built_in(
             self.campaign.additions, counter, amount=opening, pack=self.campaign.pack
         )
-        self.event(CampaignEvent.Kind.COUNTER_ADDED, note=f"{name} → {opening}")
+        self.event(
+            CampaignEvent.Kind.COUNTER_ADDED,
+            note=f"{name} → {opening}",
+            command_digest=command_digest,
+        )
         return counter
 
     def add_label(self, name, options):

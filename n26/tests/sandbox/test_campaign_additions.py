@@ -1216,7 +1216,7 @@ class TestTheArbitratorsControlsOnThePage:
 
         assert (
             "already has a counter called Meat"
-            in island_props(response.content, "campaign-addition")["errors"][0]
+            in island_props(response.content, "campaign-addition")["name"]["errors"][0]
         )
         assert Counter.objects.filter(pack=campaign.pack).count() == 1
 

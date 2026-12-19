@@ -17,7 +17,7 @@ assignments. See n26.core.views.htmx.
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST
@@ -35,7 +35,11 @@ from n26.core.owned import (
 )
 from n26.core.owned_actions import refund_words, refunded_credits, removal_words
 from n26.core.views.htmx import is_htmx, no_update
-from n26.core.views.permissions import _own_assignment_or_404, _safe_redirect
+from n26.core.views.permissions import (
+    _campaign_form_login,
+    _own_assignment_or_404,
+    _safe_redirect,
+)
 from n26.library.models import marked_name
 from n26.library.staged import sees_staged
 
@@ -746,8 +750,6 @@ def refund_assignment(request, pk):
 
 def _campaign_counter_update(request, assignment, gang, back, *, close=False):
     """Refresh a gang counter and, when displayed, its campaign table."""
-    from urllib.parse import urlsplit
-
     from n26.core.card import build_gang_card, build_modifier_index, carriers
     from n26.core.effects import compute_gang
     from n26.core.render import build_campaign_block
@@ -767,29 +769,9 @@ def _campaign_counter_update(request, assignment, gang, back, *, close=False):
         return no_update(request)
     messages.success(request, f"{counter.name} is now {counter.value}.")
 
-    sheet = None
-    if (
-        urlsplit(back).path == reverse("n26-campaign", args=[block.campaign_id])
-        and request.user.is_authenticated
-    ):
-        from n26.core.render import render_campaign
-        from n26.core.views.campaigns import _fill_addresses
-        from n26.core.views.permissions import _any_campaign_or_404
-
-        campaign = _any_campaign_or_404(
-            request, block.campaign_id, with_owner_badge=False
-        )
-        sheet = render_campaign(campaign, viewer=request.user)
-        _fill_addresses(
-            sheet,
-            campaign,
-            yours=campaign.owner_id == request.user.pk,
-            viewer=request.user,
-            request=request,
-            current_url=back,
-        )
-        if close:
-            sheet.table_focus_counter = str(assignment.pk)
+    sheet = _counter_table(
+        request, block.campaign_id, back, str(assignment.pk) if close else ""
+    )
     return with_toasts(
         request,
         render(
@@ -804,6 +786,48 @@ def _campaign_counter_update(request, assignment, gang, back, *, close=False):
             },
         ),
     )
+
+
+def _counter_table(request, campaign_id, back, focus):
+    from urllib.parse import urlsplit
+
+    sheet = None
+    if (
+        urlsplit(back).path == reverse("n26-campaign", args=[campaign_id])
+        and request.user.is_authenticated
+    ):
+        from n26.core.render import render_campaign
+        from n26.core.views.campaigns import _fill_addresses
+        from n26.core.views.permissions import _any_campaign_or_404
+
+        campaign = _any_campaign_or_404(request, campaign_id, with_owner_badge=False)
+        sheet = render_campaign(campaign, viewer=request.user)
+        _fill_addresses(
+            sheet,
+            campaign,
+            yours=campaign.owner_id == request.user.pk,
+            viewer=request.user,
+            request=request,
+            current_url=back,
+        )
+        sheet.table_focus_counter = focus
+    return sheet
+
+
+def _counter_snapshot(assignment, gang, miniature):
+    from n26.core.models import CounterValue
+
+    value = (
+        CounterValue.objects.filter(assignment=assignment)
+        .values_list("value", flat=True)
+        .first()
+    )
+    if value is None:
+        value = assignment.assignable.minimum
+    return {
+        "recorded": value,
+        "value": _shown_counter_value(assignment, gang, miniature, value),
+    }
 
 
 def _shown_counter_value(assignment, gang, miniature, recorded):
@@ -839,7 +863,7 @@ def _shown_counter_value(assignment, gang, miniature, recorded):
     return recorded if line is None else line.value
 
 
-@login_required
+@_campaign_form_login
 @require_http_methods(["GET", "POST"])
 def tally_counter(request, pk):
     """Adjust an authorised counter through an operation, respecting its minimum.
@@ -852,6 +876,8 @@ def tally_counter(request, pk):
     Gang owners can adjust their counters. Campaign arbitrators can also adjust
     counters caused by the gang's active campaign membership.
     """
+    from uuid import UUID
+
     from n26.analytics import EventVerb, N26Noun, record
     from n26.core.forms import CounterAdjustmentForm, IncomeValueForm
     from n26.core.operations import Refusal, operation
@@ -864,8 +890,6 @@ def tally_counter(request, pk):
         and "adjust" not in request.POST
         and "reset" not in request.POST
     ):
-        from uuid import UUID
-
         from n26.core.equip_purchase import UnavailableEquipment
         from n26.core.model_card_commands import tally_step
         from n26.core.models import EquipReceipt, Miniature
@@ -933,6 +957,11 @@ def tally_counter(request, pk):
         and not resetting
         and (request.method == "GET" or (adjusting and "value" in request.POST))
     )
+    wants_json = (
+        adjusting
+        and request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    )
     if adjusting:
         back = _safe_redirect(request, back, here).url
         if setting_income:
@@ -950,16 +979,13 @@ def tally_counter(request, pk):
         field_name = "value" if setting_income else "change"
 
         def adjustment_page():
-            from n26.core.models import CounterValue
+            from uuid import uuid4
 
-            value = (
-                CounterValue.objects.filter(assignment=assignment)
-                .values_list("value", flat=True)
-                .first()
-            )
-            if value is None:
-                value = assignment.assignable.minimum
-            total = _shown_counter_value(assignment, gang, miniature, value)
+            if wants_json and request.method == "POST":
+                return JsonResponse({"errors": dict(form.errors)}, status=422)
+            snapshot = _counter_snapshot(assignment, gang, miniature)
+            total = snapshot["value"]
+            value = snapshot["recorded"]
             preview = {
                 "value": total,
                 "recorded": value,
@@ -972,11 +998,12 @@ def tally_counter(request, pk):
                 "maximum": MOST_A_TALLY_MOVES,
                 "isIncome": income,
             }
-            if not is_htmx(request):
-                # The dialog keeps the field island inside its own form.
+            if wants_json or not is_htmx(request):
                 from django.middleware.csrf import get_token
 
                 preview["page"] = {
+                    "requestKey": str(uuid4()),
+                    "recoveryKey": f"counter-adjust:{request.user.pk}:{assignment.pk}",
                     "title": f"Edit {name}",
                     "action": reverse("n26-tally", args=[assignment.pk]),
                     "csrfToken": get_token(request),
@@ -991,6 +1018,8 @@ def tally_counter(request, pk):
                         {"label": f"Edit {name}"},
                     ],
                 }
+            if wants_json:
+                return JsonResponse(preview)
             response = render(
                 request,
                 "n26/includes/campaign_counter_dialog.html"
@@ -1036,15 +1065,73 @@ def tally_counter(request, pk):
             raise Http404(error.public_message) from None
         return _counter_step_response(request, gang, miniature, result, back)
 
+    if wants_json:
+        from n26.core.models import EquipReceipt
+
+        try:
+            key = UUID(request.POST.get("request_key", ""))
+        except ValueError:
+            return JsonResponse(
+                {"errors": {"__all__": ["Reopen the counter to save this change."]}},
+                status=422,
+            )
+        payload = {
+            "format": "counter-adjustment-v1",
+            "assignment": str(pk),
+            "intent": "reset" if resetting else field_name,
+            "amount": None if resetting else form.cleaned_data[field_name],
+            "baseline": request.POST.get("baseline", ""),
+        }
     try:
         with operation(gang, actor=request.user) as op:
-            # Recheck archive state under the operation lock in case an arbitrator removed the counter.
             if (
                 type(assignment)
                 .objects.filter(pk=assignment.pk, archived=True)
                 .exists()
             ):
                 raise Refusal(f"{name} is no longer on {gang.name}.")
+            assignment = _campaign_counter_or_404(request, pk)
+            if assignment.gang_root_id != gang.pk:
+                raise Http404
+            if wants_json:
+                receipt = EquipReceipt.objects.filter(
+                    gang=gang, request_key=key
+                ).first()
+                if receipt:
+                    if (
+                        receipt.actor_id != request.user.pk
+                        or receipt.payload != payload
+                    ):
+                        return JsonResponse(
+                            {
+                                "errors": {
+                                    "__all__": [
+                                        "This save key was used for another change. Reopen the counter."
+                                    ]
+                                }
+                            },
+                            status=409,
+                        )
+                    return _counter_result(
+                        request, assignment, gang, miniature, back, key
+                    )
+                if income:
+                    current = _counter_snapshot(assignment, gang, miniature)
+                    if (
+                        payload["baseline"]
+                        != f"{current['value']}:{current['recorded']}"
+                    ):
+                        return JsonResponse(
+                            {
+                                "current": current,
+                                "errors": {
+                                    "__all__": [
+                                        "Income changed. Review the current amounts before saving."
+                                    ]
+                                },
+                            },
+                            status=409,
+                        )
             if setting_income or (adjusting and change < 0):
                 from n26.core.models import CounterValue
 
@@ -1076,6 +1163,8 @@ def tally_counter(request, pk):
                 if resetting:
                     change = assignment.assignable.minimum - value
             standing = op.tally(assignment, change) if change else value
+            if wants_json:
+                op.record_equip_receipt(key, payload, {"standing": standing})
     except Refusal as refusal:
         if adjusting:
             form.add_error(field_name, str(refusal))
@@ -1097,6 +1186,8 @@ def tally_counter(request, pk):
         action="tally",
         change=change,
     )
+    if wants_json:
+        return _counter_result(request, assignment, gang, miniature, back, key)
     if miniature is not None and is_htmx(request):
         # Inline steps update without a toast; dialog adjustments announce the result and close the panel.
         landing = back or reverse("n26-edit-fighter", args=[miniature.pk])
@@ -1126,6 +1217,24 @@ def tally_counter(request, pk):
     else:
         messages.success(request, f"{name} is now {standing}.")
     return _safe_redirect(request, back, here)
+
+
+def _counter_result(request, assignment, gang, miniature, back, key):
+    from n26.core.campaign_table import gang_table_props
+    from n26.core.models import CampaignMembership
+
+    result = {**_counter_snapshot(assignment, gang, miniature), "requestKey": str(key)}
+    if request.POST.get("table") and miniature is None:
+        campaign_id = (
+            CampaignMembership.objects.filter(gang=gang, left__isnull=True)
+            .values_list("campaign_id", flat=True)
+            .first()
+        )
+        if campaign_id:
+            sheet = _counter_table(request, campaign_id, back, str(assignment.pk))
+            if sheet:
+                result["table"] = gang_table_props(sheet)
+    return JsonResponse(result)
 
 
 def counter_feedback(request, gang, result):

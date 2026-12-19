@@ -9,12 +9,37 @@ Convert malformed ULID validation errors into 404 responses. Load relations
 needed by common headers and figure strips with the guarded resource.
 """
 
+from functools import wraps
+
+from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.http import Http404, HttpResponseRedirect
+from django.http import Http404, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from n26.impersonation import note_page_subject
+
+
+def _campaign_form_json(request):
+    return (
+        request.method == "POST"
+        and request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    )
+
+
+def _campaign_form_login(view):
+    html_login = login_required(view)
+
+    @wraps(view)
+    def authenticated(request, *args, **kwargs):
+        if not request.user.is_authenticated and _campaign_form_json(request):
+            return JsonResponse(
+                {"error": "Sign in again to save this change."}, status=401
+            )
+        return html_login(request, *args, **kwargs)
+
+    return authenticated
 
 
 def own_address(request, url):

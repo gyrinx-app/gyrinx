@@ -1,12 +1,14 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi, afterEach } from "vitest";
 import {
-    CampaignAddition,
+    AdditionWorkflow as CampaignAddition,
     type CampaignAdditionProps,
 } from "./CampaignAddition";
 
 const counter: CampaignAdditionProps = {
     kind: "counter",
+    requestKey: "key",
+    recoveryKey: "create-counter",
     title: "Add a counter",
     lead: "A value every gang in the campaign tracks, such as Reputation.",
     action: "/n26/campaigns/dust/counters/add/",
@@ -224,4 +226,30 @@ it("keeps the submit control busy after the form is sent", () => {
         screen.getByRole<HTMLButtonElement>("button", { name: "Add counter" })
             .disabled,
     ).toBe(true);
+});
+
+afterEach(() => {
+    sessionStorage.clear();
+    vi.unstubAllGlobals();
+});
+it("keeps the starting value when a counter name is taken", async () => {
+    vi.stubGlobal(
+        "fetch",
+        vi
+            .fn()
+            .mockResolvedValue(
+                Response.json(
+                    { errors: { name: ["Name taken."] } },
+                    { status: 422 },
+                ),
+            ),
+    );
+    render(<CampaignAddition {...counter} />);
+    fireEvent.change(screen.getByRole("spinbutton"), {
+        target: { value: "9" },
+    });
+    fireEvent.submit(submitted("Add counter").form);
+    expect(await screen.findByText("Name taken.")).toBeTruthy();
+    expect(screen.getByRole("spinbutton")).toHaveProperty("value", "9");
+    expect(screen.getByText("Please fix 1 issue in the form.")).toBeTruthy();
 });

@@ -1,3 +1,6 @@
+import { CommandFormPage } from "../../ui/CommandFormPage";
+import { fieldErrors } from "../../http/command";
+import { useWorkflowForm } from "../../ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
     Breadcrumbs,
@@ -50,10 +53,24 @@ type AdditionPage = {
 };
 
 export type CampaignAdditionProps =
-    | (AdditionPage & { kind: "counter"; opening: NumberField })
+    | (AdditionPage & {
+          kind: "counter";
+          opening: NumberField;
+          requestKey: string;
+          recoveryKey: string;
+      })
     | (AdditionPage & { kind: "label"; options: TextField });
 
-export function CampaignAddition(props: CampaignAdditionProps) {
+export function AdditionWorkflow(props: CampaignAdditionProps) {
+    return props.kind === "counter" ? (
+        <NewCounter {...props} />
+    ) : (
+        <CampaignAddition {...props} />
+    );
+}
+function CampaignAddition(
+    props: Extract<CampaignAdditionProps, { kind: "label" }>,
+) {
     const [pending, setPending] = useState(false);
     const submitting = useRef(false);
 
@@ -75,8 +92,6 @@ export function CampaignAddition(props: CampaignAdditionProps) {
         submitting.current = true;
         setPending(true);
     }
-
-    const nameId = props.kind === "counter" ? "counter-name" : "label-name";
 
     return (
         <WorkflowPage
@@ -119,6 +134,15 @@ export function CampaignAddition(props: CampaignAdditionProps) {
                 name="csrfmiddlewaretoken"
                 value={props.csrfToken}
             />
+            <AdditionFields {...props} />
+        </WorkflowPage>
+    );
+}
+
+function AdditionFields(props: CampaignAdditionProps) {
+    const nameId = props.kind === "counter" ? "counter-name" : "label-name";
+    return (
+        <>
             {props.errors.length > 0 && <FieldErrors errors={props.errors} />}
             <FormSection boxed title={props.sectionTitle}>
                 <Field
@@ -167,6 +191,88 @@ export function CampaignAddition(props: CampaignAdditionProps) {
                     </Field>
                 )}
             </FormSection>
-        </WorkflowPage>
+        </>
+    );
+}
+
+function NewCounter(
+    props: Extract<CampaignAdditionProps, { kind: "counter" }>,
+) {
+    const workflow = useWorkflowForm({
+        values: { request_key: props.requestKey },
+        errors: { name: props.name.errors, opening: props.opening.errors },
+        csrfToken: props.csrfToken,
+        commandHref: props.action,
+        recoveryKey: props.recoveryKey,
+        interpret(status, data) {
+            if (
+                status === 200 &&
+                typeof data.nextUrl === "string" &&
+                data.nextUrl.startsWith("/") &&
+                new URL(data.nextUrl, location.href).origin === location.origin
+            )
+                return { kind: "saved", nextUrl: data.nextUrl };
+            if ((status === 422 || status === 409) && fieldErrors(data.errors))
+                return {
+                    kind: status === 409 ? "conflict" : "invalid",
+                    errors: data.errors,
+                };
+            return null;
+        },
+    });
+    const restored = workflow.recoveredSubmission?.body;
+    return (
+        <CommandFormPage
+            workflow={workflow}
+            action={props.action}
+            title={props.title}
+            lead={props.lead}
+            breadcrumb={
+                <Breadcrumbs
+                    items={props.breadcrumbs.map((crumb) =>
+                        crumb.person
+                            ? { label: <UserLink {...crumb.person} /> }
+                            : {
+                                  label: crumb.label,
+                                  href: crumb.href || undefined,
+                              },
+                    )}
+                />
+            }
+            cancelUrl={props.cancelUrl}
+            csrfToken={props.csrfToken}
+            inlineFields={["name", "opening"]}
+            onReview={
+                workflow.conflicted
+                    ? () => workflow.review(props.action)
+                    : undefined
+            }
+            submitLabel={
+                workflow.conflicted
+                    ? "Review current form"
+                    : workflow.uncertain
+                      ? "Retry save"
+                      : props.submitLabel
+            }
+        >
+            <input
+                type="hidden"
+                name="request_key"
+                value={workflow.values.request_key}
+            />
+            <AdditionFields
+                {...props}
+                name={{
+                    ...props.name,
+                    errors: workflow.errors.name ?? [],
+                    value: restored?.get("name") ?? props.name.value,
+                }}
+                opening={{
+                    ...props.opening,
+                    errors: workflow.errors.opening ?? [],
+                    value: restored?.get("opening") ?? props.opening.value,
+                }}
+            />
+        </CommandFormPage>
     );
 }

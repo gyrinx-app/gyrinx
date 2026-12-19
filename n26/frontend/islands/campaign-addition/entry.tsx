@@ -1,6 +1,6 @@
 import { mount as mountRoot } from "../../runtime/mount";
 import {
-    CampaignAddition,
+    AdditionWorkflow as CampaignAddition,
     type CampaignAdditionProps,
 } from "./CampaignAddition";
 
