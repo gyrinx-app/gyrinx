@@ -44,6 +44,23 @@ current gang pick, holding revision or linked equipment. The shared list only
 accepts changes that [the roll workflow](../core/rolled_results.py) can both
 preview and apply. A Trading Post contribution still needs a visit.
 
+### Treatment and equipment
+
+Use `TreatModel` for a D6 treatment. Content names the eligible profiles, the
+lasting effect type, the threshold and whether a critical target recovers
+without a roll. Adding `MedicalCare` limits candidates to critical patients and
+provides prices, supplier and discount rules, a stabilisation threshold and
+the fixed tens digit of a D66 injury table. A characteristic test with separate
+pass and fail outcomes belongs to `ModelCheck`.
+
+Both paid treatment and fighter checks use the same
+[equipment review](../core/equipment_disposal.py) as a post-battle report.
+The review follows parent and grant relationships so a weapon and its
+accessories stay together. If moving a package would also affect another
+holder, it stays put. The action snapshots these decisions before payment
+and rechecks them on confirmation. The operation owns movement, removal
+and ledger entries.
+
 ## Runtime
 
 Starting an action creates an unpaid draft. A player can leave and resume it.

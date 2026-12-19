@@ -5103,6 +5103,139 @@ def test_medical_escort_confirmed_treatment(
     assert patient.name in receipt["facts"]["reviewChoice"]["title"]
 
 
+def test_treatment_equipment_preview_loads_names_in_batches(
+    ended_sequence, player, homebrew
+):
+    from types import SimpleNamespace
+
+    from n26.core import equipment_disposal
+    from n26.core.models import Miniature
+    from n26.core.operations import operation
+    from n26.library import authoring
+
+    gang, fighter, _ = ended_sequence
+    record = SimpleNamespace(gang_id=gang.pk)
+    kit = [authoring.create_wargear(f"Filter {i}", pack=homebrew) for i in range(6)]
+
+    def measure(additions):
+        with operation(gang, actor=player) as op:
+            for item in additions:
+                op.assign(item, miniature=fighter)
+        fresh = Miniature.objects.get(pk=fighter.pk)
+        with CaptureQueriesContext(connection) as queries:
+            report = equipment_disposal.preview(record, fresh)
+        return report["names"], len(queries)
+
+    small, first = measure(kit[:1])
+    large, second = measure(kit[1:])
+    assert small == [kit[0].name]
+    assert large == [item.name for item in kit]
+    assert second == first
+
+
+@pytest.mark.parametrize(
+    "kit,faces,status,injury",
+    [
+        ("stash", [1], "dead", None),
+        ("lost", [1], "dead", None),
+        ("keep", [1], "dead", None),
+        ("stash", [2, 4], "recovery", 24),
+        ("lost", [4], "recovery", None),
+        ("stale", [], "critical", None),
+    ],
+)
+def test_custom_treatment_keeps_equipment_together(
+    ended_sequence,
+    player,
+    make_profile,
+    homebrew,
+    client,
+    monkeypatch,
+    kit,
+    faces,
+    status,
+    injury,
+):
+    from n26.core.models import ActionRecord, LedgerEvent
+    from n26.core.operations import operation
+    from n26.core.status import Status
+    from n26.library import authoring
+    from n26.library.models import Dice
+    from n26.tests.sandbox.actions import attach, give_weapon, hire
+
+    gang, patient, start = ended_sequence
+    escort = hire(gang, make_profile("Mechanic"), "Thorn")
+    kind = authoring.create_slot_type("Damage", is_lasting_effect=True, pack=homebrew)
+    table = authoring.create_picklist(
+        "Repairs", kind, dice="d66", roll_selects="band", pack=homebrew
+    )
+    scar = authoring.create_pickable("Worn gears", kind, pack=homebrew)
+    authoring.add_picklist_member(table, scar, roll_low=21, roll_high=26, pack=homebrew)
+    slot = authoring.create_slot("Damage", kind, table, min_picks=0, pack=homebrew)
+    care = authoring.medical_care(11, 9, 3, 2, slot, pack=homebrew)
+    treatment = authoring.treat_model(
+        patient.membership.profile.profile_type,
+        kind,
+        5,
+        medical_care=care,
+        pack=homebrew,
+    )
+    action = authoring.create_action(
+        "Emergency repairs",
+        "post_cycle",
+        outcomes=[authoring.create_outcome("Refit", treatment, pack=homebrew)],
+        requires_ended_cycle=True,
+        pack=homebrew,
+    )
+    gun = give_weapon(patient, authoring.create_weapon("Hammer", pack=homebrew))
+    sight = attach(gun, authoring.create_weapon_accessory("Lens", pack=homebrew))
+    with operation(gang, actor=player) as op:
+        op.assign(action, miniature=escort)
+        op.set_status(patient, Status.CRITICAL)
+    balance = gang.recompute_credits()
+    choose = start(action, escort)
+    response = client.post(
+        choose["commandHref"],
+        {
+            **choose["values"],
+            "selection": str(patient.pk),
+            "plan": "treat",
+            "units": 1,
+            "kit": "stash" if kit == "stale" else kit,
+        },
+    )
+    assert response.status_code == 200, response.content
+    review = client.get(response.json()["nextUrl"], follow=True).context["action_props"]
+    assert [row["label"] for row in review["facts"]["reviewChoice"]["groups"]] == [
+        "1–2",
+        "3–4",
+        "5+",
+    ]
+    rolls = iter(faces)
+    monkeypatch.setattr(Dice, "roll", lambda dice: next(rolls))
+    if kit == "stale":
+        attach(gun, authoring.create_weapon_accessory("Guard", pack=homebrew))
+    completed = client.post(review["commandHref"], review["values"])
+    record = ActionRecord.objects.get(action=action)
+    if kit == "stale":
+        assert completed.status_code in (400, 409, 422)
+        assert not record.ledger_events.filter(kind=LedgerEvent.Kind.ROLLED).exists()
+        assert gang.recompute_credits() == balance
+    else:
+        assert completed.status_code == 200, completed.content
+        assert client.post(review["commandHref"], review["values"]).json()["replayed"]
+        assert gang.recompute_credits() == balance - 20
+        assert record.review["model_result"]["injury_roll"] == injury
+    patient.refresh_from_db()
+    assert patient.status == status
+    for part in (gun, sight):
+        part.refresh_from_db()
+        assert part.archived == (status == "dead" and kit == "lost")
+        assert bool(part.stash_root_id) == (status == "dead" and kit == "stash")
+    gang.refresh_from_db()
+    assert_reconciled(gang)
+
+
 def test_medical_escort_supplier_and_conflicting_bionics(
     bionics, player, client, make_profile, monkeypatch
 ):

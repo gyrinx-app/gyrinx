@@ -2,7 +2,7 @@
 
 from django.db.models import F, Q
 
-from n26.core import medical_care
+from n26.core import equipment_disposal
 from n26.core.action_participants import cycle_history
 from n26.core.models import Assignment, LedgerEvent, Miniature
 from n26.core.status import Status
@@ -151,7 +151,7 @@ def branch(record, patient, result):
         else:
             fact("Status", Status(result.status).label)
     if result.stash_equipment:
-        kit = medical_care.equipment(record, patient)
+        kit = equipment_disposal.preview(record, patient)
         plan["kit"] = kit
         fact("Equipment to stash", ", ".join(kit["names"]) or "None")
         for exclusion in kit["exclusions"]:
@@ -275,10 +275,8 @@ def apply(op, record, result, target, plan):
         _convert(op, record, patient, result.profile, plan)
     if result.effects_id:
         op.assign(result.effects, miniature=patient, paid=0, action_record=record)
-    for row in Assignment.objects.filter(
-        pk__in=plan.get("kit", {}).get("roots", []), gang_root=record.gang
-    ):
-        op.move(row, record.gang.stash, note=str(record.action), action_record=record)
+    if "kit" in plan:
+        equipment_disposal.apply(op, record, patient, plan["kit"], "stash")
     if result.status:
         op.set_status(
             patient, result.status, note=str(record.action), action_record=record
