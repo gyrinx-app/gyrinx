@@ -330,6 +330,7 @@ def check_gallery(page, name):
                 "Enter a valid email address.",
             )
         if name in ("galleries/compare-button", "galleries/compare-primitives"):
+            check_button_pairs(page)
             check_paired_source(page)
     elif name == "galleries/primitives":
         expect(frames).to_have_count(catalog.PRIMITIVES.count)
@@ -379,6 +380,32 @@ def check_gallery(page, name):
         expect(frame.get_by_role("status")).to_contain_text("Sticky")
         frame.get_by_role("button", name="Dismiss").click()
         expect(frame.get_by_role("status")).to_be_hidden()
+
+
+def check_button_pairs(page):
+    # Busy controls keep their labels in the DOM. Compare both the action
+    # and its footprint, including links that look like buttons.
+    for demo in catalog.BY_SLUG["button"].react_demos:
+        rows = []
+        for kind in ("Cotton", "React"):
+            title = f"button · {demo.title} · {kind}"
+            frame = page.get_by_title(title, exact=True).content_frame
+            controls = frame.locator("[data-gallery-example] :is(button, a)")
+            expect(controls.first).to_be_visible()
+            rows.append(
+                # An inline link can include the space before the next word.
+                # Its type and padding should match even when that space moves.
+                controls.evaluate_all("""buttons => buttons.map(b => {
+                    const style = getComputedStyle(b)
+                    return [
+                        b.tagName, b.type, b.textContent.trim(), !!b.disabled,
+                        b.dataset.busy ?? null, style.fontSize, style.padding,
+                        style.display === "inline" ? null : b.offsetWidth, b.offsetHeight
+                    ]
+                })""")
+            )
+        cotton, react = rows
+        assert cotton and cotton == react, (demo.slug, cotton, react)
 
 
 def check_error_pair(page, title, label, message):

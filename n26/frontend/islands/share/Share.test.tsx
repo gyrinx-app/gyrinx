@@ -106,7 +106,8 @@ describe("Share", () => {
     it("draws the extra-small ghost link and hides the word below sm", () => {
         const link = renderShare();
         expect(link.getAttribute("href")).toBe("/n26/g/1/");
-        expect(link.className).toContain(cotton.buttonLinkBySize.xs.ghost);
+        expect(link.className).toContain(cotton.buttons.link.plain.ghost);
+        expect(link.className).toContain(cotton.buttons.sizes.xs);
         expect(link.className).toContain(
             "!inline-flex min-h-5 items-center gap-1.5 !py-px",
         );

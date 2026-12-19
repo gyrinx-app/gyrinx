@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import cotton from "../generated/cotton.json";
+import { buttonClasses } from "./Button";
 import { useAnchoredPlacement, useDismiss } from "./anchoredPanel";
 import { Glyph } from "./glyph";
 import { Tabs } from "./Tabs";
@@ -105,7 +106,7 @@ export function RosterBreakdown({ roster }: { roster: RosterSummaryData }) {
                 <button
                     ref={trigger}
                     type="button"
-                    className={cotton.buttonSmall.default}
+                    className={buttonClasses({ size: "sm" })}
                     aria-label={label}
                     aria-haspopup="dialog"
                     aria-expanded={open}

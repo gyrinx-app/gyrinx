@@ -435,7 +435,10 @@ describe("ActionMenu rendering", () => {
         await user.click(trigger);
         expect(chevron.getAttribute("class")).toContain("rotate-180");
         expect(trigger.className).toContain("px-1.5!");
-        expect(trigger.className).toContain(cotton.buttonSmall.default);
+        expect(trigger.className).toContain(
+            cotton.buttons.button.plain.default,
+        );
+        expect(trigger.className).toContain(cotton.buttons.sizes.sm);
     });
 
     it("draws the ellipsis trigger without turning", async () => {
@@ -444,7 +447,8 @@ describe("ActionMenu rendering", () => {
         await user.click(trigger);
         for (const svg of trigger.querySelectorAll("svg"))
             expect(svg.getAttribute("class")).not.toContain("rotate-180");
-        expect(trigger.className).toContain(cotton.buttonSmall.ghost);
+        expect(trigger.className).toContain(cotton.buttons.button.plain.ghost);
+        expect(trigger.className).toContain(cotton.buttons.sizes.sm);
     });
 
     it("draws link labels as text", async () => {

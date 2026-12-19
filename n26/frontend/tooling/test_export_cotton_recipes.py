@@ -1,4 +1,6 @@
-from n26.frontend.tooling.export_cotton_recipes import recipes
+from itertools import product
+
+from n26.frontend.tooling.export_cotton_recipes import classes, recipes
 
 
 def test_changelog_recipes_keep_cotton_badge_and_sidebar_classes():
@@ -77,7 +79,36 @@ def test_radio_card_recipes_keep_the_cotton_layout_and_states():
     assert "n26-icon-inline" in radio["card"]["flairUnwrapped"]
     assert "ml-1.5" in radio["card"]["flair"]
     assert "bg-amber-100" in form["badge"]
-    assert form["buttonSmall"]["primary"] != form["button"]["primary"]
+
+
+def test_button_sizes_and_appearances_match_cotton():
+    from n26.designsystem.catalog import BY_SLUG
+
+    # Take the supported options from the public API, independently of the
+    # lists in the exporter. Class order can differ without affecting CSS.
+    options = BY_SLUG["button"].api.enums
+    buttons = recipes()["buttons"]
+    elements = (("link", "a", 'href="/"'), ("button", "button", ""))
+    for size, variant, element, outlined, compact in product(
+        options["size"], options["variant"], elements, (False, True), (False, True)
+    ):
+        kind, tag, href = element
+        style = "outlined" if outlined else "plain"
+        narrow = compact and variant not in ("text", "text-danger")
+        widths = buttons["compact" if narrow else "sizes"]
+        expected = classes(
+            f'<c-ui.button {href} variant="{variant}" size="{size}" '
+            f':outlined="{outlined}" :compact="{compact}">Save</c-ui.button>',
+            tag,
+        )[0]
+        actual = f"{buttons[kind][style][variant]} {widths[size]}"
+        assert sorted(actual.split()) == sorted(expected.split()), (
+            size,
+            variant,
+            kind,
+            style,
+            compact,
+        )
 
 
 def test_action_menu_recipe_reads_the_kit_dropdown():

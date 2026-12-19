@@ -9,6 +9,7 @@ import {
     type ReactNode,
 } from "react";
 import cotton from "../generated/cotton.json";
+import { buttonClasses } from "./Button";
 import { isVirtualClick } from "./ActionMenu";
 import { useAnchoredPlacement, useDismiss } from "./anchoredPanel";
 
@@ -31,9 +32,7 @@ export function MenuButton({
     title,
     size = "default",
     disabled = false,
-    className = size === "sm"
-        ? cotton.buttonSmall.default
-        : cotton.button.default,
+    className = buttonClasses({ size }),
     trigger,
     align = "end",
     minWidth = "12rem",

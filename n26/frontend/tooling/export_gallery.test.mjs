@@ -92,9 +92,17 @@ test("discovers core, direct module and optional reorder components", () => {
             type.includes("type ActionMenuItem ="),
         ),
     );
-    assert.equal(gallery.Button.source, "n26/frontend/ui/index.tsx");
-    assert.match(gallery.Button.signature, /keyof typeof cotton\.button/);
-    assert.equal(gallery.Button.module, "ui");
+    assert.equal(gallery.Button.source, "n26/frontend/ui/Button.tsx");
+    assert.match(gallery.Button.signature, /ButtonAppearance/);
+    for (const api of [gallery.Button, gallery.ButtonLink]) {
+        assert.equal(api.module, "ui");
+        assert.ok(
+            api.types.some((type) => type.includes("type ButtonLinkSize =")),
+        );
+        assert.ok(
+            api.types.some((type) => type.includes("type ButtonLinkVariant =")),
+        );
+    }
     assert.equal(gallery.ActionMenu.module, "ui");
     assert.equal(gallery.ReorderItem.module, "ui/reorder");
     assert.equal(gallery.PickList.module, "ui/PickList");
