@@ -1,6 +1,13 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import cotton from "../generated/cotton.json";
-import { FilterMenu, Icon, RangeMenu, SearchBar, Tabs } from "./index";
+import {
+    FilterMenu,
+    Icon,
+    RangeMenu,
+    SearchBar,
+    SectionHeading,
+    Tabs,
+} from "./index";
 
 export type CatalogueEntry = {
     key: string;
@@ -106,6 +113,8 @@ export function CatalogueFrame<T extends CatalogueEntry>(
                 })),
         [props.sections, props.filters, term, categories, range, maxPoints],
     );
+    // Filtering down to one match must not replace the section navigation.
+    const onlySection = allSections.length === 1 ? allSections[0] : null;
     const live = allSections.filter((section) => section.count > 0);
     const active = live.find((section) => section.name === chosen) ?? live[0];
     const visibleCategories =
@@ -228,6 +237,17 @@ export function CatalogueFrame<T extends CatalogueEntry>(
                     </>
                 )}
                 <div className={recipe.summary}>
+                    {onlySection &&
+                        onlySection.name !== "Uncategorised" &&
+                        onlySection.name !== props.scopeLabel && (
+                            <SectionHeading
+                                level={2}
+                                variant="compact"
+                                className="wrap-anywhere"
+                            >
+                                {onlySection.name}
+                            </SectionHeading>
+                        )}
                     <span role="status" aria-live="polite" aria-atomic="true">
                         <span className={recipe.summaryCount}>
                             {active?.count ?? 0}
@@ -320,30 +340,39 @@ export function CatalogueFrame<T extends CatalogueEntry>(
         </>
     );
 
+    const results = onlySection ? (
+        <>
+            {stickyControls(null)}
+            {activePanel}
+        </>
+    ) : (
+        <Tabs
+            label={props.sectionLabel}
+            value={active?.name ?? ""}
+            onChange={chooseSection}
+            variant="catalogue"
+            mobile={{
+                visibleLimit: 2,
+                heading: "Which section",
+                menuLabel: "Other sections",
+                placeholder: "Search sections",
+            }}
+            wrapStrip={stickyControls}
+            tabs={live.map((section) => ({
+                id: section.name,
+                label: section.name,
+                suffix: (
+                    <span className={recipe.tabCount}>{section.count}</span>
+                ),
+                content: section === active ? activePanel : null,
+            }))}
+        />
+    );
+
     return (
         <div>
             {props.navigation}
-            <Tabs
-                label={props.sectionLabel}
-                value={active?.name ?? ""}
-                onChange={chooseSection}
-                variant="catalogue"
-                mobile={{
-                    visibleLimit: 2,
-                    heading: "Which section",
-                    menuLabel: "Other sections",
-                    placeholder: "Search sections",
-                }}
-                wrapStrip={stickyControls}
-                tabs={live.map((section) => ({
-                    id: section.name,
-                    label: section.name,
-                    suffix: (
-                        <span className={recipe.tabCount}>{section.count}</span>
-                    ),
-                    content: section === active ? activePanel : null,
-                }))}
-            />
+            {results}
             {!active && (
                 <div className={recipe.empty}>
                     {filtering ? (

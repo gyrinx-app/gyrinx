@@ -110,6 +110,21 @@ const desktopTabs = () =>
     within(screen.getAllByRole("tablist", { name: "Profile sections" })[0]);
 
 describe("Hire catalogue", () => {
+    it("shows uncategorised profiles directly after the list controls", async () => {
+        const user = userEvent.setup();
+        render(<Catalogue {...data} sections={[data.sections[2]]} />);
+        expect(screen.queryByText("Uncategorised")).toBeNull();
+        expect(screen.queryByRole("tablist")).toBeNull();
+        expect(screen.getByRole("status").textContent).toBe("1 profile");
+        expect(screen.getByRole("link", { name: "Gang list" })).toBeTruthy();
+        screen.getByRole("button", { name: "Price Any" }).focus();
+        await user.tab();
+        expect(document.activeElement).toBe(
+            screen.getByRole("button", { name: "Show card for Drifter" }),
+        );
+        expect(screen.getByRole("link", { name: "Hire Drifter" })).toBeTruthy();
+    });
+
     it("changes the displayed selection and confirmation URL without fetching previews", async () => {
         const user = userEvent.setup();
         const fetcher = vi.fn();
@@ -213,10 +228,15 @@ describe("Hire catalogue", () => {
         expect(beasts.getAttribute("aria-selected")).toBe("true");
         await user.keyboard("{End}");
         expect(screen.getByRole("link", { name: "Hire Drifter" })).toBeTruthy();
+        const search = screen.getByRole("searchbox");
+        await user.type(search, "Drifter");
+        expect(desktopTabs().getAllByRole("tab")).toHaveLength(1);
         act(() => {
             window.history.replaceState(null, "", "?section=Fighters");
             window.dispatchEvent(new PopStateEvent("popstate"));
         });
+        expect(screen.getByRole("link", { name: "Hire Drifter" })).toBeTruthy();
+        await user.clear(search);
         expect(screen.getByRole("link", { name: "Hire Ganger" })).toBeTruthy();
     });
 

@@ -82,6 +82,41 @@ function renderCatalogue({
     );
 }
 
+it("keeps a single section heading with its filtered count and skips redundant tab stops", async () => {
+    const user = userEvent.setup();
+    renderCatalogue({ sections: [sampleSections[0]] });
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByRole("tabpanel")).toBeNull();
+    const heading = screen.getByRole("heading", { name: "Armour" });
+    const count = screen.getByRole("status");
+    expect(count.textContent).toBe("2 items");
+    const search = screen.getByRole("searchbox");
+    await user.type(search, "vest");
+    expect(count.textContent).toBe("1 of 2 items");
+    screen.getByRole("button", { name: "Collapse all" }).focus();
+    await user.tab();
+    const category = screen.getByRole("button", { name: "Protective gear" });
+    expect(document.activeElement).toBe(category);
+    await user.keyboard("{Enter}");
+    expect(category.getAttribute("aria-expanded")).toBe("false");
+    await user.type(search, "s");
+    expect(count.textContent).toBe("0 items");
+    expect(heading.isConnected).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(count.textContent).toBe("2 items");
+    expect(screen.getByText("Mesh vest").closest("[hidden]")).toBeNull();
+});
+
+it("keeps the count without repeating the scope when managing a single list", () => {
+    renderCatalogue({
+        sections: [{ ...sampleSections[2], name: "Prospector stores" }],
+        filters: false,
+    });
+    expect(screen.queryByText("Prospector stores")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("1 item");
+    expect(screen.getByText("Loose straps")).toBeTruthy();
+});
+
 it("updates the category count and results together on Apply filters", async () => {
     const user = userEvent.setup();
     renderCatalogue();
