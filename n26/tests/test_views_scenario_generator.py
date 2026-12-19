@@ -1,7 +1,6 @@
 """The scenario generator page: rolling, choosing, and who may do what
 with a result."""
 
-import json
 from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
@@ -89,7 +88,7 @@ def test_the_page_opens_with_three_components_to_roll_and_a_side_job_to_choose(
     assert form.side_job_picks() == [""]
     body = response.content.decode()
     assert "Roll a D6" in body and "Leave out" in body
-    assert 'aria-label="Share result"' not in body
+    assert not island_props(response, "scenario-generator")["results"]
 
 
 def test_a_signed_out_reader_is_sent_to_sign_in(client, campaign):
@@ -108,9 +107,9 @@ def test_generating_rolls_every_table_and_no_side_job_by_default(client, campaig
         "objective",
         "crew",
     ]
-    body = response.content.decode()
-    assert "Generate again" in body
-    assert 'aria-label="Share result"' in body
+    page = island_props(response, "scenario-generator")
+    assert page["results"]
+    assert page["shareUrl"]
 
 
 def test_a_pick_can_choose_an_entry_or_leave_a_table_out(client, campaign):
@@ -137,12 +136,10 @@ def test_sharing_keeps_query_separators_and_reproduces_the_complete_result(
         client, campaign, deployment_pick="3", side_job_pick="leave"
     )
     response = client.get(location)
-    soup = BeautifulSoup(response.content, "html.parser")
-    host = soup.select_one('[data-react-name="share"]')
-    props = json.loads(soup.find(id=host["data-react-props"]).string)
-    assert props["url"] == response.wsgi_request.get_full_path()
-    assert "&amp;" not in props["url"]
-    shared = client.get(props["url"])
+    props = island_props(response, "scenario-generator")
+    assert props["shareUrl"] == response.wsgi_request.get_full_path()
+    assert "&amp;" not in props["shareUrl"]
+    shared = client.get(props["shareUrl"])
     assert [r.roll for r in shared.context["scenario"]] == [
         int(query[key][0]) for key in ("deployment", "objective", "crew")
     ]
@@ -177,7 +174,7 @@ def test_a_link_with_a_component_off_its_table_shows_no_scenario(client, campaig
         generator_url(campaign), {"deployment": "7", "objective": "2"}
     )
     assert response.context["scenario"] == []
-    assert "not on its table" in response.content.decode()
+    assert island_props(response, "scenario-generator")["wrong"]
 
 
 def test_rendering_more_components_does_not_add_database_queries(client, campaign):
@@ -200,24 +197,23 @@ class TestWhoGetsWhichButton:
 
     def test_the_arbitrator_may_save_record_and_share(self, client, campaign):
         response = client.get(generator_url(campaign), self.query)
-        assert response.context["record_href"]
-        assert response.context["save_href"] == f"{save_url(campaign)}?deployment=3"
-        body = response.content.decode()
-        assert "Save to log" in body
-        assert 'aria-label="Share result"' in body
+        assert response.context["page"]["recordUrl"]
+        assert (
+            response.context["page"]["saveUrl"] == f"{save_url(campaign)}?deployment=3"
+        )
+        assert island_props(response, "scenario-generator")["shareUrl"]
 
     def test_a_player_may_save_record_and_share(self, client, campaign, player):
         response = client.get(generator_url(campaign), self.query)
-        assert response.context["record_href"]
-        assert response.context["save_href"]
+        assert response.context["page"]["recordUrl"]
+        assert response.context["page"]["saveUrl"]
 
     def test_anybody_else_may_only_share(self, client, campaign, stranger):
         response = client.get(generator_url(campaign), self.query)
-        assert not response.context["record_href"]
-        assert not response.context["save_href"]
-        body = response.content.decode()
-        assert "Save to log" not in body
-        assert 'aria-label="Share result"' in body
+        assert not response.context["page"]["recordUrl"]
+        assert not response.context["page"]["saveUrl"]
+        page = island_props(response, "scenario-generator")
+        assert page["shareUrl"] and not page["connectUrl"]
 
 
 def saved_events():
@@ -232,7 +228,7 @@ class TestSaving:
             client, campaign, deployment_pick="3", side_job_pick="leave"
         )
         page = client.get(location)
-        saving = client.get(page.context["save_href"])
+        saving = client.get(page.context["page"]["saveUrl"])
         expected = {key: value[0] for key, value in query.items()}
         assert parse_qs(urlparse(saving.context["cancel_url"]).query) == query
         action = saving.context["action_url"]
@@ -421,7 +417,7 @@ class TestRecordingTheResult:
         self, client, campaign
     ):
         response = client.get(generator_url(campaign), {"deployment": "6", "crew": "2"})
-        assert response.context["record_href"] == (
+        assert response.context["page"]["recordUrl"] == (
             f"{self.add_url(campaign)}?deployment=6&crew=2"
         )
 
@@ -582,21 +578,26 @@ def campaign_print_url(campaign):
 
 
 class TestPrintingFromTheCampaign:
-    def test_print_comes_first_for_whoever_may_record(self, client, campaign):
+    def test_print_preserves_picks_for_whoever_may_record(self, client, campaign):
         response = client.get(
             generator_url(campaign), {"deployment": "4", "side_job_pick": "leave"}
         )
-        body = response.content.decode()
-        print_link = f'href="{campaign_print_url(campaign)}?side_job_pick=leave&amp;deployment=4"'
-        assert print_link in body
-        assert body.index(print_link) < body.index("Save to log")
+        page = island_props(response, "scenario-generator")
+        assert (
+            page["printUrl"]
+            == f"{campaign_print_url(campaign)}?side_job_pick=leave&deployment=4"
+        )
+        assert page["saveUrl"]
 
     def test_a_reader_who_may_not_record_may_still_print(
         self, client, campaign, stranger
     ):
-        body = client.get(generator_url(campaign), {"deployment": "4"}).content.decode()
-        assert f'href="{campaign_print_url(campaign)}?deployment=4"' in body
-        assert "Save to log" not in body
+        page = island_props(
+            client.get(generator_url(campaign), {"deployment": "4"}),
+            "scenario-generator",
+        )
+        assert page["printUrl"] == f"{campaign_print_url(campaign)}?deployment=4"
+        assert not page["saveUrl"]
 
     def test_the_print_page_returns_to_the_campaign_generator(self, client, campaign):
         response = client.get(
@@ -629,3 +630,36 @@ class TestPrintingFromTheCampaign:
             "n26-campaign-scenario-print", args=["01ARZ3NDEKTSV4RRFFQ69G5FAV"]
         )
         assert client.get(url, {"deployment": "4"}).status_code == 404
+
+
+def test_save_from_the_generator_keeps_one_log_entry_and_no_queued_message(
+    client, campaign, player, endpoint_result
+):
+    from django.contrib.messages import get_messages
+
+    headers = {"HTTP_ACCEPT": "application/json"}
+    page = client.get(
+        generator_url(campaign),
+        {"deployment_pick": 3, "deployment": 3, "objective": 2},
+        **headers,
+    ).json()
+    response = client.get(page["saveUrl"], **headers)
+    assert "no-store" in response.headers["Cache-Control"]
+    assert "Accept" in response.headers["Vary"]
+    form = response.json()
+    data = {i["name"]: i["value"] for i in form["components"]}
+    data["request_key"] = form["requestKey"]
+    action = form["action"] + "&dialog=1"
+    invalid = client.post(action, data, **headers)
+    assert invalid.status_code == 422 and "name" in invalid.json()["errors"]
+    data["name"] = "Last light"
+    first = client.post(action, data, **headers)
+    assert endpoint_result(first)["message"] == "Scenario saved to the campaign log."
+    assert not list(get_messages(first.wsgi_request))
+    retry = endpoint_result(client.post(action, data, **headers))
+    assert retry["requestKey"] == form["requestKey"]
+    assert (
+        client.post(action, {**data, "name": "Different name"}, **headers).status_code
+        == 409
+    )
+    assert campaign.events.filter(kind=CampaignEvent.Kind.SCENARIO_SAVED).count() == 1

@@ -35,9 +35,7 @@ from n26.core.views.permissions import (
     _campaign_form_json,
     _campaign_form_login,
     _own_campaign_or_404,
-    _recording_campaign_or_404,
 )
-from n26.library.scenario_tables import request_catalogue
 from n26.library.staged import sees_staged
 
 CAMPAIGNS_PER_PAGE = 25
@@ -857,138 +855,6 @@ def campaign_log(request, pk):
             "matched": len(acts),
             "total": total,
             "pages": _pages(request, page) if page.paginator.num_pages > 1 else None,
-        },
-    )
-
-
-@login_required
-def scenario_generator(request, pk):
-    """Generate a scenario with its complete state in the query string.
-
-    Generation redirects to fixed rolls and preserves explicit picks, making
-    results reloadable and shareable. Readers with recording permission can
-    save the scenario or use it for a battle.
-    """
-    from urllib.parse import urlencode
-
-    from n26.core.campaign_permissions import may_record_campaign
-    from n26.core.forms import ScenarioGeneratorForm
-    from n26.core.scenarios import parse, rolls_of
-    from n26.core.views.scenario_props import scenario_picks_props
-    from n26.core.views.scenarios import reroll_dialog, side_job_changes
-
-    found = _any_campaign_or_404(request, pk, with_owner_badge=True)
-    here = reverse("n26-scenario-generator", args=[found.pk])
-    form = ScenarioGeneratorForm(request.GET, catalogue=request_catalogue(request))
-    changed = side_job_changes(request, form, here)
-    if changed:
-        return changed
-    valid = form.is_valid()
-
-    if "generate" in request.GET and valid:
-        query = {**form.chosen_picks(), **form.generate()}
-        return redirect(f"{here}?{urlencode(query)}#scenario")
-
-    scenario, wrong = parse(request.GET, request_catalogue(request))
-    if wrong:
-        scenario = []
-    rolls = rolls_of(scenario)
-    reroll, reroll_links = reroll_dialog(request, here, rolls)
-    record_href = save_href = ""
-    if scenario and may_record_campaign(found, request.user):
-        record_href = (
-            f"{reverse('n26-campaign-add-battle', args=[found.pk])}?{urlencode(rolls)}"
-        )
-        query = {**(form.chosen_picks() if valid else {}), **rolls}
-        save_href = (
-            f"{reverse('n26-save-scenario', args=[found.pk])}?{urlencode(query)}"
-        )
-    return render(
-        request,
-        "n26/scenario_generator.html",
-        {
-            "campaign": found,
-            "form": form,
-            "scenario_picks": scenario_picks_props(form),
-            "scenario": scenario,
-            "rolls": rolls,
-            "wrong": wrong,
-            "share_url": request.get_full_path(),
-            "scenario_reroll": reroll,
-            "reroll_links": reroll_links,
-            "record_href": record_href,
-            "save_href": save_href,
-            # Printing requires read access rather than recording permission.
-            "print_url": (
-                f"{reverse('n26-campaign-scenario-print', args=[found.pk])}"
-                f"?{urlencode({**(form.chosen_picks() if valid else {}), **rolls})}"
-            ),
-        },
-    )
-
-
-@login_required
-def save_scenario(request, pk):
-    """Save a named scenario to the log for an arbitrator or accepted player.
-
-    Carry scenario components in hidden fields and preserve them on errors.
-    """
-    from urllib.parse import urlencode
-
-    from n26.core.campaigns import campaign_operation
-    from n26.core.forms import SaveScenarioForm, ScenarioGeneratorForm
-    from n26.core.operations import Refusal
-    from n26.core.scenarios import parse, rolls_of
-
-    found = _recording_campaign_or_404(
-        request, pk, with_owner_badge=request.method == "GET"
-    )
-    data = request.POST if request.method == "POST" else request.GET
-    scenario, wrong = parse(data, request_catalogue(request))
-    if wrong:
-        scenario = []
-    generator = reverse("n26-scenario-generator", args=[found.pk])
-    picks_form = ScenarioGeneratorForm(
-        request.GET, catalogue=request_catalogue(request)
-    )
-    picks = picks_form.chosen_picks() if picks_form.is_valid() else {}
-    action_url = reverse("n26-save-scenario", args=[found.pk])
-    if picks:
-        action_url += f"?{urlencode(picks)}"
-
-    if request.method == "POST":
-        form = SaveScenarioForm(request.POST, catalogue=request_catalogue(request))
-        if form.is_valid():
-            try:
-                with campaign_operation(found, actor=request.user) as act:
-                    act.save_scenario(
-                        form.cleaned_data["scenario_rolls"],
-                        name=form.cleaned_data["name"],
-                    )
-            except Refusal as refused:
-                form.add_error(None, str(refused))
-            else:
-                messages.success(request, "Scenario saved to the campaign log.")
-                query = {**picks, **form.cleaned_data["scenario_rolls"]}
-                return redirect(f"{generator}?{urlencode(query)}#scenario")
-    else:
-        form = SaveScenarioForm(
-            initial=rolls_of(scenario), catalogue=request_catalogue(request)
-        )
-
-    _badge_a_redrawn_page(request, found)
-    return render(
-        request,
-        "n26/save_scenario.html",
-        {
-            "campaign": found,
-            "form": form,
-            "scenario": scenario,
-            "scenario_wrong": bool(wrong),
-            "action_url": action_url,
-            "cancel_url": (
-                f"{generator}?{urlencode({**picks, **rolls_of(scenario)})}#scenario"
-            ),
         },
     )
 

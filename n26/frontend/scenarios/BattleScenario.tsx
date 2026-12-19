@@ -49,7 +49,7 @@ function setOf(pick: string, sets: SideJobSet[]) {
     );
 }
 
-function EntryText({ entry }: { entry: Entry }) {
+export function EntryText({ entry }: { entry: Entry }) {
     return (
         <>
             {(entry.parts ?? [[entry.text, false]]).map(

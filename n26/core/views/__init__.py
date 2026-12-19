@@ -64,7 +64,6 @@ from n26.core.views.campaigns import (
     remove_table_entry,
     roll_asset,
     roll_starting_asset,
-    scenario_generator,
     transfer_asset,
     unarchive_addition,
     unassign_asset,
@@ -145,6 +144,7 @@ from n26.core.views.scenarios import (
     print_scenario,
     record_scenario_battle,
     save_scenario_to_campaign,
+    scenario_generator,
 )
 from n26.core.views.skills import skills
 from n26.core.views.switchers import switcher_page
