@@ -534,6 +534,17 @@ def capture(context, server, directory, theme, gang, campaign):
             screenshot(page, destination)
             if name in ("gangs", "dashboard"):
                 check_gang_row_order(page, name)
+            if name == "campaign":
+                # A link to a section must leave its title below the sticky header.
+                for target in ("gangs", "battles", "assets", "log", "players"):
+                    title = page.locator(f"#{target} h2").first
+                    page.locator(f"#{target}").evaluate(
+                        "el => el.scrollIntoView({behavior: 'instant'})"
+                    )
+                    assert title.evaluate(
+                        """h => h.getBoundingClientRect().top >=
+                            document.querySelector('.n26-site-nav').getBoundingClientRect().bottom"""
+                    ), target
             if name.startswith("galleries/"):
                 assert results[name]["overflow"] == 0
                 check_gallery(page, name)

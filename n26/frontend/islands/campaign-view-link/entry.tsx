@@ -65,7 +65,7 @@ export function CampaignViewLink(
                 className={props.className}
                 onClick={open}
             >
-                {props.label}
+                <span className="truncate">{props.label}</span>
             </ButtonLink>
             {error && (
                 <span role="alert">

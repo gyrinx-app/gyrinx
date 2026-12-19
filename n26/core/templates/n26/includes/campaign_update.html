@@ -7,8 +7,7 @@ messages arrive through HX-Trigger.
 {% include "n26/includes/campaign_gangs.html" with redrawn=True %}
 {% if ownership_summary %}
     {% for table in sheet.assets %}
-        <span id="holding-count-{{ table.asset_type_id }}"
-              hx-swap-oob="innerHTML">{{ table.held }} held, {{ table.unclaimed }} unclaimed</span>
+        <span id="holding-count-{{ table.asset_type_id }}" hx-swap-oob="innerHTML">{{ table.holding_count }}</span>
     {% endfor %}
 {% else %}
     {% include "n26/includes/campaign_assets_section.html" with redrawn=True assets_actions="" %}

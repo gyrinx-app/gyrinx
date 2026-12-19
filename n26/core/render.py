@@ -1855,6 +1855,13 @@ class CampaignAssetTable:
         return self.setup_hint if self.roll_href else ""
 
     @property
+    def holding_count(self) -> str:
+        """An empty table already tells the reader that there are no holdings."""
+        if not self.entries:
+            return ""
+        return f"{self.held} held, {self.unclaimed} unclaimed"
+
+    @property
     def held(self):
         return sum(1 for entry in self.entries if entry.held)
 

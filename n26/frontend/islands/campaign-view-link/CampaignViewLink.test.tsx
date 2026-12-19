@@ -44,12 +44,13 @@ test("asset dialog hrefs and ordinary clicks use the live view after a local cha
     );
     const user = userEvent.setup();
     const open = vi.fn().mockResolvedValue(undefined);
+    const label = "Roll lower ash waste water distillation facilities";
     render(
         <CampaignViewLink
-            href="/assets/assign/?sort=name&group=label%3Adivision"
-            label="Assign"
-            variant="ghost"
-            className=""
+            href="/campaign/?roll=zone&sort=name&group=label%3Adivision"
+            label={label}
+            variant="primary"
+            className="max-w-full"
             dialog
             onOpenDialog={open}
         />,
@@ -58,14 +59,16 @@ test("asset dialog hrefs and ordinary clicks use the live view after a local cha
         window.history.replaceState(null, "", "/campaign/?sort=-rating&group=");
         window.dispatchEvent(new Event("n26:location-changed"));
     });
-    const link = screen.getByRole("link", { name: "Assign" });
+    const link = screen.getByRole("link", { name: label });
     expect(link.getAttribute("href")).toBe(
-        "/assets/assign/?sort=-rating&group=",
+        "/campaign/?roll=zone&sort=-rating&group=",
     );
     fireEvent.click(link, { ctrlKey: true });
     expect(open).not.toHaveBeenCalled();
-    await user.click(link);
-    expect(open).toHaveBeenCalledWith("/assets/assign/?sort=-rating&group=");
+    await user.click(screen.getByText(label));
+    expect(open).toHaveBeenCalledWith(
+        "/campaign/?roll=zone&sort=-rating&group=",
+    );
 });
 
 test("territory details and actions preserve the independent inventory view", () => {
