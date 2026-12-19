@@ -1,27 +1,17 @@
 import type { ComponentProps } from "react";
 import {
     Breadcrumbs,
-    Button,
-    InlineGroup,
+    FilterChoice,
+    FilterForm,
     Link,
-    NativeSelect,
     PageFrame,
     Pagination,
-    SearchBar,
     SectionHeading,
     Text,
     UserLink,
+    type FilterChoiceField,
     type PaginationData,
 } from "../../ui";
-
-type Field = {
-    id: string;
-    name: string;
-    label: string;
-    value: string;
-    blank: string;
-    options: Array<{ value: string; label: string }>;
-};
 
 type Act = {
     time: string;
@@ -51,10 +41,8 @@ export type GangHistoryProps = {
     action: string;
     query: string;
     queryLabel: string;
-    kindField: Field;
-    modelField: Field;
-    filterLabel: string;
-    clearLabel: string;
+    kindField: FilterChoiceField;
+    modelField: FilterChoiceField;
     clearHref: string;
     showAllLabel: string;
     narrowed: boolean;
@@ -64,31 +52,6 @@ export type GangHistoryProps = {
     showAll: boolean;
     pages: PaginationData | null;
 };
-
-function FilterField({ field }: { field: Field }) {
-    return (
-        <>
-            <label className="sr-only" htmlFor={field.id}>
-                {field.label}
-            </label>
-            <div className={field.name === "kind" ? "w-40" : "w-48"}>
-                <NativeSelect
-                    id={field.id}
-                    name={field.name}
-                    controlSize="sm"
-                    defaultValue={field.value}
-                >
-                    <option value="">{field.blank}</option>
-                    {field.options.map((option) => (
-                        <option key={option.value} value={option.value}>
-                            {option.label}
-                        </option>
-                    ))}
-                </NativeSelect>
-            </div>
-        </>
-    );
-}
 
 function ActRow({ act }: { act: Act }) {
     return (
@@ -183,30 +146,15 @@ export function GangHistory(props: GangHistoryProps) {
                 />
             }
         >
-            <form
+            <FilterForm
                 action={props.action}
-                method="get"
-                className="flex flex-col gap-2"
+                clearHref={props.narrowed ? props.clearHref : undefined}
+                summary={props.summary}
+                search={{ label: props.queryLabel, value: props.query }}
             >
-                <SearchBar
-                    name="q"
-                    value={props.query}
-                    label={props.queryLabel}
-                />
-                <InlineGroup>
-                    <FilterField field={props.kindField} />
-                    <FilterField field={props.modelField} />
-                    <Button type="submit" size="sm" variant="default">
-                        {props.filterLabel}
-                    </Button>
-                    {props.narrowed && (
-                        <Link href={props.clearHref}>{props.clearLabel}</Link>
-                    )}
-                    {props.summary && (
-                        <Text variant="supporting">{props.summary}</Text>
-                    )}
-                </InlineGroup>
-            </form>
+                <FilterChoice field={props.kindField} />
+                <FilterChoice field={props.modelField} />
+            </FilterForm>
             {props.days.length > 0 ? (
                 <ol className="flex flex-col gap-5">
                     {props.days.map((day) => (

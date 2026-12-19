@@ -421,6 +421,8 @@ class TestThePageIsTheOwners:
         assert props["action"] == at
         assert props["query"] == ""
         assert props["kindField"]["name"] == "kind"
+        assert props["kindField"]["label"] == "Action type"
+        assert props["kindField"]["blank"] == "All action types"
         assert props["modelField"]["name"] == "model"
 
         with edit(gang) as op:

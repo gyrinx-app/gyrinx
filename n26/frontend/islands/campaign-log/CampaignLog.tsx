@@ -4,30 +4,22 @@ import {
     Card,
     SplitRow,
     useCampaignChanges,
-    Button,
     ButtonLink,
     Field,
+    FilterChoice,
+    FilterForm,
     Icon,
     InlineGroup,
     Input,
     Link,
-    NativeSelect,
     PageFrame,
     Pagination,
     SectionHeading,
     Text,
     UserLink,
+    type FilterChoiceField,
     type PaginationData,
 } from "../../ui";
-
-type ChoiceField = {
-    id: string;
-    name: string;
-    label: string;
-    value: string;
-    errors: string[];
-    options: Array<{ value: string; label: string }>;
-};
 
 type DateField = {
     id: string;
@@ -63,9 +55,9 @@ export type CampaignLogProps = {
     recordHref: string;
     recordLabel: string;
     filters: {
-        player: ChoiceField;
-        gang: ChoiceField;
-        kind: ChoiceField;
+        player: FilterChoiceField;
+        gang: FilterChoiceField;
+        kind: FilterChoiceField;
         fromDate: DateField;
         toDate: DateField;
     };
@@ -73,24 +65,6 @@ export type CampaignLogProps = {
     empty: string;
     pages: PaginationData | null;
 };
-
-function Choice({ field }: { field: ChoiceField }) {
-    return (
-        <Field label={field.label} htmlFor={field.id} errors={field.errors}>
-            <NativeSelect
-                id={field.id}
-                name={field.name}
-                defaultValue={field.value}
-            >
-                {field.options.map((option) => (
-                    <option key={option.value || "blank"} value={option.value}>
-                        {option.label}
-                    </option>
-                ))}
-            </NativeSelect>
-        </Field>
-    );
-}
 
 function DateInput({ field }: { field: DateField }) {
     return (
@@ -213,30 +187,19 @@ export function CampaignLog(props: CampaignLogProps) {
                 ) : null
             }
         >
-            <form
-                method="get"
+            <FilterForm
                 action={props.action}
-                className="flex flex-col gap-4"
+                clearHref={props.narrowed ? props.clearHref : undefined}
+                summary={props.summary}
             >
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Choice field={filters.player} />
-                    <Choice field={filters.gang} />
-                    <Choice field={filters.kind} />
-                    <div className="grid grid-cols-2 gap-4">
-                        <DateInput field={filters.fromDate} />
-                        <DateInput field={filters.toDate} />
-                    </div>
+                <FilterChoice field={filters.player} />
+                <FilterChoice field={filters.gang} />
+                <FilterChoice field={filters.kind} />
+                <div className="grid grid-cols-2 gap-4">
+                    <DateInput field={filters.fromDate} />
+                    <DateInput field={filters.toDate} />
                 </div>
-                <InlineGroup variant="roomy">
-                    <Button type="submit" size="sm">
-                        Apply filters
-                    </Button>
-                    {props.narrowed && (
-                        <Link href={props.clearHref}>Clear filters</Link>
-                    )}
-                    <Text variant="supporting">{props.summary}</Text>
-                </InlineGroup>
-            </form>
+            </FilterForm>
             {props.days.length > 0 ? (
                 <ol className="flex flex-col gap-5">
                     {props.days.map((day) => (
