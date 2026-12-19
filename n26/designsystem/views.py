@@ -9,6 +9,8 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.core.paginator import Paginator
 from django.http import Http404
 from django.shortcuts import redirect, render
+from django.template.context_processors import csrf
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 
@@ -53,9 +55,22 @@ def component(request, slug):
     ordered = catalog.COMPONENTS
     position = ordered.index(found)
 
+    return render(
+        request,
+        "designsystem/component.html",
+        _base_context()
+        | {
+            "component": found,
+            "previous": ordered[position - 1] if position else None,
+            "next": ordered[position + 1] if position + 1 < len(ordered) else None,
+        }
+        | _demo_context(request, found, found.demos),
+    )
+
+
+def _demo_context(request, found, examples, samples=None):
     # Load TinyMCE only when a demo uses rich text, determined from the demo source.
-    rich_text_form = RichTextForm()
-    needs_rich_text = any("c-n26.rich-text" in demo.source for demo in found.demos)
+    needs_rich_text = any("c-n26.rich-text" in demo.source for demo in examples)
     icon_context = {}
     if found.slug == "icon":
         icon_query = request.GET.get("q", "").strip()
@@ -76,43 +91,154 @@ def component(request, slug):
             "icon_total": len(icon_names),
             "brand_icon_names": BRAND_ICONS,
         }
+    return {
+        **(samples or _samples()),
+        "needs_rich_text": needs_rich_text,
+        **icon_context,
+    }
+
+
+def _samples():
+    return {
+        # Use real Django Page and bound form objects to exercise component
+        # integration.
+        "page_obj": Paginator(range(96), 10).page(4),
+        "signup_form": bound_signup_form(),
+        **create_gang_context(),
+        # Pass the form as well as its media so templates can render widgets and
+        # load TinyMCE.
+        "rich_text_form": RichTextForm(),
+        "unsafe_html": UNSAFE_HTML,
+        "model_card": sampledata.model_card(),
+        "model_card_editable": sampledata.model_card_editable(),
+        "model_card_digital": sampledata.model_card_digital(),
+        "model_card_unwritten": sampledata.model_card_unwritten(),
+        "model_card_founding": sampledata.model_card_founding(),
+        "model_card_actions_waiting": sampledata.model_card_actions_waiting(),
+        "model_card_written": sampledata.model_card_written(),
+        "model_card_in_recovery": sampledata.model_card_in_recovery(),
+        "model_card_dead": sampledata.model_card_dead(),
+        "model_card_pet": sampledata.model_card_pet(),
+        "model_card_in_the_stash": sampledata.model_card_in_the_stash(),
+        "model_card_header_short": sampledata.model_card_header_short(),
+        "model_card_header_long_name": sampledata.model_card_header_long_name(),
+        "model_card_header_long_owner": sampledata.model_card_header_long_owner(),
+        "model_card_header_long_both": sampledata.model_card_header_long_both(),
+        "model_card_header_badged": sampledata.model_card_header_badged(),
+        **sampledata.context(),
+    }
+
+
+def _gallery_entry(request, samples, component, example=None):
+    examples = (example,) if example else component.demos
+    href = reverse("designsystem:component", args=[component.slug])
+    if not examples:
+        return {"name": component.slug, "href": href, "examples": []}
+    first = examples[0]
+    # Send the visible samples together. A request per card repeats session
+    # and permission checks for every entry on a level.
+    # The campaign tables resolve sort links against window.location.href.
+    # Give them a real preview URL instead of about:srcdoc.
+    document = None
+    if component.slug not in {
+        "campaign-gangs",
+        "campaign-assets",
+        "view-campaign-sheet",
+    }:
+        document = render_to_string(
+            "designsystem/view_preview.html",
+            _demo_context(request, component, [first], samples)
+            | {"component": component, "preview_demo": first},
+        )
+    return {
+        "document": document,
+        "showTitle": bool(example),
+        "name": component.slug,
+        "href": href,
+        "variants": reverse(
+            "designsystem:gallery", query={"component": component.slug}
+        ),
+        "examples": [
+            {
+                "title": demo.title,
+                "preview": reverse(
+                    "designsystem:example", args=[component.slug, demo.slug]
+                ),
+                "source": reverse(
+                    "designsystem:component",
+                    args=[component.slug],
+                    query={"source": demo.slug},
+                    fragment=demo.dom_id,
+                ),
+            }
+            for demo in examples
+        ],
+    }
+
+
+@staff_member_required
+def gallery(request):
+    # The outer page runs the site context processors once. Embedded examples
+    # need a request and CSRF protection, but no per-card notification query.
+    samples = _samples() | {"request": request} | csrf(request)
+    selected = request.GET.get("component")
+    if selected is not None:
+        found = catalog.get(selected)
+        if found is None:
+            raise Http404("Unknown component")
+        level = found.family.level
+        groups = [
+            {
+                "heading": found.slug.capitalize(),
+                "anchor": found.slug,
+                "entries": [
+                    _gallery_entry(request, samples, found, demo)
+                    for demo in found.demos or (None,)
+                ],
+            }
+        ]
+    else:
+        key = request.GET.get("level", catalog.PRIMITIVES.anchor)
+        level = next((item for item in catalog.LEVELS if item.anchor == key), None)
+        if level is None:
+            raise Http404("Unknown level")
+        groups = [
+            {
+                "heading": " · ".join(filter(None, [family.scope, family.name])),
+                "anchor": family.anchor,
+                "entries": [
+                    _gallery_entry(request, samples, item) for item in family.components
+                ],
+            }
+            for family in level.families
+        ]
     return render(
         request,
-        "designsystem/component.html",
-        _base_context()
+        "designsystem/gallery.html",
+        _base_context("gallery")
         | {
-            "component": found,
-            "previous": ordered[position - 1] if position else None,
-            "next": ordered[position + 1] if position + 1 < len(ordered) else None,
-            # Use real Django Page and bound form objects to exercise component
-            # integration.
-            "page_obj": Paginator(range(96), 10).page(4),
-            "signup_form": bound_signup_form(),
-            **create_gang_context(),
-            # Pass the form as well as its media so templates can render widgets and
-            # load TinyMCE.
-            "rich_text_form": rich_text_form,
-            "unsafe_html": UNSAFE_HTML,
-            "model_card": sampledata.model_card(),
-            "model_card_editable": sampledata.model_card_editable(),
-            "model_card_digital": sampledata.model_card_digital(),
-            "model_card_unwritten": sampledata.model_card_unwritten(),
-            "model_card_founding": sampledata.model_card_founding(),
-            "model_card_actions_waiting": sampledata.model_card_actions_waiting(),
-            "model_card_written": sampledata.model_card_written(),
-            "model_card_in_recovery": sampledata.model_card_in_recovery(),
-            "model_card_dead": sampledata.model_card_dead(),
-            "model_card_pet": sampledata.model_card_pet(),
-            "model_card_in_the_stash": sampledata.model_card_in_the_stash(),
-            "model_card_header_short": sampledata.model_card_header_short(),
-            "model_card_header_long_name": sampledata.model_card_header_long_name(),
-            "model_card_header_long_owner": sampledata.model_card_header_long_owner(),
-            "model_card_header_long_both": sampledata.model_card_header_long_both(),
-            "model_card_header_badged": sampledata.model_card_header_badged(),
-            "needs_rich_text": needs_rich_text,
-            **icon_context,
-            **sampledata.context(),
+            "levels": catalog.LEVELS,
+            "level": level,
+            "gallery_props": {"groups": groups},
         },
+    )
+
+
+@staff_member_required
+@xframe_options_sameorigin
+def example(request, slug, variant):
+    """An isolated viewport for one registered example."""
+    found = catalog.get(slug)
+    if found is None:
+        raise Http404("Unknown component")
+    demo = next((item for item in found.demos if item.slug == variant), None)
+    if demo is None:
+        raise Http404("Unknown example")
+    return render(
+        request,
+        "designsystem/view_preview.html",
+        _demo_context(request, found, [demo])
+        | {"component": found, "preview_demo": demo},
     )
 
 
@@ -391,35 +517,15 @@ def view_preview(request, slug):
     return render(
         request,
         "designsystem/view_preview.html",
-        {
+        _demo_context(request, found, found.demos[:1])
+        | {
             "component": found,
             "demo_template": found.demos[0].template_name,
-            "model_card": sampledata.model_card(),
-            "model_card_editable": sampledata.model_card_editable(),
-            "model_card_digital": sampledata.model_card_digital(),
-            "model_card_unwritten": sampledata.model_card_unwritten(),
-            "model_card_founding": sampledata.model_card_founding(),
-            "model_card_actions_waiting": sampledata.model_card_actions_waiting(),
-            "model_card_written": sampledata.model_card_written(),
-            "model_card_in_recovery": sampledata.model_card_in_recovery(),
-            "model_card_dead": sampledata.model_card_dead(),
-            "model_card_pet": sampledata.model_card_pet(),
-            "model_card_in_the_stash": sampledata.model_card_in_the_stash(),
-            "model_card_header_short": sampledata.model_card_header_short(),
-            "model_card_header_long_name": sampledata.model_card_header_long_name(),
-            "model_card_header_long_owner": sampledata.model_card_header_long_owner(),
-            "model_card_header_long_both": sampledata.model_card_header_long_both(),
-            "model_card_header_badged": sampledata.model_card_header_badged(),
-            # Load TinyMCE when this demo's source includes a rich-text component.
-            "rich_text_form": RichTextForm(),
-            "needs_rich_text": "c-n26.rich-text" in found.demos[0].source,
             **(
                 _form_preview_context(request, found.demos[0].template_name)
                 if slug == "form-page"
                 else {}
             ),
-            **create_gang_context(),
-            **sampledata.context(),
         },
     )
 

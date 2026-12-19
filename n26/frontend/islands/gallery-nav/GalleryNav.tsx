@@ -239,7 +239,12 @@ export function GalleryNav(props: GalleryNavProps) {
                     }
                 }}
             >
-                {!query && <PageLink page={props.pages[0]} />}
+                {!query &&
+                    props.pages
+                        .slice(0, 2)
+                        .map((page) => (
+                            <PageLink key={page.href} page={page} />
+                        ))}
                 {levels.map((level) => (
                     <LevelLinks
                         key={level.name + needle}
@@ -257,7 +262,7 @@ export function GalleryNav(props: GalleryNavProps) {
                         <Text variant="eyebrow" className="mb-1 px-3">
                             Reference
                         </Text>
-                        {props.pages.slice(1).map((page) => (
+                        {props.pages.slice(2).map((page) => (
                             <PageLink key={page.href} page={page} />
                         ))}
                         <PageLink page={props.shell} external />

@@ -17,6 +17,7 @@ const component = (slug: string, group: string, extra = {}) => ({
 const props: GalleryNavProps = {
     pages: [
         { label: "Overview", href: "/n26/design/", current: false },
+        { label: "Gallery", href: "/n26/design/gallery/", current: false },
         { label: "Tokens", href: "/n26/design/tokens/", current: true },
     ],
     shell: { label: "App shell", href: "/n26/design/shell/" },
@@ -78,6 +79,9 @@ describe("gallery nav", () => {
         expect(
             screen.getByRole("link", { name: "Overview" }).getAttribute("href"),
         ).toBe("/n26/design/");
+        expect(
+            screen.getByRole("link", { name: "Gallery" }).getAttribute("href"),
+        ).toBe("/n26/design/gallery/");
         expect(screen.getByRole("link", { name: "App shell" })).toBeTruthy();
         expect(
             screen

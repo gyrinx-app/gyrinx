@@ -19,6 +19,17 @@ from django.core.exceptions import ImproperlyConfigured
 _MISSING = object()
 
 
+def show_toolbar(request):
+    from debug_toolbar.middleware import show_toolbar as default_show_toolbar
+
+    # The live grid renders up to a thousand templates in one page. Retaining
+    # their contexts in toolbar history can exceed the runserver memory limit.
+    # Inspect a component's detail page or use inspect_page for the full grid.
+    if request.path_info.startswith(("/n26/design/gallery/", "/n26/design/example/")):
+        return False
+    return default_show_toolbar(request)
+
+
 def memoised_stack_trace_recorder(base):
     """Return a subclass of the toolbar's ``_StackTraceRecorder`` that memoises frames."""
 

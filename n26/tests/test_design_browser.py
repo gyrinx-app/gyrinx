@@ -49,7 +49,15 @@ def targets(gang, campaign):
     yield "campaign", reverse("n26-campaign", args=[campaign.pk]), None
     yield "hire", reverse("n26-hire-fighter", args=[gang.pk]), None
     for name in pages.PAGES if FULL else ["index"]:
+        if name == "gallery":
+            continue
         yield f"gallery/{name}", reverse(f"designsystem:{name}"), None
+    for level in catalog.LEVELS if FULL else [catalog.PRIMITIVES]:
+        path = reverse("designsystem:gallery", query={"level": level.anchor})
+        yield f"galleries/{level.anchor}", path, None
+    for slug in ("button", "owned-actions", "toast"):
+        path = reverse("designsystem:gallery", query={"component": slug})
+        yield f"galleries/{slug}", path, None
     yield "gallery/model-preview", reverse("designsystem:react_model_preview"), None
     for component in catalog.COMPONENTS:
         if FULL or component.slug in FOCUS:
@@ -169,6 +177,82 @@ def credit_states(page, directory, command):
     return page.evaluate("measureDesign()")
 
 
+def wait_for_gallery(page):
+    frames = page.locator("main iframe")
+    expect(frames.first).to_be_attached()
+    frames.evaluate_all("frames => frames.forEach(frame => frame.loading = 'eager')")
+    # Full-page screenshots include the examples below the fold. A frame can
+    # have finished loading while its fallback is still on screen.
+    page.wait_for_function(
+        """() => [...document.querySelectorAll('main iframe')].every(frame => {
+            const doc = frame.contentDocument;
+            if (!doc?.querySelector('[data-gallery-example]') || !frame.height ||
+                doc.readyState !== 'complete' || doc.fonts.status !== 'loaded' ||
+                doc.documentElement.classList.contains('dark') !== document.documentElement.classList.contains('dark'))
+                return false;
+            // A lazy network frame can miss the init script's first snapshot.
+            // The campaign regions appear only after their tables mount.
+            const tables = doc.querySelectorAll('[data-react-name="campaign-gangs"], [data-react-name="campaign-assets"]');
+            if (![...tables].every(host => host.querySelector('[role="region"]'))) return false;
+            return frame.contentWindow.initialHosts?.every(([host, first]) =>
+                !host.isConnected || host.firstChild !== first
+            ) ?? tables.length > 0;
+        })""",
+        timeout=30000,
+    )
+    for frame in page.frames[1:]:
+        expect(
+            frame.locator("[data-react-error-message]"),
+            frame.frame_element().get_attribute("title") or frame.url,
+        ).to_have_count(0)
+
+
+def check_gallery(page, name):
+    frames = page.locator("main iframe")
+    if name == "galleries/primitives":
+        expect(frames).to_have_count(catalog.PRIMITIVES.count)
+        page.get_by_label("Example for button", exact=True).select_option(label="Sizes")
+        expect(
+            frames.first.content_frame.get_by_role("button", name="2xl")
+        ).to_be_visible()
+        expect(page.get_by_label("Code for button · Sizes")).to_have_attribute(
+            "href",
+            reverse(
+                "designsystem:component",
+                args=["button"],
+                query={"source": "sizes"},
+                fragment="demo-sizes",
+            ),
+        )
+    elif name == "galleries/button":
+        busy = page.get_by_title("button · Busy", exact=True)
+        busy.scroll_into_view_if_needed()
+        submit = busy.content_frame.get_by_role("button", name="Submit this form")
+        link = busy.content_frame.get_by_role("link", name="Follow this link")
+        submit.click()
+        link.click()
+        expect(submit).to_be_enabled()
+        expect(link).not_to_have_attribute("data-busy", "on")
+    elif name == "galleries/owned-actions":
+        frame = frames.first.content_frame
+        more = frame.get_by_role("button", name="More for Meltagun")
+        more.click()
+        last = frame.get_by_role("menuitem", name="Delete")
+        expect(last).to_be_in_viewport(ratio=1)
+        page.keyboard.press("Escape")
+        expect(more).to_be_focused()
+        expect(last).to_be_hidden()
+    elif name == "galleries/toast":
+        # The fixed dismiss button is inside the second frame, below the fold
+        # on phones. Scroll its viewport into view before opening the toast.
+        frames.last.scroll_into_view_if_needed()
+        frame = frames.last.content_frame
+        frame.get_by_role("button", name="Sticky").click()
+        expect(frame.get_by_role("status")).to_contain_text("Sticky")
+        frame.get_by_role("button", name="Dismiss").click()
+        expect(frame.get_by_role("status")).to_be_hidden()
+
+
 def visit(page, url, theme):
     response = page.goto(url)
     assert response and response.status == 200 and page.url == url, (url, page.url)
@@ -176,6 +260,8 @@ def visit(page, url, theme):
     page.wait_for_function(
         "() => window.initialHosts.every(([host, first]) => !host.isConnected || host.firstChild !== first)"
     )
+    if page.locator('[data-react-name="gallery"]').count():
+        wait_for_gallery(page)
     expect(page.locator("[data-react-error-message]")).to_have_count(0)
     expect(page.locator("html")).to_have_css("color-scheme", theme)
     page.add_script_tag(path=AXE)
@@ -257,6 +343,9 @@ def capture(context, server, directory, theme, gang, campaign):
                 button_states(page, destination)
         else:
             screenshot(page, destination)
+            if name.startswith("galleries/"):
+                assert results[name]["overflow"] == 0
+                check_gallery(page, name)
             if name == "credits":
                 command = reverse("n26-gang-credits-command", args=[gang.pk])
                 results["credits/invalid"] = credit_states(

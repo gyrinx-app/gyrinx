@@ -1,0 +1,28 @@
+{% extends "designsystem/page.html" %}
+{% load react %}
+{% block page_content %}
+    <div class="space-y-6">
+        <nav aria-label="Gallery level"
+             class="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-box-border pb-3 text-sm">
+            {% for item in levels %}
+                {% if level == item %}
+                    <c-n26.link href="?level={{ item.anchor }}"
+                                class="inline-flex border-b-2 border-accent py-2 font-semibold"
+                                aria-current="page"
+                                tone="current">
+                        {{ item.name }}
+                    </c-n26.link>
+                {% else %}
+                    <c-n26.link href="?level={{ item.anchor }}" tone="muted" class="inline-flex py-2">
+                        {{ item.name }}
+                    </c-n26.link>
+                {% endif %}
+            {% endfor %}
+        </nav>
+        {% react_host "gallery" gallery_props %}
+            <c-n26.typography>
+                Loading examples…
+            </c-n26.typography>
+        {% endreact_host %}
+    </div>
+{% endblock %}

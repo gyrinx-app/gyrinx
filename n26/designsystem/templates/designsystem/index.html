@@ -14,11 +14,17 @@
                      class="scroll-mt-20 space-y-4 lg:scroll-mt-8"
                      aria-labelledby="title-{{ level.anchor }}">
                 <header>
-                    <div class="flex items-baseline gap-3">
+                    <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                         <h2 id="title-{{ level.anchor }}" class="text-xl font-semibold">{{ level.name }}</h2>
                         <c-n26.typography element="span" variant="caption">
                             {{ level.count }} entries
                         </c-n26.typography>
+                        <c-n26.link href="{% url 'designsystem:gallery' %}?level={{ level.anchor }}"
+                                    aria-label="View {{ level.name }} gallery"
+                                    class="ml-auto inline-flex items-center gap-1.5 py-1 text-sm font-medium">
+                            <c-n26.icon name="layout-grid" class="size-4" />
+                            Gallery
+                        </c-n26.link>
                     </div>
                     <c-n26.typography class="mt-1">
                         {{ level.blurb }}
