@@ -7,7 +7,7 @@
 
 Put c-n26.radio-cards.card in the default slot. Cards that share name are one group.
 
-min sets the preferred minimum card width. In a narrower container a single card fills the available width.
+min sets the preferred minimum card width. Columns share the available width. In a narrower container, cards stack.
 
 labelled_by is additive: with label and id, the legend id is appended to that list.
 Use a legend, not a label. A label would point at one card and announce nothing for the rest.
@@ -33,7 +33,7 @@ Pass form and name together, or neither. One without the other draws no field er
         <p class="mb-2 text-muted">{{ description }}</p>
     {% endif %}
 
-    <div class="grid gap-3 [&>*]:min-w-0" style="grid-template-columns: repeat(auto-fill, minmax(min(100%, {{ min }}), 1fr));">
+    <div class="grid gap-3 [&>*]:min-w-0" style="grid-template-columns: repeat(auto-fit, minmax(min(100%, {{ min }}), 1fr));">
         {{ slot }}
     </div>
 
