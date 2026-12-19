@@ -19,7 +19,7 @@ flush removes card body padding when its contents supply their own, such as tabl
         <c-ui.card padding="none" class="h-full">
             <c-slot name="header">
                 <div class="-mx-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                    <div class="min-w-0 flex-1 {% if description or help_text %}basis-full sm:basis-0{% endif %}">
+                    <div class="min-w-0 {% if description or help_text %}flex-1 basis-full sm:basis-0{% else %}flex-auto wrap-anywhere{% endif %}">
                         <div class="flex items-center gap-2">
                             {% if subsection %}
                                 <h3 class="text-sm font-semibold">{{ title }} {% if count %}<span {% if count_id %}id="{{ count_id }}"{% endif %} class="ml-1 text-xs font-normal text-muted">{{ count }}</span>{% endif %}</h3>
