@@ -1,5 +1,6 @@
+import { captureSuccessToasts } from "../../test/toasts";
 import { CampaignSettings, type Settings } from "./CampaignSettings";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi, afterEach } from "vitest";
 import {
     AdditionWorkflow as CampaignAddition,
@@ -401,6 +402,7 @@ it("adds a label and a counter without leaving settings", async () => {
 });
 
 it("previews archive and restore and updates the affected lists", async () => {
+    const toasts = captureSuccessToasts();
     const request = vi
         .fn()
         .mockResolvedValueOnce(preview())
@@ -416,15 +418,19 @@ it("previews archive and restore and updates the affected lists", async () => {
     const restore = await screen.findByRole("link", {
         name: "Unarchive Alignment",
     });
-    expect(document.activeElement).toBe(restore);
+    await waitFor(() => expect(document.activeElement).toBe(restore));
+    expect(toasts).toEqual(["Saved."]);
     fireEvent.click(restore);
     expect(await screen.findByText("Ash Wolves")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Unarchive label" }));
     expect(await screen.findByText("Law Abiding · Outlaw")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Archived" })).toBeNull();
-    expect(document.activeElement).toBe(
-        screen.getByRole("link", { name: "Archive Alignment" }),
+    await waitFor(() =>
+        expect(document.activeElement).toBe(
+            screen.getByRole("link", { name: "Archive Alignment" }),
+        ),
     );
+    expect(toasts).toEqual(["Saved.", "Saved."]);
     expect(request.mock.calls[1][0]).toBe("/archive/a/?settings=1");
     expect(request.mock.calls[3][0]).toBe("/restore/a/?settings=1");
     expect(Object.fromEntries(request.mock.calls[1][1].body)).toMatchObject({
@@ -434,6 +440,7 @@ it("previews archive and restore and updates the affected lists", async () => {
 });
 
 it("keeps both label errors until each field is corrected and retries exactly", async () => {
+    const toasts = captureSuccessToasts();
     const request = vi
         .fn()
         .mockResolvedValueOnce(
@@ -461,7 +468,7 @@ it("keeps both label errors until each field is corrected and retries exactly", 
     });
     fireEvent.submit(submitted("Add label").form);
     fireEvent.click(await screen.findByRole("button", { name: "Retry save" }));
-    expect(await screen.findByText("Saved.")).toBeTruthy();
+    await waitFor(() => expect(toasts).toEqual(["Saved."]));
     expect(String(request.mock.calls[1][1].body)).toBe(
         String(request.mock.calls[2][1].body),
     );

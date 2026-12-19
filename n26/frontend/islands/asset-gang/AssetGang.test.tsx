@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
+import { captureSuccessToasts } from "../../test/toasts";
 import { useOwnership } from "../../ui/AssetGang";
 import { expect, it, vi, afterEach } from "vitest";
 import { AssetGang, type AssetGangProps } from "../../ui/AssetGang";
@@ -196,6 +197,7 @@ it("updates ownership without replacing neighbouring controls", async () => {
     HTMLDialogElement.prototype.close = function () {
         this.open = false;
     };
+    const toasts = captureSuccessToasts();
     function Table() {
         const [message, setMessage] = useState("");
         const ownership = useOwnership((result) => setMessage(result.message));
@@ -237,6 +239,7 @@ it("updates ownership without replacing neighbouring controls", async () => {
     fireEvent.click(screen.getByRole("radio", { name: /The Ashen Choir/ }));
     fireEvent.click(screen.getByRole("button", { name: "Assign" }));
     expect(await screen.findByText("Assigned to the Choir.")).toBeTruthy();
+    expect(toasts).toEqual(["Assigned to the Choir."]);
     expect(fetcher.mock.calls[2][1].body.get("membership")).toBe("choir");
     expect(screen.getByRole("textbox")).toBe(search);
     expect(search).toHaveProperty("value", "Ruins");

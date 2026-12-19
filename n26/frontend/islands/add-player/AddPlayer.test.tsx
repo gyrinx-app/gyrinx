@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { captureSuccessToasts } from "../../test/toasts";
+import {
+    act,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
     AddPlayer,
@@ -443,6 +450,7 @@ const success = {
 };
 
 it("updates the roster without losing the filtered results", async () => {
+    const toasts = captureSuccessToasts();
     const fetchMock = vi
         .fn()
         .mockResolvedValueOnce(Response.json({ ...initial, asking }))
@@ -463,7 +471,7 @@ it("updates the roster without losing the filtered results", async () => {
     fireEvent.submit(form);
     fireEvent.submit(form);
     expect(send.disabled).toBe(true);
-    expect(await screen.findByText("Invited vex_ordo.")).toBeTruthy();
+    await waitFor(() => expect(toasts).toEqual(["Invited vex_ordo."]));
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const [href, init] = fetchMock.mock.calls[1]!;
     expect(href).toBe(initial.action + "?q=vex");
@@ -476,13 +484,14 @@ it("updates the roster without losing the filtered results", async () => {
     expect(screen.getByText("Already asked")).toBeTruthy();
     expect(screen.getByText("Invited")).toBeTruthy();
     expect(screen.getByRole("searchbox")).toBe(search);
-    expect(document.activeElement).toBe(search);
+    await waitFor(() => expect(document.activeElement).toBe(search));
     expect(search).toHaveProperty("value", "vex");
     expect(location.search).toBe("?q=vex");
     expect(onNavigate).not.toHaveBeenCalled();
 });
 
 it("retries the original invitation after a lost response and reload", async () => {
+    const toasts = captureSuccessToasts();
     const fetchMock = vi
         .fn()
         .mockRejectedValueOnce(new Error("offline"))
@@ -501,7 +510,7 @@ it("retries the original invitation after a lost response and reload", async () 
     expect(screen.getByRole("textbox")).toHaveProperty("value", "Sunday.");
     expect(screen.getByRole("textbox")).toHaveProperty("disabled", true);
     fireEvent.click(screen.getByRole("button", { name: "Retry save" }));
-    expect(await screen.findByText("Invited vex_ordo.")).toBeTruthy();
+    await waitFor(() => expect(toasts).toEqual(["Invited vex_ordo."]));
     expect(fetchMock.mock.calls[1]![1].body.toString()).toBe(
         fetchMock.mock.calls[0]![1].body.toString(),
     );
@@ -509,6 +518,7 @@ it("retries the original invitation after a lost response and reload", async () 
 });
 
 it("reviews a stale removal before updating the roster", async () => {
+    const toasts = captureSuccessToasts();
     const removing: NonNullable<AddPlayerProps["removing"]> = {
         title: "Remove vex_ordo?",
         lead: "",
@@ -594,7 +604,7 @@ it("reviews a stale removal before updating the roster", async () => {
     await screen.findByText("Iron Hounds");
     expect(screen.getByLabelText("Keep")).toHaveProperty("checked", true);
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
-    expect(await screen.findByText("Removed vex_ordo.")).toBeTruthy();
+    await waitFor(() => expect(toasts).toEqual(["Removed vex_ordo."]));
     expect(screen.getByRole("link", { name: "Invite" })).toBeTruthy();
     expect(Object.fromEntries(fetchMock.mock.calls[3]![1].body)).toMatchObject({
         request_key: "second",
@@ -604,6 +614,7 @@ it("reviews a stale removal before updating the roster", async () => {
 });
 
 it("keeps Back guarded until the first submit completes", async () => {
+    const toasts = captureSuccessToasts();
     let release: (response: Response) => void = () => {};
     const fetchMock = vi.fn(
         () =>
@@ -630,5 +641,5 @@ it("keeps Back guarded until the first submit completes", async () => {
     expect(location.search).toBe("?q=vex&invite=9");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await act(async () => release(Response.json(success)));
-    expect(await screen.findByText("Invited vex_ordo.")).toBeTruthy();
+    await waitFor(() => expect(toasts).toEqual(["Invited vex_ordo."]));
 });

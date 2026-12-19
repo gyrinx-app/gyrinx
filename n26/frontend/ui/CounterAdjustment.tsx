@@ -6,7 +6,7 @@ import {
     type FormEvent,
 } from "react";
 import {
-    Alert,
+    showSuccessToast,
     useWorkflowForm,
     Dialog,
     FieldErrorSummary,
@@ -64,7 +64,7 @@ function reading(data: unknown): data is Reading & Record<string, unknown> {
 export function CounterAdjustment(
     props: CounterAdjustmentProps & {
         dismiss?: () => void;
-        onSaved?: (table: unknown, total: number) => void;
+        onSaved?: (table: unknown) => void;
     },
 ) {
     if (!props.page)
@@ -80,13 +80,13 @@ function AdjustmentPage(
     props: CounterAdjustmentProps & {
         page: CounterPage;
         dismiss?: () => void;
-        onSaved?: (table: unknown, total: number) => void;
+        onSaved?: (table: unknown) => void;
     },
 ) {
     const { page, dismiss, onSaved } = props;
     const [snapshot, setSnapshot] = useState<Reading>();
     const [current, setCurrent] = useState<Reading>();
-    const [confirmation, confirm] = useState("");
+    const [saved, setSaved] = useState(false);
     const [reset, setReset] = useState(false);
     const field = props.isIncome ? "value" : "change";
     const workflow = useWorkflowForm({
@@ -102,6 +102,7 @@ function AdjustmentPage(
             if (
                 status === 200 &&
                 reading(data) &&
+                typeof data.notice === "string" &&
                 data.requestKey === workflow.values.request_key
             ) {
                 setSnapshot({ value: data.value, recorded: data.recorded });
@@ -109,13 +110,9 @@ function AdjustmentPage(
                     request_key: crypto.randomUUID(),
                     baseline: String(data.value) + ":" + data.recorded,
                 });
-                confirm(
-                    page.title.replace(/^Edit /, "") +
-                        " is now " +
-                        data.value +
-                        (props.isIncome ? "¢." : "."),
-                );
-                onSaved?.(data.table, data.value);
+                setSaved(true);
+                showSuccessToast(data.notice);
+                onSaved?.(data.table);
                 return { kind: "updated" };
             }
             if (status === 409 && fieldErrors(data.errors)) {
@@ -144,7 +141,7 @@ function AdjustmentPage(
             ? (restored?.has("reset") ?? reset)
             : button instanceof HTMLButtonElement && button.name === "reset";
         setReset(resetting);
-        confirm("");
+        setSaved(false);
         const body = new URLSearchParams({
             adjust: "1",
             back: page.back,
@@ -184,7 +181,7 @@ function AdjustmentPage(
                 key={workflow.values.request_key}
                 onChange={() => {
                     workflow.clearFieldError(field);
-                    confirm("");
+                    setSaved(false);
                 }}
             >
                 {props.isIncome ? (
@@ -193,11 +190,6 @@ function AdjustmentPage(
                     <AmountAdjustment {...input} />
                 )}
             </fieldset>
-            {confirmation && (
-                <Alert role="status" tone="success" dismissible={false}>
-                    {confirmation}
-                </Alert>
-            )}
             {current && (
                 <Text variant="supporting">
                     Current income {current.value}¢ · contributions{" "}
@@ -230,7 +222,7 @@ function AdjustmentPage(
                 </Button>
             ) : (
                 <ButtonLink href={page.cancelUrl} variant="ghost">
-                    {confirmation ? "Done" : "Cancel"}
+                    {saved ? "Done" : "Cancel"}
                 </ButtonLink>
             )}
             {workflow.conflicted ? (

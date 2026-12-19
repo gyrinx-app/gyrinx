@@ -1,5 +1,6 @@
 import {
     useEffect,
+    useId,
     useRef,
     useState,
     type ComponentProps,
@@ -12,6 +13,7 @@ import {
 } from "../../ui/Confirmation";
 import {
     Alert,
+    showSuccessToast,
     Breadcrumbs,
     ButtonLink,
     FieldErrors,
@@ -79,7 +81,7 @@ export type CampaignGangPickerProps = {
 type Removal = ConfirmActionProps & {
     command: NonNullable<ConfirmActionProps["command"]>;
 };
-type Result = { notice: string; warnings: string[]; joined?: Gang };
+type Result = { focusGang: string; warnings: string[]; joined?: Gang };
 
 function isPicker(
     value: unknown,
@@ -125,7 +127,8 @@ function Picker({
     const [failure, setFailure] = useState("");
     const [reviewing, setReviewing] = useState(false);
     const [selected, setSelected] = useState("");
-    const formRef = useRef<HTMLDivElement>(null);
+    const feedback = useRef<HTMLDivElement>(null);
+    const focusId = useId();
     const submitting = useRef(false);
     const joining = useRef("");
     const workflow = useWorkflowForm({
@@ -160,8 +163,15 @@ function Picker({
             !data.warnings.every((item) => typeof item === "string")
         )
             return false;
+        const changed = joined ?? removeId;
+        const index = shown.findIndex((row) => row.pk === changed);
+        const available = matchingGangs(data.picker, filters);
+        const target =
+            available.find((row) => row.pk === changed) ??
+            available[index] ??
+            available.at(-1);
         setResult({
-            notice: data.notice,
+            focusGang: target?.pk ?? "",
             warnings: data.warnings,
             joined: data.picker.gangs.find(
                 (gang) => gang.pk === joined && gang.removeHref,
@@ -170,6 +180,7 @@ function Picker({
         setProps(data.picker);
         setSelected("");
         workflow.setValues({ request_key: data.picker.requestKey });
+        showSuccessToast(data.notice);
         return true;
     }
 
@@ -292,8 +303,14 @@ function Picker({
         };
     }, [removeId, reload, props]);
     useEffect(() => {
-        if (result) formRef.current?.focus();
-    }, [result]);
+        if (!result) return;
+        if (result.warnings.length) feedback.current?.focus();
+        else
+            (
+                document.getElementById(focusId) ??
+                feedback.current?.querySelector("a")
+            )?.focus();
+    }, [result, focusId]);
 
     const shown = matchingGangs(props, filters);
     const total = props.gangs.length;
@@ -353,20 +370,17 @@ function Picker({
                         of {total} gang{total === 1 ? "" : "s"}
                     </Text>
 
-                    {result && (
-                        <div ref={formRef} tabIndex={-1}>
-                            <Alert
-                                tone={
-                                    result.warnings.length
-                                        ? "warning"
-                                        : "success"
-                                }
-                                dismissible={false}
-                                title={result.notice}
-                            >
-                                {result.warnings.map((warning) => (
-                                    <p key={warning}>{warning}</p>
-                                ))}
+                    {result &&
+                        (result.warnings.length > 0 ||
+                            (joined && hidePlaying)) && (
+                            <div ref={feedback} tabIndex={-1}>
+                                {result.warnings.length > 0 && (
+                                    <Alert tone="warning" dismissible={false}>
+                                        {result.warnings.map((warning) => (
+                                            <p key={warning}>{warning}</p>
+                                        ))}
+                                    </Alert>
+                                )}
                                 {joined && hidePlaying && (
                                     <ButtonLink
                                         size="sm"
@@ -379,9 +393,8 @@ function Picker({
                                         Remove {joined.name}
                                     </ButtonLink>
                                 )}
-                            </Alert>
-                        </div>
-                    )}
+                            </div>
+                        )}
                     {failure && (
                         <Alert tone="error" dismissible={false}>
                             {failure}{" "}
@@ -438,6 +451,11 @@ function Picker({
                             <GangRow
                                 key={gang.pk}
                                 gang={gang}
+                                focusId={
+                                    result?.focusGang === gang.pk
+                                        ? focusId
+                                        : undefined
+                                }
                                 badges={props.badges}
                                 onRemove={showRemoval}
                                 onAdd={add}
@@ -521,6 +539,7 @@ function Picker({
 
 function GangRow({
     gang,
+    focusId,
     badges,
     onRemove,
     onAdd,
@@ -531,6 +550,7 @@ function GangRow({
     issueRef,
 }: {
     gang: Gang;
+    focusId?: string;
     badges: CampaignGangPickerProps["badges"];
     onRemove: (event: MouseEvent<HTMLAnchorElement>, gang: Gang) => void;
     onAdd: (gang: Gang) => void;
@@ -596,6 +616,7 @@ function GangRow({
             </Text>
             {gang.removeHref ? (
                 <ButtonLink
+                    id={focusId}
                     href={gang.removeHref}
                     variant="ghost"
                     size="sm"
@@ -613,6 +634,7 @@ function GangRow({
                     <Button
                         type="button"
                         name="gang"
+                        id={focusId}
                         value={gang.pk}
                         size="sm"
                         variant="success"

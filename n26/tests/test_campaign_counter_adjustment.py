@@ -737,6 +737,7 @@ def test_counter_adjustment_replays_once_and_refreshes_the_table(
     for _ in range(2):
         result = endpoint_result(client.post(address(held), data, **options))
         assert result["value"] == 10
+        assert result["notice"] == "Meat changed to 10."
         assert any(
             cell and cell["value"] == 10 and cell["name"] == "Meat"
             for cell in result["table"]["gangs"][0]["counters"]

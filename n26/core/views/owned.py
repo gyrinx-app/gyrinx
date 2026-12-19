@@ -1198,8 +1198,12 @@ def tally_counter(request, pk):
 def _counter_result(request, assignment, gang, miniature, back, key):
     from n26.core.campaign_table import gang_table_props
     from n26.core.models import CampaignMembership
+    from n26.library.income import is_income_counter
 
     result = {**_counter_snapshot(assignment, gang, miniature), "requestKey": str(key)}
+    counter = assignment.assignable
+    unit = "¢" if miniature is None and is_income_counter(counter) else ""
+    result["notice"] = f"{counter} changed to {result['value']}{unit}."
     if request.POST.get("table") and miniature is None:
         campaign_id = (
             CampaignMembership.objects.filter(gang=gang, left__isnull=True)

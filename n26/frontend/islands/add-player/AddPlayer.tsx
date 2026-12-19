@@ -20,6 +20,7 @@ import {
     Stack,
     Text,
     StatusText,
+    showSuccessToast,
     Textarea,
     UserLink,
     type BadgeMark,
@@ -244,9 +245,13 @@ export function AddPlayer({
     const dialogUrl = useRef(location.href);
     const returning = useRef("");
     const search = useRef<HTMLDivElement>(null);
+    const returnToSearch = useRef(false);
     useEffect(() => {
-        if (notice) search.current?.querySelector("input")?.focus();
-    }, [notice]);
+        if (notice || returnToSearch.current) {
+            returnToSearch.current = false;
+            search.current?.querySelector("input")?.focus();
+        }
+    }, [notice, page]);
 
     const generation = useRef(0);
     type Read = { href: string; push: boolean; generation: number };
@@ -387,11 +392,11 @@ export function AddPlayer({
         setQuery(applied);
         enqueue(href, true);
     }
-    function close(next: AddPlayerProps, notice: string) {
+    function close(next: AddPlayerProps) {
         generation.current++;
         queued.current = null;
         setPage({ ...next, asking: null, removing: null });
-        setNotice(notice);
+        setNotice("");
         const href = searchHref(next.action, next.query);
         if (history.state?.players === href) {
             returning.current = href;
@@ -405,7 +410,9 @@ export function AddPlayer({
             typeof data.notice !== "string"
         )
             return false;
-        close(data.roster, data.notice);
+        returnToSearch.current = true;
+        close(data.roster);
+        showSuccessToast(data.notice);
         return true;
     }
     function onReview() {
@@ -416,7 +423,7 @@ export function AddPlayer({
         submitting.current = value;
     }
     function onDismiss() {
-        close(page, "");
+        close(page);
     }
 
     return (

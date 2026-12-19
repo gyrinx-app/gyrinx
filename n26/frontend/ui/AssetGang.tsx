@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import {
     Dialog,
+    showSuccessToast,
     useWorkflowForm,
     FieldErrorSummary,
     Breadcrumbs,
@@ -144,6 +145,7 @@ export function useOwnership(onSaved: (result: Saved) => void) {
                 onSaved={(result) => {
                     setPage(undefined);
                     onSaved(result);
+                    showSuccessToast(result.message);
                 }}
             />
         ),

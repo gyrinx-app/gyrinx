@@ -1,4 +1,5 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { captureSuccessToasts } from "../../test/toasts";
+import { act, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { DashboardTabs, type DashboardTabsProps } from "./DashboardTabs";
@@ -104,6 +105,7 @@ it("preserves the search when changing panels and restores URL-selected panels",
 });
 
 it("declines an invitation on Home without losing the selected tab", async () => {
+    const toasts = captureSuccessToasts();
     history.replaceState(null, "", props.returnHref);
     const fetchMock = vi.fn().mockResolvedValueOnce(
         Response.json({
@@ -118,7 +120,7 @@ it("declines an invitation on Home without losing the selected tab", async () =>
     const tab = screen.getByRole("tab", { name: "Campaigns" });
     await user.click(tab);
     await user.click(screen.getByRole("button", { name: "Decline" }));
-    expect(await screen.findByText("You declined Home league.")).toBeTruthy();
+    await waitFor(() => expect(toasts).toEqual(["You declined Home league."]));
     expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
     expect(tab.getAttribute("aria-selected")).toBe("true");
     const [url, request] = fetchMock.mock.calls[0]!;

@@ -1,6 +1,14 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+    act,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+    within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
+import { captureSuccessToasts } from "../../test/toasts";
 import { CampaignAssets } from "./CampaignAssets";
 import { mount as mountAssets } from "./entry";
 import {
@@ -405,6 +413,83 @@ test("cancelled dialogs keep modified header navigation on the campaign", async 
     expect(window.location.pathname + window.location.search).toBe(returnUrl);
 });
 
+test("returns to the same asset on cancel and after regrouping by ownership", async () => {
+    const toasts = captureSuccessToasts();
+    const user = userEvent.setup();
+    HTMLDialogElement.prototype.showModal = function () {
+        this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+        this.open = false;
+    };
+    const page = {
+        requestKey: "claim",
+        recoveryKey: "claim-c",
+        revision: "1",
+        title: "Assign Workshop",
+        verb: "Assign",
+        action: "/asset/c/assign/",
+        csrfToken: "token",
+        cancelUrl: "/campaign/",
+        legend: "Gang",
+        errors: [],
+        membershipErrors: [],
+        gangs: [{ value: "a", label: "Alpha", description: "", checked: true }],
+    };
+    const table = props();
+    table.entries[1] = {
+        ...entry("c", "Workshop", 30, "Alpha", "a"),
+        actions: [
+            {
+                ...table.entries[1].actions[0],
+                label: "Transfer",
+                href: "/asset/c/transfer/",
+            },
+        ],
+    };
+    const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(page))
+        .mockResolvedValueOnce(Response.json(page))
+        .mockResolvedValueOnce(
+            Response.json({
+                requestKey: "claim",
+                message: "Assigned Workshop.",
+                table,
+                nextUrl: "/campaign/",
+            }),
+        );
+    vi.stubGlobal("fetch", fetchMock);
+    let complete!: () => void;
+    const refresh = new Promise<void>((resolve) => {
+        complete = resolve;
+    });
+    try {
+        render(<CampaignAssets {...props()} refresh={() => refresh} />);
+        const menu = () =>
+            screen.getByRole("button", { name: "Actions for Workshop" });
+        const open = async () => {
+            await user.click(menu());
+            await user.click(screen.getByRole("menuitem", { name: "Assign" }));
+            await screen.findByRole("dialog");
+        };
+        await open();
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
+        await waitFor(() => expect(document.activeElement).toBe(menu()));
+        expect(toasts).toHaveLength(0);
+        await open();
+        await user.click(screen.getByRole("button", { name: "Assign" }));
+        await waitFor(() => expect(toasts).toEqual(["Assigned Workshop."]));
+        expect(menu().closest("fieldset")?.disabled).toBe(true);
+        await act(async () => complete());
+        await waitFor(() => expect(document.activeElement).toBe(menu()));
+        await user.keyboard("{Enter}");
+        expect(screen.getByRole("menuitem", { name: "Transfer" })).toBeTruthy();
+    } finally {
+        vi.unstubAllGlobals();
+    }
+});
+
 test("keyboard dialog requests retain the actions button as their focus return target", async () => {
     const user = userEvent.setup();
     let focusAtRequest: Element | null = null;
@@ -422,7 +507,7 @@ test("keyboard dialog requests retain the actions button as their focus return t
     await user.keyboard("{Enter}");
     expect(open).toHaveBeenCalledOnce();
     expect(focusAtRequest).toBe(button);
-    expect(document.activeElement).toBe(button);
+    await waitFor(() => expect(document.activeElement).toBe(button));
     expect(screen.getByRole("alert").textContent).toContain(
         "The form could not load.",
     );

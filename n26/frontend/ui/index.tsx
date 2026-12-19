@@ -19,6 +19,15 @@ import { Button } from "./Button";
 export { BusyControlScope, Spinner } from "./Busy";
 export { FlowProgress, type FlowStep } from "./FlowProgress";
 
+/** Confirm an in-place save through the page shell’s toast container. */
+export function showSuccessToast(message: string) {
+    window.dispatchEvent(
+        new CustomEvent("toast", {
+            detail: { message, variant: "success", duration: 4000 },
+        }),
+    );
+}
+
 /** A native modal using Cotton styles and React lifecycle handling. */
 export function Dialog({
     title,

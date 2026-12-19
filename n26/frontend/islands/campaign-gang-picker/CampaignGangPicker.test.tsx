@@ -1,3 +1,4 @@
+import { captureSuccessToasts } from "../../test/toasts";
 import {
     fireEvent,
     render,
@@ -255,7 +256,33 @@ function saved() {
     });
 }
 
+it("focuses the next available gang when the new member is hidden", async () => {
+    const toasts = captureSuccessToasts();
+    vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValueOnce(
+            Response.json({
+                requestKey: "first",
+                picker: joined,
+                notice: "Slag Kings joined Ash Gates.",
+                warnings: [],
+            }),
+        ),
+    );
+    const user = userEvent.setup();
+    render(<CampaignGangPicker {...props} />);
+    const [first, next] = screen.getAllByRole("button", { name: "Add" });
+    await user.click(first);
+    await waitFor(() => expect(document.activeElement).toBe(next));
+    expect(toasts).toEqual(["Slag Kings joined Ash Gates."]);
+    expect(screen.queryByText(toasts[0])).toBeNull();
+    expect(
+        screen.getByRole("link", { name: "Remove Slag Kings" }),
+    ).toBeTruthy();
+});
+
 it("keeps the search and warnings after adding a gang and uses the next key", async () => {
+    const toasts = captureSuccessToasts();
     const fetchMock = vi
         .fn()
         .mockResolvedValueOnce(saved())
@@ -273,6 +300,7 @@ it("keeps the search and warnings after adding a gang and uses the next key", as
     expect(
         await screen.findByText("Slag Kings is over the budget."),
     ).toBeTruthy();
+    expect(toasts).toEqual(["Slag Kings joined Ash Gates."]);
     expect(rows()).toEqual(["Free Spirits"]);
     expect(location.search).toBe("?q=vex");
     expect(
@@ -286,6 +314,7 @@ it("keeps the search and warnings after adding a gang and uses the next key", as
     await user.click(screen.getByRole("button", { name: "Add" }));
     expect(await screen.findByText("This gang has left.")).toBeTruthy();
     const affected = screen.getByRole("button", { name: "Add" });
+    expect(toasts).toHaveLength(1);
     expect(affected.getAttribute("aria-invalid")).toBe("true");
     expect(affected.getAttribute("aria-describedby")).toBe(
         screen.getByText("This gang has left.").parentElement?.id,
@@ -303,6 +332,7 @@ it("keeps the search and warnings after adding a gang and uses the next key", as
 });
 
 it("retries only the original gang after losing the response", async () => {
+    const toasts = captureSuccessToasts();
     const fetchMock = vi
         .fn()
         .mockRejectedValueOnce(new Error())
@@ -322,9 +352,9 @@ it("retries only the original gang after losing the response", async () => {
     fireEvent.click(
         screen.getByRole("button", { name: "Retry adding Slag Kings" }),
     );
-    expect(
-        await screen.findByText("Slag Kings joined Ash Gates."),
-    ).toBeTruthy();
+    await waitFor(() =>
+        expect(toasts).toEqual(["Slag Kings joined Ash Gates."]),
+    );
     expect(fetchMock.mock.calls[0]![1].body.toString()).toBe(
         fetchMock.mock.calls[1]![1].body.toString(),
     );
@@ -355,6 +385,7 @@ it("refreshes a stale list without dropping filters", async () => {
 });
 
 it("previews losses and returns the removed gang to the filtered picker", async () => {
+    const toasts = captureSuccessToasts();
     history.replaceState(null, "", props.action + "?q=slag&show=all");
     const page = {
         title: "Remove Slag Kings?",
@@ -399,8 +430,13 @@ it("previews losses and returns the removed gang to the filtered picker", async 
     await user.click(
         within(dialog).getByRole("button", { name: "Remove gang" }),
     );
-    expect(await screen.findByText("Removed Slag Kings.")).toBeTruthy();
+    await waitFor(() => expect(toasts).toEqual(["Removed Slag Kings."]));
     expect(screen.getByRole("button", { name: "Add" })).toBeTruthy();
+    await waitFor(() =>
+        expect(document.activeElement).toBe(
+            screen.getByRole("button", { name: "Add" }),
+        ),
+    );
     expect(rows()).toEqual(["Slag Kings"]);
     expect(fetchMock.mock.calls[1]![0]).toBe("/gangs/a/remove/?picker=1");
     expect(Object.fromEntries(fetchMock.mock.calls[1]![1].body)).toMatchObject({
