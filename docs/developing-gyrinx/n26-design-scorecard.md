@@ -18,11 +18,11 @@ Django render coverage from a sample of 23 entries to every registered entry.
 | Entries with a resolved Cotton source and props block | 136/136 | 136/136 | All |
 | Entries with a source documentation comment | 121/136 | 121/136 | Explain the remaining 15 kit defaults |
 | Entries exercised in both themes at all three widths | 136/136 | 136/136 | All |
-| React design findings | 152 | 151 | Reduce, no new findings |
+| React design findings | 152 | 135 | Reduce, no new findings |
 | Repeated field error summaries in islands | 7 | 7 | Consolidate equivalent behaviour |
 | Detail pages with horizontal overflow at 375 / 768 / 1440px | 13 / 1 / 0 | 13 / 1 / 0 | None |
 | Demo canvases with overflow at those widths | 16 / 1 / 0 | 16 / 1 / 0 | Review long content and intended scrolling |
-| Axe violations on player screens, counting each state and viewport | 54 | 48 | Reduce, no new violations |
+| Axe violations on player screens, counting each state and viewport | 54 | 6 | Reduce, no new violations |
 | Entries with axe findings in light / dark demos | 55 / 53 | 46 / 39 | Review each affected example |
 | Unexplained changes in repeated full captures | 0/2,310 | 0/2,310 | None |
 
@@ -54,13 +54,14 @@ separate inventory.
 - **Block regressions.** The React ratchet checks each fingerprint against its
   allowance. The browser suite checks page overflow and new axe findings on
   the gang, credits, campaign and Hire screens, including rejected credits.
-  The original exceptions are the light Lore and Notes tabs, dark Save buttons,
-  and the compact names and targets in Hire. Across the three widths the
-  tabs account for six reports, Save for six and Hire for 42. Linux has a
-  small campaign gang link target at mobile and desktop widths. At 375px
-  its scrollbar leaves 360px of space and the gang page overflows by 5px.
-  Track those separately from the macOS counts. Remove each allowance with
-  its fix.
+  Across three widths and two themes, the gang figures change removed 18
+  name mismatches and 24 small targets in Hire. After the Save and Hire
+  fixes, the same five player states on macOS have six findings left, all
+  on the light Lore and Notes tabs. The React count includes unrelated
+  reductions on main. The figures change adds no design findings.
+  The Linux runner also reports a small campaign gang link at mobile and
+  desktop widths. The checks no longer allow 5px of gang page overflow when
+  the scrollbar leaves 360px. Remove each allowance with its fix.
 - **Inspect candidates.** Review computed styles, clipping, intentional scroll
   containers, axe incomplete checks and repeated reports of the same control.
   For the gallery, count each component slug once per theme if any demo has

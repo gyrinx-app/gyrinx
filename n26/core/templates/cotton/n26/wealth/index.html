@@ -13,8 +13,11 @@ Gang lists use it. The gang page shows Trade Points, because its roster count si
 
 <c-vars :sheet="None" lead="trade_points" trade_points_href="" credits_href="" class="" />
 
-<div class="overflow-x-auto {{ class }}">
-    <dl class="flex w-max items-stretch">
+{% comment %}A standalone strip with no links needs its own keyboard scroll target.
+The record table manages navigation between rows.{% endcomment %}
+<div class="overflow-x-auto scroll-px-8 focus-ring {{ class }}"
+     {% if lead != "models" and not trade_points_href and not credits_href %}role="group" aria-label="Gang figures" tabindex="0"{% endif %}>
+    <dl class="flex w-max items-stretch {% if lead != 'models' %}max-sm:min-w-full max-sm:[&>div]:grow max-sm:[&>div]:px-1.5{% endif %}">
         {% if lead == "models" %}
             <c-n26.wealth.figure icon="users"
                                  full="Models in the gang"

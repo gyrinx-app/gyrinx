@@ -40,6 +40,19 @@ def strip(**overrides) -> str:
 
 
 class TestTheFigures:
+    def test_only_the_unlinked_strip_needs_its_own_tab_stop(self):
+        assert 'tabindex="0"' in strip()
+        assert 'aria-label="Gang figures"' in strip()
+        for attrs in (
+            'lead="models"',
+            'credits_href="/credits/"',
+            'trade_points_href="/trade/"',
+        ):
+            html = render(
+                f'<c-n26.wealth :sheet="sheet" {attrs} />', sheet=gang(model_count=1)
+            )
+            assert 'tabindex="0"' not in html
+
     def test_all_four_are_drawn_in_the_order_of_the_sum(self):
         html = strip()
         assert [

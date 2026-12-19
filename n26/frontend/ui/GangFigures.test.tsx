@@ -118,12 +118,22 @@ describe("GangFigures", () => {
         expect(screen.queryByRole("dialog")).toBeNull();
     });
 
+    it("names each help button with its visible abbreviation and full meaning", () => {
+        render(<GangFigures data={data} />);
+        for (const { short, label } of data.items) {
+            const button = screen.getByRole("button", {
+                name: `${short} (${label})`,
+            });
+            expect(button.textContent).toBe(short);
+        }
+    });
+
     it("explains absent figures on activation and returns focus on Escape", async () => {
         const user = userEvent.setup();
         render(<GangFigures data={data} />);
-        const label = screen.getByRole("button", { name: "Trade points" });
+        const label = screen.getByRole("button", { name: "TP (Trade points)" });
         await user.click(label);
-        const help = screen.getByRole("dialog", { name: "Trade points" });
+        const help = screen.getByRole("dialog", { name: "TP (Trade points)" });
         expect(
             within(help).getByText("No Visit Trading Post action open"),
         ).toBeTruthy();

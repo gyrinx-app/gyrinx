@@ -284,10 +284,7 @@ def local_asset(route, server):
 
 
 def check_workflow(name, theme, result):
-    # At 375px the Linux runner reserves 15px for the scrollbar. The gang
-    # figures exceed the remaining 360px by 5px.
-    maximum = 5 if result["layoutWidth"] == 360 and name == "gang" else 0
-    assert 0 <= result["overflow"] <= maximum, name
+    assert result["overflow"] == 0, name
     findings = Counter((item["id"], item["label"]) for item in result["violations"])
     allowed = Counter()
     # Linux fallback fonts leave only 21.8px between the gang and owner
@@ -297,22 +294,35 @@ def check_workflow(name, theme, result):
     # The unselected model tabs measure 4.39:1.
     if theme == "light" and name == "gang":
         allowed.update([("color-contrast", "Lore"), ("color-contrast", "Notes")])
-    if name == "hire":
-        # Compact figure labels use abbreviations and sit beside their values.
-        allowed.update(
-            ("label-content-name-mismatch", label)
-            for label in ("Trade points", "Credits", "Stashed equipment value")
-        )
-        allowed.update(
-            ("target-size", label)
-            for label in (
-                "Trade points",
-                "No Visit Trading Post action open",
-                "Credits",
-                "100¢",
-            )
-        )
     assert not findings - allowed, (name, findings - allowed)
+
+
+def check_narrow_figures(page, name, gang):
+    page.set_viewport_size({"width": 320, "height": 900})
+    assert page.evaluate(
+        "document.documentElement.scrollWidth <= document.documentElement.clientWidth"
+    ), name
+    if name == "hire":
+        figures = page.locator('dl[aria-label="Gang figures"]')
+        for label, route in (
+            ("TP (Trade points)", "n26-gang-trade-points"),
+            ("Cr (Credits)", "n26-gang-credits"),
+        ):
+            figures.get_by_role("button", name=label).focus()
+            link = figures.locator(f'a[href="{reverse(route, args=[gang.pk])}"]')
+            page.keyboard.press("Tab")
+            expect(link).to_be_focused()
+            page.wait_for_function("() => visibleFocusOutline(document.activeElement)")
+        figures.get_by_role("button", name="Eq (Stashed equipment value)").focus()
+        page.keyboard.press("Tab")
+        wealth = figures.get_by_role("button", name="W (Wealth)")
+        expect(wealth).to_be_focused()
+        expect(wealth).to_be_in_viewport(ratio=1)
+        page.keyboard.press("Enter")
+        expect(wealth).to_have_attribute("aria-expanded", "true")
+        page.keyboard.press("Escape")
+        expect(wealth).to_have_attribute("aria-expanded", "false")
+        expect(wealth).to_be_focused()
 
 
 def capture(context, server, directory, theme, gang, campaign):
@@ -346,6 +356,8 @@ def capture(context, server, directory, theme, gang, campaign):
             if name.startswith("galleries/"):
                 assert results[name]["overflow"] == 0
                 check_gallery(page, name)
+            if name in ("gang", "hire") and page.viewport_size["width"] == 375:
+                check_narrow_figures(page, name, gang)
             if name == "credits":
                 command = reverse("n26-gang-credits-command", args=[gang.pk])
                 results["credits/invalid"] = credit_states(
@@ -475,13 +487,20 @@ def test_a_single_pixel_of_page_overflow_fails_the_workflow_check():
         )
 
 
-def test_the_gang_allowance_is_specific_to_the_measured_layout():
+def test_the_gang_must_fit_even_with_a_browser_scrollbar():
     result = {"layoutWidth": 360, "overflow": 5, "violations": []}
-    check_workflow("gang", "light", result)
     with pytest.raises(AssertionError, match="gang"):
-        check_workflow("gang", "light", result | {"overflow": 6})
-    with pytest.raises(AssertionError, match="gang"):
-        check_workflow("gang", "light", result | {"layoutWidth": 375})
+        check_workflow("gang", "light", result)
+
+
+def test_a_small_credits_target_fails_on_the_hire_page():
+    result = {
+        "overflow": 0,
+        "violations": [{"id": "target-size", "label": "Credits"}],
+        "layoutWidth": 375,
+    }
+    with pytest.raises(AssertionError, match="Credits"):
+        check_workflow("hire", "light", result)
 
 
 def test_a_second_small_campaign_link_fails_even_with_linux_fonts(monkeypatch):
