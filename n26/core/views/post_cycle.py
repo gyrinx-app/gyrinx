@@ -11,6 +11,7 @@ from django.views.decorators.http import require_http_methods
 
 from n26 import flags
 from n26.core import post_cycle
+from n26.core.action_participants import participants
 from n26.core.action_stages import flow_url, single_outcome
 from n26.core.card import build_gang_card, build_modifier_index, carriers
 from n26.core.cycle_context import CycleContext
@@ -25,6 +26,27 @@ def _income_receipt(receipt):
     return {
         "collector": str(receipt.actor or ""),
         "income": {"amount": receipt.amount, "sources": receipt.sources},
+    }
+
+
+def _recorded_participation(record):
+    people = participants(record)
+    details = []
+    if people.actor.usage == "additional":
+        details.append("Additional action")
+    elif people.actor.usage == "earned":
+        details.append("Earned action")
+    if (other := people.selected) and other.name:
+        if other.usage == "restricted" and record.state == ActionRecord.State.COMPLETED:
+            details.append(f"Uses {other.name}’s action")
+        else:
+            details.append(f"Selected {other.name}")
+    if previous := people.previous:
+        details.append(f"{previous.source}: {previous.name}")
+    return {
+        "name": people.actor.name,
+        "action": people.action_name,
+        "participation": details,
     }
 
 
@@ -43,7 +65,7 @@ def _recorded_outcome(record):
         outcome = result["injury"] or (
             "Died" if result["status"] == "dead" else "In Recovery"
         )
-        return f"{target['subject_name']} · {outcome}"
+        return outcome
 
     if (
         record.completed_event_id
@@ -51,16 +73,14 @@ def _recorded_outcome(record):
         and isinstance(result, dict)
         and "delta" in result
     ):
-        return f"{target['subject_name']} · {result['delta']:+d} {target['counter']}"
+        return f"{result['delta']:+d} {target['counter']}"
     if (
         record.completed_event_id
         and isinstance(target, dict)
         and target.get("treatment")
         and result
     ):
-        return f"{target['subject_name']} · " + (
-            "In Recovery" if result["success"] else "Treatment had no effect"
-        )
+        return "In Recovery" if result["success"] else "Treatment had no effect"
     if record.completed_event_id and isinstance(target, dict) and target.get("effects"):
         count = len(target["effects"])
         price = sum(
@@ -68,10 +88,7 @@ def _recorded_outcome(record):
             for line in record.review["price"]
             if line["resource"] == "credits"
         )
-        patient = f"{target['patient_name']}: " if target.get("patient_name") else ""
-        return (
-            f"{patient}{count} effect{'s' if count != 1 else ''} removed, {price}¢ paid"
-        )
+        return f"{count} effect{'s' if count != 1 else ''} removed, {price}¢ paid"
     if record.completed_event_id and isinstance(target, list):
         credits = sum(line["amount"] for line in target if line["kind"] == "credits")
         results = []
@@ -230,13 +247,8 @@ def sequence(request, pk, gang_pk, cycle_pk):
             {
                 "id": str(r.pk),
                 **post_cycle.fighter_label(r.fighter),
-                "action": r.recorded_name,
+                **_recorded_participation(r),
                 "state": r.get_state_display(),
-                "stateDetail": f"{r.review['target']['patient_name']}: treatment undone"
-                if r.state == ActionRecord.State.UNDONE
-                and isinstance(r.review.get("target"), dict)
-                and r.review["target"].get("patient_name")
-                else "",
                 "outcome": _recorded_outcome(r),
                 "actor": str((r.completed_event or r.started_event).actor or "")
                 if (r.completed_event or r.started_event)

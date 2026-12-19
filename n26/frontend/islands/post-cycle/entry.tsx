@@ -30,13 +30,15 @@ type Props = {
     fighters: (FighterLabel & {
         id: string;
         completedCount: number;
+        selectedFor: string[];
+        hasAvailableAction: boolean;
         actions: { id: string; name: string; key: string }[];
     })[];
     records: (FighterLabel & {
         id: string;
         action: string;
         state: string;
-        stateDetail?: string;
+        participation: string[];
         actor: string;
         outcome: string;
         href: string;
@@ -46,7 +48,6 @@ type Props = {
         id: string;
         action: string;
         state: string;
-        stateDetail?: string;
         href: string;
     })[];
     paid: boolean;
@@ -273,7 +274,7 @@ function Sequence(p: Props) {
         .filter((fighter) => fighter.actions.length)
         .sort(
             (a, b) =>
-                Number(a.completedCount > 0) - Number(b.completedCount > 0),
+                Number(b.hasAvailableAction) - Number(a.hasAvailableAction),
         );
     const idle = p.fighters.filter((fighter) => !fighter.actions.length);
     const records = p.records;
@@ -401,6 +402,17 @@ function Sequence(p: Props) {
                                                 </th>
                                                 <td className="wrap-anywhere">
                                                     {record.action}
+                                                    {record.participation.map(
+                                                        (detail) => (
+                                                            <Text
+                                                                as="div"
+                                                                variant="supporting"
+                                                                key={detail}
+                                                            >
+                                                                {detail}
+                                                            </Text>
+                                                        ),
+                                                    )}
                                                 </td>
                                                 <td className="wrap-anywhere">
                                                     <div>
@@ -410,8 +422,7 @@ function Sequence(p: Props) {
                                                                 "Completed"
                                                               ? record.outcome ||
                                                                 record.state
-                                                              : record.stateDetail ||
-                                                                record.state}
+                                                              : record.state}
                                                     </div>
                                                     {record.actor && (
                                                         <Text
@@ -506,11 +517,18 @@ function Sequence(p: Props) {
                                                     name={fighter.name}
                                                     profile={fighter.profile}
                                                 />
+                                            </th>
+                                            <td>
+                                                <FighterActionPicker
+                                                    fighter={fighter}
+                                                    pending={pending}
+                                                    submit={submit}
+                                                />
                                                 {fighter.completedCount > 0 && (
                                                     <Text
                                                         as="div"
                                                         variant="supporting"
-                                                        className="whitespace-normal"
+                                                        className="mt-1 whitespace-normal"
                                                     >
                                                         {fighter.completedCount}{" "}
                                                         {fighter.completedCount ===
@@ -520,13 +538,19 @@ function Sequence(p: Props) {
                                                         recorded
                                                     </Text>
                                                 )}
-                                            </th>
-                                            <td>
-                                                <FighterActionPicker
-                                                    fighter={fighter}
-                                                    pending={pending}
-                                                    submit={submit}
-                                                />
+                                                {fighter.selectedFor.length >
+                                                    0 && (
+                                                    <Text
+                                                        as="div"
+                                                        variant="supporting"
+                                                        className="wrap-anywhere whitespace-normal"
+                                                    >
+                                                        Action used for{" "}
+                                                        {fighter.selectedFor.join(
+                                                            ", ",
+                                                        )}
+                                                    </Text>
+                                                )}
                                             </td>
                                         </tr>
                                     ))}

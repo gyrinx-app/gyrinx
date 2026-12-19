@@ -4201,7 +4201,7 @@ def test_connected_and_ordinary_visit_each_have_one_use(
             "action_props"
         ]
 
-    for additional in [extra_first, not extra_first]:
+    for position, additional in enumerate([extra_first, not extra_first]):
         page = review(additional)
         assert not page["facts"]["post_cycle_warning"]
         assert page["facts"]["receipt"][0]["value"] == (
@@ -4209,6 +4209,13 @@ def test_connected_and_ordinary_visit_each_have_one_use(
         )
         response = client.post(page["commandHref"], page["values"])
         assert response.status_code == 200, response.content
+        history = client.get(page["postCycleHref"]).context["props"]
+        (row,) = history["fighters"]
+        assert row["completedCount"] == position + 1
+        assert row["hasAvailableAction"] is (position == 0)
+        assert history["records"][0]["participation"] == (
+            ["Additional action"] if additional else []
+        )
     gang.refresh_from_db()
     assert receipt_for(gang).remaining == 3
     third = review(True)
@@ -4453,6 +4460,20 @@ def test_fit_bionics_warns_in_both_orders_and_undo_restores_only_treatment(
     action.warn_selected_fighter_action = False
     action.save(update_fields=["warn_selected_fighter_action"])
     submit(page(training["facts"]["undo_href"]))
+
+    def participation():
+        props = client.get(treatment["postCycleHref"]).context["props"]
+        selected = next(
+            row for row in props["fighters"] if row["id"] == str(patient.pk)
+        )
+        result = next(row for row in props["records"] if row["id"] == str(record.pk))
+        return selected, result
+
+    selected, result = participation()
+    assert not selected["hasAvailableAction"]
+    assert selected["actions"] and selected["selectedFor"] == ["Fit Bionics"]
+    assert result["participation"] == ["Uses Mae’s action"]
+    assert "Mae" not in result["outcome"]
     blocked = start(train, patient)
     assert "Mae was selected for Fit Bionics" in blocked["facts"]["post_cycle_warning"]
     submit(page(blocked["facts"]["cancel_href"]))
@@ -4464,6 +4485,9 @@ def test_fit_bionics_warns_in_both_orders_and_undo_restores_only_treatment(
         row.refresh_from_db()
         assert not row.archived
     # Undo releases participation. The injury still warrants its own warning.
+    selected, result = participation()
+    assert selected["hasAvailableAction"] and not selected["selectedFor"]
+    assert result["state"] == "Undone" and result["participation"] == ["Selected Mae"]
     fresh = start(train, patient)["facts"]
     assert fresh["post_cycle_warning"] == "Mae is critically injured."
     assert fresh["submit_label"] == "Continue anyway"
@@ -4877,6 +4901,12 @@ def test_auguries_single_and_multiple_target_flow(
     receipt = client.get(response.json()["nextUrl"], follow=True).context[
         "action_props"
     ]
+    history = client.get(receipt["postCycleHref"]).context["props"]
+    assert history["records"][0]["participation"] == [
+        "Uses Rook’s action" if warn else "Selected Rook"
+    ]
+    selected = next(row for row in history["fighters"] if row["name"] == "Rook")
+    assert selected["selectedFor"] == (["Auguries"] if warn else [])
     choice = receipt["facts"]["reviewChoice"]
     assert "Rook" in choice["details"][0]
     assert choice["rolls"][0]["faces"] == faces
@@ -5345,6 +5375,22 @@ def test_death_rites_uses_authored_results_once(
     else:
         assert patient.status == Status.DEAD and kit.stash_root_id == gang.stash.pk
         assert not injury.archived
+        from n26.core.cycle_context import CycleContext
+
+        # A matching injury must not let another roll resurrect a settled fighter,
+        # even when the receipt only has the general selection fields.
+        with operation(
+            gang, actor=player, cycle_context=CycleContext.from_cycle(record.cycle)
+        ) as op:
+            op.choose(
+                anchor,
+                Pickable.objects.get(
+                    name="Memorable Death", slot_type=injury_slot.slot_type
+                ),
+            )
+        record.review["target"].pop("patient")
+        record.save(update_fields=["review"])
+        assert patient not in roster(record, config)[0]
 
 
 def test_death_rites_requires_this_cycles_matching_injury(
@@ -5747,6 +5793,10 @@ def test_cycle_roll_context(
     receipt = client.get(response.json()["nextUrl"], follow=True).context[
         "action_props"
     ]["facts"]["reviewChoice"]
+    history = client.get(page["postCycleHref"]).context["props"]
+    assert history["records"][0]["participation"] == (
+        [] if case == "absent" else [f"{previous.name}: Mara"]
+    )
     if case == "absent":
         assert len(receipt["rolls"]) == 1
     assert receipt["rolls"][0]["modifier"] == adjustment
@@ -5859,10 +5909,14 @@ def test_lead_ritual_uses_focus_and_does_not_change_dedication(
     body = {**page["values"], "roll_choice": str(favour.pk)}
     response = client.post(page["commandHref"], body)
     assert response.status_code == 200, response.content
-    receipt = client.get(response.json()["nextUrl"], follow=True).context[
+    completed = client.get(response.json()["nextUrl"], follow=True).context[
         "action_props"
-    ]["facts"]["reviewChoice"]
+    ]
+    receipt = completed["facts"]["reviewChoice"]
     assert receipt["title"] == result
+    history = client.get(completed["postCycleHref"]).context["props"]
+    assert history["records"][0]["participation"] == [f"{focus.name}: Rune"]
+    assert all(not row["selectedFor"] for row in history["fighters"])
     assert client.post(page["commandHref"], body).json()["replayed"]
     assert gang.recompute_credits() == before
     assert Assignment.objects.filter(
