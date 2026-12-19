@@ -148,8 +148,12 @@ def _refuse_unless_owned(op, fighter):
         raise Refusal("That fighter is no longer in this gang.")
 
 
-def _has_access(fighter, action):
-    return any(access.action.pk == action.pk for access in actions_for(fighter))
+def _has_access(fighter, action, *, computed=None):
+    card = computed.card if computed is not None else None
+    return any(
+        access.action.pk == action.pk
+        for access in actions_for(fighter, card=card, computed=computed)
+    )
 
 
 def _source_assignment(fighter, action):
@@ -458,6 +462,10 @@ def _target_snapshot(record, configured, terms, *, quote=None, actor=None):
     target = _outcome_target_snapshot(
         record, configured, terms, quote=quote, actor=actor
     )
+    return _with_participation(record, configured, target)
+
+
+def _with_participation(record, configured, target):
     if (
         record.cycle_id
         and isinstance(target, dict)
@@ -647,6 +655,10 @@ def battle_action_for_slot(anchor, *, record=None):
 
 
 def active_action_record(fighter, action):
+    return _active_action_record(fighter, action, _source_assignment(fighter, action))
+
+
+def _active_action_record(fighter, action, source_assignment):
     return (
         ActionRecord.objects.filter(
             gang=fighter.gang,
@@ -662,7 +674,7 @@ def active_action_record(fighter, action):
             Q(allowance__source_id=fighter.membership_id)
             | Q(
                 allowance__isnull=True,
-                source_assignment=_source_assignment(fighter, action),
+                source_assignment=source_assignment,
             )
         )
         .order_by("created", "pk")
@@ -670,9 +682,34 @@ def active_action_record(fighter, action):
     )
 
 
-def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=False):
-    fighter = Miniature.objects.select_related("membership").get(pk=fighter.pk)
+def start_action(
+    op,
+    fighter,
+    action,
+    request_key,
+    allowance=None,
+    *,
+    by_hand=False,
+    select_single=False,
+):
+    fighter = Miniature.objects.select_related("membership__gang").get(pk=fighter.pk)
     _refuse_unless_owned(op, fighter)
+
+    def single_outcome():
+        outcomes = eligible_outcomes(action, fighter)
+        return outcomes[0] if len(outcomes) == 1 else None
+
+    def resume(record):
+        # An older draft may now have a single option. Recheck it under its own lock.
+        if (
+            select_single
+            and record.state == ActionRecord.State.STARTED
+            and not record.outcome_id
+        ):
+            if outcome := single_outcome():
+                return op.save_action_choices(record, outcome=outcome, terms={})
+        return record
+
     existing = ActionRecord.objects.filter(
         gang=op.gang, request_key=request_key
     ).first()
@@ -687,7 +724,7 @@ def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=Fa
             )
         ):
             raise Refusal("That request key belongs to another action use.")
-        return existing
+        return resume(existing)
     if not op.counter_tracking_active:
         raise Refusal(
             "Fighter actions are unavailable until counter tracking is active."
@@ -716,7 +753,8 @@ def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=Fa
             raise Refusal("That allowance belongs to another action use.")
     if by_hand and rule is None:
         raise Refusal("Only an earned use can be marked as applied by hand.")
-    existing = active_action_record(fighter, action)
+    source_assignment = _source_assignment(fighter, action)
+    existing = _active_action_record(fighter, action, source_assignment)
     if existing is not None:
         if (
             op.cycle_context is not None
@@ -734,7 +772,9 @@ def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=Fa
             from n26.core.allowances import require_allowance_available
 
             require_allowance_available(existing.allowance)
-        return existing
+        return resume(existing)
+    outcome = single_outcome() if select_single else None
+    folds = None
     if allowance is not None:
         if not ActionAllowance.objects.filter(pk=allowance.pk).unused().exists():
             raise Refusal("That allowance is already being used.")
@@ -754,8 +794,15 @@ def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=Fa
         )
         if allowance is None:
             raise Refusal("This fighter has no unused allowance for that action.")
-    elif not _has_access(fighter, action):
-        raise Refusal("That fighter can no longer use this action.")
+    else:
+        # A check needs the whole roster to find its targets. The same cards
+        # determine whether the acting fighter has this action.
+        if outcome and isinstance(outcome.operation, ModelCheck):
+            folds = model_checks.computed_roster(op.gang)
+        if not _has_access(
+            fighter, action, computed=folds.get(fighter.pk) if folds else None
+        ):
+            raise Refusal("That fighter can no longer use this action.")
 
     from n26.core.allowances import require_allowance_available
     from n26.core.promotions import require_earliest_allowance
@@ -763,7 +810,6 @@ def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=Fa
     if allowance is not None:
         require_allowance_available(allowance)
     require_earliest_allowance(fighter, action, allowance)
-    source_assignment = _source_assignment(fighter, action)
     record = ActionRecord.objects.create(
         gang=op.gang,
         cycle_id=to_ulid(op.cycle_context.cycle_id) if op.cycle_context else None,
@@ -799,6 +845,10 @@ def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=Fa
         note=str(action),
     )
     record.save(update_fields=["started_event", "modified"])
+    if outcome:
+        # This draft and the sole eligible outcome were both established under
+        # the gang lock. No player choice or intervening command can change them.
+        return _save_choices(op, record, outcome=outcome, terms={}, folds=folds)
     return record
 
 
@@ -928,7 +978,10 @@ def review_action(op, record, *, outcome, terms=None):
     _validate_draft_definition(record)
     _validate_recorded_outcome(record, outcome)
     _require_eligible_outcome(record, outcome)
-    quote = _outcome_quote(record, outcome, terms or {})
+    return _save_review(op, record, outcome=outcome, terms=terms)
+
+
+def _save_review(op, record, *, outcome, terms, target=None):
     record.revision += 1
     record.terms = {
         **deepcopy(terms or {}),
@@ -939,14 +992,7 @@ def review_action(op, record, *, outcome, terms=None):
     configured = outcome.operation
     if configured is None:
         raise LibraryError(f"{outcome} has no operation.")
-    record.review = {
-        "price": quote.snapshot(),
-        "content": _content_snapshot(record.action),
-        "target": _target_snapshot(
-            record, configured, record.terms, quote=quote, actor=op.actor
-        ),
-        "terms": record.terms,
-    }
+    record.review = preview_changes_review(record, actor=op.actor, target=target)
     record.save(update_fields=["outcome", "revision", "terms", "review", "modified"])
     return record
 
@@ -972,8 +1018,12 @@ def save_action_choices(op, record, *, outcome, terms):
         raise Refusal("That action use is no longer being selected.")
     _validate_draft_definition(record)
     _require_eligible_outcome(record, outcome)
-    supplied = deepcopy(terms)
     _validate_recorded_outcome(record, outcome)
+    return _save_choices(op, record, outcome=outcome, terms=terms)
+
+
+def _save_choices(op, record, *, outcome, terms, folds=None):
+    supplied = deepcopy(terms)
     supplied.pop("outcome", None)
     previous = record.terms if record.outcome_id == outcome.pk else {}
     record.terms = {
@@ -986,40 +1036,52 @@ def save_action_choices(op, record, *, outcome, terms):
     record.revision += 1
     record.review = {}
     record.save(update_fields=["outcome", "terms", "revision", "review", "modified"])
-    if (
-        isinstance(outcome.operation, (ModifyWeaponProfile, ImproveWeapon))
-        and not terms
-    ):
+    if terms:
+        return record
+    configured = outcome.operation
+    if isinstance(configured, (ModifyWeaponProfile, ImproveWeapon)):
         from n26.core import weapon_profile_actions
 
         choices = [
             row for row in weapon_profile_actions.choices(record) if not row["reason"]
         ]
         if len(choices) == 1:
-            return review_action(
+            return _save_review(
                 op, record, outcome=outcome, terms={"profile": choices[0]["value"]}
             )
-    if isinstance(outcome.operation, (ModelCheck, TreatModel)) and not terms:
-        available, _ = model_checks.candidates(record, outcome.operation)
-        if len(available) == 1 and not getattr(
-            outcome.operation, "medical_care_id", None
-        ):
-            return review_action(
-                op, record, outcome=outcome, terms={"subject": str(available[0].pk)}
+    if isinstance(configured, (ModelCheck, TreatModel)):
+        if isinstance(configured, TreatModel) and configured.medical_care_id:
+            return record
+        available, folds = model_checks.candidates(record, configured, folds=folds)
+        if len(available) == 1:
+            patient = available[0]
+            target = None
+            if isinstance(configured, ModelCheck):
+                target = _with_participation(
+                    record,
+                    configured,
+                    model_checks.preview_check(record, configured, patient, folds),
+                )
+            return _save_review(
+                op,
+                record,
+                outcome=outcome,
+                terms={"subject": str(patient.pk)},
+                target=target,
             )
-    if isinstance(outcome.operation, GenerateGangTactic) and not terms:
+    if isinstance(configured, GenerateGangTactic):
         from n26.core.tactics import develop_tables
 
         available = [row.value for row in develop_tables(record) if not row.full]
         if len(available) == 1:
-            return review_action(
+            return _save_review(
                 op, record, outcome=outcome, terms={"table": available[0]}
             )
-    if isinstance(outcome.operation, RemoveSelectedEffects) and not terms:
+    if isinstance(configured, RemoveSelectedEffects):
         from n26.core.effect_removal import single_effect
 
         if key := single_effect(record, outcome.operation):
-            return review_action(op, record, outcome=outcome, terms={"effects": [key]})
+            return _save_review(op, record, outcome=outcome, terms={"effects": [key]})
     return record
 
 

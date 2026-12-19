@@ -13,7 +13,7 @@ from django.views.decorators.http import require_http_methods
 from n26 import flags
 from n26.core import post_cycle
 from n26.core.action_participants import participants
-from n26.core.action_stages import draft_step, flow_url, single_outcome
+from n26.core.action_stages import draft_step, flow_url
 from n26.core.card import build_gang_card, build_modifier_index, carriers
 from n26.core.cycle_context import CycleContext
 from n26.core.fields import to_ulid
@@ -173,13 +173,7 @@ def sequence(request, pk, gang_pk, cycle_pk):
                     timing=Action.Timing.POST_CYCLE,
                 )
                 key = UUID(request.POST["key"])
-                record = op.start_action(fighter, action, key)
-                if record.state == ActionRecord.State.STARTED and not record.outcome_id:
-                    outcome = single_outcome(action, fighter)
-                    if outcome:
-                        record = op.save_action_choices(
-                            record, outcome=outcome, terms={}
-                        )
+                record = op.start_action(fighter, action, key, select_single=True)
                 # Replayed requests for closed actions still need the historical route.
                 step = (
                     draft_step(record)

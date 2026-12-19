@@ -1,0 +1,164 @@
+"""Starting a post-cycle action reuses reads only within the new draft."""
+
+from unittest.mock import patch
+from uuid import uuid4
+
+import pytest
+from django.contrib.auth.models import User
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+
+from n26.core import card, post_cycle
+from n26.core.cycle_context import CycleContext
+from n26.core.models import ActionRecord, LedgerEvent
+from n26.core.operations import operation
+from n26.library import authoring
+from n26.library.models import Action, Counter, StatlineType, Subtype
+from n26.library.standard_content import MODEL_STATLINE, STANDARD_CONTENT
+from n26.tests import test_campaign_cycles as cycles
+from n26.tests.sandbox.actions import assign, hire, remove, tally
+
+pytestmark = pytest.mark.django_db
+
+campaign = cycles.campaign
+configured = cycles.configured
+ended_sequence = cycles.ended_sequence
+opened = cycles.opened
+owner = cycles.owner
+player = cycles.player
+post_cycle_flag = cycles.post_cycle_flag
+template = cycles.template
+
+
+@pytest.fixture
+def sequence(ended_sequence, campaign):
+    gang, _, _ = ended_sequence
+    cycle = post_cycle.ended_cycle(post_cycle.endings(campaign).get())
+    return reverse("n26-post-cycle", args=[campaign.pk, gang.pk, cycle.pk]), cycle
+
+
+def start_body(fighter, action):
+    return {
+        "command": "start",
+        "fighter": fighter.pk,
+        "action": action.pk,
+        "key": str(uuid4()),
+    }
+
+
+def give_xp(fighter):
+    xp = Counter.objects.get(name="XP")
+    held = fighter.assignments.filter(counter=xp, archived=False).first()
+    tally(held or assign(xp, miniature=fighter), 4)
+
+
+class TestPostCycleStart:
+    """Only a new draft can use its initial eligibility check."""
+
+    def test_a_single_target_uses_one_roster_and_is_rechecked_before_rolling(
+        self, ended_sequence, sequence, make_profile, client, player
+    ):
+        gang, leader, _ = ended_sequence
+        url, _ = sequence
+        profile = make_profile("Shivver")
+        STANDARD_CONTENT["auguries"].create()
+        profile.profile_type.statline_type = StatlineType.objects.get(
+            name=MODEL_STATLINE
+        )
+        profile.profile_type.save()
+        authoring.set_statline(profile, willpower="7")
+        reader = hire(gang, profile, "Serra")
+        rank = assign(Subtype.objects.get(name="Leader"), miniature=leader)
+        give_xp(leader)
+        action = Action.objects.get(name="Auguries")
+        authoring.revise(
+            action, name="Read the signs", warn_selected_fighter_action=True
+        )
+
+        def start():
+            with (
+                patch.object(card, "hydrate_rows", wraps=card.hydrate_rows) as hydrate,
+                CaptureQueriesContext(connection) as queries,
+            ):
+                response = client.post(url, start_body(reader, action))
+            assert response.status_code == 200, response.content
+            assert hydrate.call_count == 1
+            review = client.get(response.json()["href"]).context["action_props"]
+            assert review["facts"]["stage"] == "review"
+            record = ActionRecord.objects.get(
+                action=action, state=ActionRecord.State.STARTED
+            )
+            assert record.review["target"]["restricted_fighter"] == str(leader.pk)
+            return review, len(queries)
+
+        review, count = start()
+        cancel = client.get(review["facts"]["cancel_href"]).context["action_props"]
+        assert client.post(cancel["commandHref"], cancel["values"]).status_code == 200
+        for i in range(5):
+            hire(gang, leader.membership.profile, f"Worker {i}")
+        review, larger_count = start()
+        assert larger_count <= count
+
+        remove(rank, actor=player)
+        refused = client.post(review["commandHref"], review["values"])
+        assert refused.status_code == 422
+        assert not LedgerEvent.objects.filter(
+            gang=gang, kind=LedgerEvent.Kind.ROLLED
+        ).exists()
+
+    @pytest.mark.parametrize("replay", [True, False])
+    def test_an_unselected_draft_needs_current_access_before_auto_selection(
+        self, ended_sequence, sequence, player, client, replay
+    ):
+        gang, fighter, _ = ended_sequence
+        url, cycle = sequence
+        outcome = authoring.create_outcome(
+            "Report back", operation=authoring.record_action()
+        )
+        action = authoring.create_action(
+            "Scout",
+            Action.Timing.POST_CYCLE,
+            outcomes=[outcome],
+            requires_ended_cycle=True,
+        )
+        grant = assign(action, miniature=fighter)
+        key = uuid4()
+        with operation(
+            gang, actor=player, cycle_context=CycleContext.from_cycle(cycle)
+        ) as op:
+            draft = op.start_action(fighter, action, key)
+        body = start_body(fighter, action)
+        if replay:
+            body["key"] = str(key)
+            remove(grant)
+            assert client.post(url, body).status_code == 422
+            draft.refresh_from_db()
+            assert draft.outcome_id is None
+            assert client.post(url, start_body(fighter, action)).status_code == 422
+        else:
+            response = client.post(url, body)
+            assert response.status_code == 200
+            draft.refresh_from_db()
+            assert draft.outcome_id == outcome.pk
+            assert client.post(url, body).json() == response.json()
+        assert ActionRecord.objects.filter(action=action).count() == 1
+
+    def test_only_the_owner_and_arbitrator_can_open_the_first_decision(
+        self, ended_sequence, sequence, client, owner
+    ):
+        _, fighter, _ = ended_sequence
+        url, _ = sequence
+        STANDARD_CONTENT["train-action"].create()
+        action = Action.objects.get(name="Train")
+        give_xp(fighter)
+        with patch.object(card, "hydrate_rows", wraps=card.hydrate_rows) as hydrate:
+            response = client.post(url, start_body(fighter, action))
+        assert response.status_code == 200
+        assert hydrate.call_count == 1
+        href = response.json()["href"]
+        assert client.get(href).status_code == 200
+        client.force_login(owner)
+        assert client.get(href).status_code == 200
+        client.force_login(User.objects.create_user("other-arbitrator"))
+        assert client.get(href).status_code == 404

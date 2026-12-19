@@ -3436,11 +3436,20 @@ class Operation:
         action: Action,
         request_key: UUID,
         allowance: object | None = None,
+        *,
+        select_single: bool = False,
     ) -> ActionRecord:
         """Start or resume one idempotent fighter action use."""
         from n26.core.action_records import start_action
 
-        return start_action(self, fighter, action, request_key, allowance=allowance)
+        return start_action(
+            self,
+            fighter,
+            action,
+            request_key,
+            allowance=allowance,
+            select_single=select_single,
+        )
 
     def review_action(self, record, *, outcome, terms=None):
         """Capture the exact terms and balances offered for confirmation."""

@@ -37,11 +37,15 @@ def definition(config):
     }
 
 
-def roster(record, config):
+def computed_roster(gang):
+    return computed_members(gang, card=build_gang_card(gang, with_statlines=True))
+
+
+def roster(record, config, *, folds=None):
     from n26.core.models import Miniature
 
-    card = build_gang_card(record.gang, with_statlines=True)
-    folds = computed_members(record.gang, card=card)
+    if folds is None:
+        folds = computed_roster(record.gang)
     allowed = set(config.subtypes.values_list("pk", flat=True))
     patients = (
         Miniature.objects.select_related("membership__profile")
@@ -70,14 +74,14 @@ def roster(record, config):
     ], folds
 
 
-def candidates(record, config):
+def candidates(record, config, *, folds=None):
     if isinstance(config, TreatModel):
         return list(
             model_treatment.candidates(record, config).select_related(
                 "membership__profile"
             )
         ), None
-    return roster(record, config)
+    return roster(record, config, folds=folds)
 
 
 def characteristic(fold, stat, actor):
@@ -118,6 +122,10 @@ def preview(record, config, terms):
     )
     if patient is None:
         raise Refusal("Choose an eligible fighter from this gang.")
+    return preview_check(record, config, patient, folds)
+
+
+def preview_check(record, config, patient, folds):
     threshold = characteristic(folds[record.fighter_id], config.stat, record.fighter)
     if config.pass_result_id:
         return {
