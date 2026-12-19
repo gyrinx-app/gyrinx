@@ -72,7 +72,7 @@ function addComponents(gallery, entries, source, text) {
             decl.type === "TSTypeAliasDeclaration" ||
             decl.type === "TSInterfaceDeclaration"
         )
-            types.set(decl.id.name, text.slice(item.start, item.end));
+            types.set(decl.id.name, item);
     }
 
     for (const item of program.body) {
@@ -83,6 +83,8 @@ function addComponents(gallery, entries, source, text) {
             !/^[A-Z]/.test(fn.id.name)
         )
             continue;
+        const doc = documentation(comments, text, item.start);
+        if (/(?:^|\s)@internal\b/.test(doc)) continue;
         const name = fn.id.name;
         if (Object.hasOwn(gallery, name))
             throw new Error(
@@ -92,15 +94,22 @@ function addComponents(gallery, entries, source, text) {
         collectTypes(fn.typeParameters, names);
         collectTypes(fn.params, names);
         collectTypes(fn.returnType, names);
+        // Iterating a Set also visits newly added names. This follows local
+        // props through nested types and stops when a type refers to itself.
+        const definitions = [];
+        for (const key of names) {
+            const type = types.get(key);
+            if (!type) continue;
+            definitions.push(text.slice(type.start, type.end));
+            collectTypes(type, names);
+        }
         gallery[name] = {
             source,
             module: modulePath,
             line: text.slice(0, item.start).split("\n").length,
             signature: text.slice(item.start, fn.body.start).trimEnd(),
-            doc: documentation(comments, text, item.start),
-            types: [...names]
-                .filter((key) => types.has(key))
-                .map((key) => types.get(key)),
+            doc,
+            types: definitions,
         };
     }
 }

@@ -203,6 +203,8 @@ class TestTheReactMarks:
         apis = introspect.react_apis()
         assert apis
         assert catalog.REACT_COMPONENTS.keys() <= apis.keys()
+        assert catalog.REACT_COMPONENTS["Die"].slug == "roll-result"
+        assert catalog.REACT_COMPONENTS["DateInput"].slug == "datepicker"
         for component in COMPONENTS:
             for name in component.react_mounts:
                 entry = (

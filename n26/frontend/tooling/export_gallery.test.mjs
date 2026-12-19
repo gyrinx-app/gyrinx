@@ -40,6 +40,8 @@ test("ignores helpers, private functions, re-exports and unrelated comments", ()
     const text = `/** For the helper. */
 export function useState() {}
 function Private() {}
+/** @internal Only used inside ui. */
+export function PrivateIcon() { return <svg /> }
 export { Card } from "./Card";
 export const Scope = createContext(null);
 /** A divider. */
@@ -52,6 +54,18 @@ export function Icon() { return <svg />; }`;
     assert.equal(gallery.Icon.doc, "");
     assert.equal(gallery.Icon.signature, "export function Icon()");
     assert.deepEqual(gallery.Icon.types, []);
+});
+
+test("follows nested props in the same file and stops at cycles", () => {
+    const row = "export type Row = { child?: Row; label: string };";
+    const props = "type Props = { rows: Row[] };";
+    const source = [
+        row,
+        props,
+        "export function Table(props: Props) { return null; }",
+    ].join("\n");
+    const gallery = gallerySignatures([[file, source]]);
+    assert.deepEqual(gallery.Table.types, [props, row]);
 });
 
 test("fails on malformed input or ambiguous component names", () => {
@@ -72,6 +86,12 @@ test("fails on malformed input or ambiguous component names", () => {
 
 test("discovers core, direct module and optional reorder components", () => {
     const gallery = gallerySignatures();
+    assert.ok(!gallery.Glyph);
+    assert.ok(
+        gallery.ActionMenu.types.some((type) =>
+            type.includes("type ActionMenuItem ="),
+        ),
+    );
     assert.equal(gallery.Button.source, "n26/frontend/ui/index.tsx");
     assert.match(gallery.Button.signature, /keyof typeof cotton\.button/);
     assert.equal(gallery.Button.module, "ui");

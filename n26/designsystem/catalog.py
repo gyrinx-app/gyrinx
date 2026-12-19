@@ -743,6 +743,8 @@ def _by_slug() -> dict[str, Component]:
                 slug="datepicker",
                 tag="c-ui.datepicker",
                 template="datepicker/index.html",
+                react_alternatives=("DateInput",),
+                react_note="Use DateInput for a single date with a native picker and a clear button. It does not support ranges or multiple dates.",
                 summary=(
                     "A date field that opens a calendar: one date, a range, or several."
                 ),
@@ -1934,6 +1936,8 @@ def _by_slug() -> dict[str, Component]:
                 tag="c-n26.form-actions",
                 template="n26/form_actions.html",
                 react_adapters=("FormActions",),
+                react_alternatives=("CommandActions",),
+                react_note="Use CommandActions when the footer needs to show save errors or a pending change.",
                 summary="A form's footer: Cancel, any extra controls, then the submit.",
                 notes=(
                     "cancel_url draws Cancel as a link, so it never submits; omit "
@@ -1954,6 +1958,8 @@ def _by_slug() -> dict[str, Component]:
                 tag="c-n26.form-page",
                 template="n26/form_page.html",
                 react_adapters=("WorkflowPage", "WorkflowLayout"),
+                react_alternatives=("CommandFormPage",),
+                react_note="Use CommandFormPage for a workflow form with a submit action, error summary and cancel link.",
                 summary=(
                     "The wrapper for a form screen: heading, non-field errors, "
                     "fields and footer."
@@ -2160,7 +2166,8 @@ def _by_slug() -> dict[str, Component]:
                 slug="roll-result",
                 tag="c-n26.roll-result",
                 template="n26/roll_result.html",
-                react_adapters=("RollResult",),
+                react_adapters=("RollResult", "Die"),
+                react_note="Pass a number to Die in React and a string to c-n26.die in Cotton.",
                 summary=(
                     "The outcome of a recorded roll, above the table it was rolled on."
                 ),

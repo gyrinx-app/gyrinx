@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import cotton from "../generated/cotton.json";
 
-/** An icon from the exported set, for ui modules that cannot import `Icon`. */
+/** @internal Only for UI modules that cannot import Icon. */
 export function Glyph({
     name,
     className,
