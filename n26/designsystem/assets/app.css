@@ -36,6 +36,13 @@
    can use the full row. Tables size against their own query container. */
 @utility n26-gang-row {
     @apply relative grid items-center gap-x-2 gap-y-2 px-1 py-3 hover:bg-ink-500/5 @md:gap-x-4;
+    --n26-row-figures: var(--container-sm);
+    --n26-row-actions: minmax(9rem, max-content);
+    &[data-layout="menu"] {
+        /* The type artwork and its gap take 3rem beside the same five figures. */
+        --n26-row-figures: calc(var(--container-sm) + 3rem);
+        --n26-row-actions: max-content;
+    }
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas: "name art actions" "figures figures figures";
     /* Follow the visible rows when actions move ahead of the figure tips. */
@@ -47,6 +54,10 @@
     }
 
     @variant @2xl {
+        /* Keep a readable name column. Let the figures wrap inside a tight row. */
+        grid-template-columns:
+            minmax(10rem, 1fr) minmax(0, var(--n26-row-figures))
+            var(--n26-row-actions);
         grid-template-areas: "name figures actions";
     }
 }
@@ -58,7 +69,10 @@
 }
 
 @utility n26-gang-totals {
-    @apply min-w-0 w-full justify-self-start @md:max-w-xs;
+    @apply min-w-0 w-full justify-self-start;
+    @variant @md {
+        max-width: var(--n26-row-figures);
+    }
     grid-area: figures;
 
     /* Reserve the same column for rows with and without artwork. */
@@ -68,10 +82,20 @@
         width: var(--n26-icon-size);
     }
     & dl {
-        @apply grid w-full grid-cols-[repeat(5,minmax(max-content,1fr))];
+        /* The row link catches swipes, so keep each label with its value
+           and let unusually large balances wrap onto another line. */
+        @apply @container flex w-full flex-wrap gap-y-2;
     }
     & dl > div {
-        @apply px-1.5 @max-3xs:px-0.5;
+        @apply min-w-max flex-1 px-1 @max-sm:px-0.5;
+        /* The model count needs less space than Credits and Wealth. */
+        &:first-child {
+            flex-grow: 0.5;
+        }
+        &:nth-child(3),
+        &:nth-child(5) {
+            flex-grow: 1.25;
+        }
     }
 }
 

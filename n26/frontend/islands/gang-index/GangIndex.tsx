@@ -34,7 +34,7 @@ export type GangIndexProps = {
 
 function GangRowView({ gang }: { gang: GangRow }) {
     return (
-        <div className="n26-gang-row @2xl:grid-cols-[minmax(0,1fr)_17rem_9rem]">
+        <div className="n26-gang-row">
             <div className="n26-gang-name">
                 <Text as="div" variant="name">
                     <a

@@ -122,7 +122,7 @@ function GangRow({ gang }: { gang: Gang }) {
         { label: "Print", href: gang.printHref },
     ];
     return (
-        <div className="n26-gang-row @2xl:grid-cols-[minmax(0,1fr)_20rem_auto]">
+        <div className="n26-gang-row" data-layout="menu">
             <div className="n26-gang-name">
                 <RowName
                     row={gang}
@@ -149,7 +149,7 @@ function GangRow({ gang }: { gang: Gang }) {
                     />
                 ) : (
                     <span
-                        className="n26-icon-inline hidden @2xl:inline-flex"
+                        className="n26-icon-inline hidden @md:inline-flex"
                         aria-hidden="true"
                     />
                 )}
