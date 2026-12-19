@@ -42,6 +42,16 @@
             <p class="mt-2 text-lg text-muted">{{ component.summary }}</p>
             <nav aria-label="Implementation"
                  class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+                {% if component.demos %}
+                    <c-n26.link href="{% url 'designsystem:gallery' %}?component={{ component.slug }}"
+                                class="inline-flex py-1">
+                        {% if component.demos|length == 1 %}
+                            Gallery example
+                        {% else %}
+                            All {{ component.demos|length }} examples
+                        {% endif %}
+                    </c-n26.link>
+                {% endif %}
                 {% if component.react_demos %}
                     <c-n26.link href="{% url 'designsystem:gallery' %}?component={{ component.slug }}&amp;compare=1"
                                 class="inline-flex py-1">{{ comparison_title }}</c-n26.link>

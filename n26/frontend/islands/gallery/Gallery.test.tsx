@@ -10,10 +10,16 @@ const entry = {
     examples: [
         {
             title: "Variants",
+            implementation: "React" as const,
             preview: "/variants/",
             source: "/c/button/#demo-variants",
         },
-        { title: "Sizes", preview: "/sizes/", source: "/c/button/#demo-sizes" },
+        {
+            title: "Sizes",
+            preview: "/sizes/",
+            source: "/c/button/#demo-sizes",
+            implementation: "Cotton" as const,
+        },
     ],
 };
 const props: GalleryProps = {
@@ -30,6 +36,7 @@ const props: GalleryProps = {
                     examples: [
                         {
                             title: "Basic",
+                            implementation: "React",
                             preview: "/basic/",
                             source: "/c/link/#demo-basic",
                         },
@@ -55,13 +62,21 @@ it("keeps examples adjacent and links to the displayed source", async () => {
     expect(screen.getByTitle("button · Variants").getAttribute("src")).toBe(
         "/variants/",
     );
+    expect(
+        screen.getByRole("link", { name: "React code for button · Variants" })
+            .textContent,
+    ).toBe("React code");
     await user.selectOptions(picker, "Sizes");
+    expect(
+        screen.getByRole("link", { name: "Cotton code for button · Sizes" })
+            .textContent,
+    ).toBe("Cotton code");
     expect(screen.getByTitle("button · Sizes").getAttribute("src")).toBe(
         "/sizes/",
     );
     expect(
         screen
-            .getByRole("link", { name: "Code for button · Sizes" })
+            .getByRole("link", { name: "Cotton code for button · Sizes" })
             .getAttribute("href"),
     ).toBe("/c/button/#demo-sizes");
     expect(
@@ -141,6 +156,34 @@ it("keeps a link to documentation if a demonstration is missing", () => {
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("keeps the linked family visible during loading until the reader moves on", () => {
+    let resized: () => void = () => {};
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            constructor(callback: () => void) {
+                resized = callback;
+            }
+            observe() {}
+            disconnect = disconnect;
+        },
+    );
+    window.history.replaceState(null, "", "#actions");
+    try {
+        const { container } = render(<Gallery {...props} />);
+        const family = container.querySelector<HTMLElement>("#actions")!;
+        expect(document.activeElement).toBe(family);
+        family.scrollIntoView = vi.fn();
+        resized();
+        expect(family.scrollIntoView).toHaveBeenCalledTimes(1);
+        fireEvent.wheel(window);
+        expect(disconnect).toHaveBeenCalledOnce();
+    } finally {
+        window.history.replaceState(null, "", window.location.pathname);
+    }
+});
 
 it("keeps ordinary clicks in the sample and allows opening a new tab", () => {
     vi.stubGlobal(

@@ -2,7 +2,7 @@
 {% load react %}
 {% block page_breadcrumb %}
     {% if selected %}
-        <c-n26.link href="?level={{ level.anchor }}{% if compare and can_compare %}&amp;compare=1{% endif %}"
+        <c-n26.link href="?level={{ level.anchor }}{% if compare and can_compare %}&amp;compare=1#{{ selected.slug }}{% else %}#{{ selected.family.anchor }}{% endif %}"
                     tone="muted"
                     class="inline-flex items-center gap-1 py-1 text-sm">
             <c-slot name="leading">

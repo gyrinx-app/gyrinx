@@ -337,7 +337,7 @@ def check_gallery(page, name):
         expect(
             frames.first.content_frame.get_by_role("button", name="2xl")
         ).to_be_visible()
-        expect(page.get_by_label("Code for button · Sizes")).to_have_attribute(
+        expect(page.get_by_label("Cotton code for button · Sizes")).to_have_attribute(
             "href",
             reverse(
                 "designsystem:component",
@@ -347,6 +347,12 @@ def check_gallery(page, name):
             ),
         )
     elif name == "galleries/button":
+        # See every state together, including the bottom of the disabled matrix.
+        disabled = page.get_by_title("button · Disabled buttons", exact=True)
+        assert disabled.evaluate(
+            """frame => frame.clientHeight >=
+                frame.contentDocument.querySelector('[data-gallery-example]').offsetHeight"""
+        )
         busy = page.get_by_title("button · Busy", exact=True)
         busy.scroll_into_view_if_needed()
         submit = busy.content_frame.get_by_role("button", name="Submit this form")
