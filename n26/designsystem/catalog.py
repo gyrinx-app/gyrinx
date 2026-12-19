@@ -3017,11 +3017,10 @@ def _by_slug() -> dict[str, Component]:
                 react_adapters=("ActionLinks",),
                 summary="A wrapping run of text links separated by middle dots.",
                 notes=(
-                    "Do not write the separators: app.css draws a dot before every "
-                    "child but the first, so adding, reordering or "
-                    "permission-hiding a link cannot leave a stray one behind. The "
-                    "icon slot is one icon for the whole run, and the dot that "
-                    "would follow it is suppressed."
+                    "Omit unavailable links from the group. The group draws "
+                    "a dot between adjacent children. React accepts Link "
+                    "children. Cotton also provides an icon slot for a single "
+                    "icon before the whole group."
                 ),
                 parts=(
                     Part(
