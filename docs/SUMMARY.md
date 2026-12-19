@@ -74,6 +74,7 @@ Documentation for Necromunda 2023, the edition Gyrinx currently implements. Ever
 - [Technology Choices](explanation/technology-choices.md)
 - [Key Concepts](developing-gyrinx/key-concepts.md)
 - [Frontend Development](developing-gyrinx/frontend-development.md)
+- [N26 design inventory](developing-gyrinx/n26-design-audit.md)
 - [N26 design scorecard](developing-gyrinx/n26-design-scorecard.md)
 - [N26 form hierarchy](developing-gyrinx/n26-form-hierarchy.md)
 - [Incremental React in N26](developing-gyrinx/react.md)
