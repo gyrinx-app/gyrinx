@@ -104,7 +104,9 @@ jobs:
       - name: Check migration leaves and rolling compatibility
         # The check tells a branch's own leaves from main's, so it needs main.
         run: |
-          git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+          # A depth-one checkout cannot prove ancestry if main advances during the run.
+          # Refresh only the runner's remote-tracking ref and keep testing the checked-out SHA.
+          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
           source .venv/bin/activate && \
           ./scripts/check_migration_conflicts.sh
 
