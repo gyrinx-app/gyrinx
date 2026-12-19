@@ -114,6 +114,16 @@ describe("Independent listing filters", () => {
         expect(visibleRows("gangs")).toEqual(["Ashen Choir"]);
     });
 
+    it("keeps Search secondary on gang and campaign lists", async () => {
+        await listings();
+        const searches = screen.getAllByRole("button", { name: "Search" });
+        expect(searches).toHaveLength(2);
+        for (const search of searches) {
+            expect(search.getAttribute("type")).toBe("submit");
+            expect(search.classList.contains("n26-button-default")).toBe(true);
+        }
+    });
+
     it("submits the live query to the existing search URL with Enter", async () => {
         const user = await listings();
         const field = screen.getByRole("searchbox", { name: "Search gangs" });

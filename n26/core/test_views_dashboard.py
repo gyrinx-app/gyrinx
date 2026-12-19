@@ -30,16 +30,16 @@ def header(client, tester):
     Sliced rather than searched, because the footer links to Discord as
     well: a bare substring search over the page could not tell the
     header's mark from the one three screens down. The slice ends at the
-    button's label, so anything it finds also came *before* that button
-    in the source — which is the phone's order.
+    button’s label so the check also covers their order in the source.
     """
     client.force_login(tester)
     body = client.get(reverse("n26-dashboard")).content.decode()
-    return body[body.index("Hello,") : body.index("Create Gang")]
+    start = body.index("Hello,")
+    return body[start : body.index("Create gang", start)]
 
 
 class TestTheMarksBesideTheAction:
-    """Two links, drawn as logos, in the row that holds Create Gang."""
+    """Two links, drawn as logos, in the row that holds Create gang."""
 
     def test_patreon_leads_to_the_project_page(self, header):
         assert 'href="https://www.patreon.com/c/Gyrinx"' in header
@@ -72,6 +72,19 @@ class TestTheMarksBesideTheAction:
         """Use currentColor so brand marks follow the surrounding theme colour."""
         assert 'fill="currentColor"' in header
         assert "#FFFFFF" not in header
+
+
+@pytest.mark.parametrize("tab", ["Gangs", "Campaigns"])
+def test_search_leaves_creation_as_the_primary_action(client, tester, tab):
+    client.force_login(tester)
+    response = client.get(reverse("n26-dashboard"), {"tab": tab})
+    page = BeautifulSoup(response.content, "html.parser")
+    primary = page.select("main a.bg-accent")
+    assert [link.get_text(strip=True) for link in primary] == ["Create gang"]
+    assert primary[0]["href"] == reverse("n26-create-gang")
+    search = page.select_one("[data-record-table] button[type=submit]")
+    assert search.get_text(strip=True) == "Search"
+    assert "n26-button-default" in search["class"]
 
 
 class TestTheHomeTabQuery:
