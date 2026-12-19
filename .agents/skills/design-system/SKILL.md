@@ -11,7 +11,8 @@ your plan, or explain the gap. Keep this to one line for small changes.
 
 For **N26** use this workflow.
 
-1. Find the closest example at `/n26/design/` and a page that uses it.
+1. Find the [usual arrangement for the task](../../../docs/developing-gyrinx/n26-design-audit.md#reuse-the-same-arrangement-for-the-same-task),
+   a live example at `/n26/design/` and a page that uses it.
 2. Reuse the highest-level component that fits. Follow [n26-react](../n26-react/SKILL.md)
    for interactions. Search `/n26/design/react/ui/` for imports and props.
    Compare both implementations at `/n26/design/gallery/?compare=1`.
