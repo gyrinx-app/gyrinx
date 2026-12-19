@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
+    Button,
     Icon,
     Link,
     NativeSelect,
@@ -12,6 +13,7 @@ type Example = {
     title: string;
     preview: string;
     source: string;
+    implementation: "React" | "Cotton";
 };
 
 type Entry = {
@@ -21,6 +23,7 @@ type Entry = {
     variants?: string;
     document?: string | null;
     showTitle?: boolean;
+    fullWidth?: boolean;
     examples: Example[];
 };
 
@@ -28,7 +31,7 @@ type Group = {
     heading: string;
     anchor: string;
 } & (
-    | { entries: Entry[] }
+    | { entries: Entry[]; panels?: boolean }
     | { pairs: [Entry, Entry][]; href: string; total: number }
 );
 
@@ -43,11 +46,16 @@ function Preview({
     title,
     src,
     html,
+    focused,
 }: {
     title: string;
     src: string;
     html?: string;
+    focused: boolean;
 }) {
+    const id = useId();
+    const [expanded, setExpanded] = useState(false);
+    const [clipped, setClipped] = useState(false);
     const dispose = useRef<() => void>(undefined);
     useEffect(() => () => dispose.current?.(), []);
 
@@ -99,12 +107,15 @@ function Preview({
             const open = doc.querySelector(
                 '[aria-expanded="true"], dialog[open], :popover-open',
             );
-            frame.height = String(sample.offsetHeight);
+            const height = String(sample.offsetHeight);
+            if (frame.height !== height) frame.height = height;
             frame.classList.toggle("min-h-96", Boolean(open));
             frame.classList.toggle("min-h-20", !open);
+            if (!focused) setClipped(sample.offsetHeight > frame.clientHeight);
         };
         const size = new ResizeObserver(resize);
         size.observe(sample);
+        size.observe(frame);
         const overlays = new MutationObserver(resize);
         overlays.observe(doc.body, {
             subtree: true,
@@ -122,14 +133,32 @@ function Preview({
     }
 
     return (
-        <iframe
-            className="block max-h-[32rem] min-h-20 w-full rounded-b-box"
-            title={title}
-            loading="lazy"
-            src={html ? undefined : src}
-            srcDoc={html}
-            onLoad={(event) => measure(event.currentTarget)}
-        />
+        <>
+            {!focused && (clipped || expanded) && (
+                <div className="border-b border-box-border bg-surface px-3 py-1">
+                    <Button
+                        type="button"
+                        variant="subtle"
+                        size="xs"
+                        aria-controls={id}
+                        aria-expanded={expanded}
+                        onClick={() => setExpanded(!expanded)}
+                    >
+                        {expanded ? "Reduce height" : "Show full example"}
+                    </Button>
+                </div>
+            )}
+            <iframe
+                id={id}
+                data-full={focused || expanded ? "" : undefined}
+                className="block max-h-screen min-h-20 w-full rounded-b-box data-full:max-h-none"
+                title={title}
+                loading="lazy"
+                src={html ? undefined : src}
+                srcDoc={html}
+                onLoad={(event) => measure(event.currentTarget)}
+            />
+        </>
     );
 }
 
@@ -150,13 +179,19 @@ function ExampleCard({ entry, level }: { entry: Entry; level: 2 | 3 | 4 }) {
         .filter(Boolean)
         .join(" · ");
     const multiple = entry.examples.length > 1;
+    const codeLabel = entry.implementation
+        ? "Code"
+        : `${example.implementation} code`;
     return (
         <article
             data-paired={entry.implementation || undefined}
-            className="min-w-0 rounded-box border border-box-border md:data-paired:row-span-2 md:data-paired:grid md:data-paired:grid-rows-subgrid"
+            data-wide={
+                entry.fullWidth && !entry.implementation ? "" : undefined
+            }
+            className="min-w-0 rounded-box border border-box-border data-wide:col-span-full md:data-paired:row-span-2 md:data-paired:grid md:data-paired:grid-rows-subgrid"
         >
             <div className="space-y-1.5 rounded-t-box border-b border-box-border bg-surface px-4 py-2">
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-x-3">
                     <SectionHeading
                         level={level}
                         variant="compact"
@@ -191,10 +226,10 @@ function ExampleCard({ entry, level }: { entry: Entry; level: 2 | 3 | 4 }) {
                         <Link
                             tone="muted"
                             href={example.source}
-                            aria-label={`Code for ${title}`}
+                            aria-label={`${codeLabel} for ${title}`}
                             className="py-1"
                         >
-                            Code
+                            {codeLabel}
                         </Link>
                         <Link
                             href={example.preview}
@@ -239,6 +274,7 @@ function ExampleCard({ entry, level }: { entry: Entry; level: 2 | 3 | 4 }) {
                 key={example.preview}
                 title={title}
                 src={example.preview}
+                focused={Boolean(entry.showTitle || entry.implementation)}
                 html={
                     selected === 0 ? (entry.document ?? undefined) : undefined
                 }
@@ -248,13 +284,44 @@ function ExampleCard({ entry, level }: { entry: Entry; level: 2 | 3 | 4 }) {
 }
 
 export function Gallery({ groups, single }: GalleryProps) {
+    // Examples above the requested family change height as their frames load.
+    // Keep the heading in place until the reader takes over.
+    useEffect(() => {
+        // The reader may already be using the catalogue before this island mounts.
+        if (document.activeElement !== document.body) return;
+        const anchor = window.location.hash.slice(1);
+        if (!groups.some((group) => group.anchor === anchor)) return;
+        const target = document.getElementById(anchor);
+        if (!target?.parentElement) return;
+
+        target.focus({ preventScroll: true });
+        const observer = new ResizeObserver(() => target.scrollIntoView());
+        observer.observe(target.parentElement);
+        const events = new AbortController();
+        const stop = () => {
+            observer.disconnect();
+            events.abort();
+        };
+        for (const event of [
+            "wheel",
+            "pointerdown",
+            "keydown",
+            "hashchange",
+            "blur",
+        ]) {
+            window.addEventListener(event, stop, { signal: events.signal });
+        }
+        return stop;
+    }, [groups]);
+
     return (
         <Stack spacing="page">
             {groups.map((group) => (
                 <section
                     key={group.anchor}
                     id={group.anchor}
-                    className="scroll-mt-20 space-y-3"
+                    tabIndex={-1}
+                    className="scroll-mt-20 space-y-3 lg:scroll-mt-6"
                 >
                     {"pairs" in group ? (
                         <>
@@ -305,7 +372,13 @@ export function Gallery({ groups, single }: GalleryProps) {
                                     {group.heading}
                                 </SectionHeading>
                             )}
-                            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-4">
+                            <div
+                                className={
+                                    group.panels
+                                        ? "grid grid-cols-[repeat(auto-fit,minmax(min(100%,26rem),1fr))] items-start gap-4"
+                                        : "grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] items-start gap-4"
+                                }
+                            >
                                 {group.entries.map((entry) => (
                                     <ExampleCard
                                         key={

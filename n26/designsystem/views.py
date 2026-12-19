@@ -139,7 +139,7 @@ def _gallery_entry(request, samples, component, example=None, implementation="")
         return {"name": component.slug, "href": href, "examples": []}
     first = examples[0]
     cotton_demo = first.slug if implementation == "Cotton" else None
-    if implementation:
+    if example:
         href = first.detail_url(component.slug, cotton_demo=cotton_demo)
     document = None
     if component.slug not in {
@@ -160,6 +160,7 @@ def _gallery_entry(request, samples, component, example=None, implementation="")
         "document": document,
         "implementation": implementation,
         "showTitle": bool(example),
+        "fullWidth": component.full_width_preview,
         "name": component.slug,
         "href": href,
         "variants": reverse(
@@ -168,6 +169,9 @@ def _gallery_entry(request, samples, component, example=None, implementation="")
         "examples": [
             {
                 "title": demo.title,
+                "implementation": (
+                    "React" if demo.react_example and not cotton_demo else "Cotton"
+                ),
                 "preview": reverse(
                     "designsystem:example",
                     args=[component.slug, demo.slug],
@@ -228,6 +232,7 @@ def gallery(request):
             {
                 "heading": found.title,
                 "anchor": found.slug,
+                "panels": found.family.panels,
                 "entries": [
                     _gallery_entry(request, samples, found, demo)
                     for demo in found.demos or (None,)
@@ -239,6 +244,7 @@ def gallery(request):
             {
                 "heading": " · ".join(filter(None, [family.scope, family.name])),
                 "anchor": family.anchor,
+                "panels": family.panels,
                 "entries": [
                     _gallery_entry(request, samples, item) for item in family.components
                 ],

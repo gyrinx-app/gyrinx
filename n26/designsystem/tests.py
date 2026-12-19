@@ -1020,7 +1020,11 @@ class TestVisualGallery:
         assert header.select_one('a[href="/n26/design/c/input/"]')
         up = header.select_one('a[href^="?level="]')
         assert up.get_text(strip=True) == "Primitives"
-        assert up["href"] == "?level=primitives" + ("&compare=1" if compare else "")
+        assert up["href"] == (
+            "?level=primitives&compare=1#input"
+            if compare
+            else "?level=primitives#forms"
+        )
         nav = page.select_one('[data-react-name="gallery-nav"]')
         assert [link["href"] for link in nav.select('a[aria-current="page"]')] == [
             "/n26/design/gallery/"
@@ -1158,10 +1162,26 @@ class TestVisualGallery:
         with django_assert_max_num_queries(6):
             self.groups(reader, level="primitives", compare="1")
 
+    @pytest.mark.parametrize("slug", ["button", "checkbox"])
+    def test_all_examples_are_the_first_gallery_destination(self, reader, slug):
+        component = catalog.get(slug)
+        page = BeautifulSoup(
+            reader.get(f"/n26/design/c/{slug}/").content, "html.parser"
+        )
+        nav = page.select_one('nav[aria-label="Implementation"]')
+        first = nav.find("a")
+        assert first["href"] == f"/n26/design/gallery/?component={slug}"
+        assert first.get_text(strip=True) == f"All {len(component.demos)} examples"
+
     def test_all_variants_fit_in_one_group(self, reader):
         (group,) = self.groups(reader, component="button")
         cards = group["entries"]
         assert all(len(card["examples"]) == 1 for card in cards)
+        for card, demo in zip(cards, catalog.get("button").demos, strict=True):
+            assert card["href"] == demo.detail_url("button")
+            assert card["examples"][0]["implementation"] == (
+                "React" if demo.react_example else "Cotton"
+            )
         assert [card["examples"][0]["title"] for card in cards] == [
             d.title for d in next(c for c in COMPONENTS if c.slug == "button").demos
         ]

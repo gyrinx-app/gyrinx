@@ -131,6 +131,10 @@ class Family:
     legacy_anchor: str = ""
 
     @property
+    def panels(self) -> bool:
+        return self.scope == "Panels"
+
+    @property
     def components(self) -> list[Component]:
         return [BY_SLUG[slug] for slug in self.slugs]
 
