@@ -73,6 +73,7 @@ def test_model_preview_recipes_preserve_cotton_characteristic_states():
 def test_icon_recipes_keep_their_svg_geometry():
     icons = recipes()["icons"]
 
+    assert [element["tag"] for element in icons["user-round"]] == ["circle", "path"]
     assert [element["tag"] for element in icons["search"]] == ["path", "circle"]
     assert [element["tag"] for element in icons["x"]] == ["path", "path"]
     assert [element["tag"] for element in icons["info"]] == [
@@ -80,6 +81,19 @@ def test_icon_recipes_keep_their_svg_geometry():
         "path",
         "path",
     ]
+
+
+def test_site_nav_supplies_its_own_dark_surface_in_light_pages():
+    (header,) = classes('<c-n26.site.nav class="rounded-box" />', "header")
+    assert {"rounded-box", "dark"} <= set(header.split())
+
+
+def test_site_nav_account_icon_replaces_the_name_and_menu_marks_on_mobile():
+    trigger = recipes()["siteNavTrigger"]
+
+    assert "sm:hidden" in trigger["mobileIcon"].split()
+    assert "sm:inline" in trigger["name"].split()
+    assert "max-sm:hidden" in trigger["icons"].split()
 
 
 def test_form_recipes_keep_the_cotton_controls_and_toggle_layout():
