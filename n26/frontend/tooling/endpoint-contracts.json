@@ -363,7 +363,7 @@
     "success": "in-place",
     "client_sites": [
       "n26/frontend/islands/add-player/AddPlayer.tsx#Invitation useWorkflowForm",
-      "n26/frontend/islands/add-player/AddPlayer.tsx#Invitation form Dialog inline"
+      "n26/frontend/islands/add-player/AddPlayer.tsx#Invitation form Dialog save"
     ],
     "django_test": "n26/tests/test_campaign_players.py::test_invite_updates_search_and_replays_once",
     "react_test": "n26/frontend/islands/add-player/AddPlayer.test.tsx::updates the roster without losing the filtered results"
@@ -375,7 +375,7 @@
     "success": "in-place",
     "client_sites": [
       "n26/frontend/ui/Confirmation.tsx#CommandConfirmation useWorkflowForm",
-      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation form Dialog inline"
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation form Dialog save"
     ],
     "django_test": "n26/tests/test_campaign_players.py::test_remove_updates_roster_once",
     "react_test": "n26/frontend/islands/add-player/AddPlayer.test.tsx::reviews a stale removal before updating the roster"

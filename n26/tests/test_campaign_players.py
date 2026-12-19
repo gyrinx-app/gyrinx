@@ -254,3 +254,33 @@ def test_json_search_query_count_is_independent_of_roster_and_results(client, pl
     large, limit = count()
     assert (one, limit) == (1, 10)
     assert large == small
+
+
+@pytest.mark.parametrize("surface", ["profile", "roster", "number"])
+def test_replay_survives_a_renamed_or_deactivated_account(client, players, surface):
+    _, player, campaign, roster = players
+    url = {
+        "roster": roster,
+        "profile": reverse("n26-invite-user", args=[player.username]),
+        "number": reverse("n26-invite-user-by-id", args=[player.pk]),
+    }[surface]
+    data = {
+        "request_key": str(uuid4()),
+        "user": str(player.pk),
+        "campaign": str(campaign.pk),
+        "message": "Welcome",
+    }
+    first = client.post(url, data, **JSON).json()
+    player.username = "renamed"
+    player.is_active = False
+    player.save()
+    User.objects.create_user("vex")
+    result = client.post(url, data, **JSON)
+    assert result.status_code == 200
+    assert result.json()["requestKey"] == first["requestKey"]
+    assert campaign.participants.get().user_id == player.pk
+    assert campaign.events.filter(kind=CampaignEvent.Kind.INVITED).count() == 1
+    assert (
+        client.post(url, {**data, "request_key": str(uuid4())}, **JSON).status_code
+        == 422
+    )

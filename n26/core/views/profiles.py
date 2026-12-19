@@ -15,7 +15,11 @@ from n26.core.models import Campaign, CampaignParticipant
 from n26.core.operations import Refusal
 from n26.core.views.campaign_commands import problem
 from n26.core.views.permissions import _campaign_form_json, _campaign_form_login
-from n26.core.views.player_commands import InvitationMessageForm, send_invitation
+from n26.core.views.player_commands import (
+    InvitationMessageForm,
+    account_id,
+    send_invitation,
+)
 from n26.profiles import profile_person, profile_redirect
 
 
@@ -26,6 +30,10 @@ def user_profile_by_id(request, pk):
 
 @_campaign_form_login
 def invite_user_by_id(request, pk):
+    if _campaign_form_json(request):
+        if request.POST.get("user") != str(pk):
+            return problem(Refusal("Check the account before sending an invitation."))
+        return _profile_command(request)
     person = get_object_or_404(User, pk=pk, is_active=True)
     return invite_user(request, person.username)
 
@@ -63,20 +71,43 @@ class InviteCampaignForm(InvitationMessageForm):
         campaign.queryset = campaigns
 
 
+def _profile_command(request, *, username=None):
+    from n26.core.views.campaigns import _campaign_form_errors
+
+    # A replay may now have no eligible campaign or even no active recipient.
+    campaigns = Campaign.objects.filter(owner=request.user, archived=False)
+    form = InviteCampaignForm(campaigns, request.POST)
+    if not form.is_valid():
+        return _campaign_form_errors(form, inline=True)
+    campaign = form.cleaned_data["campaign"]
+    try:
+        notice = send_invitation(
+            request,
+            campaign,
+            account_id(request.POST.get("user")),
+            form.cleaned_data["message"],
+            username=username,
+        )
+    except Refusal as refused:
+        return problem(refused, field="campaign")
+    messages.success(request, notice)
+    return JsonResponse(
+        {
+            "nextUrl": reverse("n26-campaign", args=[campaign.pk]),
+            "requestKey": request.POST["request_key"],
+        }
+    )
+
+
 @never_cache
 @vary_on_headers("Accept")
 @require_http_methods(["GET", "POST"])
 @_campaign_form_login
 def invite_user(request, username):
     """Send a campaign invitation and its optional message from one form."""
-    from n26.core.views.campaigns import _campaign_form_errors
-
-    json = _campaign_form_json(request)
+    if _campaign_form_json(request):
+        return _profile_command(request, username=username)
     person = profile_person(username)
-    if json and (
-        request.POST.get("user") != str(person.pk) or person.pk == request.user.pk
-    ):
-        return problem(Refusal("Check the account before sending an invitation."))
     if person.pk == request.user.pk:
         return profile_redirect(request, person, "n26")
     campaigns = _owned_campaigns(request.user, person)
@@ -84,32 +115,24 @@ def invite_user(request, username):
         Q(invitation_state__isnull=True)
         | Q(invitation_state=CampaignParticipant.State.DECLINED)
     )
-    # A confirmed invitation is no longer an eligible choice on retry.
-    # The locked command checks availability after recognising a replay.
     form = InviteCampaignForm(
-        campaigns if json else eligible,
-        request.POST if request.method == "POST" else None,
+        eligible, request.POST if request.method == "POST" else None
     )
     if request.method == "POST" and form.is_valid():
         campaign = form.cleaned_data["campaign"]
         try:
-            send_invitation(request, campaign, person, form.cleaned_data["message"])
+            notice = send_invitation(
+                request,
+                campaign,
+                person.pk,
+                form.cleaned_data["message"],
+                username=person.username,
+            )
         except Refusal as refused:
-            if json:
-                return problem(refused, field="campaign")
             form.add_error(None, refused.public_message)
         else:
-            messages.success(request, f"Invited {person.username}.")
-            if json:
-                return JsonResponse(
-                    {
-                        "nextUrl": reverse("n26-campaign", args=[campaign.pk]),
-                        "requestKey": request.POST["request_key"],
-                    }
-                )
+            messages.success(request, notice)
             return redirect("n26-campaign", pk=campaign.pk)
-    if json:
-        return _campaign_form_errors(form, inline=True)
     options = [
         {
             "value": str(campaign.pk),

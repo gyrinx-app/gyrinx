@@ -2984,21 +2984,6 @@ def invitations_for(user):
     )
 
 
-def _person(value):
-    """Return an active account for a numeric id, or None for invalid input."""
-    from django.contrib.auth.models import User
-
-    try:
-        key = int(value)
-        return (
-            User.objects.filter(pk=key, is_active=True).first()
-            if 0 < key <= 2**31 - 1
-            else None
-        )
-    except TypeError, ValueError:
-        return None
-
-
 def _plays_in(campaign, user):
     """Check accepted participation, excluding pending or declined invitations.
 
@@ -3033,7 +3018,7 @@ def _roster(request, campaign, *, selection=False):
     from django.contrib.auth.models import User
 
     from n26.core.invite_pages import add_player_page
-    from n26.core.views.player_commands import removal_page
+    from n26.core.views.player_commands import account_id, removal_page
 
     query = request.GET.get("q", "").strip()
     players = list(_players(campaign))
@@ -3054,7 +3039,9 @@ def _roster(request, campaign, *, selection=False):
         if player:
             removing = removal_page(request, campaign, player)
     elif selection and request.GET.get("invite"):
-        asking = _person(request.GET["invite"])
+        asking = User.objects.filter(
+            pk=account_id(request.GET["invite"]), is_active=True
+        ).first()
         if asking == campaign.owner:
             asking = None
 
@@ -3077,7 +3064,11 @@ def add_player(request, pk):
     """Search active accounts and send one invitation without clearing the search."""
     from n26.core.operations import Refusal
     from n26.core.views.campaign_commands import problem
-    from n26.core.views.player_commands import InvitationMessageForm, send_invitation
+    from n26.core.views.player_commands import (
+        InvitationMessageForm,
+        account_id,
+        send_invitation,
+    )
 
     json = (
         request.get_preferred_type(["text/html", "application/json"])
@@ -3087,22 +3078,23 @@ def add_player(request, pk):
         request, pk, with_owner_badge=not json and request.method == "GET"
     )
     if request.method == "POST":
-        asked = _person(request.POST.get("user"))
         try:
-            if asked is None:
-                raise Refusal("That account no longer exists.")
             form = InvitationMessageForm(request.POST)
             if not form.is_valid():
                 if json:
                     return _campaign_form_errors(form, inline=True)
                 raise Refusal(str(form.errors["message"][0]))
-            send_invitation(request, found, asked, form.cleaned_data["message"])
+            notice = send_invitation(
+                request,
+                found,
+                account_id(request.POST.get("user")),
+                form.cleaned_data["message"],
+            )
         except Refusal as refused:
             if json:
                 return problem(refused)
             messages.error(request, refused.public_message)
         else:
-            notice = f"Invited {asked.username}."
             if json:
                 return JsonResponse(
                     {

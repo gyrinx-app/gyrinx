@@ -602,3 +602,33 @@ it("reviews a stale removal before updating the roster", async () => {
         gangs: "keep",
     });
 });
+
+it("keeps Back guarded until the first submit completes", async () => {
+    let release: (response: Response) => void = () => {};
+    const fetchMock = vi.fn(
+        () =>
+            new Promise<Response>((resolve) => {
+                release = resolve;
+            }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    history.replaceState(null, "", initial.action + "?q=vex&invite=9");
+    render(<AddPlayer {...initial} asking={asking} />);
+    const form = screen.getByRole<HTMLButtonElement>("button", {
+        name: "Send invitation",
+    }).form!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await act(async () => {
+        await Promise.resolve();
+    });
+    act(() => {
+        history.replaceState(null, "", initial.action + "?q=vex");
+        window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(location.search).toBe("?q=vex&invite=9");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => release(Response.json(success)));
+    expect(await screen.findByText("Invited vex_ordo.")).toBeTruthy();
+});

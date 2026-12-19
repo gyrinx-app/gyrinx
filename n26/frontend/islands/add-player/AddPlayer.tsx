@@ -123,6 +123,7 @@ function Invitation({
         },
         errors: {},
         csrfToken: page.csrfToken,
+        onPending,
         commandHref: searchHref(page.action, page.query),
         recoveryKey: `n26:invite:${page.viewer}:${page.action}:${asking.id}`,
         interpret(status, data): WorkflowResult | null {
@@ -147,10 +148,7 @@ function Invitation({
             lead={asking.lead}
             pending={workflow.pending}
             onDismiss={onDismiss}
-            onSubmit={(event) => {
-                onPending(true);
-                void workflow.save(event).finally(() => onPending(false));
-            }}
+            onSubmit={workflow.save}
             formProps={{ method: "post", action: page.action }}
         >
             <input

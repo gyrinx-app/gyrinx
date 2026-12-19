@@ -28,17 +28,26 @@ class InvitationMessageForm(forms.Form):
     )
 
 
-def send_invitation(request, campaign, person, message):
+def account_id(value):
+    try:
+        key = int(value)
+    except TypeError, ValueError:
+        return None
+    return key if 0 < key <= 2**31 - 1 else None
+
+
+def send_invitation(request, campaign, user_id, message, *, username=None):
     key = command_key(request)
-    digest = fingerprint(CampaignEvent.Kind.INVITED, person.pk, message)
+    digest = fingerprint(CampaignEvent.Kind.INVITED, user_id, message)
     with campaign_operation(campaign, actor=request.user) as op:
         check_owner(op)
         if replayed(op, key, digest):
-            return
-        if not User.objects.filter(
-            pk=person.pk, is_active=True, username=person.username
-        ).exists():
+            return "Invitation sent."
+        person = User.objects.filter(pk=user_id, is_active=True).first()
+        if person is None:
             raise Refusal("That account no longer exists.")
+        if username is not None and person.username != username:
+            raise Refusal("Check the account before sending an invitation.")
         if (
             campaign.participants.filter(user=person)
             .exclude(state=CampaignParticipant.State.DECLINED)
@@ -46,6 +55,7 @@ def send_invitation(request, campaign, person, message):
         ):
             raise Refusal(f"{person.username} has already been invited or is playing.")
         op.invite(person, message=message, command_digest=digest if key else None)
+        return f"Invited {person.username}."
 
 
 def _memberships(campaign, player):

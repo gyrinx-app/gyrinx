@@ -352,6 +352,7 @@ export function CommandConfirmation({
         values: { request_key: command.requestKey, revision: command.revision },
         errors: {},
         recoveryKey: `n26:confirm:${command.viewer}:${page.action}`,
+        onPending: dialog?.onPending,
         commandHref: dialog?.href ?? page.action,
         csrfToken: page.csrfToken,
         onNavigate,
@@ -440,12 +441,7 @@ export function CommandConfirmation({
                 title={page.title}
                 lead={page.lead}
                 pending={workflow.pending}
-                onSubmit={(event) => {
-                    dialog.onPending?.(true);
-                    void workflow
-                        .save(event)
-                        .finally(() => dialog.onPending?.(false));
-                }}
+                onSubmit={workflow.save}
                 onDismiss={dialog.onDismiss}
                 formProps={{ method: "post", action: page.action }}
             >
