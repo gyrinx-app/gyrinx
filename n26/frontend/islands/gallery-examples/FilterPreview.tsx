@@ -23,6 +23,11 @@ export function FilterPreview({
             }}
             onClick={(event) => {
                 if (
+                    event.button === 0 &&
+                    !event.ctrlKey &&
+                    !event.metaKey &&
+                    !event.shiftKey &&
+                    !event.altKey &&
                     event.target instanceof Element &&
                     event.target.closest('a[href="."]')
                 ) {
