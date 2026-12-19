@@ -721,6 +721,20 @@ def check_authoring_header(context, server, directory, theme):
     page.close()
 
 
+def check_guest_nav_demo(context, server, directory, theme):
+    """A second layer of canvas padding can put the menu outside a phone."""
+    page = context.new_page()
+    page.set_viewport_size({"width": 320, "height": 900})
+    visit(page, server + reverse("designsystem:component", args=["site-nav"]), theme)
+    demo = page.locator("#demo-signed-out")
+    screenshot(demo, directory / "components" / f"site-nav-320-{theme}")
+    header = demo.locator(".n26-site-nav")
+    assert header.evaluate("el => el.scrollWidth <= el.clientWidth")
+    header.get_by_role("button", name="Open navigation menu").click()
+    expect(page.get_by_role("link", name="Campaigns", exact=True)).to_be_visible()
+    page.close()
+
+
 def check_public_headers(context, server, directory, theme, gang):
     """Check the anonymous controls before this browser signs in."""
     page = context.new_page()
@@ -839,6 +853,7 @@ def test_n26_examples_and_player_workflows_render_in_both_themes(
                 )
                 if width == 375:
                     check_authoring_header(context, live_server.url, directory, theme)
+                    check_guest_nav_demo(context, live_server.url, directory, theme)
                 reports[theme] = capture(
                     context,
                     live_server.url,

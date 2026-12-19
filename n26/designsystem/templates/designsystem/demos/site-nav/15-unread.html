@@ -15,10 +15,5 @@
              height="24"
              class="size-6">
     </c-slot>
-    <c-ui.navbar.item href="#" current="1">
-        Home
-    </c-ui.navbar.item>
-    <c-ui.navbar.item href="#">
-        Gangs
-    </c-ui.navbar.item>
+    {% include "n26/_nav.html" with here="home" only %}
 </c-n26.site.nav>

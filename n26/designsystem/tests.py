@@ -7,6 +7,7 @@ import pytest
 from bs4 import BeautifulSoup
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.urls import reverse
 
 from n26.core.forms import EditCampaignForm
 from n26.designsystem import catalog, introspect
@@ -290,6 +291,16 @@ class TestTheReactMarks:
         )
         assert "ButtonLink" in button["reactNames"]
         assert "buttonlink" in catalog.BY_SLUG["button"].search_term
+
+
+def test_site_nav_guest_has_public_destinations_even_for_a_staff_reader(reader):
+    page = BeautifulSoup(reader.get("/n26/design/c/site-nav/").content, "html.parser")
+    guest = page.select_one("#demo-signed-out .n26-site-nav")
+    links = {link["href"] for link in guest.select("a[href]")}
+    assert reverse("n26-campaigns") in links
+    assert reverse("account_login") in links
+    assert reverse("account_signup") in links
+    assert reverse("authoring-index") not in links
 
 
 class TestHelpPopoverGallery:
