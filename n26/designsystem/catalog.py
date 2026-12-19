@@ -2070,12 +2070,13 @@ def _by_slug() -> dict[str, Component]:
                     ),
                 ),
                 notes=(
-                    "Use RadioCards and RadioCard inside React forms. In Cotton, "
-                    "put c-n26.radio-cards.card children in the default slot. Options "
-                    "in either version share a name. Option descriptions use the "
-                    "same small text as checkbox descriptions. min sets the grid's "
-                    "minimum track size. In Cotton, pass form and name together "
-                    "to show field errors."
+                    "Use cards when players need to compare details before choosing "
+                    "one option. Give all the options the same name. Cards share "
+                    "the row equally. Set min to the preferred minimum width. In "
+                    "narrower spaces, cards stack and stay inside the group. "
+                    "React RadioCard wraps text by default. Set wrap on "
+                    "c-n26.radio-cards.card in Cotton for the same behaviour. "
+                    "Pass form and name together in Cotton to show field errors."
                 ),
             ),
             Component(
