@@ -229,7 +229,10 @@ class TestTheAssetTypesTab:
     def test_it_says_when_the_campaign_has_none_of_its_own(self, client, campaign):
         client.force_login(campaign.owner)
         response = client.get(tab_url(campaign))
-        assert props(response)["types"] == []
+        from n26.tests.fixtures import island_props
+
+        page = island_props(response.content, "campaign-form")
+        assert page["tab"] == "asset-types" and page["panel"]["types"] == []
 
     def test_the_more_actions_menu_opens_it(self, campaign):
         assert tab_url(campaign) in [

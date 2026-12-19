@@ -588,3 +588,50 @@ it("confirms the original holding after a lost reply", async () => {
         sessionStorage.clear();
     }
 });
+
+it("confirms an archive and navigates to campaigns once", async () => {
+    const command = {
+        viewer: "arb",
+        requestKey: "archive",
+        revision: "two gangs",
+    };
+    const onNavigate = vi.fn();
+    const fetcher = vi.fn().mockResolvedValueOnce(
+        Response.json({
+            requestKey: "archive",
+            nextUrl: "/n26/campaigns/",
+        }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    try {
+        render(
+            <CommandConfirmation
+                command={command}
+                onNavigate={onNavigate}
+                page={page({
+                    command,
+                    action: "/n26/campaigns/dust/archive/",
+                    title: "Archive Dust Falls?",
+                    submitLabel: "Archive campaign",
+                    lead: "Two gangs will leave the campaign.",
+                })}
+            />,
+        );
+        const submit = screen.getByRole("button", { name: "Archive campaign" });
+        expect(
+            screen.getByText("Two gangs will leave the campaign."),
+        ).toBeTruthy();
+        fireEvent.click(submit);
+        fireEvent.click(submit);
+        await waitFor(() =>
+            expect(onNavigate).toHaveBeenCalledWith("/n26/campaigns/"),
+        );
+        expect(fetcher).toHaveBeenCalledTimes(1);
+        expect(Object.fromEntries(fetcher.mock.calls[0][1].body)).toMatchObject(
+            { request_key: "archive", revision: "two gangs" },
+        );
+    } finally {
+        vi.unstubAllGlobals();
+        sessionStorage.clear();
+    }
+});

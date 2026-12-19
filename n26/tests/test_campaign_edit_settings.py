@@ -1,6 +1,7 @@
 """Campaign settings tabs, their owner boundary and addition return paths."""
 
 import pytest
+from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -44,8 +45,26 @@ def test_general_settings_and_definitions_have_separate_url_tabs(client, campaig
         item["name"]: item["opening"] for item in definitions.context["counters"]
     } == {"Reputation": 2, "Meat": 3}
     assert [label["name"] for label in definitions.context["labels"]] == ["Faction"]
-    assert 'data-react-name="campaign-form"' not in definitions.content.decode()
-    assert "tinymce.min.js" not in definitions.content.decode()
+    page = island_props(definitions, "campaign-form")
+    assert page["tab"] == "counters-and-labels" and page["panel"]["kind"] == "settings"
+    assert {tab["id"] for tab in page["tabs"]} == {
+        "general",
+        "counters-and-labels",
+        "asset-types",
+    }
+
+    # Direct links know where to load the editor only when General is opened.
+    def scripts(response):
+        return {
+            tag["src"]
+            for tag in BeautifulSoup(response.content, "html.parser").select(
+                "script[src]"
+            )
+        }
+
+    editor = set(page["editorScripts"])
+    assert editor and editor <= scripts(general)
+    assert editor.isdisjoint(scripts(definitions))
     assert "Save campaign" not in definitions.content.decode()
     assert client.get(edit + "?tab=unknown").context["tab"] == "general"
 
@@ -119,7 +138,7 @@ JSON = {"HTTP_ACCEPT": "application/json"}
 
 
 def test_additions_return_the_current_settings_once(client, campaign, endpoint_result):
-    page = island_props(client.get(settings_url(campaign)), "campaign-addition")
+    page = island_props(client.get(settings_url(campaign)), "campaign-form")["panel"]
     assert page["labels"][0]["options"] == ["Law Abiding", "Outlaw"]
     assert "archive_href" not in next(
         row for row in page["counters"] if row["name"] == "Reputation"

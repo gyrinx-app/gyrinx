@@ -1,5 +1,5 @@
 import { type ComponentProps, useState } from "react";
-import { fieldErrors, type FormErrors } from "../../http/command";
+import { fieldErrors, type FormErrors } from "../http/command";
 import {
     Breadcrumbs,
     Field,
@@ -7,11 +7,12 @@ import {
     Input,
     RadioCard,
     RadioCards,
+    Text,
     UserLink,
     useWorkflowForm,
     Stack,
-} from "../../ui";
-import { CommandFormPage } from "../../ui/CommandFormPage";
+} from "../ui";
+import { CommandFormPage } from "../ui/CommandFormPage";
 import { isTypeSettings, type AssetTypeSettings } from "./settings";
 
 type FieldName = "label_singular" | "label_plural" | "display_group";
@@ -57,6 +58,7 @@ export function EditAssetType(
         onNavigate?: (url: string) => void;
         onReload?: () => void;
         onDismiss?: () => void;
+        onPending?: (value: boolean) => void;
         onReview?: () => void;
         onSaved?: (settings: AssetTypeSettings, message: string) => void;
     },
@@ -211,7 +213,7 @@ export function EditAssetType(
                 <FormSection boxed title="Ownership">
                     {props.ownershipNote ? (
                         <>
-                            <p className="text-sm">{props.ownershipNote}</p>
+                            <Text variant="small">{props.ownershipNote}</Text>
                             <input
                                 type="hidden"
                                 name="ownership"

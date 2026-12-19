@@ -1,11 +1,5 @@
 {% extends "n26/layouts/base.html" %}
-{% load navigation %}
 {% load react static %}
-{% comment %}
-The URL selects General, Counters and labels, or Asset types. General edits
-the same fields as campaign setup; the other tabs list the campaign's own
-definitions.
-{% endcomment %}
 {% block head_title %}Edit {{ campaign.name }}{% endblock head_title %}
 {% block extra_head %}
     {% if tab == "general" %}
@@ -14,125 +8,17 @@ definitions.
     {% endif %}
 {% endblock extra_head %}
 {% block nav_switcher %}
-    {% campaign_switcher campaign as campaign_switcher_ %}
-    <c-n26.quick-switcher.of :switcher="campaign_switcher_" hotkey="f" />
+    <div id="campaign-settings-switcher" class="min-w-0 max-w-full">
+        <noscript>
+            <c-ui.button variant="ghost"
+                         size="sm"
+                         href="{% url 'n26-campaign' campaign.pk %}">{{ campaign.name }}</c-ui.button>
+        </noscript>
+    </div>
 {% endblock nav_switcher %}
 {% block nav_items %}
     {% include "n26/_nav.html" with here="campaigns" %}
-{% endblock %}
+{% endblock nav_items %}
 {% block content %}
-    <div class="max-w-3xl space-y-8">
-        <c-n26.page-header title="Edit {{ campaign.name }}">
-            <c-slot name="breadcrumb">
-                <c-ui.breadcrumbs>
-                    <c-ui.breadcrumbs.item>
-                        <c-n26.user-link :user="campaign.owner" tone="current" />
-                    </c-ui.breadcrumbs.item>
-                    <c-ui.breadcrumbs.item href="{% url 'n26-campaigns' %}">Campaigns</c-ui.breadcrumbs.item>
-                    <c-ui.breadcrumbs.item href="{% url 'n26-campaign' campaign.pk %}">{{ campaign.name }}</c-ui.breadcrumbs.item>
-                    <c-ui.breadcrumbs.item :current="True">
-                        Edit
-                    </c-ui.breadcrumbs.item>
-                </c-ui.breadcrumbs>
-            </c-slot>
-        </c-n26.page-header>
-        <c-n26.tab-links label="What to edit" :tabs="edit_tabs" />
-        {% if tab == "general" %}
-            {% react_island "campaign-form" campaign_form %}
-        {% else %}
-            {% if tab == "asset-types" %}
-                {% react_island "edit-asset-type" asset_types %}
-            {% else %}
-                {% react_host "campaign-addition" settings %}
-                    <c-n26.section title="Counters">
-                        <c-slot name="actions">
-                            <c-ui.button size="sm"
-                                         variant="primary"
-                                         href="{% url 'n26-campaign-add-counter' campaign.pk %}">Add counter</c-ui.button>
-                        </c-slot>
-                        {% if counters %}
-                            <c-ui.table>
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Counter</th>
-                                        <th scope="col" class="text-right">Starting value</th>
-                                        <th scope="col">
-                                            <span class="sr-only">Actions</span>
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for counter in counters %}
-                                        <tr>
-                                            <td>{{ counter.name }}</td>
-                                            <td class="text-right tabular-nums">{{ counter.opening }}</td>
-                                            <td class="text-right">
-                                                {% if counter.archive_href %}
-                                                    <c-n26.link href="{{ counter.archive_href }}"
-                                                                aria-label="Archive {{ counter.name }}">
-                                                        Archive
-                                                    </c-n26.link>
-                                                {% endif %}
-                                            </td>
-                                        </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </c-ui.table>
-                        {% else %}
-                            <p class="text-sm text-muted">No campaign counters.</p>
-                        {% endif %}
-                    </c-n26.section>
-                    <c-n26.section title="Labels">
-                        <c-slot name="actions">
-                            <c-ui.button size="sm"
-                                         variant="primary"
-                                         href="{% url 'n26-campaign-add-label' campaign.pk %}">Add label</c-ui.button>
-                        </c-slot>
-                        {% if labels %}
-                            <ul class="divide-y divide-box-border">
-                                {% for label in labels %}
-                                    <li class="flex items-baseline justify-between gap-4 py-3 text-sm">
-                                        <span class="min-w-0 break-words">{{ label.name }}</span>
-                                        {% if label.archive_href %}
-                                            <c-n26.link href="{{ label.archive_href }}"
-                                                        aria-label="Archive {{ label.name }}">
-                                                Archive
-                                            </c-n26.link>
-                                        {% endif %}
-                                    </li>
-                                {% endfor %}
-                            </ul>
-                        {% else %}
-                            <p class="text-sm text-muted">No campaign labels.</p>
-                        {% endif %}
-                    </c-n26.section>
-                    {% if shared_definitions %}<p class="text-sm text-muted">{{ shared_definitions }}</p>{% endif %}
-                    {% if archived_counters or archived_labels %}
-                        <c-n26.section title="Archived">
-                            <ul class="divide-y divide-box-border">
-                                {% for counter in archived_counters %}
-                                    <li class="flex items-baseline justify-between gap-4 py-3 text-sm">
-                                        <span class="min-w-0 break-words">{{ counter.name }} <span class="text-muted">counter</span></span>
-                                        <c-n26.link href="{{ counter.unarchive_href }}"
-                                                    aria-label="Unarchive {{ counter.name }}">
-                                            Unarchive
-                                        </c-n26.link>
-                                    </li>
-                                {% endfor %}
-                                {% for label in archived_labels %}
-                                    <li class="flex items-baseline justify-between gap-4 py-3 text-sm">
-                                        <span class="min-w-0 break-words">{{ label.name }} <span class="text-muted">label</span></span>
-                                        <c-n26.link href="{{ label.unarchive_href }}"
-                                                    aria-label="Unarchive {{ label.name }}">
-                                            Unarchive
-                                        </c-n26.link>
-                                    </li>
-                                {% endfor %}
-                            </ul>
-                        </c-n26.section>
-                    {% endif %}
-                {% endreact_host %}
-            {% endif %}
-        {% endif %}
-    </div>
+    {% react_island "campaign-form" campaign_form %}
 {% endblock content %}

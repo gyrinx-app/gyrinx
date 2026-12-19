@@ -1,5 +1,5 @@
-import { CommandActions, CommandFormPage } from "../../ui/CommandFormPage";
-import { fieldErrors } from "../../http/command";
+import { CommandActions, CommandFormPage } from "../ui/CommandFormPage";
+import { fieldErrors } from "../http/command";
 import {
     Breadcrumbs,
     Dialog,
@@ -11,7 +11,7 @@ import {
     useWorkflowForm,
     type BadgeMark,
     type WorkflowResult,
-} from "../../ui";
+} from "../ui";
 
 type Person = {
     name: string;

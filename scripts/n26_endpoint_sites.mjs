@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSync } from "rolldown/utils";
+import { isFrontendSource } from "./n26_frontend_source.mjs";
 
 function parse(file, source) {
     const { program, errors } = parseSync(file, source);
@@ -184,8 +185,7 @@ if (
     const playerIslands = new Set(mounts.map((m) => m.island));
     const files = readdirSync(root, { recursive: true }).filter(
         (f) =>
-            /^(islands|ui|http|runtime|scenarios)\/.+\.tsx?$/.test(f) &&
-            !/\.(test|spec|d)\.tsx?$/.test(f) &&
+            isFrontendSource(root + "/" + f) &&
             (!f.startsWith("islands/") || playerIslands.has(f.split("/")[1])),
     );
     const contracts = JSON.parse(
