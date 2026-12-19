@@ -1,6 +1,6 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { DashboardTabs, type DashboardTabsProps } from "./DashboardTabs";
 
 const filters = { typeOptions: [], query: "" };
@@ -52,6 +52,8 @@ const props: DashboardTabsProps = {
             answerHref: "/campaigns/one/answer/",
             owner: null,
             message: "Start on Friday.",
+            revision: "r1",
+            requestKey: "first",
         },
     ],
     badges: {},
@@ -59,7 +61,11 @@ const props: DashboardTabsProps = {
     returnHref: "/n26/?from=local",
 };
 
-afterEach(() => window.history.replaceState(null, "", "/"));
+afterEach(() => {
+    window.history.replaceState(null, "", "/");
+    vi.unstubAllGlobals();
+    sessionStorage.clear();
+});
 
 it("links the campaign beside the gang type only for a gang in a campaign", () => {
     const member = {
@@ -97,36 +103,36 @@ it("preserves the search when changing panels and restores URL-selected panels",
     expect(screen.queryByRole("link", { name: "Vex's Crew" })).toBeNull();
 });
 
-it("submits the selected invitation action with the CSRF token and current return URL", async () => {
-    window.history.replaceState(null, "", props.returnHref);
+it("declines an invitation on Home without losing the selected tab", async () => {
+    history.replaceState(null, "", props.returnHref);
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+        Response.json({
+            answer: "decline",
+            requestKey: "first",
+            notice: "You declined Home league.",
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
     render(<DashboardTabs {...props} />);
-    await user.click(screen.getByRole("tab", { name: "Campaigns" }));
-    expect(
-        screen.getByRole("heading", { name: "Invitations", level: 2 }),
-    ).toBeTruthy();
-    const decline = screen.getByRole("button", { name: "Decline" });
-    const form = decline.closest("form")!;
-    const submissions: Array<Record<string, unknown>> = [];
-    form.addEventListener("submit", (event) => {
-        event.preventDefault();
-        const submitter = (event as SubmitEvent).submitter;
-        if (submitter instanceof HTMLButtonElement) {
-            const data = new FormData(form);
-            data.set(submitter.name, submitter.value);
-            submissions.push(Object.fromEntries(data.entries()));
-        }
+    const tab = screen.getByRole("tab", { name: "Campaigns" });
+    await user.click(tab);
+    await user.click(screen.getByRole("button", { name: "Decline" }));
+    expect(await screen.findByText("You declined Home league.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+    expect(tab.getAttribute("aria-selected")).toBe("true");
+    const [url, request] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("/campaigns/one/answer/");
+    expect(Object.fromEntries(request.body)).toMatchObject({
+        request_key: "first",
+        revision: "r1",
+        answer: "decline",
+        csrfmiddlewaretoken: "local-token",
+        next: "/n26/?from=local&tab=Campaigns",
     });
-    await user.click(decline);
-    await user.click(screen.getByRole("button", { name: "Accept" }));
-    expect(form.getAttribute("action")).toBe("/campaigns/one/answer/");
-    expect(submissions).toEqual(
-        ["decline", "accept"].map((answer) => ({
-            answer,
-            csrfmiddlewaretoken: "local-token",
-            next: "/n26/?from=local&tab=Campaigns",
-        })),
-    );
+    await user.click(screen.getByRole("tab", { name: "Gangs" }));
+    await user.click(tab);
+    expect(screen.queryByRole("link", { name: "Home league" })).toBeNull();
 });
 
 it("gives keyboard users the credit label and the unlimited credit explanation", async () => {

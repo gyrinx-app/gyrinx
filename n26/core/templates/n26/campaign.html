@@ -19,7 +19,9 @@ checked action URLs. The gallery preview uses designsystem/shell/campaign.html.
         {% if invitations %}
             <c-slot name="invitation">
                 {% url "n26-campaign" campaign.pk as invitation_return %}
-                {% include "n26/includes/campaign_invitations.html" with back=invitation_return %}
+                {% react_host "campaign-invitations" invitation_panel %}
+                    {% include "n26/includes/campaign_invitations.html" with back=invitation_return %}
+                {% endreact_host %}
             </c-slot>
         {% endif %}
         <c-slot name="log_count">

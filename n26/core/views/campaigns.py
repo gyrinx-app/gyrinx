@@ -19,6 +19,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 from django.views.decorators.vary import vary_on_headers
 
+from n26.core.invite_pages import invitation_panel
 from n26.core.listing import DANGER, LINK, SECONDARY, Action
 from n26.core.post_cycle import links as post_cycle_links
 from n26.core.views.campaign_table_pages import (
@@ -74,11 +75,13 @@ def campaigns(request):
 
     page = Paginator(found, CAMPAIGNS_PER_PAGE).get_page(request.GET.get("page"))
     rows = campaign_rows(page.object_list)
+    invitations = list(invitations_for(request.user))
     return render(
         request,
         "n26/campaigns.html",
         {
-            "invitations": invitations_for(request.user),
+            "invitations": invitations,
+            "invitation_panel": invitation_panel(request, invitations),
             "campaigns": rows,
             "query": query,
             # Provide the count for readers without JavaScript.
@@ -330,6 +333,7 @@ def campaign(request, pk):
             "player_count": player_count,
             "invitation_count": invitation_count,
             "invitations": invitations,
+            "invitation_panel": invitation_panel(request, invitations, campaign=True),
             "battles": battles,
             "acts": acts,
             "more_acts": more_acts,
@@ -1395,221 +1399,183 @@ def archive_campaign(request, pk):
     )
 
 
-def _addable_gangs(campaign, reader, arbitrating):
-    """Offer active gangs owned by the reader, or by accepted players to an arbitrator.
-
-    Order by each gang's latest ledger event, with untouched gangs last.
-    """
-    from django.db.models import Exists, F, OuterRef, Subquery
-
-    from n26.core.models import (
-        CampaignMembership,
-        CampaignParticipant,
-        Gang,
-        LedgerEvent,
-    )
-
-    if arbitrating:
-        owners = set(
-            CampaignParticipant.objects.filter(
-                campaign=campaign, state=CampaignParticipant.State.ACCEPTED
-            ).values_list("user_id", flat=True)
-        )
-        owners.add(campaign.owner_id)
-    else:
-        owners = {reader.pk}
-
-    return (
-        Gang.objects.filter(owner_id__in=owners, archived=False)
-        .select_related("owner", "stash")
-        .annotate(
-            # A correlated subquery reads one latest event per gang without grouping
-            # all joined events.
-            last_touched=Subquery(
-                LedgerEvent.objects.filter(gang=OuterRef("pk"))
-                .order_by("-created")
-                .values("created")[:1]
-            ),
-            playing_now=Exists(
-                CampaignMembership.objects.filter(
-                    gang=OuterRef("pk"), left__isnull=True
-                )
-            ),
-        )
-        .order_by(F("last_touched").desc(nulls_last=True), "name")
-    )
-
-
-@login_required
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "POST"])
+@_campaign_form_login
 def add_gang(request, pk):
-    """Add a gang selected from the reader's permitted owners.
-
-    Validate POST against the same list shown by the picker. The operation
-    adds campaign grants and records the membership change.
-    """
-    from django.http import Http404
-
-    from n26.core.campaigns import campaign_operation, over_budget
+    """Offer the reader's available gangs and keep the picker live after a join."""
     from n26.core.forms import BringGangForm
     from n26.core.operations import Refusal
-    from n26.core.people import person_link
-    from n26.core.tactics import too_many_for, too_many_tactics_sentence
-
-    found = _any_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
-    arbitrating = found.owner_id == getattr(request.user, "id", None)
-    if not arbitrating and not _plays_in(found, request.user):
-        raise Http404("No such campaign")
-
-    offering = _addable_gangs(found, request.user, arbitrating)
-
-    if request.method == "POST":
-        form = BringGangForm(request.POST, gangs=offering)
-        if form.is_valid():
-            gang = form.cleaned_data["gang"]
-            try:
-                with campaign_operation(found, actor=request.user) as act:
-                    act.add_gang(gang)
-            except Refusal as refused:
-                messages.error(request, str(refused))
-            else:
-                messages.success(request, f"{gang.name} joined {found.name}.")
-                gang.refresh_from_db()
-                if gang.credits_unlimited:
-                    messages.warning(
-                        request,
-                        f"{gang.name} uses unlimited credits. Its credit balance "
-                        "is not tracked. The gang owner can set a credits "
-                        "budget on the gang's Edit page.",
-                    )
-                if over_budget(found, gang):
-                    messages.warning(
-                        request,
-                        f"{gang.name} is over the budget. Its rating "
-                        f"{gang.rating:,}¢, stash {gang.stash_rating:,}¢ and "
-                        f"credits {gang.credits:,}¢ add up to "
-                        f"{gang.wealth:,}¢. The budget is {found.budget:,}¢.",
-                    )
-                if too_many_for(found, gang):
-                    messages.warning(request, too_many_tactics_sentence(gang))
-                return redirect("n26-campaign", pk=found.pk)
-    else:
-        form = BringGangForm(gangs=offering)
-    _badge_a_redrawn_page(request, found)
-
-    # Render gang wealth in bulk to avoid a query per picker row.
-    drawn = offering
-    if arbitrating:
-        # Preload owner badge data for the arbitrator's gang picker.
-        drawn = offering.select_related("owner__profile").prefetch_related(
-            "owner__badge_grants"
-        )
-    gangs = [
-        {
-            "pk": str(row.pk),
-            "name": row.name,
-            "href": reverse("n26-gang", args=[row.pk]),
-            "unlimited": row.credits_unlimited,
-            "budget_href": reverse("n26-edit-gang", args=[row.pk]) + "#starting-credits"
-            if row.credits_unlimited and row.owner_id == request.user.pk
-            else "",
-            "owner": row.owner.username,
-            "owned_by": row.owner,
-            "wealth": row.wealth,
-            # Search owner names because they are visible in the arbitrator's picker.
-            "search": f"{row.name} {row.owner.username}".lower(),
-            "playing": row.playing_now,
-        }
-        for row in drawn
-    ]
-    players = sorted({row["owner"] for row in gangs})
-    badges = {}
-    picker = {
-        "gangs": [
-            {
-                "pk": row["pk"],
-                "name": row["name"],
-                "href": row["href"],
-                "unlimited": row["unlimited"],
-                "budgetHref": row["budget_href"],
-                "owner": row["owner"],
-                "ownerLink": person_link(row["owned_by"], badges)
-                if arbitrating
-                else None,
-                "wealth": row["wealth"],
-                "search": row["search"],
-                "playing": row["playing"],
-            }
-            for row in gangs
-        ],
-        # Deduplicate badge artwork across gangs with the same owner.
-        "badges": badges,
-        "playerOptions": [{"value": name, "label": name} for name in players]
-        if len(players) > 1
-        else [],
-        "wealthCeiling": max((row["wealth"] for row in gangs), default=0),
-    }
-    return render(
-        request,
-        "n26/add_gang_to_campaign.html",
-        {
-            "form": form,
-            "campaign": found,
-            "arbitrating": arbitrating,
-            "gangs": gangs,
-            "picker": picker,
-            "nothing_to_offer": not gangs,
-        },
+    from n26.core.views.campaign_commands import problem
+    from n26.core.views.enrolment import (
+        addable_gangs,
+        enrol,
+        picker_access,
+        picker_context,
     )
 
+    found = _any_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
+    arbitrating = picker_access(found, request.user)
+    offering = addable_gangs(found, request.user, arbitrating)
+    form = BringGangForm(
+        request.POST if request.method == "POST" else None, gangs=offering
+    )
+    json = (
+        request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    )
+    if request.method == "POST":
+        if json or form.is_valid():
+            try:
+                result = enrol(request, found, form)
+            except Refusal as refused:
+                if json:
+                    return problem(refused)
+                messages.error(request, refused.public_message)
+            else:
+                if result is None:
+                    return _campaign_form_errors(form, inline=True)
+                notice, warnings = result
+                if json:
+                    return JsonResponse(
+                        {
+                            "requestKey": request.POST["request_key"],
+                            "notice": notice,
+                            "warnings": warnings,
+                            "picker": picker_context(request, found)["picker"],
+                        }
+                    )
+                messages.success(request, notice)
+                for warning in warnings:
+                    messages.warning(request, warning)
+                return redirect("n26-campaign", pk=found.pk)
+        _badge_a_redrawn_page(request, found)
 
-@login_required
-def remove_gang(request, pk, gang_pk):
-    """Confirm and remove a gang, showing campaign grants and holdings it loses.
+    context = picker_context(request, found, form=form, offering=offering)
+    if json:
+        return JsonResponse(context["picker"])
+    return render(request, "n26/add_gang_to_campaign.html", context)
 
-    The arbitrator may remove any active gang; its owner may remove their own.
-    """
+
+def _membership(campaign, gang_pk, reader, *, lock=False):
     from django.core.exceptions import ValidationError
     from django.http import Http404
 
+    members = campaign.memberships.filter(left__isnull=True).select_related("gang")
+    if lock:
+        members = members.select_for_update(of=("gang",), no_key=True)
+    try:
+        member = get_object_or_404(members, gang__pk=gang_pk)
+    except ValidationError:
+        raise Http404 from None
+    if not may_remove_gang(campaign, member.gang, reader):
+        raise Http404
+    return member
+
+
+def _removal_preview(campaign, membership):
+    from n26.core.views.campaign_commands import fingerprint
+
+    gang = membership.gang
+    losing, returning = _what_the_gang_loses(campaign, gang)
+    revision = fingerprint(membership.pk, gang.name, gang.owner_id, losing, returning)
+    return losing, returning, revision
+
+
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "POST"])
+@_campaign_form_login
+def remove_gang(request, pk, gang_pk):
+    """Preview the exact membership, grants and holdings that will be removed."""
+    from uuid import uuid4
+
+    from django.http import Http404
+
+    from n26.core.campaign_table import table_view_href
     from n26.core.campaigns import campaign_operation
-    from n26.core.models import CampaignMembership
+    from n26.core.confirm_page import remove_gang_page
+    from n26.core.models import LedgerEvent
+    from n26.core.operations import Refusal
+    from n26.core.views.campaign_commands import CampaignConflict, command_key, problem
+    from n26.core.views.enrolment import gang_replay, picker_access, picker_context
 
     found = _any_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
-    try:
-        membership = get_object_or_404(
-            CampaignMembership.objects.select_related("gang"),
-            campaign=found,
-            gang__pk=gang_pk,
-            left__isnull=True,
-        )
-    except ValidationError:
-        raise Http404("No such gang in this campaign") from None
-    if not may_remove_gang(found, membership.gang, request.user):
-        raise Http404("No such gang in this campaign")
-    gang = membership.gang
-    from n26.core.campaign_table import table_view_href
-
     back = table_view_href(request, _campaign_page(found))
-
+    json = (
+        request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    )
     if request.method == "POST":
-        with campaign_operation(found, actor=request.user) as act:
-            removed = act.remove_gang(membership)
-        if removed is None:
-            messages.error(request, f"{gang.name} is not in {found.name}.")
+        picker = json and request.GET.get("picker") == "1"
+        try:
+            key = command_key(request)
+            with campaign_operation(found, actor=request.user) as op:
+                if found.archived:
+                    raise Http404
+                if picker:
+                    picker_access(found, request.user)
+                if gang_replay(op, gang_pk, key, LedgerEvent.Kind.LEFT_CAMPAIGN):
+                    notice = "The gang was removed."
+                else:
+                    member = _membership(found, gang_pk, request.user, lock=True)
+                    if (
+                        key
+                        and request.POST.get("revision")
+                        != _removal_preview(found, member)[2]
+                    ):
+                        raise CampaignConflict(
+                            "This gang or its holdings have changed. Review the losses before removing it."
+                        )
+                    removed = (
+                        op.remove_gang(member, request_key=key)
+                        if key
+                        else op.remove_gang(member)
+                    )
+                    if removed is None:
+                        raise CampaignConflict(
+                            f"{member.gang.name} is not in {found.name}."
+                        )
+                    notice = f"Removed {member.gang.name} from {found.name}."
+        except Refusal as refused:
+            if json:
+                return problem(refused)
+            messages.error(request, refused.public_message)
         else:
-            messages.success(request, f"Removed {gang.name} from {found.name}.")
-        # Return to the page top so the queued message is visible.
+            if picker:
+                return JsonResponse(
+                    {
+                        "requestKey": request.POST["request_key"],
+                        "notice": notice,
+                        "warnings": [],
+                        "picker": picker_context(request, found)["picker"],
+                    }
+                )
+            messages.success(request, notice)
+            if json:
+                return JsonResponse(
+                    {"requestKey": request.POST["request_key"], "nextUrl": back}
+                )
         return redirect(back)
 
-    losing, returning = _what_the_gang_loses(found, gang)
-    from n26.core.confirm_page import remove_gang_page
-
+    membership = _membership(found, gang_pk, request.user)
+    gang = membership.gang
+    losing, returning, revision = _removal_preview(found, membership)
     cancel = back + "#gangs"
+    page = remove_gang_page(request, found, gang, losing, returning, cancel)
+    page["command"] = {
+        "requestKey": str(uuid4()),
+        "viewer": str(request.user.pk),
+        "revision": revision,
+    }
+    if json:
+        return JsonResponse(page)
     return render(
         request,
         "n26/confirm_action.html",
         {
-            "page": remove_gang_page(request, found, gang, losing, returning, cancel),
+            "page": page,
             "head_title": f"Remove {gang.name} from {found.name}",
             "nav_here": "campaigns",
             "campaign": found,
@@ -1626,11 +1592,16 @@ def may_remove_gang(campaign, gang, user):
 
 def _what_the_gang_loses(campaign, gang):
     """Read lost grants and returned holdings from the gang's campaign-sheet row."""
+    from django.http import Http404
+
     from n26.core.render import render_campaign
 
     sheet = render_campaign(campaign, with_owner_badges=False)
-    line = next(line for line in sheet.gangs if line.gang_id == str(gang.pk))
-    return _what_the_line_loses(sheet, line)
+
+    for line in sheet.gangs:
+        if line.gang_id == str(gang.pk):
+            return _what_the_line_loses(sheet, line)
+    raise Http404
 
 
 def _what_the_line_loses(sheet, line):
@@ -2984,22 +2955,6 @@ def invitations_for(user):
     )
 
 
-def _plays_in(campaign, user):
-    """Check accepted participation, excluding pending or declined invitations.
-
-    Arbitrators are authorised separately from this player check.
-    """
-    from n26.core.models import CampaignParticipant
-
-    if not user.is_authenticated:
-        return False
-    return CampaignParticipant.objects.filter(
-        campaign=campaign,
-        user=user,
-        state=CampaignParticipant.State.ACCEPTED,
-    ).exists()
-
-
 def _players(campaign):
     """Load campaign participants and their states with user badge data."""
     from n26.core.models import CampaignParticipant
@@ -3160,55 +3115,118 @@ def remove_player(request, pk, user_pk):
     )
 
 
-@login_required
-def leave_campaign(request, pk):
-    """Confirm an accepted player's departure and remove their active gangs.
-
-    Preview each gang's losses and unfinished battles; unfinished work does not
-    block departure.
-    """
-    from django.http import Http404
-
-    from n26.core.campaigns import campaign_operation
+def _departure_preview(campaign, player, *, lock=False):
     from n26.core.render import render_campaign
+    from n26.core.views.campaign_commands import fingerprint
 
-    found = _any_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
-    if not _plays_in(found, request.user):
-        raise Http404("You are not a player in this campaign")
-    back = _campaign_page(found)
-
-    if request.method == "POST":
-        with campaign_operation(found, actor=request.user) as act:
-            left = act.leave()
-        if left is None:
-            messages.info(request, f"You are no longer a player in {found.name}.")
-        elif left:
-            gangs = "gangs" if len(left) > 1 else "gang"
-            messages.success(request, f"You and your {gangs} left {found.name}.")
-        else:
-            messages.success(request, f"You left {found.name}.")
-        # Return to the page top so the queued message is visible.
-        return redirect(back)
-
-    sheet = render_campaign(found, with_owner_badges=False)
+    members = campaign.memberships.filter(
+        gang__owner=player.user_id, left__isnull=True
+    ).order_by("gang_id")
+    if lock:
+        members = members.select_related("gang").select_for_update(
+            of=("gang",), no_key=True
+        )
+    memberships = [(member.pk, member.gang_id) for member in members]
+    sheet = render_campaign(campaign, with_owner_badges=False)
     lines = [
         line
         for line in sheet.gangs
-        if line.owner is not None and line.owner.pk == request.user.pk
+        if line.owner is not None and line.owner.pk == player.user_id
     ]
     losses = [
         GangLosses(line.name, *_what_the_line_loses(sheet, line)) for line in lines
     ]
-    drafts, unrecorded = _unfinished_battles(found, [line.gang_id for line in lines])
-    from n26.core.confirm_page import leave_campaign_page
+    drafts, unrecorded = _unfinished_battles(campaign, [line.gang_id for line in lines])
+    revision = fingerprint(
+        player.pk,
+        memberships,
+        [(loss.name, loss.losing, loss.returning) for loss in losses],
+        [(draft.label, draft.href) for draft in drafts],
+        [(battle.label, battle.href) for battle in unrecorded],
+    )
+    return losses, drafts, unrecorded, revision
 
+
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "POST"])
+@_campaign_form_login
+def leave_campaign(request, pk):
+    """Show what all departing gangs will lose, including unfinished battles."""
+    from uuid import uuid4
+
+    from django.http import Http404
+
+    from n26.core.campaigns import campaign_operation
+    from n26.core.confirm_page import leave_campaign_page
+    from n26.core.models import CampaignEvent, CampaignParticipant
+    from n26.core.operations import Refusal
+    from n26.core.views.campaign_commands import (
+        CampaignConflict,
+        command_key,
+        fingerprint,
+        problem,
+        replayed,
+    )
+
+    found = _any_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
+    players = found.participants.filter(state=CampaignParticipant.State.ACCEPTED)
+    back = _campaign_page(found)
+    if request.method == "POST":
+        json = _campaign_form_json(request)
+        try:
+            key = command_key(request)
+            revision = request.POST.get("revision", "")
+            digest = fingerprint(
+                CampaignEvent.Kind.PLAYER_LEFT, request.user.pk, revision
+            )
+            with campaign_operation(found, actor=request.user) as op:
+                if found.archived:
+                    raise Http404
+                if replayed(op, key, digest):
+                    notice = f"You left {found.name}."
+                else:
+                    player = get_object_or_404(players, user=request.user)
+                    if (
+                        key
+                        and revision != _departure_preview(found, player, lock=True)[3]
+                    ):
+                        raise CampaignConflict(
+                            "Your gangs or their campaign data have changed. Review the losses before leaving."
+                        )
+                    left = op.leave(command_digest=digest) if key else op.leave()
+                    if left is None:
+                        notice = f"You are no longer a player in {found.name}."
+                    elif left:
+                        gangs = "gangs" if len(left) > 1 else "gang"
+                        notice = f"You and your {gangs} left {found.name}."
+                    else:
+                        notice = f"You left {found.name}."
+        except Refusal as refused:
+            if json:
+                return problem(refused)
+            messages.error(request, refused.public_message)
+        else:
+            messages.success(request, notice)
+            if json:
+                return JsonResponse(
+                    {"requestKey": request.POST["request_key"], "nextUrl": back}
+                )
+        return redirect(back)
+
+    player = get_object_or_404(players, user=request.user)
+    losses, drafts, unrecorded, revision = _departure_preview(found, player)
+    page = leave_campaign_page(request, found, losses, drafts, unrecorded, back)
+    page["command"] = {
+        "requestKey": str(uuid4()),
+        "viewer": str(request.user.pk),
+        "revision": revision,
+    }
     return render(
         request,
         "n26/confirm_action.html",
         {
-            "page": leave_campaign_page(
-                request, found, losses, drafts, unrecorded, back
-            ),
+            "page": page,
             "head_title": f"Leave {found.name}",
             "nav_here": "campaigns",
             "campaign": found,
@@ -3252,7 +3270,7 @@ def _unfinished_battles(campaign, gang_ids):
             state=PostBattleReport.State.DRAFT,
         )
         .select_related("gang", "battle")
-        .order_by("battle__date", "gang__name")
+        .order_by("battle__date", "gang__name", "pk")
     ]
     unrecorded = [
         UnfinishedBattle(
@@ -3263,74 +3281,107 @@ def _unfinished_battles(campaign, gang_ids):
             gangs__in=gang_ids, result=Battle.Result.NOT_RECORDED, archived=False
         )
         .distinct()
-        .order_by("date")
+        .order_by("date", "pk")
     ]
     return drafts, unrecorded
 
 
-@login_required
+@never_cache
+@vary_on_headers("Accept")
+@_campaign_form_login
 def answer_invitation(request, pk):
-    """Accept or decline the signed-in reader's own campaign invitation.
-
-    Read its stored state under the campaign lock before choosing the response.
-    """
-    from django.core.exceptions import ValidationError
+    """Answer the invitation the player saw and recognise a retry after removal."""
     from django.http import Http404
-    from django.urls import reverse
 
     from n26.core.campaigns import campaign_operation
+    from n26.core.invite_pages import invitation_revision
     from n26.core.models import CampaignParticipant
-    from n26.core.views.permissions import _safe_redirect
+    from n26.core.operations import Refusal
+    from n26.core.views.campaign_commands import (
+        CampaignConflict,
+        command_key,
+        fingerprint,
+        problem,
+        replayed,
+    )
+    from n26.core.views.permissions import own_address
 
     if request.method != "POST":
         return redirect("n26-campaigns")
-
-    try:
-        player = get_object_or_404(
-            CampaignParticipant.objects.select_related("campaign"),
-            campaign__pk=pk,
-            campaign__archived=False,
-            user=request.user,
-        )
-    except ValidationError as malformed:
-        raise Http404("No such campaign") from malformed
-    campaign = player.campaign
+    campaign = _any_campaign_or_404(request, pk, with_owner_badge=False)
+    json = _campaign_form_json(request)
     answer = request.POST.get("answer")
-    if answer not in ("accept", "decline"):
-        messages.error(request, "Say whether you are accepting or declining.")
-        return _safe_redirect(
-            request, request.POST.get("next", ""), fallback_url=reverse("n26-campaigns")
-        )
-
+    revision = request.POST.get("revision", "")
+    back = own_address(request, request.POST.get("next", "")) or reverse(
+        "n26-campaigns"
+    )
     accepted = answer == "accept"
-    with campaign_operation(campaign, actor=request.user) as act:
-        answered = act.answer_invitation(request.user, accepted)
-        # Read invitation state while the campaign lock prevents concurrent removal.
-        state = (
-            CampaignParticipant.objects.filter(pk=player.pk)
-            .values_list("state", flat=True)
-            .first()
-        )
+    states = CampaignParticipant.State
+    try:
+        key = command_key(request)
+        digest = fingerprint("invitation", answer, revision)
+        with campaign_operation(campaign, actor=request.user) as op:
+            if campaign.archived:
+                raise Http404
+            if replayed(op, key, digest):
+                state = states.ACCEPTED if accepted else states.DECLINED
+                answered = None
+            else:
+                player = get_object_or_404(campaign.participants, user=request.user)
+                if answer not in ("accept", "decline"):
+                    raise Refusal("Say whether you are accepting or declining.")
+                if (key or revision) and (
+                    not player.waiting or invitation_revision(player) != revision
+                ):
+                    raise CampaignConflict(
+                        "This invitation has changed. Check the latest invitation before answering."
+                    )
+                answered = (
+                    op.answer_invitation(request.user, accepted, command_digest=digest)
+                    if key
+                    else op.answer_invitation(request.user, accepted)
+                )
+                state = (
+                    campaign.participants.filter(pk=player.pk)
+                    .values_list("state", flat=True)
+                    .first()
+                )
+    except Refusal as refused:
+        if json:
+            return problem(refused)
+        messages.error(request, refused.public_message)
+        return redirect(back)
     if state is None:
+        if json:
+            return problem(CampaignConflict("This invitation is no longer available."))
         messages.info(request, "This invitation is no longer available.")
         return redirect("n26-campaigns")
-    if state == CampaignParticipant.State.ACCEPTED:
-        messages.success(
-            request,
+    if state == states.ACCEPTED:
+        notice = (
             f"You joined {campaign.name}."
             if answered
-            else f"You have already joined {campaign.name}.",
+            else f"You have already joined {campaign.name}."
         )
-        return redirect("n26-campaign", pk=campaign.pk)
-    messages.info(
-        request,
-        f"You declined {campaign.name}."
-        if answered
-        else f"You have already declined {campaign.name}.",
-    )
-    return _safe_redirect(
-        request, request.POST.get("next", ""), fallback_url=reverse("n26-campaigns")
-    )
+        back = _campaign_page(campaign)
+        messages.success(request, notice)
+    else:
+        notice = (
+            f"You declined {campaign.name}."
+            if answered
+            else f"You have already declined {campaign.name}."
+        )
+        if not json or request.POST.get("surface") == "campaign":
+            messages.info(request, notice)
+    if json:
+        return JsonResponse(
+            {
+                "requestKey": request.POST["request_key"],
+                "answer": answer,
+                "notice": notice,
+                "nextUrl": back,
+            }
+        )
+    return redirect(back)
 
 
 @_campaign_form_login

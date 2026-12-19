@@ -13,46 +13,41 @@ gangs. Initially hide gangs already in campaigns while retaining them for filter
     {% include "n26/_nav.html" with here="campaigns" %}
 {% endblock %}
 {% block content %}
-    <c-n26.form-page action="{% url 'n26-campaign-add-gang' campaign.pk %}"
-                     title="Add a gang to {{ campaign.name }}"
-                     :form="form"
-                     cancel_url="{% url 'n26-campaign' campaign.pk %}">
-        <c-slot name="breadcrumb">
-            <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item>
-                    <c-n26.user-link :user="campaign.owner" tone="current" />
-                </c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{% url 'n26-campaigns' %}">Campaigns</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{% url 'n26-campaign' campaign.pk %}">{{ campaign.name }}</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item :current="True">
-                    Add a gang
-                </c-ui.breadcrumbs.item>
-            </c-ui.breadcrumbs>
-        </c-slot>
-        {% csrf_token %}
-        {% if campaign.budget is not None %}
-            <p class="text-sm text-muted">The campaign's joining budget is {{ campaign.budget }}¢. Adding a gang does not change its credits budget.</p>
-        {% endif %}
-        {% comment %}
-        Display the field error explicitly because the selectable entries submit buttons
-        instead of a field widget.
-        {% endcomment %}
-        <c-ui.error name="gang" :form="form" />
-        {% if nothing_to_offer %}
-            <c-ui.alert variant="info" title="No gangs yet">
-                {% if arbitrating %}
-                    No one at this campaign's table has a gang yet.
-                {% else %}
-                    You have no gangs to add.
-                    <c-n26.link href="{% url 'n26-create-gang' %}">Create one</c-n26.link>
-                    first.
-                {% endif %}
-            </c-ui.alert>
-        {% else %}
-            {% comment %}
-            Keep all native Add buttons available before the filtering island mounts.
-            {% endcomment %}
-            {% react_host "campaign-gang-picker" picker class="flex flex-col gap-3" %}
+    {% react_host "campaign-gang-picker" picker %}
+        <c-n26.form-page action="{% url 'n26-campaign-add-gang' campaign.pk %}"
+                         title="Add a gang to {{ campaign.name }}"
+                         :form="form"
+                         cancel_url="{% url 'n26-campaign' campaign.pk %}">
+            <c-slot name="breadcrumb">
+                <c-ui.breadcrumbs>
+                    <c-ui.breadcrumbs.item>
+                        <c-n26.user-link :user="campaign.owner" tone="current" />
+                    </c-ui.breadcrumbs.item>
+                    <c-ui.breadcrumbs.item href="{% url 'n26-campaigns' %}">Campaigns</c-ui.breadcrumbs.item>
+                    <c-ui.breadcrumbs.item href="{% url 'n26-campaign' campaign.pk %}">{{ campaign.name }}</c-ui.breadcrumbs.item>
+                    <c-ui.breadcrumbs.item :current="True">
+                        Add a gang
+                    </c-ui.breadcrumbs.item>
+                </c-ui.breadcrumbs>
+            </c-slot>
+            {% csrf_token %}
+            {% if campaign.budget is not None %}
+                <p class="text-sm text-muted">The campaign's joining budget is {{ campaign.budget }}¢. Adding a gang does not change its credits budget.</p>
+            {% endif %}
+            {# Each row submits its gang ID without a separate field widget. #}
+            <c-ui.error name="gang" :form="form" />
+            {% if nothing_to_offer %}
+                <c-ui.alert variant="info" title="No gangs yet">
+                    {% if arbitrating %}
+                        No one at this campaign's table has a gang yet.
+                    {% else %}
+                        You have no gangs to add.
+                        <c-n26.link href="{% url 'n26-create-gang' %}">Create one</c-n26.link>
+                        first.
+                    {% endif %}
+                </c-ui.alert>
+            {% else %}
+                {# Keep eligible gangs available before the picker mounts. #}
                 <p class="text-sm text-muted">
                     <span class="font-semibold text-ink-900 tabular-nums dark:text-ink-100">{{ gangs|length }}</span>
                     of {{ gangs|length }} gang{{ gangs|length|pluralize }}
@@ -71,8 +66,8 @@ gangs. Initially hide gangs already in campaigns while retaining them for filter
                                 {% endif %}
                                 {% if gang.unlimited %}
                                     <p class="mt-1 text-sm text-muted">Unlimited credits: credit balances are not tracked.</p>
-                                    {% if gang.budget_href %}
-                                        <c-n26.link href="{{ gang.budget_href }}" class="text-sm">
+                                    {% if gang.budgetHref %}
+                                        <c-n26.link href="{{ gang.budgetHref }}" class="text-sm">
                                             Review credits budget
                                         </c-n26.link>
                                     {% endif %}
@@ -90,9 +85,6 @@ gangs. Initially hide gangs already in campaigns while retaining them for filter
                                 </span>
                             {% endif %}
                             <span class="shrink-0 text-sm tabular-nums text-muted">{{ gang.wealth }}¢</span>
-                            {% comment %}
-                            Each entry submits its gang identity directly.
-                            {% endcomment %}
                             {% if not gang.playing %}
                                 <c-ui.button type="submit"
                                              name="gang"
@@ -106,7 +98,7 @@ gangs. Initially hide gangs already in campaigns while retaining them for filter
                         </li>
                     {% endfor %}
                 </ul>
-            {% endreact_host %}
-        {% endif %}
-    </c-n26.form-page>
+            {% endif %}
+        </c-n26.form-page>
+    {% endreact_host %}
 {% endblock content %}

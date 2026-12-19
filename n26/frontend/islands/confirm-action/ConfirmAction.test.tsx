@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { CommandConfirmation } from "../../ui/Confirmation";
 import { ConfirmAction, type ConfirmActionProps } from "./ConfirmAction";
 
 const owner = { name: "player", href: "/u/player/", badge: null };
@@ -402,6 +403,85 @@ it("keeps the removal decision when the server rejects it", async () => {
         });
         fireEvent.click(screen.getByLabelText("Keep"));
         expect(screen.queryByText("Check the gangs.")).toBeNull();
+    } finally {
+        vi.unstubAllGlobals();
+        sessionStorage.clear();
+    }
+});
+
+it("leaves the campaign after reviewing the departing gangs", async () => {
+    const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(
+            Response.json({ requestKey: "leaving", nextUrl: "/campaign/" }),
+        );
+    vi.stubGlobal("fetch", fetchMock);
+    const navigate = vi.fn();
+    const command = { viewer: "1", requestKey: "leaving", revision: "preview" };
+    try {
+        render(
+            <CommandConfirmation
+                command={command}
+                onNavigate={navigate}
+                page={page({
+                    command,
+                    action: "/campaign/leave/",
+                    title: "Leave Ash Gates?",
+                    submitLabel: "Leave campaign",
+                    bullets: ["Slag Kings"],
+                })}
+            />,
+        );
+        expect(screen.getByText("Slag Kings")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Leave campaign" }));
+        await waitFor(() =>
+            expect(navigate).toHaveBeenCalledWith("/campaign/"),
+        );
+        expect(
+            Object.fromEntries(fetchMock.mock.calls[0]![1].body),
+        ).toMatchObject({ request_key: "leaving", revision: "preview" });
+    } finally {
+        vi.unstubAllGlobals();
+        sessionStorage.clear();
+    }
+});
+
+it("requests a new preview if gang removal would now cost more", async () => {
+    vi.stubGlobal(
+        "fetch",
+        vi
+            .fn()
+            .mockResolvedValueOnce(
+                Response.json(
+                    { errors: { __all__: ["Holdings changed."] } },
+                    { status: 409 },
+                ),
+            ),
+    );
+    const navigate = vi.fn();
+    const command = {
+        viewer: "1",
+        requestKey: "removing",
+        revision: "preview",
+    };
+    const action = "/campaign/one/remove/";
+    try {
+        render(
+            <CommandConfirmation
+                command={command}
+                onNavigate={navigate}
+                page={page({
+                    command,
+                    action,
+                    title: "Remove Slag Kings?",
+                    submitLabel: "Remove gang",
+                })}
+            />,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Remove gang" }));
+        expect(await screen.findByText("Holdings changed.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+        expect(navigate).toHaveBeenCalledWith(action);
     } finally {
         vi.unstubAllGlobals();
         sessionStorage.clear();

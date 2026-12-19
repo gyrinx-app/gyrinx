@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from django.middleware.csrf import get_token
 from django.urls import reverse
+from django.utils.dateformat import format as date_format
 
 from n26.core.models import CampaignParticipant
 from n26.core.people import person_link
@@ -122,4 +123,45 @@ def add_player_page(request, campaign, *, players, people, query, asking, removi
                 "lead": "This will send a notification. They can accept or decline.",
             }
         ),
+    }
+
+
+def invitation_revision(invitation):
+    """A declined invitation can be offered again with the same participant ID."""
+    return f"{invitation.pk}:{date_format(invitation.modified, 'U.u')}"
+
+
+def invitation_rows(invitations, badges):
+    """Share each reply's key and revision with the HTML fallback."""
+    rows = []
+    for invitation in invitations:
+        invitation.answer_request_key = str(uuid4())
+        invitation.answer_revision = invitation_revision(invitation)
+        rows.append(
+            {
+                "id": str(invitation.pk),
+                "name": invitation.campaign.name,
+                "href": reverse("n26-campaign", args=[invitation.campaign_id]),
+                "answerHref": reverse(
+                    "n26-campaign-answer-invitation", args=[invitation.campaign_id]
+                ),
+                "owner": person_link(invitation.campaign.owner, badges)
+                if invitation.campaign.owner
+                else None,
+                "message": invitation.message,
+                "requestKey": invitation.answer_request_key,
+                "revision": invitation.answer_revision,
+            }
+        )
+    return rows
+
+
+def invitation_panel(request, invitations, *, campaign=False):
+    badges = {}
+    return {
+        "invitations": invitation_rows(invitations, badges),
+        "badges": badges,
+        "csrfToken": get_token(request) if invitations else "",
+        "returnHref": request.get_full_path(),
+        "campaign": campaign,
     }

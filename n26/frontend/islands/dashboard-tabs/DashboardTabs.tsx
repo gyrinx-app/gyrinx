@@ -2,13 +2,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
     ActionMenu,
     Artwork,
-    Button,
-    Card,
     ColorSwatch,
     Icon,
     Link,
     RecordTableControls,
-    SectionHeading,
     Tabs,
     Text,
     Tooltip,
@@ -18,6 +15,11 @@ import {
     type RecordTableControlsProps,
     type SvgNode,
 } from "../../ui";
+
+import {
+    CampaignInvitations,
+    type Invitation,
+} from "../../ui/CampaignInvitations";
 
 type Person = { name: string; href: string; badge: string | null };
 type RecordRow = { id: string; name: string; type: string; href: string };
@@ -40,15 +42,6 @@ type Campaign = RecordRow & {
     gangs: number;
     battles: number;
 };
-type Invitation = {
-    id: string;
-    name: string;
-    href: string;
-    answerHref: string;
-    owner: Person | null;
-    message: string;
-};
-
 export type DashboardTabsProps = {
     selected: string;
     tabs: string[];
@@ -314,98 +307,8 @@ function CampaignRow({
     );
 }
 
-function Invitations({
-    invitations,
-    badges,
-    csrfToken,
-    returnHref,
-}: Pick<
-    DashboardTabsProps,
-    "invitations" | "badges" | "csrfToken" | "returnHref"
->) {
-    if (!invitations.length) return null;
-    return (
-        <section className="flex flex-col gap-2">
-            <SectionHeading level={2} variant="supporting-label">
-                Invitations
-            </SectionHeading>
-            <ul className="grid max-w-4xl gap-4 md:grid-cols-2">
-                {invitations.map((invitation) => (
-                    <li key={invitation.id}>
-                        <Card>
-                            <div className="flex h-full flex-col items-start gap-4">
-                                <div className="min-w-0 flex-1">
-                                    <Text variant="name">
-                                        <Link
-                                            href={invitation.href}
-                                            tone="current"
-                                        >
-                                            {invitation.name}
-                                        </Link>
-                                    </Text>
-                                    <Text variant="supporting">
-                                        from{" "}
-                                        {invitation.owner ? (
-                                            <PersonName
-                                                person={invitation.owner}
-                                                badges={badges}
-                                            />
-                                        ) : (
-                                            "an arbitrator"
-                                        )}
-                                    </Text>
-                                    {invitation.message && (
-                                        <blockquote className="mt-3 whitespace-pre-wrap border-l-2 border-box-border pl-3">
-                                            <Text variant="supporting">
-                                                {invitation.message}
-                                            </Text>
-                                        </blockquote>
-                                    )}
-                                </div>
-                                <form
-                                    action={invitation.answerHref}
-                                    method="post"
-                                    className="mt-auto flex shrink-0 items-center gap-3"
-                                >
-                                    <input
-                                        type="hidden"
-                                        name="csrfmiddlewaretoken"
-                                        value={csrfToken}
-                                    />
-                                    <input
-                                        type="hidden"
-                                        name="next"
-                                        value={returnHref}
-                                    />
-                                    <Button
-                                        type="submit"
-                                        name="answer"
-                                        value="accept"
-                                        size="sm"
-                                        variant="success"
-                                    >
-                                        Accept
-                                    </Button>
-                                    <Button
-                                        type="submit"
-                                        name="answer"
-                                        value="decline"
-                                        size="sm"
-                                        variant="danger-outlined"
-                                    >
-                                        Decline
-                                    </Button>
-                                </form>
-                            </div>
-                        </Card>
-                    </li>
-                ))}
-            </ul>
-        </section>
-    );
-}
-
 export function DashboardTabs(props: DashboardTabsProps) {
+    const [invitations, setInvitations] = useState(props.invitations);
     const [selected, setSelected] = useState(props.selected);
     const [returnHref, setReturnHref] = useState(props.returnHref);
 
@@ -469,12 +372,21 @@ export function DashboardTabs(props: DashboardTabsProps) {
                 {
                     id: "Campaigns",
                     label: "Campaigns",
-                    icon: props.invitations.length > 0 && (
+                    icon: invitations.length > 0 && (
                         <span className="inline-block size-2 rounded-full bg-accent align-middle" />
                     ),
                     content: (
                         <div className="flex flex-col gap-8">
-                            <Invitations {...props} returnHref={returnHref} />
+                            <CampaignInvitations
+                                {...props}
+                                invitations={invitations}
+                                returnHref={returnHref}
+                                onDeclined={(id) =>
+                                    setInvitations((rows) =>
+                                        rows.filter((item) => item.id !== id),
+                                    )
+                                }
+                            />
                             <RecordList
                                 controls={props.campaignFilters}
                                 rows={props.campaigns}

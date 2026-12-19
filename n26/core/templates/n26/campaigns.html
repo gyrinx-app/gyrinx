@@ -1,8 +1,7 @@
 {% extends "n26/layouts/base.html" %}
 {% load navigation react index_pages %}
 {% comment %}
-List the user's campaigns. Invitations stay on the shared include, which posts
-accept and decline. The island draws the filter, rows and pager.
+The user's campaigns and outstanding invitations.
 {% endcomment %}
 {% block head_title %}Campaigns{% endblock head_title %}
 {% block nav_switcher %}
@@ -19,7 +18,9 @@ accept and decline. The island draws the filter, rows and pager.
                 <c-ui.button variant="primary" href="{% url 'n26-create-campaign' %}">Set up campaign</c-ui.button>
             </c-slot>
         </c-n26.page-header>
-        {% include "n26/includes/campaign_invitations.html" with back=request.get_full_path %}
+        {% react_host "campaign-invitations" invitation_panel %}
+            {% include "n26/includes/campaign_invitations.html" with back=request.get_full_path %}
+        {% endreact_host %}
         {% campaign_index campaigns query total pages as campaign_index %}
         {% react_island "campaign-index" campaign_index %}
     </div>
