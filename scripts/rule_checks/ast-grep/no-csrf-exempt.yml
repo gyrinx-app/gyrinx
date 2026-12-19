@@ -1,0 +1,28 @@
+id: no-csrf-exempt
+language: Python
+severity: error
+message: >-
+  Do not disable CSRF. Browser writes keep Django's CSRF token.
+  csrf_exempt is only for the CSRF failure view, signed webhooks, and
+  the Pub/Sub push handler.
+note: A string "csrf_exempt" is not this decorator.
+# Tests assert the failure view stays exempt. The three product files
+# are the handlers that cannot receive a browser CSRF cookie: Django's
+# CSRF failure view, signed Patreon and Discord webhooks, and the
+# Pub/Sub push handler.
+ignores:
+  - "**/test_*.py"
+  - "**/tests/**"
+  - "**/*_tests.py"
+  - "**/tests.py"
+  - gyrinx/views_csrf.py
+  - gyrinx/tasks/views.py
+  - gyrinx/api/views.py
+rule:
+  any:
+    - kind: identifier
+      regex: ^csrf_exempt$
+    - kind: attribute
+      has:
+        field: attribute
+        regex: ^csrf_exempt$

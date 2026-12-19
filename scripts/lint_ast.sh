@@ -54,5 +54,7 @@ prove fail no-ledger-queryset-mutate-outside-operation "${EXAMPLES}/no-ledger-qu
 prove pass no-ledger-queryset-mutate-outside-operation "${EXAMPLES}/no-ledger-queryset-mutate-outside-operation/ok.py" 0
 prove fail no-unsafe-redirect "${EXAMPLES}/no-unsafe-redirect/fail.py" 10
 prove pass no-unsafe-redirect "${EXAMPLES}/no-unsafe-redirect/ok.py" 0
+prove fail no-csrf-exempt "${EXAMPLES}/no-csrf-exempt/fail.py" 7
+prove pass no-csrf-exempt "${EXAMPLES}/no-csrf-exempt/ok.py" 0
 
 "$SG" scan --color=never --globs '!scripts/rule_checks/examples/**' .
