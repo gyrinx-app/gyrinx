@@ -415,6 +415,19 @@ class TestTheSidebar:
         assert "sell" in owned["term"]
         assert props["shell"]["href"] == "/n26/design/shell/"
 
+    def test_sidebar_examples_link_to_the_source_shown_by_default(self, reader):
+        _, props = self._nav(reader, "/n26/design/")
+        for entry in self._entries(props):
+            component = catalog.BY_SLUG[entry["slug"]]
+            assert entry["examples"] == [
+                {
+                    "title": demo.title,
+                    "href": demo.detail_url(component.slug, code=True),
+                    "react": bool(demo.react_example),
+                }
+                for demo in component.demos
+            ]
+
     def test_the_page_or_component_being_read_is_current(self, reader):
         host, props = self._nav(reader, "/n26/design/tokens/")
         assert [p["label"] for p in props["pages"] if p["current"]] == ["Tokens"]

@@ -9,6 +9,7 @@ type NavComponent = {
     reactNames: string[];
     parts: number;
     term: string;
+    examples: { title: string; href: string; react: boolean }[];
 };
 
 type Destination = { label: string; href: string; current?: boolean };
@@ -38,6 +39,50 @@ export type GalleryNavProps = {
 
 const link =
     "flex items-center gap-2 rounded-control px-3 py-1.5 hover:bg-ink-500/10 focus-ring";
+
+const childLink = "block px-6 py-1.5 wrap-anywhere";
+
+function searchTerm(value: string) {
+    return value.trim().toLowerCase().replaceAll("-", " ");
+}
+
+function searchExamples(
+    { levels, standalone }: GalleryNavProps,
+    query: string,
+) {
+    // Short fragments and connecting words match dozens of unrelated examples.
+    if (query.length < 3 || ["and", "the", "with"].includes(query))
+        return false;
+
+    // Keep exact component and import names focused on their API links.
+    if (standalone.some(({ label }) => searchTerm(label) === query))
+        return false;
+    const entries = levels.flatMap(({ families }) =>
+        families.flatMap(({ components }) => components),
+    );
+    return !entries.some(
+        ({ slug, reactNames }) =>
+            searchTerm(slug) === query ||
+            reactNames.some((name) => searchTerm(name) === query),
+    );
+}
+
+function matchingComponents(
+    components: NavComponent[],
+    query: string,
+    showExamples: boolean,
+) {
+    return components.flatMap((entry) => {
+        const examples = showExamples
+            ? entry.examples.filter(({ title }) =>
+                  searchTerm(title).includes(query),
+              )
+            : [];
+        return examples.length || searchTerm(entry.term).includes(query)
+            ? [{ ...entry, examples }]
+            : [];
+    });
+}
 
 function PageLink({
     page,
@@ -93,15 +138,22 @@ function ComponentLinks({
                 )}
             </a>
             {match && (
-                <Link
-                    href={entry.href + "#" + match}
-                    className="block px-6 py-1.5 wrap-anywhere"
-                >
+                <Link href={entry.href + "#" + match} className={childLink}>
                     <Text as="span" variant="fine">
                         <code>{match}</code>
                     </Text>
                 </Link>
             )}
+            {entry.examples.map(({ title, href, react }) => (
+                <Link key={href} href={href} className={childLink}>
+                    <Text as="span" variant="small">
+                        {title}
+                    </Text>{" "}
+                    <Text as="span" variant="caption" className="block">
+                        {react ? "React code" : "Cotton code"}
+                    </Text>
+                </Link>
+            ))}
         </li>
     );
 }
@@ -173,7 +225,8 @@ export function GalleryNav(props: GalleryNavProps) {
     const [query, setQuery] = useState(props.query ?? "");
     const filterRef = useRef<HTMLInputElement>(null);
     const navRef = useRef<HTMLElement>(null);
-    const needle = query.trim().toLowerCase().replaceAll("-", " ");
+    const needle = searchTerm(query);
+    const showExamples = searchExamples(props, needle);
     const standalone = needle
         ? props.standalone.filter(({ label }) =>
               label.toLowerCase().includes(needle),
@@ -185,8 +238,10 @@ export function GalleryNav(props: GalleryNavProps) {
             families: level.families
                 .map((family) => ({
                     ...family,
-                    components: family.components.filter((entry) =>
-                        entry.term.replaceAll("-", " ").includes(needle),
+                    components: matchingComponents(
+                        family.components,
+                        needle,
+                        showExamples,
                     ),
                 }))
                 .filter((family) => family.components.length > 0),
