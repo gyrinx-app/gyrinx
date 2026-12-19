@@ -55,6 +55,16 @@ def targets(gang, campaign):
     for level in catalog.LEVELS if FULL else [catalog.PRIMITIVES]:
         path = reverse("designsystem:gallery", query={"level": level.anchor})
         yield f"galleries/{level.anchor}", path, None
+        if FULL and level.paired_components:
+            path = reverse(
+                "designsystem:gallery", query={"level": level.anchor, "compare": "1"}
+            )
+            yield f"galleries/compare-{level.anchor}", path, None
+    if not FULL:
+        path = reverse(
+            "designsystem:gallery", query={"component": "button", "compare": "1"}
+        )
+        yield "galleries/compare-button", path, None
     for slug in ("button", "owned-actions", "toast"):
         path = reverse("designsystem:gallery", query={"component": slug})
         yield f"galleries/{slug}", path, None
@@ -209,7 +219,41 @@ def wait_for_gallery(page):
 
 def check_gallery(page, name):
     frames = page.locator("main iframe")
-    if name == "galleries/primitives":
+    if name.startswith("galleries/compare-"):
+        pairs = page.locator('main [role="group"]:has(> article iframe)')
+        expect(pairs.first).to_be_visible()
+        # The two frames must expose the same available width. Different
+        # content heights are useful evidence and need not match.
+        for pair in pairs.all():
+            left, right = pair.locator("iframe").all()
+            assert left.get_attribute("title").endswith(" · React")
+            assert right.get_attribute("title").endswith(" · Cotton")
+            expect(
+                left.content_frame.locator('[data-react-name="gallery-examples"]')
+            ).to_be_attached()
+            a, b = left.bounding_box(), right.bounding_box()
+            assert a and b and abs(a["width"] - b["width"]) <= 1
+            if page.evaluate('matchMedia("(min-width: 48rem)").matches'):
+                assert abs(a["y"] - b["y"]) <= 1 and b["x"] > a["x"], (a, b)
+            else:
+                assert b["y"] >= a["y"] + a["height"], (a, b)
+        if name == "galleries/compare-primitives":
+            check_error_pair(
+                page,
+                "input · Label, description and error",
+                "Password",
+                "Ensure this value has at least 12 characters (it has 5).",
+            )
+        if name == "galleries/compare-components":
+            check_error_pair(
+                page,
+                "field · Errors from a Django form",
+                "Email",
+                "Enter a valid email address.",
+            )
+        if name in ("galleries/compare-button", "galleries/compare-primitives"):
+            check_paired_source(page)
+    elif name == "galleries/primitives":
         expect(frames).to_have_count(catalog.PRIMITIVES.count)
         page.get_by_label("Example for button", exact=True).select_option(label="Sizes")
         expect(
@@ -251,6 +295,61 @@ def check_gallery(page, name):
         expect(frame.get_by_role("status")).to_contain_text("Sticky")
         frame.get_by_role("button", name="Dismiss").click()
         expect(frame.get_by_role("status")).to_be_hidden()
+
+
+def check_error_pair(page, title, label, message):
+    # An unassociated label or error can look identical to a working one.
+    for kind in ("Cotton", "React"):
+        frame = page.get_by_title(f"{title} · {kind}", exact=True).content_frame
+        control = frame.get_by_label(label, exact=True)
+        expect(control).to_have_attribute("aria-invalid", "true")
+        expect(control).to_have_accessible_description(message)
+
+
+def check_paired_source(page):
+    page.get_by_role("link", name="Code for button · Variants · React").click()
+    demo = page.locator("#demo-variants")
+    code = demo.locator("code")
+    toggle = demo.locator("button[aria-controls='demo-variants-source']")
+    expect(code).to_be_visible()
+    expect(code).to_contain_text("export default function Example")
+    expect(demo.get_by_role("button", name="Subtle", exact=True)).to_be_visible()
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    assert demo.locator("pre").evaluate("el => el.scrollWidth <= el.clientWidth")
+    # A floating launcher used to cover Copy when scrolling between examples.
+    brush = page.get_by_role("button", name="Open theme builder", exact=True)
+    expect(brush).to_be_visible()
+    bounds = brush.bounding_box()
+    nav = page.get_by_role("button", name="Open navigation")
+    if nav.is_visible():
+        header = page.locator("header.sticky").bounding_box()
+        assert bounds["y"] + bounds["height"] <= header["y"] + header["height"]
+    else:
+        assert (
+            bounds["x"] + bounds["width"]
+            <= page.locator("#content").bounding_box()["x"]
+        )
+
+    # Switching source must keep the example under the same heading.
+    def example_offset():
+        return demo.evaluate(
+            "el => el.querySelector('.demo-canvas').getBoundingClientRect().top"
+            " - el.getBoundingClientRect().top"
+        )
+
+    react_offset = example_offset()
+    toggle.click()
+    expect(code).to_be_hidden()
+    demo.get_by_role("link", name="Cotton", exact=True).click()
+    expect(code).to_contain_text("<c-ui.button")
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+    expect(code).to_be_hidden()
+    assert abs(example_offset() - react_offset) <= 1
+    toggle.click()
+    expect(code).to_be_visible()
+    demo.get_by_role("link", name="React", exact=True).click()
+    expect(code).to_contain_text("export default function Example")
+    expect(code).to_be_visible()
 
 
 def visit(page, url, theme):

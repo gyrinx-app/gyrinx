@@ -410,10 +410,7 @@ dialog:modal {
     }
 
     .highlight .nt {
-        color: var(--color-accent);
-    }
-    .highlight .na {
-        color: var(--color-ink-500);
+        color: var(--color-accent-text);
     }
     .highlight .s,
     .highlight .s1,
@@ -425,19 +422,14 @@ dialog:modal {
     .dark .highlight .s2 {
         color: var(--color-ink-200);
     }
-    .highlight .c,
-    .highlight .cm,
-    .highlight .c1,
-    .highlight .cp {
-        color: var(--color-ink-400);
+    .highlight :is(.c, .cm, .c1, .cp) {
         font-style: italic;
     }
-    .highlight .p,
-    .highlight .o {
-        color: var(--color-ink-400);
+    .highlight :is(.c, .cm, .c1, .cp, .na, .p, .o) {
+        color: var(--color-ink-600);
     }
-    .highlight .cp {
-        color: var(--color-ink-500);
+    .dark .highlight :is(.c, .cm, .c1, .cp, .na, .p, .o) {
+        color: var(--color-ink-400);
     }
 
     .rich-text {
@@ -1139,6 +1131,11 @@ dialog:modal {
             0 8px,
             8px -8px,
             -8px 0;
+    }
+
+    .demo-canvas:has(+ [data-demo-code]:not([hidden])) {
+        border-bottom-left-radius: 0;
+        border-bottom-right-radius: 0;
     }
 
     .demo-canvas.is-plain {

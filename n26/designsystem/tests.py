@@ -8,6 +8,7 @@ from django.contrib.auth import get_user_model
 
 from n26.core.forms import EditCampaignForm
 from n26.designsystem.catalog import COMPONENTS, FAMILIES, LEVELS
+from n26.designsystem.demos import REACT_ROOT
 
 
 @pytest.fixture
@@ -45,8 +46,8 @@ def test_component_pages_render_their_registered_demos(reader, component):
         else:
             assert canvas.find() is not None, demo.template_name
         assert demo.source, demo.template_name
-        assert (
-            sections[0].select_one("code.highlight").get_text().strip() == demo.source
+        assert sections[0].select_one("code.highlight").get_text().strip() == (
+            demo.react_source or demo.source
         )
 
 
@@ -900,14 +901,138 @@ class TestVisualGallery:
                     for demo, example in zip(
                         item.demos, entry["examples"], strict=True
                     ):
-                        assert (
-                            example["preview"]
-                            == f"/n26/design/example/{item.slug}/{demo.slug}/"
+                        assert example[
+                            "preview"
+                        ] == f"/n26/design/example/{item.slug}/{demo.slug}/" + (
+                            "?react=1" if demo.react_example else ""
                         )
                         assert (
                             example["source"]
                             == f"{entry['href']}?source={demo.slug}#{demo.dom_id}"
                         )
+
+    @pytest.mark.parametrize("compare", [False, True])
+    def test_focused_gallery_keeps_component_and_parent_in_view(self, reader, compare):
+        query = {"component": "input"}
+        if compare:
+            query["compare"] = "1"
+        response = reader.get("/n26/design/gallery/", query)
+        page = BeautifulSoup(response.content, "html.parser")
+        header = page.select_one("[data-gallery-page-header]")
+        assert header.h1.get_text(strip=True) == "Input"
+        assert header.select_one('a[href="/n26/design/c/input/"]')
+        up = header.select_one('a[href^="?level="]')
+        assert up.get_text(strip=True) == "Primitives"
+        assert up["href"] == "?level=primitives" + ("&compare=1" if compare else "")
+        nav = page.select_one('[data-react-name="gallery-nav"]')
+        assert [link["href"] for link in nav.select('a[aria-current="page"]')] == [
+            "/n26/design/gallery/"
+        ]
+        assert "Primitives" in nav.select_one("details[open] summary").get_text()
+        modes = page.select_one('nav[aria-label="Examples for input"]')
+        current = modes.select_one('[aria-current="page"]')
+        assert current.get_text(strip=True) == (
+            "Compare React and Cotton" if compare else "All examples"
+        )
+        assert [a["href"] for a in modes.find_all("a")] == [
+            "?component=input",
+            "?component=input&compare=1",
+        ]
+
+    def test_react_is_the_starting_point_but_cotton_is_one_click_away(self, reader):
+        (group,) = self.groups(reader, component="button")
+        example = group["entries"][0]
+        assert 'data-react-name="gallery-examples"' in example["document"]
+        assert example["examples"][0]["preview"].endswith("/variants/?react=1")
+        page = BeautifulSoup(reader.get(example["href"]).content, "html.parser")
+        section = page.select_one("#demo-variants")
+        assert section.select_one('[data-react-name="gallery-examples"]')
+        assert "export default function Example" in section.code.get_text()
+        switch = section.select_one('[data-react-name="gallery-code"] a')
+        assert switch.get_text(strip=True) == "Cotton"
+        cotton = BeautifulSoup(reader.get(switch["href"]).content, "html.parser")
+        assert "<c-ui.button" in cotton.select_one("#demo-variants code").get_text()
+        # The switch applies to this example only.
+        assert cotton.select_one('#demo-icons [data-react-name="gallery-examples"]')
+
+    def test_fallback_code_links_keep_the_other_examples_renderer(self, reader):
+        url = "/n26/design/c/button/?cotton=variants"
+        for action in ("Code", "Hide code"):
+            page = BeautifulSoup(reader.get(url).content, "html.parser")
+            assert "<c-ui.button" in page.select_one("#demo-variants code").get_text()
+            controls = page.select_one('#demo-icons [data-react-name="gallery-code"]')
+            toggle = controls.find_all("a")[-1]
+            assert toggle.get_text(strip=True) == action
+            url = toggle["href"]
+        assert url == "/n26/design/c/button/?cotton=variants#demo-icons"
+
+    def test_level_and_component_use_the_same_comparison_label(self, reader):
+        page = BeautifulSoup(
+            reader.get("/n26/design/gallery/?level=primitives").content, "html.parser"
+        )
+        link = page.select_one('a[href="?level=primitives&compare=1"]')
+        assert link.get_text(strip=True) == "Compare React and Cotton"
+
+    def test_all_react_examples_have_a_matching_demo_and_an_adjacent_preview(
+        self, reader
+    ):
+        files = {
+            path.relative_to(REACT_ROOT).with_suffix("").as_posix()
+            for path in REACT_ROOT.glob("*/*.tsx")
+        }
+        seen = []
+        for level in LEVELS:
+            if not level.paired_components:
+                continue
+            groups = self.groups(reader, level=level.anchor, compare="1")
+            for item, group in zip(level.paired_components, groups, strict=True):
+                assert group["anchor"] == item.slug
+                assert group["total"] == len(item.demos)
+                for demo, (react, cotton) in zip(
+                    item.react_demos, group["pairs"], strict=True
+                ):
+                    seen.append(demo.react_example)
+                    assert cotton["implementation"] == "Cotton"
+                    assert react["implementation"] == "React"
+                    (left,), (right,) = react["examples"], cotton["examples"]
+                    assert left["title"] == right["title"] == demo.title
+                    assert left["preview"] == right["preview"] + "?react=1"
+                    assert f"cotton={demo.slug}#{demo.dom_id}" in right["source"]
+                    assert "gallery-examples" not in cotton["document"]
+                    preview = BeautifulSoup(react["document"], "html.parser")
+                    host = preview.select_one('[data-react-name="gallery-examples"]')
+                    assert "data-react-fallback" not in host.attrs
+                    props = json.loads(preview.find(id=host["data-react-props"]).string)
+                    assert props == {"example": f"{item.slug}/{demo.slug}"}
+        assert files and sorted(seen) == sorted(files)
+
+    def test_code_links_show_the_source_used_in_each_preview(self, reader):
+        (group,) = self.groups(reader, component="button", compare="1")
+        react, cotton = group["pairs"][0]
+        for entry, other in ((cotton, react), (react, cotton)):
+            (sample,) = entry["examples"]
+            doc = BeautifulSoup(reader.get(sample["source"]).content, "html.parser")
+            section = doc.select_one("#demo-variants")
+            code = section.select_one("code").get_text().strip()
+            controls = section.select_one('[data-react-name="gallery-code"]')
+            props = json.loads(doc.find(id=controls["data-react-props"]).string)
+            assert "hidden" not in section.find(id=props["panelId"]).attrs
+            assert props["alternate"]["sourceHref"] == other["examples"][0]["source"]
+            assert props["alternate"]["href"] == other["href"]
+            # If the controls fail to mount, the links still switch renderer
+            # and hide code without discarding the selected example.
+            assert [a["href"] for a in controls.select("a")] == [
+                other["examples"][0]["source"],
+                entry["href"],
+            ]
+            preview = reader.get(sample["preview"])
+            assert preview.status_code == 200
+            if entry["implementation"] == "React":
+                assert code == (REACT_ROOT / "button/variants.tsx").read_text().strip()
+                assert b"gallery-examples" in preview.content
+            else:
+                assert "<c-ui.button" in code
+                assert b"gallery-examples" not in preview.content
 
     def test_a_missing_demo_leaves_the_other_cards_available(self, reader, monkeypatch):
         from n26.designsystem import catalog
@@ -933,6 +1058,8 @@ class TestVisualGallery:
         self.groups(reader, component="link")
         with django_assert_max_num_queries(6):
             self.groups(reader, level="primitives")
+        with django_assert_max_num_queries(6):
+            self.groups(reader, level="primitives", compare="1")
 
     def test_all_variants_fit_in_one_group(self, reader):
         (group,) = self.groups(reader, component="button")
@@ -958,12 +1085,23 @@ class TestVisualGallery:
             "gallery/?level=unknown",
             "example/unknown/variants/",
             "example/button/unknown/",
+            "example/button/unknown/?react=1",
+            "example/textarea/basic/?react=1",
+            "c/button/?cotton=unknown",
         ],
     )
     def test_unknown_entries_are_not_rendered(self, reader, url):
         assert reader.get(f"/n26/design/{url}").status_code == 404
 
-    @pytest.mark.parametrize("url", ["gallery/", "example/button/variants/"])
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "gallery/",
+            "gallery/?compare=1",
+            "example/button/variants/",
+            "example/button/variants/?react=1",
+        ],
+    )
     @pytest.mark.django_db
     def test_staff_only(self, client, url):
         assert client.get(f"/n26/design/{url}").status_code == 302

@@ -1,6 +1,13 @@
 {# title: Errors from a Django form #}
-{# note: Pass the bound form and the field name and it renders that field's errors. Note the quirk: error, form and name must all be set for anything to show — the error string's own content is then ignored in favour of the form's. #}
+{# note: Pass the bound form and field name to the error component. Link the input to the whole list so each error is read with the field. #}
 {# layout: col #}
-<c-ui.field label="Email" error="x" :form="signup_form" name="email">
-    <c-ui.input name="email" value="not-an-email" />
+<c-ui.field label="Email" for="contact-email">
+    <c-ui.input id="contact-email"
+                name="email"
+                value="not-an-email"
+                aria-invalid="true"
+                aria-describedby="contact-email-errors" />
+    <div id="contact-email-errors">
+        <c-ui.error :form="signup_form" name="email" />
+    </div>
 </c-ui.field>

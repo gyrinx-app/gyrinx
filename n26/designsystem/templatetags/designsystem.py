@@ -9,17 +9,52 @@ from n26.designsystem.pages import PAGES
 register = template.Library()
 
 _LEXER = get_lexer_by_name("html+django", stripnl=False)
+_TSX_LEXER = get_lexer_by_name("tsx", stripnl=False)
 _FORMATTER = HtmlFormatter(nowrap=True)
 
 
 @register.filter
-def highlight(source):
-    return mark_safe(pygments_highlight(source, _LEXER, _FORMATTER))  # nosec B703 B308
+def highlight(source, language="django"):
+    lexer = _TSX_LEXER if language == "tsx" else _LEXER
+    return mark_safe(pygments_highlight(source, lexer, _FORMATTER))  # nosec B703 B308
 
 
 @register.filter
 def split(value, separator=","):
     return value.split(separator)
+
+
+@register.simple_tag
+def render_in_react(demo, cotton_demo):
+    """Choose React when a matching example exists unless the reader chose Cotton."""
+    return bool(demo.react_example) and demo.slug != cotton_demo
+
+
+@register.simple_tag
+def source_controls(component, demo, cotton_demo, source):
+    """The same links work before the React controls mount and after a load failure."""
+    opened = source == demo.slug
+    props = {"panelId": f"{demo.dom_id}-source", "title": demo.title}
+    tools = {
+        "props": props,
+        "open": opened,
+        "toggle_href": demo.detail_url(
+            component.slug, cotton_demo=cotton_demo, code=not opened
+        ),
+    }
+    if demo.react_example:
+        switch_to_cotton = demo.slug != cotton_demo
+        target = demo.slug if switch_to_cotton else None
+        alternate = {
+            "label": "Cotton" if switch_to_cotton else "React",
+            "href": demo.detail_url(component.slug, cotton_demo=target),
+            "sourceHref": demo.detail_url(
+                component.slug, cotton_demo=target, code=True
+            ),
+        }
+        props["alternate"] = alternate
+        tools["alternate_href"] = alternate["sourceHref" if opened else "href"]
+    return tools
 
 
 @register.filter
@@ -41,6 +76,9 @@ def gallery_nav(context):
     match = getattr(context.get("request"), "resolver_match", None)
     here = match.url_name if match else None
     component = context.get("component")
+    # Open the parent level when comparing one component. Only the gallery
+    # link represents the current page, the component link opens its docs.
+    selected = context.get("selected") if here == "gallery" else component
     index = reverse("designsystem:index")
     return {
         "pages": [
@@ -57,7 +95,7 @@ def gallery_nav(context):
                 "name": level.name,
                 "href": f"{index}#{level.anchor}",
                 "count": level.count,
-                "current": component is not None and component.family.level == level,
+                "current": selected is not None and selected.family.level == level,
                 "families": [
                     {
                         "name": family.name,

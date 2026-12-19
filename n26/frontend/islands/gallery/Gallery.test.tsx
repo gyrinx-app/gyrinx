@@ -72,6 +72,60 @@ it("keeps examples adjacent and links to the displayed source", async () => {
     expect(screen.getByTitle("link · Basic")).toBe(frame);
 });
 
+it("groups related implementations and gives each source a distinct name", () => {
+    const example = entry.examples[0];
+    render(
+        <Gallery
+            groups={[
+                {
+                    heading: "Button",
+                    anchor: "button",
+                    href: entry.href,
+                    total: 2,
+                    pairs: [
+                        [
+                            {
+                                ...entry,
+                                implementation: "React",
+                                examples: [
+                                    {
+                                        ...example,
+                                        preview: "/react/",
+                                        source: "/react/source",
+                                    },
+                                ],
+                            },
+                            {
+                                ...entry,
+                                implementation: "Cotton",
+                                examples: [example],
+                            },
+                        ],
+                    ],
+                },
+            ]}
+        />,
+    );
+    expect(
+        screen
+            .getByRole("group", { name: "Variants" })
+            .querySelectorAll("iframe"),
+    ).toHaveLength(2);
+    expect(
+        screen.getByRole("link", { name: "Button" }).getAttribute("href"),
+    ).toBe(entry.href);
+    expect(screen.getByText("1 of 2 paired")).toBeDefined();
+    expect(screen.getAllByText("Variants")).toHaveLength(1);
+    expect(
+        screen.getByRole("link", { name: "button · Variants · Cotton" }),
+    ).toBeDefined();
+    expect(
+        screen
+            .getByRole("link", { name: "Code for button · Variants · React" })
+            .getAttribute("href"),
+    ).toBe("/react/source");
+});
+
 it("keeps a link to documentation if a demonstration is missing", () => {
     render(
         <Gallery

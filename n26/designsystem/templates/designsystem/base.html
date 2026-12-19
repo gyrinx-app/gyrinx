@@ -63,7 +63,8 @@
                 {% react_host "gallery-nav" gallery_nav_ class="flex min-h-0 flex-1 flex-col" %}
                     {% include "designsystem/_navigation.html" with nav=gallery_nav_ %}
                 {% endreact_host %}
-                <c-n26.typography variant="caption" class="border-t border-box-border px-5 py-3">
+                <c-n26.typography variant="caption"
+                                  class="border-t border-box-border px-5 py-3 {% if not gallery_props %}lg:flex lg:min-h-14 lg:items-center lg:justify-end{% endif %}">
                     {{ component_count }} entries
                 </c-n26.typography>
             </aside>
@@ -75,7 +76,7 @@
                             aria-label="Open navigation">
                         <c-n26.icon name="menu" class="size-5" stroke_width="1.5" />
                     </button>
-                    <span class="text-sm font-semibold">{% block mobile_title %}Design system{% endblock %}</span>
+                    <span class="truncate text-sm font-semibold {% if not gallery_props %}mr-28{% endif %}">{% block mobile_title %}Design system{% endblock %}</span>
                 </header>
                 <main id="content" class="px-5 py-8 sm:px-8 lg:px-12">
                     {% block content %}{% endblock %}
@@ -85,7 +86,10 @@
         <c-ui.toast.container position="bottom-left" />
         {% include "n26/includes/react_error.html" %}
         {% if not gallery_props %}
-            <c-ui.theme-builder-widget position="bottom-right" storage_key="n26-theme-builder" />
+            {# Keep the launcher and its reset button in the mobile header or desktop sidebar footer, clear of the examples. #}
+            <c-ui.theme-builder-widget position="bottom-left"
+                                       storage_key="n26-theme-builder"
+                                       class="pointer-events-none right-4 mx-auto max-w-[1600px] max-lg:top-2 max-lg:bottom-auto max-lg:items-end lg:bottom-1.5 [&>div]:pointer-events-auto" />
         {% endif %}
         <script defer src="{% static 'platform/js/number-input-wheel.js' %}"></script>
         <script defer src="{% static 'platform/js/number-input-characters.js' %}"></script>

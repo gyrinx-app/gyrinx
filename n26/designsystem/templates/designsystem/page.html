@@ -5,8 +5,17 @@
     <div class="mx-auto max-w-6xl space-y-6" data-gallery-page>
         <header data-gallery-page-header>
             <c-n26.page-header title="{{ gallery_page.title }}">
+                <c-slot name="breadcrumb">
+                    {% block page_breadcrumb %}{% endblock %}
+                </c-slot>
+                <c-slot name="breadcrumb_actions">
+                    {% block page_breadcrumb_actions %}{% endblock %}
+                </c-slot>
                 <c-slot name="lead">
-                    <span class="text-sm">{{ gallery_page.intro }}</span>
+                    {% if gallery_page.intro %}<span class="text-sm">{{ gallery_page.intro }}</span>{% endif %}
+                </c-slot>
+                <c-slot name="actions">
+                    {% block page_actions %}{% endblock %}
                 </c-slot>
             </c-n26.page-header>
         </header>

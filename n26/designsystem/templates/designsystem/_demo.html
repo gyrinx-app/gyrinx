@@ -1,30 +1,32 @@
-{% load designsystem %}
-<section id="{{ demo.dom_id }}"
-         class="scroll-mt-24"
-         x-data="{ showCode: {% if request.GET.source == demo.slug %}true{% else %}false{% endif %}, copied: false }">
+{% load designsystem react %}
+{% render_in_react demo cotton_demo as use_react %}
+<section id="{{ demo.dom_id }}" class="scroll-mt-20 lg:scroll-mt-6">
     {% if not preview_demo %}
-        <div class="mb-2 flex items-end justify-between gap-4">
-            <div class="min-w-0">
-                <h3 class="text-sm font-semibold">
-                    <a href="#{{ demo.dom_id }}" class="hover:text-accent">{{ demo.title }}</a>
-                </h3>
-                {% if demo.note %}
-                    <p class="mt-0.5 text-sm text-muted">{{ demo.note }}</p>
-                {% endif %}
-            </div>
-            <div class="flex shrink-0 items-center gap-1">
-                <button type="button"
-                        @click="showCode = !showCode"
-                        class="rounded-control px-2 py-1 text-xs font-medium text-muted hover:bg-ink-500/10 hover:text-accent focus-ring">
-                    <span x-text="showCode ? 'Hide code' : 'Code'">Code</span>
-                </button>
-                <button type="button"
-                        @click="navigator.clipboard.writeText($refs.source.textContent.trim()); copied = true; setTimeout(() => copied = false, 1200)"
-                        class="rounded-control px-2 py-1 text-xs font-medium text-muted hover:bg-ink-500/10 hover:text-accent focus-ring">
-                    <span x-text="copied ? 'Copied' : 'Copy'">Copy</span>
-                </button>
-            </div>
+        {% source_controls component demo cotton_demo request.GET.source as tools %}
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <h3 class="min-w-0 text-sm font-semibold">
+                <a href="#{{ demo.dom_id }}" class="hover:text-accent-text">{{ demo.title }}</a>
+            </h3>
+            {% react_host "gallery-code" tools.props class="min-w-0 max-w-full" %}
+                <div class="flex flex-wrap items-center gap-3 text-sm">
+                    {% if tools.props.alternate %}
+                        <c-n26.link href="{{ tools.alternate_href }}" class="py-1">
+                            {{ tools.props.alternate.label }}
+                        </c-n26.link>
+                    {% endif %}
+                    <c-n26.link href="{{ tools.toggle_href }}" class="py-1">
+                        {% if tools.open %}
+                            Hide code
+                        {% else %}
+                            Code
+                        {% endif %}
+                    </c-n26.link>
+                </div>
+            {% endreact_host %}
         </div>
+        {% if demo.note and not demo.react_example %}
+            <p class="mb-2 text-sm text-muted">{{ demo.note }}</p>
+        {% endif %}
     {% endif %}
     {% comment %}
     No overflow-hidden on this wrapper, however tempting it is for clipping the
@@ -33,17 +35,28 @@
     edge of the box. Each child rounds its own corners instead — the canvas takes
     the bottom pair back when the code panel is open beneath it.
     {% endcomment %}
-    <div {% if preview_demo %}data-gallery-example{% else %}class="rounded-box border border-box-border"{% endif %}>
-        <div class="{% if preview_demo %}p-4{% if component.slug == 'toast' %} min-h-72 content-start{% endif %}{% else %}demo-canvas rounded-box {% if demo.layout == 'full' %}is-plain{% endif %} p-6{% endif %} {% if demo.layout == 'row' %}flex flex-wrap items-center gap-3{% elif demo.layout == 'col' %}flex flex-col gap-4{% endif %}" :class="showCode ? 'rounded-b-none' : ''">
-            {% include demo.template_name %}
+    {% comment %}Cotton examples such as the toast triggers use the canvas as their Alpine scope.{% endcomment %}
+    <div {% if preview_demo %}data-gallery-example{% else %}class="rounded-box border border-box-border"{% endif %}
+         {% if not use_react %}x-data="{}"{% endif %}>
+        <div class="{% if preview_demo %}p-4{% if component.slug == 'toast' %} min-h-72 content-start{% endif %}{% else %}demo-canvas rounded-box {% if demo.layout == 'full' %}is-plain{% endif %} p-6{% endif %} {% if demo.layout == 'row' %}flex flex-wrap items-center gap-3{% elif demo.layout == 'col' %}flex flex-col gap-4{% endif %}">
+            {% if use_react %}
+                {% comment %}Keep the same flex and grid children as the Cotton example.{% endcomment %}
+                <div class="contents [&>div]:contents">{% react_island "gallery-examples" demo.react_props %}</div>
+            {% else %}
+                {% include demo.template_name %}
+            {% endif %}
         </div>
         {% if not preview_demo %}
-            <div x-show="showCode"
-                 x-collapse
-                 x-cloak
+            <div id="{{ tools.props.panelId }}"
+                 data-demo-code
+                 {% if not tools.open %}hidden{% endif %}
                  class="overflow-hidden rounded-b-box border-t border-box-border">
-                <pre class="overflow-x-auto bg-ink-500/5 p-4 text-xs leading-relaxed"><code x-ref="source" class="highlight">{{ demo.source|highlight }}</code></pre>
+                <pre class="overflow-x-auto bg-white p-4 text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere dark:bg-surface"><code class="highlight">{% if use_react %}{{ demo.react_source|highlight:"tsx" }}{% else %}{{ demo.source|highlight }}{% endif %}</code></pre>
             </div>
         {% endif %}
     </div>
+    {# Keep the canvas in place when switching implementations. A Cotton note may describe template-only props. #}
+    {% if not preview_demo and demo.react_example and demo.note and not use_react %}
+        <p class="mt-2 max-w-prose text-sm text-muted">{{ demo.note }}</p>
+    {% endif %}
 </section>

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from django.utils.text import slugify
 
 from . import introspect
-from .demos import Demo, demos_for
+from .demos import REACT_ROOT, Demo, demos_for
 
 
 @dataclass(frozen=True)
@@ -42,6 +42,12 @@ class Component:
     @property
     def demos(self) -> tuple[Demo, ...]:
         return demos_for(self.slug)
+
+    @property
+    def react_demos(self) -> tuple[Demo, ...]:
+        if not (REACT_ROOT / self.slug).is_dir():
+            return ()
+        return tuple(demo for demo in self.demos if demo.react_example)
 
     @property
     def uses_react(self) -> bool:
@@ -85,6 +91,15 @@ class Level:
     @property
     def count(self) -> int:
         return sum(len(family.slugs) for family in self.families)
+
+    @property
+    def paired_components(self) -> list[Component]:
+        return [
+            item
+            for family in self.families
+            for item in family.components
+            if item.react_demos
+        ]
 
 
 @dataclass(frozen=True)

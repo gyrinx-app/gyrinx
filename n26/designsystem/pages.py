@@ -8,6 +8,13 @@ class GalleryPage:
     intro: str
 
 
+COMPARISON = GalleryPage(
+    "Gallery",
+    "Compare React and Cotton",
+    "Try the same example in both implementations. Choose Code to see the source for either one.",
+)
+
+
 PAGES = {
     "index": GalleryPage(
         "Overview",
