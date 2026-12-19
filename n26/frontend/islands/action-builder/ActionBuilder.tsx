@@ -1,4 +1,5 @@
 import { FighterChoiceDetailsEditor } from "../../ui/FighterChoiceDetailsEditor";
+import { canRepeat, CycleUsage, UsageSummary } from "./CycleUsage";
 import { useEffect, useId, useRef, useState } from "react";
 import {
     Stack,
@@ -10,6 +11,8 @@ import {
     Input,
     Checkbox,
     NativeSelect,
+    RadioCards,
+    RadioCard,
     InlineGroup,
     Icon,
 } from "../../ui";
@@ -127,10 +130,11 @@ type Outcome = {
     slot: string;
     changes: Change[];
 };
-type Draft = {
+export type Draft = {
     name: string;
     timing: "recruitment" | "post_cycle";
     requiresEndedCycle: boolean;
+    allowRepeatInCycle: boolean;
     warnSelectedFighterAction: boolean;
     cycleFighterLimit: string;
     acquisitionPrice: string;
@@ -1881,6 +1885,7 @@ function defaultDraft(props: ActionBuilderProps): Draft {
         name: "",
         timing: "post_cycle",
         requiresEndedCycle: false,
+        allowRepeatInCycle: false,
         warnSelectedFighterAction: false,
         cycleFighterLimit: "",
         acquisitionPrice: "0",
@@ -2214,6 +2219,7 @@ function readDraft(props: ActionBuilderProps): Draft {
             timing:
                 draft.timing === "recruitment" ? "recruitment" : "post_cycle",
             requiresEndedCycle: draft.requiresEndedCycle === true,
+            allowRepeatInCycle: draft.allowRepeatInCycle === true,
             warnSelectedFighterAction:
                 draft.warnSelectedFighterAction === true ||
                 (draft.warnSelectedFighterAction === undefined &&
@@ -2506,10 +2512,8 @@ function issues(draft: Draft): string[] {
     return found;
 }
 
-export function ActionBuilder(props: ActionBuilderProps) {
-    const root = useRef<HTMLDivElement>(null);
-    const [draft, setDraft] = useState<Draft>(() => readDraft(props));
-    const canWarn =
+function offersFighterSelection(draft: Draft, props: ActionBuilderProps) {
+    return (
         draft.requiresEndedCycle &&
         draft.outcomes.some((outcome) =>
             outcome.existing
@@ -2518,12 +2522,60 @@ export function ActionBuilder(props: ActionBuilderProps) {
                           row.value === outcome.existing && row.choosesFighter,
                   )
                 : choosesFighter(outcome),
-        );
+        )
+    );
+}
+
+function activeUsage(draft: Draft, props: ActionBuilderProps): Draft {
+    return {
+        ...draft,
+        allowRepeatInCycle: canRepeat(draft) && draft.allowRepeatInCycle,
+        warnSelectedFighterAction:
+            offersFighterSelection(draft, props) &&
+            draft.warnSelectedFighterAction,
+        cycleFighterLimit: draft.requiresEndedCycle
+            ? draft.cycleFighterLimit
+            : "",
+        outcomes: draft.requiresEndedCycle
+            ? draft.outcomes
+            : draft.outcomes.map((outcome) =>
+                  outcome.eligibilityCounter || outcome.additionalUse
+                      ? {
+                            ...outcome,
+                            eligibilityCounter: "",
+                            additionalUse: false,
+                        }
+                      : outcome,
+              ),
+    };
+}
+
+export function ActionBuilder(props: ActionBuilderProps) {
+    const root = useRef<HTMLDivElement>(null);
+    const [draft, setDraft] = useState<Draft>(() =>
+        activeUsage(readDraft(props), props),
+    );
+    const canWarn = offersFighterSelection(draft, props);
+    const labels = draft.outcomes.map(
+        (outcome, index) =>
+            (outcome.existing
+                ? props.outcomes.find((row) => row.value === outcome.existing)
+                      ?.label
+                : outcome.name.trim()) || `Outcome ${index + 1}`,
+    );
     const [step, setStep] = useState(0);
+    const previousStep = useRef(step);
+    const stepTitle = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (previousStep.current === step) return;
+        previousStep.current = step;
+        stepTitle.current?.focus({ preventScroll: true });
+        stepTitle.current?.scrollIntoView?.({ block: "nearest" });
+    }, [step]);
     const [notice, setNotice] = useState("");
-    const steps = ["Action", "Uses", "Outcomes", "Review"];
+    const steps = ["Action", "Outcomes", "Usage", "Review"];
     const update = (change: Partial<Draft>) =>
-        setDraft((old) => ({ ...old, ...change }));
+        setDraft((old) => activeUsage({ ...old, ...change }, props));
     const editPrice = (at: number, change: Partial<Price>) =>
         update({
             prices: draft.prices.map((item, index) =>
@@ -2564,13 +2616,16 @@ export function ActionBuilder(props: ActionBuilderProps) {
             <div className="min-w-0">
                 <nav
                     aria-label="Action setup steps"
-                    className="mb-6 flex flex-wrap gap-2"
+                    className="mb-6 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
                 >
                     {steps.map((name, index) => (
                         <button
                             key={name}
                             type="button"
-                            onClick={() => setStep(index)}
+                            onClick={() => {
+                                setNotice("");
+                                setStep(index);
+                            }}
                             aria-current={step === index ? "step" : undefined}
                             className={`rounded-full border px-4 py-2 text-sm font-medium ${step === index ? "border-accent text-ink-900 dark:text-ink-100" : "border-box-border text-muted"}`}
                         >
@@ -2579,7 +2634,7 @@ export function ActionBuilder(props: ActionBuilderProps) {
                     ))}
                 </nav>
                 <div className={`${panel} space-y-6`}>
-                    <div>
+                    <div ref={stepTitle} tabIndex={-1} className="scroll-mt-20">
                         <Text variant="eyebrow">Step {step + 1} of 4</Text>
                         <SectionHeading
                             level={2}
@@ -2589,8 +2644,8 @@ export function ActionBuilder(props: ActionBuilderProps) {
                             {
                                 [
                                     "Name and timing",
-                                    "How uses work",
                                     "Outcomes",
+                                    "Usage",
                                     "Review action",
                                 ][step]
                             }
@@ -2608,133 +2663,59 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                     placeholder="e.g. Suit Evolution"
                                 />
                             </Field>
-                            <fieldset className={field}>
-                                <Text
-                                    as="legend"
-                                    variant="compact"
-                                    className="block"
-                                >
-                                    When can it start?
-                                </Text>
-                                <div className="grid gap-3 sm:grid-cols-2">
-                                    {(
+                            <RadioCards legend="When can it start?">
+                                {(
+                                    [
                                         [
-                                            [
-                                                "recruitment",
-                                                "At recruitment",
-                                                "As the fighter is hired.",
-                                            ],
-                                            [
-                                                "post_cycle",
-                                                "Fighter edit page",
-                                                "After-cycle actions available from the fighter’s page.",
-                                            ],
-                                            [
-                                                "ended_cycle",
-                                                "Post-cycle sequence",
-                                                "After the campaign ends a cycle.",
-                                            ],
-                                        ] as const
-                                    ).map(([value, title, description]) => (
-                                        <label
-                                            key={value}
-                                            className={`flex cursor-pointer gap-3 rounded-box border p-4 ${(draft.requiresEndedCycle ? "ended_cycle" : draft.timing) === value ? "border-accent" : "border-box-border"}`}
-                                        >
-                                            <input
-                                                type="radio"
-                                                name="timing-ui"
-                                                checked={
-                                                    (draft.requiresEndedCycle
-                                                        ? "ended_cycle"
-                                                        : draft.timing) ===
-                                                    value
-                                                }
-                                                onChange={() =>
-                                                    update({
-                                                        timing:
-                                                            value ===
-                                                            "ended_cycle"
-                                                                ? "post_cycle"
-                                                                : value,
-                                                        requiresEndedCycle:
-                                                            value ===
-                                                            "ended_cycle",
-                                                        ...(value !==
-                                                        "ended_cycle"
-                                                            ? {
-                                                                  outcomes:
-                                                                      draft.outcomes.map(
-                                                                          (
-                                                                              way,
-                                                                          ) => ({
-                                                                              ...way,
-                                                                              eligibilityCounter:
-                                                                                  "",
-                                                                              additionalUse: false,
-                                                                          }),
-                                                                      ),
-                                                              }
-                                                            : {}),
-                                                        cycleFighterLimit:
-                                                            value ===
-                                                            "ended_cycle"
-                                                                ? draft.cycleFighterLimit
-                                                                : "",
-                                                        ...(value ===
-                                                            "ended_cycle" &&
-                                                        ![
-                                                            "free",
-                                                            "paid",
-                                                        ].includes(
-                                                            draft.useMode,
-                                                        )
-                                                            ? {
-                                                                  useMode:
-                                                                      "free" as const,
-                                                              }
-                                                            : {}),
-                                                    })
-                                                }
-                                            />
-                                            <span>
-                                                <strong className="block">
-                                                    {title}
-                                                </strong>
-                                                <Text
-                                                    as="span"
-                                                    variant="supporting"
-                                                >
-                                                    {description}
-                                                </Text>
-                                            </span>
-                                        </label>
-                                    ))}
-                                </div>
-                            </fieldset>
-                            {draft.requiresEndedCycle && (
-                                <Field
-                                    label="Fighters per gang per cycle"
-                                    htmlFor="cycle-fighter-limit"
-                                >
-                                    <Input
-                                        id="cycle-fighter-limit"
-                                        type="number"
-                                        min="0"
-                                        placeholder="No limit"
-                                        value={draft.cycleFighterLimit}
-                                        onChange={(event) =>
-                                            update({
-                                                cycleFighterLimit:
-                                                    event.target.value,
-                                            })
+                                            "recruitment",
+                                            "At recruitment",
+                                            "As the fighter is hired.",
+                                        ],
+                                        [
+                                            "post_cycle",
+                                            "Fighter edit page",
+                                            "After a cycle, from the fighter’s page.",
+                                        ],
+                                        [
+                                            "ended_cycle",
+                                            "Post-cycle sequence",
+                                            "After the campaign ends a cycle.",
+                                        ],
+                                    ] as const
+                                ).map(([value, title, description]) => (
+                                    <RadioCard
+                                        key={value}
+                                        name="timing-ui"
+                                        value={value}
+                                        label={title}
+                                        description={description}
+                                        checked={
+                                            (draft.requiresEndedCycle
+                                                ? "ended_cycle"
+                                                : draft.timing) === value
                                         }
+                                        onChange={() => {
+                                            const ended =
+                                                value === "ended_cycle";
+                                            const recruitment =
+                                                value === "recruitment";
+                                            const earned =
+                                                draft.useMode !== "free" &&
+                                                draft.useMode !== "paid";
+                                            update({
+                                                timing: recruitment
+                                                    ? "recruitment"
+                                                    : "post_cycle",
+                                                requiresEndedCycle: ended,
+                                                useMode:
+                                                    earned && ended
+                                                        ? "free"
+                                                        : draft.useMode,
+                                            });
+                                        }}
                                     />
-                                    <Text variant="supporting">
-                                        Warn when another fighter would exceed
-                                        this limit.
-                                    </Text>
-                                </Field>
-                            )}
+                                ))}
+                            </RadioCards>
                             <details>
                                 <Text
                                     as="summary"
@@ -2772,24 +2753,32 @@ export function ActionBuilder(props: ActionBuilderProps) {
                             </details>
                         </>
                     )}
-                    {step === 1 && (
+                    {step === 2 && (
                         <>
-                            <Text variant="supporting">
-                                Choose whether a fighter pays for each use or
-                                earns a limited allowance.
-                            </Text>
-                            <div className="grid gap-3 sm:grid-cols-2">
+                            <RadioCards
+                                min="min(17rem, 100%)"
+                                legend={
+                                    draft.requiresEndedCycle
+                                        ? "Use price"
+                                        : "Price or earned use"
+                                }
+                            >
                                 {(
                                     [
                                         [
                                             "paid",
                                             "Pay each time",
-                                            "Spend credits, a counter, or both.",
+                                            "Spend credits, a counter or both.",
+                                        ],
+                                        [
+                                            "free",
+                                            "No use price",
+                                            "No payment or allowance.",
                                         ],
                                         [
                                             "recruitment",
                                             "Earn one use at recruitment",
-                                            "One use when recruitment completes.",
+                                            "Use it when recruitment completes.",
                                         ],
                                         [
                                             "rank",
@@ -2801,11 +2790,6 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                             "Earn a use from battle XP",
                                             "One use for a qualifying XP award in one battle.",
                                         ],
-                                        [
-                                            "free",
-                                            "No use price",
-                                            "No payment or allowance.",
-                                        ],
                                     ] as const
                                 )
                                     .filter(
@@ -2815,46 +2799,30 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                             value === "free",
                                     )
                                     .map(([value, title, description]) => (
-                                        <label
+                                        <RadioCard
                                             key={value}
-                                            className={`flex cursor-pointer gap-3 rounded-box border p-4 ${draft.useMode === value ? "border-accent" : "border-box-border"}`}
-                                        >
-                                            <input
-                                                type="radio"
-                                                name="use-mode-ui"
-                                                checked={
-                                                    draft.useMode === value
-                                                }
-                                                onChange={() =>
-                                                    update({
-                                                        useMode: value,
-                                                        timing:
-                                                            value ===
-                                                            "recruitment"
-                                                                ? "recruitment"
-                                                                : value ===
-                                                                        "rank" ||
-                                                                    value ===
-                                                                        "battle"
-                                                                  ? "post_cycle"
-                                                                  : draft.timing,
-                                                    })
-                                                }
-                                            />
-                                            <span>
-                                                <strong className="block">
-                                                    {title}
-                                                </strong>
-                                                <Text
-                                                    as="span"
-                                                    variant="supporting"
-                                                >
-                                                    {description}
-                                                </Text>
-                                            </span>
-                                        </label>
+                                            name="use-mode-ui"
+                                            value={value}
+                                            label={title}
+                                            description={description}
+                                            checked={draft.useMode === value}
+                                            onChange={() =>
+                                                update({
+                                                    useMode: value,
+                                                    timing:
+                                                        value === "recruitment"
+                                                            ? "recruitment"
+                                                            : value ===
+                                                                    "rank" ||
+                                                                value ===
+                                                                    "battle"
+                                                              ? "post_cycle"
+                                                              : draft.timing,
+                                                })
+                                            }
+                                        />
                                     ))}
-                            </div>
+                            </RadioCards>
                             {draft.useMode === "paid" && (
                                 <section className="space-y-4 border-t border-box-border pt-5">
                                     <SectionHeading level={3} variant="strong">
@@ -3074,9 +3042,18 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                     </Text>
                                 </div>
                             )}
+                            <CycleUsage
+                                draft={draft}
+                                labels={labels}
+                                canWarn={canWarn}
+                                update={update}
+                                setAdditional={(index, additionalUse) =>
+                                    editOutcome(index, { additionalUse })
+                                }
+                            />
                         </>
                     )}
-                    {step === 2 && (
+                    {step === 1 && (
                         <>
                             <Text variant="supporting">
                                 Add what the action can do. If there is more
@@ -3104,14 +3081,7 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                 level={3}
                                                 variant="strong"
                                             >
-                                                {outcome.existing
-                                                    ? props.outcomes.find(
-                                                          (row) =>
-                                                              row.value ===
-                                                              outcome.existing,
-                                                      )?.label
-                                                    : outcome.name ||
-                                                      "New outcome"}
+                                                {labels[index]}
                                             </SectionHeading>
                                         </div>
                                         <div className="flex flex-wrap gap-1">
@@ -3175,7 +3145,7 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                         </div>
                                     </div>
                                     {draft.requiresEndedCycle && (
-                                        <div className="grid gap-4 sm:grid-cols-2">
+                                        <div className="max-w-md">
                                             <Field
                                                 label="Offer this outcome"
                                                 htmlFor={`eligibility-${index}`}
@@ -3213,35 +3183,6 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                             </option>
                                                         ),
                                                     )}
-                                                </NativeSelect>
-                                            </Field>
-                                            <Field
-                                                label="Cycle allowance"
-                                                htmlFor={`allowance-${index}`}
-                                            >
-                                                <NativeSelect
-                                                    id={`allowance-${index}`}
-                                                    value={
-                                                        outcome.additionalUse
-                                                            ? "additional"
-                                                            : "ordinary"
-                                                    }
-                                                    onChange={(event) =>
-                                                        editOutcome(index, {
-                                                            additionalUse:
-                                                                event.target
-                                                                    .value ===
-                                                                "additional",
-                                                        })
-                                                    }
-                                                >
-                                                    <option value="ordinary">
-                                                        Uses the ordinary action
-                                                    </option>
-                                                    <option value="additional">
-                                                        One additional use per
-                                                        model
-                                                    </option>
                                                 </NativeSelect>
                                             </Field>
                                         </div>
@@ -4316,26 +4257,6 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                     Use existing outcome
                                 </Button>
                             </InlineGroup>
-                            {canWarn && (
-                                <Field
-                                    variant="toggle"
-                                    htmlFor="selected-fighter-warning"
-                                    label="Warn if the selected fighter takes an action this cycle"
-                                >
-                                    <Checkbox
-                                        id="selected-fighter-warning"
-                                        checked={
-                                            draft.warnSelectedFighterAction
-                                        }
-                                        onChange={(event) =>
-                                            update({
-                                                warnSelectedFighterAction:
-                                                    event.target.checked,
-                                            })
-                                        }
-                                    />
-                                </Field>
-                            )}
                         </>
                     )}
                     {step === 3 && (
@@ -4358,28 +4279,17 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                             : draft.requiresEndedCycle
                                               ? "Post-cycle sequence"
                                               : "After a cycle"}
-                                        {draft.requiresEndedCycle &&
-                                            draft.cycleFighterLimit !== "" &&
-                                            ` · ${draft.cycleFighterLimit} fighters per gang per cycle`}
-                                        {canWarn &&
-                                            draft.warnSelectedFighterAction &&
-                                            " · Warn if the selected fighter also acts"}
                                         {Number(draft.acquisitionPrice) > 0
                                             ? ` · ${draft.acquisitionPrice}¢ to acquire`
                                             : ""}
                                     </Text>
                                 </section>
                                 <section className="p-4">
-                                    <SectionHeading level={3} variant="summary">
-                                        Uses
-                                    </SectionHeading>
-                                    <p className="mt-2">
-                                        {draft.useMode === "paid"
-                                            ? price
-                                                ? `Pay ${price} each time`
-                                                : "Price not set"
-                                            : price}
-                                    </p>
+                                    <UsageSummary
+                                        draft={draft}
+                                        price={price}
+                                        canWarn={canWarn}
+                                    />
                                 </section>
                                 <section className="p-4">
                                     <SectionHeading level={3} variant="summary">
@@ -4395,14 +4305,7 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                             </Text>
                                             <div>
                                                 <strong className="block">
-                                                    {outcome.existing
-                                                        ? props.outcomes.find(
-                                                              (row) =>
-                                                                  row.value ===
-                                                                  outcome.existing,
-                                                          )?.label
-                                                        : outcome.name ||
-                                                          "Unnamed outcome"}
+                                                    {labels[index]}
                                                 </strong>
                                                 <Text
                                                     as="span"
@@ -4445,7 +4348,7 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                         {outcome.eligibilityCounter &&
                                                             `Requires a positive ${props.counters.find((counter) => counter.value === outcome.eligibilityCounter)?.label} counter. `}
                                                         {outcome.additionalUse
-                                                            ? "One additional use per model each cycle."
+                                                            ? "One additional use per fighter each cycle."
                                                             : "Uses the ordinary action."}
                                                     </Text>
                                                 )}
@@ -4481,9 +4384,6 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                 name="draft"
                                 value={JSON.stringify({
                                     ...draft,
-                                    warnSelectedFighterAction:
-                                        canWarn &&
-                                        draft.warnSelectedFighterAction,
                                     outcomes: draft.outcomes.map((outcome) => ({
                                         ...outcome,
                                         fighterDetails: choosesFighter(outcome)
