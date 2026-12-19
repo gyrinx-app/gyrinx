@@ -560,6 +560,8 @@ class SampleUser:
 
 
 def nav_context():
+    from types import SimpleNamespace
+
     from n26.core.navigation import Switcher, SwitcherItem
 
     gangs = (
@@ -570,6 +572,7 @@ def nav_context():
         SwitcherItem(label="Salt and Iron", href="#salt-and-iron"),
     )
     return {
+        "sample_nav_user": SimpleNamespace(is_authenticated=True, is_staff=False),
         "sample_switcher": Switcher(
             label="The Ashen Choir",
             href="#the-ashen-choir",
