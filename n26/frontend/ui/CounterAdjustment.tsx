@@ -22,6 +22,7 @@ import {
     Stack,
     WorkflowPage,
 } from ".";
+import { SaveOnEnter } from "./Button";
 import { fieldErrors } from "../http/command";
 
 type CounterPage = {
@@ -304,6 +305,7 @@ function IncomeAdjustment(props: CounterAdjustmentProps) {
                     The adjustment stays until you change or reset it. Add
                     collected income to your gang's credits.
                 </p>
+                <SaveOnEnter />
                 <Button
                     type="submit"
                     name="reset"

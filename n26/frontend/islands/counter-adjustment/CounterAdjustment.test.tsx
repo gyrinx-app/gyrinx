@@ -230,6 +230,88 @@ it("posts an income total and a reset from the counter page", () => {
     expect(screen.queryByRole("spinbutton", { name: "Change *" })).toBeNull();
 });
 
+it("Enter saves income in the gang sheet form without requesting a reset", async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn();
+    render(
+        <form
+            onSubmit={(event) => {
+                event.preventDefault();
+                const { submitter } = event.nativeEvent as SubmitEvent;
+                submit(
+                    submitter,
+                    Object.fromEntries(new FormData(event.currentTarget)),
+                );
+            }}
+        >
+            <CounterAdjustment {...props} isIncome value={25} recorded={5} />
+            <button type="submit">Save</button>
+        </form>,
+    );
+    const input = screen.getByRole("spinbutton");
+    const save = screen.getByRole<HTMLButtonElement>("button", {
+        name: "Save",
+    });
+    const clicked = vi.fn();
+    save.addEventListener("click", clicked);
+    save.disabled = true;
+    await user.clear(input);
+    await user.type(input, "30{Enter}");
+    expect(submit).not.toHaveBeenCalled();
+    save.disabled = false;
+    const other = document.createElement("button");
+    other.type = "submit";
+    save.after(other);
+    await user.keyboard("{Enter}");
+    expect(submit).not.toHaveBeenCalled();
+    other.remove();
+
+    await user.keyboard("{Enter}");
+    expect(clicked).toHaveBeenCalledOnce();
+    expect(submit).toHaveBeenCalledExactlyOnceWith(save, { value: "30" });
+
+    save.remove();
+    await user.keyboard("{Enter}");
+    expect(submit).toHaveBeenCalledTimes(1);
+    await user.tab();
+    const reset = screen.getByRole("button", { name: "Reset adjustment" });
+    expect(document.activeElement).toBe(reset);
+    expect(reset.getAttribute("name")).toBe("reset");
+    expect(reset.getAttribute("value")).toBe("1");
+    await user.keyboard("{Enter}");
+    expect(submit).toHaveBeenLastCalledWith(reset, { value: "30" });
+});
+
+it.each([0, 5])(
+    "Enter saves the income total when the adjustment is %i",
+    async (recorded) => {
+        const user = userEvent.setup();
+        const send = vi.fn().mockReturnValue(new Promise(() => {}));
+        vi.stubGlobal("fetch", send);
+        render(
+            <CounterAdjustment
+                {...props}
+                page={{ ...page, title: "Edit Income" }}
+                isIncome
+                value={20 + recorded}
+                recorded={recorded}
+            />,
+        );
+        const input = screen.getByRole("spinbutton");
+        const save = screen.getByRole("button", { name: "Save" });
+        const clicked = vi.fn();
+        save.addEventListener("click", clicked);
+        await user.clear(input);
+        await user.type(input, "30{Enter}");
+        expect(clicked).toHaveBeenCalledOnce();
+        expect(send).toHaveBeenCalledTimes(1);
+        const body = send.mock.calls[0][1].body;
+        expect(body.get("value")).toBe("30");
+        expect(body.has("reset")).toBe(false);
+        expect(save.getAttribute("aria-busy")).toBe("true");
+    },
+);
+
 it("shows the pending state on Reset adjustment and still posts reset", async () => {
     const user = userEvent.setup();
     const send = vi.fn().mockReturnValue(new Promise(() => {}));
@@ -257,6 +339,35 @@ it("shows the pending state on Reset adjustment and still posts reset", async ()
     expect(reset.disabled).toBe(true);
     expect(save.disabled).toBe(true);
     expect(save.getAttribute("aria-busy")).toBeNull();
+});
+
+it("a lost reset freezes the input and Retry save retains the reset intent", async () => {
+    const user = userEvent.setup();
+    const send = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("Lost response"))
+        .mockReturnValue(new Promise(() => {}));
+    vi.stubGlobal("fetch", send);
+    render(
+        <CounterAdjustment
+            {...props}
+            page={page}
+            isIncome
+            value={25}
+            recorded={5}
+        />,
+    );
+    const reset = screen.getByRole("button", { name: "Reset adjustment" });
+    await user.click(reset);
+    const retry = await screen.findByRole("button", { name: "Retry save" });
+    expect(screen.getByRole("spinbutton").matches(":disabled")).toBe(true);
+    await user.click(reset);
+    expect(send).toHaveBeenCalledTimes(1);
+    await user.click(retry);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][1].body.toString()).toBe(
+        send.mock.calls[0][1].body.toString(),
+    );
 });
 
 it("keeps the counter page submit control busy after the form is sent", () => {
