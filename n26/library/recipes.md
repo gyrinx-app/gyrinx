@@ -715,6 +715,11 @@ Train from the post-cycle sequence and gain 2 XP. The same grant covers
 Spyrers. Give a model the shared XP counter through its built-ins to make
 Train available to it.
 
+To create a similar action, start it from an ended cycle and choose one
+outcome that adds to a fighter counter. Leave the use price empty. For
+example, an award of 3 XP takes a fighter from 22 to 25 XP. **Undo** on the
+completed action removes the 3 XP even if the author later changes the award.
+
 ## Earn credits after a cycle
 
 On **Foundations**, create **Territory credit actions**. This sets up Work

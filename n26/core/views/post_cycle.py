@@ -84,7 +84,7 @@ def _recorded_outcome(record):
             results.append(f"+{points} TP to visit")
         if results:
             return ", ".join(results)
-    return str(record.outcome or "")
+    return record.recorded_outcome
 
 
 @login_required
@@ -230,7 +230,7 @@ def sequence(request, pk, gang_pk, cycle_pk):
             {
                 "id": str(r.pk),
                 **post_cycle.fighter_label(r.fighter),
-                "action": r.review.get("action_name", str(r.action)),
+                "action": r.recorded_name,
                 "state": r.get_state_display(),
                 "stateDetail": f"{r.review['target']['patient_name']}: treatment undone"
                 if r.state == ActionRecord.State.UNDONE

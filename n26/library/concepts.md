@@ -360,6 +360,8 @@ An **action** is an assignable capability a model may use at recruitment or afte
 
 An action lists one or more **outcomes** in order. Each outcome has one typed operation: augment one carried item's tier ladder, resolve an advancement slot, remove selected lasting effects, or apply an ordered set of counter changes, pick removals and gang credit payments. Several actions may list the same outcome.
 
+An outcome that adds to a single fighter counter can be undone from its completed receipt. The action must have no use price, earned allowance or other changes. Undo removes the recorded amount from the current balance. If that would put a completed advancement below its threshold, undo the advancement first. Unused earned actions wait until the fighter reaches their thresholds again.
+
 **Remove selected lasting effects** lets the player choose individual results on the model card. The outcome sets the lasting effect type and the credits per result, payable on confirmation. It can also give timing guidance and return a Critical model to Active when the last effect causing that status is removed.
 
 An action can require an ended campaign cycle. Its optional fighter limit counts different fighters in the gang who have completed that action during the cycle. Players and arbitrators can exceed the limit after reviewing a warning.

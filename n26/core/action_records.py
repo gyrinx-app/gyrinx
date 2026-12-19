@@ -2,7 +2,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from uuid import uuid4
 
-from django.db.models import Case, Q, When
+from django.db.models import Case, Exists, OuterRef, Q, When
 
 from n26.core import model_checks, rolled_results
 from n26.core.access import actions_for
@@ -16,9 +16,8 @@ from n26.core.models import (
     LedgerEvent,
     Miniature,
 )
-from n26.core.models.action_record import RESERVING_STATES
+from n26.core.models.action_record import RESERVING_STATES, SETTLED_STATES
 from n26.core.operations import LibraryError, Refusal
-from n26.library.fighter_action_content import TRAIN, is_standard_action
 from n26.library.models import (
     ChangeFittings,
     GenerateGangTactic,
@@ -1362,11 +1361,8 @@ def complete_action(op, record, *, revision, review, outcome):
     record.review = (
         {**review, "additional_use": True} if outcome_member.additional_use else review
     )
-    if isinstance(configured, RecordAction) or (
-        isinstance(configured, ApplyChanges)
-        and any(line["kind"] == "credits" for line in review["target"])
-    ):
-        record.review = {**record.review, "action_name": record.action.name}
+    if isinstance(configured, (RecordAction, ApplyChanges)):
+        record.review = {**record.review, "action_name": str(record.action)}
     record.state = ActionRecord.State.COMPLETED
     record.completed_event = op.event(
         record.fighter,
@@ -1565,83 +1561,139 @@ def reopen_action(op, record):
     return record
 
 
-def train_undo_snapshot(record):
-    if record.state != ActionRecord.State.COMPLETED or not is_standard_action(
-        record.action, TRAIN
+def counter_award_receipt(record):
+    """Read the original award even if the author has changed the outcome."""
+    target = record.review.get("target")
+    if (
+        not record.completed_event_id
+        or record.allowance_id
+        or record.payment_id
+        or record.review.get("price")
+        or not isinstance(target, list)
+        or len(target) != 1
+        or target[0].get("kind") != "counter"
     ):
-        raise Refusal("Only completed training can be undone.")
-    changes = action_changes(record)
-    movement = changes.counters[0] if len(changes.counters) == 1 else None
-    if any(
-        line.get("kind") == "trade_points"
-        for line in record.review.get("target", [])
-        if isinstance(line, dict)
-    ):
-        raise Refusal(
-            "This training also contributed Trade Points. Undo cannot remove the XP on its own."
-        )
-    if changes.credits_received:
-        raise Refusal(
-            "This training also paid credits. Undo cannot remove the XP on its own."
-        )
+        return None
+    for outcome in record.review.get("content", {}).get("outcomes", []):
+        if outcome.get("outcome") != str(record.outcome_id):
+            continue
+        match outcome:
+            case {
+                "operation": "ApplyChanges",
+                "configuration": [
+                    {
+                        "kind": "counter",
+                        "mode": "add",
+                        "counter": str(),
+                        "amount": int(amount),
+                    } as award
+                ],
+            } if amount > 0:
+                return award
+    return None
+
+
+def counter_undo_snapshot(record):
+    award = counter_award_receipt(record)
+    if record.state != ActionRecord.State.COMPLETED or not award:
+        raise Refusal("There is no counter award to undo.")
+    target = record.review["target"][0]
+    # Display totals combine separate tallies on the same counter.
+    effects = list(
+        record.ledger_events.exclude(
+            kind__in=[
+                LedgerEvent.Kind.ACTION_USE_STARTED,
+                LedgerEvent.Kind.ACTION_USE_COMPLETED,
+            ],
+            rating_delta=0,
+            credits_delta=0,
+            payment_id__isnull=True,
+        ).select_related("assignment__counter", "assignment__counter_value")[:2]
+    )
+    movement = effects[0] if len(effects) == 1 else None
     if (
         movement is None
-        or movement.delta != 2
-        or movement.payment
-        or changes.credits_paid
-        or changes.picks
-        or changes.rating_delta
+        or movement.kind != LedgerEvent.Kind.TALLIED
+        or movement.payment_id
+        or movement.credits_delta
+        or movement.rating_delta
+        or str(movement.assignment_id) != target.get("assignment")
+        or movement.counter_before is None
+        or movement.counter_after is None
+        or movement.counter_before != target.get("before")
+        or movement.counter_after != target.get("after")
+        or movement.counter_after - movement.counter_before != award["amount"]
     ):
-        raise Refusal("This training has no 2 XP award to undo.")
-    assignment = (
-        Assignment.objects.filter(
-            pk=movement.assignment_id,
-            miniature_root=record.fighter,
-            archived=False,
-        )
-        .select_related("counter", "counter_value")
-        .first()
-    )
-    if assignment is None or not hasattr(assignment, "counter_value"):
-        raise Refusal("This model’s XP counter is no longer available.")
+        raise Refusal("This counter award cannot be undone on its own.")
+    assignment = movement.assignment
+    if (
+        assignment is None
+        or assignment.archived
+        or assignment.miniature_root_id != record.fighter_id
+        or str(assignment.counter_id) != award["counter"]
+        or not hasattr(assignment, "counter_value")
+    ):
+        raise Refusal("This model’s counter is no longer available.")
+    counter_name = str(assignment.counter)
     before = assignment.counter_value.value
-    after = before - movement.delta
+    after = before - award["amount"]
     if after < assignment.counter.minimum:
-        raise Refusal("This model no longer has enough XP to undo this training.")
-    if ActionRecord.objects.filter(
-        fighter=record.fighter,
-        state__in=(ActionRecord.State.COMPLETED, ActionRecord.State.APPLIED_BY_HAND),
-        allowance__source_kind=ActionAllowance.Source.RANK,
-        allowance__rank_table__counter_id=assignment.counter_id,
-        allowance__threshold__gt=after,
-        allowance__threshold__lte=before,
-    ).exists():
-        raise Refusal("Undo the advancement earned with this XP first.")
+        raise Refusal(
+            f"This model no longer has enough {counter_name} to undo this action."
+        )
+    settled = ActionRecord.objects.filter(
+        allowance_id=OuterRef("pk"), state__in=SETTLED_STATES
+    )
+    crossed = (
+        ActionAllowance.objects.filter(
+            fighter=record.fighter,
+            source_kind=ActionAllowance.Source.RANK,
+            rank_table__counter_id=assignment.counter_id,
+            threshold__gt=after,
+            threshold__lte=before,
+        )
+        .annotate(spent=Exists(settled))
+        .order_by("threshold", "pk")
+    )
+    holds = []
+    for spent, active, name, threshold in crossed.values_list(
+        "spent", "is_active", "action__name", "threshold"
+    ):
+        if spent:
+            raise Refusal(
+                f"Undo the advancement earned with this {counter_name} first."
+            )
+        if active:
+            holds.append(f"{name} will be on hold until {threshold} {counter_name}.")
     return {
         "record": str(record.pk),
         "completed": str(record.completed_event_id),
         "revision": record.revision,
         "counter": str(assignment.pk),
+        "name": counter_name,
+        "holds": holds,
         "before": before,
         "after": after,
     }
 
 
-def _undo_train(op, record, expected):
+def _undo_counter_award(op, record, expected):
     if (
         record.state == ActionRecord.State.UNDONE
+        and str(record.pk) == expected.get("record")
         and str(record.completed_event_id) == expected.get("completed")
         and record.revision == expected.get("revision", -2) + 1
     ):
         return record
     if not op.counter_tracking_active:
-        raise Refusal("Training cannot be undone while counter tracking is paused.")
-    if expected != train_undo_snapshot(record):
+        raise Refusal("You cannot undo this award while counter tracking is paused.")
+    if expected != counter_undo_snapshot(record):
         raise Refusal(
-            "This model’s XP changed. Review it again before undoing training."
+            "The counter changed. Review it again before undoing this action."
         )
     assignment = Assignment.objects.get(pk=expected["counter"])
-    op.tally(assignment, expected["after"] - expected["before"], action_record=record)
+    amount = expected["before"] - expected["after"]
+    op.tally(assignment, -amount, action_record=record)
     record.state = ActionRecord.State.UNDONE
     record.revision += 1
     record.save(update_fields=["state", "revision", "modified"])
@@ -1649,7 +1701,7 @@ def _undo_train(op, record, expected):
         record.fighter,
         LedgerEvent.Kind.ACTION_USE_UNDONE,
         action_record=record,
-        note="2 XP removed",
+        note=f"{amount} {expected['name']} removed"[:255],
     )
     return record
 
@@ -1840,8 +1892,8 @@ def undo_action(op, record, *, expected):
     _refuse_unless_owned(op, record.fighter)
     if record_only_receipt(record):
         return _undo_record_only(op, record, expected)
-    if is_standard_action(record.action, TRAIN):
-        return _undo_train(op, record, expected)
+    if counter_award_receipt(record):
+        return _undo_counter_award(op, record, expected)
     from n26.core import weapon_profile_actions
     from n26.core.effect_removal import treatment_receipt, undo
 

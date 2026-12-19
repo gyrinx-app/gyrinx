@@ -174,8 +174,8 @@ test("undo shows the applied roll, rating and consequences", () => {
     );
 });
 
-test("training undo shows the XP reversal in the shared card", () => {
-    const detail = "Recorded actions will show this training as undone.";
+test("counter undo shows the award reversal in the shared card", () => {
+    const detail = "Recorded actions will show this action as undone.";
     render(
         <ActionFacts
             facts={{
@@ -184,14 +184,14 @@ test("training undo shows the XP reversal in the shared card", () => {
                 show_outcome: false,
                 reviewChoice: null,
                 receipt: [],
-                undo_label: "Undo training",
+                undo_label: "Undo Intensive Training",
                 undo_detail: detail,
                 changes: [
                     {
                         kind: "counter",
-                        name: "XP",
+                        name: "Marks",
                         before: 7,
-                        after: 5,
+                        after: 4,
                         removed_count: 0,
                         slot_type: "",
                     },
@@ -203,10 +203,10 @@ test("training undo shows the XP reversal in the shared card", () => {
         />,
     );
     const card = screen
-        .getByRole("heading", { name: "Undo training" })
+        .getByRole("heading", { name: "Undo Intensive Training" })
         .closest("section");
     expect(card?.classList.contains("n26-form-section-card")).toBe(true);
-    expect(card?.textContent).toContain("7 → 5");
+    expect(card?.textContent).toContain("7 → 4");
     expect(screen.getByRole("note").textContent).toContain(detail);
 });
 

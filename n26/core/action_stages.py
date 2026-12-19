@@ -38,6 +38,8 @@ from n26.core.action_records import (
     PostCycleUnavailable,
     active_action_record,
     check_record_cycle,
+    counter_award_receipt,
+    counter_undo_snapshot,
     credit_only_receipt,
     credit_undo_snapshot,
     eligible_outcomes,
@@ -45,7 +47,6 @@ from n26.core.action_records import (
     quote_for,
     record_only_receipt,
     record_only_undo_snapshot,
-    train_undo_snapshot,
     undoable_record_only_receipt,
     visit_only_receipt,
     visit_undo_snapshot,
@@ -62,7 +63,6 @@ from n26.core.models import ActionAllowance, ActionRecord, LedgerEvent, SkillSel
 from n26.core.operations import Refusal
 from n26.core.tactics import TacticTableUnavailable
 from n26.core.trading import ConflictingVisit
-from n26.library.fighter_action_content import TRAIN, is_standard_action
 from n26.library.models import (
     Action,
     ApplyChanges,
@@ -361,7 +361,7 @@ def _record_or_404(fighter, key):
     try:
         return get_object_or_404(
             ActionRecord.objects.select_related(
-                "action", "outcome", "allowance__rank_table__counter"
+                "action", "outcome", "completed_event", "allowance__rank_table__counter"
             ),
             pk=key,
             fighter=fighter,
@@ -1511,7 +1511,7 @@ def action_flow(command, fighter, record_id, step):
         can_correct = isinstance(
             record.outcome.operation, (AugmentCarriedItem, ResolveAdvancement)
         )
-        train = is_standard_action(record.action, TRAIN)
+        counter = counter_award_receipt(record)
         credit_action = credit_only_receipt(record)
         visit = visit_only_receipt(record)
         visit_href, visit_note, can_undo_visit = _completed_visit(
@@ -1542,7 +1542,7 @@ def action_flow(command, fighter, record_id, step):
             visit_note=visit_note,
             correct_href=flow_url(fighter, record, "correct") if can_correct else "",
             undo_href=flow_url(fighter, record, "undo")
-            if train
+            if counter
             or credit_action
             or treatment_receipt(record)
             or weapon_profile_actions.receipt(record)
@@ -1553,10 +1553,9 @@ def action_flow(command, fighter, record_id, step):
             )
             else "",
             undo_label=(
-                "Undo training"
-                if train
-                else f"Undo {record.review.get('action_name', str(record.action))}"
-                if credit_action
+                f"Undo {record.recorded_name}"
+                if counter
+                or credit_action
                 or treatment_receipt(record)
                 or weapon_profile_actions.receipt(record)
                 else "Undo contribution"
@@ -2293,18 +2292,14 @@ def _undo(command, fighter, record):
     from n26.core.allowances import allowance_hold_reason
 
     record_only = undoable_record_only_receipt(record)
-    train = not record_only and is_standard_action(record.action, TRAIN)
+    counter = counter_award_receipt(record)
     credit_action = credit_only_receipt(record)
     visit = visit_only_receipt(record)
     weapon = weapon_profile_actions.receipt(record)
     treatment = treatment_receipt(record)
     subject = (
-        record.review["action_name"]
-        if record_only
-        else "training"
-        if train
-        else record.review.get("action_name", str(record.action))
-        if credit_action or treatment or weapon
+        record.recorded_name
+        if record_only or counter or credit_action or treatment or weapon
         else "contribution"
         if visit
         else "advancement"
@@ -2322,15 +2317,15 @@ def _undo(command, fighter, record):
             op.undo_action(record, expected=expected)
         command.notice(
             "success",
-            "Training undone. 2 XP removed."
-            if train
+            f"{subject} undone. {expected['before'] - expected['after']} {expected['name']} removed."
+            if counter
             else f"{subject} undone."
             if record_only or credit_action or visit or treatment or weapon
             else "Advancement undone. Its earned use is waiting again.",
         )
         home = record_home(fighter, record, command.actor)
         if (
-            record_only or credit_action or visit or treatment or weapon
+            record_only or counter or credit_action or visit or treatment or weapon
         ) and home != reverse("n26-edit-fighter", args=[fighter.pk]):
             home += "?actions=recorded"
         return navigate(home)
@@ -2338,8 +2333,8 @@ def _undo(command, fighter, record):
         expected = (
             record_only_undo_snapshot(record)
             if record_only
-            else train_undo_snapshot(record)
-            if train
+            else counter_undo_snapshot(record)
+            if counter
             else credit_undo_snapshot(record)
             if credit_action
             else visit_undo_snapshot(record)
@@ -2353,24 +2348,22 @@ def _undo(command, fighter, record):
     except Refusal as refusal:
         return _refusal_page(command, fighter, record.action, refusal, record=record)
     form.initial["review"] = signing.dumps(expected, salt=UNDO_SALT, compress=True)
-    if train:
-        facts = {
-            "undo_label": label,
-            "undo_detail": "Recorded actions will show this training as undone.",
-            "change_preview": [
-                {
-                    "kind": "counter",
-                    "name": "XP",
-                    "before": expected["before"],
-                    "after": expected["after"],
-                }
-            ],
-        }
-    elif record_only:
+    if counter or record_only:
         facts = {
             "undo_label": label,
             "undo_detail": "Recorded actions will show this action as undone.",
         }
+        if counter:
+            if expected["holds"]:
+                facts["undo_detail"] = " ".join(expected["holds"])
+            facts["change_preview"] = [
+                {
+                    "kind": "counter",
+                    "name": expected["name"],
+                    "before": expected["before"],
+                    "after": expected["after"],
+                }
+            ]
     elif visit:
         facts = {
             "undo_label": label,
