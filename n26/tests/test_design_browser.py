@@ -385,7 +385,7 @@ def check_gallery(page, name):
 def check_button_pairs(page):
     # Busy controls keep their labels in the DOM. Compare both the action
     # and its footprint, including links that look like buttons.
-    for demo in catalog.BY_SLUG["button"].react_demos:
+    for demo in catalog.BY_SLUG["button"].paired_demos:
         rows = []
         for kind in ("Cotton", "React"):
             title = f"button · {demo.title} · {kind}"
@@ -621,6 +621,17 @@ def capture(context, server, directory, theme, gang, campaign):
                 button_states(page, destination)
             elif component.slug == "record-table":
                 check_gang_rows(page)
+            elif component.slug == "search-bar":
+                example = page.locator("#demo-live-filter .demo-canvas")
+                field = example.get_by_role("searchbox", name="Filter fighters")
+                field.fill("vEx")
+                field.press("Enter")
+                expect(example.get_by_role("listitem")).to_have_text(["Vex"])
+                field.fill("missing")
+                expect(example.get_by_text("No fighters match.")).to_be_visible()
+                example.get_by_role("button", name="Clear search").click()
+                expect(field).to_be_focused()
+                expect(example.get_by_role("listitem")).to_have_count(3)
         else:
             screenshot(page, destination)
             if name == "gallery/model-preview" and page.viewport_size["width"] == 375:
