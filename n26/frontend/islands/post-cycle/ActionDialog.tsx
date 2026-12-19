@@ -90,8 +90,8 @@ function ActionDialog({
     saving,
 }: {
     step: Step;
-    navigate: (href: string, notice?: string) => void;
-    close: (message?: string) => void;
+    navigate: (href: string, redirect?: { notice: string }) => void;
+    close: (message?: string, savedHref?: string | null) => void;
     saving: (href: string | null) => void;
 }) {
     const [loaded, setLoaded] = useState<Loaded>();
@@ -106,7 +106,7 @@ function ActionDialog({
         ])
             .then(([page, { ActionWorkflow }]) => {
                 if (signal.aborted) return;
-                if (page.nextUrl) follow(page.nextUrl, page.notice);
+                if (page.nextUrl) follow(page.nextUrl, { notice: page.notice });
                 else if (page.props)
                     setLoaded({ Workflow: ActionWorkflow, props: page.props });
             })
@@ -154,11 +154,12 @@ function ActionDialog({
                 fromHistory: step.fromHistory,
                 onPending: (pending) =>
                     saving(pending ? props.recoveryHref : null),
-                dismiss: (recovering) =>
+                dismiss: (recovering, confirmed) =>
                     close(
-                        draft && !recovering
+                        draft && !recovering && !confirmed
                             ? `Resume ${props.title} from ${props.modelName}’s row.`
                             : undefined,
+                        confirmed,
                     ),
                 saved: (href, facts, notices) => {
                     const award = facts.counterAward;
@@ -169,11 +170,15 @@ function ActionDialog({
                     ) {
                         close(
                             `${props.modelName} gained ${award.amount} ${award.name}.`,
+                            href,
                         );
                     } else if (facts.state === "cancelled") {
-                        close(`${props.title} cancelled.`);
+                        close(`${props.title} cancelled.`, null);
                     } else if (facts.state === "undone") {
-                        close(notices.join(" ") || `${props.title} undone.`);
+                        close(
+                            notices.join(" ") || `${props.title} undone.`,
+                            null,
+                        );
                     } else navigate(href);
                 },
             }}
@@ -203,7 +208,10 @@ export function useActionDialog(refresh: () => void, busy: boolean) {
             return;
         }
         const previous = window.history.state?.postCycle as Step | undefined;
-        if (previous?.returnTo === home) {
+        if (
+            previous &&
+            new URL(previous.returnTo, location.href).pathname === home
+        ) {
             setStep({ ...previous, href: location.href });
         } else if (step) {
             returning.current = step;
@@ -243,7 +251,7 @@ export function useActionDialog(refresh: () => void, busy: boolean) {
             href,
             version: 0,
             fighterId,
-            returnTo: home,
+            returnTo: location.href,
             fromHistory:
                 new URLSearchParams(location.search).get("actions") ===
                 "recorded",
@@ -273,26 +281,41 @@ export function useActionDialog(refresh: () => void, busy: boolean) {
         }
     };
 
-    function close(notice = "") {
+    function close(notice = "", savedHref?: string | null) {
+        // Forward must lead to the saved result, never to the submitted form
+        // or its recovery URL. Cancelled and undone actions have no result page.
+        if (step && savedHref !== undefined) {
+            const next =
+                savedHref && sameAction(savedHref, step.href)
+                    ? { ...step, href: savedHref }
+                    : null;
+            window.history.replaceState(
+                { ...window.history.state, postCycle: next },
+                "",
+                next?.href ?? step.returnTo,
+            );
+        }
         message.current = notice;
         window.history.back();
     }
 
-    function navigate(href: string, notice = "") {
+    function navigate(href: string, redirect?: { notice: string }) {
         if (!step) return;
+        // A Resume link can now lead to an action completed in another tab.
+        if (redirect) dirty.current = true;
         if (new URL(href, location.href).pathname === home) {
             dirty.current = true;
-            if (notice)
+            if (redirect?.notice)
                 window.dispatchEvent(
                     new CustomEvent("toast", {
                         detail: {
-                            message: notice,
+                            message: redirect.notice,
                             variant: "info",
                             duration: 4000,
                         },
                     }),
                 );
-            close();
+            close("", null);
         } else if (sameAction(href, step.href)) {
             const next = { ...step, href, version: step.version + 1 };
             window.history.replaceState(

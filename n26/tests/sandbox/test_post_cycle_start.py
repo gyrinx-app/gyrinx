@@ -147,6 +147,21 @@ class TestSequenceDialog:
         assert done["facts"]["undo_label"] == "Undo Field study"
         assert client.get(url, headers=self.accept).json()["props"]["arbitrator"]
 
+    def test_the_quick_result_uses_the_actual_counter_change(
+        self, ended_sequence, sequence, counter_action, client
+    ):
+        _, fighter, _ = ended_sequence
+        url, _ = sequence
+        action, _, change, balance = counter_action
+        # The author raised the minimum after this fighter started on zero.
+        authoring.revise(change.counter, minimum=5)
+        href = client.post(url, start_body(fighter, action)).json()["href"]
+        page = client.get(href, headers=self.accept).json()["props"]
+        saved = client.post(page["commandHref"], page["values"]).json()
+        balance.counter_value.refresh_from_db()
+        assert balance.counter_value.value == 5
+        assert saved["facts"]["counterAward"] == {"name": "Marks", "amount": 5}
+
     def test_resume_cancel_and_start_again(
         self, ended_sequence, sequence, counter_action, client
     ):

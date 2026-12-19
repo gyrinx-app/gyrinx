@@ -533,6 +533,16 @@ function begin() {
         .mockResolvedValueOnce(Response.json({ props: step() }));
 }
 
+async function forward() {
+    await act(async () => {
+        const popped = new Promise((resolve) =>
+            window.addEventListener("popstate", resolve, { once: true }),
+        );
+        window.history.forward();
+        await popped;
+    });
+}
+
 test("confirms a fighter action in place and preserves another fighter’s selection", async () => {
     const request = begin()
         .mockResolvedValueOnce(Response.json(confirmed))
@@ -560,6 +570,12 @@ test("confirms a fighter action in place and preserves another fighter’s selec
     expect(messages).toEqual(["Flint gained 2 Marks."]);
     expect(screen.getByLabelText("Action for Mara")).toBe(choice);
     expect(choice.value).toBe("train");
+    request.mockResolvedValueOnce(Response.json({ props: step(true) }));
+    await forward();
+    expect(await screen.findByRole("link", { name: "Done" })).toBeTruthy();
+    expect(location.pathname).toBe(donePath);
+    expect(location.search).toBe("");
+    expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
 });
 
 test("close keeps a resumable draft and Cancel action cancels only that draft", async () => {
@@ -606,6 +622,30 @@ test("close keeps a resumable draft and Cancel action cancels only that draft", 
     expect(
         (request.mock.calls[5][1]?.body as URLSearchParams).get("target_step"),
     ).toBe("cancel");
+    await forward();
+    expect(location.pathname).toBe("/");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(request).toHaveBeenCalledTimes(7);
+});
+
+test("a draft completed in another tab refreshes the row when the result closes", async () => {
+    const draft = {
+        ...result,
+        state: "Started",
+        status: "started",
+        href: flowPath + "resume/",
+    };
+    const user = draw({ records: [draft] });
+    vi.spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(Response.json({ nextUrl: donePath }))
+        .mockResolvedValueOnce(Response.json({ props: step(true) }))
+        .mockResolvedValueOnce(Response.json({ props: refreshed }));
+    await user.click(
+        screen.getByRole("link", { name: "Resume Train for Flint" }),
+    );
+    await user.click(await screen.findByRole("link", { name: "Done" }));
+    expect(await screen.findByText("+2 Marks")).toBeTruthy();
+    expect(screen.queryByText("In progress")).toBeNull();
 });
 
 test("a pending save survives Back and a failed refresh has a read-only retry", async () => {

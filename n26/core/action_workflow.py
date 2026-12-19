@@ -261,18 +261,16 @@ def _saved_facts(record, *, skill_attempt):
     from n26.core.action_stages import _selection_summary
 
     skill = getattr(record, "skill_selection", None) if record else None
-    award = (
-        counter_award_receipt(record)
-        if record and record.state == ActionRecord.State.COMPLETED
-        else None
-    )
+    award = None
+    if (
+        record
+        and record.state == ActionRecord.State.COMPLETED
+        and counter_award_receipt(record)
+    ):
+        target = record.review["target"][0]
+        award = {"amount": target["after"] - target["before"], "name": target["name"]}
     return {
-        "counterAward": {
-            "amount": award["amount"],
-            "name": record.review["target"][0]["name"],
-        }
-        if award
-        else None,
+        "counterAward": award,
         "action": str(record.action) if record else "Action",
         "record": str(record.pk) if record else "",
         "revision": record.revision if record else None,

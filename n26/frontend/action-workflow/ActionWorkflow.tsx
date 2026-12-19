@@ -216,7 +216,7 @@ export type ActionWorkflowProps = {
     onNavigate?: (url: string) => void;
     dialog?: {
         fromHistory: boolean;
-        dismiss: (recovering: boolean) => void;
+        dismiss: (recovering: boolean, confirmed?: string) => void;
         onPending: (value: boolean) => void;
         saved: (url: string, facts: SavedFacts, notices: string[]) => void;
     };
@@ -2898,7 +2898,9 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                     title={props.title}
                     lead={lead}
                     closeLabel="Close"
-                    onDismiss={() => props.dialog?.dismiss(recovering)}
+                    onDismiss={() =>
+                        props.dialog?.dismiss(recovering, acknowledged?.nextUrl)
+                    }
                     onSubmit={save}
                     pending={workflow.pending}
                     formProps={{ ...form, method: "post" }}
