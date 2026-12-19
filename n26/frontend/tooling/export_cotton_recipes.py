@@ -2305,7 +2305,12 @@ def pagination_recipe():
     following, next_path, _ = link('<c-ui.pagination.next href="/next" />', icon=True)
     if following != previous or "pointer-events-none" not in disabled:
         raise ValueError("Cotton pagination ends no longer share one recipe")
-    nav, items = classes("<c-ui.pagination></c-ui.pagination>", "nav", "ul")
+    # Keep Next on the right when a long range wraps. A single row keeps its natural width.
+    nav, items = classes(
+        '<c-ui.pagination class="w-fit flex-wrap justify-end"></c-ui.pagination>',
+        "nav",
+        "ul",
+    )
     return {
         "nav": nav,
         "list": items,

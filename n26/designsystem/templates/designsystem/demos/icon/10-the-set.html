@@ -21,7 +21,7 @@
             {% endfor %}
         </div>
         {% if icon_page.has_other_pages %}
-            <c-ui.pagination>
+            <c-ui.pagination class="w-fit flex-wrap justify-end">
                 {% if icon_page.has_previous %}
                     <c-ui.pagination.prev href="?q={{ icon_query|urlencode }}&amp;page={{ icon_page.previous_page_number }}" />
                 {% endif %}
