@@ -42,8 +42,7 @@ const sections = [
     },
 ];
 
-it("uses the live counted sections for keyboard focus, panel contents, and URL state", async () => {
-    const user = userEvent.setup();
+function renderCatalogue() {
     render(
         <CatalogueFrame
             sections={sections}
@@ -64,7 +63,34 @@ it("uses the live counted sections for keyboard focus, panel contents, and URL s
             renderEntry={(item) => <p>{item.name}</p>}
         />,
     );
+}
 
+it("updates the category count and results together on Apply filters", async () => {
+    const user = userEvent.setup();
+    renderCatalogue();
+    const trigger = screen.getByRole("button", { name: "Category" });
+    await user.click(trigger);
+    await user.click(
+        screen.getByRole("button", { name: "Select only: Travel equipment" }),
+    );
+    await user.keyboard("{Escape}");
+    expect(trigger.textContent).toBe("Category");
+    expect(screen.getByText("Mesh vest")).toBeTruthy();
+
+    await user.click(trigger);
+    await user.click(screen.getByRole("button", { name: "Apply filters" }));
+    expect(trigger.textContent).toBe("Category1");
+    expect(screen.getByText("Scope beacon")).toBeTruthy();
+    expect(screen.queryByText("Mesh vest")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByRole("button", { name: "Category" })).toBeTruthy();
+    expect(screen.getByText("Mesh vest")).toBeTruthy();
+});
+
+it("uses the live counted sections for keyboard focus, panel contents, and URL state", async () => {
+    const user = userEvent.setup();
+    renderCatalogue();
     const tabs = within(
         screen.getByRole("tablist", { name: "Equipment sections" }),
     );

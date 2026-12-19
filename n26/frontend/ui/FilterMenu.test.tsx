@@ -61,17 +61,21 @@ describe("filter menu", () => {
         );
         await user.click(screen.getByRole("button", { name: "OK" }));
         expect(onApply).toHaveBeenLastCalledWith(["weapons"]);
+        expect(trigger.textContent).toBe("Reaches1");
         expect(document.activeElement).toBe(trigger);
 
         await user.click(trigger);
         await user.click(screen.getByRole("button", { name: "None" }));
+        expect(trigger.textContent).toBe("Reaches1");
         await user.click(screen.getByRole("button", { name: "OK" }));
         expect(onApply).toHaveBeenLastCalledWith([]);
+        expect(trigger.textContent).toBe("Reaches0");
 
         await user.click(trigger);
         await user.click(screen.getByRole("button", { name: "All" }));
         await user.click(screen.getByRole("button", { name: "OK" }));
         expect(onApply).toHaveBeenLastCalledWith(["model", "weapons"]);
+        expect(trigger.textContent).toBe("Reaches");
     });
 
     it("retains a dismissed draft and Cancel restores the opening snapshot", async () => {
@@ -86,7 +90,9 @@ describe("filter menu", () => {
         await user.click(
             screen.getByRole("checkbox", { name: "The model carrying it" }),
         );
+        expect(trigger.textContent).toBe("Reaches");
         fireEvent.keyDown(document, { key: "Escape" });
+        expect(trigger.textContent).toBe("Reaches");
         expect(document.activeElement).toBe(trigger);
 
         await user.click(trigger);
@@ -96,6 +102,7 @@ describe("filter menu", () => {
         expect(checkbox.getAttribute("aria-checked")).toBe("false");
         await user.click(checkbox);
         await user.click(screen.getByRole("button", { name: "Cancel" }));
+        expect(trigger.textContent).toBe("Reaches");
 
         await user.click(trigger);
         expect(
@@ -121,7 +128,9 @@ describe("filter menu", () => {
         );
 
         await user.click(screen.getByRole("button", { name: "Reaches" }));
+        await user.click(screen.getByRole("button", { name: "None" }));
         await user.click(screen.getByRole("button", { name: "Outside" }));
+        expect(screen.getByRole("button", { name: "Reaches" })).toBeTruthy();
         expect(screen.queryByRole("group", { name: "Filter: Reaches" })).toBe(
             null,
         );
@@ -129,6 +138,36 @@ describe("filter menu", () => {
             screen.getByRole("button", { name: "Outside" }),
         );
         expect(onApply).not.toHaveBeenCalled();
+    });
+
+    it("posts a retained draft but counts applied choices until a named reset", async () => {
+        const user = userEvent.setup();
+        const { container } = render(
+            <form>
+                <FilterMenu
+                    label="House"
+                    name="house"
+                    options={options}
+                    selected={["model"]}
+                    onApply={vi.fn()}
+                />
+            </form>,
+        );
+        const posted = () =>
+            new FormData(container.querySelector("form")!).getAll("house");
+        const trigger = screen.getByRole("button", { name: "House1" });
+        await user.click(trigger);
+        await user.click(screen.getByRole("button", { name: "None" }));
+        await user.click(trigger);
+        expect(trigger.textContent).toBe("House1");
+        expect(posted()).toEqual([]);
+
+        fireEvent(
+            window,
+            new CustomEvent("filter-reset", { detail: { name: "house" } }),
+        );
+        expect(trigger.textContent).toBe("House");
+        expect(posted()).toEqual(["model", "weapons"]);
     });
 
     it("flips, clamps, and repositions the panel with the viewport", async () => {
