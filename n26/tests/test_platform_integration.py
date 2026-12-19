@@ -1532,7 +1532,7 @@ class TestFoundingAGang:
     ):
         body = client.get("/n26/gangs/new/").content.decode()
         assert "Create a gang" in body
-        assert "Leave blank to spend as much as you like." in body
+        assert "Choose a gang type to see its budget." in body
         assert str(gang_type) in body
 
     def test_the_shell_carries_the_platform_brand_and_measure(
@@ -1574,7 +1574,9 @@ class TestFoundingAGang:
         body = client.get("/n26/").content.decode()
         assert "The Bad Girls" in body
 
-    def test_blank_credits_mean_no_limit(self, tester, client, default_pack, gang_type):
+    def test_no_limit_when_neither_gang_nor_type_sets_a_budget(
+        self, tester, client, default_pack, gang_type
+    ):
         from n26.core.models import Gang
 
         client.post(

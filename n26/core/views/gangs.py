@@ -1257,6 +1257,7 @@ def _create_gang_form_props(request, form):
                 "value": choice["value"],
                 "label": choice["label"],
                 "description": choice["description"],
+                "foundingBudget": choice["founding_budget"],
                 "checked": choice["checked"],
                 "icon": svg_tree(safe_artwork(choice["icon"])),
             }

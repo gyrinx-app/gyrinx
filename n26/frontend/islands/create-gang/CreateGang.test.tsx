@@ -25,6 +25,7 @@ const props: CreateGangProps = {
             value: "goliath",
             label: "Goliath",
             description: "Founding budget 1,000¢",
+            foundingBudget: 1000,
             checked: false,
             icon,
         },
@@ -32,6 +33,7 @@ const props: CreateGangProps = {
             value: "outcasts",
             label: "Underhive Outcasts",
             description: "",
+            foundingBudget: null,
             checked: true,
             icon: null,
         },
@@ -39,7 +41,7 @@ const props: CreateGangProps = {
     startingCredits: {
         ...fields,
         label: "Starting credits",
-        description: "Leave blank to spend as much as you like.",
+        description: "Choose a gang type to see its budget.",
         value: "",
     },
     colour: {
@@ -57,15 +59,63 @@ function submitted(label = "Create gang") {
     return { form, data: new FormData(form) };
 }
 
+function credits(description: string) {
+    return screen.getByRole<HTMLInputElement>("spinbutton", {
+        name: "Starting credits",
+        description,
+    });
+}
+
+it("explains the selected default without submitting it as an override", () => {
+    const gangTypes = [
+        ...props.gangTypes.map((type) => ({ ...type, checked: false })),
+        {
+            value: "scavengers",
+            label: "Scavengers",
+            description: "Founding budget 0¢",
+            foundingBudget: 0,
+            checked: false,
+            icon: null,
+        },
+    ];
+    render(<CreateGang {...props} gangTypes={gangTypes} />);
+    expect(credits(props.startingCredits.description).placeholder).toBe("");
+    fireEvent.click(screen.getByRole("radio", { name: /Goliath/ }));
+    expect(credits("Leave blank to start with 1,000¢.").placeholder).toBe(
+        "1000",
+    );
+    expect(submitted().data.get("starting_credits")).toBe("");
+    fireEvent.click(screen.getByRole("radio", { name: /Scavengers/ }));
+    expect(credits("Leave blank to start with 0¢.").placeholder).toBe("0");
+    expect(submitted().data.get("starting_credits")).toBe("");
+    fireEvent.click(screen.getByRole("radio", { name: /Outcasts/ }));
+    expect(credits("Leave blank for no spending limit.").placeholder).toBe(
+        "No limit",
+    );
+});
+
+it("keeps the submitted amount and shows the selected budget after validation", () => {
+    render(
+        <CreateGang
+            {...props}
+            name={{ ...props.name, errors: ["Enter a gang name."], value: "" }}
+            startingCredits={{ ...props.startingCredits, value: "425" }}
+        />,
+    );
+    expect(credits("Leave blank for no spending limit.").value).toBe("425");
+    fireEvent.click(screen.getByRole("radio", { name: /Goliath/ }));
+    expect(credits("Leave blank to start with 1,000¢.").value).toBe("425");
+});
+
 it("posts the chosen type, a deliberate zero and no colour", () => {
     render(<CreateGang {...props} />);
-    fireEvent.click(screen.getByText("Founding budget 1,000¢"));
     fireEvent.change(
         screen.getByRole("spinbutton", { name: "Starting credits" }),
         {
             target: { value: "0" },
         },
     );
+    fireEvent.click(screen.getByText("Founding budget 1,000¢"));
     const { form, data } = submitted();
     expect(form.method).toBe("post");
     expect(form.getAttribute("action")).toBe(props.action);

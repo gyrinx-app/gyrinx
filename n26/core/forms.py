@@ -27,8 +27,8 @@ def validate_gang_colour(value):
 class CreateGangForm(forms.Form):
     """Create a named gang with its type, colour and optional credit budget.
 
-    Blank starting_credits means unlimited and becomes None, with no initial
-    value substituted.
+    Blank starting_credits leaves the selected gang type's budget in effect.
+    An explicit zero overrides it.
     """
 
     name = forms.CharField(
@@ -53,7 +53,7 @@ class CreateGangForm(forms.Form):
         required=False,
         min_value=0,
         label="Starting credits",
-        help_text="Leave blank to spend as much as you like.",
+        help_text="Choose a gang type to see its budget.",
     )
     colour = forms.CharField(
         required=False,
@@ -82,6 +82,7 @@ class CreateGangForm(forms.Form):
                 "label": str(row),
                 "icon": row.artwork,
                 "description": _founding_budget(row.starting_credits),
+                "founding_budget": row.starting_credits,
                 "checked": str(row.pk) == submitted,
             }
             for row in self.fields["gang_type"].queryset  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field

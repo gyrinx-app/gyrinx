@@ -104,7 +104,7 @@ class TestPickingATypeFromTheGrid:
         assert props["startingCredits"]["value"] == ""
         assert (
             props["startingCredits"]["description"]
-            == "Leave blank to spend as much as you like."
+            == "Choose a gang type to see its budget."
         )
         assert props["colour"]["description"] == (
             "Shown next to the gang's name wherever it is listed."
@@ -196,26 +196,62 @@ class TestPickingATypeFromTheGrid:
             {
                 "name": "",
                 "gang_type": str(drawn.pk),
-                "starting_credits": "",
+                "starting_credits": "425",
                 "colour": "",
             },
         )
 
         assert _checked(response, drawn.pk)
         assert not _checked(response, undrawn.pk)
+        assert (
+            island_props(response, "create-gang")["startingCredits"]["value"] == "425"
+        )
 
     def test_the_budget_a_type_founds_with_is_on_its_card(
         self, client, tester, drawn, undrawn
     ):
         """And a type that states no budget says nothing, rather than
         claiming a number it does not have."""
+        zero = GangType.objects.create(name="Scavengers", starting_credits=0)
         client.force_login(tester)
         cards = {
             card["value"]: card
             for card in _types(client.get(reverse("n26-create-gang")))
         }
         assert cards[str(drawn.pk)]["description"] == "Founding budget 1,000¢"
+        assert cards[str(drawn.pk)]["foundingBudget"] == 1000
+        assert cards[str(zero.pk)]["foundingBudget"] == 0
         assert cards[str(undrawn.pk)]["description"] == ""
+        assert cards[str(undrawn.pk)]["foundingBudget"] is None
+
+    @pytest.mark.parametrize(
+        "default, submitted, expected",
+        [
+            (1000, "", 1000),
+            (0, "", 0),
+            (None, "", None),
+            (1000, "0", 0),
+            (1000, "425", 425),
+        ],
+    )
+    def test_only_a_blank_budget_uses_the_type_default(
+        self, client, tester, default, submitted, expected
+    ):
+        gang_type = GangType.objects.create(name="Scavengers", starting_credits=default)
+        client.force_login(tester)
+        response = client.post(
+            reverse("n26-create-gang"),
+            {
+                "name": "Rust in Peace",
+                "gang_type": str(gang_type.pk),
+                "starting_credits": submitted,
+            },
+        )
+
+        assert response.status_code == 302
+        gang = Gang.objects.get(owner=tester, name="Rust in Peace")
+        assert gang.starting_credits == expected
+        assert gang.credits == (expected or 0)
 
 
 class TestATypeAnAuthorHasTurnedOff:
