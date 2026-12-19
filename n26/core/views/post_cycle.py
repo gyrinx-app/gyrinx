@@ -298,4 +298,9 @@ def sequence(request, pk, gang_pk, cycle_pk):
         "income": quote,
         "csrf": get_token(request),
     }
+    if (
+        request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    ):
+        return JsonResponse({"props": props})
     return render(request, "n26/post_cycle.html", {"gang": gang, "props": props})

@@ -10,9 +10,11 @@ import {
 } from "../../ui";
 import type { Choice, FighterGroup } from "./actions";
 import { RecordedBy, Result } from "./ActionHistory";
+import type { OpenAction } from "./ActionDialog";
 
 export type Controls = {
     pending: string | null;
+    openLink: OpenAction;
     submit: (key: string, fields: Record<string, string>) => void;
 };
 
@@ -44,6 +46,7 @@ export function FighterRows({
     group,
     pending,
     submit,
+    openLink,
 }: Controls & { group: FighterGroup }) {
     const { fighter, drafts, results, selected, available } = group;
     const [expanded, setExpanded] = useState(false);
@@ -98,7 +101,7 @@ export function FighterRows({
                 <RecordedBy record={record} />
             </>
         ),
-        result: <Result record={record} />,
+        result: <Result record={record} openLink={openLink} />,
     }));
     const status = fighter.outOfAction;
     for (const [i, record] of selected.entries()) {
@@ -116,6 +119,8 @@ export function FighterRows({
             result: (
                 <Result
                     record={record}
+                    openLink={openLink}
+                    fighterId={fighter.id}
                     label={
                         record.href ? `View ${record.name}’s result` : undefined
                     }
@@ -138,6 +143,7 @@ export function FighterRows({
             control: (
                 <ButtonLink
                     href={draft.href}
+                    onClick={(event) => openLink(event, fighter.id)}
                     size="sm"
                     className={buttonWidth}
                     aria-label={`Resume ${draft.action} for ${fighter.name}`}

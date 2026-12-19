@@ -46,6 +46,25 @@ test.each([true, false])(
     },
 );
 
+test("a single tally can name an outcome without repeating the heading", () => {
+    render(
+        <ActionFacts
+            facts={{
+                ...base,
+                outcome: "Add trade points",
+                outcome_description: "",
+                reviewChoice: null,
+                receipt: [{ label: "Add trade points", value: "+3 TP" }],
+            }}
+            modelName="Mara"
+            frozen={false}
+            onNavigate={vi.fn()}
+        />,
+    );
+    expect(screen.getAllByText("Add trade points")).toHaveLength(1);
+    expect(screen.getByText("+3 TP")).toBeTruthy();
+});
+
 test("review shows the outcome, selection and a small change control", () => {
     render(
         <ActionFacts
@@ -67,6 +86,18 @@ test("review shows the outcome, selection and a small change control", () => {
     expect(
         screen.getByRole("link", { name: "Change selection" }).className,
     ).toContain("py-1");
+});
+test("the review keeps a distinct change link without repeating Back", () => {
+    const props = {
+        facts: { ...base, change_href: "/change/" },
+        modelName: "Mara",
+        frozen: false,
+        onNavigate: vi.fn(),
+    };
+    const view = render(<ActionFacts {...props} backHref="/change/" />);
+    expect(screen.queryByRole("link", { name: "Change selection" })).toBeNull();
+    view.rerender(<ActionFacts {...props} backHref="/skills/" />);
+    expect(screen.getByRole("link", { name: "Change selection" })).toBeTruthy();
 });
 test("advancement review leads with the skill and rating before the source", () => {
     render(

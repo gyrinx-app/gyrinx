@@ -48,7 +48,7 @@ def counts():
     )
 
 
-def test_get_json_roundtrip_and_native_share_one_receipt(client, hunt):
+def test_get_json_roundtrip_and_native_share_one_receipt(client, hunt, endpoint_result):
     record, props, body, saved = start(client, hunt)
     before = counts()
     replay = client.post(props["commandHref"], body).json()
@@ -73,7 +73,7 @@ def test_get_json_roundtrip_and_native_share_one_receipt(client, hunt):
     body = {name: fresh["values"][name] for name in body}
     body["selection"] = fresh["facts"]["items"][0]["key"]
     selected = client.post(fresh["commandHref"], body)
-    assert selected.status_code == 200
+    assert endpoint_result(selected)["nextUrl"]
     record.refresh_from_db()
     assert record.review["target"]["selection"]["candidate_tier"] == "Tier 1"
 

@@ -1,6 +1,8 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
+import type { ActionWorkflowProps } from "../../action-workflow/ActionWorkflow";
+import { captureSuccessToasts } from "../../test/toasts";
 import { mount } from "./entry";
 
 const available = { available: true, additional: "", earned: false };
@@ -164,6 +166,7 @@ afterEach(() => {
     dispose?.();
     dispose = undefined;
     window.history.replaceState({}, "", "/");
+    sessionStorage.clear();
     vi.restoreAllMocks();
 });
 
@@ -418,4 +421,366 @@ test("collecting income shows the saved receipt and preserves the fighter select
         host.remove();
         post.mockRestore();
     }
+});
+
+const flowPath = "/fighters/flint/action-uses/walk/";
+const reviewPath = flowPath + "review/";
+const donePath = flowPath + "done/";
+
+function step(done = false): ActionWorkflowProps {
+    const stage = done ? "done" : "review";
+    return {
+        title: "Train",
+        modelName: "Flint",
+        gangName: props.gang,
+        gangHref: props.gangHref,
+        modelHref: "/fighters/flint/",
+        postCycleHref: "/",
+        postCycleName: "Cycle 3",
+        facts: {
+            stage,
+            submit_label: done ? "" : "Confirm",
+            cancel_href: done ? "" : flowPath + "cancel/",
+            done_href: done ? "/" : "",
+            outcome: "Gain two marks",
+            steps: [{ label: done ? "Completed" : "Review", current: true }],
+            prices: [],
+            payments: [],
+            receipt: [],
+            outcomes: [],
+            items: [],
+            advancements: [],
+            skillGroups: [],
+            attempts: [],
+            reviewChoice: null,
+            changes: [
+                {
+                    kind: "counter",
+                    name: "Marks",
+                    before: 3,
+                    after: 5,
+                    removed_count: 0,
+                    slot_type: "",
+                },
+            ],
+            skillRoll: null,
+            roll: null,
+        },
+        values: {
+            draft_key: "draft:walk:" + stage,
+            gang_id: "gang",
+            command_key: "command-key",
+            revision: "2",
+            target_kind: "flow",
+            target_id: "walk",
+            target_step: stage,
+            target_allowance: "",
+            target_pick: "",
+            target_allowance_present: "0",
+            target_pick_present: "0",
+            submitted_summary: "",
+        },
+        errors: {},
+        initialConflict: false,
+        fields: [],
+        hiddenFields: [],
+        action: done ? donePath : reviewPath,
+        commandHref: "/command/?presentation=dialog",
+        displayHref: "/display/",
+        csrfToken: "fresh",
+        recoveryKey: "actor:gang:flint",
+        draftKey: "draft:walk:" + stage,
+        draftScope: "draft:",
+        recoveryHref: reviewPath + "?recover=1&gang_id=gang",
+        signInHref: "/login/",
+    };
+}
+const confirmed = {
+    saved: true,
+    nextUrl: donePath,
+    facts: {
+        action: "Train",
+        record: "walk",
+        revision: 3,
+        state: "completed",
+        outcome: "Gain two marks",
+        selection: "",
+        rolls: [],
+        counterAward: { name: "Marks", amount: 2 },
+    },
+};
+const result = {
+    ...drill,
+    id: "walk",
+    action: "Train",
+    outcome: "+2 Marks",
+    actor: "",
+    usesActionOf: "",
+    selectedName: "",
+    participation: [],
+    href: donePath,
+};
+const refreshed = {
+    ...props,
+    fighters: [props.fighters[0], spent[1]],
+    records: [result],
+};
+
+function begin() {
+    return vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(Response.json({ href: reviewPath }))
+        .mockResolvedValueOnce(Response.json({ props: step() }));
+}
+
+test("confirms a fighter action in place and preserves another fighter’s selection", async () => {
+    const request = begin()
+        .mockResolvedValueOnce(Response.json(confirmed))
+        .mockResolvedValueOnce(Response.json({ props: refreshed }));
+    const messages = captureSuccessToasts();
+    const user = draw();
+    const choice = screen.getByLabelText<HTMLSelectElement>("Action for Mara");
+    await user.selectOptions(choice, "train");
+    await user.click(
+        screen.getByRole("button", { name: "Start Train for Flint" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Confirm" }));
+    expect(await screen.findByText("+2 Marks")).toBeTruthy();
+    expect(request.mock.calls.map(([url]) => url)).toEqual([
+        "/",
+        reviewPath,
+        step().commandHref,
+        "/",
+    ]);
+    const body = request.mock.calls[2][1]?.body as URLSearchParams;
+    expect(body.get("command_key")).toBe("command-key");
+    expect(body.get("csrfmiddlewaretoken")).toBe("fresh");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(location.pathname).toBe("/");
+    expect(messages).toEqual(["Flint gained 2 Marks."]);
+    expect(screen.getByLabelText("Action for Mara")).toBe(choice);
+    expect(choice.value).toBe("train");
+});
+
+test("close keeps a resumable draft and Cancel action cancels only that draft", async () => {
+    const draft = {
+        ...result,
+        state: "Started",
+        status: "started",
+        href: flowPath + "resume/",
+    };
+    const request = begin()
+        .mockResolvedValueOnce(
+            Response.json({ props: { ...props, records: [draft] } }),
+        )
+        .mockResolvedValueOnce(Response.json({ nextUrl: reviewPath }))
+        .mockResolvedValueOnce(Response.json({ props: step() }))
+        .mockResolvedValueOnce(
+            Response.json({
+                ...confirmed,
+                facts: {
+                    ...confirmed.facts,
+                    state: "cancelled",
+                    counterAward: null,
+                },
+            }),
+        )
+        .mockResolvedValueOnce(Response.json({ props }));
+    const user = draw();
+    await user.click(
+        screen.getByRole("button", { name: "Start Train for Flint" }),
+    );
+    await screen.findByRole("button", { name: "Confirm" });
+    expect(location.pathname).toBe(reviewPath);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(
+        await screen.findByRole("link", { name: "Resume Train for Flint" }),
+    );
+    await user.click(
+        await screen.findByRole("button", { name: "Cancel action" }),
+    );
+    expect(
+        await screen.findByRole("button", { name: "Start Train for Flint" }),
+    ).toBeTruthy();
+    expect(request).toHaveBeenCalledTimes(7);
+    expect(
+        (request.mock.calls[5][1]?.body as URLSearchParams).get("target_step"),
+    ).toBe("cancel");
+});
+
+test("a pending save survives Back and a failed refresh has a read-only retry", async () => {
+    let complete!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+        complete = resolve;
+    });
+    const request = begin()
+        .mockReturnValueOnce(pending)
+        .mockResolvedValueOnce(Response.json({ props: {} }))
+        .mockResolvedValueOnce(Response.json({ props: refreshed }));
+    const user = draw();
+    await user.click(
+        screen.getByRole("button", { name: "Start Train for Flint" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Confirm" }));
+    expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: "Close" })
+            .disabled,
+    ).toBe(true);
+    await act(async () => {
+        const popped = new Promise((resolve) =>
+            window.addEventListener("popstate", resolve, { once: true }),
+        );
+        window.history.back();
+        await popped;
+    });
+    expect(location.search).toContain("recover=1");
+    expect(screen.getByRole("dialog", { name: "Train" })).toBeTruthy();
+    await act(async () => complete(Response.json(confirmed)));
+    const retry = await screen.findByRole("button", { name: "Retry refresh" });
+    expect(
+        screen.getByRole<HTMLButtonElement>("button", {
+            name: "Start Train for Flint",
+        }).disabled,
+    ).toBe(true);
+    await user.click(retry);
+    expect(await screen.findByText("+2 Marks")).toBeTruthy();
+    expect(
+        request.mock.calls.filter(([, options]) => options?.method === "POST"),
+    ).toHaveLength(2);
+});
+
+test("opening a result from history returns to the same history list", async () => {
+    const user = draw(refreshed);
+    const request = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(Response.json({ props: step(true) }));
+    await user.click(screen.getByRole("button", { name: "History" }));
+    const history = screen.getByRole("dialog", { name: "Action history" });
+    const trigger = within(history).getByText("+2 Marks");
+    await user.click(trigger);
+    await user.click(
+        await screen.findByRole("link", { name: "Back to history" }),
+    );
+    await waitFor(() =>
+        expect(screen.queryByRole("dialog", { name: "Train" })).toBeNull(),
+    );
+    expect(location.search).toBe("?actions=recorded");
+    expect(screen.getByRole("dialog", { name: "Action history" })).toBe(
+        history,
+    );
+    expect(document.activeElement).toBe(trigger.closest("a"));
+    expect(request).toHaveBeenCalledOnce();
+});
+
+test("an unavailable step keeps a direct link and Back refreshes the new draft", async () => {
+    vi.spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(Response.json({ href: reviewPath }))
+        .mockResolvedValueOnce(Response.json({ props: {} }, { status: 404 }))
+        .mockResolvedValueOnce(Response.json({ props }));
+    const user = draw();
+    await user.click(
+        screen.getByRole("button", { name: "Start Train for Flint" }),
+    );
+    const fallback = await screen.findByRole("link", {
+        name: "Open full page",
+    });
+    expect(fallback.getAttribute("href")).toBe(reviewPath);
+    act(() => window.history.back());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() =>
+        expect(
+            screen.getByRole<HTMLButtonElement>("button", {
+                name: "Start Train for Flint",
+            }).disabled,
+        ).toBe(false),
+    );
+});
+
+test("a roll keeps the outcome open even if it awards a counter", async () => {
+    const messages = captureSuccessToasts();
+    const request = begin()
+        .mockResolvedValueOnce(
+            Response.json({
+                ...confirmed,
+                facts: { ...confirmed.facts, rolls: [{ dice: "D6", roll: 3 }] },
+            }),
+        )
+        .mockResolvedValueOnce(Response.json({ props: step(true) }))
+        .mockResolvedValueOnce(Response.json({ props: refreshed }));
+    const user = draw();
+    await user.click(
+        screen.getByRole("button", { name: "Start Train for Flint" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Confirm" }));
+    const done = await screen.findByRole("link", { name: "Done" });
+    expect(location.pathname).toBe(donePath);
+    expect(request).toHaveBeenCalledTimes(4);
+    expect(messages).toEqual([]);
+    await user.click(done);
+    expect(await screen.findByText("+2 Marks")).toBeTruthy();
+});
+
+test("retrying a lost reply confirms the original command and opens the current result", async () => {
+    const request = begin()
+        .mockRejectedValueOnce(new TypeError("disconnected"))
+        .mockResolvedValueOnce(
+            Response.json({
+                ...confirmed,
+                replayed: true,
+                reviewUrl: donePath,
+            }),
+        )
+        .mockResolvedValueOnce(Response.json({ props: step(true) }))
+        .mockResolvedValueOnce(Response.json({ props: refreshed }));
+    const user = draw();
+    await user.click(
+        screen.getByRole("button", { name: "Start Train for Flint" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Confirm" }));
+    await user.click(await screen.findByRole("button", { name: "Retry save" }));
+    expect(request.mock.calls[3][1]?.body?.toString()).toBe(
+        request.mock.calls[2][1]?.body?.toString(),
+    );
+    expect(sessionStorage.getItem(step().recoveryKey)).toBeNull();
+    await user.click(
+        await screen.findByRole("link", { name: "Open current action" }),
+    );
+    await user.click(await screen.findByRole("link", { name: "Done" }));
+    expect(await screen.findByText("+2 Marks")).toBeTruthy();
+    expect(request).toHaveBeenCalledTimes(6);
+});
+
+test("a draft cancelled in another tab returns to the current roster without replaying it", async () => {
+    const draft = {
+        ...result,
+        state: "Started",
+        status: "started",
+        href: flowPath + "resume/",
+    };
+    const user = draw({ records: [draft] });
+    const request = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(
+            Response.json({
+                nextUrl: "/",
+                notices: [{ tone: "info", text: "This flow was cancelled." }],
+            }),
+        )
+        .mockResolvedValueOnce(Response.json({ props }));
+    const info = vi.fn();
+    window.addEventListener("toast", info, { once: true });
+    await user.click(
+        screen.getByRole("link", { name: "Resume Train for Flint" }),
+    );
+    expect(
+        await screen.findByRole("button", { name: "Start Train for Flint" }),
+    ).toBeTruthy();
+    expect(info.mock.calls[0][0].detail).toMatchObject({
+        variant: "info",
+        message: "This flow was cancelled.",
+    });
+    expect(request.mock.calls.map(([href]) => href)).toEqual([
+        new URL(draft.href, location.href).href,
+        "/",
+    ]);
 });

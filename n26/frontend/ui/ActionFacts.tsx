@@ -243,6 +243,13 @@ function ActionSummary({ facts: f }: { facts: ActionFactsData }) {
                 !(line.kind === "payment" && f.payments?.length),
         ),
     ];
+    // A single tally can already name the outcome, e.g. “Add trade points”.
+    const showOutcome =
+        f.show_outcome &&
+        (f.outcome_description ||
+            selected ||
+            changes.length !== 1 ||
+            changes[0].label !== f.outcome);
     return (
         <>
             {selected?.roll != null ? (
@@ -272,9 +279,9 @@ function ActionSummary({ facts: f }: { facts: ActionFactsData }) {
                     }
                 />
             ) : (
-                (selected || f.show_outcome) && (
+                (selected || showOutcome) && (
                     <div className={recipe.summary}>
-                        {f.show_outcome && (
+                        {showOutcome && (
                             <div className={recipe.outcome}>
                                 <h3 className={recipe.title}>{f.outcome}</h3>
                                 {f.outcome_description && (
@@ -505,8 +512,10 @@ export function ActionFacts({
     frozen,
     onNavigate,
     completedAction,
+    backHref,
 }: {
     completedAction?: ReactNode;
+    backHref?: string;
     facts: ActionFactsData;
     modelName: string;
     frozen: boolean;
@@ -515,7 +524,8 @@ export function ActionFacts({
     if (f.stage === "review" || f.stage === "done" || f.stage === "undo") {
         const reviewing = f.stage === "review";
         const undoing = f.stage === "undo";
-        const changeHref = reviewing && f.change_href;
+        const changeHref =
+            reviewing && f.change_href !== backHref && f.change_href;
         return (
             <FormSection
                 boxed

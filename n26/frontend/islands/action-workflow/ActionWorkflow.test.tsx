@@ -1,7 +1,10 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
-import { ActionWorkflow, type ActionWorkflowProps } from "./ActionWorkflow";
+import {
+    ActionWorkflow,
+    type ActionWorkflowProps,
+} from "../../action-workflow/ActionWorkflow";
 
 const props: ActionWorkflowProps = {
     title: "Advancement",
@@ -185,13 +188,14 @@ test("a post-cycle rule warning leaves the action available to confirm", () => {
 });
 
 test("the default rolled radio is selected and the disabled entered total is omitted", async () => {
+    const navigate = vi.fn();
     const fetch = vi
         .fn()
         .mockResolvedValue(
             json({ saved: true, facts: saved, nextUrl: "/choose/" }),
         );
     vi.stubGlobal("fetch", fetch);
-    render(<ActionWorkflow {...props} onNavigate={vi.fn()} />);
+    render(<ActionWorkflow {...props} onNavigate={navigate} />);
     expect(
         (
             screen.getByRole("radio", {
@@ -207,6 +211,7 @@ test("the default rolled radio is selected and the disabled entered total is omi
     expect(body.get("roll_mode")).toBe("roll");
     expect(body.has("rolled")).toBe(false);
     expect(body.get("command_key")).toBe("command-one");
+    expect(navigate).toHaveBeenCalledWith("/choose/");
     expect(document.querySelector("form form")).toBeNull();
 });
 
