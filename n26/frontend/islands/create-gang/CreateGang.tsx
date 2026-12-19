@@ -19,6 +19,7 @@ type GangType = {
     value: string;
     label: string;
     description: string;
+    foundingBudget: number | null;
     checked: boolean;
     icon: SvgNode | null;
 };
@@ -49,6 +50,15 @@ export function CreateGang({
     const [picked, setPicked] = useState(
         gangTypes.find((type) => type.checked)?.value,
     );
+    const budget = gangTypes.find(
+        (type) => type.value === picked,
+    )?.foundingBudget;
+    const creditsHelp =
+        budget === undefined
+            ? startingCredits.description
+            : budget === null
+              ? "Leave blank for no spending limit."
+              : `Leave blank to start with ${budget.toLocaleString("en-GB")}¢.`;
     const [pending, setPending] = useState(false);
     const submitting = useRef(false);
 
@@ -127,7 +137,7 @@ export function CreateGang({
                 <Field
                     label={startingCredits.label}
                     htmlFor="starting-credits"
-                    description={startingCredits.description}
+                    description={creditsHelp}
                     descriptionPlacement="before"
                     errors={startingCredits.errors}
                 >
@@ -137,7 +147,9 @@ export function CreateGang({
                         inputMode="numeric"
                         name="starting_credits"
                         rightAddon="¢"
-                        placeholder="No limit"
+                        placeholder={
+                            budget === null ? "No limit" : budget?.toString()
+                        }
                         defaultValue={startingCredits.value}
                     />
                 </Field>
