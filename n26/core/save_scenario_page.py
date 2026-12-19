@@ -115,12 +115,15 @@ def post_save_scenario(request, campaign, form, *, picks, generator, json_comman
                     saved = True
                     rolls = form.cleaned_data["scenario_rolls"]
         except Refusal as refused:
-            form.add_error(None, str(refused))
+            form.add_error(None, refused.public_message)
     if not saved:
         if not json_command:
             return None
         return _json_errors(form, status=409 if conflict else 422)
-    messages.success(request, ALREADY_SAVED if replayed else SAVED)
+    notice = ALREADY_SAVED if replayed else SAVED
+    if json_command and request.GET.get("dialog") == "1":
+        return JsonResponse({"message": notice, "requestKey": str(key)})
+    messages.success(request, notice)
     next_url = _destination(generator, picks, rolls)
     if json_command:
         return JsonResponse({"nextUrl": next_url})

@@ -12,7 +12,9 @@ export type ScenarioPicksProps = {
     errors: Record<string, string[]>;
 };
 
-export function ScenarioPicks(props: ScenarioPicksProps) {
+export function ScenarioPicks(
+    props: ScenarioPicksProps & { onChange?: () => void },
+) {
     const { picks, sidePicks, setPicks, setSidePicks } = useScenarioPicks({
         tableKeys: props.tables.map((table) => table.key),
         sideJobKeys: props.sideJobKeys,
@@ -33,12 +35,13 @@ export function ScenarioPicks(props: ScenarioPicksProps) {
                             id={`generator-${table.key}`}
                             name={`${table.key}_pick`}
                             value={picks[table.key]}
-                            onChange={(event) =>
+                            onChange={(event) => {
+                                props.onChange?.();
                                 setPicks({
                                     ...picks,
                                     [table.key]: event.target.value,
-                                })
-                            }
+                                });
+                            }}
                         >
                             {table.choices.map(([value, label]) => (
                                 <option key={value} value={value}>
@@ -56,7 +59,10 @@ export function ScenarioPicks(props: ScenarioPicksProps) {
                 referencedSets={props.referencedSideJobSets}
                 keys={props.sideJobKeys}
                 limit={props.sideJobLimit}
-                onChange={setSidePicks}
+                onChange={(value) => {
+                    props.onChange?.();
+                    setSidePicks(value);
+                }}
                 errors={props.errors}
                 submitNames
             />

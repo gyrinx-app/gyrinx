@@ -7,9 +7,9 @@ import {
     Stack,
     Text,
     useWorkflowForm,
-} from "../../ui";
-import { fieldErrors } from "../../http/command";
-import { CommandFormPage } from "../../ui/CommandFormPage";
+} from "../ui";
+import { fieldErrors } from "../http/command";
+import { CommandFormPage } from "../ui/CommandFormPage";
 
 type Row = { heading: string; label: string };
 
@@ -40,17 +40,34 @@ export type SaveScenarioProps = {
     breadcrumbs: { label: string; href?: string }[];
 };
 
-export function SaveScenario(page: SaveScenarioProps) {
+export function SaveScenario(
+    page: SaveScenarioProps & {
+        onDismiss?: () => void;
+        onReview?: () => void;
+        onSaved?: (message: string) => void;
+    },
+) {
+    const action = new URL(page.action, location.href);
+    if (page.onSaved) action.searchParams.set("dialog", "1");
     const workflow = useWorkflowForm({
         values: { request_key: page.requestKey },
         errors: {
             ...(page.name.errors.length ? { name: page.name.errors } : {}),
             ...(page.errors.length ? { __all__: page.errors } : {}),
         },
-        commandHref: page.action,
+        commandHref: action.pathname + action.search,
         recoveryKey: page.recoveryKey,
         csrfToken: page.csrfToken,
         interpret(status, data) {
+            if (
+                status === 200 &&
+                page.onSaved &&
+                typeof data.message === "string" &&
+                data.requestKey === workflow.values.request_key
+            ) {
+                page.onSaved(data.message);
+                return { kind: "updated" };
+            }
             if (
                 status === 200 &&
                 typeof data.nextUrl === "string" &&
@@ -68,12 +85,31 @@ export function SaveScenario(page: SaveScenarioProps) {
     const recovered = workflow.recoveredSubmission?.body;
     const posted = (name: string, fallback: string) =>
         recovered?.has(name) ? (recovered.get(name) ?? "") : fallback;
+    const nameField = (
+        <FormSection boxed>
+            <Field
+                label={page.name.label}
+                htmlFor="scenario-name"
+                description={page.name.help}
+                descriptionPlacement="before"
+                errors={workflow.errors.name ?? []}
+            >
+                <Input
+                    name="name"
+                    maxLength={page.name.maxLength}
+                    required
+                    defaultValue={posted("name", page.name.value)}
+                />
+            </Field>
+        </FormSection>
+    );
     return (
         <CommandFormPage
             workflow={workflow}
+            onDismiss={page.onDismiss}
             onReview={
                 workflow.conflicted
-                    ? () => workflow.review(page.reviewUrl)
+                    ? () => workflow.review(page.onReview ?? page.reviewUrl)
                     : undefined
             }
             inlineFields={["name"]}
@@ -105,6 +141,7 @@ export function SaveScenario(page: SaveScenarioProps) {
                 />
             ))}
             <Stack spacing="page">
+                {page.onDismiss && nameField}
                 <FormSection boxed title="Scenario">
                     {page.scenario.rows.length > 0 ? (
                         <dl className="divide-y divide-box-border">
@@ -136,22 +173,7 @@ export function SaveScenario(page: SaveScenarioProps) {
                         </Text>
                     )}
                 </FormSection>
-                <FormSection boxed>
-                    <Field
-                        label={page.name.label}
-                        htmlFor="scenario-name"
-                        description={page.name.help}
-                        descriptionPlacement="before"
-                        errors={workflow.errors.name ?? []}
-                    >
-                        <Input
-                            name="name"
-                            maxLength={page.name.maxLength}
-                            required
-                            defaultValue={posted("name", page.name.value)}
-                        />
-                    </Field>
-                </FormSection>
+                {!page.onDismiss && nameField}
             </Stack>
         </CommandFormPage>
     );

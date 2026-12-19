@@ -515,3 +515,58 @@ class TestTheLog:
             ("Stand-off", battle_url(upcoming))
         ]
         assert acts[-1].actor_pk == player.pk
+
+
+def test_generator_only_offers_changeable_battles_and_rechecks_the_selection(
+    client,
+    campaign,
+    upcoming,
+    player,
+    opponent,
+    onlooker,
+    gang_type,
+):
+    from uuid import uuid4
+
+    past = battle_on(
+        client, campaign, gang_type, today() - timedelta(days=1), player, opponent
+    )
+    other = battle_on(client, campaign, gang_type, today(), opponent, onlooker)
+    recorded = battle_on(client, campaign, gang_type, today(), player, opponent)
+    with campaign_operation(campaign, actor=campaign.owner) as op:
+        op.record_outcome(
+            recorded, revision=recorded.revision, result=Battle.Result.DRAW, winners=[]
+        )
+    client.force_login(player)
+    headers = {"HTTP_ACCEPT": "application/json"}
+    args = {"deployment": 2, "campaign": str(campaign.pk), "dialog": "save"}
+    for path in [
+        reverse("n26-generate-scenario"),
+        reverse("n26-scenario-generator", args=[campaign.pk]),
+    ]:
+        dialog = client.get(path, args, **headers).json()["dialog"]
+        assert [b["value"] for b in dialog["battles"]] == [str(upcoming.pk)]
+
+    def send(battle):
+        return client.post(
+            dialog["action"],
+            {
+                "campaign": str(campaign.pk),
+                "battle": str(battle.pk),
+                "revision": battle.revision,
+                "request_key": str(uuid4()),
+                "deployment": "2",
+            },
+            **headers,
+        )
+
+    assert send(past).status_code == 409
+    assert send(other).status_code == 409
+    assert send(recorded).status_code == 409
+    with campaign_operation(campaign, actor=campaign.owner) as op:
+        op.record_outcome(
+            upcoming, revision=upcoming.revision, result=Battle.Result.DRAW, winners=[]
+        )
+    assert send(upcoming).status_code == 409
+    assert not campaign.events.filter(kind=CampaignEvent.Kind.SCENARIO_CHANGED).exists()
+    assert client.get(path, args, **headers).json()["dialog"] is None

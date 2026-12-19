@@ -50,8 +50,8 @@ def test_a_side_job_has_a_set_menu_and_a_disabled_job_menu(client, campaign):
     ]
     assert menu["disabled"]
     assert menu["options"] == [("", "Choose a side job set first")]
-    assert response.context["scenario_picks"]["sideJobLimit"] == 6
-    assert 'data-react-name="scenario-picks"' in response.content.decode()
+    assert response.context["page"]["picks"]["sideJobLimit"] == 6
+    assert 'data-react-name="scenario-generator"' in response.content.decode()
 
 
 def test_a_picked_set_stays_visible_beside_its_jobs(client, campaign):
@@ -90,11 +90,10 @@ def test_add_side_job_adds_a_menu_up_to_the_limit(client, campaign):
     assert query_of(response["Location"])["side_jobs"] == ["2"]
     page = client.get(response["Location"])
     assert len(page.context["form"].side_job_menus()) == 2
-    assert "Remove side job 2" in page.content.decode()
-    assert "Remove side job 1" not in page.content.decode()
+    assert page.context["page"]["picks"]["sidePicks"] == ["escher", ""]
 
     full = client.get(reverse(GENERATOR), {"side_jobs": "6"})
-    assert "Add side job" not in full.content.decode()
+    assert len(full.context["page"]["picks"]["sidePicks"]) == 6
     capped = client.get(reverse(GENERATOR), {"side_jobs": "9"})
     assert len(capped.context["form"].side_job_menus()) == 6
 
@@ -183,8 +182,8 @@ def test_links_made_before_there_were_sets_read_as_general(client, campaign):
 
 def test_bold_text_is_drawn_bold_on_the_page_and_the_print(client, campaign):
     query = {"side_job": "goliath-6"}
-    page = client.get(reverse(GENERATOR), query).content.decode()
-    assert "<strong>at the same time</strong>" in page
+    page = client.get(reverse(GENERATOR), query).context["page"]
+    assert ["at the same time", True] in page["results"][0]["entry"]["parts"]
     printed = client.get(reverse("n26-scenario-print"), query).content.decode()
     assert "<strong>at the same time</strong>" in printed
     assert "Side job 1 (Goliath)" in printed
@@ -299,7 +298,7 @@ def test_the_log_names_each_side_job_with_its_set(client, campaign):
 
 
 def reroll_island(response):
-    return response.context["scenario_reroll"]
+    return response.context["page"]["reroll"]
 
 
 @pytest.mark.parametrize("campaign_page", [False, True])
@@ -310,11 +309,11 @@ def test_each_side_job_in_a_result_has_a_reroll_link(client, campaign, campaign_
         else reverse(GENERATOR)
     )
     response = client.get(here, {"crew": "2", "side_job": "escher-3"})
-    page = response.content.decode()
-    assert 'aria-label="Reroll Side job 1 (Escher)"' in page
-    assert "Reroll Crew" not in page
+    crew, side_job = response.context["page"]["results"]
+    assert side_job["heading"] == "Side job 1 (Escher)"
+    assert not crew["rerollUrl"]
     assert reroll_island(response) is None
-    link = response.context["reroll_links"]["side_job"]
+    link = side_job["rerollUrl"]
     opened = client.get(link)
     props = reroll_island(opened)
     assert props["title"] == "Reroll side job 1"
@@ -327,7 +326,7 @@ def test_each_side_job_in_a_result_has_a_reroll_link(client, campaign, campaign_
     ]
     assert ["side_job", "escher-3"] in props["fields"]
     assert ["reroll", "side_job"] in props["fields"]
-    assert 'data-react-name="scenario-reroll"' in opened.content.decode()
+    assert 'data-react-name="scenario-generator"' in opened.content.decode()
 
 
 def test_reroll_rolls_one_side_job_on_the_set_chosen_and_keeps_the_rest(
@@ -417,7 +416,7 @@ def test_clearing_the_only_set_is_not_undone_by_existing_results(client, campaig
         {"side_job": "escher-3", "side_job_pick": "", "side_jobs": "1"},
     )
     assert response.context["form"].chosen_picks()["side_jobs"] == 1
-    assert response.context["scenario_picks"]["sidePicks"] == [""]
+    assert response.context["page"]["picks"]["sidePicks"] == [""]
 
 
 def test_a_preview_reroll_never_returns_the_side_job_it_replaces(client, campaign):

@@ -3,11 +3,9 @@ choosing, printing, and saving or recording in a campaign the reader
 chooses. The generator inside a campaign is tested in
 test_views_scenario_generator.py."""
 
-import json
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -17,6 +15,7 @@ from n26.core.campaigns import campaign_operation
 from n26.core.models import CampaignEvent
 from n26.library.scenario_tables import table
 from n26.tests.sandbox.actions import found_campaign
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("scenario_content")]
 
@@ -98,7 +97,7 @@ def test_the_page_opens_with_three_components_to_roll_and_a_side_job_to_choose(
     assert form.side_job_picks() == [""]
     body = response.content.decode()
     assert "Roll a D6" in body and "Leave out" in body
-    assert 'aria-label="Share result"' not in body
+    assert not island_props(response, "scenario-generator")["results"]
 
 
 def test_a_signed_out_reader_is_sent_to_sign_in(client, campaign):
@@ -117,9 +116,9 @@ def test_generating_rolls_every_table_and_no_side_job_by_default(client, campaig
         "objective",
         "crew",
     ]
-    body = response.content.decode()
-    assert "Generate again" in body
-    assert 'aria-label="Share result"' in body
+    page = island_props(response, "scenario-generator")
+    assert page["results"]
+    assert page["shareUrl"]
 
 
 def test_a_pick_can_choose_an_entry_or_leave_a_table_out(client, campaign):
@@ -146,12 +145,10 @@ def test_sharing_keeps_query_separators_and_reproduces_the_complete_result(
         client, campaign, deployment_pick="3", side_job_pick="leave"
     )
     response = client.get(location)
-    soup = BeautifulSoup(response.content, "html.parser")
-    host = soup.select_one('[data-react-name="share"]')
-    props = json.loads(soup.find(id=host["data-react-props"]).string)
-    assert props["url"] == response.wsgi_request.get_full_path()
-    assert "&amp;" not in props["url"]
-    shared = client.get(props["url"])
+    props = island_props(response, "scenario-generator")
+    assert props["shareUrl"] == response.wsgi_request.get_full_path()
+    assert "&amp;" not in props["shareUrl"]
+    shared = client.get(props["shareUrl"])
     assert [r.roll for r in shared.context["scenario"]] == [
         int(query[key][0]) for key in ("deployment", "objective", "crew")
     ]
@@ -186,7 +183,7 @@ def test_a_link_with_a_component_off_its_table_shows_no_scenario(client, campaig
         generator_url(campaign), {"deployment": "7", "objective": "2"}
     )
     assert response.context["scenario"] == []
-    assert "not on its table" in response.content.decode()
+    assert island_props(response, "scenario-generator")["wrong"]
 
 
 def test_rendering_more_components_does_not_add_database_queries(client, campaign):
@@ -209,33 +206,30 @@ class TestWhoGetsWhichAction:
 
     def test_the_arbitrator_may_print_save_and_record(self, client, campaign):
         response = client.get(generator_url(), self.query)
-        assert response.context["may_record"]
-        body = response.content.decode()
-        assert f'href="{print_url()}?deployment=3"' in body
-        assert "Connect to battle" in body
-        assert "Create a battle" in body
-        assert 'aria-label="Share result"' in body
+        page = island_props(response, "scenario-generator")
+        assert page["printUrl"] == f"{print_url()}?deployment=3"
+        assert page["connectUrl"] and page["recordUrl"]
+        assert page["shareUrl"]
 
     def test_an_accepted_player_may_print_save_and_record(
         self, client, campaign, player
     ):
-        assert client.get(generator_url(), self.query).context["may_record"]
+        assert client.get(generator_url(), self.query).context["page"]["recordUrl"]
 
     def test_somebody_with_no_campaign_may_only_print_and_share(
         self, client, campaign, stranger
     ):
         response = client.get(generator_url(), {**self.query, "dialog": "save"})
-        assert not response.context["may_record"]
-        assert response.context["dialog"] is None
-        body = response.content.decode()
-        assert f'href="{print_url()}?deployment=3"' in body
-        assert "Connect to battle" not in body
-        assert 'aria-label="Share result"' in body
+        page = island_props(response, "scenario-generator")
+        assert page["dialog"] is None
+        assert page["printUrl"] == f"{print_url()}?deployment=3"
+        assert not page["recordUrl"] and not page["connectUrl"]
+        assert page["shareUrl"]
 
     def test_no_actions_without_a_scenario(self, client, campaign):
         response = client.get(generator_url())
-        assert not response.context["may_record"]
-        assert "Connect to battle" not in response.content.decode()
+        assert not response.context["page"]["recordUrl"]
+        assert not response.context["page"]["connectUrl"]
 
 
 def saved_events():
@@ -263,35 +257,37 @@ class TestTheCampaignDialogs:
         found_campaign("Ash Wastes", campaign_type, owner=player)
         found_campaign("Elsewhere", campaign_type, owner=User.objects.create_user("x"))
         response = client.get(generator_url(), {"deployment": "3", "dialog": "save"})
-        assert response.context["dialog"] == "save"
+        assert response.context["page"]["dialog"]["mode"] == "save"
         offered = [
             c.name for c in response.context["dialog_form"].fields["campaign"].queryset
         ]
         assert offered == ["Ash Wastes"]
-        body = response.content.decode()
-        assert "Connect to battle" in body
-        assert response.context["scenario_dialog"]["rolls"] == {"deployment": 3}
+        assert island_props(response, "scenario-generator")["connectUrl"]
+        assert response.context["page"]["dialog"]["rolls"] == {"deployment": 3}
         assert "name" not in response.context["dialog_form"].fields
 
     def test_the_record_dialog_asks_only_for_the_campaign(
         self, client, campaign, player
     ):
         response = client.get(generator_url(), {"deployment": "3", "dialog": "record"})
-        assert response.context["dialog"] == "record"
+        assert response.context["page"]["dialog"]["mode"] == "record"
         assert "name" not in response.context["dialog_form"].fields
-        assert response.context["dialog_action"] == record_url()
+        assert response.context["page"]["dialog"]["action"] == record_url()
 
     def test_the_dialogs_keep_the_picks_for_the_way_back(self, client, campaign):
         location, query = generated(
             client, campaign, deployment_pick="3", side_job_pick="leave"
         )
         page = client.get(f"{location.split('#')[0]}&dialog=save")
-        action = page.context["dialog_action"]
+        action = page.context["page"]["dialog"]["action"]
         assert parse_qs(urlparse(action).query) == {
             "deployment_pick": ["3"],
             "side_job_pick": ["leave"],
         }
-        assert parse_qs(urlparse(page.context["dialog_cancel_url"]).query) == query
+        assert (
+            parse_qs(urlparse(page.context["page"]["dialog"]["cancelUrl"]).query)
+            == query
+        )
 
 
 @pytest.fixture
@@ -346,15 +342,23 @@ class TestConnecting:
             generator_url(),
             {"deployment": "3", "dialog": "save", "campaign": str(campaign.pk)},
         )
-        offered = response.context["scenario_dialog"]["battles"]
+        offered = response.context["page"]["dialog"]["battles"]
         assert [b["value"] for b in offered] == [str(battle.pk)]
+        other_page = client.get(
+            generator_url(),
+            {"deployment": "3", "dialog": "save", "campaign": str(other.pk)},
+        )
+        assert (
+            other_page.context["page"]["dialog"]["recoveryKey"]
+            != response.context["page"]["dialog"]["recoveryKey"]
+        )
         assert "name" not in response.context["dialog_form"].fields
 
     def test_battles_are_not_loaded_until_a_campaign_is_chosen(
         self, client, campaign, battle
     ):
         response = client.get(generator_url(), {"deployment": "3", "dialog": "save"})
-        assert response.context["scenario_dialog"]["battles"] == []
+        assert response.context["page"]["dialog"]["battles"] == []
 
     def test_a_battle_from_another_campaign_is_refused(
         self, client, campaign, battle, campaign_type
@@ -368,10 +372,8 @@ class TestConnecting:
     def test_a_player_not_in_the_battle_cannot_change_its_scenario(
         self, client, campaign, battle, player
     ):
-        # Players in a battle change its scenario on the battle's page,
-        # tested in test_views_battle_scenario_players.py.
-        assert not client.get(generator_url(), {"deployment": "3"}).context[
-            "may_connect"
+        assert not client.get(generator_url(), {"deployment": "3"}).context["page"][
+            "connectUrl"
         ]
         response = client.post(save_url(), connection_data(campaign, battle))
         assert "Only the arbitrator can change" in " ".join(
@@ -395,7 +397,7 @@ class TestConnecting:
         assert "This battle changed." in response.content.decode()
         battle.refresh_from_db()
         assert battle.scenario_rolls == {"crew": 1}
-        assert response.context["scenario_dialog"]["rolls"] == {
+        assert response.context["page"]["dialog"]["rolls"] == {
             "deployment": 6,
             "crew": 2,
         }
@@ -427,7 +429,7 @@ class TestConnecting:
             act.remove_battle(battle, revision=0)
         response = client.post(save_url(), connection_data(campaign, battle))
         assert "battle" in response.context["dialog_form"].errors
-        assert response.context["scenario_dialog"]["battles"] == []
+        assert response.context["page"]["dialog"]["battles"] == []
 
     def test_an_archived_campaign_is_refused(self, client, campaign, battle):
         with campaign_operation(campaign, actor=campaign.owner) as act:
@@ -440,7 +442,7 @@ class TestConnecting:
         del data["battle"]
         response = client.post(save_url(), data)
         assert "battle" in response.context["dialog_form"].errors
-        assert response.context["dialog"] == "save"
+        assert response.context["page"]["dialog"]["mode"] == "save"
 
     def test_repeating_the_connection_does_not_add_another_event(
         self, client, campaign, battle
@@ -467,7 +469,7 @@ class TestConnecting:
                 act.record_battle(date(2026, 10, 26), scenario=f"Battle {i}")
         with CaptureQueriesContext(connection) as large:
             response = client.get(generator_url(), query)
-        assert len(response.context["scenario_dialog"]["battles"]) == 13
+        assert len(response.context["page"]["dialog"]["battles"]) == 13
         assert len(large) <= len(small)
 
     def test_connecting_requires_a_post(self, client, campaign):
@@ -487,7 +489,7 @@ class TestRecordingFromTheGenerator:
     def test_a_campaign_must_be_chosen(self, client, campaign, player):
         response = client.post(record_url(), {"deployment": "6"})
         assert response.status_code == 200
-        assert response.context["dialog"] == "record"
+        assert response.context["page"]["dialog"]["mode"] == "record"
         assert "Select a campaign." in response.content.decode()
 
     def test_a_campaign_the_reader_has_no_place_in_is_refused(
@@ -589,9 +591,9 @@ def test_a_battle_link_keeps_its_campaign_and_battle_when_generating(
     assert query["campaign"] == [str(campaign.pk)]
     assert query["battle"] == [str(battle.pk)]
     page = client.get(response["Location"])
-    connection = client.get(page.context["save_url"])
-    assert connection.context["scenario_dialog"]["battle"] == str(battle.pk)
-    assert connection.context["scenario_dialog"]["revision"] == battle.revision
+    connection = client.get(page.context["page"]["connectUrl"])
+    assert connection.context["page"]["dialog"]["battle"] == str(battle.pk)
+    assert connection.context["page"]["dialog"]["revision"] == battle.revision
 
 
 def test_an_invalid_battle_link_does_not_expose_another_battle(client, campaign):
@@ -605,7 +607,7 @@ def test_an_invalid_battle_link_does_not_expose_another_battle(client, campaign)
         },
     )
     assert response.status_code == 200
-    assert response.context["scenario_dialog"]["revision"] is None
+    assert response.context["page"]["dialog"]["revision"] is None
 
 
 def test_battle_creation_accepts_an_optional_name_and_generated_components(
@@ -718,3 +720,157 @@ def test_archived_campaign_does_not_expose_a_battle_page(client, campaign, battl
     campaign.save(update_fields=["archived"])
     response = client.get(reverse("n26-battle", args=[campaign.pk, battle.pk]))
     assert response.status_code == 404
+
+
+@pytest.mark.parametrize("campaign_page", [False, True])
+def test_json_generation_and_reroll_have_replayable_urls(
+    client, campaign, campaign_page
+):
+    path = (
+        reverse("n26-scenario-generator", args=[campaign.pk])
+        if campaign_page
+        else generator_url()
+    )
+    before = campaign.events.count()
+
+    def read(path, data=None):
+        result = client.get(path, data, HTTP_ACCEPT="application/json")
+        assert result.status_code == 200
+        assert "no-store" in result.headers["Cache-Control"]
+        assert "Accept" in result.headers["Vary"]
+        return result.json()
+
+    first = read(
+        path,
+        {
+            "generate": 1,
+            "deployment_pick": "3",
+            "crew_pick": "leave",
+            "side_jobs": 2,
+            "side_job_pick": "escher-2",
+            "side_job_2_pick": "goliath-1",
+        },
+    )
+    assert "generate=" not in first["href"]
+    assert first["shareUrl"] == first["href"].removesuffix("#scenario")
+    assert [r["key"] for r in first["results"]] == [
+        "deployment",
+        "objective",
+        "side_job",
+        "side_job_2",
+    ]
+    assert first["results"][0]["entry"]["roll"] == 3
+    assert read(first["shareUrl"])["results"] == first["results"]
+    reroll = read(first["results"][2]["rerollUrl"])["reroll"]
+    second = read(path, {**dict(reroll["fields"]), "reroll_set": "orlock"})
+    assert second["reroll"] is None and "reroll" not in second["href"]
+    assert second["results"][2]["set"] == "orlock"
+    assert second["picks"]["sidePicks"] == ["orlock", "goliath-1"]
+    assert [r["entry"] for r in first["results"] if r["key"] != "side_job"] == [
+        r["entry"] for r in second["results"] if r["key"] != "side_job"
+    ]
+    assert read(second["href"])["results"] == second["results"]
+    printed = client.get(second["printUrl"])
+    assert [r.entry.label for r in printed.context["scenario"]] == [
+        r["entry"]["name"] for r in second["results"]
+    ]
+    assert campaign.events.count() == before
+
+
+def test_bad_live_picks_are_field_errors(client, campaign):
+    response = client.get(
+        generator_url(),
+        {"generate": 1, "deployment_pick": 88},
+        HTTP_ACCEPT="application/json",
+    )
+    assert response.status_code == 422
+    assert "deployment_pick" in response.json()["errors"]
+    response = client.get(
+        generator_url(),
+        {"side_job": "escher-1", "reroll": "side_job", "reroll_set": "missing"},
+        HTTP_ACCEPT="application/json",
+    )
+    assert response.status_code == 422
+    assert "reroll_set" in response.json()["errors"]
+
+
+@pytest.mark.parametrize("campaign_page", [False, True])
+def test_connecting_the_displayed_scenario_replays_the_original_change(
+    client, campaign, battle, campaign_page, endpoint_result
+):
+    path = (
+        reverse("n26-scenario-generator", args=[campaign.pk])
+        if campaign_page
+        else generator_url()
+    )
+    args = {
+        "deployment": 3,
+        "crew": 4,
+        "side_job": "escher-2",
+        "campaign": str(campaign.pk),
+        "battle": str(battle.pk),
+    }
+    headers = {"HTTP_ACCEPT": "application/json"}
+    page = client.get(path, args, **headers).json()
+    assert "battle=" not in page["shareUrl"] and "campaign=" not in page["shareUrl"]
+    opened = client.get(page["connectUrl"], **headers).json()
+    assert opened["results"][-1]["rerollUrl"]
+    dialog = opened["dialog"]
+    assert dialog["fixedCampaign"] is campaign_page
+    assert dialog["revision"] == battle.revision
+    data = {
+        **dialog["rolls"],
+        "campaign": dialog["campaign"],
+        "battle": dialog["battle"],
+        "revision": dialog["revision"],
+        "request_key": dialog["requestKey"],
+    }
+    assert (
+        client.post(dialog["action"], {**data, "battle": ""}, **headers).status_code
+        == 422
+    )
+
+    def post(**extra):
+        return client.post(dialog["action"], {**data, **extra}, **headers)
+
+    result = endpoint_result(post())
+    assert result["battleUrl"] == reverse("n26-battle", args=[campaign.pk, battle.pk])
+    assert result["requestKey"] == dialog["requestKey"]
+    assert endpoint_result(post())["message"] == "This scenario was already connected."
+    assert post(crew=1).status_code == 409
+    newer = client.get(page["connectUrl"], **headers).json()["dialog"]
+    assert newer["revision"] == dialog["revision"] + 1
+    assert newer["battles"][0]["components"] == [
+        r["entry"]["name"] for r in page["results"]
+    ]
+    assert post(request_key=newer["requestKey"], crew=2).status_code == 409
+    battle.refresh_from_db()
+    assert battle.scenario_rolls == {"deployment": 3, "crew": 4, "side_job": "escher-2"}
+    assert (
+        campaign.events.filter(
+            kind=CampaignEvent.Kind.SCENARIO_CHANGED, battle=battle
+        ).count()
+        == 1
+    )
+
+
+def test_battle_handoff_validates_the_campaign_without_writing(
+    client, campaign, player, endpoint_result
+):
+    headers = {"HTTP_ACCEPT": "application/json"}
+    before = campaign.events.count()
+    rolls = {"deployment": 4, "side_job": "escher-2"}
+    page = client.get(generator_url(), rolls, **headers).json()
+    dialog = client.get(page["recordUrl"], **headers).json()["dialog"]
+    assert dialog["mode"] == "record" and not dialog["battles"]
+    invalid = client.post(dialog["action"], rolls, **headers)
+    assert invalid.status_code == 422 and "campaign" in invalid.json()["errors"]
+    result = endpoint_result(
+        client.post(
+            dialog["action"], {**rolls, "campaign": str(campaign.pk)}, **headers
+        )
+    )
+    url = urlparse(result["nextUrl"])
+    assert url.path == reverse("n26-campaign-add-battle", args=[campaign.pk])
+    assert parse_qs(url.query) == {"deployment": ["4"], "side_job": ["escher-2"]}
+    assert campaign.events.count() == before and not campaign.battles.exists()

@@ -366,11 +366,14 @@ def test_original_deployment_diagrams_are_not_prefixed_twice(client, staff):
 
     for route in ("n26-generate-scenario", "n26-scenario-print"):
         response = client.get(reverse(route), {"deployment": "1"})
-        images = BeautifulSoup(response.content, "html.parser").find_all("img")
-        assert static("n26/scenarios/deployment-1.png") in [
-            image.get("src") for image in images
-        ]
-        assert not any("/static/static/" in image.get("src", "") for image in images)
+        if route == "n26-generate-scenario":
+            page = island_props(response.content, "scenario-generator")
+            sources = [result["entry"]["image"] for result in page["results"]]
+        else:
+            images = BeautifulSoup(response.content, "html.parser").find_all("img")
+            sources = [image.get("src", "") for image in images]
+        assert static("n26/scenarios/deployment-1.png") in sources
+        assert not any("/static/static/" in source for source in sources)
 
 
 def test_single_staged_page_publication_shows_an_incomplete_table_error(
@@ -503,7 +506,7 @@ def test_full_generators_reroll_with_retired_results_and_keep_menu_positions(
             side_job_3_pick="escher",
         )
     response = client.get(url, query)
-    props = island_props(response.content, "scenario-picks")
+    props = island_props(response.content, "scenario-generator")["picks"]
     expected = ["", draft.key, "escher"] if explicit_menus else [draft.key, "escher"]
     assert props["sidePicks"] == expected
     assert not props["errors"]
@@ -593,6 +596,7 @@ def test_full_generators_omit_reroll_when_no_sets_are_available(
     response = client.get(url, {"side_job": "escher-2", "reroll": "side_job"})
     assert response.status_code == 200
     assert response.context["scenario"]
-    assert not response.context["scenario_reroll"]
-    assert not response.context["reroll_links"]
-    assert not island_props(response.content, "scenario-picks")["sideJobSets"]
+    page = island_props(response.content, "scenario-generator")
+    assert not page["reroll"]
+    assert not any(result["rerollUrl"] for result in page["results"])
+    assert not page["picks"]["sideJobSets"]

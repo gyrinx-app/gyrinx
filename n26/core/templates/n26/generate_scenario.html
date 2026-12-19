@@ -1,87 +1,9 @@
 {% extends "n26/layouts/base.html" %}
-{% load navigation react scenario_controls %}
-{% comment %}
-Generate scenarios outside a campaign without saving. Redirect to a URL containing
-results and selections; connecting or recording opens a URL-selected campaign dialog.
-{% endcomment %}
+{% load navigation react %}
 {% block head_title %}Generate a scenario{% endblock head_title %}
 {% block nav_items %}
     {% include "n26/_nav.html" with here="scenario" %}
 {% endblock %}
 {% block content %}
-    {% scenario_pick_keys as scenario_query %}
-    <div class="flex flex-col gap-6">
-        <c-n26.page-header title="Generate a scenario"
-                           lead="Roll or choose components for a battle. Use the result to create a battle or connect it to an existing battle.">
-            {% if scenario %}
-                <c-slot name="breadcrumb_actions">
-                    <c-n26.share :url="share_url" :query_keys="scenario_query" />
-                </c-slot>
-            {% endif %}
-        </c-n26.page-header>
-        <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
-            <form method="get"
-                  id="scenario-components"
-                  action="{% url 'n26-generate-scenario' %}"
-                  class="flex scroll-mt-24 flex-col gap-5">
-                {% if request.GET.campaign %}
-                    <input type="hidden" name="campaign" value="{{ request.GET.campaign }}">
-                {% endif %}
-                {% if request.GET.battle %}
-                    <input type="hidden" name="battle" value="{{ request.GET.battle }}">
-                {% endif %}
-                <c-n26.form-section title="Scenario components"
-                                    :boxed="True"
-                                    description="Leave a component out if you already have it covered.">
-                    {% include "n26/includes/scenario_picks.html" %}
-                </c-n26.form-section>
-                <c-ui.error :form="form" name="__all__" />
-                <div class="flex flex-wrap items-center justify-end gap-2 pt-4">
-                    <c-ui.button type="submit" name="generate" value="1" variant="success">
-                        {% if scenario %}
-                            Generate again
-                        {% else %}
-                            Generate scenario
-                        {% endif %}
-                    </c-ui.button>
-                </div>
-            </form>
-            <c-n26.section id="scenario" title="Your scenario">
-                {% if wrong %}
-                    <p class="text-sm text-red-600 dark:text-red-400">
-                        This link names a component that is not on its table. Generate the scenario again.
-                    </p>
-                {% elif scenario %}
-                    {% include "n26/includes/scenario_results.html" with results=scenario %}
-                    {% comment %}
-                    Print without saving; show connection and recording actions only
-                    when the user has an eligible campaign.
-                    {% endcomment %}
-                    <div class="flex flex-wrap items-center justify-end gap-2 pt-4">
-                        <c-n26.share :url="share_url"
-                                     :query_keys="scenario_query"
-                                     label="Share result"
-                                     size="sm"
-                                     variant="ghost"
-                                     :compact="False" />
-                        {% scenario_link print_url "Print" icon="printer" %}
-                        {% if may_connect %}
-                            {% scenario_link save_url "Connect to battle" variant="default" %}
-                        {% endif %}
-                        {% if may_record %}
-                            {% scenario_link record_url "Create a battle" variant="primary" %}
-                        {% endif %}
-                    </div>
-                {% else %}
-                    <p class="text-sm text-muted">Choose what to roll, then generate the scenario. It appears here.</p>
-                {% endif %}
-            </c-n26.section>
-        </div>
-    </div>
-    {% if dialog %}
-        {% react_island "scenario-dialog" scenario_dialog %}
-    {% endif %}
-    {% if scenario_reroll %}
-        {% react_island "scenario-reroll" scenario_reroll %}
-    {% endif %}
+    {% react_island "scenario-generator" page %}
 {% endblock content %}

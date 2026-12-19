@@ -1,6 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { SaveScenario, type SaveScenarioProps } from "./SaveScenario";
+import {
+    SaveScenario,
+    type SaveScenarioProps,
+} from "../../scenarios/SaveScenario";
 
 afterEach(() => {
     vi.unstubAllGlobals();

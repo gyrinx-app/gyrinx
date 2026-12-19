@@ -78,3 +78,24 @@ def may_change_battle_scenario(battle, user, today=None):
     if battle.date < (today or timezone.localdate()):
         return False
     return battle.gangs.filter(owner=user).exists()
+
+
+def scenario_battles(user, campaigns, today=None):
+    """List the battles that pass may_change_battle_scenario in recording_campaigns."""
+    from django.db.models import Q
+    from django.utils import timezone
+
+    from n26.core.models import Battle
+
+    return (
+        Battle.objects.filter(archived=False, campaign__in=campaigns)
+        .filter(
+            Q(campaign__owner=user)
+            | Q(
+                gangs__owner=user,
+                date__gte=today or timezone.localdate(),
+                result=Battle.Result.NOT_RECORDED,
+            )
+        )
+        .distinct()
+    )
