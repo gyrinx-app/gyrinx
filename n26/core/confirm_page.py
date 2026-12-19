@@ -355,8 +355,8 @@ def remove_asset_page(request, campaign, campaign_asset, back):
         alert = _warning(
             "You cannot undo this",
             (
-                "Removing takes this asset out of the campaign. The log still "
-                "shows that it was added, and records that it was removed."
+                "This removes the asset from the campaign. The catalogue entry "
+                "and the campaign log stay in place."
             ),
         )
     page = _base(

@@ -1617,7 +1617,7 @@ class CampaignOperation:
         Reject duplicate labels and ownership changes after an asset or table exists.
         Compare against locked current values; an unchanged submission returns None.
         """
-        from n26.core.operations import Refusal
+        from n26.core.operations import FieldRefusal, Refusal
         from n26.library.models import AssetType
 
         if asset_type.campaign_type_id != self.campaign.additions_id:
@@ -1642,9 +1642,10 @@ class CampaignOperation:
             .exists()
         )
         if taken:
-            raise Refusal(
+            raise FieldRefusal(
+                "label_singular",
                 f"{self.campaign.name} already has an asset type called "
-                f"{label_singular}."
+                f"{label_singular}.",
             )
         if ownership != asset_type.ownership and (
             fixed := ownership_fixed_because(self.campaign, asset_type)

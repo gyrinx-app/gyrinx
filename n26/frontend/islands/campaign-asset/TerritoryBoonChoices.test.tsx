@@ -470,3 +470,42 @@ it("recovers a pending submission after reload using fresh credentials", async (
         window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
     ).toBe(true);
 });
+
+it("refreshes the holding income without replacing a pending boon choice", async () => {
+    const user = userEvent.setup();
+    const form = render(
+        <TerritoryBoonChoices {...props} onRefresh={vi.fn()} />,
+    );
+    await user.click(screen.getByRole("radio", { name: "Supplies" }));
+    const details = {
+        ...props.details,
+        income: { ...props.details.income, value: 70, contributed: 70 },
+    };
+    form.rerender(
+        <TerritoryBoonChoices
+            {...props}
+            snapshot="newer"
+            details={details}
+            onRefresh={vi.fn()}
+        />,
+    );
+    expect(
+        screen.getByRole("button", { name: "Income breakdown: 70¢" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Supplies" })).toHaveProperty(
+        "checked",
+        true,
+    );
+    const fetcher = vi
+        .fn()
+        .mockResolvedValue(
+            Response.json(
+                { error: "Review changed choices." },
+                { status: 409 },
+            ),
+        );
+    vi.stubGlobal("fetch", fetcher);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(fetcher.mock.calls[0][1].body.get("snapshot")).toBe("snapshot");
+    expect(await screen.findByText("Review changed choices.")).toBeTruthy();
+});

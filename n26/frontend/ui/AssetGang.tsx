@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import {
     Dialog,
     showSuccessToast,
+    runCampaignDialog,
     useWorkflowForm,
     FieldErrorSummary,
     Breadcrumbs,
@@ -18,6 +19,8 @@ import {
     type BadgeMark,
 } from ".";
 import { fieldErrors } from "../http/command";
+import { EditHolding, dialogHref, type EditHoldingProps } from "./EditHolding";
+import { CommandConfirmation, type ConfirmActionProps } from "./Confirmation";
 
 type Person = {
     name: string;
@@ -120,10 +123,34 @@ export function AssetGang(props: AssetGangProps) {
     return <OwnershipForm {...props} />;
 }
 
-type Saved = { message: string; table?: unknown; detail?: unknown };
+export type HoldingResult = {
+    message: string;
+    table?: unknown;
+    detail?: unknown;
+    changes?: unknown;
+};
 
-export function useOwnership(onSaved: (result: Saved) => void) {
-    const [page, setPage] = useState<AssetGangProps>();
+type HoldingPage =
+    | ({ kind: "edit" } & EditHoldingProps)
+    | ({
+          kind: "remove";
+          fromDetail: boolean;
+          campaignHref: string;
+          command: NonNullable<ConfirmActionProps["command"]>;
+      } & ConfirmActionProps)
+    | ({ kind?: undefined } & AssetGangProps);
+
+export function useHoldingDialog(
+    onSaved: (result: HoldingResult) => void,
+    {
+        onNavigate,
+        refresh,
+    }: {
+        onNavigate?: (href: string) => void;
+        refresh?: () => Promise<void>;
+    } = {},
+) {
+    const [page, setPage] = useState<HoldingPage>();
     async function open(href: string) {
         const response = await fetch(href, {
             headers: { Accept: "application/json" },
@@ -132,30 +159,86 @@ export function useOwnership(onSaved: (result: Saved) => void) {
         if (!response.ok || response.redirected)
             throw new Error("Unavailable asset");
         const data = await response.json();
-        if (!data.requestKey || !data.action || !Array.isArray(data.gangs))
+        if (
+            !data.action ||
+            !data.csrfToken ||
+            !(data.kind === "edit"
+                ? data.commandHref &&
+                  data.values?.snapshot &&
+                  data.fields?.name &&
+                  data.fields?.income
+                : data.kind === "remove"
+                  ? data.command?.requestKey &&
+                    data.command?.revision &&
+                    Array.isArray(data.alerts)
+                  : data.requestKey && Array.isArray(data.gangs))
+        )
             throw new Error("Invalid asset form");
         setPage(data);
     }
-    return {
-        open,
-        dialog: page && (
-            <OwnershipForm
+    function dismiss() {
+        setPage(undefined);
+    }
+    function saved(result: HoldingResult) {
+        dismiss();
+        onSaved(result);
+        showSuccessToast(result.message);
+    }
+    function review() {
+        if (!page?.kind) return;
+        const href = page.action;
+        const back =
+            page.kind === "edit"
+                ? page.campaignHref + "#assets"
+                : page.campaignHref;
+        dismiss();
+        void runCampaignDialog(async () => {
+            await refresh?.();
+            await open(href);
+        }).catch(() =>
+            onNavigate ? onNavigate(back) : window.location.assign(back),
+        );
+    }
+    let dialog;
+    if (page?.kind === "edit") {
+        dialog = (
+            <EditHolding
                 {...page}
-                dismiss={() => setPage(undefined)}
-                onSaved={(result) => {
-                    setPage(undefined);
-                    onSaved(result);
-                    showSuccessToast(result.message);
+                onDismiss={dismiss}
+                onSaved={saved}
+                onReview={review}
+            />
+        );
+    } else if (page?.kind === "remove") {
+        dialog = (
+            <CommandConfirmation
+                page={page}
+                command={page.command}
+                onNavigate={onNavigate}
+                dialog={{
+                    href: dialogHref(page.action),
+                    onDismiss: dismiss,
+                    onReview: review,
+                    navigateOnSave: page.fromDetail,
+                    onUpdated(data) {
+                        if (typeof data.message !== "string" || !data.changes)
+                            return false;
+                        saved({ message: data.message, changes: data.changes });
+                        return true;
+                    },
                 }}
             />
-        ),
-    };
+        );
+    } else if (page) {
+        dialog = <OwnershipForm {...page} dismiss={dismiss} onSaved={saved} />;
+    }
+    return { open, dialog };
 }
 
 function OwnershipForm(
     props: AssetGangProps & {
         dismiss?: () => void;
-        onSaved?: (result: Saved) => void;
+        onSaved?: (result: HoldingResult) => void;
     },
 ) {
     const { dismiss } = props;

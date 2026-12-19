@@ -1,4 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import {
+    mountHoldingDialogs,
+    holdingForm,
+    removeForm,
+} from "../../test/holdings";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { CampaignAsset, type CampaignAssetProps } from "./CampaignAsset";
@@ -15,7 +20,7 @@ const props: CampaignAssetProps = {
             label: "Edit",
             href: "/asset/edit/?from=detail",
             variant: "default",
-            dialog: false,
+            dialog: true,
         },
         {
             label: "Transfer",
@@ -27,7 +32,7 @@ const props: CampaignAssetProps = {
             label: "Remove",
             href: "/asset/remove/?from=detail",
             variant: "danger",
-            dialog: false,
+            dialog: true,
         },
     ],
     details: {
@@ -221,4 +226,81 @@ it("shows an em dash when a status boon has no picker", () => {
     });
     expect(screen.getByText("—")).toBeTruthy();
     expect(screen.queryByText("Resolve →")).toBeNull();
+});
+
+it("renames an asset and shows its updated income", async () => {
+    mountHoldingDialogs();
+    const user = userEvent.setup();
+    const detail = {
+        ...props,
+        title: "Foundry",
+        details: {
+            ...props.details,
+            income: { ...props.details.income, value: 49, contributed: 49 },
+        },
+    };
+    const fetcher = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(holdingForm(true)))
+        .mockResolvedValueOnce(
+            Response.json({ message: "Asset saved.", detail }),
+        );
+    vi.stubGlobal("fetch", fetcher);
+    try {
+        render(<CampaignAsset {...props} onRefreshEditor={vi.fn()} />);
+        await user.click(screen.getByRole("link", { name: "Edit" }));
+        const editor = within(await screen.findByRole("dialog"));
+        await user.type(editor.getByRole("textbox"), "Foundry");
+        await user.type(editor.getByRole("spinbutton"), "49");
+        await user.click(editor.getByRole("button", { name: "Save" }));
+        expect(
+            await screen.findByRole("heading", { name: "Foundry" }),
+        ).toBeTruthy();
+        expect(
+            screen.getByRole("button", { name: "Income breakdown: 49¢" }),
+        ).toBeTruthy();
+        expect(document.title).toBe("Foundry | Gyrinx");
+        expect(fetcher.mock.calls[1][0]).toContain("?from=detail&dialog=1");
+        expect(document.activeElement).toBe(
+            screen.getByRole("link", { name: "Edit" }),
+        );
+    } finally {
+        vi.unstubAllGlobals();
+        sessionStorage.clear();
+    }
+});
+
+it("returns to the campaign only after removing the open holding", async () => {
+    mountHoldingDialogs();
+    const user = userEvent.setup();
+    const navigate = vi.fn();
+    const nextUrl = "/campaign/?asset_group=holder#assets";
+    const fetcher = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(removeForm(true)))
+        .mockResolvedValueOnce(
+            Response.json({
+                nextUrl,
+                requestKey: "remove",
+                message: "Removed Foundry.",
+            }),
+        );
+    vi.stubGlobal("fetch", fetcher);
+    try {
+        render(
+            <CampaignAsset
+                {...props}
+                onRefreshEditor={vi.fn()}
+                onNavigate={navigate}
+            />,
+        );
+        await user.click(screen.getByRole("link", { name: "Remove" }));
+        const confirmation = within(await screen.findByRole("dialog"));
+        expect(navigate).not.toHaveBeenCalled();
+        await user.click(confirmation.getByRole("button", { name: "Remove" }));
+        expect(navigate).toHaveBeenCalledWith(nextUrl);
+    } finally {
+        vi.unstubAllGlobals();
+        sessionStorage.clear();
+    }
 });

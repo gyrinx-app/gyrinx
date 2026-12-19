@@ -35,6 +35,8 @@ def initial_form(holding, user):
             "holding": str(holding.pk),
             "actor": user.pk,
             "modified": holding.modified.isoformat(),
+            "holder": str(holding.holder_id),
+            "revision": holding.ownership_revision,
             "values": original,
         },
         salt=SALT,
@@ -89,6 +91,10 @@ def change(campaign, holding, user, data):
             if current_values != desired and (
                 current.modified.isoformat() != snapshot["modified"]
                 or current_values != snapshot["values"]
+                or str(current.holder_id)
+                != snapshot.get("holder", str(current.holder_id))
+                or current.ownership_revision
+                != snapshot.get("revision", current.ownership_revision)
             ):
                 result.conflict = True
                 result.current = current_values

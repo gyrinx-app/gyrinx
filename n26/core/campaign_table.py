@@ -365,11 +365,11 @@ def asset_table_props(table):
                         "separatorBefore": False,
                     }
                     for label, href, dialog, tone in (
-                        ("Edit", entry.edit_href, False, "default"),
+                        ("Edit", entry.edit_href, True, "default"),
                         (entry.transfer_label, entry.transfer_href, True, "default"),
                         ("Unassign", entry.unassign_href, True, "default"),
                         ("Assign", entry.assign_href, True, "default"),
-                        ("Remove", entry.remove_href, False, "danger"),
+                        ("Remove", entry.remove_href, True, "danger"),
                     )
                     if href
                 ],

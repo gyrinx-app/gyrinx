@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { removeForm } from "../../test/holdings";
 import { CommandConfirmation } from "../../ui/Confirmation";
 import { ConfirmAction, type ConfirmActionProps } from "./ConfirmAction";
 
@@ -536,6 +537,52 @@ it("returns to settings after archiving or restoring a definition", async () => 
                 unmount();
             }
         }
+    } finally {
+        vi.unstubAllGlobals();
+        sessionStorage.clear();
+    }
+});
+
+it("confirms the original holding after a lost reply", async () => {
+    const onNavigate = vi.fn();
+    const form = removeForm();
+    const nextUrl = "/campaign/?asset_sort=name#assets";
+    const fetcher = vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError("Offline"))
+        .mockResolvedValueOnce(
+            Response.json({ requestKey: "remove", nextUrl }),
+        );
+    vi.stubGlobal("fetch", fetcher);
+    try {
+        const first = render(
+            <CommandConfirmation
+                page={form}
+                command={form.command}
+                onNavigate={onNavigate}
+            />,
+        );
+        fireEvent.submit(submitted("Remove").form);
+        await screen.findByRole("button", { name: "Retry save" });
+        first.unmount();
+        render(
+            <CommandConfirmation
+                page={{ ...form, csrfToken: "fresh" }}
+                command={{
+                    ...form.command,
+                    requestKey: "other",
+                    revision: "new",
+                }}
+                onNavigate={onNavigate}
+            />,
+        );
+        fireEvent.submit(submitted("Retry save").form);
+        await waitFor(() => expect(onNavigate).toHaveBeenCalledWith(nextUrl));
+        expect(fetcher.mock.calls[1][1].body.get("request_key")).toBe("remove");
+        expect(fetcher.mock.calls[1][1].body.get("revision")).toBe("checked");
+        expect(fetcher.mock.calls[1][1].body.get("csrfmiddlewaretoken")).toBe(
+            "fresh",
+        );
     } finally {
         vi.unstubAllGlobals();
         sessionStorage.clear();

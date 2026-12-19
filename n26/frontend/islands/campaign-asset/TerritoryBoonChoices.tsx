@@ -63,7 +63,19 @@ function choiceValues(
 }
 
 export function TerritoryBoonChoices(initial: EditorProps) {
-    const [props, setProps] = useState<TerritoryBoonChoicesProps>(initial);
+    // A holding edit refreshes income while an unsaved boon choice still
+    // belongs to the original selection and its signed snapshot.
+    const [saved, setSaved] = useState<{
+        source: EditorProps["details"];
+        editor: TerritoryBoonChoicesProps;
+    }>({ source: initial.details, editor: initial });
+    const props =
+        saved.source === initial.details
+            ? saved.editor
+            : { ...saved.editor, details: initial.details };
+    function setProps(editor: TerritoryBoonChoicesProps) {
+        setSaved({ source: initial.details, editor });
+    }
     const [revision, setRevision] = useState(0);
     return (
         <BoonForm

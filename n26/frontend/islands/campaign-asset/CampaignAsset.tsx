@@ -1,4 +1,4 @@
-import { useOwnership } from "../../ui/AssetGang";
+import { useHoldingDialog } from "../../ui/AssetGang";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import {
     Breadcrumbs,
@@ -85,6 +85,7 @@ export type CampaignAssetProps = {
 
 type PageProps = CampaignAssetProps & {
     onOpenDialog?: (href: string) => Promise<void>;
+    onNavigate?: (href: string) => void;
     onRefreshEditor: (
         editor: TerritoryBoonChoicesProps,
     ) => Promise<TerritoryBoonChoicesProps>;
@@ -384,10 +385,11 @@ function History({
 export function CampaignAsset({
     onOpenDialog,
     onRefreshEditor,
+    onNavigate,
     ...initial
 }: PageProps) {
     const [props, setProps] = useState(initial);
-    const ownership = useOwnership(({ detail }) => {
+    function applyDetail(detail: unknown) {
         if (
             !detail ||
             typeof detail !== "object" ||
@@ -397,7 +399,23 @@ export function CampaignAsset({
             setError("Saved. Reload the asset to see the changes.");
             return;
         }
-        setProps(detail as CampaignAssetProps);
+        const next = detail as CampaignAssetProps;
+        setProps(next);
+        document.title = next.title + " | Gyrinx";
+    }
+    const holding = useHoldingDialog(({ detail }) => applyDetail(detail), {
+        onNavigate,
+        async refresh() {
+            const url = new URL(location.href);
+            url.searchParams.set("holding_summary", "1");
+            const response = await fetch(url.pathname + url.search, {
+                headers: { Accept: "application/json" },
+                redirect: "error",
+                cache: "no-store",
+            });
+            if (!response.ok) throw new Error("Could not refresh the asset");
+            applyDetail(await response.json());
+        },
     });
     const [error, setError] = useState("");
     return (
@@ -415,12 +433,12 @@ export function CampaignAsset({
             actions={
                 <AssetActions
                     actions={props.actions}
-                    onOpenDialog={onOpenDialog ?? ownership.open}
+                    onOpenDialog={onOpenDialog ?? holding.open}
                     onError={setError}
                 />
             }
         >
-            {ownership.dialog}
+            {holding.dialog}
             {error && <InlineError>{error}</InlineError>}
             {props.editor ? (
                 <TerritoryBoonChoices

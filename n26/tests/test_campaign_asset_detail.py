@@ -131,9 +131,8 @@ def test_held_actions_follow_existing_owner_and_arbitrator_permissions(
     page = island_props(response.content, "campaign-asset")
     assert {action["label"] for action in page["actions"]} == labels
     for action in page["actions"]:
-        assert action["dialog"] == (action["label"] != "Edit")
-        if action["dialog"]:
-            assert "from=detail" in action["href"]
+        assert action["dialog"] is True
+        assert "from=detail" in action["href"]
 
 
 @pytest.mark.parametrize("person", ["arbitrator", "player", "reader"])
@@ -166,7 +165,7 @@ def test_asset_dropdown_keeps_permission_gated_links_and_dialog_fetches(
     for action in entry["actions"]:
         assert str(campaign.pk) in action["href"]
         assert str(holding.pk) in action["href"]
-        assert action["dialog"] == (action["label"] not in {"Edit", "Remove"})
+        assert action["dialog"] is True
 
 
 def test_unclaimed_asset_offers_assign_remove_only_to_arbitrator(client, setup):
@@ -183,9 +182,9 @@ def test_unclaimed_asset_offers_assign_remove_only_to_arbitrator(client, setup):
     page = island_props(response.content, "campaign-asset")
     assert page["details"]["holder"] == ""
     assert {action["label"]: action["dialog"] for action in page["actions"]} == {
-        "Edit": False,
+        "Edit": True,
         "Assign": True,
-        "Remove": False,
+        "Remove": True,
     }
     client.force_login(player)
     assert client.get(address(campaign, holding)).context["actions"] == []
@@ -1148,3 +1147,234 @@ def test_ownership_commands(client, setup, endpoint_result):
         and b"n26-campaign-gangs" in summary.content
     )
     assert b'n26-campaign-assets"' not in summary.content
+
+
+def holding_editor(client, campaign, holding, verb, query=""):
+    response = client.get(
+        reverse("n26-campaign-asset-" + verb, args=[campaign.pk, holding.pk]) + query,
+        HTTP_ACCEPT="application/json",
+    )
+    assert response.status_code == 200
+    assert "no-store" in response.headers["Cache-Control"]
+    assert "Accept" in response.headers["Vary"]
+    return response.json()
+
+
+def removal_data(page):
+    return {
+        "request_key": page["command"]["requestKey"],
+        "revision": page["command"]["revision"],
+    }
+
+
+def test_edit_holding_updates_the_gang_and_detail(client, setup, endpoint_result):
+    from n26.core.models import CampaignEvent
+    from n26.core.reconcile import assert_reconciled
+
+    _, _, campaign, holding, first, _ = setup
+    query = "?asset_sort=-income&asset_group=holder"
+    editor = holding_editor(client, campaign, holding, "edit", query)
+    data = {**editor["values"], "name": "The Forge", "income": "65"}
+    before = LedgerEvent.objects.count()
+    target = editor["commandHref"] + "&dialog=1"
+    payload = endpoint_result(client.post(target, data, HTTP_ACCEPT="application/json"))
+    changes = payload["changes"]
+    table = next(t for t in changes["assets"] if t["entries"])
+    assert (table["sort"], table["group"]) == ("-income", "holder")
+    assert table["entries"][0]["name"] == "The Forge"
+    assert table["entries"][0]["income"]["value"] == 65
+    owner = next(g for g in changes["gangs"]["gangs"] if g["id"] == str(first.gang.pk))
+    assert any(
+        name["name"] == "The Forge"
+        for item in owner["assets"]
+        for name in item["names"]
+    )
+    assert changes["activity"]["acts"]
+    detail = endpoint_result(
+        client.post(target + "&from=detail", data, HTTP_ACCEPT="application/json")
+    )["detail"]
+    assert detail["title"] == detail["breadcrumbs"][-1]["label"] == "The Forge"
+    assert detail["details"]["income"]["value"] == 65
+    assert "asset_sort=-income" in detail["breadcrumbs"][1]["href"]
+    assert campaign.events.filter(kind=CampaignEvent.Kind.ASSET_EDITED).count() == 1
+    assert LedgerEvent.objects.count() == before
+    assert_reconciled(first.gang)
+
+
+def test_remove_holding_replays_after_the_row_is_gone(client, setup, endpoint_result):
+    from n26.core.models import CampaignEvent
+    from n26.core.reconcile import assert_reconciled
+
+    arb, _, campaign, holding, first, _ = setup
+    with campaign_operation(campaign, actor=arb) as op:
+        op.unassign(holding)
+        duplicate = op.add_asset(holding.asset, name=holding.name)
+    before = LedgerEvent.objects.count()
+    query = "?asset_sort=-income&asset_group=holder"
+    page = holding_editor(client, campaign, holding, "remove", query)
+    data = removal_data(page)
+    target = page["action"] + "&dialog=1"
+    for _ in range(2):
+        response = endpoint_result(
+            client.post(target, data, HTTP_ACCEPT="application/json")
+        )
+        assert response["requestKey"] == data["request_key"]
+        assert (
+            response["nextUrl"]
+            == reverse("n26-campaign", args=[campaign.pk]) + query + "#assets"
+        )
+        rows = [e for t in response["changes"]["assets"] for e in t["entries"]]
+        assert [e["id"] for e in rows] == [str(duplicate.pk)]
+    assert client.get(page["action"]).url == response["nextUrl"]
+    other = holding_editor(client, campaign, duplicate, "remove")
+    assert (
+        client.post(other["action"], data, HTTP_ACCEPT="application/json").status_code
+        == 422
+    )
+    assert (
+        client.post(
+            target, {**data, "revision": "changed"}, HTTP_ACCEPT="application/json"
+        ).status_code
+        == 422
+    )
+    assert campaign.events.filter(kind=CampaignEvent.Kind.ASSET_REMOVED).count() == 1
+    assert campaign.campaign_assets.get().pk == duplicate.pk
+    assert LedgerEvent.objects.count() == before
+    assert_reconciled(first.gang)
+
+
+@pytest.mark.parametrize(
+    "change", ["rename", "claimed", "released", "battle", "removed"]
+)
+def test_removal_must_still_match_the_confirmation(client, setup, change):
+    arb, _, campaign, holding, first, second = setup
+    with campaign_operation(campaign, actor=arb) as op:
+        op.unassign(holding)
+    page = holding_editor(client, campaign, holding, "remove", "?from=detail")
+    assert page["cancelUrl"] == address(campaign, holding)
+    if change == "battle":
+        battle = stake_battle(campaign, holding, first, second, 1)
+    else:
+        with campaign_operation(campaign, actor=arb) as op:
+            if change == "rename":
+                op.edit_asset(holding, name="Another site")
+            elif change == "removed":
+                op.remove_asset(holding)
+            else:
+                op.assign(holding, second)
+                if change == "released":
+                    op.unassign(holding)
+    before = campaign.events.count()
+    response = client.post(
+        page["action"], removal_data(page), HTTP_ACCEPT="application/json"
+    )
+    assert response.status_code == 409
+    assert response.json()["code"] == "revision_conflict"
+    assert campaign.events.count() == before
+    assert campaign.campaign_assets.exists() == (change != "removed")
+    if change == "battle":
+        fresh = holding_editor(client, campaign, holding, "remove", "?from=detail")
+        assert "one battle" in fresh["notes"][0]
+        result = client.post(
+            fresh["action"] + "&dialog=1",
+            removal_data(fresh),
+            HTTP_ACCEPT="application/json",
+        )
+        assert result.status_code == 200
+        assert result.json()["nextUrl"].endswith("#assets")
+        battle.refresh_from_db()
+        assert battle.stake_id is None
+        assert battle.result == Battle.Result.DRAW
+
+
+def test_removal_requires_the_arbitrator_and_the_reviewed_copy(client, setup):
+    arb, player, campaign, holding, _, _ = setup
+    with campaign_operation(campaign, actor=arb) as op:
+        op.unassign(holding)
+        other = op.add_asset(holding.asset, name=holding.name)
+    page = holding_editor(client, campaign, holding, "remove")
+    data = removal_data(page)
+    headers = {"HTTP_ACCEPT": "application/json"}
+    assert client.post(page["action"], {}, **headers).status_code == 422
+    assert (
+        client.post(page["action"], {**data, "revision": "bad"}, **headers).status_code
+        == 422
+    )
+    wrong = holding_editor(client, campaign, other, "remove")
+    assert client.post(wrong["action"], data, **headers).status_code == 409
+    client.force_login(player)
+    assert client.get(page["action"], **headers).status_code == 404
+    assert client.post(page["action"], data, **headers).status_code == 404
+    client.logout()
+    assert client.post(page["action"], data, **headers).status_code == 401
+    assert campaign.campaign_assets.count() == 2
+
+
+def test_holding_dialog_refresh_queries_do_not_grow_per_copy(client, setup):
+    arbitrator, _, campaign, holding, first, second = setup
+    editor = holding_editor(client, campaign, holding, "edit", "?asset_group=holder")
+    target = editor["commandHref"] + "&dialog=1"
+
+    def queries(expected_rows):
+        with CaptureQueriesContext(connection) as captured:
+            response = client.post(
+                target, editor["values"], HTTP_ACCEPT="application/json"
+            )
+        assert response.status_code == 200
+        tables = response.json()["changes"]["assets"]
+        assert sum(len(table["entries"]) for table in tables) == expected_rows
+        return len(captured)
+
+    with campaign_operation(campaign, actor=arbitrator) as op:
+        op.assign(op.add_asset(holding.asset, name="South gate"), second)
+        op.add_asset(holding.asset, name="West gate")
+    queries(3)
+    before = queries(3)
+    with campaign_operation(campaign, actor=arbitrator) as op:
+        for index in range(9):
+            item = op.add_asset(holding.asset, name=f"Side gate {index}")
+            if index % 3:
+                op.assign(item, first if index % 2 else second)
+    assert queries(12) <= before
+
+
+def test_holding_review_uses_current_details_and_checks_permissions(client, setup):
+    _, player, campaign, holding, first, _ = setup
+    target = address(campaign, holding) + "?holding_summary=1&asset_sort=-income"
+    response = client.get(target, HTTP_ACCEPT="application/json")
+    assert response.status_code == 200
+    assert "no-store" in response.headers["Cache-Control"]
+    assert response.json()["details"]["holder"] == first.gang.name
+    assert "asset_sort=-income" in response.json()["breadcrumbs"][1]["href"]
+    client.force_login(player)
+    assert client.get(target, HTTP_ACCEPT="application/json").status_code == 404
+
+
+def test_removing_an_asset_counts_archived_stakes_separately(client, setup):
+    arb, _, campaign, holding, first, second = setup
+    with campaign_operation(campaign, actor=arb) as op:
+        op.unassign(holding)
+    archived = stake_battle(campaign, holding, first, second, 1)
+    original = holding_editor(client, campaign, holding, "remove")
+    with campaign_operation(campaign, actor=arb) as op:
+        op.remove_battle(archived, revision=archived.revision)
+    response = client.post(
+        original["action"], removal_data(original), HTTP_ACCEPT="application/json"
+    )
+    assert response.status_code == 409
+    page = holding_editor(client, campaign, holding, "remove")
+    assert "from one archived battle." in page["notes"][0]
+    active = stake_battle(campaign, holding, first, second, 2)
+    reviewed = holding_editor(client, campaign, holding, "remove")
+    assert "one active battle and one archived battle" in reviewed["notes"][0]
+    assert (
+        client.post(
+            reviewed["action"], removal_data(reviewed), HTTP_ACCEPT="application/json"
+        ).status_code
+        == 200
+    )
+    for battle in (archived, active):
+        battle.refresh_from_db()
+        assert battle.stake_id is None
+        assert battle.result == Battle.Result.DRAW
+    assert archived.archived and not active.archived

@@ -1,8 +1,9 @@
 import { CampaignViewLink } from "./CampaignViewLink";
-import { useOwnership } from "../../ui/AssetGang";
+import { useHoldingDialog } from "../../ui/AssetGang";
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import {
     ActionMenu,
+    applyCampaignChanges,
     Card,
     Text,
     SplitRow,
@@ -32,22 +33,32 @@ export function CampaignAssets(
     },
 ) {
     const [props, setInventory] = useState<CampaignAssetsProps>(initial);
-    const ownership = useOwnership(({ table }) => {
-        if (
-            !table ||
-            typeof table !== "object" ||
-            !("entries" in table) ||
-            !Array.isArray(table.entries)
-        ) {
-            setError("Saved. Reload the campaign to see the changes.");
-            return;
-        }
-        setInventory(table as CampaignAssetsProps);
-        if (initial.refresh)
-            void runCampaignDialog(initial.refresh).catch(() =>
-                setError("Saved. Reload the campaign to refresh gang totals."),
-            );
-    });
+    const holding = useHoldingDialog(
+        ({ table, changes }) => {
+            if (changes) {
+                if (!applyCampaignChanges(changes))
+                    setError("Saved. Reload the campaign to see the changes.");
+                return;
+            }
+            if (
+                !table ||
+                typeof table !== "object" ||
+                !("entries" in table) ||
+                !Array.isArray(table.entries)
+            ) {
+                setError("Saved. Reload the campaign to see the changes.");
+                return;
+            }
+            setInventory(table as CampaignAssetsProps);
+            if (initial.refresh)
+                void runCampaignDialog(initial.refresh).catch(() =>
+                    setError(
+                        "Saved. Reload the campaign to refresh gang totals.",
+                    ),
+                );
+        },
+        { refresh: initial.refresh },
+    );
     const [view, setView] = useState<TableView>({
         sort: props.sort,
         group: props.group,
@@ -60,20 +71,27 @@ export function CampaignAssets(
     const { pending, requests } = useCampaignDialogRequests();
     const id = useId();
     const returnRow = useRef("");
+    const section = useRef<HTMLElement>(null);
+    const neighbour = useRef("");
     useEffect(() => {
         // Loading disables the trigger. Regrouping can replace its entire row.
-        if (!returnRow.current || opening || pending || ownership.dialog)
-            return;
+        if (!returnRow.current || opening || pending || holding.dialog) return;
         if (document.activeElement === document.body) {
-            const row = document
-                .getElementById(returnRow.current)
-                ?.closest("tr");
-            row?.querySelector<HTMLButtonElement>(
-                "button[aria-haspopup]",
-            )?.focus();
+            const row = (
+                document.getElementById(returnRow.current) ??
+                document.getElementById(neighbour.current)
+            )?.closest("tr");
+            const target =
+                row?.querySelector<HTMLButtonElement>(
+                    "button[aria-haspopup]",
+                ) ??
+                section.current?.querySelector<HTMLElement>(
+                    "a[href],button:not(:disabled)",
+                );
+            target?.focus();
         }
         returnRow.current = "";
-    }, [opening, pending, ownership.dialog, error]);
+    }, [opening, pending, holding.dialog, error]);
     useEffect(() => {
         alive.current = true;
         function restore() {
@@ -127,6 +145,11 @@ export function CampaignAssets(
         event.preventDefault();
         if (openingRef.current || requests.current.size) return;
         returnRow.current = rowId;
+        const rows = Array.from(
+            section.current?.querySelectorAll('th[scope="row"]') ?? [],
+        );
+        const index = rows.findIndex((el) => el.id === rowId);
+        neighbour.current = (rows[index + 1] ?? rows[index - 1])?.id ?? "";
         event.currentTarget
             .querySelector<HTMLButtonElement>("button[aria-haspopup]")
             ?.focus({ preventScroll: true });
@@ -135,7 +158,7 @@ export function CampaignAssets(
         setError("");
         try {
             await runCampaignDialog(() =>
-                (initial.onOpenDialog ?? ownership.open)(href),
+                (initial.onOpenDialog ?? holding.open)(href),
             );
         } catch {
             if (alive.current)
@@ -207,10 +230,11 @@ export function CampaignAssets(
         },
     ];
     return (
-        <section className="min-w-0 wrap-anywhere">
+        <section ref={section} className="min-w-0 wrap-anywhere">
             <Card flush header={header}>
-                {ownership.dialog}
+                {holding.dialog}
                 <SortableTable
+                    mobileCards
                     id={id}
                     label={`${props.plural} inventory`}
                     view={view}
@@ -225,7 +249,7 @@ export function CampaignAssets(
                     error={error}
                     empty={`No ${props.plural.toLowerCase()} yet.`}
                     renderRows={(entries, groupId) => (
-                        <tbody key={groupId ?? "all"}>
+                        <tbody key={groupId ?? "all"} className="max-md:block">
                             {entries.map((entry) => {
                                 const rowId = `${id}-entry-${entry.id}`;
                                 const headers = (index: number) =>
@@ -237,14 +261,17 @@ export function CampaignAssets(
                                         .filter(Boolean)
                                         .join(" ");
                                 return (
-                                    <tr key={entry.id}>
+                                    <tr
+                                        key={entry.id}
+                                        className="max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto_auto] max-md:items-center max-md:py-2 max-md:hover:bg-transparent! max-md:[&>td]:py-1! max-md:[&>th]:py-1!"
+                                    >
                                         <th
                                             id={rowId}
                                             scope="row"
                                             headers={[`${id}-col-0`, groupId]
                                                 .filter(Boolean)
                                                 .join(" ")}
-                                            className="min-w-32 max-w-48 whitespace-normal! [overflow-wrap:anywhere]"
+                                            className="min-w-32 max-w-48 whitespace-normal! [overflow-wrap:anywhere] max-md:min-w-0 max-md:max-w-none max-md:pr-1!"
                                         >
                                             <Link
                                                 href={hrefFor(entry.href)}
@@ -261,33 +288,42 @@ export function CampaignAssets(
                                         </th>
                                         <td
                                             headers={headers(1)}
-                                            className="text-right tabular-nums whitespace-nowrap"
+                                            className="text-right tabular-nums whitespace-nowrap max-md:px-1!"
                                         >
                                             <IncomeTooltip {...entry.income} />
                                         </td>
                                         <td
                                             headers={headers(2)}
-                                            className="w-1/3 min-w-40 max-w-64 [overflow-wrap:anywhere]"
+                                            className={`w-1/3 min-w-40 max-w-64 [overflow-wrap:anywhere] max-md:col-span-full max-md:w-auto max-md:max-w-none ${!entry.held && view.group ? "max-md:hidden" : ""}`}
                                         >
                                             {entry.held ? (
                                                 <Link href={entry.holderHref}>
                                                     {entry.holder}
                                                 </Link>
                                             ) : (
-                                                <span className="text-muted">
+                                                <Text as="span" variant="muted">
                                                     Unclaimed
-                                                </span>
+                                                </Text>
                                             )}
                                         </td>
                                         <td
                                             headers={headers(3)}
-                                            className="min-w-32 max-w-64 break-words text-sm [overflow-wrap:anywhere]"
+                                            className={`min-w-32 max-w-64 break-words text-sm [overflow-wrap:anywhere] max-md:col-span-full max-md:max-w-none ${entry.boon ? "" : "max-md:hidden"}`}
                                         >
+                                            {entry.boon && (
+                                                <Text
+                                                    as="span"
+                                                    variant="muted"
+                                                    className="md:hidden"
+                                                >
+                                                    Boon ·{" "}
+                                                </Text>
+                                            )}
                                             {entry.boon || "—"}
                                         </td>
                                         <td
                                             headers={headers(4)}
-                                            className="w-12 text-right"
+                                            className="w-12 text-right max-md:col-start-3 max-md:row-start-1 max-md:w-auto max-md:pl-1!"
                                             onClick={(event) =>
                                                 void open(event, rowId)
                                             }

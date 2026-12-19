@@ -2,20 +2,17 @@ import { type ComponentProps, useState } from "react";
 import { fieldErrors, type FormErrors } from "../../http/command";
 import {
     Breadcrumbs,
-    Button,
-    ButtonLink,
     Field,
-    FieldErrorSummary,
-    FormActions,
     FormSection,
     Input,
     RadioCard,
     RadioCards,
     UserLink,
-    WorkflowPage,
     useWorkflowForm,
     Stack,
 } from "../../ui";
+import { CommandFormPage } from "../../ui/CommandFormPage";
+import { isTypeSettings, type AssetTypeSettings } from "./settings";
 
 type FieldName = "label_singular" | "label_plural" | "display_group";
 type Current = Record<
@@ -33,7 +30,8 @@ export interface EditAssetTypeProps {
     commandHref: string;
     csrfToken: string;
     recoveryKey: string;
-    values: Record<FieldName | "ownership" | "snapshot", string>;
+    values: Record<FieldName | "ownership", string> &
+        ({ snapshot: string } | { request_key: string });
     fields: Record<FieldName | "ownership", { label: string; help: string }>;
     ownershipNote: string;
     ownerships: Array<{ value: string; label: string; description: string }>;
@@ -58,14 +56,34 @@ export function EditAssetType(
     props: EditAssetTypeProps & {
         onNavigate?: (url: string) => void;
         onReload?: () => void;
+        onDismiss?: () => void;
+        onReview?: () => void;
+        onSaved?: (settings: AssetTypeSettings, message: string) => void;
     },
 ) {
     const [current, setCurrent] = useState(props.conflict);
     const form = useWorkflowForm({
         ...props,
+        commandHref: props.onSaved
+            ? props.commandHref + "?settings=1"
+            : props.commandHref,
         initialConflict: !!props.conflict,
         interpret(status, data) {
-            if (status === 200 && typeof data.nextUrl === "string")
+            if (
+                status === 200 &&
+                props.onSaved &&
+                typeof data.message === "string" &&
+                isTypeSettings(data.settings)
+            ) {
+                props.onSaved(data.settings, data.message);
+                return { kind: "updated" };
+            }
+            if (
+                status === 200 &&
+                typeof data.nextUrl === "string" &&
+                data.nextUrl.startsWith("/") &&
+                new URL(data.nextUrl, location.href).origin === location.origin
+            )
                 return { kind: "saved", nextUrl: data.nextUrl };
             if (
                 status === 409 &&
@@ -82,12 +100,12 @@ export function EditAssetType(
         },
     });
     const conflict = form.conflicted ? current : null;
-    const { values, setValues, errors, pending, uncertain, notice, summary } =
-        form;
+    const { values, setValues, errors } = form;
+    const adding = "request_key" in values;
     return (
-        <WorkflowPage
+        <CommandFormPage
             title={props.heading}
-            lead={`Only ${props.campaignName} has this asset type.`}
+            lead={`This asset type belongs to ${props.campaignName}.`}
             breadcrumb={
                 <Breadcrumbs
                     items={[
@@ -99,48 +117,41 @@ export function EditAssetType(
                     ]}
                 />
             }
-            method="post"
+            workflow={form}
+            csrfToken={props.csrfToken}
             action={props.action}
-            onSubmit={form.save}
-            aria-busy={pending}
-            footer={
-                <FormActions>
-                    {conflict ? (
-                        <Button
-                            type="button"
-                            variant="primary"
-                            onClick={() => form.review(props.action)}
-                        >
-                            Review current asset type
-                        </Button>
-                    ) : (
-                        <Button
-                            type="submit"
-                            variant="success"
-                            disabled={pending}
-                            busy={pending}
-                        >
-                            {uncertain ? "Retry save" : "Save asset type"}
-                        </Button>
-                    )}
-                    <ButtonLink href={props.back} variant="ghost">
-                        Cancel
-                    </ButtonLink>
-                </FormActions>
+            inlineFields={[
+                "label_singular",
+                "label_plural",
+                "display_group",
+                ...(props.ownershipNote ? [] : ["ownership"]),
+            ]}
+            cancelUrl={props.back}
+            onDismiss={props.onDismiss}
+            submitLabel={
+                conflict
+                    ? "Review current asset type"
+                    : form.uncertain
+                      ? "Retry save"
+                      : adding
+                        ? "Add asset type"
+                        : "Save asset type"
             }
+            onReview={
+                conflict
+                    ? () => form.review(props.onReview ?? props.action)
+                    : undefined
+            }
+            variant={conflict ? "primary" : "success"}
         >
-            <input
-                type="hidden"
-                name="csrfmiddlewaretoken"
-                value={props.csrfToken}
-            />
-            <input type="hidden" name="snapshot" value={values.snapshot} />
-            {form.hasErrors && (
-                <FieldErrorSummary
-                    ref={summary}
-                    aria-label="Save errors"
-                    messages={[errors.__all__, errors.snapshot, notice]}
+            {adding ? (
+                <input
+                    type="hidden"
+                    name="request_key"
+                    value={values.request_key}
                 />
+            ) : (
+                <input type="hidden" name="snapshot" value={values.snapshot} />
             )}
             {conflict && (
                 <div
@@ -163,76 +174,73 @@ export function EditAssetType(
                     </p>
                 </div>
             )}
-            <fieldset disabled={form.frozen} className="contents">
-                <Stack spacing="page">
-                    <FormSection boxed title="The asset type">
-                        {(
-                            [
-                                "label_singular",
-                                "label_plural",
-                                "display_group",
-                            ] as const
-                        ).map((name) => (
-                            <Field
-                                key={name}
-                                label={`${props.fields[name].label}${name === "label_singular" ? " *" : ""}`}
-                                description={props.fields[name].help}
-                                descriptionPlacement="before"
-                                htmlFor={`asset-type-${name}`}
-                                errors={errors[name]}
-                            >
-                                <Input
-                                    name={name}
-                                    autoComplete="off"
-                                    maxLength={200}
-                                    required={name === "label_singular"}
-                                    value={values[name]}
-                                    onChange={(event) =>
+
+            <Stack spacing="page">
+                <FormSection boxed title="Labels">
+                    {(
+                        [
+                            "label_singular",
+                            "label_plural",
+                            "display_group",
+                        ] as const
+                    ).map((name) => (
+                        <Field
+                            key={name}
+                            label={`${props.fields[name].label}${name === "label_singular" ? " *" : ""}`}
+                            description={props.fields[name].help}
+                            descriptionPlacement="before"
+                            htmlFor={`asset-type-${name}`}
+                            errors={errors[name]}
+                        >
+                            <Input
+                                name={name}
+                                autoComplete="off"
+                                maxLength={200}
+                                required={name === "label_singular"}
+                                value={values[name]}
+                                onChange={(event) =>
+                                    setValues({
+                                        ...values,
+                                        [name]: event.target.value,
+                                    })
+                                }
+                            />
+                        </Field>
+                    ))}
+                </FormSection>
+                <FormSection boxed title="Ownership">
+                    {props.ownershipNote ? (
+                        <>
+                            <p className="text-sm">{props.ownershipNote}</p>
+                            <input
+                                type="hidden"
+                                name="ownership"
+                                value={values.ownership}
+                            />
+                        </>
+                    ) : (
+                        <RadioCards
+                            legend="Ownership *"
+                            errors={errors.ownership}
+                        >
+                            {props.ownerships.map((choice) => (
+                                <RadioCard
+                                    key={choice.value}
+                                    name="ownership"
+                                    {...choice}
+                                    checked={values.ownership === choice.value}
+                                    onChange={() =>
                                         setValues({
                                             ...values,
-                                            [name]: event.target.value,
+                                            ownership: choice.value,
                                         })
                                     }
                                 />
-                            </Field>
-                        ))}
-                    </FormSection>
-                    <FormSection boxed title="Ownership">
-                        {props.ownershipNote ? (
-                            <>
-                                <p className="text-sm">{props.ownershipNote}</p>
-                                <input
-                                    type="hidden"
-                                    name="ownership"
-                                    value={values.ownership}
-                                />
-                            </>
-                        ) : (
-                            <RadioCards
-                                legend="Ownership *"
-                                errors={errors.ownership}
-                            >
-                                {props.ownerships.map((choice) => (
-                                    <RadioCard
-                                        key={choice.value}
-                                        name="ownership"
-                                        {...choice}
-                                        checked={
-                                            values.ownership === choice.value
-                                        }
-                                        onChange={() =>
-                                            setValues({
-                                                ...values,
-                                                ownership: choice.value,
-                                            })
-                                        }
-                                    />
-                                ))}
-                            </RadioCards>
-                        )}
-                    </FormSection>
-                </Stack>
-            </fieldset>
-        </WorkflowPage>
+                            ))}
+                        </RadioCards>
+                    )}
+                </FormSection>
+            </Stack>
+        </CommandFormPage>
     );
 }

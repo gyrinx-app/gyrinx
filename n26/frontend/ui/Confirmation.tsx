@@ -331,6 +331,7 @@ export function ConfirmationBody({
 
 type ConfirmationDialog = {
     href: string;
+    navigateOnSave?: boolean;
     returnFocusId?: string;
     onDismiss: () => void;
     onPending?: (value: boolean) => void;
@@ -368,7 +369,7 @@ export function CommandConfirmation({
                 data.requestKey !== workflow.values.request_key
             )
                 return null;
-            if (dialog)
+            if (dialog && !dialog.navigateOnSave)
                 return dialog.onUpdated(data) ? { kind: "updated" } : null;
             if (
                 typeof data.nextUrl === "string" &&

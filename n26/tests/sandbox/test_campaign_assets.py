@@ -769,7 +769,13 @@ class TestTheAssetsOnTheCampaignPage:
         action = props["action"]
         if held:
             assign_asset(campaign_assets[0], gang)
-        response = client.post(action)
+        response = client.post(
+            action,
+            {
+                "request_key": props["command"]["requestKey"],
+                "revision": props["command"]["revision"],
+            },
+        )
         assert response.status_code == 302
         assert response["Location"] == current + "#assets"
         assert campaign.campaign_assets.count() == (2 if held else 1)
@@ -785,7 +791,7 @@ class TestTheAssetsOnTheCampaignPage:
         props = island_props(client.get(address).content.decode(), "confirm-action")
         assert props["alerts"][0]["title"] == f"{gang.name} holds this asset"
         assert "Unassign it first" in props["alerts"][0]["body"]
-        assert props["submitLabel"] == "Remove"
+        assert props["submitLabel"] == ""
         response = client.post(
             reverse(
                 "n26-campaign-asset-remove", args=[campaign.pk, campaign_assets[0].pk]

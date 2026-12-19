@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { captureSuccessToasts } from "../../test/toasts";
-import { useOwnership } from "../../ui/AssetGang";
+import { useHoldingDialog } from "../../ui/AssetGang";
 import { expect, it, vi, afterEach } from "vitest";
 import { AssetGang, type AssetGangProps } from "../../ui/AssetGang";
 
@@ -200,7 +200,9 @@ it("updates ownership without replacing neighbouring controls", async () => {
     const toasts = captureSuccessToasts();
     function Table() {
         const [message, setMessage] = useState("");
-        const ownership = useOwnership((result) => setMessage(result.message));
+        const ownership = useHoldingDialog((result) =>
+            setMessage(result.message),
+        );
         return (
             <>
                 <input aria-label="Search" />
