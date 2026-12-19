@@ -788,6 +788,60 @@ class TestAuthoringPages:
         assert response.url == reverse("authoring-action-grant", args=[action.pk])
         assert not action.staged
 
+    def test_mixed_cycle_usage_stays_with_the_action_and_its_outcomes(
+        self, admin_client, default_pack, homebrew, make_profile
+    ):
+        from n26.library import authoring as a
+
+        profile = make_profile("Lookout")
+        marks = a.create_counter("Marks", pack=homebrew)
+        stat = a.create_stat("A", "Awareness", pack=homebrew)
+        check = a.create_outcome(
+            "Practice",
+            a.model_check(
+                profile.profile_type,
+                stat,
+                marks,
+                pass_amount=3,
+                fail_amount=1,
+                pack=homebrew,
+            ),
+            pack=homebrew,
+        )
+        extra = a.create_outcome(
+            "Bring back salvage",
+            a.apply_changes(a.give_gang_credits(17, pack=homebrew), pack=homebrew),
+            pack=homebrew,
+        )
+        response = admin_client.post(
+            reverse("authoring-create", args=["action"]),
+            {
+                "draft": draft(
+                    name="Yard watch",
+                    useMode="free",
+                    requiresEndedCycle=True,
+                    allowRepeatInCycle=True,
+                    cycleFighterLimit="2",
+                    warnSelectedFighterAction=True,
+                    outcomes=[
+                        {"existing": str(check.pk)},
+                        {"existing": str(extra.pk), "additionalUse": True},
+                    ],
+                )
+            },
+        )
+        assert response.status_code == 302
+        action = Action.objects.get(name="Yard watch")
+        assert response.url == reverse("authoring-action-grant", args=[action.pk])
+        assert action.allow_repeat_in_cycle and action.warn_selected_fighter_action
+        assert action.cycle_fighter_limit == 2
+        assert list(action.outcomes.values_list("outcome_id", "additional_use")) == [
+            (check.pk, False),
+            (extra.pk, True),
+        ]
+        assert not check.model_check.warn_patient_action
+        assert grant_to_profiles(action, [profile.pk]) == 1
+
     def test_grant_page_selects_multiple_fighter_entries(
         self, admin_client, default_pack, make_profile
     ):

@@ -123,15 +123,13 @@ second one with the same name.
 
 To try a different action with the same advancement results:
 
-1. Open **Actions → New action**. Give it a distinct name and choose **After a
-   cycle**.
-2. Under **Uses**, choose **Earn uses from a rank table**. Select **XP** and
-   **Standard fighter ranks**. The action tracks XP; each fighter uses the rank
-   table it holds. Selecting the table here does not give it to a fighter.
-3. Under **Outcomes**, choose **Use existing outcome → Advancement**. To make a
-   separate outcome instead, choose **Create outcome → Resolve advancement**
-   and select the **Advancement** slot. The slot already contains the roll table
-   and results; this form does not edit those results.
+1. Open **Actions → New action**. Give it a distinct name and choose **Fighter edit page**.
+2. Under **Outcomes**, choose **Use existing outcome → Advancement**. To make a
+   separate outcome, choose **Create outcome → Resolve advancement** and
+   select the **Advancement** slot. The slot contains the roll table and results.
+3. Under **Usage**, choose **Earn uses from a rank table**. Select **XP** and
+   **Standard fighter ranks**. The action tracks XP. Each fighter uses the rank
+   table they hold. Grant that table separately.
 4. Review and create the action. On the next page, grant it to a test fighter
    entry. That entry also needs **Standard fighter ranks** and the
    **Advancement** slot, granted as built-ins or through modifiers. Creating
@@ -708,6 +706,24 @@ is for the Shivver, and **Tend Arthromite** is for the Nomad Arthromite Herder.
 **Fighter actions and advancement table** includes Suit Evolution and Suit
 Maintenance. Spyrers use the same Train action.
 
+## Set the rules for a post-cycle action
+
+In **Actions → New action**, choose **Post-cycle sequence** and add the
+outcomes the player can choose. Open **Usage** to set the price and cycle rules.
+
+- Choose **Ordinary** for an outcome that uses the fighter’s normal action.
+  Choose **Additional** for an extra use of that outcome once per cycle.
+- **May repeat this action** lets a fighter repeat an ordinary use. A different
+  ordinary action still prompts a warning. Each use has the same price.
+- **Selected fighter gives up their action** appears when an outcome selects
+  another fighter. Players see a warning if that fighter acts in the same cycle,
+  whichever action they take first.
+- **Fighters per gang per cycle** counts each acting fighter once. Leave it
+  blank for no limit.
+
+Check **Review**, then create the action and grant it to the appropriate entries.
+Players and arbitrators can record an exception after reviewing a warning.
+
 ## Train after a cycle
 
 On **Foundations**, create **Train**. Models with the shared XP counter can
@@ -726,11 +742,11 @@ On **Foundations**, create **Territory credit actions**. This sets up Work
 Territory, Terrorise Territory and Grub’s Up and grants them to the applicable
 subtypes and fighter entries.
 
-In **Action builder**, choose **Post-cycle sequence**. Enter the number of
-different fighters who may take the action for the gang. Leave it blank for
-an uncapped action. Add an **Apply changes** outcome. Under **Changes, in
-order**, choose **Give gang credits** and enter the amount. Grant the action
-to the fighter entries that can use it.
+In **Action builder**, choose **Post-cycle sequence**. Add an **Apply
+changes** outcome. Under **Changes**, choose **Give gang credits** and
+enter the amount. Under **Usage**, set **Fighters per gang per cycle**
+or leave it blank for no limit. Grant the action to the fighter entries
+that can use it.
 
 For a fighter skill such as Tireless Worker, attach a modifier targeting the
 model. Choose **Adds credits to an action**, select Work Territory and enter
@@ -786,8 +802,8 @@ To define another way to visit, choose **Post-cycle sequence** in the
 Points to visit** for a fixed amount or **Add Trade Points from counter**
 for a model’s effective value. Under **Offer this outcome**, select the
 counter that qualifies the model. A modifier on a skill or fighter entry can
-supply that counter. Under **Cycle allowance**, choose whether the outcome
-uses the ordinary action or grants one additional use. Grant the action
+supply that counter. Under **Usage → Cycle allowance**, choose **Ordinary**
+or **Additional** for each outcome. Grant the action
 to the eligible models.
 
 ## Suit Evolution and Suit Maintenance actions
@@ -799,8 +815,9 @@ recruitment allowance. Granting an action does not spend these resources.
 
 Suit Evolution has **May repeat this action** enabled. A fighter with 8 Kill
 Count can use it twice in a cycle. To allow this on another action, choose
-**after a cycle**, leave the earned allowance blank and enable **May repeat
-this action**. Each fighter still counts once towards any gang fighter limit.
+**Fighter edit page** or **Post-cycle sequence**. Under **Usage**, choose a
+price or **No use price**, then enable **May repeat this action**. Each fighter
+still counts once towards any gang fighter limit.
 
 ### Check action access
 

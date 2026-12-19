@@ -13,6 +13,172 @@ const props: ActionBuilderProps = {
 };
 
 describe("action builder", () => {
+    it("keeps allowances with their outcomes and restores a saved mixed-use action", async () => {
+        const user = userEvent.setup();
+        const { container } = render(
+            <ActionBuilder
+                {...props}
+                outcomes={[
+                    {
+                        value: "drill",
+                        label: "Practice",
+                        detail: "Gain XP",
+                        choosesFighter: true,
+                    },
+                    {
+                        value: "salvage",
+                        label: "Salvage",
+                        detail: "Earn credits",
+                    },
+                ]}
+                draft={JSON.stringify({
+                    name: "Yard watch",
+                    timing: "post_cycle",
+                    requiresEndedCycle: true,
+                    useMode: "free",
+                    allowRepeatInCycle: true,
+                    cycleFighterLimit: "1",
+                    warnSelectedFighterAction: true,
+                    outcomes: [{ existing: "drill" }, { existing: "salvage" }],
+                })}
+            />,
+        );
+        const step = (name: string) =>
+            user.click(screen.getByRole("button", { name }));
+        await step("3. Usage");
+        expect(document.activeElement).toBe(
+            screen.getByRole("heading", { name: "Usage" }).parentElement,
+        );
+        expect(
+            (
+                screen.getByLabelText(
+                    "May repeat this action",
+                ) as HTMLInputElement
+            ).checked,
+        ).toBe(true);
+        expect(
+            (
+                screen.getByLabelText(
+                    "Selected fighter gives up their action",
+                ) as HTMLInputElement
+            ).checked,
+        ).toBe(true);
+        await user.selectOptions(
+            screen.getByLabelText("Cycle allowance for Salvage"),
+            "additional",
+        );
+        await step("2. Outcomes");
+        await user.click(
+            screen.getAllByRole("button", { name: "Move outcome up" })[1],
+        );
+        await step("3. Usage");
+        expect(
+            (
+                screen.getByLabelText(
+                    "Cycle allowance for Salvage",
+                ) as HTMLSelectElement
+            ).value,
+        ).toBe("additional");
+        await step("4. Review");
+        expect(screen.getByText("1 fighter per cycle")).toBeTruthy();
+        expect(screen.getByText("May repeat this action")).toBeTruthy();
+        expect(screen.getByText("Gives up their action")).toBeTruthy();
+        const saved = JSON.parse(
+            container.querySelector<HTMLInputElement>('input[name="draft"]')!
+                .value,
+        );
+        expect(saved.allowRepeatInCycle).toBe(true);
+        expect(saved.outcomes[0]).toMatchObject({
+            existing: "salvage",
+            additionalUse: true,
+        });
+        expect(saved.outcomes[1]).toMatchObject({
+            existing: "drill",
+            additionalUse: false,
+        });
+
+        await step("3. Usage");
+        await user.selectOptions(
+            screen.getByLabelText("Cycle allowance for Practice"),
+            "additional",
+        );
+        expect(screen.queryByLabelText("May repeat this action")).toBeNull();
+        await step("4. Review");
+        expect(
+            JSON.parse(
+                container.querySelector<HTMLInputElement>(
+                    'input[name="draft"]',
+                )!.value,
+            ).allowRepeatInCycle,
+        ).toBe(false);
+    });
+
+    it("clears hidden cycle rules but keeps repeat use available on fighter edit", async () => {
+        const user = userEvent.setup();
+        const { container } = render(
+            <ActionBuilder
+                {...props}
+                draft={JSON.stringify({
+                    name: "Yard watch",
+                    requiresEndedCycle: true,
+                    useMode: "free",
+                    cycleFighterLimit: "2",
+                    warnSelectedFighterAction: true,
+                    outcomes: [
+                        {
+                            name: "Practice",
+                            operation: "model_check",
+                            eligibilityCounter: "xp",
+                        },
+                        {
+                            name: "Salvage",
+                            operation: "record_action",
+                            additionalUse: true,
+                        },
+                    ],
+                })}
+            />,
+        );
+        const step = (name: string) =>
+            user.click(screen.getByRole("button", { name }));
+        const saved = () =>
+            JSON.parse(
+                container.querySelector<HTMLInputElement>(
+                    'input[name="draft"]',
+                )!.value,
+            );
+        await step("3. Usage");
+        await user.click(screen.getByLabelText("May repeat this action"));
+        await step("1. Action");
+        await user.click(
+            screen.getByRole("radio", { name: /Fighter edit page/ }),
+        );
+        await step("3. Usage");
+        expect(
+            screen.queryByLabelText("Fighters per gang per cycle"),
+        ).toBeNull();
+        expect(
+            screen.queryByLabelText("Selected fighter gives up their action"),
+        ).toBeNull();
+        expect(
+            screen.queryByLabelText("Cycle allowance for Salvage"),
+        ).toBeNull();
+        await step("4. Review");
+        expect(saved()).toMatchObject({
+            allowRepeatInCycle: true,
+            cycleFighterLimit: "",
+            warnSelectedFighterAction: false,
+            outcomes: [{ eligibilityCounter: "" }, { additionalUse: false }],
+        });
+        await step("3. Usage");
+        await user.click(
+            screen.getByRole("radio", { name: /Earn a use from battle XP/ }),
+        );
+        expect(screen.queryByLabelText("May repeat this action")).toBeNull();
+        await step("4. Review");
+        expect(saved().allowRepeatInCycle).toBe(false);
+    });
+
     it("keeps the author's guidance when reviewing a record-only outcome", async () => {
         const user = userEvent.setup();
         const { container } = render(
@@ -25,7 +191,7 @@ describe("action builder", () => {
                 })}
             />,
         );
-        await user.click(screen.getByRole("button", { name: "3. Outcomes" }));
+        await user.click(screen.getByRole("button", { name: "2. Outcomes" }));
         await user.selectOptions(
             screen.getByRole("combobox", { name: "Outcome 1 operation" }),
             "record_action",
@@ -72,7 +238,7 @@ describe("action builder", () => {
         );
         const step = (name: string) =>
             user.click(screen.getByRole("button", { name }));
-        await step("3. Outcomes");
+        await step("2. Outcomes");
         await user.selectOptions(
             screen.getByLabelText("Check results"),
             "fighter",
@@ -89,7 +255,6 @@ describe("action builder", () => {
             screen.getByLabelText("Warn about other actions on this fighter"),
             "escort",
         );
-        await user.click(screen.getByLabelText(/Warn if the selected fighter/));
         const pass = within(screen.getByRole("group", { name: "On a pass" }));
         const fail = within(
             screen.getByRole("group", { name: "On a failure" }),
@@ -103,8 +268,12 @@ describe("action builder", () => {
         await user.click(
             fail.getByLabelText("Move equipment to the gang stash"),
         );
+        await step("3. Usage");
+        await user.click(
+            screen.getByLabelText("Selected fighter gives up their action"),
+        );
         await step("4. Review");
-        await step("3. Outcomes");
+        await step("2. Outcomes");
         expect(
             (
                 within(
@@ -154,14 +323,18 @@ describe("action builder", () => {
                 })}
             />,
         );
-        await user.click(screen.getByRole("button", { name: "3. Outcomes" }));
-        await user.click(screen.getByLabelText(/Warn if the selected fighter/));
+        await user.click(screen.getByRole("button", { name: "3. Usage" }));
+        await user.click(
+            screen.getByLabelText("Selected fighter gives up their action"),
+        );
+        await user.click(screen.getByRole("button", { name: "2. Outcomes" }));
         await user.selectOptions(
             screen.getByLabelText("Existing outcome"),
             "credits",
         );
+        await user.click(screen.getByRole("button", { name: "3. Usage" }));
         expect(
-            screen.queryByLabelText(/Warn if the selected fighter/),
+            screen.queryByLabelText("Selected fighter gives up their action"),
         ).toBeNull();
         await user.click(screen.getByRole("button", { name: "4. Review" }));
         const saved = JSON.parse(
@@ -197,7 +370,7 @@ describe("action builder", () => {
                     'input[name="draft"]',
                 )!.value,
             ).outcomes[0].fighterDetails;
-        await step("3. Outcomes");
+        await step("2. Outcomes");
         await step("Add detail");
         await user.selectOptions(
             screen.getByLabelText("Counter", { exact: true }),
@@ -206,7 +379,7 @@ describe("action builder", () => {
         await step("Move detail 2 up");
         await step("4. Review");
         expect(saved()).toEqual(["xp", "condition"]);
-        await step("3. Outcomes");
+        await step("2. Outcomes");
         await step("Remove detail 1");
         await step("Remove detail 1");
         await step("4. Review");
@@ -230,6 +403,7 @@ describe("action builder", () => {
         await user.click(
             screen.getByRole("radio", { name: /Post-cycle sequence/ }),
         );
+        await user.click(screen.getByRole("button", { name: "3. Usage" }));
         await user.type(
             screen.getByLabelText("Fighters per gang per cycle"),
             "2",
@@ -248,7 +422,7 @@ describe("action builder", () => {
     it("saves a battle XP threshold and requires a positive whole number", async () => {
         const user = userEvent.setup();
         const { container } = render(<ActionBuilder {...props} />);
-        await user.click(screen.getByRole("button", { name: "2. Uses" }));
+        await user.click(screen.getByRole("button", { name: "3. Usage" }));
         await user.click(
             screen.getByRole("radio", { name: /Earn a use from battle XP/ }),
         );
@@ -262,7 +436,7 @@ describe("action builder", () => {
         expect(
             screen.getByText("Enter a battle XP threshold of at least 1."),
         ).toBeTruthy();
-        await user.click(screen.getByRole("button", { name: "2. Uses" }));
+        await user.click(screen.getByRole("button", { name: "3. Usage" }));
         await user.clear(
             screen.getByRole("spinbutton", {
                 name: "Minimum XP in one battle",
@@ -299,7 +473,7 @@ describe("action builder", () => {
                 }) as HTMLInputElement
             ).value,
         ).toBe("");
-        await user.click(screen.getByRole("button", { name: "3. Outcomes" }));
+        await user.click(screen.getByRole("button", { name: "2. Outcomes" }));
         expect(
             screen.getByRole("textbox", { name: "Outcome 1 name" }),
         ).toBeTruthy();
@@ -334,9 +508,9 @@ describe("action builder", () => {
             screen.getByRole("textbox", { name: "Action name" }),
             "Suit Evolution",
         );
-        await user.click(screen.getByRole("button", { name: "2. Uses" }));
+        await user.click(screen.getByRole("button", { name: "3. Usage" }));
         await user.click(screen.getByRole("radio", { name: /No use price/ }));
-        await user.click(screen.getByRole("button", { name: "3. Outcomes" }));
+        await user.click(screen.getByRole("button", { name: "2. Outcomes" }));
         await user.click(
             screen.getByRole("button", { name: "+ Create outcome" }),
         );
@@ -466,7 +640,7 @@ describe("action builder", () => {
                 })}
             />,
         );
-        await user.click(screen.getByRole("button", { name: "2. Uses" }));
+        await user.click(screen.getByRole("button", { name: "3. Usage" }));
         await user.click(
             screen.getByRole("radio", { name: /Earn uses from a rank table/ }),
         );
@@ -507,7 +681,7 @@ it("retains shared conditions and independent reward dice after review", async (
             })}
         />,
     );
-    await user.click(screen.getByRole("button", { name: "3. Outcomes" }));
+    await user.click(screen.getByRole("button", { name: "2. Outcomes" }));
     await user.selectOptions(
         screen.getByRole("combobox", { name: "Outcome 1 operation" }),
         "roll_for_result",
@@ -563,7 +737,7 @@ it("retains the source, type and threshold for an extra boon", async () => {
             })}
         />,
     );
-    await user.click(screen.getByRole("button", { name: "3. Outcomes" }));
+    await user.click(screen.getByRole("button", { name: "2. Outcomes" }));
     await user.selectOptions(
         screen.getByRole("combobox", { name: "Outcome 1 operation" }),
         "collect_boon",
