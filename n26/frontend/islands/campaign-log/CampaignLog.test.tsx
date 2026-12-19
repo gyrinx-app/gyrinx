@@ -105,6 +105,31 @@ it("filters through a GET form and links the dice roll", () => {
     expect(screen.getByText("Rust Kings")).toBeTruthy();
 });
 
+it("underlines the roll and battle without joining their links or underlining the actor", () => {
+    const day = page.days[0];
+    const act = {
+        ...day.acts[0],
+        spans: [
+            { text: "recorded a roll", href: "/n26/campaigns/dust/rolls/1/" },
+            { text: " in ", href: "" },
+            { text: "Stand-off", href: "/n26/campaigns/dust/battles/2/" },
+        ],
+    };
+    render(<CampaignLog {...page} days={[{ ...day, acts: [act] }]} />);
+    for (const { text, href } of act.spans.filter((span) => span.href)) {
+        const link = screen.getByRole("link", { name: text });
+        expect(link.getAttribute("href")).toBe(href);
+        expect(link.firstElementChild?.classList.contains("underline")).toBe(
+            true,
+        );
+    }
+    const actor = screen.getByRole("link", { name: "player" });
+    expect(actor.closest("p")?.textContent).toBe(
+        "player recorded a roll in Stand-off",
+    );
+    expect(actor.querySelector(".underline")).toBeNull();
+});
+
 it("offers clear filters only when the log is narrowed", () => {
     render(
         <CampaignLog

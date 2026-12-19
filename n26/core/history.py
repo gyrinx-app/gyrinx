@@ -1635,9 +1635,10 @@ def _tell_campaign(e, catalogue=None):
             if roll.miniature_id:
                 spans.append(Span(f" · model: {roll.miniature.name}"))
             if roll.battle_id:
+                spans.append(Span(" in "))
                 spans.append(
                     Span(
-                        f" in {roll.battle.title}",
+                        roll.battle.title,
                         reverse("n26-battle", args=[e.campaign_id, roll.battle_id]),
                     )
                 )

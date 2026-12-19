@@ -5,6 +5,7 @@ from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
+from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -275,6 +276,27 @@ class TestRecordingPages:
         assert "Rare item available." in body
         assert "Rare item bought." in body
         assert "cleared the outcome note for Rare trade" in body
+
+    def test_latest_activity_separates_the_roll_and_battle_links(
+        self, client, campaign
+    ):
+        with campaign_operation(campaign, actor=campaign.owner) as act:
+            battle = act.record_battle(date(2026, 10, 2), scenario="Stand-off")
+            roll = act.record_roll(
+                request_key=uuid4(),
+                reason="Rare trade",
+                dice="d6",
+                source="manual",
+                rolled=5,
+                battle=battle,
+            )
+        page = client.get(reverse("n26-campaign", args=[campaign.pk]))
+        log = BeautifulSoup(page.content, "html.parser").select_one("#n26-campaign-log")
+        sentence = log.find("a", href=roll_url(roll)).find_parent("p")
+        assert "Rare trade in Stand-off" in sentence.get_text()
+        battle_url = reverse("n26-battle", args=[campaign.pk, battle.pk])
+        assert sentence.find("a", href=battle_url).get_text() == "Stand-off"
+        assert len(sentence.select("a > span.underline")) == 2
 
     def test_archiving_retains_roll_attribution_and_blocks_new_rolls(
         self, client, campaign, player

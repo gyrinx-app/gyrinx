@@ -103,7 +103,7 @@ function ActRow({ act }: { act: Act }) {
                 {act.time}
             </Text>
             <div className="min-w-0 flex-1">
-                <Text variant="body">
+                <Text variant="body" className="wrap-anywhere">
                     {act.actor && (
                         <Text as="span" variant="emphasis">
                             {act.actor}
@@ -112,7 +112,12 @@ function ActRow({ act }: { act: Act }) {
                     {act.actor ? " " : null}
                     {act.spans.map((span, index) =>
                         span.href ? (
-                            <Link key={index} href={span.href} tone="current">
+                            <Link
+                                key={index}
+                                href={span.href}
+                                tone="current"
+                                underline="always"
+                            >
                                 {span.text}
                             </Link>
                         ) : (

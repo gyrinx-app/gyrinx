@@ -2632,6 +2632,12 @@ def recipes():
         "linkDanger": classes(
             '<c-n26.link href="/" tone="danger">Delete</c-n26.link>', "a", "span"
         ),
+        "linkUnderline": {
+            mode: classes(
+                f'<c-n26.link href="/" underline="{mode}">Name</c-n26.link>', "span"
+            )[0]
+            for mode in ("hover", "always", "dashed", "none")
+        },
         "explanationTrigger": classes(
             '<c-n26.link href="/" tone="current" underline="dashed">Rating</c-n26.link>',
             "a",

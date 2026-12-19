@@ -3,6 +3,23 @@ from itertools import product
 from n26.frontend.tooling.export_cotton_recipes import classes, recipes
 
 
+def test_link_tones_and_underlines_match_cotton():
+    from n26.designsystem.catalog import BY_SLUG
+    from n26.frontend.tooling.export_cotton_recipes import classes
+
+    links = recipes()
+    options = BY_SLUG["link"].api.enums
+    for tone in options["tone"]:
+        key = "link" if tone == "accent" else "link" + tone.title()
+        for underline in options["underline"]:
+            source = f'<c-n26.link href="/" tone="{tone}" underline="{underline}">Name</c-n26.link>'
+            anchor, text = classes(source, "a", "span")
+            assert links[key][0] == anchor
+            assert links["linkUnderline"][underline] == text
+            if underline == "hover":
+                assert links[key][1] == text
+
+
 def test_changelog_recipes_keep_cotton_badge_and_sidebar_classes():
     got = recipes()
     assert "bg-sky-600" in got["badgeLink"]["solid"]["sky"]
