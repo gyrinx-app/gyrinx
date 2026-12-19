@@ -12,7 +12,7 @@ boxed uses the same compact card header as the gang roster.
 flush removes card body padding when its contents supply their own, such as table cells.
 {% endcomment %}
 
-<c-vars title="" count="" description="" help_text="" help_label="More about this section" actions="" id="" class="" heading_class="text-lg font-semibold text-ink-900 dark:text-ink-100" :boxed="False" :flush="False" :subsection="False" />
+<c-vars title="" count="" count_id="" description="" help_text="" help_label="More about this section" actions="" id="" class="" heading_class="text-lg font-semibold text-ink-900 dark:text-ink-100" :boxed="False" :flush="False" :subsection="False" />
 
 <section {% if id %}id="{{ id }}"{% endif %} class="min-w-0 flex flex-col gap-3 {% if boxed %}h-full{% endif %} {{ class }}">
     {% if boxed %}
@@ -22,9 +22,9 @@ flush removes card body padding when its contents supply their own, such as tabl
                     <div class="min-w-0 flex-1 {% if description or help_text %}basis-full sm:basis-0{% endif %}">
                         <div class="flex items-center gap-2">
                             {% if subsection %}
-                                <h3 class="text-sm font-semibold">{{ title }} {% if count %}<span class="ml-1 text-xs font-normal text-muted">{{ count }}</span>{% endif %}</h3>
+                                <h3 class="text-sm font-semibold">{{ title }} {% if count %}<span {% if count_id %}id="{{ count_id }}"{% endif %} class="ml-1 text-xs font-normal text-muted">{{ count }}</span>{% endif %}</h3>
                             {% else %}
-                                <h2 class="text-sm font-semibold">{{ title }} {% if count %}<span class="ml-1 text-xs font-normal text-muted">{{ count }}</span>{% endif %}</h2>
+                                <h2 class="text-sm font-semibold">{{ title }} {% if count %}<span {% if count_id %}id="{{ count_id }}"{% endif %} class="ml-1 text-xs font-normal text-muted">{{ count }}</span>{% endif %}</h2>
                             {% endif %}
                             {% if help_text %}<c-n26.help-popover label="{{ help_label }}" text="{{ help_text }}" />{% endif %}
                         </div>
@@ -40,9 +40,9 @@ flush removes card body padding when its contents supply their own, such as tabl
             <div class="min-w-0 flex-1 {% if description or help_text %}basis-full sm:basis-0{% endif %}">
                 <div class="flex items-center gap-2">
                     {% if subsection %}
-                        <h3 class="{{ heading_class }}">{{ title }} {% if count %}<span class="ml-1 text-sm font-normal text-muted">{{ count }}</span>{% endif %}</h3>
+                        <h3 class="{{ heading_class }}">{{ title }} {% if count %}<span {% if count_id %}id="{{ count_id }}"{% endif %} class="ml-1 text-sm font-normal text-muted">{{ count }}</span>{% endif %}</h3>
                     {% else %}
-                        <h2 class="{{ heading_class }}">{{ title }} {% if count %}<span class="ml-1 text-sm font-normal text-muted">{{ count }}</span>{% endif %}</h2>
+                        <h2 class="{{ heading_class }}">{{ title }} {% if count %}<span {% if count_id %}id="{{ count_id }}"{% endif %} class="ml-1 text-sm font-normal text-muted">{{ count }}</span>{% endif %}</h2>
                     {% endif %}
                     {% if help_text %}<c-n26.help-popover label="{{ help_label }}" text="{{ help_text }}" />{% endif %}
                 </div>

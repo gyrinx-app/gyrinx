@@ -716,7 +716,7 @@ class TestTheAssetsOnTheCampaignPage:
             "n26-campaign-asset-unassign", args=[campaign.pk, campaign_assets[0].pk]
         )
         page = client.get(address)
-        props = island_props(page.content.decode(), "confirm-action")
+        props = island_props(page.content.decode(), "asset-gang")
         assert props["submitLabel"] == "Unassign"
         assert props["action"] == address
         assert props["bullets"] == [

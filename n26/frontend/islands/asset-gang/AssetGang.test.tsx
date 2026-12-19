@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it } from "vitest";
-import { AssetGang, type AssetGangProps } from "./AssetGang";
+import { useState } from "react";
+import { useOwnership } from "../../ui/AssetGang";
+import { expect, it, vi, afterEach } from "vitest";
+import { AssetGang, type AssetGangProps } from "../../ui/AssetGang";
 
 const choir = {
     value: "choir",
@@ -17,6 +19,9 @@ const kings = {
 };
 
 const assign: AssetGangProps = {
+    requestKey: "key",
+    revision: "1",
+    recoveryKey: "test-ownership",
     presentation: "page",
     title: "Assign Old Ruins",
     verb: "Assign",
@@ -177,4 +182,62 @@ it("keeps the page submit busy after it is sent", () => {
         screen.getByRole<HTMLButtonElement>("button", { name: "Assign" })
             .disabled,
     ).toBe(true);
+});
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+    sessionStorage.clear();
+});
+
+it("updates ownership without replacing neighbouring controls", async () => {
+    HTMLDialogElement.prototype.showModal = function () {
+        this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+        this.open = false;
+    };
+    function Table() {
+        const [message, setMessage] = useState("");
+        const ownership = useOwnership((result) => setMessage(result.message));
+        return (
+            <>
+                <input aria-label="Search" />
+                <button onClick={() => void ownership.open(assign.action)}>
+                    Open
+                </button>
+                {ownership.dialog}
+                <p>{message}</p>
+            </>
+        );
+    }
+    const fetcher = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(assign))
+        .mockResolvedValueOnce(
+            Response.json(
+                { errors: { membership: ["Choose an active gang."] } },
+                { status: 422 },
+            ),
+        )
+        .mockResolvedValueOnce(
+            Response.json({
+                requestKey: assign.requestKey,
+                message: "Assigned to the Choir.",
+                nextUrl: assign.cancelUrl,
+            }),
+        );
+    vi.stubGlobal("fetch", fetcher);
+    render(<Table />);
+    const search = screen.getByRole("textbox");
+    fireEvent.change(search, { target: { value: "Ruins" } });
+    fireEvent.click(screen.getByText("Open"));
+    fireEvent.click(await screen.findByRole("button", { name: "Assign" }));
+    expect(await screen.findByText("Choose an active gang.")).toBeTruthy();
+    expect(screen.getByText("Please fix 1 issue in the form.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /The Ashen Choir/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Assign" }));
+    expect(await screen.findByText("Assigned to the Choir.")).toBeTruthy();
+    expect(fetcher.mock.calls[2][1].body.get("membership")).toBe("choir");
+    expect(screen.getByRole("textbox")).toBe(search);
+    expect(search).toHaveProperty("value", "Ruins");
 });
