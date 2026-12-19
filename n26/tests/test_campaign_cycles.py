@@ -5542,6 +5542,65 @@ def test_record_only_action_warns_names_and_releases_cycle_use(
 
 
 @pytest.mark.django_db(transaction=True)
+def test_pack_roll_applies_changes_in_order_once(
+    ended_sequence, player, client, homebrew, monkeypatch
+):
+    from n26.core.operations import operation
+    from n26.library import authoring
+    from n26.library.models import Dice
+
+    gang, fighter, start = ended_sequence
+    counter = authoring.create_counter("Favours owed", pack=homebrew)
+    changes = [
+        (authoring.counter_change(counter, "set", 7, pack=homebrew), "", False),
+        (authoring.give_gang_credits(19, pack=homebrew), "d3", False),
+        (authoring.counter_change(counter, "subtract", 3, pack=homebrew), "", False),
+    ]
+    table = authoring.roll_for_result(
+        "d6",
+        [],
+        [("Settled", [{"low": 1, "high": 6}], changes, "", None, [])],
+        pack=homebrew,
+    )
+    action = authoring.create_action(
+        "Settle accounts",
+        "post_cycle",
+        outcomes=[authoring.create_outcome("Payment", table, pack=homebrew)],
+        requires_ended_cycle=True,
+        pack=homebrew,
+    )
+    with operation(gang, actor=player) as op:
+        op.assign(action, miniature=fighter)
+        held = op.assign(counter, miniature=fighter)
+        op.open_counter(held, 1)
+    page = start(action)
+    before = gang.recompute_credits()
+    assert page["facts"]["reviewChoice"]["groups"][0]["items"] == [
+        "Favours owed →7",
+        "Gain D3+19¢",
+        "Favours owed −3",
+    ]
+    rolls = iter([6, 2])
+    monkeypatch.setattr(Dice, "roll", lambda dice: next(rolls))
+    response = client.post(page["commandHref"], page["values"])
+    assert response.status_code == 200, response.content
+    receipt = client.get(response.json()["nextUrl"], follow=True).context[
+        "action_props"
+    ]["facts"]["reviewChoice"]
+    assert receipt["details"] == [
+        "Favours owed 1 → 7",
+        "Stash +21¢",
+        "Favours owed 7 → 4",
+    ]
+    assert client.post(page["commandHref"], page["values"]).json()["replayed"]
+    held.refresh_from_db()
+    assert held.counter_value.value == 4
+    assert gang.recompute_credits() == before + 21
+    gang.refresh_from_db()
+    assert_reconciled(gang)
+
+
+@pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize(("face", "earned"), [(1, 0), (3, 12)])
 def test_roll_table_signed_review_and_replay(
     ended_sequence, player, client, monkeypatch, face, earned

@@ -2,12 +2,14 @@
 
 import re
 
+from django.core.exceptions import ValidationError
 from django.db.models import Prefetch
 
 from n26.core import asset_rewards
 from n26.core.models import ActionRecord, Assignment, LedgerEvent, Miniature
-from n26.core.operations import Refusal
+from n26.core.operations import LibraryError, Refusal
 from n26.library.models import ApplyChange, Dice, Pickable, Profile, StatlineTypeStat
+from n26.library.roll_tables import validate_reward
 
 
 def definition(table):
@@ -23,6 +25,18 @@ def definition(table):
         effects = []
         for member in result.effects.changes.all():
             counter = member.counter_change
+            try:
+                validate_reward(
+                    counter or member.give_gang_credits,
+                    member.reward_dice,
+                    member.for_participant,
+                    table.participant_action_id,
+                    result.replacement_profile_id,
+                )
+            except ValidationError as error:
+                raise LibraryError(
+                    f"{result} has an invalid change. {error.messages[0]}"
+                ) from error
             effects.append(
                 {
                     "dice": member.reward_dice,

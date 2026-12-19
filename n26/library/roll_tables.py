@@ -5,15 +5,42 @@ from django.core.exceptions import ValidationError
 from n26.library.models import (
     Action,
     Counter,
+    CounterChange,
     Dice,
+    GiveGangCredits,
     Pickable,
     Picklist,
     Profile,
     RollResult,
     SlotType,
 )
+from n26.write_pause import guarded_write
 
 DICE = (Dice.D3, Dice.D6, Dice.TWO_D6)
+
+
+def validate_reward(change, dice, participant, previous, replacement):
+    """Only these changes can run inline with the roll, without a new decision."""
+    if not isinstance(change, (GiveGangCredits, CounterChange)):
+        raise ValidationError("Choose a counter or credit change for a roll result.")
+    if change.amount < 0 or dice not in ("", *DICE):
+        raise ValidationError("Choose a fixed or rolled amount of zero or more.")
+    if isinstance(change, GiveGangCredits) and not (change.amount or dice):
+        raise ValidationError("Choose a positive credit reward.")
+    if (
+        isinstance(change, CounterChange)
+        and change.mode not in CounterChange.Mode.values
+    ):
+        raise ValidationError("Choose how to change the counter.")
+    if participant:
+        if not previous or not isinstance(change, CounterChange):
+            raise ValidationError(
+                "Choose a previous action to change its participant’s counter."
+            )
+        if replacement:
+            raise ValidationError(
+                "A result cannot reward and replace the same participant."
+            )
 
 
 def _rows(value):
@@ -91,7 +118,8 @@ def _replacement(result, previous, choice):
     return profile, rolls
 
 
-def compile_table(spec, choice):
+@guarded_write
+def compile_table(spec, choice, **kwargs):
     from n26.library import authoring
 
     if not isinstance(spec, dict) or spec.get("dice") not in DICE:
@@ -189,43 +217,34 @@ def compile_table(spec, choice):
         for item in _rows(result.get("changes", [])):
             amount = _number(item.get("amount"))
             reward = item.get("dice", "")
-            if amount < 0 or reward not in ("", *DICE):
+            if amount < 0:
                 raise ValidationError(
                     "Choose a fixed or rolled amount of zero or more."
                 )
-            if item.get("kind") == "credits" and (amount or reward):
-                change = authoring.give_gang_credits(amount)
-            elif item.get("kind") == "counter" and item.get("mode") in (
-                "add",
-                "subtract",
-                "set",
+            if item.get("kind") == "credits":
+                change = authoring.give_gang_credits(amount, **kwargs)
+            elif (
+                item.get("kind") == "counter"
+                and item.get("mode") in CounterChange.Mode.values
             ):
                 change = authoring.counter_change(
                     choice(Counter, item.get("counter"), "counter"),
                     item["mode"],
                     amount,
+                    **kwargs,
                 )
             else:
                 raise ValidationError(
                     "Choose a counter change or a positive credit reward."
                 )
             recipient = item.get("recipient", "actor")
-            if recipient not in ("actor", "participant") or (
-                recipient == "participant"
-                and (not previous or item["kind"] != "counter")
-            ):
-                raise ValidationError(
-                    "Choose a previous action to change its participant’s counter."
-                )
+            if recipient not in ("actor", "participant"):
+                raise ValidationError("Choose who receives the reward.")
             changes.append((change, reward, recipient == "participant"))
         effect = result.get("gangEffect", "")
         if effect not in RollResult.GangEffect.values or (effect and not picklist):
             raise ValidationError("Choose a gang picklist before changing a selection.")
         profile, rolls = _replacement(result, previous, choice)
-        if profile and any(participant for _, _, participant in changes):
-            raise ValidationError(
-                "A result cannot reward and replace the same participant."
-            )
         results.append((name, bands, changes, effect, profile, rolls))
     expected = -float("inf")
     for low, high in sorted(intervals):
@@ -244,10 +263,12 @@ def compile_table(spec, choice):
         participant_action=previous,
         match_slot_type=match_slot,
         match_when=match_when,
+        **kwargs,
     )
 
 
-def compile_boon(spec, choice):
+@guarded_write
+def compile_boon(spec, choice, **kwargs):
     """A fixed award or a threshold on an ordinary result table."""
     from n26.library import authoring
     from n26.library.models import AssetType
@@ -281,11 +302,12 @@ def compile_boon(spec, choice):
                 ],
             },
             choice,
+            **kwargs,
         )
         success = table.results.get(name="Boon received")
     else:
         table = authoring.roll_for_result(
-            "", [], [("Boon received", [], [], "", None, [])]
+            "", [], [("Boon received", [], [], "", None, [])], **kwargs
         )
         success = table.results.get()
     authoring.revise(
