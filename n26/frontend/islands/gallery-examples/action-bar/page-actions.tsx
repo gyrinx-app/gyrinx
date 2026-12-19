@@ -1,4 +1,4 @@
-import { ActionBar, ActionMenu, ButtonLink } from "../../../ui";
+import { ActionBar, ActionMenu, ButtonGroup, ButtonLink } from "../../../ui";
 
 export default function Example() {
     return (
@@ -6,10 +6,7 @@ export default function Example() {
             <ButtonLink size="sm" variant="primary" href="#">
                 Hire fighters
             </ButtonLink>
-            <div
-                role="group"
-                className="n26-button-group inline-flex items-stretch"
-            >
+            <ButtonGroup>
                 <ButtonLink size="sm" href="#">
                     Edit
                 </ButtonLink>
@@ -26,7 +23,7 @@ export default function Example() {
                         separatorBefore: false,
                     }))}
                 />
-            </div>
+            </ButtonGroup>
         </ActionBar>
     );
 }

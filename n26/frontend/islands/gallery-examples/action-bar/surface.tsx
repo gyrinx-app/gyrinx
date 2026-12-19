@@ -1,13 +1,13 @@
-import { ActionBar, Button, Link, Stack } from "../../../ui";
+import { ActionBar, ActionLinks, Button, Link, Stack } from "../../../ui";
 
 export default function Example() {
     return (
         <Stack spacing="roomy">
             <ActionBar spaced={false}>
-                <div className="n26-action-links flex flex-wrap items-center">
+                <ActionLinks>
                     <Link href="#">Log action</Link>
                     <Link href="#">View all</Link>
-                </div>
+                </ActionLinks>
             </ActionBar>
             <ActionBar
                 spaced={false}
@@ -17,11 +17,11 @@ export default function Example() {
                     </Button>
                 }
             >
-                <div className="n26-action-links flex flex-wrap items-center">
+                <ActionLinks>
                     <Link href="#">Attributes</Link>
                     <Link href="#">Resources</Link>
                     <Link href="#">Add gangs</Link>
-                </div>
+                </ActionLinks>
             </ActionBar>
         </Stack>
     );

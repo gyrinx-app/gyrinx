@@ -2669,6 +2669,7 @@ def recipes():
         "badgeLink": badge_link_recipe(),
         "navlistSidebar": navlist_sidebar_recipe(),
         "changelog": changelog_recipe(),
+        "actionLinks": classes("<c-n26.action-links />", "div")[0],
         "actionBar": classes(
             '<c-n26.action-bar :surface="True"><c-slot name="trailing">Action</c-slot></c-n26.action-bar>',
             "div",
