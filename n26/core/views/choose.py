@@ -447,6 +447,14 @@ def _dismissal(request, pk, slot, intent):
     if result.saved:
         _choice_feedback(request, gang, result)
         if wants_fighter_json(request):
+            if intent == "restore" and request.POST.get("panel") == "dismissed":
+                from n26.core.views.gang_settings import dismissed_panel
+
+                return completed(
+                    request,
+                    requestKey=data.get("request_key", ""),
+                    panel=dismissed_panel(request, _own_gang_or_404(request, pk)),
+                )
             return completed(request, requestKey=data.get("request_key", ""))
     elif wants_fighter_json(request):
         errors = dict(result.form.errors)

@@ -313,7 +313,9 @@ class TestNotesLoreAndPicture:
         assert props["lore"]["initialValue"] == ""
         assert props["readUrl"] == edit_url(gang) + "?tab=notes"
         assert "?tab=notes" in general
-        assert 'aria-current="page"' in notes_tab
+        assert [tab["id"] for tab in props["page"]["tabs"] if tab["current"]] == [
+            "notes"
+        ]
         assert "hx-post" not in notes_tab
         assert "imagecrop.js" not in notes_tab
 
@@ -399,7 +401,7 @@ class TestEditGangJSON:
         [("notes", LedgerEvent.Kind.NOTED), ("lore", LedgerEvent.Kind.LORE_EDITED)],
     )
     def test_saved_writing_round_trips_without_touching_the_other_field(
-        self, client, tester, gang, action, kind
+        self, client, tester, gang, action, kind, endpoint_result
     ):
         client.force_login(tester)
         other = "lore" if action == "notes" else "notes"
@@ -414,7 +416,7 @@ class TestEditGangJSON:
             headers=self.headers,
         )
         assert response.status_code == 200
-        revision = response.json()["revision"]
+        revision = endpoint_result(response)["revision"]
         assert revision != initial[action]
         assert response.json() == {
             "message": f"{action.title()} saved.",
@@ -614,7 +616,7 @@ class TestEditGangJSON:
         assert LedgerEvent.objects.filter(gang=gang, kind=kind).count() == 1
 
     def test_removing_an_empty_picture_prevents_an_earlier_upload(
-        self, client, tester, gang, own_storage
+        self, client, tester, gang, own_storage, endpoint_result
     ):
         client.force_login(tester)
         at = edit_url(gang)
@@ -630,7 +632,7 @@ class TestEditGangJSON:
             at, {**picture, "remove_image": "on"}, headers=self.headers
         )
         assert removed.status_code == 200
-        generation = removed.json()["revision"]
+        generation = endpoint_result(removed)["revision"]
         assert generation != picture["revision"]
 
         delayed = client.post(
@@ -731,7 +733,7 @@ def test_edit_snapshot_keeps_model_and_gang_versions_independent(tester, worth_e
 
 @pytest.mark.parametrize("transport", ["json", "html", "htmx"])
 def test_gang_check_blocks_a_delayed_save_from_any_transport(
-    client, tester, gang, transport
+    client, tester, gang, transport, endpoint_result
 ):
     client.force_login(tester)
     at = edit_url(gang)
@@ -744,7 +746,7 @@ def test_gang_check_blocks_a_delayed_save_from_any_transport(
         headers=accept,
     )
     assert check.status_code == 200
-    checked = check.json()
+    checked = endpoint_result(check)
     assert checked["unchanged"]
     assert checked["notes"] == initial["notes"]
     assert checked["revisions"]["notes"] != version
@@ -764,3 +766,215 @@ def test_gang_check_blocks_a_delayed_save_from_any_transport(
     assert not LedgerEvent.objects.filter(
         gang=gang, kind=LedgerEvent.Kind.NOTED
     ).exists()
+
+
+JSON = {"headers": {"Accept": "application/json"}}
+
+
+def general_data(page, **changes):
+    return {
+        "act": "general",
+        "revision": page["revision"],
+        "name": page["name"],
+        "starting_credits": page["budget"],
+        "colour": page["colour"],
+        **changes,
+    }
+
+
+def test_general_returns_current_credits_and_retries_once(
+    client, tester, worth_eighty, endpoint_result
+):
+    from unittest.mock import patch
+
+    gang = worth_eighty
+    client.force_login(tester)
+    at = edit_url(gang)
+    page = island_props(client.get(at).content, "gang-edit")
+    data = general_data(
+        page, name="  Dockworkers ", starting_credits="120", colour="amber"
+    )
+    with patch("n26.core.views.gang_settings.record") as analytics:
+        first = endpoint_result(client.post(at, data, **JSON))
+        assert (
+            first["previousRevision"] == page["revision"] != first["form"]["revision"]
+        )
+        assert first["form"]["name"] == "Dockworkers"
+        assert first["form"]["colour"] == "amber"
+        assert first["form"]["budget"] == "120"
+        assert first["form"]["wealth"] == 120 and first["form"]["credits"] == 40
+        again = endpoint_result(client.post(at, data, **JSON))
+        assert again["form"]["revision"] == first["form"]["revision"]
+        analytics.assert_called_once()
+        before = LedgerEvent.objects.filter(gang=gang).count()
+        stale = client.post(at, {**data, "name": "Lost edit"}, **JSON)
+        assert (
+            stale.status_code == 409
+            and stale.json()["current"]["name"] == "Dockworkers"
+        )
+        assert LedgerEvent.objects.filter(gang=gang).count() == before
+    cleared = endpoint_result(
+        client.post(at, general_data(first["form"], starting_credits=""), **JSON)
+    )
+    assert cleared["form"]["credits"] is None and cleared["form"]["budget"] == ""
+    gang.refresh_from_db()
+    assert (
+        gang.name == "Dockworkers"
+        and gang.colour == "amber"
+        and gang.starting_credits is None
+    )
+    assert_reconciled(gang)
+
+
+@pytest.mark.parametrize("amount", ["-1", "79", "2147483648"])
+def test_rejected_general_values_do_not_touch_the_gang(
+    client, tester, worth_eighty, amount
+):
+    gang = worth_eighty
+    client.force_login(tester)
+    at = edit_url(gang)
+    before = client.get(at, **JSON)
+    assert "no-store" in before["Cache-Control"] and "Accept" in before["Vary"]
+    data = general_data(
+        before.json(), name="", starting_credits=amount, colour="unknown"
+    )
+    response = client.post(at, data, **JSON)
+    assert response.status_code == 422
+    assert response.json()["previousRevision"] == data["revision"]
+    assert response.json()["terminal"] is True
+    assert set(response.json()["errors"]) == {"name", "starting_credits", "colour"}
+    gang.refresh_from_db()
+    assert gang.name == "The Ashen Choir" and gang.starting_credits is None
+    assert client.get(at, **JSON).json()["revision"] == before.json()["revision"]
+    assert_reconciled(gang)
+
+
+def test_a_rejected_budget_cannot_apply_later_after_a_rating_change(
+    client, tester, worth_eighty
+):
+    from n26.core.models import Miniature
+
+    gang = worth_eighty
+    at = edit_url(gang)
+    client.force_login(tester)
+    data = general_data(client.get(at, **JSON).json(), starting_credits="70")
+    invalid = client.post(at, data, **JSON)
+    assert invalid.status_code == 422
+    assert invalid.json()["terminal"] is True
+    with operation(gang, actor=tester) as op:
+        op.set_base_rating(Miniature.objects.get(membership__gang=gang), 60)
+    late = client.post(at, data, **JSON)
+    assert late.status_code == 409
+    assert late.json()["current"]["wealth"] == 60
+    gang.refresh_from_db()
+    assert gang.starting_credits is None
+    assert_reconciled(gang)
+
+
+def test_general_checks_a_changed_budget_without_invalidating_writing(
+    client, tester, gang
+):
+    client.force_login(tester)
+    at = edit_url(gang)
+    page = client.get(at, **JSON).json()
+    notes = client.get(at + "?tab=notes&panel=1", **JSON).json()
+    assert (
+        client.post(
+            at,
+            {
+                "act": "lore",
+                "revision": notes["revisions"]["lore"],
+                "lore": "A new story.",
+            },
+            **JSON,
+        ).status_code
+        == 200
+    )
+    data = general_data(page, name="Canal")
+    saved = client.post(at, data, **JSON)
+    assert saved.status_code == 200
+    with operation(gang, actor=tester) as op:
+        op.set_budget(650)
+    edit = general_data(saved.json()["form"], name="Later")
+    refused = client.post(at, edit, **JSON)
+    assert refused.status_code == 409 and refused.json()["current"]["budget"] == "650"
+    assert client.post(at, edit).context["form"].non_field_errors()
+    gang.refresh_from_db()
+    assert (
+        gang.starting_credits == 650 and gang.name == "Canal" and "story" in gang.lore
+    )
+    assert_reconciled(gang)
+
+
+def test_expired_general_request_cannot_become_an_unversioned_write(
+    client, tester, gang
+):
+    at = edit_url(gang)
+    client.force_login(tester)
+    before = client.get(at, **JSON).json()
+    data = general_data(before, name="Unknown")
+    assert client.post(at, {**data, "revision": ""}, **JSON).status_code == 422
+    assert client.post(at, {**data, "act": ""}, **JSON).status_code == 422
+    client.logout()
+    assert client.post(at, data, **JSON).status_code == 401
+    client.force_login(User.objects.create_user("elsewhere"))
+    for suffix in ("", "?tab=notes&panel=1", "?tab=dismissed"):
+        assert client.get(at + suffix, **JSON).status_code == 404
+    assert client.post(at, data, **JSON).status_code == 404
+    gang.refresh_from_db()
+    assert gang.name == before["name"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_concurrent_general_saves_cannot_both_rename_a_gang(client, tester, gang):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from django.db import connections
+    from django.test import Client
+
+    client.force_login(tester)
+    url = edit_url(gang)
+    page = client.get(url, **JSON).json()
+    ready = Barrier(2, timeout=30)
+
+    def submit(name):
+        try:
+            other = Client()
+            other.force_login(tester)
+            ready.wait()
+            return other.post(url, general_data(page, name=name), **JSON).status_code
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(submit, ["Canal", "Towpath"]))
+    assert sorted(results) == [200, 409]
+    assert (
+        LedgerEvent.objects.filter(gang=gang, kind=LedgerEvent.Kind.RENAMED).count()
+        == 1
+    )
+    gang.refresh_from_db()
+    assert gang.name in {"Canal", "Towpath"}
+    assert_reconciled(gang)
+
+
+def test_general_requires_the_editors_csrf_token(tester, gang, settings):
+    from django.test import Client
+
+    client = Client(enforce_csrf_checks=True)
+    client.force_login(tester)
+    at = edit_url(gang)
+    page = island_props(client.get(at).content, "gang-edit")
+    data = general_data(page, name="Riverside")
+    assert client.post(at, data, **JSON).status_code == 403
+    gang.refresh_from_db()
+    assert gang.name == page["name"]
+    result = client.post(
+        at,
+        data,
+        HTTP_X_CSRFTOKEN=client.cookies[settings.CSRF_COOKIE_NAME].value,
+        **JSON,
+    )
+    assert result.status_code == 200
+    assert result.json()["form"]["name"] == "Riverside"

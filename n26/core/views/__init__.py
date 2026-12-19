@@ -91,6 +91,7 @@ from n26.core.views.equip_react import (
     stash_command,
     stash_display,
 )
+from n26.core.views.gang_settings import edit_gang
 from n26.core.views.gangs import (
     clean_house,
     create_gang,
@@ -98,7 +99,6 @@ from n26.core.views.gangs import (
     delete_fighter,
     delete_gang,
     dismiss_campaign_budget,
-    edit_gang,
     gang_founding_action,
     gang_lore,
     gang_notes,

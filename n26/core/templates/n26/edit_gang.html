@@ -1,40 +1,25 @@
-{% extends "n26/layouts/edit_gang.html" %}
+{% extends "n26/layouts/base.html" %}
 {% load react static %}
+{% block head_title %}Edit {{ gang.name }}{% endblock head_title %}
 {% block extra_head %}
+    <link rel="stylesheet"
+          href="{% static 'designsystem/vendor/cropper.min.css' %}">
     {% if tab == "notes" %}
         <script src="{% static 'n26/richtext.js' %}"></script>
         {{ notes_form.media }}
-        <link rel="stylesheet"
-              href="{% static 'designsystem/vendor/cropper.min.css' %}">
         <script defer src="{% static 'designsystem/vendor/cropper.min.js' %}"></script>
     {% endif %}
 {% endblock extra_head %}
-{% block edit_panel %}
-    {% if edit_props %}
-        {% react_island "gang-edit" edit_props %}
-    {% else %}
-        <c-n26.form-section title="Dismissed choices" :boxed="True">
-            {% if dismissed_choices %}
-                <ul class="space-y-1">
-                    {% for choice in dismissed_choices %}
-                        <li class="flex items-center justify-between gap-2 py-2">
-                            <span class="text-sm">{{ choice.kind_label }}</span>
-                            <form method="post" action="{{ choice.restore_href }}" class="shrink-0">
-                                {% csrf_token %}
-                                <input type="hidden" name="back" value="{{ edit_url }}?tab=dismissed">
-                                <c-ui.button type="submit"
-                                             variant="ghost"
-                                             size="xs"
-                                             aria-label="Restore {{ choice.kind_label }}">
-                                    Restore
-                                </c-ui.button>
-                            </form>
-                        </li>
-                    {% endfor %}
-                </ul>
-            {% else %}
-                <p class="text-sm text-muted">No dismissed gang choices.</p>
-            {% endif %}
-        </c-n26.form-section>
-    {% endif %}
-{% endblock edit_panel %}
+{% block nav_switcher %}
+    <div id="gang-settings-switcher" class="min-w-0 max-w-full">
+        <noscript>
+            <c-ui.button variant="ghost" size="sm" href="{% url 'n26-gang' gang.pk %}">{{ gang.name }}</c-ui.button>
+        </noscript>
+    </div>
+{% endblock nav_switcher %}
+{% block nav_items %}
+    {% include "n26/_nav.html" with here="gangs" %}
+{% endblock nav_items %}
+{% block content %}
+    {% react_island "gang-edit" edit_props %}
+{% endblock content %}

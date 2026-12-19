@@ -27,7 +27,7 @@ import {
 } from "../../ui";
 import { CampaignForm } from "./CampaignForm";
 import { isGeneral, type CampaignFormProps, type Draft } from "./settings";
-import { loadEditor } from "./loadEditor";
+import { loadEditor } from "../../ui/loadEditor";
 
 type Common = {
     listHref: string;

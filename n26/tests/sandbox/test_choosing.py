@@ -1394,8 +1394,6 @@ class TestShowingDismissedOffers:
     def test_the_empty_tab_is_linked_from_every_gang_edit_screen(
         self, client, owner, gang
     ):
-        from bs4 import BeautifulSoup
-
         client.force_login(owner)
         at = reverse("n26-edit-gang", args=[gang.pk])
         for url in (
@@ -1406,42 +1404,63 @@ class TestShowingDismissedOffers:
             response = client.get(url)
             assert response.status_code == 200
             assert dismissed_tab(gang) in response.content.decode()
-        response = client.get(dismissed_tab(gang))
-        page = BeautifulSoup(response.content, "html.parser")
-        assert page.find("a", href=dismissed_tab(gang))["aria-current"] == "page"
-        assert "No dismissed gang choices." in page.get_text()
-        assert page.find("input", attrs={"name": "name"}) is None
-        assert page.find("textarea") is None
-        assert "Save changes" not in page.get_text()
+        page = island_props(client.get(dismissed_tab(gang)).content, "gang-edit")
+        assert page["tab"] == "dismissed" and page["choices"] == []
+        assert [tab["href"] for tab in page["page"]["tabs"] if tab["current"]] == [
+            dismissed_tab(gang)
+        ]
+        assert "name" not in page and "notes" not in page
 
     def test_restoring_the_last_gang_choice_returns_to_the_empty_tab(
         self, client, owner, gang, crew
     ):
-        from bs4 import BeautifulSoup
+        client.force_login(owner)
+        line = sheet_slots(gang)["Affiliation"]
+        client.post(dismiss_url(gang, line), {"request_key": str(uuid4())})
+        page = island_props(client.get(dismissed_tab(gang)).content, "gang-edit")
+        (choice,) = page["choices"]
+        assert choice["label"] == "Affiliation"
+        assert choice["restoreHref"] == restore_url(gang, line)
+        data = {
+            "csrfmiddlewaretoken": page["csrfToken"],
+            "back": dismissed_tab(gang),
+            "request_key": choice["requestKey"],
+        }
+        assert data["csrfmiddlewaretoken"]
+        assert client.get(choice["restoreHref"]).status_code == 405
+        response = client.post(choice["restoreHref"], data, follow=True)
+        assert response.redirect_chain == [(dismissed_tab(gang), 302)]
+        assert island_props(response.content, "gang-edit")["choices"] == []
+        assert not dismissed_keys(gang)
+        assert line.href in sheet_body(client, gang)
+
+    def test_restore_updates_the_live_gang_choices_once(
+        self, client, owner, gang, crew, endpoint_result
+    ):
+        from unittest.mock import patch
 
         client.force_login(owner)
         line = sheet_slots(gang)["Affiliation"]
         client.post(dismiss_url(gang, line), {"request_key": str(uuid4())})
-        page = BeautifulSoup(client.get(dismissed_tab(gang)).content, "html.parser")
-        form = page.find(
-            "form",
-            action=lambda url: url and url.split("?", 1)[0] == restore_url(gang, line),
-        )
-        assert form["method"] == "post"
-        assert form.find_parent("form") is None
-        assert form.find("button")["aria-label"] == "Restore Affiliation"
-        assert "bg-transparent" in form.find("button")["class"]
+        headers = {"Accept": "application/json"}
+        page = client.get(dismissed_tab(gang), headers=headers).json()
+        (choice,) = page["choices"]
         data = {
-            field["name"]: field.get("value", "") for field in form.find_all("input")
+            "request_key": choice["requestKey"],
+            "back": dismissed_tab(gang),
+            "panel": "dismissed",
         }
-        assert data["csrfmiddlewaretoken"]
-        assert data["back"] == dismissed_tab(gang)
-        assert client.get(form["action"]).status_code == 405
-        response = client.post(form["action"], data, follow=True)
-        assert response.redirect_chain == [(dismissed_tab(gang), 302)]
-        assert "No dismissed gang choices." in response.content.decode()
-        assert not dismissed_keys(gang)
-        assert line.href in sheet_body(client, gang)
+        with patch("n26.analytics.record") as analytics:
+            for _ in range(2):
+                result = endpoint_result(
+                    client.post(choice["restoreHref"], data, headers=headers)
+                )
+                assert result["outcome"] == "completed"
+                assert result["requestKey"] == choice["requestKey"]
+                assert result["panel"]["choices"] == []
+            analytics.assert_called_once()
+        assert line.key not in dismissed_keys(gang)
+        assert_reconciled(gang)
 
     def test_the_dismissed_tab_is_owner_only(self, client, gang, django_user_model):
         assert client.get(dismissed_tab(gang)).status_code == 302
@@ -1463,7 +1482,7 @@ class TestShowingDismissedOffers:
         for key in (line.key, "nobody:nothing:none"):
             DismissedOffer.objects.create(gang=gang, slot_key=key)
         response = client.get(dismissed_tab(gang))
-        assert "No dismissed gang choices." in response.content.decode()
+        assert island_props(response.content, "gang-edit")["choices"] == []
         assert restore_url(gang, line) not in response.content.decode()
 
     def test_an_external_restore_return_address_falls_back_to_the_tab(

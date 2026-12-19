@@ -126,6 +126,7 @@ class EditGangForm(forms.Form):
     starting_credits = forms.IntegerField(
         required=False,
         min_value=0,
+        max_value=2147483647,
         label="Credits budget",
         help_text="Leave blank to spend as much as you like.",
     )

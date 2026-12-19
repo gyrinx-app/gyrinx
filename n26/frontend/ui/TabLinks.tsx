@@ -12,10 +12,13 @@ export function TabLinks({
     tabs,
     label,
     className = "",
+    onFollow,
 }: {
     tabs: TabLink[];
     label: string;
     className?: string;
+    /** Return true when the page handled an ordinary link click in place. */
+    onFollow?: (href: string) => boolean;
 }) {
     const recipe = cotton.tabLinks;
     const overflow = tabs.length > 2;
@@ -31,7 +34,33 @@ export function TabLinks({
         </a>
     );
     return (
-        <nav aria-label={label} className={className}>
+        <nav
+            aria-label={label}
+            className={className}
+            onClick={(event) => {
+                if (
+                    !onFollow ||
+                    event.defaultPrevented ||
+                    event.button !== 0 ||
+                    event.altKey ||
+                    event.ctrlKey ||
+                    event.metaKey ||
+                    event.shiftKey ||
+                    !(event.target instanceof Element)
+                )
+                    return;
+                const anchor =
+                    event.target.closest<HTMLAnchorElement>("a[href]");
+                const href = anchor?.getAttribute("href");
+                if (
+                    href &&
+                    !anchor?.target &&
+                    !anchor?.hasAttribute("download") &&
+                    onFollow(href)
+                )
+                    event.preventDefault();
+            }}
+        >
             <div className={recipe.full}>
                 {tabs.map(link)}
                 <span aria-hidden="true" className={recipe.end} />

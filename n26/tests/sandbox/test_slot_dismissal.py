@@ -235,3 +235,42 @@ def test_an_earlier_dismissal_cannot_hide_a_protected_injury_control(
         "Record injuries"
         not in client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
     )
+
+
+def test_dismissed_panel_queries_stay_flat_as_choices_grow(client, owner, gang):
+    client.force_login(owner)
+    kind = create_slot_type("Canal")
+    pick = create_pickable("Harbour", kind)
+    picks = create_picklist("Docks", kind, members=[pick])
+    at = reverse("n26-edit-gang", args=[gang.pk]) + "?tab=dismissed"
+
+    def dismiss_more(start, stop):
+        labels = [f"Lock {n}" for n in range(start, stop)]
+        for label in labels:
+            assign(create_slot(label, kind, picks), gang=gang)
+        sheet = render_gang(gang)
+        link_slots(gang, sheet)
+        for line in sheet.questions:
+            if line.kind_label in labels:
+                response = client.post(
+                    reverse("n26-dismiss-offer", args=[gang.pk, line.key]),
+                    {"request_key": str(uuid4())},
+                    HTTP_ACCEPT="application/json",
+                )
+                assert response.status_code == 200
+
+    def query_count(size):
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(at, HTTP_ACCEPT="application/json")
+        assert response.status_code == 200
+        choices = response.json()["choices"]
+        assert len(choices) == size
+        assert len({choice["requestKey"] for choice in choices}) == size
+        assert len({choice["restoreHref"] for choice in choices}) == size
+        return len(queries)
+
+    dismiss_more(0, 1)
+    query_count(1)
+    one = query_count(1)
+    dismiss_more(1, 7)
+    assert query_count(7) == one
