@@ -372,3 +372,62 @@ it("recovers the exact submitted settings after a lost reply with a fresh token"
     expect(String(bodyAt(1))).toEqual(String(bodyAt(2)));
     expect(nameField().value).toBe("New name");
 });
+
+it("allows corrections after a lost validation reply only for a confirmed rejection of this request", async () => {
+    fetcher.mockRejectedValueOnce(new Error("Lost validation"));
+    const errors = { name: ["Enter a name."] };
+    respond({ requestKey: "different", terminal: true, errors }, 422);
+    respond({ requestKey: "one", terminal: false, errors }, 422);
+    respond({ requestKey: "one", terminal: true, errors }, 422);
+    respond({ requestKey: "one", message: "Saved.", form: next });
+    const view = openGeneral();
+    fireEvent.change(nameField(), { target: { value: "" } });
+    save();
+    await screen.findByRole("button", { name: "Retry save" });
+    view.unmount();
+    openGeneral({ ...general, requestKey: "fresh" });
+    for (const attempt of [1, 2]) {
+        fireEvent.click(screen.getByRole("button", { name: "Retry save" }));
+        await screen.findByText(/The earlier save is still unconfirmed/);
+        expect(nameField().matches(":disabled")).toBe(true);
+        expect(bodyAt(attempt).get("request_key")).toBe("one");
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Retry save" }));
+    await screen.findByRole("button", { name: "Save campaign" });
+    expect(nameField().matches(":disabled")).toBe(false);
+    expect(nameField().getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(nameField(), { target: { value: "New name" } });
+    save();
+    await screen.findByRole("heading", { name: "Edit New name" });
+    expect(bodyAt(4).get("name")).toBe("New name");
+});
+
+it("keeps only the fields actually edited when reviewing a recovered draft", async () => {
+    const current = { ...next, budget: { ...next.budget, value: "850" } };
+    fetcher.mockRejectedValueOnce(new Error("Lost response"));
+    respond(
+        {
+            code: "revision_conflict",
+            requestKey: "one",
+            current,
+            summary: [],
+            errors: { __all__: ["Changed settings."] },
+        },
+        409,
+    );
+    const view = openGeneral();
+    fireEvent.change(nameField(), { target: { value: "My edit" } });
+    save();
+    await screen.findByRole("button", { name: "Retry save" });
+    view.unmount();
+    openGeneral({ ...current, requestKey: "fresh" });
+    fireEvent.click(screen.getByRole("button", { name: "Retry save" }));
+    fireEvent.click(
+        await screen.findByRole("button", { name: "Review my edits" }),
+    );
+    expect(nameField().value).toBe("My edit");
+    expect(screen.getByRole("spinbutton")).toHaveProperty("value", "850");
+    expect(nameField().matches(":disabled")).toBe(false);
+    expect(bodyAt(0).has("__workflow_labels")).toBe(false);
+    expect(bodyAt(1).has("__workflow_labels")).toBe(false);
+});

@@ -115,8 +115,21 @@ def _remember(op, key, command, payload):
         )
 
 
-def _invalid(form):
-    return JsonResponse({"errors": form_errors(form)}, status=422)
+def _invalid(request, form):
+    # An identical delivery cannot pass field validation. The one exception
+    # is a campaign type that could become selectable after this response.
+    errors = form_errors(form)
+    terminal = bool({"name", "budget", "summary", "status"} & errors.keys()) or (
+        "campaign_type" in errors and not request.POST.get("campaign_type")
+    )
+    return JsonResponse(
+        {
+            "requestKey": str(command_key(request)),
+            "errors": errors,
+            "terminal": terminal,
+        },
+        status=422,
+    )
 
 
 def _done(request, key, campaign, action, *, replay):
@@ -269,7 +282,7 @@ def create_campaign(request):
             if response is not None:
                 return response
             if _campaign_form_json(request):
-                return _invalid(form)
+                return _invalid(request, form)
     props = _campaign_form_props(
         request,
         form,
@@ -401,7 +414,7 @@ def edit_campaign(request, pk):
                 if response is not None:
                     return response
                 if _campaign_form_json(request):
-                    return _invalid(form)
+                    return _invalid(request, form)
             from n26.core.render import load_owner_badges
 
             load_owner_badges(campaign.owner)

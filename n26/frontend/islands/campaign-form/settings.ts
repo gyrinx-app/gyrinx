@@ -63,17 +63,3 @@ export function valuesOf(page: CampaignFormProps) {
     };
 }
 export type Draft = ReturnType<typeof valuesOf>;
-
-export function reviewedDraft(
-    start: CampaignFormProps,
-    typed: Draft,
-    current: CampaignFormProps,
-    recovered: boolean,
-) {
-    const before = valuesOf(start);
-    const next = valuesOf(current);
-    for (const key of Object.keys(next) as (keyof Draft)[]) {
-        if (recovered || before[key] !== typed[key]) next[key] = typed[key];
-    }
-    return next;
-}

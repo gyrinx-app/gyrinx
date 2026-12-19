@@ -18,9 +18,9 @@ import {
 import { CommandActions } from "../../ui/CommandFormPage";
 import { RichTextField } from "../../ui/RichTextField";
 import { fieldErrors } from "../../http/command";
+import { draftFields, reviewedDraft } from "../../ui/workflowDraft";
 import {
     isGeneral,
-    reviewedDraft,
     valuesOf,
     type Draft,
     type CampaignFormProps,
@@ -136,6 +136,8 @@ export function CampaignForm(props: Props) {
                 data.code === "revision_conflict" &&
                 !campaignType &&
                 isGeneral(data.current, action, viewer) &&
+                data.current.requestKey !== props.requestKey &&
+                data.current.requestKey !== form.values.request_key &&
                 Array.isArray(data.summary) &&
                 data.current.revision !== form.values.revision &&
                 fieldErrors(data.errors)
@@ -144,11 +146,19 @@ export function CampaignForm(props: Props) {
                 return { kind: "conflict", errors: data.errors };
             }
             if ((status === 422 || status === 409) && fieldErrors(data.errors))
-                return { kind: "invalid", errors: data.errors };
+                return {
+                    kind: "invalid",
+                    errors: data.errors,
+                    terminal:
+                        status === 422 && matches && data.terminal === true,
+                };
             return null;
         },
     });
     const { values, errors, setValues } = form;
+    const fields =
+        form.recoveredSubmission?.labels ??
+        draftFields(valuesOf(props), values);
     function change(field: keyof Draft, value: string) {
         form.clearFieldError(field);
         setValues((old) => ({ ...old, [field]: value }));
@@ -167,12 +177,7 @@ export function CampaignForm(props: Props) {
                 conflict.form,
                 useSaved
                     ? valuesOf(conflict.form)
-                    : reviewedDraft(
-                          props,
-                          values,
-                          conflict.form,
-                          form.recovered,
-                      ),
+                    : reviewedDraft(valuesOf(conflict.form), values, fields),
             ),
         );
     }
@@ -187,7 +192,7 @@ export function CampaignForm(props: Props) {
             data-busy="off"
             noValidate
             onSubmit={(event) => {
-                void form.save(event);
+                void form.save(event, fields);
             }}
         >
             <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />

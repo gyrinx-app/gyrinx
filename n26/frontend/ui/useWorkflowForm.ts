@@ -6,7 +6,7 @@ export type WorkflowResult =
     | { kind: "saved"; nextUrl: string }
     | { kind: "completed" }
     | { kind: "updated" }
-    | { kind: "invalid"; errors: FormErrors }
+    | { kind: "invalid"; errors: FormErrors; terminal?: boolean }
     | { kind: "conflict"; errors: FormErrors };
 
 const REJECTED_DRAFT = "__workflow_rejected";
@@ -197,13 +197,16 @@ export function useWorkflowForm<
                 unknownOutcome.current = false;
             } else if (result?.kind === "invalid") {
                 setErrors(result.errors);
-                if (uncertain) {
+                // Only a rejection covering every delivery of this command
+                // can release a draft after an interrupted save.
+                if (uncertain && !result.terminal) {
                     unknownOutcome.current = true;
                     setNotice(
                         "The earlier save is still unconfirmed. Retry it before making another change.",
                     );
                 } else {
                     clearRecovery(options.recoveryKey);
+                    if (result.terminal) setRecovery(null);
                     unknownOutcome.current = false;
                     setUncertain(false);
                 }
@@ -234,7 +237,7 @@ export function useWorkflowForm<
             setFailure((n) => n + 1);
         }
     }
-    function save(event: FormEvent<HTMLFormElement>) {
+    function save(event: FormEvent<HTMLFormElement>, labels?: URLSearchParams) {
         event.preventDefault();
         return submit(
             new URLSearchParams(
@@ -243,6 +246,7 @@ export function useWorkflowForm<
                     ([name, value]) => [name, String(value)],
                 ),
             ),
+            labels,
         );
     }
     function review(destination: string | (() => void)) {

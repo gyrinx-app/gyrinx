@@ -73,6 +73,11 @@ def test_setup_creates_one_campaign_pack_and_opening_event(
         url, {**data, "name": "", "budget": "-4", "campaign_type": ""}, **JSON
     )
     assert invalid.status_code == 422
+    assert invalid.json()["requestKey"] == page["requestKey"]
+    assert invalid.json()["terminal"] is True
+    missing_type = client.post(url, {**data, "campaign_type": str(uuid4())}, **JSON)
+    assert missing_type.status_code == 422
+    assert missing_type.json()["terminal"] is False
     assert set(invalid.json()["errors"]) == {"budget", "name", "campaign_type"}
     assert not Campaign.objects.filter(owner=owner).exists()
     with patch("n26.core.views.campaign_settings.record") as analytics:
@@ -150,6 +155,8 @@ def test_general_returns_the_current_settings_once(client, league, endpoint_resu
         {**data, "name": "", "budget": "-2", "summary": '<img src="blob:upload">'},
         **JSON,
     )
+    assert invalid.json()["requestKey"] == form["requestKey"]
+    assert invalid.json()["terminal"] is True
     assert invalid.status_code == 422 and set(invalid.json()["errors"]) == {
         "budget",
         "name",
