@@ -10,7 +10,6 @@ import {
     SectionHeading,
     openCampaignRoll,
     useCampaignChanges,
-    Alert,
     IncomeTooltip,
     Link,
     SortableTable,
@@ -33,8 +32,7 @@ export function CampaignAssets(
     },
 ) {
     const [props, setInventory] = useState<CampaignAssetsProps>(initial);
-    const [message, setMessage] = useState("");
-    const ownership = useOwnership(({ message, table }) => {
+    const ownership = useOwnership(({ table }) => {
         if (
             !table ||
             typeof table !== "object" ||
@@ -45,7 +43,6 @@ export function CampaignAssets(
             return;
         }
         setInventory(table as CampaignAssetsProps);
-        setMessage(message);
         if (initial.refresh)
             void runCampaignDialog(initial.refresh).catch(() =>
                 setError("Saved. Reload the campaign to refresh gang totals."),
@@ -62,6 +59,21 @@ export function CampaignAssets(
     const alive = useRef(true);
     const { pending, requests } = useCampaignDialogRequests();
     const id = useId();
+    const returnRow = useRef("");
+    useEffect(() => {
+        // Loading disables the trigger. Regrouping can replace its entire row.
+        if (!returnRow.current || opening || pending || ownership.dialog)
+            return;
+        if (document.activeElement === document.body) {
+            const row = document
+                .getElementById(returnRow.current)
+                ?.closest("tr");
+            row?.querySelector<HTMLButtonElement>(
+                "button[aria-haspopup]",
+            )?.focus();
+        }
+        returnRow.current = "";
+    }, [opening, pending, ownership.dialog, error]);
     useEffect(() => {
         alive.current = true;
         function restore() {
@@ -91,7 +103,10 @@ export function CampaignAssets(
             window.dispatchEvent(new Event("n26:location-changed"));
         }
     }
-    async function open(event: MouseEvent<HTMLTableCellElement>) {
+    async function open(
+        event: MouseEvent<HTMLTableCellElement>,
+        rowId: string,
+    ) {
         const link = (event.target as Element).closest<HTMLAnchorElement>(
             "a[href]",
         );
@@ -111,12 +126,12 @@ export function CampaignAssets(
         if (!action) return;
         event.preventDefault();
         if (openingRef.current || requests.current.size) return;
+        returnRow.current = rowId;
         event.currentTarget
             .querySelector<HTMLButtonElement>("button[aria-haspopup]")
             ?.focus({ preventScroll: true });
         openingRef.current = true;
         setOpening(true);
-        setMessage("");
         setError("");
         try {
             await runCampaignDialog(() =>
@@ -195,7 +210,6 @@ export function CampaignAssets(
         <section className="min-w-0 wrap-anywhere">
             <Card flush header={header}>
                 {ownership.dialog}
-                {message && <Alert tone="success">{message}</Alert>}
                 <SortableTable
                     id={id}
                     label={`${props.plural} inventory`}
@@ -275,7 +289,7 @@ export function CampaignAssets(
                                             headers={headers(4)}
                                             className="w-12 text-right"
                                             onClick={(event) =>
-                                                void open(event)
+                                                void open(event, rowId)
                                             }
                                         >
                                             {entry.actions.length > 0 && (

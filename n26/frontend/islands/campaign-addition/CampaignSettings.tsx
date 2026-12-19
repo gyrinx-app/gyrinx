@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import {
     Alert,
+    showSuccessToast,
     Button,
     ButtonLink,
     Dialog,
@@ -219,7 +220,7 @@ export function CampaignSettings(initial: Settings) {
                 return false;
             setSettings(data.settings);
             close();
-            setNotice(data.notice);
+            showSuccessToast(data.notice);
             return true;
         },
     };
@@ -289,7 +290,11 @@ export function CampaignSettings(initial: Settings) {
 
     return (
         <Stack spacing="roomy">
-            {notice && <Alert tone="success">{notice}</Alert>}
+            {notice && (
+                <Alert tone="warning" dismissible={false}>
+                    {notice}
+                </Alert>
+            )}
             {active("counter")}
             {active("label")}
             {settings.shared && (

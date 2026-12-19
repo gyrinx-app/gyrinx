@@ -1,7 +1,6 @@
 import { useOwnership } from "../../ui/AssetGang";
-import { useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import {
-    Alert,
     Breadcrumbs,
     ButtonLink,
     CardControlsContext,
@@ -110,6 +109,17 @@ function AssetActions({
 }) {
     const [pending, setPending] = useState(false);
     const requests = useCampaignDialogRequests();
+    const firstAction = useRef<HTMLAnchorElement>(null);
+    const previous = useRef(actions);
+    useEffect(() => {
+        // Assign and unassign replace the original link when the dialog closes.
+        if (
+            previous.current !== actions &&
+            document.activeElement === document.body
+        )
+            firstAction.current?.focus();
+        previous.current = actions;
+    }, [actions]);
     async function open(href: string) {
         if (pending || requests.pending) return;
         setPending(true);
@@ -134,6 +144,7 @@ function AssetActions({
         event.preventDefault();
         void open(href);
     }
+    const first = actions.find((action) => action.dialog);
     return actions.map((action) =>
         action.dialog ? (
             <ButtonLink
@@ -141,6 +152,7 @@ function AssetActions({
                 href={action.href}
                 size="sm"
                 variant={action.variant}
+                ref={first === action ? firstAction : undefined}
                 busy={pending}
                 onClick={(event) => activate(event, action.href)}
             >
@@ -375,8 +387,7 @@ export function CampaignAsset({
     ...initial
 }: PageProps) {
     const [props, setProps] = useState(initial);
-    const [message, setMessage] = useState("");
-    const ownership = useOwnership(({ message, detail }) => {
+    const ownership = useOwnership(({ detail }) => {
         if (
             !detail ||
             typeof detail !== "object" ||
@@ -387,7 +398,6 @@ export function CampaignAsset({
             return;
         }
         setProps(detail as CampaignAssetProps);
-        setMessage(message);
     });
     const [error, setError] = useState("");
     return (
@@ -411,11 +421,6 @@ export function CampaignAsset({
             }
         >
             {ownership.dialog}
-            {message && (
-                <Alert key={message} tone="success">
-                    {message}
-                </Alert>
-            )}
             {error && <InlineError>{error}</InlineError>}
             {props.editor ? (
                 <TerritoryBoonChoices

@@ -3,6 +3,7 @@ import { fieldErrors, type FormErrors } from "../../http/command";
 import { CommandActions } from "../../ui/CommandFormPage";
 import {
     Alert,
+    showSuccessToast,
     Breadcrumbs,
     Button,
     Dialog,
@@ -140,15 +141,7 @@ function interpret(
     )
         return null;
     onSaved(data.page);
-    window.dispatchEvent(
-        new CustomEvent("toast", {
-            detail: {
-                message: data.notice,
-                variant: "success",
-                duration: 4000,
-            },
-        }),
-    );
+    showSuccessToast(data.notice);
     return { kind: "updated" };
 }
 

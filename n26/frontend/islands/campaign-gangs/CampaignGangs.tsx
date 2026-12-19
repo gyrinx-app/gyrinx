@@ -6,7 +6,7 @@ import {
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import {
     Text,
-    Alert,
+    showSuccessToast,
     ActionMenu,
     Artwork,
     Badge,
@@ -72,7 +72,6 @@ export function CampaignGangs(
     const [labelKey, setLabelKey] = useState(editedLabel);
     const savingLabel = useRef(false);
     const [counter, setCounter] = useState<CounterAdjustmentProps>();
-    const [message, setMessage] = useState("");
     const [view, setView] = useState<View>({
         sort: props.sort,
         group: props.group,
@@ -118,7 +117,6 @@ export function CampaignGangs(
             savingLabel.current
         )
             return;
-        setMessage("");
         setError("");
         history.pushState({ ...history.state, htmx: false }, "", labelUrl(key));
         setLabelKey(key);
@@ -127,10 +125,9 @@ export function CampaignGangs(
         const next = gangs as CampaignGangsProps;
         setProps({ ...initial, ...next });
         setView(readView(next, window.location.search));
-        setMessage("");
         setError("");
     });
-    function updated(table: CampaignGangsProps, notice: string) {
+    function updated(table: CampaignGangsProps, notice?: string) {
         const next = readView(table, new URL(back, location.href).search);
         if (labelKey) closeLabel();
         setProps({ ...initial, ...table, ...next });
@@ -142,7 +139,7 @@ export function CampaignGangs(
                 viewHref(location.href, next),
             );
         }
-        setMessage(notice);
+        if (notice) showSuccessToast(notice);
     }
     useEffect(() => {
         function restore() {
@@ -244,10 +241,7 @@ export function CampaignGangs(
             if (editingCounter && load) {
                 await runCampaignDialog(async () => {
                     const editor = await load(href);
-                    if (alive.current) {
-                        setCounter(editor);
-                        setMessage("");
-                    }
+                    if (alive.current) setCounter(editor);
                 });
             } else await runCampaignDialog(() => props.onOpenDialog(href));
         } catch {
@@ -581,7 +575,6 @@ export function CampaignGangs(
     }
     return (
         <>
-            {message && <Alert tone="success">{message}</Alert>}
             {labelHref && (
                 <LabelEditor
                     key={labelLink(labelHref, back)}
@@ -599,7 +592,7 @@ export function CampaignGangs(
                 <CounterAdjustment
                     {...counter}
                     dismiss={() => setCounter(undefined)}
-                    onSaved={(table, total) => {
+                    onSaved={(table) => {
                         setCounter(undefined);
                         if (
                             table &&
@@ -607,13 +600,7 @@ export function CampaignGangs(
                             "gangs" in table &&
                             Array.isArray(table.gangs)
                         ) {
-                            updated(
-                                table as CampaignGangsProps,
-                                counter.page?.title.replace(/^Edit /, "") +
-                                    " is now " +
-                                    total +
-                                    (counter.isIncome ? "¢." : "."),
-                            );
+                            updated(table as CampaignGangsProps);
                         } else
                             setError(
                                 "Saved. Reload the campaign to see the new total.",

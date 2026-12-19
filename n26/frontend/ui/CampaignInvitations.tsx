@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
     Button,
     Card,
@@ -8,6 +8,7 @@ import {
     SectionHeading,
     Stack,
     StatusText,
+    showSuccessToast,
     Text,
     UserLink,
     useWorkflowForm,
@@ -39,26 +40,41 @@ export type InvitationPanel = {
 
 export function CampaignInvitations(props: InvitationPanel) {
     const [declined, setDeclined] = useState<string[]>([]);
-    const [notice, setNotice] = useState("");
+    const list = useRef<HTMLUListElement>(null);
+    const empty = useRef<HTMLDivElement>(null);
+    const next = useRef(0);
+    useEffect(() => {
+        if (!declined.length) return;
+        const rows = list.current?.children;
+        if (rows?.length)
+            rows[Math.min(next.current, rows.length - 1)]
+                .querySelector("a")
+                ?.focus();
+        else empty.current?.focus();
+    }, [declined]);
     const remaining = props.invitations.filter(
         (row) => !declined.includes(row.id),
     );
-    if (!notice && !remaining.length) return null;
+    if (!declined.length && !remaining.length) return null;
     return (
         <Stack as="section" spacing="compact">
             <SectionHeading level={2} variant="supporting-label">
                 Invitations
             </SectionHeading>
-            {notice && <StatusText>{notice}</StatusText>}
-            {remaining.length > 0 && (
-                <ul className="grid max-w-4xl gap-4 md:grid-cols-2">
-                    {remaining.map((invitation) => (
+            {!remaining.length ? (
+                <div ref={empty} tabIndex={-1}>
+                    <StatusText>No pending invitations.</StatusText>
+                </div>
+            ) : (
+                <ul ref={list} className="grid max-w-4xl gap-4 md:grid-cols-2">
+                    {remaining.map((invitation, index) => (
                         <li key={invitation.revision}>
                             <InvitationCard
                                 invitation={invitation}
                                 panel={props}
                                 onDeclined={(message) => {
-                                    setNotice(message);
+                                    showSuccessToast(message);
+                                    next.current = index;
                                     setDeclined((ids) => [
                                         ...ids,
                                         invitation.id,

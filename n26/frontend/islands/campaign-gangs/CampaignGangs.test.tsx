@@ -1,4 +1,12 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { captureSuccessToasts } from "../../test/toasts";
+import {
+    act,
+    fireEvent,
+    render,
+    screen,
+    within,
+    waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { CampaignGangs } from "./CampaignGangs";
@@ -514,6 +522,7 @@ test("cancelled inventory dialogs keep modified gang header navigation on the ca
 });
 
 test("saving a counter refreshes sorted rows and returns focus to its pencil", async () => {
+    const toasts = captureSuccessToasts();
     HTMLDialogElement.prototype.showModal = function () {
         this.open = true;
     };
@@ -531,6 +540,7 @@ test("saving a counter refreshes sorted rows and returns focus to its pencil", a
                 table,
                 value: 0,
                 recorded: 0,
+                notice: "Reputation changed to 0.",
                 requestKey: "key",
             }),
         ),
@@ -566,9 +576,9 @@ test("saving a counter refreshes sorted rows and returns focus to its pencil", a
     await user.click(pencil());
     await user.type(await screen.findByRole("spinbutton"), "-3");
     await user.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText("Reputation is now 0.");
+    await waitFor(() => expect(toasts).toEqual(["Reputation changed to 0."]));
     expect(gangNames()).toEqual(["Gamma", "Alpha", "Beta"]);
-    expect(document.activeElement).toBe(pencil());
+    await waitFor(() => expect(document.activeElement).toBe(pencil()));
 });
 
 function labelTable() {
@@ -643,6 +653,7 @@ const editLabel = () =>
 const saveLabel = () => screen.getByRole("button", { name: "Save" });
 
 test("edits the grouped label and moves the gang without losing table preferences", async () => {
+    const toasts = captureSuccessToasts();
     const fetchMock = vi
         .fn()
         .mockResolvedValueOnce(choice())
@@ -663,8 +674,8 @@ test("edits the grouped label and moves the gang without losing table preference
     );
     fireEvent.click(upper);
     fireEvent.click(saveLabel());
-    expect(await screen.findByText("Beta joined Upper.")).toBeTruthy();
-    expect(editLabel()).toBe(document.activeElement);
+    await waitFor(() => expect(toasts).toEqual(["Beta joined Upper."]));
+    await waitFor(() => expect(editLabel()).toBe(document.activeElement));
     expect(screen.queryByText("Lower")).toBeNull();
     expect(location.href).toBe(previous);
     expect(
@@ -683,6 +694,7 @@ test("edits the grouped label and moves the gang without losing table preference
 });
 
 test("keeps a rejected choice editable and freezes an uncertain label save until retry", async () => {
+    const toasts = captureSuccessToasts();
     const request = vi
         .fn()
         .mockResolvedValueOnce(choice())
@@ -706,7 +718,7 @@ test("keeps a rejected choice editable and freezes an uncertain label save until
     const retry = await screen.findByRole("button", { name: "Retry save" });
     expect(upper.closest("fieldset[disabled]")).toBeTruthy();
     fireEvent.click(retry);
-    expect(await screen.findByText("Beta joined Upper.")).toBeTruthy();
+    await waitFor(() => expect(toasts).toEqual(["Beta joined Upper."]));
     expect(String(request.mock.calls[2][1].body)).toEqual(
         String(request.mock.calls[3][1].body),
     );

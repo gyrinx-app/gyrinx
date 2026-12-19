@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { captureSuccessToasts } from "../../test/toasts";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { CounterAdjustment } from "../../ui/CounterAdjustment";
@@ -299,11 +300,13 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 it("saves twice with new keys and clears the confirmed change", async () => {
+    const toasts = captureSuccessToasts();
     const send = vi.fn().mockImplementation(async (_, options) =>
         Response.json({
             requestKey: options.body.get("request_key"),
             value: 5 + send.mock.calls.length * 5,
             recorded: 2 + send.mock.calls.length * 5,
+            notice: "Meat changed to " + (5 + send.mock.calls.length * 5) + ".",
         }),
     );
     vi.stubGlobal("fetch", send);
@@ -313,11 +316,13 @@ it("saves twice with new keys and clears the confirmed change", async () => {
             target: { value: "5" },
         });
         fireEvent.click(screen.getByRole("button", { name: "Save" }));
-        expect(
-            await screen.findByText("Meat is now " + total + "."),
-        ).toBeTruthy();
+        await waitFor(() =>
+            expect(toasts.at(-1)).toBe("Meat changed to " + total + "."),
+        );
+        expect(screen.getByRole("link", { name: "Done" })).toBeTruthy();
         expect(screen.getByRole("spinbutton")).toHaveProperty("value", "");
     }
+    expect(toasts).toEqual(["Meat changed to 10.", "Meat changed to 15."]);
     expect(send.mock.calls[0][1].body.get("request_key")).not.toBe(
         send.mock.calls[1][1].body.get("request_key"),
     );

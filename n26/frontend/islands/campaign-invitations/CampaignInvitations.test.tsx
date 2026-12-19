@@ -1,3 +1,4 @@
+import { captureSuccessToasts } from "../../test/toasts";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { CampaignInvitations } from "../../ui/CampaignInvitations";
@@ -24,6 +25,7 @@ afterEach(() => {
 });
 
 it("declines just the selected invitation on the campaign index", async () => {
+    const toasts = captureSuccessToasts();
     const second = {
         ...row,
         id: "two",
@@ -50,13 +52,18 @@ it("declines just the selected invitation on the campaign index", async () => {
         />,
     );
     fireEvent.click(screen.getAllByRole("button", { name: "Decline" })[0]);
-    expect(await screen.findByText("You declined Ash Gates.")).toBeTruthy();
+    await waitFor(() => expect(toasts).toEqual(["You declined Ash Gates."]));
     expect(screen.queryByRole("link", { name: "Ash Gates" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Wastes" })).toBeTruthy();
+    await waitFor(() =>
+        expect(document.activeElement).toBe(
+            screen.getByRole("link", { name: "Wastes" }),
+        ),
+    );
     expect(navigate).not.toHaveBeenCalled();
 });
 
 it("opens the campaign with the new permissions after replying on its page", async () => {
+    const toasts = captureSuccessToasts();
     const fetchMock = vi.fn().mockResolvedValueOnce(
         Response.json({
             requestKey: "first",
@@ -70,6 +77,7 @@ it("opens the campaign with the new permissions after replying on its page", asy
     render(<CampaignInvitations {...panel} campaign onNavigate={navigate} />);
     fireEvent.click(screen.getByRole("button", { name: "Accept" }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("/one/"));
+    expect(toasts).toHaveLength(0);
     expect(Object.fromEntries(fetchMock.mock.calls[0]![1].body)).toMatchObject({
         answer: "accept",
         revision: "r1",
@@ -78,6 +86,7 @@ it("opens the campaign with the new permissions after replying on its page", asy
 });
 
 it("restores only the original answer when its response went missing", async () => {
+    const toasts = captureSuccessToasts();
     const fetchMock = vi
         .fn()
         .mockRejectedValueOnce(new Error())
@@ -103,7 +112,7 @@ it("restores only the original answer when its response went missing", async () 
     );
     expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Retry decline" }));
-    expect(await screen.findByText("You declined Ash Gates.")).toBeTruthy();
+    await waitFor(() => expect(toasts).toEqual(["You declined Ash Gates."]));
     expect(fetchMock.mock.calls[0]![1].body.toString()).toBe(
         fetchMock.mock.calls[1]![1].body.toString(),
     );
