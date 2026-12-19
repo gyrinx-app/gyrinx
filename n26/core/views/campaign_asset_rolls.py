@@ -104,8 +104,8 @@ def _table_choices(campaign, tables, *, actor, membership_id, allocating):
 
 def _target(campaign, gang_id):
     if gang_id:
-        if not gang_id.isalnum() or len(gang_id) > 36:
-            raise Http404
+        if not gang_id.isascii() or not gang_id.isalnum() or len(gang_id) > 36:
+            return ""
         return reverse("n26-campaign-roll-starting", args=[campaign.pk, gang_id])
     return reverse("n26-campaign-roll-asset", args=[campaign.pk])
 

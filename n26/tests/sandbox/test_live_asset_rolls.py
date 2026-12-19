@@ -127,6 +127,27 @@ def test_pool_batch_returns_the_saved_draws_and_live_sections(
     assert events(campaign).count() == campaign.campaign_assets.count() == 4
 
 
+@pytest.mark.parametrize("target", ["../missing", "a" * 37, "α"])
+def test_malformed_starting_link_keeps_the_campaign_accessible(
+    client, campaign, target
+):
+    path = reverse("n26-campaign", args=[campaign.pk])
+    query = {
+        "starting": target,
+        "type": str(
+            campaign.campaign_type.asset_types.get(label_singular="Territory").pk
+        ),
+    }
+    html = client.get(path, query)
+    assert html.status_code == 200
+    dialog = client.get(path, query, **JSON)
+    assert dialog.status_code == 200
+    for manager in (island_props(html, "campaign-roll"), dialog.json()):
+        assert manager["unavailable"]
+        assert manager["prompt"] is None
+        assert manager["action"] == ""
+
+
 def test_starting_allocation_replays_after_the_action_disappears(
     client, campaign, gang, endpoint_result
 ):
