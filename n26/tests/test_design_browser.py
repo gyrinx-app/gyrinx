@@ -753,12 +753,11 @@ def check_guest_nav_demo(context, server, directory, theme):
     demo = page.locator("#demo-signed-out")
     screenshot(demo, directory / "components" / f"site-nav-320-{theme}")
     header = demo.locator(".n26-site-nav")
-    assert header.evaluate("el => el.scrollWidth <= el.clientWidth")
-    # Leave room for a conventional scrollbar on systems with overlay scrollbars.
-    if page.evaluate("document.documentElement.clientWidth") > 305:
-        page.set_viewport_size({"width": 305, "height": 900})
-    client, content = header.evaluate("el => [el.clientWidth, el.scrollWidth]")
-    assert content <= client, (client, content)
+    # Exercise the tighter embed even when the browser uses overlay scrollbars.
+    for width in (320, 305):
+        page.set_viewport_size({"width": width, "height": 900})
+        client, content = header.evaluate("el => [el.clientWidth, el.scrollWidth]")
+        assert content <= client, (width, client, content)
     header.get_by_role("button", name="Open navigation menu").click()
     expect(page.get_by_role("link", name="Campaigns", exact=True)).to_be_visible()
     page.close()
