@@ -133,6 +133,18 @@ not work — so they will not show up in manual testing.
   `gyrinx/templates/500.html` loads Bootstrap from a CDN, which has no
   `.alert-icon`. `site_banner.html` keeps its own `hstack` row.
   `alert-dismissible` is not a colour. Prefer `<c-callout>`.
+- **Hardcoded colours are never used.** Use SCSS vars or Bootstrap
+  classes. `python scripts/rule_checks.py inline-colour` rejects a
+  hardcoded `color`, `background`, or `background-color` in a `style`
+  attribute where that sheet is loaded: HTML under `n23/`,
+  `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and
+  `gyrinx/pages/templates/pages/`. A value that contains `{{` is a data
+  colour and stays. N26 is Tailwind and is not scanned. An
+  `{% extends %}` of `account/` or `admin/` is not scanned.
+  `gyrinx/templates/500.html` loads Bootstrap from a CDN. The print-lab
+  debug pages keep the classic sheet paper and ink. `background-image`,
+  `border-color`, `font-size`, `margin`, and `padding` are other
+  properties.
 - **De-emphasised text uses `text-secondary`.** Bootstrap `.text-muted` is
   the deprecated utility `var(--bs-secondary-color)`. On the screen sheet
   that variable is `lighten($secondary, 15%)` in light mode.

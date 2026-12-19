@@ -83,6 +83,8 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "muted-class ok: passed" in self_test.stdout
     assert "alert-icon fail: passed" in self_test.stdout
     assert "alert-icon ok: passed" in self_test.stdout
+    assert "inline-colour fail: passed" in self_test.stdout
+    assert "inline-colour ok: passed" in self_test.stdout
     assert "cotton-comment fail: passed" in self_test.stdout
     assert "cotton-comment ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
@@ -103,6 +105,7 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "small-class: ok" in repo.stdout
     assert "muted-class: ok" in repo.stdout
     assert "alert-icon: ok" in repo.stdout
+    assert "inline-colour: ok" in repo.stdout
     assert "cotton-comment: ok" in repo.stdout
 
 
@@ -2893,3 +2896,153 @@ def test_alert_icon_rejects_colour_alerts_without_layout_class(
     assert "n23/core/templates/core/alert.html:3:" in out
     assert "n23/core/templates/core/alert.html:4:" in out
     assert out.count("alert-icon: error:") == 2
+
+
+def test_inline_colour_rejects_hardcoded_style_colours(tmp_path, monkeypatch, capsys):
+    """A hardcoded inline colour fails. Data colours and other shells do not."""
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+
+    def check(files: dict[str, str]) -> tuple[int, str]:
+        for path in tmp_path.rglob("*.html"):
+            path.unlink()
+        for rel, text in files.items():
+            path = tmp_path / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        code = runner.main(["inline-colour"])
+        return code, capsys.readouterr().out
+
+    clean = (
+        '<span style="background-color: {{ widget.color }}">Swatch</span>\n'
+        '<div style="background: {{ hex }}"></div>\n'
+        '<div style="width: 10px; height: 10px"></div>\n'
+        '<div style="background-image: linear-gradient(#000, #fff)"></div>\n'
+        '<div style="border-color: #000; font-size: 0.8rem"></div>\n'
+        '<div style="color: inherit; background: transparent"></div>\n'
+        '<div style="background-color: var(--bs-body-bg)"></div>\n'
+        "<p>\n"
+        '    <code>style="color: #666"</code>\n'
+        "</p>\n"
+    )
+    code, out = check({"n23/core/templates/core/colour.html": clean})
+    assert code == 0, out
+    assert "inline-colour: ok" in out
+
+    code, out = check(
+        {
+            "n23/core/templates/core/widgets/color_radio_option.html": (
+                '<span style="font-size: 0.8rem; color: #666">W</span>\n'
+            )
+        }
+    )
+    assert code == 1
+    assert (
+        "inline-colour: error: "
+        "n23/core/templates/core/widgets/color_radio_option.html:1: "
+        'style uses hardcoded "color"; '
+        "use a Bootstrap class or a template variable. "
+        "Hardcoded colours are never used."
+    ) in out
+
+    code, out = check(
+        {
+            "gyrinx/templates/cotton/colour.html": (
+                '<span style="color: #666"></span>\n'
+            ),
+            "gyrinx/templates/platform/includes/colour.html": (
+                "<span style='background:#565257'></span>\n"
+            ),
+            "gyrinx/pages/templates/pages/colour.html": (
+                '<span style="background-color: rgb(1, 2, 3)"></span>\n'
+            ),
+            "n26/core/templates/n26/colour.html": (
+                '<span style="background: #565257"></span>\n'
+            ),
+            "gyrinx/pages/templates/flatpages/default.html": (
+                '<span style="color: #666"></span>\n'
+            ),
+            "gyrinx/templates/500.html": '<div style="color: #666">CDN</div>\n',
+            "gyrinx/templates/platform/layouts/base.html": (
+                '<p style="color: #666"></p>\n'
+            ),
+            "docs/note.html": '<span style="color: #666"></span>\n',
+        }
+    )
+    assert code == 1
+    assert (
+        "inline-colour: error: gyrinx/templates/cotton/colour.html:1: "
+        'style uses hardcoded "color";'
+    ) in out
+    assert (
+        "inline-colour: error: gyrinx/templates/platform/includes/colour.html:1: "
+        'style uses hardcoded "background";'
+    ) in out
+    assert (
+        "inline-colour: error: gyrinx/pages/templates/pages/colour.html:1: "
+        'style uses hardcoded "background-color";'
+    ) in out
+    assert "n26/" not in out
+    assert "flatpages/default.html" not in out
+    assert "gyrinx/templates/500.html" not in out
+    assert "platform/layouts/base.html" not in out
+    assert "docs/note.html" not in out
+    assert out.count("inline-colour: error:") == 3
+
+    hidden = (
+        '{# style="color: #666" #}\n'
+        "{% comment %}\n"
+        '<span style="color: #666"></span>\n'
+        "{% endcomment %}\n"
+        '<!-- <span style="background: #000"></span> -->\n'
+        '<span class="text-dark">W</span>\n'
+        "<span title='style=\"color: #666\"'></span>\n"
+        '<code>style="color: #666"</code>\n'
+    )
+    code, out = check({"n23/core/templates/core/colour.html": hidden})
+    assert code == 0, out
+
+    code, out = check(
+        {
+            "n23/core/templates/core/colour.html": (
+                "{% verbatim %}\n"
+                '<span style="color: #666"></span>\n'
+                "{% endverbatim %}\n"
+                '<span style="{% if pale %}color: #666{% endif %}">W</span>\n'
+            )
+        }
+    )
+    assert code == 1
+    assert "n23/core/templates/core/colour.html:2:" in out
+    assert "n23/core/templates/core/colour.html:4:" in out
+    assert out.count("inline-colour: error:") == 2
+
+    code, out = check(
+        {
+            "n23/core/templates/core/change_username.html": (
+                '{% extends "account/base_manage.html" %}\n'
+                '<p style="color: #666">Name</p>\n'
+            ),
+            "n23/core/templates/admin/maintenance/n23/backfill_pins.html": (
+                "{% extends 'admin/base_site.html' %}\n"
+                '<p style="color: #666">Pins</p>\n'
+            ),
+            "n23/core/templates/core/debug/print_lab.html": (
+                '<div style="background:#565257;"></div>\n'
+            ),
+            "n23/core/templates/core/debug/print_lab_sheet.html": (
+                '<div style="color:#f4ece7;"></div>\n'
+            ),
+            "n23/core/templates/core/page.html": (
+                '{# {% extends "admin/base_site.html" %} #}\n'
+                '<span style="color: #666">Shown</span>\n'
+            ),
+        }
+    )
+    assert code == 1
+    assert "change_username.html" not in out
+    assert "backfill_pins.html" not in out
+    assert "print_lab.html" not in out
+    assert "print_lab_sheet.html" not in out
+    assert "n23/core/templates/core/page.html:2:" in out
+    assert out.count("inline-colour: error:") == 1

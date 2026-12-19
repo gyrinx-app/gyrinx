@@ -1,15 +1,16 @@
-"""HTML ``class`` attributes, skipping comments the browser does not see.
+"""HTML ``class`` and ``style`` attributes, skipping comments the browser does not see.
 
-``{# #}``, ``{% comment %}``, and ``<!-- -->`` are not class attributes.
-``{% verbatim %}`` is rendered text, so a class there still counts.
+``{# #}``, ``{% comment %}``, and ``<!-- -->`` are not those attributes.
+``{% verbatim %}`` is rendered text, so a class or style there still counts.
 The comment closer is the exact tag ``{% endcomment %}``. A ``{# #}``
 that contains ``{% comment %}`` does not open a block. A ``<!--`` inside
-either of those comments does not open an HTML comment. A ``class=``
-inside another attribute's quotes is not the element's class. A ``<``
-inside ``{% %}`` or ``{{ }}`` is not a tag. A ``<`` followed by a
-same-line ``{% %}`` or ``{{ }}`` and then a tag name is a tag.
-``gyrinx/templates/cotton/badge.html`` is that shape. A token inside ``{% %}`` is
-not a class token. ``{{ }}`` is output, so a literal there still counts.
+either of those comments does not open an HTML comment. A ``class=`` or
+``style=`` inside another attribute's quotes is not the element's
+attribute. A ``<`` inside ``{% %}`` or ``{{ }}`` is not a tag. A ``<``
+followed by a same-line ``{% %}`` or ``{{ }}`` and then a tag name is a
+tag. ``gyrinx/templates/cotton/badge.html`` is that shape. A token inside
+``{% %}`` is not a class token. ``{{ }}`` is output, so a literal there
+still counts.
 """
 
 import re
@@ -20,6 +21,7 @@ import re
 _TOKEN = re.compile(r"\{%.*?%\}|\{\{.*?\}\}|\{#.*?#\}")
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 _CLASS = re.compile(r"(?<![\w-])class\s*=\s*([\"'])")
+_STYLE = re.compile(r"(?<![\w-])style\s*=\s*([\"'])")
 _CLOSERS = {"{%": "%}", "{{": "}}", "{#": "#}"}
 
 
@@ -29,10 +31,22 @@ def iter_class_values(text: str):
     ``offset`` is the index of the value in the original text. Newlines
     are kept, so the line number is one more than the newlines before it.
     """
+    yield from _iter_attr_values(text, _CLASS)
+
+
+def iter_style_values(text: str):
+    """Yield ``(offset, value)`` for each closed ``style`` on an HTML tag.
+
+    Same comment, tag, and quote rules as ``iter_class_values``.
+    """
+    yield from _iter_attr_values(text, _STYLE)
+
+
+def _iter_attr_values(text: str, pattern: re.Pattern[str]):
     masked = _mask_comments(text)
     for start, end in _tags(masked):
         tag = masked[start:end]
-        yield from _class_values(tag, start)
+        yield from _attr_values(tag, start, pattern)
 
 
 def in_template_block(text: str, index: int) -> bool:
@@ -165,14 +179,14 @@ def _opens_tag(text: str, index: int) -> bool:
     return bool(rest) and (rest[0].isalpha() or rest[0] in "/{!")
 
 
-def _class_values(tag: str, tag_at: int):
-    """``(file offset, value)`` for each closed ``class`` in one tag.
+def _attr_values(tag: str, tag_at: int, pattern: re.Pattern[str]):
+    """``(file offset, value)`` for each closed match of ``pattern`` in one tag.
 
-    A ``class=`` inside another attribute's quotes is that attribute's
-    text, not the element's class.
+    An attribute name inside another attribute's quotes is that
+    attribute's text, not the element's attribute.
     """
     quoted = _quoted_spans(tag)
-    for match in _CLASS.finditer(tag):
+    for match in pattern.finditer(tag):
         if _in_token(tag, match.start()) or _inside(quoted, match.start()):
             continue
         quote = match.group(1)
