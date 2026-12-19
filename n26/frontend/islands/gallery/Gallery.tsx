@@ -287,6 +287,8 @@ export function Gallery({ groups, single }: GalleryProps) {
     // Examples above the requested family change height as their frames load.
     // Keep the heading in place until the reader takes over.
     useEffect(() => {
+        // The reader may already be using the catalogue before this island mounts.
+        if (document.activeElement !== document.body) return;
         const anchor = window.location.hash.slice(1);
         if (!groups.some((group) => group.anchor === anchor)) return;
         const target = document.getElementById(anchor);

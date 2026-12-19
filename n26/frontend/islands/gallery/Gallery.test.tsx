@@ -157,6 +157,28 @@ it("keeps a link to documentation if a demonstration is missing", () => {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("leaves an earlier focus choice alone when the gallery finishes loading", () => {
+    const observe = vi.fn();
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            observe = observe;
+            disconnect() {}
+        },
+    );
+    window.history.replaceState(null, "", "#actions");
+    try {
+        render(<input aria-label="Find a component" />);
+        const search = screen.getByRole("textbox");
+        search.focus();
+        render(<Gallery {...props} />);
+        expect(document.activeElement).toBe(search);
+        expect(observe).not.toHaveBeenCalled();
+    } finally {
+        window.history.replaceState(null, "", window.location.pathname);
+    }
+});
+
 it("keeps the linked family visible during loading until the reader moves on", () => {
     let resized: () => void = () => {};
     const disconnect = vi.fn();
