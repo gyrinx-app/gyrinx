@@ -15,6 +15,7 @@ REACT_ROOT = (
 
 _META = re.compile(r"^\{#\s*(title|note|layout)\s*:\s*(.*?)\s*#\}\s*$")
 _ORDER = re.compile(r"^(\d+)[-_]")
+_REACT_DEMO = re.compile(r"\d{2}-([a-z0-9]+(?:-[a-z0-9]+)*)")
 
 
 @dataclass(frozen=True)
@@ -94,9 +95,27 @@ def _discover(component_slug: str) -> tuple[Demo, ...]:
     directory = DEMO_ROOT / component_slug
     if not directory.is_dir():
         return ()
-    return tuple(
-        _parse(path, component_slug) for path in sorted(directory.glob("*.html"))
-    )
+    # Unnumbered TSX files pair with a template in _parse. Numbered files
+    # share the template ordering without needing an empty Cotton example.
+    paths = [*directory.glob("*.html"), *(REACT_ROOT / component_slug).glob("*.tsx")]
+    demos = []
+    for path in sorted(paths, key=lambda path: path.name):
+        if path.suffix == ".html":
+            demos.append(_parse(path, component_slug))
+        elif match := _REACT_DEMO.fullmatch(path.stem):
+            slug = match[1]
+            demos.append(
+                Demo(
+                    slug=slug,
+                    title=slug.replace("-", " ").capitalize(),
+                    note="",
+                    layout="col",
+                    template_name="",
+                    source="",
+                    react_example=f"{component_slug}/{path.stem}",
+                )
+            )
+    return tuple(demos)
 
 
 def demos_for(component_slug: str) -> tuple[Demo, ...]:

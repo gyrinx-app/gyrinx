@@ -39,6 +39,10 @@ def test_component_pages_render_their_registered_demos(reader, component):
     demos = component.demos
     assert demos
     assert len(page.select(".demo-canvas")) == len(demos)
+    comparison = page.select_one(
+        'nav[aria-label="Implementation"] a[href*="compare=1"]'
+    )
+    assert bool(comparison) == bool(component.paired_demos)
     for demo in demos:
         sections = page.find_all(id=demo.dom_id)
         assert len(sections) == 1, demo.template_name
@@ -48,7 +52,10 @@ def test_component_pages_render_their_registered_demos(reader, component):
             assert not canvas.decode_contents().strip()
         else:
             assert canvas.find() is not None, demo.template_name
-        assert demo.source, demo.template_name
+        if demo.template_name:
+            assert demo.source, demo.template_name
+        if demo.react_example:
+            assert demo.react_source, demo.react_example
         assert sections[0].select_one("code.highlight").get_text().strip() == (
             demo.react_source or demo.source
         )
@@ -1076,14 +1083,43 @@ class TestVisualGallery:
         link = page.select_one('a[href="?level=primitives&compare=1"]')
         assert link.get_text(strip=True) == "Compare React and Cotton"
 
-    def test_all_react_examples_have_a_matching_demo_and_an_adjacent_preview(
-        self, reader
-    ):
+    def test_every_react_file_appears_in_one_example(self):
         files = {
             path.relative_to(REACT_ROOT).with_suffix("").as_posix()
             for path in REACT_ROOT.glob("*/*.tsx")
         }
-        seen = []
+        seen = [demo.react_example for item in COMPONENTS for demo in item.react_demos]
+        assert files and sorted(seen) == sorted(files)
+
+    def test_a_react_example_can_stand_alone(self, reader):
+        path = "/n26/design/c/search-bar/"
+        page = BeautifulSoup(reader.get(path).content, "html.parser")
+        section = page.select_one("#demo-live-filter")
+        assert section and "React" in section.h3.get_text()
+        assert section.select_one('[data-react-name="gallery-examples"]')
+        source = (REACT_ROOT / "search-bar/05-live-filter.tsx").read_text().strip()
+        assert section.code.get_text().strip() == source
+        host = section.select_one('[data-react-name="gallery-code"]')
+        assert "alternate" not in json.loads(
+            page.find(id=host["data-react-props"]).string
+        )
+        assert reader.get(path, {"cotton": "live-filter"}).status_code == 404
+        (group,) = self.groups(reader, component="search-bar")
+        (example,) = group["entries"][0]["examples"]
+        assert example["title"] == "Live filter"
+        assert example["implementation"] == "React"
+        assert example["source"] == f"{path}?source=live-filter#demo-live-filter"
+        for query in ("", "?react=1"):
+            preview = reader.get(f"/n26/design/example/search-bar/live-filter/{query}")
+            assert preview.status_code == 200
+            assert b"gallery-examples" in preview.content
+        view = reader.get("/n26/design/view/search-bar/")
+        assert b'placeholder="Search lists"' in view.content
+        search = catalog.get("search-bar")
+        assert search is not None
+        assert not any(demo.slug == "live-filter" for demo in search.paired_demos)
+
+    def test_matching_examples_have_adjacent_previews(self, reader):
         for level in LEVELS:
             if not level.paired_components:
                 continue
@@ -1092,9 +1128,8 @@ class TestVisualGallery:
                 assert group["anchor"] == item.slug
                 assert group["total"] == len(item.demos)
                 for demo, (react, cotton) in zip(
-                    item.react_demos, group["pairs"], strict=True
+                    item.paired_demos, group["pairs"], strict=True
                 ):
-                    seen.append(demo.react_example)
                     assert cotton["implementation"] == "Cotton"
                     assert react["implementation"] == "React"
                     (left,), (right,) = react["examples"], cotton["examples"]
@@ -1107,7 +1142,6 @@ class TestVisualGallery:
                     assert "data-react-fallback" not in host.attrs
                     props = json.loads(preview.find(id=host["data-react-props"]).string)
                     assert props == {"example": f"{item.slug}/{demo.slug}"}
-        assert files and sorted(seen) == sorted(files)
 
     def test_code_links_show_the_source_used_in_each_preview(self, reader):
         (group,) = self.groups(reader, component="button", compare="1")
