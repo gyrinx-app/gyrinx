@@ -50,6 +50,12 @@ export function CatalogueFrame<T extends CatalogueEntry>(
     const [openCategories, setOpenCategories] = useState<
         Record<string, boolean>
     >({});
+    // A search reveals its matches without changing how the player left the catalogue.
+    const [searchCategories, setSearchCategories] = useState<
+        Record<string, boolean>
+    >({});
+    const term = query.trim().toLowerCase();
+    const setDisclosure = term ? setSearchCategories : setOpenCategories;
     const allSections = useMemo(
         () =>
             props.sections
@@ -66,7 +72,7 @@ export function CatalogueFrame<T extends CatalogueEntry>(
                             categoryIndex,
                             matches: category.entries.filter(
                                 (entry) =>
-                                    (!query ||
+                                    (!term ||
                                         [
                                             entry.name,
                                             entry.keywords,
@@ -76,9 +82,7 @@ export function CatalogueFrame<T extends CatalogueEntry>(
                                             .filter(Boolean)
                                             .join(" ")
                                             .toLowerCase()
-                                            .includes(
-                                                query.trim().toLowerCase(),
-                                            )) &&
+                                            .includes(term)) &&
                                     entry.basePrice >= range[0] &&
                                     entry.basePrice <= range[1] &&
                                     (!!entry.exclusive ||
@@ -100,13 +104,17 @@ export function CatalogueFrame<T extends CatalogueEntry>(
                         0,
                     ),
                 })),
-        [props.sections, props.filters, query, categories, range, maxPoints],
+        [props.sections, props.filters, term, categories, range, maxPoints],
     );
     const live = allSections.filter((section) => section.count > 0);
     const active = live.find((section) => section.name === chosen) ?? live[0];
+    const visibleCategories =
+        active?.categories.filter(
+            (category) => category.selected && category.matches.length > 0,
+        ) ?? [];
     const filtering =
         props.filters !== false &&
-        (!!query ||
+        (!!term ||
             categories.length !== props.categories.length ||
             range[0] > props.priceFloor ||
             range[1] < props.priceCeiling ||
@@ -116,15 +124,19 @@ export function CatalogueFrame<T extends CatalogueEntry>(
             props.categoryOptions.map((name) => ({ value: name, label: name })),
         [props.categoryOptions],
     );
+    function changeQuery(value: string) {
+        if (value.trim().toLowerCase() !== term) setSearchCategories({});
+        setQuery(value);
+    }
     function clear() {
-        setQuery("");
+        changeQuery("");
         setCategories(props.categories);
         setRange([props.priceFloor, props.priceCeiling]);
         setMaxPoints(props.tradePointsCeiling ?? 0);
         setReset((value) => value + 1);
     }
     function toggleAll(open: boolean) {
-        setOpenCategories(
+        setDisclosure(
             Object.fromEntries(
                 props.sections.flatMap((section, sectionIndex) =>
                     section.categories.map((_, categoryIndex) => [
@@ -160,7 +172,7 @@ export function CatalogueFrame<T extends CatalogueEntry>(
                     <>
                         <SearchBar
                             value={query}
-                            onChange={setQuery}
+                            onChange={changeQuery}
                             label={`Search ${props.scopeLabel.toLowerCase()}`}
                         />
                         {(categoryOptions.length > 0 ||
@@ -234,22 +246,24 @@ export function CatalogueFrame<T extends CatalogueEntry>(
                             Clear filters
                         </button>
                     )}
-                    <span className={recipe.summaryActions}>
-                        <button
-                            type="button"
-                            className={recipe.filterButton}
-                            onClick={() => toggleAll(true)}
-                        >
-                            Expand all
-                        </button>
-                        <button
-                            type="button"
-                            className={recipe.filterButton}
-                            onClick={() => toggleAll(false)}
-                        >
-                            Collapse all
-                        </button>
-                    </span>
+                    {visibleCategories.some((category) => category.name) && (
+                        <span className={recipe.summaryActions}>
+                            <button
+                                type="button"
+                                className={recipe.filterButton}
+                                onClick={() => toggleAll(true)}
+                            >
+                                Expand all
+                            </button>
+                            <button
+                                type="button"
+                                className={recipe.filterButton}
+                                onClick={() => toggleAll(false)}
+                            >
+                                Collapse all
+                            </button>
+                        </span>
+                    )}
                 </div>
                 {strip}
             </div>
@@ -258,60 +272,51 @@ export function CatalogueFrame<T extends CatalogueEntry>(
 
     const activePanel = active && (
         <>
-            {active.categories
-                .filter(
-                    (category) =>
-                        category.selected && category.matches.length > 0,
-                )
-                .map((category) => {
-                    const key = `${active.sectionIndex}:${category.categoryIndex}`;
-                    const open =
-                        (openCategories[key] ??
-                            props.categoriesOpen !== false) ||
-                        !!query;
-                    return (
-                        <div key={key}>
-                            {category.name && (
-                                <button
-                                    type="button"
-                                    className={recipe.category}
-                                    aria-expanded={open}
-                                    onClick={() =>
-                                        setOpenCategories((previous) => ({
-                                            ...previous,
-                                            [key]: !open,
-                                        }))
-                                    }
+            {visibleCategories.map((category) => {
+                const key = `${active.sectionIndex}:${category.categoryIndex}`;
+                const open = term
+                    ? (searchCategories[key] ?? true)
+                    : (openCategories[key] ?? props.categoriesOpen !== false);
+                return (
+                    <div key={key}>
+                        {category.name && (
+                            <button
+                                type="button"
+                                className={recipe.category}
+                                aria-expanded={open}
+                                onClick={() =>
+                                    setDisclosure((previous) => ({
+                                        ...previous,
+                                        [key]: !open,
+                                    }))
+                                }
+                            >
+                                <span
+                                    className={`${recipe.gutter} ${open ? "rotate-180" : ""}`}
                                 >
-                                    <span
-                                        className={`${recipe.gutter} ${open ? "rotate-180" : ""}`}
-                                    >
-                                        <Icon
-                                            name="chevron-down"
-                                            strokeWidth={2}
-                                        />
-                                    </span>
-                                    <span className={recipe.categoryName}>
-                                        {category.name}
-                                    </span>
-                                    <span
-                                        className={recipe.categoryCount}
-                                        aria-hidden="true"
-                                    >
-                                        {category.matches.length}
-                                    </span>
-                                </button>
-                            )}
-                            <div hidden={!!category.name && !open}>
-                                {category.matches.map((entry) => (
-                                    <Fragment key={entry.key}>
-                                        {props.renderEntry(entry)}
-                                    </Fragment>
-                                ))}
-                            </div>
+                                    <Icon name="chevron-down" strokeWidth={2} />
+                                </span>
+                                <span className={recipe.categoryName}>
+                                    {category.name}
+                                </span>
+                                <span
+                                    className={recipe.categoryCount}
+                                    aria-hidden="true"
+                                >
+                                    {category.matches.length}
+                                </span>
+                            </button>
+                        )}
+                        <div hidden={!!category.name && !open}>
+                            {category.matches.map((entry) => (
+                                <Fragment key={entry.key}>
+                                    {props.renderEntry(entry)}
+                                </Fragment>
+                            ))}
                         </div>
-                    );
-                })}
+                    </div>
+                );
+            })}
         </>
     );
 
