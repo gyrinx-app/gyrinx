@@ -626,15 +626,17 @@ it("reviews a stale removal before updating the roster", async () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<AddPlayer {...invited} />);
     fireEvent.click(screen.getByRole("link", { name: "Remove vex_ordo" }));
-    fireEvent.click(await screen.findByLabelText("Remove gangs"));
-    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    const remove = await screen.findByRole("button", { name: "Remove" });
+    fireEvent.click(screen.getByLabelText("Remove gangs"));
+    fireEvent.click(remove);
     expect(await screen.findByText("Things changed.")).toBeTruthy();
     expect(screen.getByText("Invited")).toBeTruthy();
     expect(fetchMock.mock.calls[1]![1].body.get("gangs")).toBe("remove");
     fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
-    await screen.findByText("Iron Hounds");
+    const reviewed = await screen.findByRole("button", { name: "Remove" });
+    expect(screen.getByText("Iron Hounds")).toBeTruthy();
     expect(screen.getByLabelText("Keep")).toHaveProperty("checked", true);
-    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    fireEvent.click(reviewed);
     await waitFor(() => expect(toasts).toEqual(["Removed vex_ordo."]));
     expect(screen.getByRole("link", { name: "Invite" })).toBeTruthy();
     expect(Object.fromEntries(fetchMock.mock.calls[3]![1].body)).toMatchObject({
