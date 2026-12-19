@@ -149,7 +149,7 @@ function GangRowView({ gang }: { gang: GangRow }) {
                     </a>
                 </Text>
                 <Text variant="supporting">
-                    <span className="inline-flex items-center whitespace-nowrap">
+                    <span className="inline-flex max-w-full items-center">
                         {gang.type}
                         {gang.artwork && (
                             <Artwork
@@ -174,7 +174,7 @@ function GangRowView({ gang }: { gang: GangRow }) {
             </div>
             <div className="relative [grid-area:actions] flex shrink-0 flex-col items-stretch gap-2 justify-self-end @2xl:flex-row @2xl:items-center">
                 <ButtonLink href={gang.href} size="sm" variant="default">
-                    Edit
+                    View gang
                 </ButtonLink>
             </div>
         </div>

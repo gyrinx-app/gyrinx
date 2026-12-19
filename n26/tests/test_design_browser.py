@@ -88,7 +88,7 @@ def check_gang_rows(page):
         strip = row.locator("dl").locator("..")
         action = row.get_by_role("button", name="Actions for")
         if not action.count():
-            action = row.get_by_role("link", name="Edit", exact=True).locator("..")
+            action = row.get_by_role("link", name="View gang", exact=True).locator("..")
         # These samples have ordinary four-digit values. Larger totals can scroll.
         assert strip.evaluate("el => el.scrollWidth <= el.clientWidth")
         bounds = row.bounding_box()
@@ -96,7 +96,7 @@ def check_gang_rows(page):
         target = action.bounding_box()
         right = numbers["x"] + numbers["width"]
         assert right <= bounds["x"] + bounds["width"]
-        assert right <= target["x"] or numbers["y"] >= target["y"] + target["height"]
+        assert right < target["x"] or numbers["y"] >= target["y"] + target["height"]
 
     menu = page.locator("#demo-menu [data-record-row]")
     if page.viewport_size["width"] == 1440:

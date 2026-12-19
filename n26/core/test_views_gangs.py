@@ -181,11 +181,15 @@ def test_the_rows_carry_the_facets_the_filter_reads(client, tester, make_gang):
 
 
 def test_each_row_links_to_its_sheet(client, tester, make_gang):
-    gang = make_gang("The Ashen Choir")
-
+    mine = make_gang("The Ashen Choir")
+    other = make_gang("Hammers", owner=User.objects.create_user("rival"))
     client.force_login(tester)
-    body = client.get(reverse("n26-gangs")).content.decode()
-    assert reverse("n26-gang", args=[gang.pk]) in body
+    url = reverse("n26-gangs")
+    for params, gangs in [({}, [mine]), ({"everyone": "1"}, [mine, other])]:
+        rows = _gang_index(client.get(url, params))["rows"]
+        assert {row["name"]: row["href"] for row in rows} == {
+            gang.name: reverse("n26-gang", args=[gang.pk]) for gang in gangs
+        }
 
 
 def test_a_gangs_colour_is_a_mark_before_its_name(client, tester, make_gang):

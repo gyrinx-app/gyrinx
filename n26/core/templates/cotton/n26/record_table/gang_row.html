@@ -13,7 +13,7 @@ At narrow widths keep actions beside the name. The wealth strip needs the whole 
 Campaign links must be supplied only for campaigns the reader can see.
 Pass the owner's name as text. A user object will not draw as a link here.
 The sheet must carry model_count. The strip leads with it.
-layout="buttons" draws an Edit button, and Print when print_href is set.
+layout="buttons" links View gang to the sheet and adds Print when print_href is set.
 layout="menu" draws the gang type's artwork large beside the strip, and an action menu of View gang, Edit gang settings and Print.
 The menu needs edit_href. Print appears only when print_href is set. React draws the menu; the row draws its button until then.
 In the menu layout, a type with no artwork still holds its slot on the wide layout, so the strips line up.
@@ -24,7 +24,7 @@ In the menu layout, a type with no artwork still holds its slot on the wide layo
         owner="" campaign_name="" campaign_href="" class="" />
 
 <div data-record-row data-record-type="{{ type }}" data-record-search="{{ name|add:' '|add:type|lower }}"
-     class="n26-gang-row {% if layout == 'menu' %}@2xl:grid-cols-[minmax(0,1fr)_20rem_auto]{% else %}@2xl:grid-cols-[minmax(0,1fr)_17rem_9rem]{% endif %} {{ class }}">
+     class="n26-gang-row {% if layout == 'menu' %}@2xl:grid-cols-[minmax(0,1fr)_20rem_auto]{% else %}@2xl:grid-cols-[minmax(0,1fr)_17rem_minmax(9rem,max-content)]{% endif %} {{ class }}">
 
     <div class="min-w-0 [grid-area:name]">
 
@@ -37,7 +37,7 @@ In the menu layout, a type with no artwork still holds its slot on the wide layo
             {% if layout == "menu" %}
                 <c-n26.flair-link text="{{ type }}" tone="current" />
             {% else %}
-                <c-n26.flair-link text="{{ type }}" tone="current">
+                <c-n26.flair-link text="{{ type }}" tone="current" class="max-w-full whitespace-normal!">
                     <c-n26.flair.gang-type :icon="type_icon" />
                 </c-n26.flair-link>
             {% endif %}
@@ -77,7 +77,7 @@ In the menu layout, a type with no artwork still holds its slot on the wide layo
             {% link_actions "View gang" href "Edit gang settings" edit_href "Print" print_href as menu_ %}
             <c-n26.action-menu :items="menu_" label="Actions for {{ name }}" variant="ghost" align="end" min_width="12rem" />
         {% else %}
-            <c-ui.button size="sm" variant="default" href="{{ href }}">Edit</c-ui.button>
+            <c-ui.button size="sm" variant="default" href="{{ href }}">View gang</c-ui.button>
             {% if print_href %}
                 <c-ui.button size="sm" variant="default" href="{{ print_href }}">Print</c-ui.button>
             {% endif %}

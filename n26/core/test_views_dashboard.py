@@ -195,7 +195,9 @@ class TestTheGangRows:
         soup = BeautifulSoup(body, "html.parser")
         assert soup.select_one('.n26-gang-totals .n26-icon-inline svg circle[r="9"]')
 
-    def test_the_gangs_page_still_has_the_edit_button(self, client, tester, gang):
+    def test_the_gangs_page_links_to_the_sheet_without_a_menu(
+        self, client, tester, gang
+    ):
         client.force_login(tester)
         response = client.get(reverse("n26-gangs"))
         row = island_props(response, "gang-index")["rows"][0]
