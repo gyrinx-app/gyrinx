@@ -124,7 +124,7 @@ def action_credit_bonuses(record):
     ]
 
 
-def action_review(record):
+def action_review(record, *, additional_use=None):
     if (
         not record.cycle_id
         or record.allowance_id
@@ -138,12 +138,13 @@ def action_review(record):
     usage = fighter_usage(history)
     mine = usage[current.actor.fighter_id]
     prior = {row.action_id for row in mine.actions}
-    additional_use = (
-        record.outcome_id
-        and record.action.outcomes.filter(
-            outcome_id=record.outcome_id, additional_use=True
-        ).exists()
-    )
+    if additional_use is None:
+        additional_use = (
+            record.outcome_id
+            and record.action.outcomes.filter(
+                outcome_id=record.outcome_id, additional_use=True
+            ).exists()
+        )
     warnings = []
     if selected:
         for row in history:

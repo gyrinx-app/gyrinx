@@ -110,6 +110,41 @@ class TestFighterTable:
 class TestSequenceDialog:
     accept = {"Accept": "application/json"}
 
+    def test_review_reads_one_definition_and_confirmation_rechecks_hidden_outcomes(
+        self, ended_sequence, sequence, counter_action, client, homebrew
+    ):
+        from n26.library.models import ActionOutcome, ApplyChange
+
+        _, fighter, _ = ended_sequence
+        url, _ = sequence
+        action, _, change, balance = counter_action
+        bonus = authoring.counter_change(change.counter, "add", 5, pack=homebrew)
+        hidden = authoring.create_outcome(
+            "Gain five marks",
+            authoring.apply_changes(bonus, pack=homebrew),
+            pack=homebrew,
+        )
+        authoring.add_action_outcome(
+            action, hidden, eligibility_counter=change.counter, pack=homebrew
+        )
+        href = client.post(url, start_body(fighter, action)).json()["href"]
+        with CaptureQueriesContext(connection) as queries:
+            page = client.get(href, headers=self.accept).json()["props"]
+        assert page["facts"]["stage"] == "review"
+        assert not page["facts"]["change_href"]
+        for model in (ActionOutcome, ApplyChange):
+            assert (
+                sum(f'FROM "{model._meta.db_table}"' in q["sql"] for q in queries) == 1
+            )
+
+        # A hidden choice is still part of the definition the player reviewed.
+        authoring.revise(bonus, amount=6)
+        response = client.post(page["commandHref"], page["values"])
+        assert response.status_code == 422, response.content
+        assert b"The action changed" in response.content
+        balance.counter_value.refresh_from_db()
+        assert balance.counter_value.value == 0
+
     def test_start_confirm_and_refresh(
         self, ended_sequence, sequence, counter_action, client, endpoint_result, owner
     ):

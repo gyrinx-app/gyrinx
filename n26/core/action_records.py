@@ -2,7 +2,15 @@ from copy import deepcopy
 from dataclasses import dataclass
 from uuid import uuid4
 
-from django.db.models import Case, Exists, OuterRef, Q, When
+from django.db.models import (
+    Case,
+    Exists,
+    OuterRef,
+    Prefetch,
+    Q,
+    When,
+    prefetch_related_objects,
+)
 
 from n26.core import model_checks, rolled_results
 from n26.core.access import actions_for
@@ -19,6 +27,7 @@ from n26.core.models import (
 from n26.core.models.action_record import RESERVING_STATES, SETTLED_STATES
 from n26.core.operations import LibraryError, Refusal
 from n26.library.models import (
+    ApplyChange,
     ChangeFittings,
     GenerateGangTactic,
     ImproveWeapon,
@@ -275,11 +284,10 @@ def _outcome_quote(record, outcome, terms):
     )
 
 
-def eligible_outcomes(action, fighter):
-    from n26.core.trading import model_counter_readings
-
-    members = list(
-        action.outcomes.select_related(
+def outcome_members(action):
+    """Load the complete ordered definition once for one review or command."""
+    return list(
+        action.outcomes.order_by("position", "created").select_related(
             "outcome__augment_carried_item__slot_type",
             "outcome__resolve_advancement__slot",
             "outcome__apply_changes",
@@ -294,6 +302,13 @@ def eligible_outcomes(action, fighter):
             "outcome__record_action",
         )
     )
+
+
+def eligible_outcomes(action, fighter, *, members=None):
+    from n26.core.trading import model_counter_readings
+
+    if members is None:
+        members = outcome_members(action)
     if not any(member.eligibility_counter_id for member in members):
         return [member.outcome for member in members]
     readings = model_counter_readings(fighter)
@@ -305,27 +320,38 @@ def eligible_outcomes(action, fighter):
     ]
 
 
-def _require_eligible_outcome(record, outcome):
-    if outcome not in eligible_outcomes(record.action, record.fighter):
+def _require_eligible_outcome(record, outcome, *, members=None):
+    if outcome not in eligible_outcomes(record.action, record.fighter, members=members):
         raise Refusal("That outcome is not available for this model.")
 
 
-def _content_snapshot(action):
+def _change_rows():
+    return ApplyChange.objects.select_related(
+        "counter_change__counter",
+        "remove_picks__slot_type",
+        "give_gang_credits",
+        "contribute_trade_points__counter",
+    )
+
+
+def _ordered_changes(operation):
+    if hasattr(operation, "ordered_changes"):
+        return operation.ordered_changes
+    return _change_rows().filter(apply_changes=operation)
+
+
+def _content_snapshot(action, *, members=None):
+    if members is None:
+        members = outcome_members(action)
+    # All outcomes, including unavailable ones, contribute to the signed
+    # definition. The selected outcome uses the same ordered rows for its
+    # preview and, after a fresh load under lock, for the application plan.
+    prefetch_related_objects(
+        [m.outcome.apply_changes for m in members if m.outcome.apply_changes_id],
+        Prefetch("changes", queryset=_change_rows(), to_attr="ordered_changes"),
+    )
     outcomes = []
-    for member in action.outcomes.select_related(
-        "outcome__augment_carried_item",
-        "outcome__resolve_advancement",
-        "outcome__apply_changes",
-        "outcome__remove_selected_effects",
-        "outcome__modify_weapon_profile",
-        "outcome__change_fittings",
-        "outcome__improve_weapon",
-        "outcome__model_check",
-        "outcome__treat_model",
-        "outcome__generate_gang_tactic",
-        "outcome__roll_for_result",
-        "outcome__record_action",
-    ):
+    for member in members:
         configured = member.outcome.operation
         if configured is None:
             raise LibraryError(f"{member.outcome} has no operation.")
@@ -410,12 +436,7 @@ def _operation_snapshot(configured):
         return {"slot": str(configured.slot_id)}
     if isinstance(configured, ApplyChanges):
         values = []
-        for member in configured.changes.select_related(
-            "counter_change",
-            "remove_picks",
-            "give_gang_credits",
-            "contribute_trade_points",
-        ):
+        for member in _ordered_changes(configured):
             if member.contribute_trade_points_id:
                 change = member.contribute_trade_points
                 value = {
@@ -526,12 +547,7 @@ def _outcome_target_snapshot(record, configured, terms, *, quote=None, actor=Non
         values = []
         applied_bonus = False
         projected = post_payment_counters(quote) if quote is not None else {}
-        for member in configured.changes.select_related(
-            "counter_change__counter",
-            "remove_picks__slot_type",
-            "give_gang_credits",
-            "contribute_trade_points__counter",
-        ):
+        for member in _ordered_changes(configured):
             if member.contribute_trade_points_id:
                 from n26.core.trading import contribution_for
 
@@ -997,11 +1013,11 @@ def _save_review(op, record, *, outcome, terms, target=None):
     return record
 
 
-def preview_changes_review(record, *, target=None, actor=None):
+def preview_changes_review(record, *, target=None, actor=None, members=None):
     quote = _outcome_quote(record, record.outcome, record.terms)
     return {
         "price": quote.snapshot(),
-        "content": _content_snapshot(record.action),
+        "content": _content_snapshot(record.action, members=members),
         "target": target
         if target is not None
         else _target_snapshot(
@@ -1086,14 +1102,7 @@ def _save_choices(op, record, *, outcome, terms, folds=None):
 
 
 def _plan_apply_changes(op, record, operation, quote, rewards):
-    changes = list(
-        operation.changes.select_related(
-            "counter_change__counter",
-            "remove_picks__slot_type",
-            "give_gang_credits",
-            "contribute_trade_points__counter",
-        )
-    )
+    changes = _ordered_changes(operation)
     planned = []
     simulated = {}
     starting = {}
@@ -1370,33 +1379,19 @@ def complete_action(op, record, *, revision, review, outcome):
     _validate_draft_definition(record)
     if record.terms.get("outcome") != str(outcome.pk):
         raise Refusal("Review this outcome again before confirming it.")
-    outcome_member = (
-        record.action.outcomes.select_related(
-            "outcome__augment_carried_item",
-            "outcome__resolve_advancement",
-            "outcome__apply_changes",
-            "outcome__remove_selected_effects",
-            "outcome__modify_weapon_profile",
-            "outcome__change_fittings",
-            "outcome__improve_weapon",
-            "outcome__model_check",
-            "outcome__treat_model",
-            "outcome__generate_gang_tactic",
-            "outcome__roll_for_result",
-            "outcome__record_action",
-        )
-        .filter(outcome_id=outcome.pk)
-        .first()
-    )
+    # Reread every configured outcome under the lock. Eligibility may hide
+    # some choices, but any change to the full definition invalidates a review.
+    members = outcome_members(record.action)
+    outcome_member = next((m for m in members if m.outcome_id == outcome.pk), None)
     if outcome_member is None:
         raise Refusal("That outcome is not available for this action.")
     outcome = outcome_member.outcome
     if outcome_member.eligibility_counter_id:
-        _require_eligible_outcome(record, outcome)
+        _require_eligible_outcome(record, outcome, members=members)
     quote = _outcome_quote(record, outcome, record.terms)
     if not quote.matches(review.get("price", [])):
         raise Refusal("The price changed. Review this action again.")
-    if _content_snapshot(record.action) != review.get("content"):
+    if _content_snapshot(record.action, members=members) != review.get("content"):
         raise Refusal("The action changed. Review it again before confirming.")
     configured = outcome.operation
     if configured is None:

@@ -12,6 +12,7 @@ from n26.core.card import build_card, build_modifier_index
 from n26.core.effects import compute
 from n26.core.render import build_model_card
 from n26.core.render_text import render_model_card
+from n26.library import authoring
 from n26.library.models import Profile, ProfileType, StatlineType, StatlineTypeStat
 from n26.tests.sandbox.actions import (
     adds,
@@ -454,6 +455,41 @@ class TestValidation:
 
 
 class TestPerformance:
+    def test_shared_modifiers_keep_catalogue_order_across_carrier_kinds(
+        self, default_pack, django_assert_num_queries
+    ):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        kit = create_wargear("Survey kit")
+        scout = create_subtype("Scout")
+        expert = create_skill("Expert")
+        unused = create_wargear("Empty case")
+        last = authoring.modifier(
+            "Zulu",
+            targets_model(),
+            authoring.ef_adds(create_skill("Range finder")),
+            attach_to=kit,
+        )
+        first = authoring.modifier(
+            "Alpha",
+            targets_model(),
+            authoring.ef_adds(create_skill("Survey")),
+            attach_to=kit,
+        )
+        authoring.attach_modifiers_to(scout, [last])
+        authoring.attach_modifiers_to(expert, [first])
+
+        with CaptureQueriesContext(connection) as queries:
+            build_modifier_index([kit, scout])
+        with django_assert_num_queries(len(queries)):
+            index = build_modifier_index([kit, scout, expert, unused, kit])
+        with django_assert_num_queries(0):
+            assert [m for m, _ in index.for_thing(kit)] == [first, last]
+            assert [m for m, _ in index.for_thing(scout)] == [last]
+            assert [m for m, _ in index.for_thing(expert)] == [first]
+            assert not index.for_thing(unused)
+
     def test_computing_is_query_free(self, yolanda, ganger_profile):
         """Compute and render using the loaded card and index without additional queries."""
         from django.db import connection
