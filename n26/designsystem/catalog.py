@@ -805,20 +805,17 @@ def _by_slug() -> dict[str, Component]:
                 react_adapters=("FieldErrors",),
                 react_alternatives=("FieldErrorSummary",),
                 react_note=(
-                    "FieldErrors shows messages next to the control. On a failed save, "
-                    "give FieldErrorSummary the form errors and notices. If only fields "
-                    "have errors, it points the player to those fields."
+                    "Show FieldErrors beside the control. After a failed save, "
+                    "focus FieldErrorSummary and pass messages in reading order. "
+                    "An empty list directs the player to the highlighted fields."
                 ),
-                summary=(
-                    "A validation message, from a string or from a Django form's "
-                    "errors."
-                ),
+                summary="Validation messages for a field or the whole form.",
                 notes=(
-                    "It resolves message first, then the form's errors for name, "
-                    'then the slot, so the slot is only a fallback. name="__all__" '
-                    "renders non-field errors; any other name is looked up in "
-                    "form.errors. It renders nothing when all three are empty, so "
-                    "it is safe to leave in place unconditionally."
+                    "Show errors where the player can correct them. Use a summary "
+                    "for messages about the whole form or a hidden field. "
+                    "In Cotton, the component uses message first, then the named "
+                    'field’s errors, then the slot. Use name="__all__" for form '
+                    "errors. With no message, errors or slot it renders nothing."
                 ),
             ),
             Component(

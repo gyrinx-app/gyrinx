@@ -1,5 +1,5 @@
-{# title: From a Django form #}
-{# note: Give it the form and a field name and it renders that field's errors. The special name __all__ renders non-field errors instead. #}
+{# title: Field and form errors #}
+{# note: Keep each field error beside its control. Use FieldErrorSummary for errors that apply to the whole form. In Cotton, name="__all__" selects those errors. #}
 {# layout: col #}
 <c-ui.error :form="signup_form" name="email" />
 <c-ui.error :form="signup_form" name="password" />
