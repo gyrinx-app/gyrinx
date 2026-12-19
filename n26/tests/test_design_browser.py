@@ -542,6 +542,37 @@ def capture(context, server, directory, theme, gang, campaign):
     return results
 
 
+def check_authoring_header(context, server, directory, theme):
+    """The named kinds switcher must leave the edition links reachable."""
+    page = context.new_page()
+    path = reverse("authoring-index")
+    visit(page, server + path, theme)
+    header = page.locator(".n26-site-nav")
+    link = header.get_by_role("link", name="Content library", exact=True)
+    expect(link).to_have_attribute("href", path)
+    expect(link).to_have_attribute("title", "Content library")
+    switch = header.get_by_label("Switch kind")
+    for width in (305, 320, 375):
+        page.set_viewport_size({"width": width, "height": 900})
+        screenshot(header, directory / "authoring" / f"header-{width}-{theme}")
+        trigger = switch.bounding_box()
+        edition = header.get_by_role("group", name="Edition").bounding_box()
+        assert (
+            trigger and edition and trigger["x"] + trigger["width"] <= edition["x"]
+        ), (
+            width,
+            trigger,
+            edition,
+        )
+        link.click(trial=True)
+        switch.click(trial=True)
+    page.keyboard.press("Alt+Shift+f")
+    expect(page.get_by_role("menu", name="Kinds of content")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(switch).to_be_focused()
+    page.close()
+
+
 def check_public_headers(context, server, directory, theme, gang):
     """Check the anonymous controls before this browser signs in."""
     page = context.new_page()
@@ -658,6 +689,8 @@ def test_n26_examples_and_player_workflows_render_in_both_themes(
                         }
                     ]
                 )
+                if width == 375:
+                    check_authoring_header(context, live_server.url, directory, theme)
                 reports[theme] = capture(
                     context,
                     live_server.url,
