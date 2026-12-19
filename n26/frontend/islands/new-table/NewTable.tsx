@@ -5,7 +5,6 @@ import {
     ButtonLink,
     Field,
     FieldErrorSummary,
-    FieldErrors,
     FormActions,
     FormSection,
     Input,
@@ -143,20 +142,11 @@ export function NewTable({
                 <input type="hidden" name="asset_type" value="" />
             )}
             {hasErrors && (
-                <FieldErrorSummary ref={summary} aria-label="Save errors">
-                    <FieldErrors
-                        errors={[
-                            ...(errors.__all__ ?? []),
-                            ...(errors.request_key ?? []),
-                            ...(notice ? [notice] : []),
-                        ]}
-                    />
-                    {!notice &&
-                        !errors.__all__?.length &&
-                        !errors.request_key?.length && (
-                            <p>Check the highlighted fields.</p>
-                        )}
-                </FieldErrorSummary>
+                <FieldErrorSummary
+                    ref={summary}
+                    aria-label="Save errors"
+                    messages={[errors.__all__, errors.request_key, notice]}
+                />
             )}
             <fieldset disabled={form.frozen} className="contents">
                 <FormSection boxed title="What it contains">

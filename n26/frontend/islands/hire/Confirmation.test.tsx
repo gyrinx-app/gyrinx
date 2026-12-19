@@ -149,7 +149,10 @@ test("a lost response freezes input, blocks dismissal and retries the exact comm
     );
     await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "Vex");
     await userEvent.click(screen.getByRole("button", { name: "Hire" }));
-    await screen.findByText(/The save may have completed/);
+    const warning = await screen.findByText(/The save may have completed/);
+    const summary = screen.getByRole("alert", { name: "Hire errors" });
+    expect(summary.contains(warning)).toBe(true);
+    expect(summary.textContent).not.toContain("Check the highlighted fields.");
     expect(
         (
             screen

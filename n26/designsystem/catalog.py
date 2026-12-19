@@ -803,6 +803,12 @@ def _by_slug() -> dict[str, Component]:
                 tag="c-ui.error",
                 template="error.html",
                 react_adapters=("FieldErrors",),
+                react_alternatives=("FieldErrorSummary",),
+                react_note=(
+                    "FieldErrors shows messages next to the control. On a failed save, "
+                    "give FieldErrorSummary the form errors and notices. If only fields "
+                    "have errors, it points the player to those fields."
+                ),
                 summary=(
                     "A validation message, from a string or from a Django form's "
                     "errors."

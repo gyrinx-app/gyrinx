@@ -8,7 +8,6 @@ import {
     CheckboxCard,
     Divider,
     FieldErrorSummary,
-    FieldErrors,
     FormActions,
     FormSection,
     Icon,
@@ -184,22 +183,16 @@ export function CampaignTables({
                 value={values.request_key}
             />
             {hasErrors && (
-                <FieldErrorSummary ref={summary} aria-label="Save errors">
-                    <FieldErrors
-                        errors={[
-                            ...(errors.__all__ ?? []),
-                            ...(errors.request_key ?? []),
-                            ...(errors.open ?? []),
-                            ...(notice ? [notice] : []),
-                        ]}
-                    />
-                    {!notice &&
-                        !errors.__all__?.length &&
-                        !errors.request_key?.length &&
-                        !errors.open?.length && (
-                            <p>Check the highlighted fields.</p>
-                        )}
-                </FieldErrorSummary>
+                <FieldErrorSummary
+                    ref={summary}
+                    aria-label="Save errors"
+                    messages={[
+                        errors.__all__,
+                        errors.request_key,
+                        errors.open,
+                        notice,
+                    ]}
+                />
             )}
             <fieldset disabled={form.frozen} className="contents">
                 {props.emptyState && (

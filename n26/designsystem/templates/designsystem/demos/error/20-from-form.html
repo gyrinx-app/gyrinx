@@ -3,4 +3,6 @@
 {# layout: col #}
 <c-ui.error :form="signup_form" name="email" />
 <c-ui.error :form="signup_form" name="password" />
-<c-ui.error :form="signup_form" name="__all__" />
+<div role="alert" tabindex="-1" aria-label="Sign-in errors">
+    <c-ui.error :form="signup_form" name="__all__" />
+</div>

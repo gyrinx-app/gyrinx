@@ -114,6 +114,8 @@ test("shows a refusal and keeps the ticked table", async () => {
                 {
                     errors: {
                         __all__: ["You cannot make that table available here."],
+                        request_key: ["Reload the page."],
+                        open: ["Choose an available table."],
                     },
                 },
                 422,
@@ -124,9 +126,12 @@ test("shows a refusal and keeps the ticked table", async () => {
     const box = screen.getByRole("checkbox", { name: /Goliath Territories/ });
     await userEvent.click(box);
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect((await screen.findByRole("alert")).textContent).toContain(
+    const summary = await screen.findByRole("alert");
+    expect(summary.textContent).toContain(
         "You cannot make that table available here.",
     );
+    expect(summary.textContent).toContain("Reload the page.");
+    expect(summary.textContent).toContain("Choose an available table.");
     expect((box as HTMLInputElement).checked).toBe(true);
 });
 

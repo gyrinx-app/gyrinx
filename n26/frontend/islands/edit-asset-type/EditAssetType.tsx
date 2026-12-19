@@ -5,7 +5,7 @@ import {
     Button,
     ButtonLink,
     Field,
-    FieldErrors,
+    FieldErrorSummary,
     FormActions,
     FormSection,
     Input,
@@ -136,25 +136,11 @@ export function EditAssetType(
             />
             <input type="hidden" name="snapshot" value={values.snapshot} />
             {form.hasErrors && (
-                <div
+                <FieldErrorSummary
                     ref={summary}
-                    tabIndex={-1}
-                    role="alert"
                     aria-label="Save errors"
-                >
-                    <FieldErrors
-                        errors={[
-                            ...(errors.__all__ ?? []),
-                            ...(errors.snapshot ?? []),
-                            ...(notice ? [notice] : []),
-                        ]}
-                    />
-                    {!notice &&
-                        !errors.__all__?.length &&
-                        !errors.snapshot?.length && (
-                            <p>Check the highlighted fields.</p>
-                        )}
-                </div>
+                    messages={[errors.__all__, errors.snapshot, notice]}
+                />
             )}
             {conflict && (
                 <div

@@ -234,10 +234,35 @@ export function FieldErrors({ id, errors }: { id?: string; errors: string[] }) {
     );
 }
 
-export function FieldErrorSummary(
-    props: ComponentProps<"div"> & { "aria-label": string },
-) {
-    return <div {...props} role="alert" tabIndex={-1} />;
+type FieldErrorSummaryProps = ComponentProps<"div"> & {
+    "aria-label": string;
+} & (
+        | { messages: (string | string[] | undefined)[]; children?: never }
+        | { messages?: never; children?: ReactNode }
+    );
+
+/**
+ * Mount on a failed save and pass the workflow's summary ref for focus.
+ * List form errors, hidden-field errors and notices in reading order.
+ * An empty list directs the player to the inline errors. Use children for custom content.
+ */
+export function FieldErrorSummary({
+    messages,
+    children,
+    ...props
+}: FieldErrorSummaryProps) {
+    const errors = messages?.flatMap((group) => group || []);
+    return (
+        <div {...props} role="alert" tabIndex={-1}>
+            {errors === undefined ? (
+                children
+            ) : errors.length ? (
+                <FieldErrors errors={errors} />
+            ) : (
+                <p>Check the highlighted fields.</p>
+            )}
+        </div>
+    );
 }
 
 /** Field help for a control that supplies its own label. */
