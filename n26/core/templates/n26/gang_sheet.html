@@ -6,12 +6,14 @@ gallery uses sample data in designsystem/shell/gang.html.
 {% endcomment %}
 {% load badge_tags %}
 {% block head_title %}{{ sheet.name }}{% endblock head_title %}
-{% comment %}
-The switcher supplies the navigation heading; leave the separate heading block empty.
-{% endcomment %}
+{% block nav_heading %}
+    {% if not user.is_authenticated %}{{ sheet.name }}{% endif %}
+{% endblock nav_heading %}
 {% block nav_switcher %}
-    {% gang_switcher gang as gang_switcher_ %}
-    <c-n26.quick-switcher.of :switcher="gang_switcher_" hotkey="f" />
+    {% if user.is_authenticated %}
+        {% gang_switcher gang as gang_switcher_ %}
+        <c-n26.quick-switcher.of :switcher="gang_switcher_" hotkey="f" />
+    {% endif %}
 {% endblock nav_switcher %}
 {% block nav_items %}
     {% include "n26/_nav.html" with here="gangs" %}

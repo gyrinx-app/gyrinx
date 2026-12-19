@@ -7,6 +7,7 @@ Print CSS in app.css hides the whole header.
 The bar background is set outside the utility layer in app.css, so kit background utilities do not replace it.
 unread fills the badge and the trigger's accessible name together.
 heading must be a slot. A Django block inside a Cotton attribute never runs.
+With a separate heading, use a chevron-only switcher. On small phones the heading yields to the trigger.
 Pass :unread so it arrives a number. Written without the colon, the string 0 is true and draws a badge for an empty inbox.
 aria-label replaces the trigger's inner text, so a screen reader never reads the badge inside.
 account is the account-menu island's props, from {% account_menu %}. Without it there is no menu.
@@ -46,16 +47,16 @@ The drawer's root is display:contents, so the burger sits in this row. The panel
 
             <span class="flex min-w-0 items-center gap-2">
                 {% if heading.strip %}
-                    <span class="min-w-0 truncate text-ink-600 dark:text-ink-400">{{ heading }}</span>
+                    <span class="min-w-0 truncate text-ink-600 dark:text-ink-400{% if switcher.strip %} max-[22rem]:hidden{% endif %}">{{ heading }}</span>
                 {% endif %}
 
                 {% if switcher.strip %}
-                    <span class="min-w-0 [&_noscript]:hidden">{{ switcher }}</span>
+                    <span class="{% if heading.strip %}shrink-0{% else %}min-w-0{% endif %} [&_noscript]:hidden">{{ switcher }}</span>
                 {% endif %}
             </span>
         {% endif %}
 
-        <div class="ml-auto flex shrink-0 items-center gap-2">
+        <div class="ml-auto flex shrink-0 items-center gap-2{% if heading.strip and switcher.strip and not account %} max-[22rem]:gap-1{% endif %}">
             {{ actions }}
 
             {% if account %}

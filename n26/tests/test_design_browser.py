@@ -542,6 +542,49 @@ def capture(context, server, directory, theme, gang, campaign):
     return results
 
 
+def check_public_headers(context, server, directory, theme, gang):
+    """Check the anonymous controls before this browser signs in."""
+    page = context.new_page()
+    paths = {
+        "gang": reverse("n26-gang", args=[gang.pk]),
+        "changelog": reverse("changelog"),
+    }
+    for width in (320, 375):
+        page.set_viewport_size({"width": width, "height": 900})
+        for name, path in paths.items():
+            visit(page, server + path, theme)
+            header = page.locator(".n26-site-nav")
+            screenshot(header, directory / "public" / f"{name}-{width}-{theme}")
+            for label in ("Sign In", "Sign Up"):
+                expect(
+                    header.get_by_role("link", name=label, exact=True)
+                ).to_be_visible()
+            for label in ("Toggle dark mode", "Open navigation menu"):
+                expect(header.get_by_label(label)).to_be_visible()
+
+            # A click in the centre can still succeed when the neighbouring
+            # control covers part of the target.
+            assert header.evaluate("el => el.scrollWidth <= el.clientWidth"), (
+                name,
+                width,
+            )
+            blocked = header.locator("a:visible, button:visible").evaluate_all("""
+                controls => controls.filter((el, i) => {
+                    const box = el.getBoundingClientRect()
+                    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+                    return !el.contains(hit) ||
+                        (i > 0 && controls[i - 1].getBoundingClientRect().right > box.left)
+                }).map(el => el.ariaLabel || el.innerText)
+            """)
+            assert not blocked, (name, width, theme, blocked)
+            if name == "changelog":
+                page.keyboard.press("Alt+Shift+f")
+                expect(page.get_by_role("menu", name="Pages")).to_be_visible()
+                page.keyboard.press("Escape")
+                expect(header.get_by_label("Go to another page")).to_be_focused()
+    page.close()
+
+
 @pytest.mark.skipif(not CAPTURE, reason="set N26_DESIGN_CAPTURE to capture the gallery")
 @pytest.mark.django_db(transaction=True)
 def test_n26_examples_and_player_workflows_render_in_both_themes(
@@ -596,6 +639,12 @@ def test_n26_examples_and_player_workflows_render_in_both_themes(
                     });
                 """)
                 context.clock.set_fixed_time(INSTANT)
+                # Use the system fallback font and keep test sessions on this server.
+                context.route("**/*", lambda route: local_asset(route, live_server.url))
+                if width == 375:
+                    check_public_headers(
+                        context, live_server.url, directory, theme, gang
+                    )
                 context.add_cookies(
                     [
                         {
@@ -605,8 +654,6 @@ def test_n26_examples_and_player_workflows_render_in_both_themes(
                         }
                     ]
                 )
-                # Use the system fallback font and keep test sessions on this server.
-                context.route("**/*", lambda route: local_asset(route, live_server.url))
                 reports[theme] = capture(
                     context,
                     live_server.url,

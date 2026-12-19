@@ -231,12 +231,10 @@ impersonation state, gtm_container_id, messages and user.
                        class="hidden shrink-0 items-center text-ink-500 transition-colors hover:text-ink-900 focus-ring xl:inline-flex dark:text-ink-400 dark:hover:text-white">
                         <c-n26.icon name="swords" class="size-5" />
                     </a>
-                    <c-n26.site.edition-toggle />
-                    {% comment %}
-                    Keep a theme control available when the signed-out page has no
-                    account menu.
-                    {% endcomment %}
-                    {% if not user.is_authenticated %}
+                    {% if user.is_authenticated %}
+                        <c-n26.site.edition-toggle />
+                    {% else %}
+                        {# Signed-out visitors have no account menu for switching themes. #}
                         <c-ui.mode-toggle storage_key="theme" size="sm" />
                         {% url 'account_login' as login_url_ %}
                         {% url 'account_signup' as signup_url_ %}
@@ -247,12 +245,14 @@ impersonation state, gtm_container_id, messages and user.
                         {% if request.path != login_url_ and request.path != signup_url_ %}
                             {% with next_param=request.get_full_path|urlencode %}
                                 <c-ui.button size="sm"
+                                             class="max-[24rem]:px-1!"
                                              variant="default"
                                              href="{{ login_url_ }}?next={{ next_param }}">
                                     Sign In
                                 </c-ui.button>
                                 {% if signup_url_ %}
                                     <c-ui.button size="sm"
+                                                 class="max-[24rem]:px-1!"
                                                  variant="primary"
                                                  href="{{ signup_url_ }}?next={{ next_param }}">
                                         Sign Up
@@ -260,11 +260,17 @@ impersonation state, gtm_container_id, messages and user.
                                 {% endif %}
                             {% endwith %}
                         {% else %}
-                            <c-ui.button size="sm" variant="default" href="{{ login_url_ }}">
+                            <c-ui.button size="sm"
+                                         class="max-[24rem]:px-1!"
+                                         variant="default"
+                                         href="{{ login_url_ }}">
                                 Sign In
                             </c-ui.button>
                             {% if signup_url_ %}
-                                <c-ui.button size="sm" variant="primary" href="{{ signup_url_ }}">
+                                <c-ui.button size="sm"
+                                             class="max-[24rem]:px-1!"
+                                             variant="primary"
+                                             href="{{ signup_url_ }}">
                                     Sign Up
                                 </c-ui.button>
                             {% endif %}
