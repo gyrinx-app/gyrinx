@@ -1286,6 +1286,20 @@ dialog:modal {
     border-style: dashed;
 }
 
+/* Keep Next at the right edge when a range wraps. On the smallest
+   phones, save space on the gaps and ellipses without shrinking links. */
+.n26-pagination {
+    @apply w-fit flex-wrap justify-end;
+
+    @media (width < 24rem) {
+        @apply gap-x-0.5;
+
+        & > li > span {
+            @apply min-w-4;
+        }
+    }
+}
+
 .n26-choice-actions {
     display: inline-flex;
     align-items: stretch;
