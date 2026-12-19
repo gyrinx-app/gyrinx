@@ -137,8 +137,8 @@ function Figures({ gang }: { gang: GangRow }) {
 
 function GangRowView({ gang }: { gang: GangRow }) {
     return (
-        <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-1 py-3 hover:bg-ink-500/5 @2xl:grid-cols-[minmax(0,1fr)_17rem_9rem]">
-            <div className="col-start-1 row-start-1 min-w-0">
+        <div className="n26-gang-row @2xl:grid-cols-[minmax(0,1fr)_17rem_9rem]">
+            <div className="n26-gang-name">
                 <Text as="div" variant="name">
                     <a
                         href={gang.href}
@@ -149,7 +149,7 @@ function GangRowView({ gang }: { gang: GangRow }) {
                     </a>
                 </Text>
                 <Text variant="supporting">
-                    <span className="inline-flex items-center whitespace-nowrap">
+                    <span className="inline-flex max-w-full items-center">
                         {gang.type}
                         {gang.artwork && (
                             <Artwork
@@ -169,12 +169,12 @@ function GangRowView({ gang }: { gang: GangRow }) {
                     </Text>
                 )}
             </div>
-            <div className="col-start-1 row-start-2 min-w-0 justify-self-start @2xl:col-start-2 @2xl:row-start-1">
+            <div className="n26-gang-totals">
                 <Figures gang={gang} />
             </div>
-            <div className="relative col-start-2 row-span-2 row-start-1 flex shrink-0 flex-col items-stretch gap-2 justify-self-end @2xl:col-start-3 @2xl:row-span-1 @2xl:flex-row @2xl:items-center">
+            <div className="relative [grid-area:actions] flex shrink-0 flex-col items-stretch gap-2 justify-self-end @2xl:flex-row @2xl:items-center">
                 <ButtonLink href={gang.href} size="sm" variant="default">
-                    Edit
+                    View gang
                 </ButtonLink>
             </div>
         </div>

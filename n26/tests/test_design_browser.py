@@ -30,7 +30,7 @@ from n26.tests.sandbox.actions import (
 
 CAPTURE = os.environ.get("N26_DESIGN_CAPTURE")
 FULL = os.environ.get("N26_DESIGN_FULL") == "1"
-FOCUS = ("button", "layout", "typography", "radio")
+FOCUS = ("button", "layout", "typography", "radio", "record-table")
 MEASURE = Path(__file__).with_name("design_measurements.js")
 AXE = Path(settings.BASE_DIR) / "node_modules/axe-core/axe.min.js"
 INSTANT = datetime(2026, 6, 18, 12, tzinfo=UTC)
@@ -44,6 +44,8 @@ header.sticky:has([aria-label="Open navigation"]) {
 
 
 def targets(gang, campaign):
+    yield "gangs", reverse("n26-gangs"), None
+    yield "dashboard", reverse("n26-dashboard"), None
     yield "gang", reverse("n26-gang", args=[gang.pk]), None
     yield "credits", reverse("n26-gang-credits", args=[gang.pk]), None
     yield "campaign", reverse("n26-campaign", args=[campaign.pk]), None
@@ -88,6 +90,73 @@ def screenshot(target, path):
         target.screenshot(**options, full_page=True)
     else:
         target.screenshot(**options, style=ISOLATE)
+
+
+def check_gang_row_order(page, name):
+    row = page.locator(".n26-gang-row").first
+    last_link = row.locator(".n26-gang-name a").last
+    action = (
+        row.get_by_role("link", name="View gang", exact=True)
+        if name == "gangs"
+        else row.get_by_role("button", name="Actions for")
+    )
+    first_figure = row.locator('dl [tabindex="0"]').first
+    last_link.focus()
+    page.keyboard.press("Tab")
+    # The controls move above the figures on phones. On desktop, the
+    # figures are between the name and the action.
+    if page.viewport_size["width"] == 375:
+        expect(action).to_be_focused()
+        page.keyboard.press("Tab")
+    expect(first_figure).to_be_focused()
+
+
+def check_gang_rows(page):
+    # The page can fit while wealth runs underneath an action or the Print link.
+    rows = page.locator("#demo-menu [data-record-row], #demo-table [data-record-row]")
+    assert rows.count()
+    for row in rows.all():
+        strip = row.locator("dl").locator("..")
+        action = row.get_by_role("button", name="Actions for")
+        if not action.count():
+            action = row.get_by_role("link", name="View gang", exact=True).locator("..")
+        # These samples have ordinary four-digit values. Larger totals can scroll.
+        assert strip.evaluate("el => el.scrollWidth <= el.clientWidth")
+        bounds = row.bounding_box()
+        numbers = strip.bounding_box()
+        target = action.bounding_box()
+        right = numbers["x"] + numbers["width"]
+        assert right <= bounds["x"] + bounds["width"]
+        assert right < target["x"] or numbers["y"] >= target["y"] + target["height"]
+
+    menu = page.locator("#demo-menu [data-record-row]")
+    if page.viewport_size["width"] == 1440:
+        # On wide rows the totals line up even when a type has no artwork.
+        starts = menu.locator("dl").evaluate_all(
+            "lists => lists.map(dl => dl.getBoundingClientRect().left)"
+        )
+        assert len(set(starts)) == 1
+
+    # Exercise a name with no word boundaries after capturing the normal demo.
+    name = menu.last.locator(".n26-row-link")
+    name.evaluate("el => el.append('Steel'.repeat(20))")
+    assert name.evaluate("""el => {
+        const column = el.closest("[data-record-row]").firstElementChild
+        const edge = column.getBoundingClientRect().right
+        return [...el.getClientRects()].every(line => line.right <= edge + 1)
+    }""")
+
+    # An unbroken gang type or campaign name must stay clear of the artwork
+    # and action, even when the row's own width looks correct.
+    for label in (
+        menu.first.locator("p > span").first,
+        page.locator("#demo-table").get_by_role("link", name="Dust Falls"),
+    ):
+        label.evaluate("el => el.append('Steel'.repeat(40))")
+        assert label.evaluate("""el => {
+            const cell = el.closest("[data-record-row]").firstElementChild
+            return cell.scrollWidth <= cell.clientWidth
+        }""")
 
 
 def button_states(page, directory):
@@ -450,8 +519,12 @@ def capture(context, server, directory, theme, gang, campaign):
                 screenshot(canvas, destination / demo.slug)
             if component.slug == "button":
                 button_states(page, destination)
+            elif component.slug == "record-table":
+                check_gang_rows(page)
         else:
             screenshot(page, destination)
+            if name in ("gangs", "dashboard"):
+                check_gang_row_order(page, name)
             if name.startswith("galleries/"):
                 assert results[name]["overflow"] == 0
                 check_gallery(page, name)

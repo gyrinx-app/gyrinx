@@ -139,7 +139,7 @@ function Figures({ gang }: { gang: Gang }) {
         { short: "W", label: "Wealth", value: gang.wealth },
     ];
     return (
-        <div className="min-w-0 overflow-x-auto">
+        <div className="min-w-0 flex-1 overflow-x-auto [grid-area:figures]">
             <dl className="flex w-max items-stretch">
                 {figures.map(({ short, label, value }) => (
                     <div
@@ -197,8 +197,8 @@ function GangRow({ gang }: { gang: Gang }) {
         { label: "Print", href: gang.printHref },
     ];
     return (
-        <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-1 py-3 hover:bg-ink-500/5 @2xl:grid-cols-[minmax(0,1fr)_20rem_auto]">
-            <div className="col-start-1 row-start-1 min-w-0">
+        <div className="n26-gang-row @2xl:grid-cols-[minmax(0,1fr)_20rem_auto]">
+            <div className="n26-gang-name">
                 <RowName
                     row={gang}
                     leading={<ColorSwatch color={gang.colour} />}
@@ -215,22 +215,22 @@ function GangRow({ gang }: { gang: Gang }) {
                     )}
                 </Text>
             </div>
-            <div className="col-start-1 row-start-2 flex min-w-0 items-center gap-3 justify-self-start @2xl:col-start-2 @2xl:row-start-1">
+            <div className="n26-gang-totals contents items-center gap-3 @md:flex">
                 {gang.artwork ? (
                     <Artwork
                         node={gang.artwork}
-                        className="n26-icon-inline [--n26-icon-size:2.25rem]"
+                        className="n26-icon-inline"
                         tone="ink"
                     />
                 ) : (
                     <span
-                        className="hidden @2xl:inline-flex"
+                        className="n26-icon-inline hidden @2xl:inline-flex"
                         aria-hidden="true"
                     />
                 )}
                 <Figures gang={gang} />
             </div>
-            <div className="relative col-start-2 row-span-2 row-start-1 justify-self-end @2xl:col-start-3 @2xl:row-span-1">
+            <div className="relative [grid-area:actions] justify-self-end">
                 <ActionMenu
                     label={`Actions for ${gang.name}`}
                     align="end"

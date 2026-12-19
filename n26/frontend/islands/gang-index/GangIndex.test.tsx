@@ -86,7 +86,7 @@ it("filters the loaded gangs by type and by what you type", async () => {
     ).toBeTruthy();
 });
 
-it("keeps the colour inside the name link and Edit on the sheet", () => {
+it("links the gang name and View gang action to the same sheet", () => {
     render(<GangIndex {...props} />);
     const name = screen.getByRole("link", { name: "The Ashen Choir" });
     expect(name.getAttribute("href")).toBe("/n26/gangs/ashen/");
@@ -95,8 +95,8 @@ it("keeps the colour inside the name link and Edit on the sheet", () => {
     ).toContain("var(--color-teal-500)");
     const plain = screen.getByRole("link", { name: "Hammers" });
     expect(plain.querySelector("[aria-hidden='true']")).toBeNull();
-    const edit = screen.getAllByRole("link", { name: "Edit" });
-    expect(edit.map((link) => link.getAttribute("href"))).toEqual([
+    const views = screen.getAllByRole("link", { name: "View gang" });
+    expect(views.map((link) => link.getAttribute("href"))).toEqual([
         "/n26/gangs/ashen/",
         "/n26/gangs/hammers/",
     ]);
