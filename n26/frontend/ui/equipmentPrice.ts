@@ -1,4 +1,47 @@
-import type { EquipmentChoice } from "./Equipment";
+import type {
+    EquipmentChoice,
+    EquipmentDraft,
+    EquipmentPurchase,
+} from "./Equipment";
+
+export const maxPayment = 100_000;
+
+// Keep the preview within the same whole-credit bounds as n26/core/prices.py.
+// Only a blank field falls back to its quoted price. Zero is a real payment.
+export function linePayment(raw: string, quoted: number) {
+    if (raw === "") return quoted;
+    const value = Number(raw);
+    return /^-?[0-9]+$/.test(raw) &&
+        value >= Math.min(0, quoted) &&
+        value <= maxPayment
+        ? value
+        : null;
+}
+
+export function purchaseTotal(
+    purchase: EquipmentPurchase,
+    { paid, selection, parts }: EquipmentDraft,
+) {
+    let total = linePayment(paid, purchase.price);
+    if (total === null) return null;
+
+    // A refreshed offer might no longer contain a saved option or profile.
+    // Never show a partial quote for a draft the server will reject.
+    const options = purchase.choices.flatMap((group) => group.options);
+    for (const key of selection) {
+        const option = options.find((item) => item.key === key);
+        if (!option) return null;
+        total += option.surcharge;
+    }
+    for (const [key, raw] of Object.entries(parts)) {
+        const part = purchase.parts.find((item) => item.key === key);
+        if (!part) return null;
+        const payment = linePayment(raw, part.price);
+        if (payment === null) return null;
+        total += payment;
+    }
+    return total;
+}
 
 export type EquipmentReplacementPreview = {
     before: number;

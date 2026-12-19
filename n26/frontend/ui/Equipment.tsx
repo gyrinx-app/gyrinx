@@ -2,6 +2,8 @@ import { useId } from "react";
 import cotton from "../generated/cotton.json";
 import { Button, ButtonLink, Icon } from "./index";
 import { ActionMenu } from "./ActionMenu";
+import { StatusText, Text } from "./Typography";
+import { linePayment, maxPayment, purchaseTotal } from "./equipmentPrice";
 
 export type EquipmentChoice = {
     choose: "one" | "one-or-none" | "any";
@@ -253,59 +255,89 @@ export function EquipmentRow({
     const id = useId();
     const purchase = entry.purchase;
     const { paid, selection, parts, partPrices } = draft;
-    const surcharge =
-        purchase?.choices
-            .flatMap((group) => group.options)
-            .filter((option) => selection.includes(option.key))
-            .reduce((sum, option) => sum + option.surcharge, 0) ?? 0;
-    const amount = paid === "" ? (purchase?.price ?? 0) : Number(paid);
+    const showTotal =
+        purchase &&
+        (purchase.choices.length > 0 ||
+            purchase.parts.length > 0 ||
+            selection.length > 0 ||
+            Object.keys(parts).length > 0);
+    const total = showTotal ? purchaseTotal(purchase, draft) : null;
     function price(
         part: EquipmentPart,
         raw: string,
         change: (raw: string) => void,
         base = false,
     ) {
+        const payment = linePayment(raw, part.price);
         return (
-            <div className="n26-cp-price flex shrink-0 items-center justify-end gap-1.5 text-sm text-ink-900 dark:text-ink-100">
+            <div className="n26-cp-price flex shrink-0 items-center justify-end gap-1.5 text-sm text-ink-900 dark:text-ink-100 @max-sm:flex-col-reverse @max-sm:items-end @max-sm:gap-0">
+                {payment !== null && payment !== part.price && (
+                    <Text
+                        as="span"
+                        variant="caption"
+                        className="whitespace-nowrap"
+                        title={`Listed at ${part.price}¢`}
+                    >
+                        {payment > part.price ? "+" : "−"}
+                        {Math.abs(payment - part.price)}¢
+                    </Text>
+                )}
                 <input
-                    className={equip.priceInput}
+                    className={
+                        raw.length >= 5
+                            ? `${equip.priceInput} w-20!`
+                            : equip.priceInput
+                    }
                     type="number"
                     min={Math.min(0, part.price)}
-                    max={100000}
+                    max={maxPayment}
                     step={1}
                     inputMode="numeric"
                     aria-label={`${base ? "Base price" : "Price"} for ${part.name}`}
                     value={raw}
                     onChange={(event) => change(event.target.value)}
                 />
-                <span
-                    className="inline-block w-14 shrink-0 whitespace-nowrap text-left text-xs text-muted"
-                    title={
-                        raw !== "" && Number(raw) !== part.price
-                            ? `Listed at ${part.price}¢`
-                            : undefined
-                    }
-                >
-                    {raw !== "" && Number(raw) !== part.price && (
-                        <>
-                            {Number(raw) > part.price ? "+" : "−"}
-                            {Math.abs(Number(raw) - part.price)}¢
-                        </>
-                    )}
-                </span>
             </div>
         );
     }
+    const action = purchase && (
+        <Button
+            size="sm"
+            variant="success"
+            disabled={disabled}
+            aria-label={`Buy ${entry.name}`}
+            aria-describedby={showTotal ? `${id}-total` : undefined}
+            onClick={() =>
+                onBuy(
+                    purchase,
+                    paid,
+                    selection,
+                    Object.entries(parts).map(([key, value]) => ({
+                        key,
+                        paid: value,
+                    })),
+                )
+            }
+        >
+            Buy
+        </Button>
+    );
     const buy = purchase && (
-        <>
-            <div className={recipe.rowHeader}>
+        <div className="@container grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
+            <div
+                className={
+                    showTotal
+                        ? `${recipe.rowHeader} @max-xs:col-span-full`
+                        : recipe.rowHeader
+                }
+            >
                 <span className={recipe.nameBlock}>
                     {entry.count ? (
                         "Buy another"
                     ) : (
                         <>
                             <span className={recipe.rail} aria-hidden="true" />
-                            <span className={`${recipe.name} break-words`}>
+                            <span className={`${recipe.name} wrap-anywhere`}>
                                 {entry.name}
                             </span>
                         </>
@@ -322,28 +354,10 @@ export function EquipmentRow({
                         })),
                     purchase.choices.length > 0,
                 )}
-                <Button
-                    size="sm"
-                    variant="success"
-                    disabled={disabled}
-                    aria-label={`Buy ${entry.name}`}
-                    onClick={() =>
-                        onBuy(
-                            purchase,
-                            paid,
-                            selection,
-                            Object.entries(parts).map(([key, value]) => ({
-                                key,
-                                paid: value,
-                            })),
-                        )
-                    }
-                >
-                    Buy
-                </Button>
             </div>
+            {!showTotal && action}
             {purchase.choices.length > 0 && (
-                <div className={recipe.inset}>
+                <div className={`${recipe.inset} col-span-full`}>
                     <EquipmentChoices
                         groups={purchase.choices}
                         selected={selection}
@@ -355,21 +369,26 @@ export function EquipmentRow({
                         }
                         label={entry.name}
                     />
-                    <p role="status" className="text-sm text-muted">
-                        Total{" "}
-                        {Number.isFinite(amount) ? amount + surcharge : "—"}¢
-                    </p>
                 </div>
             )}
-            <Notes notes={purchase.notes} />
+            {purchase.notes.length > 0 && (
+                <div className="col-span-full">
+                    <Notes notes={purchase.notes} />
+                </div>
+            )}
             {purchase.parts.map((part) => (
-                <div key={part.key} className={recipe.inset}>
+                <div
+                    key={part.key}
+                    className={`${recipe.inset} col-start-1 @max-xs:col-span-full`}
+                >
                     <div className={recipe.rowHeader}>
-                        <label className={recipe.optionLabel}>
+                        <label
+                            className={`${recipe.optionLabel} min-w-0 flex-1 wrap-anywhere`}
+                        >
                             <input
                                 className={recipe.optionInput}
                                 type="checkbox"
-                                checked={part.key in parts}
+                                checked={Object.hasOwn(parts, part.key)}
                                 onChange={(event) =>
                                     onDraftChange((previous) => {
                                         const parts = { ...previous.parts };
@@ -382,14 +401,16 @@ export function EquipmentRow({
                                     })
                                 }
                             />
-                            <span className={recipe.optionName}>
+                            <span
+                                className={`${recipe.optionName} whitespace-normal!`}
+                            >
                                 {part.name}
                             </span>
                         </label>
                         <Terms part={part} />
                         {price(
                             part,
-                            part.key in parts
+                            Object.hasOwn(parts, part.key)
                                 ? parts[part.key]
                                 : (partPrices[part.key] ?? String(part.price)),
                             (raw) => {
@@ -399,13 +420,15 @@ export function EquipmentRow({
                                         ...previous.partPrices,
                                         [part.key]: raw,
                                     },
-                                    parts:
-                                        part.key in previous.parts
-                                            ? {
-                                                  ...previous.parts,
-                                                  [part.key]: raw,
-                                              }
-                                            : previous.parts,
+                                    parts: Object.hasOwn(
+                                        previous.parts,
+                                        part.key,
+                                    )
+                                        ? {
+                                              ...previous.parts,
+                                              [part.key]: raw,
+                                          }
+                                        : previous.parts,
                                 }));
                             },
                         )}
@@ -413,7 +436,19 @@ export function EquipmentRow({
                     <Notes notes={part.notes} />
                 </div>
             ))}
-        </>
+            {showTotal && (
+                <>
+                    <StatusText
+                        id={`${id}-total`}
+                        variant="compact"
+                        className="col-start-1 text-right tabular-nums"
+                    >
+                        Total {total !== null ? `${total}¢` : "—"}
+                    </StatusText>
+                    {action}
+                </>
+            )}
+        </div>
     );
     return (
         <fieldset

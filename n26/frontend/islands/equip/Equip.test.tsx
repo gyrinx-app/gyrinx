@@ -9,7 +9,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Equip } from "./Equip";
-import { page, response, sell } from "./fixtures";
+import { gun, harness, page, response, sell } from "./fixtures";
 import type { EquipQuestion } from "./types";
 import { model } from "../../test/modelCard";
 
@@ -1220,6 +1220,137 @@ test("complete row drafts survive filtering and section switches", async () => {
     ).toBe("4");
 });
 
+test("shows the whole purchase before Buy, including only selected profiles", async () => {
+    const fetcher = vi.fn().mockImplementation(completeFetch);
+    vi.stubGlobal("fetch", fetcher);
+    render(<Equip {...page} />);
+    await userEvent.click(
+        screen.getByRole("button", { name: "Show Autogun in stash (1)" }),
+    );
+    const row = within(
+        screen.getByRole("group", { name: "Autogun equipment" }),
+    );
+    const extra = row.getByRole("checkbox", { name: "Warp rounds" });
+    const price = row.getByRole("spinbutton", {
+        name: "Price for Warp rounds",
+    });
+    const total = row.getByRole("status");
+    const buy = row.getByRole("button", { name: "Buy Autogun" });
+    expect(buy.getAttribute("aria-describedby")).toBe(total.id);
+    expect(total.textContent).toBe("Total 35¢");
+    await userEvent.click(extra);
+    expect(total.textContent).toBe("Total 45¢");
+    fireEvent.change(price, { target: { value: "7" } });
+    expect(total.textContent).toBe("Total 42¢");
+    fireEvent.change(price, { target: { value: "" } });
+    expect(total.textContent).toBe("Total 45¢");
+    fireEvent.change(price, { target: { value: "0" } });
+    expect(total.textContent).toBe("Total 35¢");
+    await userEvent.click(extra);
+    expect(total.textContent).toBe("Total 35¢");
+    fireEvent.change(price, { target: { value: "7" } });
+    expect(total.textContent).toBe("Total 35¢");
+    await userEvent.click(extra);
+    expect(row.getByRole("status").textContent).toBe("Total 42¢");
+    price.focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(buy);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+    const body = fetcher.mock.calls[0][1].body as URLSearchParams;
+    expect(body.get("paid")).toBe("35");
+    expect(JSON.parse(body.get("parts")!)).toEqual([
+        { key: "warp", paid: "7" },
+    ]);
+});
+
+test("the total includes the option once and declines to quote invalid prices", async () => {
+    const combined = {
+        ...harness,
+        purchase: { ...harness.purchase!, parts: gun.purchase!.parts },
+    };
+    const simple = {
+        ...gun,
+        count: 0,
+        copies: [],
+        purchase: { ...gun.purchase!, parts: [] },
+    };
+    render(
+        <Equip
+            {...page}
+            sections={[
+                {
+                    name: "Gear",
+                    categories: [
+                        { name: "Equipment", entries: [combined, simple] },
+                    ],
+                },
+            ]}
+        />,
+    );
+    const plain = within(
+        screen.getByRole("group", { name: "Autogun equipment" }),
+    );
+    expect(plain.queryByRole("status")).toBeNull();
+    const row = within(
+        screen.getByRole("group", { name: "Harness equipment" }),
+    );
+    const total = row.getByRole("status");
+    const price = row.getByRole("spinbutton", {
+        name: "Base price for Harness",
+    });
+    const extra = row.getByRole("spinbutton", {
+        name: "Price for Warp rounds",
+    });
+    await userEvent.click(row.getByRole("radio", { name: /Armed/ }));
+    await userEvent.click(row.getByRole("checkbox", { name: "Warp rounds" }));
+    expect(total.textContent).toBe("Total 55¢");
+    fireEvent.change(price, { target: { value: "" } });
+    expect(total.textContent).toBe("Total 55¢");
+    fireEvent.change(price, { target: { value: "0" } });
+    expect(total.textContent).toBe("Total 25¢");
+    for (const value of ["-1", "100001", "1e2"]) {
+        fireEvent.change(extra, { target: { value } });
+        expect(total.textContent).toBe("Total —");
+    }
+    fireEvent.change(price, { target: { value: "0.5" } });
+    fireEvent.change(extra, { target: { value: "1.5" } });
+    expect(total.textContent).toBe("Total —");
+});
+
+test("a removed profile after a refresh never shows a partial amount", async () => {
+    const changed = { ...gun, purchase: { ...gun.purchase!, parts: [] } };
+    const refreshed = {
+        ...page,
+        dialog: sell,
+        sections: [
+            {
+                name: "Gear",
+                categories: [
+                    { name: "Equipment", entries: [harness, changed] },
+                ],
+            },
+        ],
+    };
+    vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValueOnce(response({ page: refreshed })),
+    );
+    render(<Equip {...page} />);
+    await userEvent.click(
+        screen.getByRole("button", { name: "Show Autogun in stash (1)" }),
+    );
+    await userEvent.click(
+        screen.getByRole("checkbox", { name: "Warp rounds" }),
+    );
+    expect(screen.getByText("Total 45¢")).toBeTruthy();
+    await userEvent.click(screen.getByRole("link", { name: "Sell" }));
+    await userEvent.click(
+        await screen.findByRole("button", { name: "Cancel" }),
+    );
+    expect(screen.getByText("Total —")).toBeTruthy();
+});
+
 test("a selected profile keeps the same displayed and posted payment after quote refresh", async () => {
     const changed = {
         ...page,
@@ -1266,6 +1397,7 @@ test("a selected profile keeps the same displayed and posted payment after quote
             }) as HTMLInputElement
         ).value,
     ).toBe("10");
+    expect(screen.getByText("Total 45¢")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Buy Autogun" }));
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
     expect(JSON.parse(fetcher.mock.calls[1][1].body.get("parts"))).toEqual([
