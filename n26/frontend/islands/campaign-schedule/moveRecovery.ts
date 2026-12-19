@@ -19,8 +19,17 @@ export function restoreMove(key: string): RetainedMove | null {
             Object.values(value.destination).every(
                 (item) => typeof item === "string",
             )
-        )
-            return value;
+        ) {
+            // The editor key is reused across moves of the same cycle or
+            // phase. Identify this attempt by its retained form as well.
+            const body = sessionStorage.getItem(value.recoveryKey);
+            return {
+                ...value,
+                retainedRequestKey: body
+                    ? new URLSearchParams(body).get("request_key")
+                    : null,
+            };
+        }
     } catch {
         /* A malformed marker cannot resume a command. */
     }
