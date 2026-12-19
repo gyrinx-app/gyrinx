@@ -794,11 +794,6 @@ def xp_eligible_models(report, *, actor, payload):
 
 @dataclass
 class _ProjectedCounter:
-    """One counter's projected stored balance while a report is checked.
-
-    ``assignment_id`` is absent when this report would create the counter.
-    """
-
     value: int
     assignment_id: str | None
     counter: Counter

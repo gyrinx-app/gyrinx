@@ -808,7 +808,6 @@ def test_handle_fighter_advancement_deletion_promotion_reversal(
 def test_deleting_a_pre_mod_stat_advancement_names_the_characteristic(
     user, fighter_with_xp
 ):
-    """Removing a legacy stat advancement says which characteristic stayed put."""
     fighter_with_xp.list.rating_current = 500
     fighter_with_xp.list.save()
     advancement = ListFighterAdvancement.objects.create(
@@ -842,7 +841,6 @@ def test_deleting_a_pre_mod_stat_advancement_names_the_characteristic(
 def test_deleting_a_pre_mod_stat_advancement_with_no_stat_still_removes_it(
     user, fighter_with_xp
 ):
-    """Removing a legacy stat advancement still archives it when no characteristic was stored."""
     fighter_with_xp.list.rating_current = 500
     fighter_with_xp.list.save()
     advancement = ListFighterAdvancement.objects.create(

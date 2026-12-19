@@ -58,7 +58,6 @@ class Submission:
 
     @property
     def message(self) -> str:
-        # No receipt means this save has no result yet, so there is no sentence.
         receipt = self.receipt
         if receipt is None:
             return ""
