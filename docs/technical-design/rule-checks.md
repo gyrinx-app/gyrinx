@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 26 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 27 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -46,6 +46,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `badge-class` | `class` attributes in `*.html` under `gyrinx/`, `n23/`, and `n26/`; rejects a colour `bg-*` token beside `badge` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `text-bg-*` stays. `bg-opacity-*`, `bg-transparent`, `bg-body*`, and `bg-gradient` are not colour utilities. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a narrower double-quoted set and stays unwired. |
 | `scripts/rule_checks.py` `small-class` | `class` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a `small` token | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `<small>`, `btn-sm`, `form-control-sm`, and `small-text` stay. `n26/` and the flatpage shell are Tailwind and are not scanned. An `{% extends %}` of `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` is the CDN shell and is not scanned. `n23/core/templates/core/debug/design_system.html` keeps the comparison row. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a double-quoted warning and stays unwired. |
 | `scripts/rule_checks.py` `muted-class` | `class` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a `text-muted` token | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. The replacement is `text-secondary`. N26 `text-muted` is the Tailwind `--color-muted` colour and is not scanned. The flatpage shell, account pages, allauth elements, `gyrinx/templates/platform/` outside `includes/`, `gyrinx/templates/errors/`, and `404.html` load that Tailwind sheet. An `{% extends %}` of `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` is stock Bootstrap from a CDN and is not scanned. `text-muted-extra` and `not-text-muted` stay. The design-system page's struck-through word is prose. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a double-quoted error and stays unwired. |
+| `scripts/rule_checks.py` `inline-colour` | `style` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a hardcoded `color`, `background`, or `background-color` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. A value that contains `{{` is a data colour and stays. `inherit`, `transparent`, `currentColor`, `none`, and `var(--token)` stay. N26 is Tailwind and is not scanned. An `{% extends %}` of `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` is the CDN shell and is not scanned. The print-lab debug pages keep the classic sheet paper and ink. `background-image`, `border-color`, `font-size`, `margin`, and `padding` are other properties. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. `scripts/lint_templates.py` matches a broader inline-style warning and stays unwired. |
 | `scripts/rule_checks.py` `alert-icon` | `class` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a colour `alert-*` that omits `alert-icon` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `.alert-icon` is the screen-sheet flex layout. N26 `c-ui.alert` is not scanned. An `{% extends %}` of `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` is the CDN shell and is not scanned. `site_banner.html` keeps its `hstack` row. `alert-dismissible` is not a colour. `callout.html` writes the token unless `icon="none"`. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a double-quoted warning and stays unwired. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
@@ -281,6 +282,25 @@ imports stay with Reactor.
   `{{ 'alert alert-danger' }}` still fails. An unquoted name inside
   `{{ }}` does not. `scripts/lint_templates.py` matches a double-quoted
   warning and is not run.
+- Hardcoded colours are never used. Use SCSS vars or Bootstrap classes.
+  `python scripts/rule_checks.py inline-colour` rejects a hardcoded
+  `color`, `background`, or `background-color` in a `style` attribute
+  in `*.html` under `n23/`, `gyrinx/templates/cotton/`,
+  `gyrinx/templates/platform/includes/`, and
+  `gyrinx/pages/templates/pages/`. A value that contains `{{` is a
+  gang, campaign, or palette colour from data and stays. `inherit`,
+  `transparent`, `currentColor`, `none`, and `var(--token)` stay.
+  N26 is Tailwind and is not scanned. An `{% extends %}` of
+  `account/` or `admin/` is not scanned. `gyrinx/templates/500.html`
+  loads stock Bootstrap from a CDN. The print-lab debug pages keep
+  the classic sheet paper `#565257` and ink `#f4ece7`.
+  `background-image`, `border-color`, `font-size`, `margin`, and
+  `padding` are other properties. The broader inline-style warning
+  in `scripts/lint_templates.py` matches those too, and a scan of
+  these trees finds widths, progress bars, and `display: none`, so
+  that warning stays unwired. Prose, `<code>`, `{# #}`,
+  `{% comment %}`, and `<!-- -->` are not that attribute.
+  `{% verbatim %}` is rendered text, so a style there still fails.
 - `|safe` is the `safe` rule (`python scripts/rule_checks.py safe`). A new
   call fails. Current calls are the known-set in
   `scripts/rule_checks/baseline/safe.json`; removing one may leave a stale
@@ -295,8 +315,9 @@ imports stay with Reactor.
   `bi-plus-circle` are `icon-class`. The badge `bg-*` pattern is
   `badge-class`. The `small` class is `small-class`. The Bootstrap
   `text-muted` class is `muted-class`. A colour `alert-*` without
-  `alert-icon` is `alert-icon`. Do not hook the rest of that
-  script.
+  `alert-icon` is `alert-icon`. A hardcoded inline `color`,
+  `background`, or `background-color` is `inline-colour`. Do not hook
+  the rest of that script.
 
 ### File and path rules
 
@@ -569,7 +590,7 @@ pytest). Keep both so skipping the hook still fails CI.
 | Import and seam bans | `[tool.importlinter]` in `pyproject.toml` |
 | Scoped API ban | `n26/core/ruff.toml` extending the root Ruff config |
 | Structural Python | `scripts/rule_checks/ast-grep/<id>.yml` |
-| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports, hyphenated Bootstrap Icons classes, badge colour classes, the compact `small` class, the Bootstrap `text-muted` class, colour alerts without `alert-icon` | `scripts/rule_checks/rules/<id>.py` |
+| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports, hyphenated Bootstrap Icons classes, badge colour classes, the compact `small` class, the Bootstrap `text-muted` class, colour alerts without `alert-icon`, hardcoded inline colours | `scripts/rule_checks/rules/<id>.py` |
 | Registry agreement | the app's `checks.py`, id kept (`n26.E001`) |
 | Request query budget | the pytest that already owns it |
 
@@ -588,8 +609,8 @@ Root `AGENTS.md` links this file beside `docs/developing-gyrinx/testing.md`:
 `cotton-comment` stays in `n26/core/templates/AGENTS.md`.
 `setting-groups` stays in `n26/core/models/AGENTS.md`.
 `icon-class` stays in `.github/instructions/templates.instructions.md`.
-`badge-class`, `small-class`, `muted-class`, and `alert-icon` stay there
-and in `docs/DESIGN-SYSTEM.md`.
+`badge-class`, `small-class`, `muted-class`, `alert-icon`, and
+`inline-colour` stay there and in `docs/DESIGN-SYSTEM.md`.
 
 ## Migration
 
@@ -983,6 +1004,34 @@ scripts it deletes. Do not combine them.
     `scripts/rule_checks/examples/alert-icon/`. The same `rule-checks`
     hook and ci-checks step run it. The hook's `files` pattern already
     includes `*.html`.
+27. **Hardcoded inline colours.** Done. `inline-colour`
+    (`scripts/rule_checks/rules/inline_colour.py`) reads `*.html` under
+    `n23/`, `gyrinx/templates/cotton/`,
+    `gyrinx/templates/platform/includes/`, and
+    `gyrinx/pages/templates/pages/`. A `style` attribute with a
+    hardcoded `color`, `background`, or `background-color` fails.
+    `docs/DESIGN-SYSTEM.md` says hardcoded colours are never used.
+    A value that contains `{{` is a gang, campaign, or palette colour
+    from data. `inherit`, `transparent`, `currentColor`, `none`, and
+    `var(--token)` stay. `{% if pale %}color: #666{% endif %}` still
+    fails: `%}` is a declaration boundary, and the hex is hardcoded.
+    `n26/` is Tailwind and is not scanned. An
+    `{% extends %}` of `account/` or `admin/` under `n23/` is the N26
+    account shell or Django admin, so that file is not scanned. A
+    commented extends, or one inside `{% verbatim %}`, is not the page.
+    The walk is the same lexer as `gallery-extends`.
+    `gyrinx/templates/500.html` loads Bootstrap from a CDN.
+    `n23/core/templates/core/debug/print_lab.html` paints the classic
+    print-sheet paper `#565257`. `print_lab_sheet.html` paints the
+    print-sheet error ink `#f4ece7`. Those debug previews are not
+    scanned. `background-image`, `border-color`, `font-size`,
+    `margin`, and `padding` are other properties. The comment and
+    attribute rules are the `html_class.py` scan shared with the class
+    checks. `scripts/lint_templates.py` matches a broader inline-style
+    warning, including those other properties, and stays unwired.
+    `--self-test` uses `scripts/rule_checks/examples/inline-colour/`.
+    The same `rule-checks` hook and ci-checks step run it. The hook's
+    `files` pattern already includes `*.html`.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
