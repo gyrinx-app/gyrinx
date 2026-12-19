@@ -66,9 +66,7 @@ def component(request, slug):
         | {
             "component": found,
             "cotton_demo": cotton_demo,
-            "apis": introspect.react_apis()
-            if found.react_adapters or found.react_alternatives
-            else {},
+            "apis": introspect.react_apis() if found.react_names else {},
             "previous": ordered[position - 1] if position else None,
             "next": ordered[position + 1] if position + 1 < len(ordered) else None,
         }
@@ -354,7 +352,7 @@ def react_ui(request):
         _base_context("react_ui")
         | {
             "components": sorted(catalog.REACT_COMPONENTS.items()),
-            "standalone": catalog.react_only(),
+            "standalone": catalog.standalone_react_names(),
             "apis": introspect.react_apis(),
         },
     )
@@ -592,8 +590,10 @@ def view_preview(request, slug):
     found = catalog.get(slug)
     if found is None:
         raise Http404(f"No view {slug!r}")
-    # This route renders a full-page template, independent of gallery ordering.
-    demo = next((item for item in found.demos if item.template_name), None)
+    # A standalone React demo may precede the page template in a mixed entry.
+    demo = next(
+        (item for item in found.demos if item.template_name or found.react_only), None
+    )
     if demo is None:
         raise Http404(f"No view {slug!r}")
     return render(
@@ -602,6 +602,7 @@ def view_preview(request, slug):
         _demo_context(request, found, [demo])
         | {
             "component": found,
+            "preview_demo": demo if found.react_only else None,
             "demo_template": demo.template_name,
             **(
                 _form_preview_context(request, demo.template_name)

@@ -667,6 +667,23 @@ def capture(context, server, directory, theme, gang, campaign):
                 button_states(page, destination)
             elif component.slug == "record-table":
                 check_gang_rows(page)
+            elif component.slug == "filter-form":
+                history = page.locator("#demo-search-and-filter .demo-canvas")
+                field = history.get_by_role("searchbox")
+                field.fill("Mara")
+                history.get_by_label("Action type").select_option("hire")
+                expect(history.get_by_role("listitem")).to_have_count(3)
+                field.press("Enter")
+                expect(history.get_by_role("listitem")).to_have_text(["Hired Mara"])
+                history.get_by_role("link", name="Clear filters").click()
+                expect(field).to_have_value("")
+                expect(history.get_by_role("listitem")).to_have_count(3)
+                battles = page.locator("#demo-no-matches .demo-canvas")
+                expect(battles.get_by_role("status")).to_have_text(
+                    "No battles match these filters."
+                )
+                battles.get_by_role("link", name="Clear filters").click()
+                expect(battles.get_by_role("listitem")).to_have_count(2)
             elif component.slug == "search-bar":
                 example = page.locator("#demo-live-filter .demo-canvas")
                 field = example.get_by_role("searchbox", name="Filter fighters")

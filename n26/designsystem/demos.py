@@ -93,8 +93,6 @@ def _parse(path: Path, component_slug: str) -> Demo:
 @cache
 def _discover(component_slug: str) -> tuple[Demo, ...]:
     directory = DEMO_ROOT / component_slug
-    if not directory.is_dir():
-        return ()
     # Unnumbered TSX files pair with a template in _parse. Numbered files
     # share the template ordering without needing an empty Cotton example.
     paths = [*directory.glob("*.html"), *(REACT_ROOT / component_slug).glob("*.tsx")]

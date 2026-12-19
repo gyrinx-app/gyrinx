@@ -84,7 +84,7 @@ def gallery_nav(context):
     return {
         "standalone": [
             {"label": name, "href": f"{react_ui}#{name}"}
-            for name in catalog.react_only()
+            for name in catalog.standalone_react_names()
         ],
         "pages": [
             {

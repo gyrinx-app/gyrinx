@@ -1,20 +1,9 @@
 # N26 design system gallery
 
-The component gallery at `/n26/design/`. It documents the components
-but defines none of them; they live in `n26/core/templates/cotton/`.
-The gallery follows two principles:
-
-1. **A demo shows the source of the template it rendered.** A demo page
-   renders a template *and* prints that template's source, so there is
-   no second copy to fall out of date.
-2. **Props and documentation are read from the component.** A
-   component's props are parsed at runtime from its own `<c-vars>`
-   block; its documentation panel is its own leading `{% comment %}`
-   block. `python scripts/rule_checks.py cotton-comment` requires that
-   block at the top of the component file. The catalog never restates
-   props.
-
-Read `demos.py` (a hundred lines) first, then `introspect.py`.
+The gallery at `/n26/design/` runs each TSX example or Cotton template
+and displays that file as source. Props and docs come from the TypeScript
+declarations in `n26/frontend/ui/` or the Cotton component's `<c-vars>`
+and leading comment. Read `demos.py`, then `introspect.py`.
 
 ## Gallery page structure
 
@@ -27,7 +16,10 @@ or another introductory block. Review the shell as well as its examples.
 
 ## Adding or changing a component
 
-1. Write the cotton template in `n26/core/templates/cotton/n26/` (or a
+1. For a React component with no Cotton equivalent, list its UI exports
+   in `react_only=("FilterForm", "FilterChoice")` on the entry. Omit
+   `tag` and `template`. Add a numbered TSX demo as in step 7.
+   For Cotton, write the template in `n26/core/templates/cotton/n26/` (or a
    directory with `index.html` plus part templates). The gallery reads
    `<c-vars>` for the prop table and the leading `{% comment %}` for
    the documentation panel. `python scripts/rule_checks.py cotton-comment`
@@ -38,15 +30,15 @@ or another introductory block. Review the shell as well as its examples.
    For Compositions choose Controls for a cluster of actions, Summaries
    for related facts or Panels for a complete section, then the family
    that matches the task. Use `full_width_preview=True` when the example
-   needs the whole viewport. Include the slug, tag,
-   template path, summary, notes, `Part(...)` entries for
+   needs the whole viewport. Include the slug, summary and any notes.
+   For Cotton add the tag, template path, `Part(...)` entries for
    subcomponents, `needs=(…)` for runtime dependencies. Do not restate
    props here. `python scripts/rule_checks.py gallery-template` checks
    that each non-empty `template` names a file under
    `n26/core/templates/cotton/` (including `cotton/ui/`) or the installed
    django-cotton-ui `templates/cotton/ui/` tree. An empty path is not a
    file check.
-3. Create `templates/designsystem/demos/<slug>/` with at least one demo
+3. For Cotton, create `templates/designsystem/demos/<slug>/` with at least one demo
    file. `python scripts/rule_checks.py gallery-demos` checks the
    directory against the catalog slug and the filename (Demo files).
    `demos/refinement/` is not a catalog component: `refinement.py`
@@ -58,11 +50,11 @@ or another introductory block. Review the shell as well as its examples.
    beside related components at `/n26/design/gallery/?level=primitives`
    (use the appropriate level). Open `?component=button` to compare every
    variant. Check both the grid and the full-width example.
-6. List matching UI exports in `react_adapters` on the component. Use
+6. When both exist, list matching UI exports in `react_adapters` on the component. Use
    `react_alternatives` when the contract differs, and `react_note` for the
    difference a caller needs to know. The gallery reads mount names from
    templates and TypeScript declarations from the frontend build. Check
-   `/n26/design/react/ui/` for exports without a Cotton entry.
+   `/n26/design/react/ui/` for exports without a component page.
 7. The gallery shows React first where it has an example. When React
    supports the same design, add a default-exported example
    with no props in `n26/frontend/islands/gallery-examples/<slug>/<demo>.tsx`.

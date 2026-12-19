@@ -6,7 +6,7 @@
              class="flex flex-wrap gap-x-5 gap-y-2 text-sm">
             <c-n26.link href="{% url 'designsystem:gallery' %}?compare=1">Compare examples</c-n26.link>
             <c-n26.link href="#standalone">
-                React only
+                Other React exports
             </c-n26.link>
             <c-n26.link href="{% url 'designsystem:react_model_preview' %}">Model previews</c-n26.link>
             <c-n26.link href="{% url 'designsystem:reorder' %}">Reordering</c-n26.link>
@@ -15,7 +15,7 @@
         <section aria-labelledby="shared-heading" class="space-y-3">
             <h2 id="shared-heading" class="text-xl font-semibold">With a component page</h2>
             <p class="max-w-prose text-sm text-muted">
-                Choose a name to see its props alongside related examples. The page explains where React and Cotton differ.
+                Choose a name to see its props alongside related examples. Where both implementations exist, the page explains how they differ.
             </p>
             <ul class="grid gap-x-6 gap-y-1 sm:grid-cols-2 xl:grid-cols-3">
                 {% for name, entry in components %}
@@ -32,9 +32,9 @@
         <section id="standalone"
                  class="scroll-mt-24 space-y-3"
                  aria-labelledby="standalone-heading">
-            <h2 id="standalone-heading" class="text-xl font-semibold">React only</h2>
+            <h2 id="standalone-heading" class="text-xl font-semibold">Other React exports</h2>
             <p class="max-w-prose text-sm text-muted">
-                These exports have no matching Cotton entry. Open one to see its import, props and types declared in the same file.
+                These exports have no component page yet. Open one to see its import, props and types declared in the same file.
                 Follow the source link for imported types.
             </p>
             {% for name in standalone %}

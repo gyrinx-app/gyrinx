@@ -121,7 +121,7 @@ repos:
         entry: ./scripts/rule_checks.sh
         language: script
         pass_filenames: false
-        files: (\.html$|^scripts/rule_checks|^n26/designsystem/catalog\.py$|^gyrinx/settings\.py$|^n26/(core|library|designsystem)/apps\.py$|^n26/library/(specs|views)\.py$|^n26/core/models/.+\.py$)
+        files: (\.html$|^scripts/rule_checks|^n26/designsystem/catalog\.py$|^n26/frontend/islands/gallery-examples/.*\.tsx$|^gyrinx/settings\.py$|^n26/(core|library|designsystem)/apps\.py$|^n26/library/(specs|views)\.py$|^n26/core/models/.+\.py$)
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0

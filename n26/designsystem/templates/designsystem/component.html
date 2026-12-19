@@ -71,12 +71,14 @@
                 {% endif %}
                 {% if component.react_label %}
                     <c-n26.link href="#react-api" class="inline-flex py-1">
-                        {% if component.react_adapters or component.react_alternatives %}React props{% else %}React interaction{% endif %}
+                        {% if component.react_names %}React props{% else %}React interaction{% endif %}
                     </c-n26.link>
                 {% endif %}
-                <c-n26.link href="#api" class="inline-flex py-1">
-                    Cotton props
-                </c-n26.link>
+                {% if component.template %}
+                    <c-n26.link href="#api" class="inline-flex py-1">
+                        Cotton props
+                    </c-n26.link>
+                {% endif %}
             </nav>
             {% if component.needs %}
                 <div class="mt-4 flex flex-wrap items-center gap-2 text-xs">
@@ -109,20 +111,22 @@
         {% if component.react_label %}
             {% include "designsystem/_react_api.html" %}
         {% endif %}
-        <section id="api" class="scroll-mt-24">
-            <h2 class="mb-1 text-xl font-semibold">Cotton props</h2>
-            <p class="mb-4 text-sm text-muted">
-                <code class="wrap-anywhere">&lt;{{ component.tag }}&gt;</code> uses the props in
-                <code class="rounded bg-ink-500/10 px-1.5 py-0.5 text-xs">{{ component.template }}</code>
-                {% if component.api.is_local %}
-                    under <code class="rounded bg-ink-500/10 px-1.5 py-0.5 text-xs">templates/cotton/</code>.
-                {% else %}
-                    in the installed package.
-                {% endif %}
-                Other attributes pass through to the root element.
-            </p>
-            {% include "designsystem/_api_table.html" with api=component.api %}
-        </section>
+        {% if component.template %}
+            <section id="api" class="scroll-mt-24">
+                <h2 class="mb-1 text-xl font-semibold">Cotton props</h2>
+                <p class="mb-4 text-sm text-muted">
+                    <code class="wrap-anywhere">&lt;{{ component.tag }}&gt;</code> uses the props in
+                    <code class="rounded bg-ink-500/10 px-1.5 py-0.5 text-xs">{{ component.template }}</code>
+                    {% if component.api.is_local %}
+                        under <code class="rounded bg-ink-500/10 px-1.5 py-0.5 text-xs">templates/cotton/</code>.
+                    {% else %}
+                        in the installed package.
+                    {% endif %}
+                    Other attributes pass through to the root element.
+                </p>
+                {% include "designsystem/_api_table.html" with api=component.api %}
+            </section>
+        {% endif %}
         {% if component.parts %}
             <section id="parts" class="mt-14">
                 <h2 class="mb-1 text-xl font-semibold">Subcomponents</h2>

@@ -9,6 +9,8 @@ ID = "gallery-demos"
 CATALOG = Path("n26/designsystem/catalog.py")
 DEMOS = Path("n26/designsystem/templates/designsystem/demos")
 
+REACT_DEMOS = Path("n26/frontend/islands/gallery-examples")
+
 LOADED_OUTSIDE_CATALOG = frozenset({"refinement"})
 
 # demos.py sorts filenames and strips ^(\d+)[-_] for the slug. Two digits
@@ -16,6 +18,7 @@ LOADED_OUTSIDE_CATALOG = frozenset({"refinement"})
 # slug is lowercase, including under demos/refinement/. Two stems that
 # strip to one slug share id demo-{slug}.
 _FILENAME = re.compile(r"\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*\.html")
+_REACT_FILENAME = re.compile(r"\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*\.tsx")
 _ORDER = re.compile(r"^(\d+)[-_]")
 
 
@@ -39,18 +42,19 @@ def _call_name(node: ast.Call) -> str | None:
     return None
 
 
-def _slugs(catalog: Path) -> dict[str, int]:
+def _slugs(catalog: Path) -> dict[str, tuple[int, bool]]:
     tree = ast.parse(catalog.read_text(encoding="utf-8"), filename=str(catalog))
-    found: dict[str, int] = {}
+    found: dict[str, tuple[int, bool]] = {}
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call) or _call_name(node) != "Component":
             continue
+        react_only = any(keyword.arg == "react_only" for keyword in node.keywords)
         for keyword in node.keywords:
             if keyword.arg != "slug":
                 continue
             value = keyword.value
             if isinstance(value, ast.Constant) and isinstance(value.value, str):
-                found.setdefault(value.value, keyword.lineno)
+                found.setdefault(value.value, (keyword.lineno, react_only))
             break
     return found
 
@@ -151,7 +155,22 @@ def run(root: Path) -> list[Finding]:
             )
         )
     demos_rel = _rel(root, root / DEMOS)
-    for slug, line in sorted(slugs.items(), key=lambda item: (item[1], item[0])):
+    for slug, (line, react_only) in sorted(slugs.items(), key=lambda item: item[1]):
+        if react_only:
+            examples = root / REACT_DEMOS / slug
+            if not any(
+                path.is_file() and _REACT_FILENAME.fullmatch(path.name)
+                for path in examples.glob("*.tsx")
+            ):
+                findings.append(
+                    _finding(
+                        rel_catalog,
+                        line,
+                        f"React-only component {slug!r} needs a numbered demo "
+                        f"at {REACT_DEMOS}/{slug}/NN-name.tsx",
+                    )
+                )
+            continue
         if slug in directories:
             continue
         findings.append(
