@@ -12,6 +12,7 @@ A live nested bar swallows Enter. Otherwise the browser activates the first Hire
 A browser drops a nested form tag without complaint and reparents its children, so the field and the button stop being one control.
 The field is a plain input. c-ui.input would draw a second border inside this group.
 The field fills narrow containers and stops at max-w-xl on wide pages.
+The React adapter uses this same input for live and submitted searches. Hide the browser’s clear icon only once our clear button can respond.
 {% endcomment %}
 
 <c-vars
@@ -56,7 +57,8 @@ The field fills narrow containers and stops at max-w-xl on wide pages.
             {% if live %}x-model="{{ model }}"{% endif %}
             {% if live %}{% if nested or not action %}@keydown.enter.prevent{% endif %}{% endif %}
             class="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-ink-900 outline-none
-                   placeholder:text-ink-400 dark:text-ink-100 dark:placeholder:text-ink-500">
+                   placeholder:text-ink-400 dark:text-ink-100 dark:placeholder:text-ink-500
+                   [&:has(+button:not([x-cloak]))::-webkit-search-cancel-button]:hidden">
 
         {% if live %}
 
@@ -64,7 +66,9 @@ The field fills narrow containers and stops at max-w-xl on wide pages.
                     @click="{{ model }} = ''; $refs.field.focus()"
                     aria-label="Clear search"
                     class="grid shrink-0 place-items-center px-3 text-muted
-                           hover:text-ink-900 focus-ring dark:hover:text-ink-100">
+                           hover:bg-ink-500/10 hover:text-ink-900 dark:hover:text-ink-100
+                           focus-ring [--focus-ring-offset:calc(-1*var(--focus-ring-width))]
+                           focus-visible:bg-accent/10 focus-visible:text-accent-text">
                 <c-n26.icon name="x" class="size-4" stroke_width="2" />
             </button>
         {% endif %}

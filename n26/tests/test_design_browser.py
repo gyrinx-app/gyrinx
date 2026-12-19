@@ -480,6 +480,34 @@ def check_workflow(name, theme, result):
     assert not findings - allowed, (name, findings - allowed)
 
 
+def check_live_search(page):
+    field = page.get_by_role("searchbox")
+    clear = page.get_by_role("button", name="Clear search")
+    field.fill("Sister")
+    expect(clear).to_be_visible()
+
+    # A second, native clear icon would disappear when we hide it here.
+    before = field.screenshot(caret="hide")
+    style = page.add_style_tag(
+        content="input::-webkit-search-cancel-button { display: none !important }"
+    )
+    assert field.screenshot(caret="hide") == before
+    style.evaluate("el => el.remove()")
+
+    field.press("Tab")
+    expect(clear).to_be_focused()
+    # The field's border clips everything outside the button.
+    assert clear.evaluate("""button => {
+        const css = getComputedStyle(button)
+        const width = parseFloat(css.outlineWidth)
+        return width > 0 && parseFloat(css.outlineOffset) <= -width
+    }""")
+    page.keyboard.press("Enter")
+    expect(field).to_be_empty()
+    expect(field).to_be_focused()
+    expect(clear).to_be_hidden()
+
+
 def check_narrow_figures(page, name, gang):
     page.set_viewport_size({"width": 320, "height": 900})
     assert page.evaluate(
@@ -588,6 +616,8 @@ def capture(context, server, directory, theme, gang, campaign):
                 check_gallery(page, name)
             if name in ("gang", "hire") and page.viewport_size["width"] == 375:
                 check_narrow_figures(page, name, gang)
+            if name == "hire":
+                check_live_search(page)
             if name == "credits":
                 command = reverse("n26-gang-credits-command", args=[gang.pk])
                 results["credits/invalid"] = credit_states(
