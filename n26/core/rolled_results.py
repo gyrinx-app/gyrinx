@@ -130,10 +130,13 @@ def preview(record, table):
     from n26.core.post_cycle import action_credit_bonuses
 
     target = definition(table)
+    boons = [row["boon"] for row in target["results"] if row.get("boon")]
+    if boons:
+        if any(rule != boons[0] for rule in boons[1:]):
+            raise LibraryError("A roll table needs one shared holding choice.")
+        target["boon"] = asset_rewards.preview(record, boons[0])
     bonuses = None
     for row in target["results"]:
-        if rule := row.get("boon"):
-            target["boon"] = asset_rewards.preview(record, rule)
         for change in row["changes"]:
             if change["mode"] == "credits":
                 if bonuses is None:
@@ -478,18 +481,9 @@ def apply(op, record, target, selected):
             details.append(f"{prefix}{change['name']} {before} → {before + delta}")
     receipt = {"title": result["name"], "details": details, "rolls": rolls}
     if boon:
-        if target["boon"]["source"] == "opponent":
-            details.append(f"Opponent: {boon['label']}")
-            if boon.get("unrecorded"):
-                details.append("Confirmed without a recorded battle.")
-        if result.get("boon"):
-            asset_rewards.collect(
-                op,
-                record,
-                boon,
-                receipt,
-                opponent=target["boon"]["source"] == "opponent",
-            )
+        asset_rewards.resolve(
+            op, record, target["boon"], boon, receipt, awarded=bool(result.get("boon"))
+        )
     if participant and (replacement := result.get("replacement")):
         departure = _departure(record, participant)
         incoming = None
@@ -591,12 +585,6 @@ def summary(target, result):
 
 def _items(target, row):
     items = []
-    if boon := row.get("boon"):
-        items.append(
-            f"Gain the boons of one random {boon['label'].lower()}."
-            if boon["source"] == "opponent"
-            else "Gain the selected boon."
-        )
     if effect := row.get("gangEffect"):
         items.append(
             "Set the gang’s selection"
@@ -609,6 +597,8 @@ def _items(target, row):
                 items.append(_change(change))
         else:
             items.append(_change(change))
+    if boon := row.get("boon"):
+        items.append(asset_rewards.description(boon))
     if row.get("replacement") and target["previous"]["options"]:
         return items
     return items or ["No change."]

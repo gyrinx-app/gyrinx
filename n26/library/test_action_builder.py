@@ -21,6 +21,7 @@ from n26.library.models import (
     Outcome,
     Picklist,
     ProfileType,
+    RollResult,
     Slot,
     SlotType,
     Subtype,
@@ -747,6 +748,10 @@ class TestAuthoringPages:
         assert page.status_code == 200
         assert b"An action takes a fighter through a sequence of steps" in page.content
         assert b"action-builder" in page.content
+        assert page.context["builder"]["boonSources"] == [
+            {"value": value, "label": label}
+            for value, label in RollResult.BoonSource.choices
+        ]
 
     def test_reusable_outcome_shows_its_configured_result(
         self, admin_client, default_pack

@@ -728,6 +728,7 @@ it("retains the source, type and threshold for an extra boon", async () => {
         <ActionBuilder
             {...props}
             boonTypes={[{ value: "routes", label: "Routes" }]}
+            boonSources={[{ value: "opponent", label: "Draw from a rival" }]}
             draft={JSON.stringify({
                 name: "Crossing",
                 timing: "post_cycle",
@@ -743,7 +744,10 @@ it("retains the source, type and threshold for an extra boon", async () => {
         "collect_boon",
     );
     await user.selectOptions(screen.getByLabelText("Asset type"), "routes");
-    await user.selectOptions(screen.getByLabelText("Source"), "opponent");
+    await user.selectOptions(
+        screen.getByLabelText("Source"),
+        "Draw from a rival",
+    );
     await user.selectOptions(screen.getByLabelText("Roll to collect"), "d6");
     await user.type(screen.getByLabelText("Minimum roll"), "4");
     await user.click(screen.getByRole("button", { name: "4. Review" }));

@@ -176,6 +176,32 @@ def holding_income_sources(computed):
     }
 
 
+def holding_boon_sources(computed):
+    """Read each holding's income and reward notes from the same gang card."""
+    from n26.library.models import Pickable
+
+    sources = holding_income_sources(computed)
+    # A pick can provide the holding's base Income, extra income or another
+    # reward entirely. Only the picks that paid into this amount are covered
+    # by the credit line. Other picks still need their own reminder.
+    income_picks = {
+        row.root_key for row in _income_contributions(computed.counter_contributions)
+    }
+    notes = {key: [] for key in sources}
+    for node in computed.card.all_nodes():
+        key = (node.chosen_for_holding_key, node.chosen_for_holding_revision)
+        pick = node.assignable
+        if key not in sources or node.suppressed or not isinstance(pick, Pickable):
+            continue
+        if sources[key].value > 0 and node.key in income_picks:
+            continue
+        notes[key].append((str(node.key), pick.summary or pick.name))
+    return {
+        key: (source, [text for _, text in sorted(notes[key])])
+        for key, source in sources.items()
+    }
+
+
 def boon_option_adjustments(computed, holding, groups):
     """Compare each choice with the same holding without a pick in that slot."""
     from dataclasses import replace

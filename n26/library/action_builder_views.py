@@ -33,6 +33,7 @@ from n26.library.models import (
     Profile,
     ProfileType,
     RankTable,
+    RollResult,
     Section,
     Slot,
     SlotType,
@@ -370,6 +371,10 @@ def new_action(request):
             "builder": {
                 "draft": draft,
                 "counters": _options(Counter),
+                "boonSources": [
+                    {"value": value, "label": label}
+                    for value, label in RollResult.BoonSource.choices
+                ],
                 "boonTypes": [
                     {
                         "value": str(row.pk),

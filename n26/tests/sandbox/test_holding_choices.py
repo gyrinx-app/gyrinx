@@ -219,6 +219,23 @@ def sentences(gang):
     return ["".join(span.text for span in act.spans) for act in build(gang)]
 
 
+def test_extra_boon_distinguishes_paid_income_from_another_pick(
+    campaign, content, gang, holding
+):
+    from n26.core.income import holding_boon_sources
+
+    other = assign_asset(add_asset(campaign, content["asset"]), gang)
+    choose_for(other, content["reputation_pick"], content["slot"])
+    card = computed(gang)
+    with CaptureQueriesContext(connection) as queries:
+        sources = holding_boon_sources(card)
+    assert len(queries) == 0
+    paid, paid_notes = sources[(holding.pk, holding.ownership_revision)]
+    standing, notes = sources[(other.pk, other.ownership_revision)]
+    assert (paid.value, paid_notes) == (20, [])
+    assert (standing.value, notes) == (15, ["Local reputation"])
+
+
 class TestAcquisitionDefaults:
     """A new holding starts with the first available standing boon."""
 

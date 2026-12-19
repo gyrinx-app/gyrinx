@@ -6152,6 +6152,94 @@ def test_lead_ritual_uses_focus_and_does_not_change_dedication(
     assert_reconciled(gang)
 
 
+@pytest.mark.parametrize("opponent", [False, True])
+def test_custom_boon_keeps_personal_rewards_with_the_holder(
+    ended_sequence, campaign, gang_type, owner, player, client, homebrew, opponent
+):
+    from n26.core.operations import operation
+    from n26.library import authoring
+    from n26.library.income import ensure_income_counter
+    from n26.library.roll_tables import compile_boon
+    from n26.tests.sandbox.actions import add_asset, assign_asset
+    from n26.tests.sandbox.test_boon_choice_display import selectable
+    from n26.tests.sandbox.test_holding_choices import choose_for
+
+    gang, fighter, start = ended_sequence
+    holder = gang
+    if opponent:
+        holder = found_gang("East quay", gang_type, owner=owner, budget=300)
+        join_campaign(holder, campaign)
+    kind = authoring.add_asset_type(campaign.campaign_type, "Outpost", "pooled")
+    income = ensure_income_counter()
+    if not Assignment.objects.filter(gang_root=holder, counter=income).exists():
+        with operation(holder, actor=holder.owner) as op:
+            op.assign(income, gang=holder)
+    site = selectable(authoring.create_asset("Workshop", kind, income=21))
+    authoring.modifier(
+        "Extra income",
+        authoring.targets_gang_alone(),
+        authoring.ef_contributes_to_counter(income, 11),
+        attach_to=site["asset"],
+    )
+    with campaign_operation(campaign, actor=owner) as op:
+        op.add_assets(
+            [site["asset"]], name="Old Foundry", income=37, request_key=uuid4()
+        )
+    holding = assign_asset(campaign.campaign_assets.get(name="Old Foundry"), holder)
+    chosen = choose_for(holding, site["alternate"], site["slot"])
+    if not opponent:
+        assign_asset(add_asset(campaign, site["asset"], name="Market"), holder)
+    table = compile_boon(
+        {"boonType": str(kind.pk), "boonSource": "opponent" if opponent else "own"},
+        lambda model, key, label: model.objects.get(pk=key),
+        pack=homebrew,
+    )
+    action = authoring.create_action(
+        "Collect outpost supplies",
+        "post_cycle",
+        outcomes=[authoring.create_outcome("Supplies", table, pack=homebrew)],
+        requires_ended_cycle=True,
+        pack=homebrew,
+    )
+    with operation(gang, actor=player) as op:
+        op.assign(action, miniature=fighter)
+    before = gang.recompute_credits()
+    other_before = holder.recompute_credits()
+    page = start(action)
+    choices = page["facts"]["reviewChoice"]["boon"]["options"]
+    assets = {item["name"]: item for option in choices for item in option["assets"]}
+    message = site["alternate"].summary
+    if opponent:
+        assert message not in str(choices)
+    else:
+        assert assets["Market"]["credits"] == 32
+        assert assets["Market"]["manual"] == []
+    expected = 37 if opponent else 11
+    assert assets["Old Foundry"]["credits"] == expected
+    assert assets["Old Foundry"]["manual"] == ([] if opponent else [message])
+    body = {**page["values"], "roll_boon": str(holder.pk if opponent else holding.pk)}
+    if opponent:
+        body["roll_override"] = str(holder.pk)
+    response = client.post(page["commandHref"], body)
+    assert response.status_code == 200, response.content
+    assert client.post(page["commandHref"], body).json()["replayed"]
+    facts = client.get(response.json()["nextUrl"], follow=True).context["action_props"][
+        "facts"
+    ]
+    assert (message in facts["reviewChoice"]["details"]) == (not opponent)
+    assert [
+        line["value"] for line in facts["receipt"] if line["kind"] == "credits"
+    ] == [f"+{expected}¢"]
+    assert gang.recompute_credits() == before + expected
+    if opponent:
+        assert holder.recompute_credits() == other_before
+    holding.refresh_from_db()
+    chosen.refresh_from_db()
+    assert holding.holder.gang_id == holder.pk and not chosen.archived
+    gang.refresh_from_db()
+    assert_reconciled(gang)
+
+
 @pytest.mark.parametrize("case", ["own", "miss", "hit", "stale", "unrecorded", "empty"])
 def test_asset_boon_receipt(
     ended_sequence, campaign, gang_type, owner, player, client, monkeypatch, case
