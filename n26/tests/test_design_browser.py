@@ -92,8 +92,17 @@ def screenshot(target, path):
         target.screenshot(**options, style=ISOLATE)
 
 
+def check_gang_values(row):
+    # The icon and text labels should put all five values on the same line.
+    tops = row.locator("dl dd").evaluate_all(
+        "values => values.map(v => v.getBoundingClientRect().top)"
+    )
+    assert max(tops) - min(tops) <= 1, tops
+
+
 def check_gang_row_order(page, name):
     row = page.locator(".n26-gang-row").first
+    check_gang_values(row)
     last_link = row.locator(".n26-gang-name a").last
     action = (
         row.get_by_role("link", name="View gang", exact=True)
@@ -116,11 +125,11 @@ def check_gang_rows(page):
     rows = page.locator("#demo-menu [data-record-row], #demo-table [data-record-row]")
     assert rows.count()
     for row in rows.all():
+        check_gang_values(row)
         strip = row.locator("dl").locator("..")
         action = row.get_by_role("button", name="Actions for")
         if not action.count():
             action = row.get_by_role("link", name="View gang", exact=True).locator("..")
-        # These samples have ordinary four-digit values. Larger totals can scroll.
         assert strip.evaluate("el => el.scrollWidth <= el.clientWidth")
         bounds = row.bounding_box()
         numbers = strip.bounding_box()
@@ -132,10 +141,29 @@ def check_gang_rows(page):
     menu = page.locator("#demo-menu [data-record-row]")
     if page.viewport_size["width"] == 1440:
         # On wide rows the totals line up even when a type has no artwork.
-        starts = menu.locator("dl").evaluate_all(
-            "lists => lists.map(dl => dl.getBoundingClientRect().left)"
-        )
-        assert len(set(starts)) == 1
+        columns = menu.locator("dl").evaluate_all("""lists => lists.map(dl =>
+            [...dl.querySelectorAll("dd")].map(value => {
+                const {left, width} = value.getBoundingClientRect()
+                return left + width / 2
+            })
+        )""")
+        for values in zip(*columns, strict=True):
+            assert max(values) - min(values) <= 1, values
+
+        # A wide row fits large balances in one line. Inside a phone the
+        # same amounts must remain visible without swiping the row link.
+        for selector in ("#demo-menu", "#demo-table"):
+            row = page.locator(f"{selector} [data-record-row]").first
+            row.locator("dl dd").evaluate_all("""values => {
+                const totals = ["10", "654321¢", "12275690¢", "45678¢", "12975689¢"]
+                values.forEach((value, i) => value.textContent = totals[i])
+            }""")
+            check_gang_values(row)
+            strip = row.locator("dl").locator("..")
+            strip.evaluate("el => el.style.maxWidth = '280px'")
+            assert strip.evaluate("""el =>
+                el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight
+            """)
 
     # Exercise a name with no word boundaries after capturing the normal demo.
     name = menu.last.locator(".n26-row-link")

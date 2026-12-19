@@ -6,7 +6,7 @@ Search includes the gang type as well as the name.
 The wide layout keys off the table's query container, not the viewport.
 The row itself must stay relative too. Drop either and the stretched link covers Print.
 Keep the actions cell relative so its buttons stay clickable above the stretched link.
-Name the column widths. Auto sizes each row to its own content, so wealth strips will not line up.
+The shared row grid reserves room for the actions. Keep the layout attribute so every row uses the same columns.
 Keep the type outside the name link so the accessible name stays the gang's name only.
 The colour mark sits inside the name link so the focus ring covers both and they cannot wrap apart.
 At narrow widths keep actions beside the name. The wealth strip needs the whole next row.
@@ -16,7 +16,7 @@ The sheet must carry model_count. The strip leads with it.
 layout="buttons" links View gang to the sheet and adds Print when print_href is set.
 layout="menu" draws the gang type's artwork large beside the strip, and an action menu of View gang, Edit gang settings and Print.
 The menu needs edit_href. Print appears only when print_href is set. React draws the menu; the row draws its button until then.
-In the menu layout, a type with no artwork still holds its slot on the wide layout, so the strips line up.
+In the menu layout, reserve the slot whenever artwork sits beside the figures so the columns stay aligned.
 {% endcomment %}
 
 {% load action_menu artwork %}
@@ -24,7 +24,7 @@ In the menu layout, a type with no artwork still holds its slot on the wide layo
         owner="" campaign_name="" campaign_href="" class="" />
 
 <div data-record-row data-record-type="{{ type }}" data-record-search="{{ name|add:' '|add:type|lower }}"
-     class="n26-gang-row {% if layout == 'menu' %}@2xl:grid-cols-[minmax(0,1fr)_20rem_auto]{% else %}@2xl:grid-cols-[minmax(0,1fr)_17rem_minmax(9rem,max-content)]{% endif %} {{ class }}">
+     data-layout="{{ layout }}" class="n26-gang-row {{ class }}">
 
     <div class="n26-gang-name">
 
@@ -51,7 +51,7 @@ In the menu layout, a type with no artwork still holds its slot on the wide layo
     {% if layout == "menu" %}
         <div class="n26-gang-totals contents items-center gap-3 @md:flex">
             {% with artwork=type_icon|safe_artwork %}
-                <span class="n26-icon-inline text-ink-800 dark:text-ink-200 {% if not artwork %}hidden @2xl:inline-flex{% endif %}"
+                <span class="n26-icon-inline text-ink-800 dark:text-ink-200 {% if not artwork %}hidden @md:inline-flex{% endif %}"
                       aria-hidden="true">{{ artwork }}</span>
             {% endwith %}
             <c-n26.wealth :sheet="sheet" lead="models" class="min-w-0 flex-1 [grid-area:figures]" />

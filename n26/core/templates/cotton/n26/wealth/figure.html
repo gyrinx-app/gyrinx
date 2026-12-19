@@ -11,7 +11,7 @@ icon draws in place of short. The full name becomes its label, because an icon a
 <c-vars short="" icon="" full="" :value="0" unit="¢" unset="" href="" class="" />
 
 <div {{ attrs }} class="flex flex-col items-center px-3 {{ class }}">
-    <dt class="text-xs font-semibold text-ink-900 dark:text-ink-100">
+    <dt class="text-xs font-semibold text-ink-900 dark:text-ink-100 {% if icon %}flex *:flex{% endif %}">
         <c-ui.tooltip size="sm">
             {% if icon %}
                 <span class="flex cursor-help">
