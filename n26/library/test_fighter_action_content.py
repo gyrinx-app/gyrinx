@@ -775,6 +775,21 @@ class TestFighterActionRepairs:
         assert Pickable.objects.filter(pk=lookalike.pk).exists()
         assert content.status() == "complete"
 
+    def test_a_missing_rank_allowance_rule_leaves_advancement_incomplete(self):
+        content = STANDARD_CONTENT["fighter-actions"]
+        content.create()
+        action = Action.objects.get(name="Advancement", qualifier="")
+        action.rank_allowance_rule = None
+        action.save(update_fields=["rank_allowance_rule", "modified"])
+        assert action.rank_allowance_rule_id is None
+
+        assert content.status() == "incomplete"
+        content.create()
+
+        action.refresh_from_db()
+        assert action.rank_allowance_rule.counter.name == "XP"
+        assert content.status() == "complete"
+
     def test_reseeding_repairs_the_advancement_rank_counter(self):
         from n26.library.models import Counter
 
