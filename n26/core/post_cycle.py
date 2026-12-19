@@ -10,10 +10,11 @@ from django.urls import reverse
 
 from n26 import flags
 from n26.core.access import actions_for
+from n26.core.action_participants import cycle_history, fighter_usage, participants
 from n26.core.card import build_gang_card, build_modifier_index, carriers
 from n26.core.counter_tracking import is_active as counter_tracking_active
 from n26.core.cycle_data import credits_from_data
-from n26.core.effects import compute, compute_gang
+from n26.core.effects import compute, compute_gang, counter_readings
 from n26.core.income import income_sources
 from n26.core.models import (
     ActionAllowance,
@@ -27,7 +28,7 @@ from n26.core.models.cycle import CycleIncomeReceipt
 from n26.core.operations import Refusal
 from n26.core.status import OUT_OF_ACTION, Status
 from n26.library.income import is_income_counter
-from n26.library.models import Action
+from n26.library.models import Action, ActionOutcome
 
 
 def endings(campaign):
@@ -132,43 +133,12 @@ def action_review(record):
     ):
         return PostCycleActionReview()
     completed = completed_actions(record.gang, record.cycle_id).exclude(pk=record.pk)
-    target = record.review.get("target") if record.review else None
-    selected_id = None
-    if isinstance(target, dict):
-        selected_id = target.get("restricted_fighter")
-        if target.get(
-            "warn_patient_action"
-        ):  # Receipts recorded before the action-wide rule.
-            selected_id = target.get("patient")
-    relevant = (
-        Q(fighter_id=record.fighter_id)
-        | Q(review__target__restricted_fighter=str(record.fighter_id))
-        | Q(
-            review__target__patient=str(record.fighter_id),
-            review__target__warn_patient_action=True,
-        )
-    )
-    if selected_id:
-        relevant |= Q(fighter_id=selected_id)
-    history = list(
-        completed.filter(relevant).values(
-            "fighter_id",
-            "fighter__name",
-            "action_id",
-            "action__name",
-            "outcome_id",
-            "review__additional_use",
-            "review__target__patient",
-            "review__target__warn_patient_action",
-            "review__target__restricted_fighter",
-        )
-    )
-    uses = [row for row in history if row["fighter_id"] == record.fighter_id]
-    prior = {row["action_id"] for row in uses}
-    ordinary = {row["action_id"] for row in uses if not row["review__additional_use"]}
-    allowed_repeat = record.action.allow_repeat_in_cycle and ordinary == {
-        record.action_id
-    }
+    current = participants(record)
+    selected = current.selected
+    history = list(cycle_history(completed, current=current))
+    usage = fighter_usage(history)
+    mine = usage[current.actor.fighter_id]
+    prior = {row.action_id for row in mine.actions}
     additional_use = (
         record.outcome_id
         and record.action.outcomes.filter(
@@ -176,47 +146,38 @@ def action_review(record):
         ).exists()
     )
     warnings = []
-    subject = target.get("patient") if isinstance(target, dict) else None
-    if subject:
-        for prior_action, prior_name, conflicts in completed.filter(
-            review__target__patient=subject
-        ).values_list("action_id", "action__name", "review__target__conflicts"):
-            if str(prior_action) in target.get("conflicts", []) or str(  # ty: ignore[missing-union-attribute]  # subject is set only when target is a dict
-                record.action_id
-            ) in (conflicts or []):
+    if selected:
+        for row in history:
+            if not row.selected or row.selected.fighter_id != selected.fighter_id:
+                continue
+            if (
+                str(row.action_id) in current.conflicts
+                or str(record.action_id) in row.conflicts
+            ):
                 warnings.append(
-                    f"{target['patient_name']} already received {prior_name} in {record.cycle.name}. A fighter normally cannot receive both treatments in the same cycle."  # ty: ignore[not-subscriptable]  # subject is set only when target is a dict
+                    f"{selected.name} already received {row.action_name} in {record.cycle.name}. A fighter normally cannot receive both treatments in the same cycle."
                 )
                 break
-    for row in history:
-        if selected_id and str(row["fighter_id"]) == selected_id:
-            warnings.append(
-                f"{row['fighter__name']} already took {row['action__name']} in {record.cycle.name}. The fighter selected for {record.action} normally gives up their own action that cycle."
-            )
-            break
-    for row in history:
-        if row["review__target__restricted_fighter"] == str(record.fighter_id) or (
-            row["review__target__patient"] == str(record.fighter_id)
-            and row["review__target__warn_patient_action"]
+        if selected.usage == "restricted" and (
+            actions := usage[selected.fighter_id].actions
         ):
+            first = actions[0]
             warnings.append(
-                f"{record.fighter.name} was selected for {row['action__name']} in {record.cycle.name} and normally gives up their own action that cycle."
+                f"{first.actor.name} already took {first.action_name} in {record.cycle.name}. The fighter selected for {record.action} normally gives up their own action that cycle."
             )
-            break
+    if mine.restricted_by:
+        warnings.append(
+            f"{record.fighter.name} was selected for {mine.restricted_by[0].action_name} in {record.cycle.name} and normally gives up their own action that cycle."
+        )
     repeated_use = False
     if additional_use:
-        repeated_use = any(
-            row["action_id"] == record.action_id
-            and row["outcome_id"] == record.outcome_id
-            and row["review__additional_use"]
-            for row in uses
-        )
+        repeated_use = mine.used_additional(record.action_id, record.outcome_id)
         if repeated_use:
             warnings.append(
                 f"{record.fighter.name} has already used {record.outcome} in {record.cycle.name}. Continuing records another use."
             )
-    elif ordinary and not allowed_repeat:
-        repeated_use = record.action_id in ordinary
+    elif mine.ordinary and not mine.allows_repeat(record.action):
+        repeated_use = record.action_id in mine.ordinary
         warnings.append(
             f"{record.fighter.name} has already taken a post-cycle action in {record.cycle.name}. "
             "Continuing records another action for this cycle."
@@ -298,13 +259,7 @@ def fighter_label(fighter):
 
 def fighter_rows(gang, card, index, cycle, drafts, *, tracking=None):
     blocked = {(draft.fighter_id, draft.action_id) for draft in drafts}
-    completed = dict(
-        completed_actions(gang, cycle.pk)
-        .order_by()
-        .values("fighter_id")
-        .annotate(total=Count("pk"))
-        .values_list("fighter_id", "total")
-    )
+    usage = fighter_usage(cycle_history(completed_actions(gang, cycle.pk)))
     fighters = list(
         Miniature.objects.filter(
             membership__gang=gang, membership__archived=False
@@ -325,40 +280,78 @@ def fighter_rows(gang, card, index, cycle, drafts, *, tracking=None):
             .values_list("fighter_id", "action_id", "action__name")
         ):
             earned[fighter_id][action_id] = name
-    rows = []
-    for fighter in fighters:
-        member = card.members.get(fighter.pk)
-        if member is None:
-            continue
-        options = {}
-        if tracking:
+    offers = {}
+    if tracking:
+        compute_gang(card, index)
+        for fighter in fighters:
+            member = card.members.get(fighter.pk)
+            if member is None:
+                continue
+            computed = compute(member, index)
             options = {
-                offer.action.pk: str(offer.action)
-                for offer in actions_for(
-                    fighter, card=member, computed=compute(member, index)
-                )
+                offer.action.pk: offer.action
+                for offer in actions_for(fighter, card=member, computed=computed)
                 if offer.action.timing == Action.Timing.POST_CYCLE
                 and not (
                     offer.action.recruitment_allowance_rule_id
                     or offer.action.rank_allowance_rule_id
                     or offer.action.battle_allowance_rule_id
                 )
+                and (fighter.pk, offer.action.pk) not in blocked
             }
-        options.update(earned[fighter.pk])
+            offers[fighter.pk] = options, computed
+
+    outcomes = defaultdict(list)
+    action_ids = {pk for options, _ in offers.values() for pk in options}
+    for action_id, outcome_id, extra, counter in (
+        ActionOutcome.objects.filter(action_id__in=action_ids)
+        .order_by()
+        .values_list(
+            "action_id", "outcome_id", "additional_use", "eligibility_counter_id"
+        )
+    ):
+        outcomes[action_id].append((outcome_id, extra, counter))
+
+    rows = []
+    for fighter in fighters:
+        member = card.members.get(fighter.pk)
+        if member is None:
+            continue
+        mine = usage[str(fighter.pk)]
+        options, computed = offers.get(fighter.pk, ({}, None))
+        readings = {}
+        if any(counter for pk in options for _, _, counter in outcomes[pk]):
+            for reading in counter_readings(member, computed):
+                readings.setdefault(reading.thing.pk, reading.value > 0)
+        allowances = {
+            pk: name
+            for pk, name in earned[fighter.pk].items()
+            if (fighter.pk, pk) not in blocked
+        }
+        available = bool(allowances) or any(
+            mine.can_use(action, outcome_id, additional=extra)
+            for pk, action in options.items()
+            for outcome_id, extra, counter in outcomes[pk]
+            if not counter or readings.get(counter, False)
+        )
+        names = {pk: str(action) for pk, action in options.items()} | allowances
         rows.append(
             {
                 "id": str(fighter.pk),
                 **fighter_label(fighter),
-                "completedCount": completed.get(fighter.pk, 0),
+                "completedCount": len(mine.actions),
+                "selectedFor": list(
+                    dict.fromkeys(row.action_name for row in mine.restricted_by)
+                ),
+                "hasAvailableAction": available,
                 "actions": [
                     {
-                        "id": str(action),
+                        "id": str(pk),
                         "name": name,
                         "key": str(uuid4()),
-                        "earned": action in earned[fighter.pk],
+                        "earned": pk in allowances,
                     }
-                    for action, name in options.items()
-                    if (fighter.pk, action) not in blocked
+                    for pk, name in names.items()
                 ],
             }
         )
@@ -456,13 +449,7 @@ def links(actor, *, campaign=None, gang=None, card=None):
                 .values_list("pk", flat=True)
                 .first()
             )
-        available_count = sum(
-            any(
-                action["earned"] or not row["completedCount"]
-                for action in row["actions"]
-            )
-            for row in fighters
-        )
+        available_count = sum(row["hasAvailableAction"] for row in fighters)
     rows = []
     phase = entry.receipt["current_phase"]["name"]
     for member in members:

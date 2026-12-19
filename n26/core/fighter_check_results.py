@@ -3,6 +3,7 @@
 from django.db.models import F, Q
 
 from n26.core import medical_care
+from n26.core.action_participants import cycle_history
 from n26.core.models import Assignment, LedgerEvent, Miniature
 from n26.core.status import Status
 
@@ -35,16 +36,15 @@ def eligible(roster, record, config):
 
     # An old injury cannot make a dead patient available for another roll
     # after a fighter check settled their fate.
-    resolved = (
-        completed_actions(record.gang, record.cycle_id)
-        .filter(
-            review__model_result__status=Status.DEAD, review__target__has_key="patient"
-        )
-        .values_list("review__target__patient", flat=True)
+    settled = completed_actions(record.gang, record.cycle_id).filter(
+        review__model_result__status=Status.DEAD,
     )
+    resolved = [
+        row.selected.fighter_id for row in cycle_history(settled) if row.selected
+    ]
     return roster.filter(
         ~Q(status__in=[Status.DEAD, Status.CRITICAL]) | Q(pk__in=recent)
-    ).exclude(status=Status.DEAD, pk__in=list(resolved))
+    ).exclude(status=Status.DEAD, pk__in=resolved)
 
 
 def _profile_data(profile):

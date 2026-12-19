@@ -18,6 +18,8 @@ const props = {
             name: "Mara",
             profile: "Spyrer Hunter",
             completedCount: 0,
+            selectedFor: [],
+            hasAvailableAction: true,
             actions: [
                 {
                     id: "evolve",
@@ -32,6 +34,8 @@ const props = {
             name: "Flint",
             profile: "Gang fighter",
             completedCount: 1,
+            selectedFor: [],
+            hasAvailableAction: false,
             actions: [{ id: "train", name: "Train", key: "flint-train-key" }],
         },
     ],
@@ -101,6 +105,68 @@ test("selecting an action waits for Start and submits that fighter's choice", as
         act(() => unmount?.());
         host.remove();
         post.mockRestore();
+    }
+});
+
+test("participation explains a spent action without blocking an exception", async () => {
+    const user = userEvent.setup();
+    const host = document.createElement("div");
+    document.body.append(host);
+    let unmount: (() => void) | undefined;
+    act(() => {
+        unmount = mount(host, {
+            ...props,
+            fighters: [
+                {
+                    ...props.fighters[0],
+                    selectedFor: ["Crew drill"],
+                    hasAvailableAction: false,
+                },
+                { ...props.fighters[1], hasAvailableAction: true },
+            ],
+            records: [
+                {
+                    id: "drill",
+                    name: "Flint",
+                    profile: "Gang fighter",
+                    action: "Crew drill",
+                    state: "Completed",
+                    participation: ["Uses Mara’s action"],
+                    outcome: "+2 XP",
+                    actor: "Player",
+                    href: "/result/",
+                    inProgress: false,
+                },
+            ],
+        });
+    });
+    try {
+        expect(screen.getAllByRole("rowheader")[0].textContent).toContain(
+            "Flint",
+        );
+        expect(screen.getByText("Action used for Crew drill")).toBeTruthy();
+        await user.selectOptions(
+            screen.getByLabelText("Action for Mara"),
+            "train",
+        );
+        expect(
+            screen.getByRole<HTMLButtonElement>("button", {
+                name: "Start Train for Mara",
+            }).disabled,
+        ).toBe(false);
+        await user.selectOptions(
+            screen.getByLabelText("Fighter actions view"),
+            "recorded",
+        );
+        expect(screen.getByText("Uses Mara’s action")).toBeTruthy();
+        expect(screen.getByText("+2 XP")).toBeTruthy();
+        await user.selectOptions(
+            screen.getByLabelText("Fighter actions view"),
+            "todo",
+        );
+    } finally {
+        act(() => unmount?.());
+        host.remove();
     }
 });
 
