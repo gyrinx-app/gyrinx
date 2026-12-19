@@ -8,6 +8,7 @@ import {
     useState,
 } from "react";
 import cotton from "../generated/cotton.json";
+import { buttonClasses } from "./Button";
 import { useAnchoredPlacement, useDismiss } from "./anchoredPanel";
 
 const TONES = {
@@ -18,7 +19,7 @@ const TONES = {
     },
     warning: {
         icon: "triangle-alert",
-        button: `${cotton.buttonSmall.ghost} n26-icon-only`,
+        button: `${buttonClasses({ size: "sm", variant: "ghost" })} n26-icon-only`,
         svg: "size-4 text-red-600 dark:text-red-400",
     },
 } as const;

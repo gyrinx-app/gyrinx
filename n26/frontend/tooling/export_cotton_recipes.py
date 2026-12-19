@@ -2119,35 +2119,54 @@ def react_mark_recipe():
     }
 
 
-def button_link_by_size():
-    """Link-button classes for every cotton size, including the text variants.
-
-    A caller can pass any size and variant the cotton button accepts, including
-    extra-small. The text variants drop horizontal padding, so they are part of
-    the set rather than a separate recipe.
-    """
+def button_recipe():
+    """Separate size from appearance so buttons and links share one scale."""
     sizes = ("xs", "sm", "md", "lg", "xl", "2xl")
     variants = (
         "default",
         "primary",
         "success",
+        "subtle",
         "danger",
         "ghost",
         "tint",
-        "subtle",
         "text",
         "text-danger",
     )
-    return {
-        size: {
-            variant: classes(
-                f'<c-ui.button href="/" variant="{variant}" size="{size}">'
-                "Cancel</c-ui.button>",
-                "a",
-            )[0]
-            for variant in variants
+
+    def render(
+        tag="button", variant="default", *, size=None, compact=False, outlined=False
+    ):
+        options = [f'variant="{variant}"']
+        if tag == "a":
+            options.append('href="/"')
+        if outlined:
+            options.append(':outlined="True"')
+        if compact:
+            options.append(':compact="True"')
+        # Suppress only the default size when extracting the rest of the recipe.
+        if size is None:
+            options.append(":size_classes=\"{'md': ''}\"")
+        else:
+            options.append(f'size="{size}"')
+        return classes(f"<c-ui.button {' '.join(options)}>Save</c-ui.button>", tag)[0]
+
+    def appearance(tag):
+        return {
+            "plain": {variant: render(tag, variant) for variant in variants},
+            "outlined": {
+                variant: render(tag, variant, outlined=True) for variant in variants
+            },
         }
-        for size in sizes
+
+    base = render()
+    return {
+        "button": appearance("button"),
+        "link": appearance("a"),
+        "sizes": {size: _without(render(size=size), base) for size in sizes},
+        "compact": {
+            size: _without(render(size=size, compact=True), base) for size in sizes
+        },
     }
 
 
@@ -2409,8 +2428,6 @@ def recipes():
     from n26.core.icons import resolve
     from n26.frontend.tooling.export_choice_recipes import choice_recipes
 
-    button_link_by_size_recipes = button_link_by_size()
-
     search = classes(
         '<c-n26.search-bar :live="True" model="query" />',
         "form",
@@ -2420,33 +2437,6 @@ def recipes():
         "input",
         "button",
     )
-    button_variants = (
-        "default",
-        "primary",
-        "success",
-        "danger",
-        "ghost",
-        "tint",
-        "subtle",
-        "text",
-        "text-danger",
-    )
-
-    def buttons(size):
-        return {
-            **{
-                variant: classes(
-                    f'<c-ui.button variant="{variant}" size="{size}">Save</c-ui.button>',
-                    "button",
-                )[0]
-                for variant in button_variants
-            },
-            "danger-outlined": classes(
-                f'<c-ui.button variant="danger" size="{size}" :outlined="True">Decline</c-ui.button>',
-                "button",
-            )[0],
-        }
-
     field = classes(
         '<c-ui.field label="Name" description_trailing="Help" for="recipe-field">Control</c-ui.field>',
         "div",
@@ -2487,14 +2477,7 @@ def recipes():
         "actionFacts": action_facts_recipe(),
         "choice": choice_recipes(Elements, class_name),
         "buttonGroup": classes("<c-n26.button-group />", "div")[0],
-        "button": buttons("md"),
-        "buttonSmall": buttons("sm"),
-        "buttonExtraSmall": buttons("xs"),
-        "buttonLink": {
-            variant: button_link_by_size_recipes["md"][variant]
-            for variant in button_variants
-        },
-        "buttonLinkBySize": button_link_by_size_recipes,
+        "buttons": button_recipe(),
         "checkboxCard": checkbox_card_recipe(),
         "callout": callout_recipe(),
         "alert": alert_recipe(),
@@ -2509,9 +2492,12 @@ def recipes():
         "tabLinks": tab_links_recipe(),
         "modelPreview": model_preview_recipe(),
         "modelCard": model_card_recipe(),
-        "spinner": classes(
-            '<c-ui.spinner size="xs" color="ink" />', "svg", "circle", "path"
-        ),
+        "spinner": {
+            tone: classes(
+                f'<c-ui.spinner size="xs" color="{tone}" />', "svg", "circle", "path"
+            )
+            for tone in ("ink", "current")
+        },
         "gangFigures": gang_figures_recipe(),
         "panelTabs": panel_tabs_recipe(),
         "hireCatalogue": hire_catalogue_recipe(),

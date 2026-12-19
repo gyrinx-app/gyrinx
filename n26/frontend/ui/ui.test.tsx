@@ -526,7 +526,9 @@ describe("form actions", () => {
         );
         const cancel = screen.getByRole("link", { name: "Cancel" });
         expect(cancel.getAttribute("href")).toBe("/battle/");
-        expect(cancel.className.trim()).toBe(cotton.buttonLink.ghost);
+        expect(cancel.className.trim()).toBe(
+            `${cotton.buttons.link.plain.ghost} ${cotton.buttons.sizes.md}`,
+        );
         expect(
             screen
                 .getByRole("button", { name: "Save crew" })

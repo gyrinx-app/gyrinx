@@ -15,6 +15,7 @@ import {
 import { createPortal } from "react-dom";
 import cotton from "../generated/cotton.json";
 import { useBusyControl } from "./Busy";
+import { Button } from "./Button";
 export { BusyControlScope, Spinner } from "./Busy";
 export { FlowProgress, type FlowStep } from "./FlowProgress";
 
@@ -87,59 +88,12 @@ export function Dialog({
     );
 }
 
-export function Button({
-    busy = false,
-    variant = "default",
-    size = "default",
-    className = "",
-    type = "button",
-    ...props
-}: ComponentProps<"button"> & {
-    variant?: keyof typeof cotton.button;
-    size?: "default" | "sm" | "xs";
-    busy?: boolean;
-}) {
-    const busyProps = useBusyControl(busy);
-    const recipe =
-        size === "xs"
-            ? cotton.buttonExtraSmall
-            : size === "sm"
-              ? cotton.buttonSmall
-              : cotton.button;
-    return (
-        <button
-            {...props}
-            {...busyProps}
-            type={type}
-            className={`${recipe[variant]} ${className}`}
-        />
-    );
-}
-
-export type ButtonLinkSize = keyof typeof cotton.buttonLinkBySize;
-export type ButtonLinkVariant = keyof typeof cotton.buttonLinkBySize.md;
-
-export function ButtonLink({
-    busy = false,
-    variant = "default",
-    size = "md",
-    className = "",
-    ...props
-}: ComponentProps<"a"> & {
-    href: string;
-    variant?: ButtonLinkVariant;
-    size?: ButtonLinkSize;
-    busy?: boolean;
-}) {
-    const busyProps = useBusyControl(busy);
-    return (
-        <a
-            {...props}
-            {...busyProps}
-            className={`${cotton.buttonLinkBySize[size][variant]} ${className}`}
-        />
-    );
-}
+export {
+    Button,
+    ButtonLink,
+    type ButtonLinkVariant,
+    type ButtonLinkSize,
+} from "./Button";
 
 export function FormActions({
     issueCount = 0,

@@ -7,6 +7,7 @@ import {
     type KeyboardEvent,
 } from "react";
 import cotton from "../generated/cotton.json";
+import { buttonClasses } from "./Button";
 import { useAnchoredPlacement, useDismiss } from "./anchoredPanel";
 import { Glyph } from "./glyph";
 import { useBusyControl } from "./Busy";
@@ -189,7 +190,7 @@ export function ActionMenu({
                 className={
                     inline
                         ? cotton.modelCard.menuTrigger
-                        : `${cotton.buttonSmall[variant]} ${trigger === "chevron" ? "px-1.5!" : ""}`
+                        : `${buttonClasses({ size: "sm", variant })} ${trigger === "chevron" ? "px-1.5!" : ""}`
                 }
                 id={triggerId}
                 aria-label={label}

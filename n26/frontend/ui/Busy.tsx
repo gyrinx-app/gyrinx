@@ -20,17 +20,25 @@ export function useBusyControl(busy = false) {
     };
 }
 
-export function Spinner({ label }: { label: string }) {
+/** Use tone="current" to match the surrounding action's label. */
+export function Spinner({
+    label,
+    tone = "ink",
+}: {
+    label: string;
+    tone?: keyof typeof cotton.spinner;
+}) {
+    const [spinner, circle, path] = cotton.spinner[tone];
     return (
         <svg
             role="status"
             aria-label={label}
-            className={cotton.spinner[0]}
+            className={spinner}
             viewBox="0 0 24 24"
             fill="none"
         >
             <circle
-                className={cotton.spinner[1]}
+                className={circle}
                 cx="12"
                 cy="12"
                 r="10"
@@ -38,7 +46,7 @@ export function Spinner({ label }: { label: string }) {
                 strokeWidth="4"
             />
             <path
-                className={cotton.spinner[2]}
+                className={path}
                 fill="currentColor"
                 d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4z"
             />

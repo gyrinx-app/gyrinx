@@ -63,7 +63,9 @@ def test_model_edit_and_print_previews_render(reader):
 
 
 def test_the_states_demo_renders_a_disabled_button(reader):
-    page = BeautifulSoup(reader.get("/n26/design/c/button/").content, "html.parser")
+    page = BeautifulSoup(
+        reader.get("/n26/design/c/button/?cotton=states").content, "html.parser"
+    )
     demo = page.select_one("#demo-states")
     assert demo is not None
     assert demo.select_one("button[disabled]") is not None

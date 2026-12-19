@@ -37,7 +37,8 @@ describe("AccessoriseLink", () => {
             name: "Add accessory to Autogun",
         });
         expect(link.getAttribute("href")).toBe(props.href);
-        expect(link.className).toContain(cotton.buttonLinkBySize.xs.text);
+        expect(link.className).toContain(cotton.buttons.link.plain.text);
+        expect(link.className).toContain(cotton.buttons.sizes.xs);
         expect(link.className).toContain("ms-0.5 py-0!");
         expect(link.querySelector(".n26-icon-inline svg")).not.toBeNull();
         // .n26-icon-inline sizes the icon to the text; a size class would win.
