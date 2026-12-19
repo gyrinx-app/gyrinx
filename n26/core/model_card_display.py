@@ -54,9 +54,9 @@ def owned_actions(source):
     return actions
 
 
-def model_card_props(card, *, rename_href, status_href):
+def model_card_props(card, *, rename_href, status_href, mode="edit"):
     """Project linked card structures without resolving permissions or loading records."""
-    data = model_card_body_props(card)
+    data = model_card_body_props(card, mode=mode)
     data["stored"] = {
         "id": card.id,
         "renameHref": rename_href,
@@ -69,7 +69,7 @@ def model_card_props(card, *, rename_href, status_href):
         "rankTitles": [
             rank.current_title
             for rank in card.rank_summaries
-            if rank.value is not None and rank.current_title
+            if mode == "edit" and rank.value is not None and rank.current_title
         ],
         "foundingBudget": card.founding_budget,
         "tradePointsLeft": card.trade_points_left,

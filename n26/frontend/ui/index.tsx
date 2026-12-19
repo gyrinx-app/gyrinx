@@ -1939,7 +1939,11 @@ export function FormSection({
 export function Breadcrumbs({
     items,
 }: {
-    items: Array<{ label: ReactNode; href?: string }>;
+    items: Array<{
+        label: ReactNode;
+        href?: string;
+        onClick?: ComponentProps<"a">["onClick"];
+    }>;
 }) {
     const b = cotton.workflowPage.breadcrumb;
     return (
@@ -1951,7 +1955,11 @@ export function Breadcrumbs({
                 {items.map((item, i) => (
                     <li key={i} className={b.item}>
                         {item.href ? (
-                            <a href={item.href} className={b.link}>
+                            <a
+                                href={item.href}
+                                onClick={item.onClick}
+                                className={b.link}
+                            >
                                 {item.label}
                             </a>
                         ) : (
@@ -2007,7 +2015,7 @@ export {
     type EquipmentChoice,
 } from "./Equipment";
 
-export { ModelCard, type ModelCardData } from "./ModelCard";
+export { ModelCard, isModelCard, type ModelCardData } from "./ModelCard";
 export { ModelScreenTabs, type ModelScreenTab } from "./ModelScreenTabs";
 
 export {

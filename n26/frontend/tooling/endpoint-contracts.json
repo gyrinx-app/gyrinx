@@ -703,5 +703,44 @@
     ],
     "django_test": "n26/tests/test_views_campaign_rolls.py::test_live_note",
     "react_test": "n26/frontend/islands/record-campaign-roll/CampaignDice.test.tsx::saves an outcome in place and preserves a conflicting draft"
+  },
+  "Model cards / create": {
+    "page": "n26-model-card-create",
+    "native_routes": ["n26-model-card-create#write"],
+    "mount": "n26/core/templates/n26/model_cards.html#model-cards",
+    "endpoint": "n26-model-cards#action=create",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/model-cards/ModelCards.tsx#Workspace useWorkflowForm",
+      "n26/frontend/islands/model-cards/CardEditor.tsx#CardEditor form Stack inline"
+    ],
+    "django_test": "n26/tests/test_views_assignment_sets.py::test_manage_model_cards",
+    "react_test": "n26/frontend/islands/model-cards/ModelCards.test.tsx::adds, edits and removes named cards in place"
+  },
+  "Model cards / edit": {
+    "page": "n26-model-card-edit",
+    "native_routes": ["n26-model-card-edit#write"],
+    "mount": "n26/core/templates/n26/model_cards.html#model-cards",
+    "endpoint": "n26-model-cards#action=edit",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/model-cards/ModelCards.tsx#Workspace useWorkflowForm",
+      "n26/frontend/islands/model-cards/CardEditor.tsx#CardEditor form Stack inline"
+    ],
+    "django_test": "n26/tests/test_views_assignment_sets.py::test_manage_model_cards",
+    "react_test": "n26/frontend/islands/model-cards/ModelCards.test.tsx::adds, edits and removes named cards in place"
+  },
+  "Model cards / remove": {
+    "page": "n26-model-card-remove",
+    "native_routes": ["n26-model-card-remove#write"],
+    "mount": "n26/core/templates/n26/model_cards.html#model-cards",
+    "endpoint": "n26-model-cards#action=remove",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/model-cards/ModelCards.tsx#Workspace useWorkflowForm",
+      "n26/frontend/islands/model-cards/CardEditor.tsx#CardEditor form Stack inline"
+    ],
+    "django_test": "n26/tests/test_views_assignment_sets.py::test_manage_model_cards",
+    "react_test": "n26/frontend/islands/model-cards/ModelCards.test.tsx::adds, edits and removes named cards in place"
   }
 }

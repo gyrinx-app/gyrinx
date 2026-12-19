@@ -1,4 +1,4 @@
-"""A confirmed model option or skill selection and its original input."""
+"""A model option, skill or equipment card command and its recorded outcome."""
 
 from django.db import models
 
