@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from "vitest";
 import cotton from "../generated/cotton.json";
 import {
     Button,
-    ButtonLink,
     BusyControlScope,
     Callout,
     CheckboxCard,
@@ -510,30 +509,77 @@ describe("form controls", () => {
 });
 
 describe("form actions", () => {
-    it("uses the Cotton action group and a real anchor for navigation", () => {
+    it("puts Cancel before the main submit and uses that submit for Enter", async () => {
+        const user = userEvent.setup();
+        const submitted = vi.fn();
+        render(
+            <form
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    submitted((event.nativeEvent as SubmitEvent).submitter);
+                }}
+            >
+                <input aria-label="Name" />
+                <FormActions cancelUrl="/gang/" submitLabel="Save changes" />
+            </form>,
+        );
+        const cancel = screen.getByRole("link", { name: "Cancel" });
+        const save = screen.getByRole("button", { name: "Save changes" });
+        expect(cancel.getAttribute("href")).toBe("/gang/");
+        expect(cancel.className.trim()).toBe(
+            `${cotton.buttons.link.plain.ghost} ${cotton.buttons.sizes.md}`,
+        );
+        expect(save.className.trim()).toBe(
+            `${cotton.buttons.button.plain.success} ${cotton.buttons.sizes.md}`,
+        );
+        await user.type(screen.getByRole("textbox"), "Rook{Enter}");
+        expect(submitted).toHaveBeenCalledExactlyOnceWith(save);
+        await user.tab();
+        expect(document.activeElement).toBe(cancel);
+        await user.tab();
+        expect(document.activeElement).toBe(save);
+    });
+
+    it("keeps the submit in place while saving and enables it for a retry", () => {
+        const props = { cancelUrl: "/campaign/", submitLabel: "Save" };
+        const view = render(<FormActions {...props} pending />);
+        const save = screen.getByRole("button", { name: "Save" });
+        expect(save.hasAttribute("disabled")).toBe(true);
+        expect(save.getAttribute("aria-busy")).toBe("true");
+        view.rerender(<FormActions {...props} issueCount={1} />);
+        expect(screen.getByRole("button", { name: "Save" })).toBe(save);
+        expect(save.hasAttribute("disabled")).toBe(false);
+        expect(save.getAttribute("aria-busy")).toBeNull();
+        expect(
+            screen.getByText("Please fix 1 issue in the form."),
+        ).toBeTruthy();
+    });
+
+    it("omits Cancel when the form has no return destination", () => {
+        render(<FormActions submitLabel="Create gang" />);
+        expect(screen.queryByRole("link")).toBeNull();
+        expect(
+            screen
+                .getByRole("button", { name: "Create gang" })
+                .getAttribute("type"),
+        ).toBe("submit");
+    });
+
+    it("keeps custom controls in the same action group", () => {
         const { container } = render(
             <FormActions className="test-actions">
-                <ButtonLink href="/battle/" variant="ghost">
-                    Cancel
-                </ButtonLink>
-                <Button type="submit" variant="success">
-                    Save crew
+                <Button type="submit" name="action" value="draft">
+                    Save as draft
                 </Button>
             </FormActions>,
         );
         expect(container.firstElementChild?.className).toBe(
             `${cotton.formActions} test-actions`,
         );
-        const cancel = screen.getByRole("link", { name: "Cancel" });
-        expect(cancel.getAttribute("href")).toBe("/battle/");
-        expect(cancel.className.trim()).toBe(
-            `${cotton.buttons.link.plain.ghost} ${cotton.buttons.sizes.md}`,
-        );
-        expect(
-            screen
-                .getByRole("button", { name: "Save crew" })
-                .getAttribute("type"),
-        ).toBe("submit");
+        const draft = screen.getByRole("button", { name: "Save as draft" });
+        expect(draft.getAttribute("name")).toBe("action");
+        expect(draft.getAttribute("value")).toBe("draft");
+        expect(screen.getAllByRole("button")).toHaveLength(1);
     });
 });
 

@@ -98,6 +98,15 @@ describe("account menu", () => {
         ).toBeTruthy();
     });
 
+    it("shows the account icon when the reader's name is hidden", () => {
+        render(<AccountMenu {...props} />);
+        const button = trigger();
+        const icon = button.querySelector('svg[class~="sm:hidden"]');
+        expect(icon?.querySelector("circle")).toBeTruthy();
+        expect(icon?.getAttribute("aria-hidden")).toBe("true");
+        expect(button.getAttribute("aria-label")).toBe("Open account menu");
+    });
+
     it("draws its rows in the server's order, with the name as a line", async () => {
         const user = userEvent.setup();
         render(<AccountMenu {...props} />);

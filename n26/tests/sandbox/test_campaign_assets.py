@@ -682,8 +682,19 @@ class TestTheAssetsOnTheCampaignPage:
 
     @pytest.mark.parametrize("arbitrating", [True, False])
     def test_unassigning_in_a_dialog_preserves_the_viewers_permissions(
-        self, client, campaign_assets, gang, campaign, player, arbitrator, arbitrating
+        self,
+        client,
+        campaign_assets,
+        gang_type,
+        campaign,
+        player,
+        arbitrator,
+        arbitrating,
     ):
+        from bs4 import BeautifulSoup
+
+        gang = found_gang("Ash & Vex's <Guard>", gang_type, owner=player)
+        join_campaign(gang, campaign)
         assign_asset(campaign_assets[0], gang)
         client.force_login(arbitrator if arbitrating else player)
         at = reverse(
@@ -691,16 +702,24 @@ class TestTheAssetsOnTheCampaignPage:
         )
         question = client.get(at, HTTP_HX_REQUEST="true")
         html = question.content.decode()
-        assert "The gang's history and campaign log will record this change." in html
-        assert "You can immediately reassign this territory." in html
-        assert "The asset becomes unclaimed" not in html
+        dialog = BeautifulSoup(html, "html.parser")
+        bullets = [item.get_text(strip=True) for item in dialog.select("dialog li")]
+        page = island_props(client.get(at).content, "asset-gang")
+        modal = client.get(at, HTTP_ACCEPT="application/json").json()
+        assert bullets == page["bullets"] == modal["bullets"]
+        assert bullets[0] == f"{gang.name} stops holding this territory."
+        assert bullets[-1] == "Only the arbitrator can assign this territory again."
         assert 'id="n26-asset-dialog-host" hx-swap-oob="true"' in html
         assert question["HX-Replace-Url"] == at
         response = client.post(at, HTTP_HX_REQUEST="true")
         assert response.status_code == 200
         campaign_assets[0].refresh_from_db()
         assert campaign_assets[0].holder_id is None
-        assert "Unassigned Old Ruins from The Ashen Choir." in response["HX-Trigger"]
+        assert f"Unassigned Old Ruins from {gang.name}." in response["HX-Trigger"]
+        assign = reverse(
+            "n26-campaign-asset-assign", args=[campaign.pk, campaign_assets[0].pk]
+        )
+        assert client.get(assign).status_code == (200 if arbitrating else 404)
         html = response.content.decode()
         assert 'id="n26-asset-dialog-host" hx-swap-oob="true"' in html
         add_type = reverse("n26-campaign-add-asset-type", args=[campaign.pk])
@@ -723,7 +742,7 @@ class TestTheAssetsOnTheCampaignPage:
             "The Ashen Choir stops holding this territory.",
             "Benefits that depend on holding it stop.",
             "The gang's history and campaign log will record this change.",
-            "You can immediately reassign this territory.",
+            "Only the arbitrator can assign this territory again.",
         ]
         response = client.post(address, follow=True)
         assert "Unassigned Old Ruins from The Ashen Choir." in response.content.decode()

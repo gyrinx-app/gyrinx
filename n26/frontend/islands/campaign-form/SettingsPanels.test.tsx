@@ -175,7 +175,9 @@ it("previews archive and restore and updates the affected lists", async () => {
     fireEvent.click(screen.getByRole("link", { name: "Archive Alignment" }));
     expect(await screen.findByText("Ash Wolves")).toBeTruthy();
     expect(screen.getByText("Outlaw")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Archive label" }));
+    fireEvent.click(
+        await screen.findByRole("button", { name: "Archive label" }),
+    );
     const restore = await screen.findByRole("link", {
         name: "Unarchive Alignment",
     });
@@ -183,7 +185,9 @@ it("previews archive and restore and updates the affected lists", async () => {
     expect(toasts).toEqual(["Saved."]);
     fireEvent.click(restore);
     expect(await screen.findByText("Ash Wolves")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Unarchive label" }));
+    fireEvent.click(
+        await screen.findByRole("button", { name: "Unarchive label" }),
+    );
     expect(await screen.findByText("Law Abiding · Outlaw")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Archived" })).toBeNull();
     await waitFor(() =>

@@ -412,17 +412,14 @@ def remove_gang_page(request, campaign, gang, losing, returning, back):
 
 
 def unassign_consequences(campaign_asset):
-    """The four consequences also written in campaign_unassign_summary.html.
-
-    The dialog keeps that template so its static apostrophe is not escaped.
-    """
+    """The holding gang's owner and the arbitrator see the same confirmation."""
     kind = campaign_asset.type_label
     gang = campaign_asset.holder.gang.name
     return [
         f"{gang} stops holding this {kind}.",
         "Benefits that depend on holding it stop.",
         "The gang's history and campaign log will record this change.",
-        f"You can immediately reassign this {kind}.",
+        f"Only the arbitrator can assign this {kind} again.",
     ]
 
 

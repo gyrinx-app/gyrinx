@@ -26,6 +26,24 @@ import {
     type CampaignAssetsProps,
 } from "./table";
 
+// The success message appears on the next frame. Check the row after
+// that layout, without moving someone who has already left the action.
+function revealHolding(target: HTMLElement) {
+    let frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+            if (document.activeElement !== target) return;
+            const { left, top, width, height } = target.getBoundingClientRect();
+            const hit = document.elementFromPoint?.(
+                left + width / 2,
+                top + height / 2,
+            );
+            if (!target.contains(hit ?? null))
+                target.scrollIntoView?.({ block: "center", inline: "nearest" });
+        });
+    });
+    return () => cancelAnimationFrame(frame);
+}
+
 export function CampaignAssets(
     initial: CampaignAssetsProps & {
         refresh?: () => Promise<void>;
@@ -33,8 +51,14 @@ export function CampaignAssets(
     },
 ) {
     const [props, setInventory] = useState<CampaignAssetsProps>(initial);
+    const returnRow = useRef<{
+        id: string;
+        neighbour?: string;
+        saved: boolean;
+    } | null>(null);
     const holding = useHoldingDialog(
         ({ table, changes }) => {
+            if (returnRow.current) returnRow.current.saved = true;
             if (changes) {
                 if (!applyCampaignChanges(changes))
                     setError("Saved. Reload the campaign to see the changes.");
@@ -70,27 +94,32 @@ export function CampaignAssets(
     const alive = useRef(true);
     const { pending, requests } = useCampaignDialogRequests();
     const id = useId();
-    const returnRow = useRef("");
     const section = useRef<HTMLElement>(null);
-    const neighbour = useRef("");
     useEffect(() => {
         // Loading disables the trigger. Regrouping can replace its entire row.
         if (!returnRow.current || opening || pending || holding.dialog) return;
-        if (document.activeElement === document.body) {
-            const row = (
-                document.getElementById(returnRow.current) ??
-                document.getElementById(neighbour.current)
-            )?.closest("tr");
-            const target =
-                row?.querySelector<HTMLButtonElement>(
-                    "button[aria-haspopup]",
-                ) ??
-                section.current?.querySelector<HTMLElement>(
-                    "a[href],button:not(:disabled)",
-                );
-            target?.focus();
-        }
-        returnRow.current = "";
+        const { id, neighbour, saved } = returnRow.current;
+        returnRow.current = null;
+        const heading =
+            document.getElementById(id) ??
+            (neighbour ? document.getElementById(neighbour) : null);
+        // A handover can remove the player's menu while the holding remains.
+        const target =
+            heading
+                ?.closest("tr")
+                ?.querySelector<HTMLButtonElement>("button[aria-haspopup]") ??
+            heading?.querySelector("a[href]") ??
+            section.current?.querySelector<HTMLElement>(
+                "a[href],button:not(:disabled)",
+            );
+        if (!target) return;
+        if (
+            document.activeElement !== document.body &&
+            document.activeElement !== target
+        )
+            return;
+        target.focus({ preventScroll: saved });
+        if (saved) return revealHolding(target);
     }, [opening, pending, holding.dialog, error]);
     useEffect(() => {
         alive.current = true;
@@ -144,12 +173,15 @@ export function CampaignAssets(
         if (!action) return;
         event.preventDefault();
         if (openingRef.current || requests.current.size) return;
-        returnRow.current = rowId;
         const rows = Array.from(
             section.current?.querySelectorAll('th[scope="row"]') ?? [],
         );
         const index = rows.findIndex((el) => el.id === rowId);
-        neighbour.current = (rows[index + 1] ?? rows[index - 1])?.id ?? "";
+        returnRow.current = {
+            id: rowId,
+            neighbour: (rows[index + 1] ?? rows[index - 1])?.id,
+            saved: false,
+        };
         event.currentTarget
             .querySelector<HTMLButtonElement>("button[aria-haspopup]")
             ?.focus({ preventScroll: true });

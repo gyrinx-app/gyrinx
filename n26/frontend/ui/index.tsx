@@ -15,7 +15,7 @@ import {
 import { createPortal } from "react-dom";
 import cotton from "../generated/cotton.json";
 import { useBusyControl } from "./Busy";
-import { Button } from "./Button";
+import { Button, ButtonLink } from "./Button";
 export { BusyControlScope, Spinner } from "./Busy";
 export { FlowProgress, type FlowStep } from "./FlowProgress";
 
@@ -122,21 +122,40 @@ export function Dialog({
 export {
     Button,
     ButtonLink,
+    SaveOnEnter,
     type ButtonLinkVariant,
     type ButtonLinkSize,
 } from "./Button";
 
+type FormActionsProps = {
+    className?: string;
+    issueCount?: number;
+    issueRef?: ComponentProps<"div">["ref"];
+} & (
+    | {
+          submitLabel: string;
+          cancelUrl?: string;
+          pending?: boolean;
+          children?: never;
+      }
+    | {
+          children: ReactNode;
+          submitLabel?: never;
+          cancelUrl?: never;
+          pending?: never;
+      }
+);
+
+/** Finish a form with an optional Cancel link and one submit button. Supply children for custom actions. */
 export function FormActions({
     issueCount = 0,
     issueRef,
     children,
     className = "",
-}: {
-    children: ReactNode;
-    className?: string;
-    issueCount?: number;
-    issueRef?: ComponentProps<"div">["ref"];
-}) {
+    submitLabel,
+    cancelUrl,
+    pending = false,
+}: FormActionsProps) {
     return (
         <div className={`${cotton.formActions} ${className}`}>
             {issueCount > 0 && (
@@ -149,7 +168,25 @@ export function FormActions({
                     {issueCount === 1 ? "issue" : "issues"} in the form.
                 </FieldErrorSummary>
             )}
-            {children}
+            {submitLabel !== undefined ? (
+                <>
+                    {cancelUrl && (
+                        <ButtonLink href={cancelUrl} variant="ghost">
+                            Cancel
+                        </ButtonLink>
+                    )}
+                    <Button
+                        type="submit"
+                        variant="success"
+                        busy={pending}
+                        disabled={pending}
+                    >
+                        {submitLabel}
+                    </Button>
+                </>
+            ) : (
+                children
+            )}
         </div>
     );
 }
@@ -1443,6 +1480,11 @@ export function SiteNavAccount({
                     strokeWidth={2.5}
                 />
             </span>
+            <Icon
+                name="user-round"
+                className={recipe.mobileIcon}
+                strokeWidth={1.7}
+            />
             <CountBadge count={unread} className={recipe.badge} />
         </>
     );

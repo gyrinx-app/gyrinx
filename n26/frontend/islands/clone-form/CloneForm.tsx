@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
     Breadcrumbs,
-    Button,
-    ButtonLink,
     Field,
     FieldErrors,
     FormActions,
@@ -102,19 +100,11 @@ export function CloneForm({
                 />
             }
             footer={
-                <FormActions>
-                    <ButtonLink href={cancelUrl} variant="ghost">
-                        Cancel
-                    </ButtonLink>
-                    <Button
-                        type="submit"
-                        variant="success"
-                        busy={pending}
-                        disabled={pending}
-                    >
-                        {submitLabel}
-                    </Button>
-                </FormActions>
+                <FormActions
+                    cancelUrl={cancelUrl}
+                    submitLabel={submitLabel}
+                    pending={pending}
+                />
             }
         >
             <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />

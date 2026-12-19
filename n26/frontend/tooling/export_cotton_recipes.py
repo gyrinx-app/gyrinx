@@ -1997,7 +1997,7 @@ def user_link_recipe():
 
 def site_nav_trigger_recipe():
     """The account button <c-n26.site.nav> draws until the account-menu
-    island mounts: the button, the name beside it and the icons' wrapper."""
+    island mounts, including the phone icon and the name shown on larger screens."""
     from unittest import mock
 
     with mock.patch(
@@ -2021,16 +2021,22 @@ def site_nav_trigger_recipe():
         or "n26-icon-only" not in class_name(icons[1])
     ):
         raise ValueError(f"Site nav account button changed: {elements[at : at + 3]}")
-    badge = next(
-        attrs
-        for tag, attrs in elements[at:]
+    badge_at, badge = next(
+        (index, attrs)
+        for index, (tag, attrs) in enumerate(elements[at:], start=at)
         if tag == "span" and "rounded-full" in class_name(attrs)
+    )
+    (mobile_icon,) = (
+        attrs
+        for tag, attrs in elements[at:badge_at]
+        if tag == "svg" and "sm:hidden" in class_name(attrs).split()
     )
     pill = count_badge_recipe()["root"].split()
     return {
         "button": class_name(button[1]),
         "name": class_name(name[1]),
         "icons": class_name(icons[1]),
+        "mobileIcon": class_name(mobile_icon),
         # Only what the bar adds to the count pill: where it sits.
         "badge": " ".join(c for c in class_name(badge).split() if c not in pill),
     }
@@ -2725,6 +2731,7 @@ def recipes():
                 "chevron-down",
                 "chevron-right",
                 "users",
+                "user-round",
                 "ellipsis-vertical",
                 "grip-vertical",
                 "info",

@@ -9,6 +9,7 @@ import {
     Input,
     PageFrame,
     RatingBaseline,
+    SaveOnEnter,
     Text,
 } from "../../ui";
 
@@ -81,6 +82,7 @@ export function BaseRatingPage(props: BaseRatingPageProps) {
                     <ButtonLink href={props.cancelUrl} variant="ghost">
                         Cancel
                     </ButtonLink>
+                    <SaveOnEnter />
                     <Button
                         type="submit"
                         name="act"
