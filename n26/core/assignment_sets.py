@@ -125,9 +125,17 @@ def _remove_locked(locked, assignment_set, revision):
     _lock_card(locked, assignment_set, revision).delete()
 
 
-def equipment_revision(equipment):
-    """A sale or purchase changes the choices even when the named card is unchanged."""
-    versions = sorted((str(row.pk), row.modified.isoformat()) for row in equipment)
+def equipment_revision(miniature):
+    """Include hosted equipment and modifiers that can change any preview on this model."""
+    assignments = (
+        Assignment.objects.filter(miniature_root=miniature, archived=False)
+        .order_by("pk")
+        .values_list("pk", "parent_id", "modified")
+    )
+    versions = [
+        (str(pk), str(parent), modified.isoformat())
+        for pk, parent, modified in assignments
+    ]
     return sha256(json.dumps(versions).encode()).hexdigest()
 
 
@@ -149,7 +157,7 @@ def _change_locked(locked, action, card_id, data):
             return _conflict(
                 "This card changed. Review the saved card before continuing."
             )
-    if data.get("equipment_revision") != equipment_revision(equipment_for(locked)):
+    if data.get("equipment_revision") != equipment_revision(locked):
         return _conflict(
             "This model’s equipment changed. Review the new choices before continuing."
         )

@@ -20,11 +20,19 @@ from n26.library.authoring import (
     create_subtype,
     create_wargear,
     create_weapon,
+    create_weapon_accessory,
     ef_adds,
     modifier,
     targets_model,
 )
-from n26.tests.sandbox.actions import assign, found_gang, give_weapon, hire, sell
+from n26.tests.sandbox.actions import (
+    assign,
+    attach,
+    found_gang,
+    give_weapon,
+    hire,
+    sell,
+)
 from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
@@ -572,6 +580,32 @@ def test_card_changes_and_last_removal_need_review(client, model, named, kit):
         assert response.json()["page"]["cards"][1]["name"] == "New name"
     named.refresh_from_db()
     assert list(named.assignments.all()) == [kit["Cutter"]]
+
+
+def test_an_attachment_changes_the_preview_without_changing_the_weapon(
+    client, model, named, kit
+):
+    shotgun = kit["Combat shotgun"]
+    page = cards_json(client, model)
+    row = page["cards"][1]
+    data = command(page, "edit", name="Stale", selected=[shotgun], card=row)
+    modified = shotgun.modified
+    attach(shotgun, create_weapon_accessory("Telescopic sight", price=25))
+    shotgun.refresh_from_db()
+    assert shotgun.modified == modified
+    stale = preview(client, model, data)
+    assert stale.status_code == 409
+    fresh = stale.json()["page"]
+    assert fresh["equipment"] == page["equipment"]
+    assert fresh["equipmentRevision"] != page["equipmentRevision"]
+    assert fresh["cards"][1]["card"]["rating"] == row["card"]["rating"] + 25
+    response = client.post(address(model), data)
+    assert response.status_code == 409
+    assert response.json()["page"]["equipmentRevision"] == fresh["equipmentRevision"]
+    named.refresh_from_db()
+    assert named.name == row["name"]
+    model.gang.refresh_from_db()
+    assert_reconciled(model.gang)
 
 
 def test_no_preview_or_save_against_sold_equipment(client, model, named, kit):

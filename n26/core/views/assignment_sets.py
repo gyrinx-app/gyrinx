@@ -175,6 +175,7 @@ def _collection(request, miniature, *, action="", current=None, form=None):
     )
     if current is not None and current not in named:
         raise Http404("No such model card")
+    version = equipment_revision(miniature)
     equipment = list(equipment_for(miniature))
     selected = {str(row.pk) for row in equipment}
     cards = _previews(miniature, named)
@@ -215,7 +216,7 @@ def _collection(request, miniature, *, action="", current=None, form=None):
         "gangHref": reverse("n26-gang", args=[gang.pk]),
         "modelName": miniature.name,
         "modelHref": reverse("n26-edit-fighter", args=[miniature.pk]),
-        "equipmentRevision": equipment_revision(equipment),
+        "equipmentRevision": version,
         "equipment": [
             {"id": str(item.pk), "name": str(item.weapon or item.wargear)}
             for item in equipment
@@ -263,8 +264,8 @@ class _Draft:
 
 
 def _preview(request, miniature):
+    version = equipment_revision(miniature)
     equipment = list(equipment_for(miniature))
-    version = equipment_revision(equipment)
     ids = set(request.GET.getlist("assignments"))
     selected = [item for item in equipment if str(item.pk) in ids]
     if version != request.GET.get("equipment_revision") or len(selected) != len(ids):
