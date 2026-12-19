@@ -4,7 +4,19 @@
 {% block content %}
     <div class="mx-auto max-w-4xl">
         <header class="mb-8">
-            <div class="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">{{ component.group }}</div>
+            {% with family=component.family %}
+                <nav aria-label="Catalogue"
+                     class="mb-2 flex flex-wrap items-center gap-x-2 gap-y-2 text-xs font-medium text-muted">
+                    <c-n26.link href="{% url 'designsystem:index' %}#{{ family.level.anchor }}"
+                                class="-my-1 py-1"
+                                tone="current">{{ family.level.name }}</c-n26.link>
+                    {% if family.scope %}<span aria-hidden="true">/</span>{{ family.scope }}{% endif %}
+                    <span aria-hidden="true">/</span>
+                    <c-n26.link href="{% url 'designsystem:index' %}#{{ family.anchor }}"
+                                class="-my-1 py-1"
+                                tone="current">{{ family.name }}</c-n26.link>
+                </nav>
+            {% endwith %}
             <h1 class="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span class="break-all font-mono text-2xl font-semibold sm:text-3xl">&lt;{{ component.tag }}&gt;</span>
                 {% if component.uses_react %}
@@ -19,7 +31,7 @@
                 {% endif %}
             </h1>
             {# A view needs a way out of the gallery: this page's own sidebar and heading decide the layout at phone width before the view does. #}
-            {% if component.group == "Views" or component.slug == "form-page" %}
+            {% if component.full_width_preview %}
                 <p class="mt-2 text-sm">
                     <c-n26.link href="{% url 'designsystem:view_preview' component.slug %}"
                                 target="_blank"

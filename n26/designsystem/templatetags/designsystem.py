@@ -64,23 +64,35 @@ def gallery_nav(context):
         ],
         # The only link that leaves the gallery, so it is never the current page.
         "shell": {"label": "App shell", "href": reverse("designsystem:shell_home")},
-        "groups": [
+        "levels": [
             {
-                "name": group.name,
-                "href": f"{index}#{group.anchor}",
-                "current": component is not None and component.group == group.name,
-                "components": [
+                "name": level.name,
+                "href": f"{index}#{level.anchor}",
+                "count": level.count,
+                "current": component is not None and component.family.level == level,
+                "families": [
                     {
-                        "slug": c.slug,
-                        "href": reverse("designsystem:component", args=[c.slug]),
-                        "current": component is not None and component.slug == c.slug,
-                        "usesReact": c.uses_react,
-                        "parts": len(c.parts),
-                        "term": c.search_term,
+                        "name": family.name,
+                        "scope": family.scope,
+                        "href": f"{index}#{family.anchor}",
+                        "components": [
+                            {
+                                "slug": c.slug,
+                                "href": reverse(
+                                    "designsystem:component", args=[c.slug]
+                                ),
+                                "current": component is not None
+                                and component.slug == c.slug,
+                                "usesReact": c.uses_react,
+                                "parts": len(c.parts),
+                                "term": c.search_term,
+                            }
+                            for c in family.components
+                        ],
                     }
-                    for c in group.components
+                    for family in level.families
                 ],
             }
-            for group in catalog.GROUPS
+            for level in catalog.LEVELS
         ],
     }

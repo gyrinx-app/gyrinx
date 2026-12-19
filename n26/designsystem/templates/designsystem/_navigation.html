@@ -1,0 +1,76 @@
+{% comment %}
+Keep these links and native disclosures available before GalleryNav mounts and without JavaScript.
+{% endcomment %}
+<div class="border-b border-box-border px-4 py-3">
+    <label for="component-filter" class="sr-only">Filter components</label>
+    <c-ui.input id="component-filter"
+                type="search"
+                placeholder="Find a component or task"
+                autocomplete="off" />
+</div>
+<nav aria-label="Design system"
+     class="flex-1 overflow-y-auto overscroll-contain px-3 py-4 text-sm">
+    <a href="{{ nav.pages.0.href }}"
+       {% if nav.pages.0.current %}aria-current="page"{% endif %}
+       class="block rounded-control px-3 py-1.5 font-medium hover:bg-ink-500/10 focus-ring {% if nav.pages.0.current %}nav-current{% endif %}">
+        {{ nav.pages.0.label }}
+    </a>
+    {% for level in nav.levels %}
+        <details class="group" {% if level.current %}open{% endif %}>
+            <summary class="flex cursor-pointer list-none items-center gap-2 rounded-control px-3 py-2 font-semibold hover:bg-ink-500/10 focus-ring">
+                <c-n26.icon name="chevron-right" class="size-3.5 group-open:rotate-90" />
+                {{ level.name }}
+                <span class="ml-auto text-xs font-normal tabular-nums text-muted">{{ level.count }}</span>
+            </summary>
+            <div class="mb-3 ml-4 border-l border-box-border pl-1">
+                <a href="{{ level.href }}"
+                   class="block rounded-control px-3 py-1.5 text-muted hover:bg-ink-500/10 focus-ring">
+                    {{ level.name }} overview
+                </a>
+                {% for family in level.families %}
+                    {% ifchanged family.scope %}
+                        {% if family.scope %}
+                            <c-n26.typography variant="eyebrow" class="mx-3 mt-4 border-t border-box-border pt-3">
+                                {{ family.scope }}
+                            </c-n26.typography>
+                        {% endif %}
+                    {% endifchanged %}
+                    <a href="{{ family.href }}"
+                       class="mt-1 block rounded-control px-3 py-1.5 text-xs font-semibold hover:bg-ink-500/10 focus-ring">
+                        {{ family.name }}
+                    </a>
+                    <ul>
+                        {% for c in family.components %}
+                            <li>
+                                <a href="{{ c.href }}"
+                                   {% if c.current %}aria-current="page"{% endif %}
+                                   class="flex items-center gap-2 rounded-control px-3 py-1.5 hover:bg-ink-500/10 focus-ring {% if c.current %}nav-current{% endif %}">
+                                    {{ c.slug }}
+                                    {% if c.usesReact %}
+                                        {% include "designsystem/_react_mark.html" %}
+                                    {% endif %}
+                                    {% if c.parts %}<span class="ml-auto text-xs text-muted">+{{ c.parts }}</span>{% endif %}
+                                </a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% endfor %}
+            </div>
+        </details>
+    {% endfor %}
+    <div class="mt-4 border-t border-box-border pt-4">
+        <c-n26.typography variant="eyebrow" class="mb-1 px-3">
+            Reference
+        </c-n26.typography>
+        {% for page in nav.pages|slice:"1:" %}
+            <a href="{{ page.href }}"
+               {% if page.current %}aria-current="page"{% endif %}
+               class="block rounded-control px-3 py-1.5 font-medium hover:bg-ink-500/10 focus-ring {% if page.current %}nav-current{% endif %}">{{ page.label }}</a>
+        {% endfor %}
+        <a href="{{ nav.shell.href }}"
+           class="flex items-center gap-2 rounded-control px-3 py-1.5 font-medium hover:bg-ink-500/10 focus-ring">
+            {{ nav.shell.label }}
+            <c-n26.icon name="external-link" class="size-3.5" stroke_width="2" />
+        </a>
+    </div>
+</nav>

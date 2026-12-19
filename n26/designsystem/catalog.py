@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass
 
 from django.utils.text import slugify
 
@@ -22,7 +22,6 @@ class Component:
     tag: str
     template: str
     summary: str
-    group: str = ""
     notes: str = ""
 
     needs: tuple[str, ...] = ()
@@ -30,6 +29,7 @@ class Component:
     parts: tuple[Part, ...] = ()
 
     has_react_adapter: bool = False
+    full_width_preview: bool = False
 
     @property
     def api(self) -> introspect.ComponentApi | None:
@@ -51,19 +51,72 @@ class Component:
         )
 
     @property
+    def family(self) -> Family:
+        return FAMILY_BY_SLUG[self.slug]
+
+    @property
     def search_term(self) -> str:
-        return f"{self.slug} {self.tag} {self.group}".lower()
+        family = self.family
+        terms = (
+            self.slug,
+            self.tag,
+            family.level.name,
+            family.scope,
+            family.name,
+            self.summary,
+            family.legacy_anchor,
+        )
+        return " ".join(filter(None, terms)).lower()
 
 
 @dataclass(frozen=True)
-class Group:
+class Level:
     name: str
     blurb: str
-    components: list[Component] = field(default_factory=list)
 
     @property
     def anchor(self) -> str:
         return slugify(self.name)
+
+    @property
+    def families(self) -> list[Family]:
+        return [family for family in FAMILIES if family.level == self]
+
+    @property
+    def count(self) -> int:
+        return sum(len(family.slugs) for family in self.families)
+
+
+@dataclass(frozen=True)
+class Family:
+    level: Level
+    name: str
+    slugs: tuple[str, ...]
+    scope: str = ""
+    legacy_anchor: str = ""
+
+    @property
+    def components(self) -> list[Component]:
+        return [BY_SLUG[slug] for slug in self.slugs]
+
+    @property
+    def anchor(self) -> str:
+        return self.legacy_anchor or slugify(f"{self.level.name}-{self.name}")
+
+
+FOUNDATIONS = Level("Foundations", "Choose type, icons and colours.")
+PRIMITIVES = Level("Primitives", "Start with a single action, control or label.")
+LAYOUT = Level("Layout", "Arrange a page, a section or a group of fields.")
+COMPONENTS_LEVEL = Level(
+    "Components", "Add a control, a navigation aid or a way to present data."
+)
+COMPOSITIONS = Level(
+    "Compositions", "Combine controls, summarise information or build a complete panel."
+)
+PATTERNS = Level("Patterns", "Guide someone through a choice, search or confirmation.")
+PAGES = Level(
+    "Pages", "See how the pieces work together across a screen or a printed sheet."
+)
 
 
 ALPINE = "Alpine.js"
@@ -72,10 +125,219 @@ COLLAPSE = "@alpinejs/collapse"
 FOCUS = "@alpinejs/focus"
 
 
-GROUPS: list[Group] = [
-    Group(
+# Catalogue order is independent of the implementation records below.
+FAMILIES = (
+    Family(FOUNDATIONS, "Building blocks", ("typography", "icon", "color-swatch")),
+    Family(
+        PRIMITIVES,
+        "Actions and labels",
+        ("button", "link", "label", "description", "error"),
+    ),
+    Family(
+        PRIMITIVES,
+        "Form controls",
+        (
+            "input",
+            "textarea",
+            "select",
+            "checkbox",
+            "radio",
+            "radio-option",
+            "switch",
+            "range",
+        ),
+        legacy_anchor="forms",
+    ),
+    Family(
+        PRIMITIVES,
+        "Status and separation",
+        ("badge", "count-badge", "progress", "spinner", "divider"),
+    ),
+    Family(LAYOUT, "Page structure", ("layout", "flow-layout", "tab-strip", "section")),
+    Family(LAYOUT, "Form structure", ("form-section", "form-fieldset")),
+    Family(
+        COMPONENTS_LEVEL,
         "Actions",
-        "Controls that run an action on click: buttons, menus and the message composer.",
+        ("share", "dropdown", "action-menu", "composer"),
+        legacy_anchor="actions",
+    ),
+    Family(
+        COMPONENTS_LEVEL,
+        "Links and identity",
+        ("color-link", "flair-link", "user-link", "founding-mark", "avatar"),
+    ),
+    Family(
+        COMPONENTS_LEVEL,
+        "Dates, text and media",
+        (
+            "field",
+            "datepicker",
+            "calendar",
+            "colour-picker",
+            "picture-input",
+            "rich-text",
+        ),
+    ),
+    Family(
+        COMPONENTS_LEVEL,
+        "Choices and toggles",
+        (
+            "menu",
+            "combobox",
+            "toggle",
+            "filter-select",
+            "radio-cards",
+            "tick-list",
+            "checkbox-card",
+        ),
+    ),
+    Family(
+        COMPONENTS_LEVEL,
+        "Search and filters",
+        ("search-bar", "filter-menu", "range-menu"),
+    ),
+    Family(
+        COMPONENTS_LEVEL,
+        "Navigation",
+        (
+            "navbar",
+            "nav",
+            "navlist",
+            "breadcrumbs",
+            "pagination",
+            "scrollspy",
+            "tab-links",
+            "quick-switcher",
+            "site-edition-toggle",
+        ),
+        legacy_anchor="navigation",
+    ),
+    Family(
+        COMPONENTS_LEVEL,
+        "Content and data",
+        (
+            "card",
+            "table",
+            "prose",
+            "about",
+            "name-list",
+            "tally",
+            "statline",
+            "sortable-table",
+            "changelog",
+        ),
+        legacy_anchor="data-display",
+    ),
+    Family(
+        COMPONENTS_LEVEL,
+        "Feedback",
+        ("alert", "toast", "tooltip", "deferred", "coming-soon", "site-announcement"),
+        legacy_anchor="feedback",
+    ),
+    Family(
+        COMPONENTS_LEVEL,
+        "Disclosure",
+        ("tabs", "accordion", "collapse", "campaign-description"),
+        legacy_anchor="disclosure",
+    ),
+    Family(
+        COMPONENTS_LEVEL,
+        "Overlays",
+        ("help-popover", "dialog", "drawer", "popover", "server-dialog"),
+        legacy_anchor="overlays",
+    ),
+    Family(
+        COMPONENTS_LEVEL,
+        "Theme controls",
+        ("mode-toggle", "theme-builder-widget"),
+        legacy_anchor="theming",
+    ),
+    Family(
+        COMPOSITIONS,
+        "Actions and filters",
+        ("action-links", "button-group", "action-bar", "form-actions", "owned-actions"),
+        scope="Controls",
+    ),
+    Family(
+        COMPOSITIONS,
+        "Headers and steps",
+        ("page-header", "model-header", "flow-progress"),
+        scope="Summaries",
+    ),
+    Family(
+        COMPOSITIONS,
+        "Roster and campaign totals",
+        ("gang-figures", "roster-summary", "wealth", "campaign-figures"),
+        scope="Summaries",
+    ),
+    Family(
+        COMPOSITIONS,
+        "Ratings and payments",
+        ("payment-figures", "rating-baseline", "rating-receipt"),
+        scope="Summaries",
+    ),
+    Family(
+        COMPOSITIONS,
+        "Details and results",
+        ("detail-list", "choice-slots", "roll-result"),
+        scope="Summaries",
+    ),
+    Family(
+        COMPOSITIONS,
+        "Actions and reviews",
+        ("activity-card", "activities-square", "action-facts"),
+        scope="Panels",
+    ),
+    Family(
+        COMPOSITIONS,
+        "Gang roster cards",
+        ("model-card", "campaign-block"),
+        scope="Panels",
+    ),
+    Family(COMPOSITIONS, "Equipment", ("owned-lines", "stash"), scope="Panels"),
+    Family(
+        COMPOSITIONS,
+        "Campaign overview",
+        ("post-cycle-summary", "campaign-gangs", "campaign-assets"),
+        scope="Panels",
+    ),
+    Family(
+        COMPOSITIONS,
+        "Site header and footer",
+        ("site-nav", "site-footer"),
+        scope="Panels",
+        legacy_anchor="site-chrome",
+    ),
+    Family(
+        PATTERNS,
+        "Find and select",
+        ("collection-picker", "profile-picker", "record-table", "pick-list"),
+    ),
+    Family(PATTERNS, "Confirm changes", ("hire-dialog", "owned-dialog", "picture-box")),
+    Family(
+        PATTERNS,
+        "Resolve choices",
+        ("choice-offer", "choice-picks", "arrival-block", "roll-table"),
+    ),
+    Family(
+        PAGES,
+        "Page layouts",
+        ("form-page", "view-dashboard", "view-gang-sheet", "view-campaign-sheet"),
+        legacy_anchor="views",
+    ),
+    Family(
+        PAGES,
+        "Cotton reference screens",
+        ("view-model-edit", "view-fighter-hire", "view-create-gang"),
+    ),
+    Family(PAGES, "Print", ("print-sheet",), legacy_anchor="print"),
+)
+LEVELS = tuple(dict.fromkeys(family.level for family in FAMILIES))
+FAMILY_BY_SLUG = {slug: family for family in FAMILIES for slug in family.slugs}
+
+
+def _by_slug() -> dict[str, Component]:
+    return _index(
         [
             Component(
                 slug="button",
@@ -197,15 +459,6 @@ GROUPS: list[Group] = [
                     "320px and then scrolls."
                 ),
             ),
-        ],
-    ),
-    Group(
-        "Forms",
-        (
-            "Input controls, each wrapped in the c-ui.field label, description and "
-            "error scaffold."
-        ),
-        [
             Component(
                 slug="field",
                 tag="c-ui.field",
@@ -498,15 +751,6 @@ GROUPS: list[Group] = [
                     "it is safe to leave in place unconditionally."
                 ),
             ),
-        ],
-    ),
-    Group(
-        "Data display",
-        (
-            "Read-only presentation: surfaces, tables, status pills, avatars and "
-            "progress indicators."
-        ),
-        [
             Component(
                 slug="card",
                 tag="c-ui.card",
@@ -589,15 +833,6 @@ GROUPS: list[Group] = [
                     "what a spinner inside a button needs."
                 ),
             ),
-        ],
-    ),
-    Group(
-        "Feedback",
-        (
-            "Messages about an outcome or a state: inline alerts, event-raised toasts "
-            "and hover labels."
-        ),
-        [
             Component(
                 slug="alert",
                 tag="c-ui.alert",
@@ -644,15 +879,6 @@ GROUPS: list[Group] = [
                     "cell."
                 ),
             ),
-        ],
-    ),
-    Group(
-        "Navigation",
-        (
-            "Link sets for moving between pages: top bars, tab strips, "
-            "sidebars, trails and page links."
-        ),
-        [
             Component(
                 slug="navbar",
                 tag="c-ui.navbar",
@@ -805,15 +1031,6 @@ GROUPS: list[Group] = [
                     "cases detection cannot resolve."
                 ),
             ),
-        ],
-    ),
-    Group(
-        "Disclosure",
-        (
-            "Show and hide content already in the document: tab panels, accordions and "
-            "single collapses."
-        ),
-        [
             Component(
                 slug="tabs",
                 tag="c-ui.tabs",
@@ -882,15 +1099,6 @@ GROUPS: list[Group] = [
                     ":expanded starts it open."
                 ),
             ),
-        ],
-    ),
-    Group(
-        "Overlays",
-        (
-            "Panels drawn above the page: centred modals, edge drawers and floating "
-            "popovers."
-        ),
-        [
             Component(
                 slug="help-popover",
                 tag="c-n26.help-popover",
@@ -962,12 +1170,6 @@ GROUPS: list[Group] = [
                     "styles the panel, not the root."
                 ),
             ),
-        ],
-    ),
-    Group(
-        "Theming",
-        ("Controls that switch the page's colour scheme and edit its theme tokens."),
-        [
             Component(
                 slug="mode-toggle",
                 tag="c-ui.mode-toggle",
@@ -1018,15 +1220,6 @@ GROUPS: list[Group] = [
                     "at the bottom right."
                 ),
             ),
-        ],
-    ),
-    Group(
-        "Compositions",
-        (
-            "This project's own components, in n26/core/templates/cotton/n26/, "
-            "mostly assembled from the kit primitives above."
-        ),
-        [
             Component(
                 slug="icon",
                 tag="c-n26.icon",
@@ -1654,6 +1847,7 @@ GROUPS: list[Group] = [
             ),
             Component(
                 slug="form-page",
+                full_width_preview=True,
                 tag="c-n26.form-page",
                 template="n26/form_page.html",
                 summary=(
@@ -2690,15 +2884,6 @@ GROUPS: list[Group] = [
                     ),
                 ),
             ),
-        ],
-    ),
-    Group(
-        "Print",
-        (
-            "Components for printed sheets, where sizes are physical and a page "
-            "break can split what should stay whole."
-        ),
-        [
             Component(
                 slug="print-sheet",
                 tag="c-n26.print.sheet",
@@ -2802,15 +2987,6 @@ GROUPS: list[Group] = [
                     ),
                 ),
             ),
-        ],
-    ),
-    Group(
-        "Site chrome",
-        (
-            "The frame around the application: the announcement bar, the top "
-            "navigation and the footer, which share one container."
-        ),
-        [
             Component(
                 slug="site-announcement",
                 tag="c-n26.site.announcement",
@@ -2899,17 +3075,9 @@ GROUPS: list[Group] = [
                     ),
                 ),
             ),
-        ],
-    ),
-    Group(
-        "Views",
-        (
-            "Whole screens assembled from the components above, without the site "
-            "chrome or the routing around them."
-        ),
-        [
             Component(
                 slug="view-gang-sheet",
+                full_width_preview=True,
                 tag="c-n26.view.gang-sheet",
                 template="n26/view/gang_sheet.html",
                 summary="The gang screen: header, facts, stash and the model cards.",
@@ -2931,6 +3099,7 @@ GROUPS: list[Group] = [
             ),
             Component(
                 slug="campaign-description",
+                full_width_preview=True,
                 tag="c-n26.campaign-description",
                 template="n26/campaign_description.html",
                 summary="A compact campaign description with mobile disclosure and desktop popover.",
@@ -2938,6 +3107,7 @@ GROUPS: list[Group] = [
             ),
             Component(
                 slug="view-campaign-sheet",
+                full_width_preview=True,
                 tag="c-n26.view.campaign-sheet",
                 template="n26/view/campaign_sheet.html",
                 summary=(
@@ -2955,6 +3125,7 @@ GROUPS: list[Group] = [
             ),
             Component(
                 slug="view-model-edit",
+                full_width_preview=True,
                 tag="c-n26.view.model-edit",
                 template="n26/view/model_edit.html",
                 summary=(
@@ -2975,6 +3146,7 @@ GROUPS: list[Group] = [
             ),
             Component(
                 slug="view-dashboard",
+                full_width_preview=True,
                 tag="c-n26.view.dashboard",
                 template="n26/view/dashboard.html",
                 summary=(
@@ -2994,6 +3166,7 @@ GROUPS: list[Group] = [
             ),
             Component(
                 slug="view-fighter-hire",
+                full_width_preview=True,
                 tag="c-n26.view.fighter-hire",
                 template="n26/view/fighter_hire.html",
                 summary=(
@@ -3013,6 +3186,7 @@ GROUPS: list[Group] = [
             ),
             Component(
                 slug="view-create-gang",
+                full_width_preview=True,
                 tag="c-n26.view.create-gang",
                 template="n26/view/create_gang.html",
                 summary=(
@@ -3029,18 +3203,25 @@ GROUPS: list[Group] = [
                     "empty number field otherwise reads as zero."
                 ),
             ),
-        ],
-    ),
-]
+        ]
+    )
 
 
-for _group in GROUPS:
-    _group.components[:] = [
-        replace(component, group=_group.name) for component in _group.components
-    ]
+def _index(entries: list[Component]) -> dict[str, Component]:
+    index = {c.slug: c for c in entries}
+    if len(index) != len(entries):
+        raise ValueError("Duplicate component definition")
+    if len(FAMILY_BY_SLUG) != sum(len(family.slugs) for family in FAMILIES):
+        raise ValueError("A component can only appear in one family")
+    if missing := index.keys() ^ FAMILY_BY_SLUG.keys():
+        raise ValueError(
+            f"Unmatched component definitions or family entries: {sorted(missing)}"
+        )
+    return index
 
-COMPONENTS: list[Component] = [c for g in GROUPS for c in g.components]
-BY_SLUG = {c.slug: c for c in COMPONENTS}
+
+BY_SLUG = _by_slug()
+COMPONENTS = [c for family in FAMILIES for c in family.components]
 
 
 def get(slug: str) -> Component | None:

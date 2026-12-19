@@ -30,7 +30,6 @@ ICON_PAGE_SIZE = 120
 def _base_context(page=None):
     return {
         "gallery_page": pages.PAGES[page] if page else None,
-        "groups": catalog.GROUPS,
         "component_count": len(catalog.COMPONENTS),
         "kit_version": introspect.kit_version(),
     }
@@ -41,21 +40,7 @@ def index(request):
     return render(
         request,
         "designsystem/index.html",
-        _base_context("index")
-        | {
-            **sampledata.context(),
-            "showcase_body": (
-                "<p>Working the eastern sumps out of a stripped rail yard. Two "
-                "fighters are in recovery after the <em>Dust Falls</em> raid; the "
-                "rest are fit.</p>"
-            ),
-            "stats": [
-                (len(catalog.COMPONENTS), "Components"),
-                (sum(len(c.parts) for c in catalog.COMPONENTS), "Subcomponents"),
-                (sum(len(c.demos) for c in catalog.COMPONENTS), "Live examples"),
-                (len(catalog.GROUPS), "Groups"),
-            ],
-        },
+        _base_context("index") | {"levels": catalog.LEVELS},
     )
 
 
