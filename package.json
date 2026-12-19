@@ -14,8 +14,8 @@
   "scripts": {
     "build": "npm run js && npm run css",
     "build:dev": "npm run js:dev && npm run css",
-    "js": "python -m n26.frontend.tooling.export_cotton_recipes && vite build",
-    "js:dev": "python -m n26.frontend.tooling.export_cotton_recipes && NODE_ENV=development vite build --mode development",
+    "js": "python -m n26.frontend.tooling.export_cotton_recipes && node n26/frontend/tooling/export_gallery.mjs && vite build",
+    "js:dev": "python -m n26.frontend.tooling.export_cotton_recipes && node n26/frontend/tooling/export_gallery.mjs && NODE_ENV=development vite build --mode development",
     "typecheck": "tsc",
     "test:react": "vitest run",
     "css-compile": "sass --style compressed --source-map --embed-sources --no-error-css --load-path=node_modules n23/core/static/core/scss/:n23/core/static/core/css/",
@@ -33,7 +33,7 @@
     "lint:ast": "bash scripts/lint_ast.sh",
     "lint:markdown": "markdownlint-cli2 \"**/*.md\"",
     "lint:n26-design": "node scripts/check_n26_design.mjs",
-    "test:n26-design": "node --test scripts/check_n26_design.test.mjs",
+    "test:n26-design": "node --test scripts/check_n26_design.test.mjs n26/frontend/tooling/export_gallery.test.mjs",
     "lint:mermaid": "node scripts/check_security_mermaid.mjs"
   },
   "license": "ISC",

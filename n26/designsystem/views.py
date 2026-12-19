@@ -66,6 +66,9 @@ def component(request, slug):
         | {
             "component": found,
             "cotton_demo": cotton_demo,
+            "apis": introspect.react_apis()
+            if found.react_adapters or found.react_alternatives
+            else {},
             "previous": ordered[position - 1] if position else None,
             "next": ordered[position + 1] if position + 1 < len(ordered) else None,
         }
@@ -183,7 +186,7 @@ def _gallery_entry(request, samples, component, example=None, implementation="")
 
 def _comparison(request, samples, component):
     return {
-        "heading": component.slug.capitalize(),
+        "heading": component.title,
         "anchor": component.slug,
         "href": reverse("designsystem:component", args=[component.slug]),
         "total": len(component.demos),
@@ -223,7 +226,7 @@ def gallery(request):
     elif found:
         groups = [
             {
-                "heading": found.slug.capitalize(),
+                "heading": found.title,
                 "anchor": found.slug,
                 "entries": [
                     _gallery_entry(request, samples, found, demo)
@@ -244,7 +247,7 @@ def gallery(request):
         ]
     context = _base_context("gallery")
     if found:
-        title = found.slug.replace("-", " ").capitalize()
+        title = found.title
         context["gallery_page"] = pages.GalleryPage(
             f"{level.name} / {title}", title, ""
         )
@@ -335,6 +338,20 @@ class _SampleWeapon(TypedDict):
     staged: bool
     url: NotRequired[str]
     search: NotRequired[str]
+
+
+@staff_member_required
+def react_ui(request):
+    return render(
+        request,
+        "designsystem/react_ui.html",
+        _base_context("react_ui")
+        | {
+            "components": sorted(catalog.REACT_COMPONENTS.items()),
+            "standalone": catalog.react_only(),
+            "apis": introspect.react_apis(),
+        },
+    )
 
 
 @staff_member_required

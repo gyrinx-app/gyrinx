@@ -1,12 +1,15 @@
 import json
 import re
 from html import unescape
+from pathlib import Path
 
 import pytest
 from bs4 import BeautifulSoup
+from django.conf import settings
 from django.contrib.auth import get_user_model
 
 from n26.core.forms import EditCampaignForm
+from n26.designsystem import catalog, introspect
 from n26.designsystem.catalog import COMPONENTS, FAMILIES, LEVELS
 from n26.designsystem.demos import REACT_ROOT
 
@@ -114,10 +117,11 @@ def test_campaign_form_preview_keeps_campaign_editor_controls(reader):
 
 
 class TestTheReactMarks:
-    def test_components_are_marked_from_their_templates(self):
-        from n26.designsystem import catalog
+    """Distinguish mounted interactions from components available to React developers."""
 
-        react = {c.slug for c in catalog.COMPONENTS if c.uses_react}
+    def test_components_are_marked_from_their_templates(self):
+        react = {c.slug for c in COMPONENTS if c.react_mounts}
+        # Detect islands mounted through component parts, including switch/impl.html.
         assert {
             "action-menu",
             "checkbox-card",
@@ -158,8 +162,6 @@ class TestTheReactMarks:
     def test_a_sub_template_in_the_components_own_folder_counts(
         self, tmp_path, monkeypatch
     ):
-        from n26.designsystem import introspect
-
         (tmp_path / "widget").mkdir()
         (tmp_path / "widget" / "index.html").write_text("<c-ui.widget.impl />")
         (tmp_path / "widget" / "impl.html").write_text(
@@ -167,23 +169,118 @@ class TestTheReactMarks:
         )
         (tmp_path / "plain.html").write_text("<c-ui.widget.impl />")
         monkeypatch.setattr(introspect, "ROOTS", (tmp_path,))
-        introspect._mounts_react.cache_clear()
+        introspect._react_mounts.cache_clear()
         try:
-            assert introspect.mounts_react("widget/index.html")
+            assert introspect.react_mounts(("widget/index.html",)) == ("widget",)
 
-            assert not introspect.mounts_react("plain.html")
+            assert not introspect.react_mounts(("plain.html",))
         finally:
-            introspect._mounts_react.cache_clear()
+            introspect._react_mounts.cache_clear()
 
-    def test_the_sidebar_and_title_show_the_mark(self, reader):
-        react_page = reader.get("/n26/design/c/pick-list/").content.decode()
-        plain_page = reader.get("/n26/design/c/button/").content.decode()
+    def test_the_sidebar_and_title_distinguish_react_implementations(self, reader):
+        for slug, label in (
+            ("pick-list", "Mounts React"),
+            ("button", "React adapters"),
+            ("picture-input", "React alternative"),
+            ("progress", ""),
+        ):
+            page = BeautifulSoup(
+                reader.get(f"/n26/design/c/{slug}/").content, "html.parser"
+            )
+            active = page.select_one(
+                '[data-react-name="gallery-nav"] a[aria-current="page"]'
+            )
+            heading = page.h1
+            if label:
+                assert label in heading.get_text()
+                assert active.find("svg")["aria-label"] == label
+            else:
+                assert not active.find("svg")
+                assert "React" not in heading.get_text()
+                assert not page.select_one("#react-api")
 
-        assert 'aria-label="Uses React"' in plain_page
-        title = re.search(r"<h1.*?</h1>", react_page, re.S).group(0)
-        assert "React" in title
-        plain_title = re.search(r"<h1.*?</h1>", plain_page, re.S).group(0)
-        assert "React" not in plain_title
+    def test_every_implementation_resolves_to_real_source(self):
+        apis = introspect.react_apis()
+        assert apis
+        assert catalog.REACT_COMPONENTS.keys() <= apis.keys()
+        assert catalog.REACT_COMPONENTS["Die"].slug == "roll-result"
+        assert catalog.REACT_COMPONENTS["DateInput"].slug == "datepicker"
+        for component in COMPONENTS:
+            for name in component.react_mounts:
+                entry = (
+                    Path(settings.BASE_DIR)
+                    / "n26/frontend/islands"
+                    / name
+                    / "entry.tsx"
+                )
+                assert entry.is_file(), (component.slug, entry)
+            if component.react_demos:
+                assert component.react_adapters or component.react_alternatives, (
+                    component.slug
+                )
+        for name, api in apis.items():
+            source = (Path(settings.BASE_DIR) / api["source"]).read_text()
+            assert api["signature"] in source, name
+
+    def test_react_index_links_to_declarations_and_includes_unpaired_exports(
+        self, reader
+    ):
+        page = BeautifulSoup(reader.get("/n26/design/react/ui/").content, "html.parser")
+        links = page.select('[aria-labelledby="shared-heading"] a')
+        assert len(links) == len(catalog.REACT_COMPONENTS)
+        for link in links:
+            name = link.code.get_text()
+            component = catalog.REACT_COMPONENTS[name]
+            assert link["href"] == f"/n26/design/c/{component.slug}/#{name}"
+        assert page.select_one("#ReorderItem")
+        assert set(catalog.react_only()) == {
+            box["id"] for box in page.select("#standalone details > [id]")
+        }
+        assert '"../../ui/reorder"' in page.select_one("#ReorderItem").get_text()
+
+    def test_component_props_are_from_the_react_implementation(self, reader):
+        page = BeautifulSoup(reader.get("/n26/design/c/button/").content, "html.parser")
+        api = page.select_one("#react-api #Button")
+        assert 'import { Button } from "../../ui";' in api.get_text()
+        button = introspect.react_apis()["Button"]
+        assert button["signature"] in api.get_text()
+        assert api.parent.name == "details"
+        assert api.a["href"] == (
+            f"https://github.com/gyrinx-app/gyrinx/blob/main/{button['source']}#L{button['line']}"
+        )
+        assert str(button["line"]) in api.get_text()
+
+    def test_examples_come_before_usage_with_a_jump_to_the_notes(self, reader):
+        page = BeautifulSoup(reader.get("/n26/design/c/button/").content, "html.parser")
+        assert page.h1.get_text(strip=True).startswith("Button")
+        props = [
+            a["href"]
+            for a in page.select('nav[aria-label="Implementation"] a')
+            if a["href"] in {"#api", "#react-api"}
+        ]
+        assert props == ["#react-api", "#api"]
+        assert "<c-ui.button>" in page.select_one("#api").get_text()
+        assert page.select_one('nav[aria-label="Implementation"] a[href="#usage"]')
+        usage = page.select_one("#usage")
+        assert catalog.BY_SLUG["button"].notes in usage.get_text()
+        for demo in catalog.BY_SLUG["button"].demos:
+            assert usage.find_previous(id=demo.dom_id)
+        assert usage.find_next(id="react-api")
+
+    def test_sidebar_search_finds_exports_and_adapters(self, reader):
+        page = BeautifulSoup(reader.get("/n26/design/c/button/").content, "html.parser")
+        nav = page.select_one('[data-react-name="gallery-nav"]')
+        props = json.loads(page.find(id=nav["data-react-props"]).string)
+        assert any(link["label"] == "BulkSelection" for link in props["standalone"])
+        button = next(
+            item
+            for level in props["levels"]
+            for family in level["families"]
+            for item in family["components"]
+            if item["slug"] == "button"
+        )
+        assert "ButtonLink" in button["reactNames"]
+        assert "buttonlink" in catalog.BY_SLUG["button"].search_term
 
 
 class TestHelpPopoverGallery:
@@ -1098,6 +1195,7 @@ class TestVisualGallery:
         [
             "gallery/",
             "gallery/?compare=1",
+            "react/ui/",
             "example/button/variants/",
             "example/button/variants/?react=1",
         ],
@@ -1116,6 +1214,7 @@ class TestGalleryPageShell:
             "theming",
             "tokens",
             "react",
+            "react_ui",
             "print_lab",
             "refinement_lab",
         ],

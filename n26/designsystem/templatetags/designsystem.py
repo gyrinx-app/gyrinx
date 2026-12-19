@@ -80,7 +80,12 @@ def gallery_nav(context):
     # link represents the current page, the component link opens its docs.
     selected = context.get("selected") if here == "gallery" else component
     index = reverse("designsystem:index")
+    react_ui = reverse("designsystem:react_ui")
     return {
+        "standalone": [
+            {"label": name, "href": f"{react_ui}#{name}"}
+            for name in catalog.react_only()
+        ],
         "pages": [
             {
                 "label": page.label,
@@ -109,7 +114,8 @@ def gallery_nav(context):
                                 ),
                                 "current": component is not None
                                 and component.slug == c.slug,
-                                "usesReact": c.uses_react,
+                                "reactLabel": c.react_label,
+                                "reactNames": c.react_names,
                                 "parts": len(c.parts),
                                 "term": c.search_term,
                             }

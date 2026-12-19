@@ -8,13 +8,17 @@ const component = (slug: string, group: string, extra = {}) => ({
     slug,
     href: `/n26/design/c/${slug}/`,
     current: false,
-    usesReact: false,
+    reactLabel: "",
+    reactNames: [],
     parts: 0,
     term: `${slug} c-ui.${slug} ${group}`.toLowerCase(),
     ...extra,
 });
 
 const props: GalleryNavProps = {
+    standalone: [
+        { label: "BulkSelection", href: "/n26/design/react/ui/#BulkSelection" },
+    ],
     pages: [
         { label: "Overview", href: "/n26/design/", current: false },
         { label: "Gallery", href: "/n26/design/gallery/", current: false },
@@ -35,8 +39,12 @@ const props: GalleryNavProps = {
                         component("button", "Actions", {
                             current: true,
                             parts: 2,
+                            reactNames: ["Button", "ButtonLink"],
+                            term: "button c-ui.button actions buttonlink",
                         }),
-                        component("dropdown", "Actions", { usesReact: true }),
+                        component("dropdown", "Actions", {
+                            reactLabel: "React adapters",
+                        }),
                     ],
                 },
             ],
@@ -102,7 +110,7 @@ describe("gallery nav", () => {
                 .getByRole("link", { name: /dropdown/ })
                 .querySelector("svg")
                 ?.getAttribute("aria-label"),
-        ).toBe("Uses React");
+        ).toBe("React adapters");
         expect(button.closest("details")?.open).toBe(true);
         const compositions = screen
             .getByText("Compositions")
@@ -111,6 +119,35 @@ describe("gallery nav", () => {
         expect(
             screen.getByRole("link", { name: "Actions" }).getAttribute("href"),
         ).toBe("/n26/design/#actions");
+    });
+
+    it("links a matching React import to its declaration and keeps the component overview", async () => {
+        const user = userEvent.setup();
+        render(<GalleryNav {...props} />);
+        await user.type(filter(), "ButtonLink");
+        expect(
+            screen
+                .getByRole("link", { name: "ButtonLink" })
+                .getAttribute("href"),
+        ).toBe("/n26/design/c/button/#ButtonLink");
+        expect(
+            screen.getByRole("link", { name: /^button/ }).getAttribute("href"),
+        ).toBe("/n26/design/c/button/");
+    });
+
+    it("finds React components without a Cotton entry by import name", async () => {
+        const user = userEvent.setup();
+        render(<GalleryNav {...props} />);
+        expect(
+            screen.queryByRole("link", { name: "BulkSelection" }),
+        ).toBeNull();
+        await user.type(filter(), "bulkselection");
+        expect(
+            screen
+                .getByRole("link", { name: "BulkSelection" })
+                .getAttribute("href"),
+        ).toBe("/n26/design/react/ui/#BulkSelection");
+        expect(screen.queryByText(/Nothing matches/)).toBeNull();
     });
 
     it("centres an offscreen entry without moving the document", () => {

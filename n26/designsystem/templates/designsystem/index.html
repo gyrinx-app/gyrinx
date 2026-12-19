@@ -8,6 +8,13 @@
                     {{ level.name }}
                 </c-n26.link>
             {% endfor %}
+            <c-n26.link href="{% url 'designsystem:react_ui' %}"
+                        class="inline-flex items-center gap-1.5 py-1">
+                <c-slot name="leading">
+                    {% include "designsystem/_react_mark.html" with decorative=True %}
+                </c-slot>
+                React components
+            </c-n26.link>
         </nav>
         {% for level in levels %}
             <section id="{{ level.anchor }}"
@@ -50,10 +57,11 @@
                                     {% for entry in family.components %}
                                         <li>
                                             <a class="inline-flex items-center gap-1.5 rounded-control py-1 text-sm text-accent-text hover:underline focus-ring"
+                                               {% if entry.react_label %}title="{{ entry.react_label }}"{% endif %}
                                                href="{% url 'designsystem:component' entry.slug %}">
                                                 {{ entry.slug }}
-                                                {% if entry.uses_react %}
-                                                    {% include "designsystem/_react_mark.html" with size="size-3" %}
+                                                {% if entry.react_label %}
+                                                    {% include "designsystem/_react_mark.html" with size="size-3" label=entry.react_label %}
                                                 {% endif %}
                                             </a>
                                         </li>

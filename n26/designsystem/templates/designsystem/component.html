@@ -1,6 +1,6 @@
 {% extends "designsystem/base.html" %}
-{% block title %}{{ component.tag }}{% endblock %}
-{% block mobile_title %}{{ component.slug }}{% endblock %}
+{% block title %}{{ component.title }}{% endblock %}
+{% block mobile_title %}{{ component.title }}{% endblock %}
 {% block content %}
     <div class="mx-auto max-w-4xl">
         <header class="mb-8">
@@ -18,15 +18,11 @@
                 </nav>
             {% endwith %}
             <h1 class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span class="break-all font-mono text-2xl font-semibold sm:text-3xl">&lt;{{ component.tag }}&gt;</span>
-                {% if component.uses_react %}
+                <span class="wrap-anywhere text-2xl font-semibold sm:text-3xl">{{ component.title }}</span>
+                {% if component.react_label %}
                     <span class="inline-flex items-center gap-1.5 rounded-full bg-sky-100 px-2.5 py-0.5 font-sans text-xs font-medium text-sky-700 dark:bg-sky-900/30 dark:text-sky-400">
                         {% include "designsystem/_react_mark.html" with size="size-3.5" decorative=True %}
-                        {% if component.has_react_adapter %}
-                            React adapters
-                        {% else %}
-                            React
-                        {% endif %}
+                        {{ component.react_label }}
                     </span>
                 {% endif %}
             </h1>
@@ -44,12 +40,34 @@
                 </p>
             {% endif %}
             <p class="mt-2 text-lg text-muted">{{ component.summary }}</p>
-            {% if component.react_demos %}
-                <p class="mt-2 text-sm">
+            <nav aria-label="Implementation"
+                 class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+                {% if component.react_demos %}
                     <c-n26.link href="{% url 'designsystem:gallery' %}?component={{ component.slug }}&amp;compare=1"
                                 class="inline-flex py-1">{{ comparison_title }}</c-n26.link>
-                </p>
-            {% endif %}
+                {% endif %}
+                {% if component.slug == "model-card" %}
+                    <c-n26.link href="{% url 'designsystem:react_model_preview' %}"
+                                class="inline-flex py-1">Compare model previews</c-n26.link>
+                {% endif %}
+                {% if component.slug == "table" %}
+                    <c-n26.link href="{% url 'designsystem:react' %}"
+                                class="inline-flex py-1">Try a searchable weapons table</c-n26.link>
+                {% endif %}
+                {% if component.notes %}
+                    <c-n26.link href="#usage" class="inline-flex py-1">
+                        Usage
+                    </c-n26.link>
+                {% endif %}
+                {% if component.react_label %}
+                    <c-n26.link href="#react-api" class="inline-flex py-1">
+                        {% if component.react_adapters or component.react_alternatives %}React props{% else %}React interaction{% endif %}
+                    </c-n26.link>
+                {% endif %}
+                <c-n26.link href="#api" class="inline-flex py-1">
+                    Cotton props
+                </c-n26.link>
+            </nav>
             {% if component.needs %}
                 <div class="mt-4 flex flex-wrap items-center gap-2 text-xs">
                     <span class="text-muted">Needs at runtime:</span>
@@ -59,11 +77,6 @@
                 </div>
             {% endif %}
         </header>
-        {% if component.notes %}
-            <div class="mb-10 rounded-box border-l-2 border-accent bg-accent/5 py-3 pl-4 pr-4">
-                <p class="text-sm leading-relaxed">{{ component.notes }}</p>
-            </div>
-        {% endif %}
         {% if component.demos %}
             <div class="mb-14 space-y-10">
                 {% for demo in component.demos %}
@@ -77,19 +90,26 @@
                 and it appears here automatically.
             </div>
         {% endif %}
+        {% if component.notes %}
+            <section id="usage" class="mb-10 max-w-prose scroll-mt-24 space-y-3">
+                <h2 class="text-xl font-semibold">Usage</h2>
+                <p class="text-sm leading-relaxed">{{ component.notes }}</p>
+            </section>
+        {% endif %}
+        {% if component.react_label %}
+            {% include "designsystem/_react_api.html" %}
+        {% endif %}
         <section id="api" class="scroll-mt-24">
-            <h2 class="mb-1 text-xl font-semibold">Props</h2>
+            <h2 class="mb-1 text-xl font-semibold">Cotton props</h2>
             <p class="mb-4 text-sm text-muted">
-                Read from
+                <code class="wrap-anywhere">&lt;{{ component.tag }}&gt;</code> uses the props in
                 <code class="rounded bg-ink-500/10 px-1.5 py-0.5 text-xs">{{ component.template }}</code>
                 {% if component.api.is_local %}
-                    in <code class="rounded bg-ink-500/10 px-1.5 py-0.5 text-xs">templates/cotton/</code>,
-                    this project's own component.
+                    under <code class="rounded bg-ink-500/10 px-1.5 py-0.5 text-xs">templates/cotton/</code>.
                 {% else %}
-                    in the installed package, so this matches the version you have.
+                    in the installed package.
                 {% endif %}
-                Anything not listed still works — undeclared attributes pass through to the
-                root element.
+                Other attributes pass through to the root element.
             </p>
             {% include "designsystem/_api_table.html" with api=component.api %}
         </section>

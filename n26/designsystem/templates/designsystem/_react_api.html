@@ -1,0 +1,33 @@
+{% load designsystem %}
+<section id="react-api"
+         class="mb-10 scroll-mt-24 space-y-3"
+         aria-labelledby="react-api-title">
+    <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="react-api-title" class="text-xl font-semibold">React</h2>
+        <c-n26.link href="{% url 'designsystem:react_ui' %}" class="text-sm">All React components</c-n26.link>
+    </div>
+    {% if component.react_note %}<p class="text-sm">{{ component.react_note }}</p>{% endif %}
+    {% if component.react_mounts %}
+        <div class="space-y-1 text-sm">
+            <h3 class="font-semibold">Interactions mounted by Cotton</h3>
+            {% for mount in component.react_mounts %}
+                <code class="block break-all text-xs text-muted">n26/frontend/islands/{{ mount }}/entry.tsx</code>
+            {% endfor %}
+        </div>
+    {% endif %}
+    {% if component.react_adapters or component.react_alternatives %}
+        <p class="max-w-prose text-sm text-muted">
+            Open a component to see its import, props and types declared in the same file.
+            Follow the source link for imported types.
+        </p>
+        {% for name in component.react_adapters %}
+            {% include "designsystem/_react_signature.html" with api=apis|get:name %}
+        {% endfor %}
+        {% if component.react_alternatives %}
+            <h3 class="text-sm font-semibold">Related React components</h3>
+            {% for name in component.react_alternatives %}
+                {% include "designsystem/_react_signature.html" with api=apis|get:name %}
+            {% endfor %}
+        {% endif %}
+    {% endif %}
+</section>

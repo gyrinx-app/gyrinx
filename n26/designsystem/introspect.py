@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
-from functools import cache
+from functools import cache, lru_cache
 from pathlib import Path
+from typing import TypedDict
 
 import django_cotton_ui
 from django.conf import settings
@@ -173,7 +175,7 @@ def api_for(relative: str) -> ComponentApi | None:
     return _read(relative)
 
 
-_REACT_TAG = re.compile(r"\{%\s*react_(?:island|host)\b")
+_REACT_TAG = re.compile(r"""{%\s*react_(?:island|host)\s+["']([\w-]+)["']""")
 _COTTON_TAG = re.compile(r"<c-([\w.-]+)")
 
 
@@ -183,33 +185,53 @@ def _tag_template(tag: str) -> str:
 
 
 @cache
-def _mounts_react(relative: str) -> bool:
+def _react_mounts(relative: str) -> tuple[str, ...]:
+    """Follow a component's own parts, without attributing nested widgets to it."""
     path = next(
         (root / relative for root in ROOTS if (root / relative).is_file()), None
     )
     if path is None:
-        return False
-    source = path.read_text()
-    if _REACT_TAG.search(source):
-        return True
-    parent = relative.rsplit("/", 1)[0] if "/" in relative else ""
-    if parent in ("", "n26"):
-        return False
-    folder = parent + "/"
-    for tag in _COTTON_TAG.findall(source):
-        stem = _tag_template(tag)
-        if not stem.startswith(folder):
-            continue
-        for candidate in (f"{stem}.html", f"{stem}/index.html"):
-            if candidate != relative and _mounts_react(candidate):
-                return True
-    return False
+        return ()
+    source = _COMMENT.sub("", path.read_text())
+    mounts = set(_REACT_TAG.findall(source))
+    parent = relative.rpartition("/")[0]
+    if parent not in ("", "n26"):
+        for tag in _COTTON_TAG.findall(source):
+            stem = _tag_template(tag)
+            if not stem.startswith(f"{parent}/"):
+                continue
+            for candidate in (f"{stem}.html", f"{stem}/index.html"):
+                if candidate != relative:
+                    mounts.update(_react_mounts(candidate))
+    return tuple(sorted(mounts))
 
 
-def mounts_react(relative: str) -> bool:
+def react_mounts(templates: tuple[str, ...]) -> tuple[str, ...]:
     if settings.DEBUG:
-        _mounts_react.cache_clear()
-    return _mounts_react(relative)
+        _react_mounts.cache_clear()
+    return tuple(sorted({name for path in templates for name in _react_mounts(path)}))
+
+
+class ReactApi(TypedDict):
+    source: str
+    line: int
+    module: str
+    signature: str
+    doc: str
+    types: list[str]
+
+
+@lru_cache(maxsize=1)
+def _read_react_apis(path: Path, modified: int) -> dict[str, ReactApi]:
+    return json.loads(path.read_text())
+
+
+def react_apis() -> dict[str, ReactApi]:
+    """Only the staff gallery reads this build output. Never import it into an island."""
+    path = Path(settings.BASE_DIR) / "n26/frontend/generated/gallery.json"
+    if not path.is_file():
+        return {}
+    return _read_react_apis(path, path.stat().st_mtime_ns if settings.DEBUG else 0)
 
 
 def kit_version() -> str:

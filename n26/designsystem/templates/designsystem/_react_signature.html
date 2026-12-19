@@ -1,0 +1,30 @@
+{% load designsystem %}
+{% comment %}A fragment inside the disclosure opens it when following a component link.{% endcomment %}
+<details class="group rounded-box border border-box-border bg-surface">
+    <summary class="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 rounded-box px-4 py-3 hover:bg-ink-500/5 focus-ring">
+        <c-n26.icon name="chevron-right" class="size-4 group-open:rotate-90" />
+        <code class="break-all text-sm font-medium">{{ name }}</code>
+        {% if api %}<span class="ml-auto break-all text-xs text-muted">{{ api.module }}</span>{% endif %}
+    </summary>
+    {% if api %}
+        <div id="{{ name }}"
+             class="scroll-mt-32 space-y-3 border-t border-box-border p-4">
+            {% if api.doc %}<p class="whitespace-pre-line text-sm">{{ api.doc }}</p>{% endif %}
+            <pre class="rounded-control bg-ink-500/5 p-3 text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere"><code class="highlight">import { {{ name }} } from "../../{{ api.module }}";</code></pre>
+            <pre class="text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere"><code class="highlight">{{ api.signature|highlight:"tsx" }}</code></pre>
+            {% for definition in api.types %}
+                <pre class="text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere"><code class="highlight">{{ definition|highlight:"tsx" }}</code></pre>
+            {% endfor %}
+            <p class="text-xs text-muted">
+                <code class="break-all">{{ api.source }}#L{{ api.line }}</code>
+                <c-n26.link href="https://github.com/gyrinx-app/gyrinx/blob/main/{{ api.source }}#L{{ api.line }}"
+                            class="ml-1 inline-block max-w-full py-1 wrap-anywhere">
+                    View {{ name }} on main
+                </c-n26.link>
+            </p>
+        </div>
+    {% else %}
+        <p id="{{ name }}"
+           class="scroll-mt-32 px-4 pb-4 text-sm text-muted">Run <code>npm run js</code> to refresh this component’s props.</p>
+    {% endif %}
+</details>

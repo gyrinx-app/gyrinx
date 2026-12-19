@@ -176,6 +176,15 @@ def button_states(page, directory):
     screenshot(variants, directory / "hover")
     check_button_feedback(page)
 
+    # The gallery reads this signature from the same implementation the example imports.
+    declaration = page.locator("#react-api details:has(> #Button)")
+    declaration.locator("summary").focus()
+    page.keyboard.press("Enter")
+    expect(declaration.locator("pre").first).to_be_visible()
+    expect(declaration).to_contain_text("export function Button(")
+    assert declaration.evaluate("el => el.scrollWidth <= el.clientWidth")
+    screenshot(declaration, directory / "react-props")
+
 
 def check_button_feedback(page: Page):
     """Every enabled style responds without shifting the surrounding controls."""

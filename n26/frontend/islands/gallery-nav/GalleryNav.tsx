@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Icon, Input, ReactMark, StatusText, Text } from "../../ui";
+import { Icon, Input, Link, ReactMark, StatusText, Text } from "../../ui";
 
 type NavComponent = {
     slug: string;
     href: string;
     current: boolean;
-    usesReact: boolean;
+    reactLabel: string;
+    reactNames: string[];
     parts: number;
     term: string;
 };
@@ -28,6 +29,7 @@ type Level = {
 
 export type GalleryNavProps = {
     pages: Destination[];
+    standalone: Destination[];
     shell: Destination;
     levels: Level[];
     query?: string;
@@ -64,39 +66,53 @@ function PageLink({
     );
 }
 
-function ComponentLink({ entry }: { entry: NavComponent }) {
+function ComponentLinks({
+    entry,
+    query,
+}: {
+    entry: NavComponent;
+    query: string;
+}) {
+    const match = entry.reactNames.find((name) => name.toLowerCase() === query);
     return (
-        <a
-            href={entry.href}
-            aria-current={entry.current ? "page" : undefined}
-            className={`${link} ${entry.current ? "nav-current" : ""}`}
-        >
-            <Text as="span" variant="small" className="break-words">
-                {entry.slug}
-            </Text>
-            {entry.usesReact && <ReactMark />}
-            {entry.parts > 0 && (
-                <Text as="span" variant="caption" className="ml-auto">
-                    +{entry.parts}
+        <li>
+            <a
+                href={entry.href}
+                aria-current={entry.current ? "page" : undefined}
+                title={entry.reactLabel || undefined}
+                className={`${link} ${entry.current ? "nav-current" : ""}`}
+            >
+                <Text as="span" variant="small" className="break-words">
+                    {entry.slug}
                 </Text>
+                {entry.reactLabel && <ReactMark label={entry.reactLabel} />}
+                {entry.parts > 0 && (
+                    <Text as="span" variant="caption" className="ml-auto">
+                        +{entry.parts}
+                    </Text>
+                )}
+            </a>
+            {match && (
+                <Link
+                    href={entry.href + "#" + match}
+                    className="block px-6 py-1.5 wrap-anywhere"
+                >
+                    <Text as="span" variant="fine">
+                        <code>{match}</code>
+                    </Text>
+                </Link>
             )}
-        </a>
+        </li>
     );
 }
 
-function LevelLinks({
-    level,
-    searching,
-}: {
-    level: Level;
-    searching: boolean;
-}) {
+function LevelLinks({ level, query }: { level: Level; query: string }) {
     const count = level.families.reduce(
         (n, family) => n + family.components.length,
         0,
     );
     return (
-        <details className="group" open={searching || level.current}>
+        <details className="group" open={Boolean(query) || level.current}>
             <summary className={`${link} cursor-pointer list-none py-2`}>
                 <Icon
                     name="chevron-right"
@@ -138,9 +154,11 @@ function LevelLinks({
                         </a>
                         <ul>
                             {family.components.map((entry) => (
-                                <li key={entry.slug}>
-                                    <ComponentLink entry={entry} />
-                                </li>
+                                <ComponentLinks
+                                    key={entry.slug}
+                                    entry={entry}
+                                    query={query}
+                                />
                             ))}
                         </ul>
                     </div>
@@ -156,6 +174,11 @@ export function GalleryNav(props: GalleryNavProps) {
     const filterRef = useRef<HTMLInputElement>(null);
     const navRef = useRef<HTMLElement>(null);
     const needle = query.trim().toLowerCase().replaceAll("-", " ");
+    const standalone = needle
+        ? props.standalone.filter(({ label }) =>
+              label.toLowerCase().includes(needle),
+          )
+        : [];
     const levels = props.levels
         .map((level) => ({
             ...level,
@@ -249,10 +272,20 @@ export function GalleryNav(props: GalleryNavProps) {
                     <LevelLinks
                         key={level.name + needle}
                         level={level}
-                        searching={Boolean(query)}
+                        query={needle}
                     />
                 ))}
-                {query && levels.length === 0 && (
+                {standalone.length > 0 && (
+                    <div className="py-2">
+                        <Text variant="eyebrow" className="mb-1 px-3">
+                            React only
+                        </Text>
+                        {standalone.map((page) => (
+                            <PageLink key={page.href} page={page} />
+                        ))}
+                    </div>
+                )}
+                {query && levels.length === 0 && standalone.length === 0 && (
                     <StatusText className="break-words px-3 py-2">
                         Nothing matches “{query}”.
                     </StatusText>
