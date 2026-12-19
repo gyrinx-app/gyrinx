@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import { QUERY_CHANGE } from "../runtime/useQueryHref";
+import { QUERY_CHANGE, useQuerySearch } from "../runtime/useQueryHref";
 
 type Picks = { picks: Record<string, string>; sidePicks: string[] };
 
@@ -20,8 +19,8 @@ export function useScenarioPicks({
     limit: number;
     initialSidePicks: string[];
 }) {
-    function read(): Picks {
-        const query = new URLSearchParams(window.location.search);
+    function read(search: string): Picks {
+        const query = new URLSearchParams(search);
         const explicit =
             query.has("side_jobs") ||
             sideJobKeys.some(
@@ -54,22 +53,10 @@ export function useScenarioPicks({
                 : initialSidePicks.map(normalise),
         };
     }
-    const [state, setState] = useState(read);
-    const current = useRef(state);
-    current.current = state;
-    useEffect(() => {
-        const restore = () => {
-            current.current = read();
-            setState(current.current);
-        };
-        window.addEventListener("popstate", restore);
-        return () => window.removeEventListener("popstate", restore);
-    });
+    const state = read(useQuerySearch());
     function commit(patch: Partial<Picks>) {
-        const next = { ...current.current, ...patch };
-        current.current = next;
-        setState(next);
         const url = new URL(window.location.href);
+        const next = { ...read(url.search), ...patch };
         for (const key of tableKeys) {
             url.searchParams.delete(`${key}_pick`);
             if (next.picks[key] !== "roll")

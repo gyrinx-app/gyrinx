@@ -9,8 +9,11 @@ import { currentPage, taskHref, type Action, type BattlePage } from "./battle";
 
 function address(href: string, push = false) {
     const state = { ...history.state, htmx: false };
-    if (push) history.pushState({ ...state, battleDialog: true }, "", href);
-    else history.replaceState(state, "", href);
+    // Scenario choices belong to the battle underneath either dialog.
+    const url = new URL(href, location.href);
+    url.search = location.search;
+    if (push) history.pushState({ ...state, battleDialog: true }, "", url);
+    else history.replaceState(state, "", url);
 }
 
 export function useBattle(

@@ -739,6 +739,40 @@ def test_archived_campaign_does_not_expose_a_battle_page(client, campaign, battl
     assert response.status_code == 404
 
 
+def test_leaving_every_pick_out_keeps_a_rolled_crew_through_the_dialog(
+    client, campaign
+):
+    at = generator_url()
+    picks = {
+        "deployment_pick": "leave",
+        "objective_pick": "leave",
+        "crew_pick": "leave",
+        "crew": "3",
+    }
+    response = client.get(
+        at, {**picks, "dialog": "save"}, HTTP_ACCEPT="application/json"
+    )
+    assert response.status_code == 200
+    page = response.json()
+    assert page["dialog"]
+    assert not page["picks"]["errors"]
+    for link in (
+        page["href"],
+        page["connectUrl"],
+        page["shareUrl"],
+        page["printUrl"],
+        page["dialog"]["selectionUrl"],
+    ):
+        query = parse_qs(urlparse(link).query)
+        for key, value in picks.items():
+            assert query[key] == [value]
+    rejected = client.get(
+        at, {**picks, "generate": "1"}, HTTP_ACCEPT="application/json"
+    )
+    assert rejected.status_code == 422
+    assert rejected.json()["errors"]["__all__"]
+
+
 @pytest.mark.parametrize("campaign_page", [False, True])
 def test_json_generation_and_reroll_have_replayable_urls(
     client, campaign, campaign_page

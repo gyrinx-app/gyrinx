@@ -1099,6 +1099,7 @@ class ScenarioGeneratorForm(forms.Form):
         from n26.core.scenarios import parse
 
         held, wrong = parse(self.data or {}, self.catalogue)
+        self._has_result = bool(held) and not wrong
         self.referenced_side_job_sets = {
             result.table.side_job_set.key: result.table.side_job_set
             for result in held
@@ -1298,7 +1299,9 @@ class ScenarioGeneratorForm(forms.Form):
         assert cleaned is not None
         if (
             not self.errors
-            and not ("generate" not in self.data and self.referenced_side_job_sets)
+            # A displayed roll stays valid while the next choices are blank.
+            # Connecting or closing a dialog must keep those choices.
+            and ("generate" in self.data or not self._has_result)
             and all(pick == self.LEAVE_OUT for pick in self.picks().values())
             and not any(
                 self._side_job_choice(pick)[0] for pick in self.side_job_picks()
