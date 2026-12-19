@@ -594,11 +594,11 @@ def change_arrivals(gang, actor, keys, data, *, back):
                 if key.startswith("thing:")
             }
         )
-        for field in data:
-            if field.startswith("remove:") and data[field]:
+        for key in data:
+            if key.startswith("remove:") and data[key]:
                 prepared["choice"], prepared["remove"], prepared["act"] = (
-                    field.split(":", 1)[1],
-                    data[field],
+                    key.split(":", 1)[1],
+                    data[key],
                     "remove",
                 )
                 break
