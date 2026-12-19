@@ -21,6 +21,7 @@
     python scripts/rule_checks.py small-class
     python scripts/rule_checks.py muted-class
     python scripts/rule_checks.py alert-icon
+    python scripts/rule_checks.py inline-colour
     python scripts/rule_checks.py cotton-comment
     python scripts/rule_checks.py --self-test
     python scripts/rule_checks.py raw-markup --update
