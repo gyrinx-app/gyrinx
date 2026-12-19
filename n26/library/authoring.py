@@ -1028,6 +1028,7 @@ def create_action(
     requires_ended_cycle=False,
     warn_selected_fighter_action=False,
     cycle_fighter_limit=None,
+    allow_repeat_in_cycle=False,
     **kwargs,
 ):
     """A fighter action with ordered outcomes and a price for each use."""
@@ -1072,11 +1073,13 @@ def create_action(
         allowance_rule,
         cycle_fighter_limit,
         warn_selected_fighter_action,
+        allow_repeat_in_cycle,
     )
     action = Action.objects.create(
         requires_ended_cycle=requires_ended_cycle,
         warn_selected_fighter_action=warn_selected_fighter_action,
         cycle_fighter_limit=cycle_fighter_limit,
+        allow_repeat_in_cycle=allow_repeat_in_cycle,
         name=name,
         timing=timing,
         price=price,

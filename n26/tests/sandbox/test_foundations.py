@@ -950,6 +950,47 @@ def test_migrate_selected_fighter_warning_preserves_shared_and_mixed_outcomes(
     assert field.clean("") is None and field.clean("False") is False
 
 
+def test_repeat_migration_only_matches_the_previous_exception(homebrew):
+    from importlib import import_module
+    from types import SimpleNamespace
+
+    from django.db import connection
+
+    from gyrinx.historical_state import historical_state
+    from n26.library import authoring
+    from n26.library.models import Action
+
+    name = "Suit Evolution"
+    ordinary = authoring.create_action(name.lower(), "post_cycle")
+    custom = authoring.create_action(name, "post_cycle", pack=homebrew)
+    qualified = authoring.create_action(name, "post_cycle", qualifier="Other")
+    node = "0153_cycle_repeat_use"
+    migration = import_module(f"n26.library.migrations.{node}")
+    apps = historical_state([("library", node)]).apps
+    for _ in range(2):
+        migration.configure_repeat_use(apps, SimpleNamespace(connection=connection))
+    ordinary.refresh_from_db()
+    assert ordinary.allow_repeat_in_cycle
+    assert not ordinary.requires_ended_cycle
+    assert not Action.objects.filter(
+        pk__in=[custom.pk, qualified.pk], allow_repeat_in_cycle=True
+    ).exists()
+
+    Action.objects.filter(pk=ordinary.pk).update(
+        allow_repeat_in_cycle=False, foundation_key="other"
+    )
+    migration.configure_repeat_use(apps, SimpleNamespace(connection=connection))
+    ordinary.refresh_from_db()
+    assert not ordinary.allow_repeat_in_cycle
+
+    previous = historical_state([("library", "0152_train_cycle_entry")]).apps
+    old = previous.get_model("library", "Action").objects.get(pk=custom.pk)
+    old.pk = None
+    old.name = "Old writer"
+    old.save(force_insert=True)
+    assert not Action.objects.get(pk=old.pk).allow_repeat_in_cycle
+
+
 def test_existing_bionics_and_unseeded_death_rites_with_catalogue(
     default_pack, make_profile
 ):

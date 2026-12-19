@@ -1234,6 +1234,7 @@ def _build_registry():
                 "name": Text(source=(Action, "name")),
                 "timing": Choice(source=(Action, "timing")),
                 "requires_ended_cycle": Bool(source=(Action, "requires_ended_cycle")),
+                "allow_repeat_in_cycle": Bool(source=(Action, "allow_repeat_in_cycle")),
                 "warn_selected_fighter_action": Bool(
                     source=(Action, "warn_selected_fighter_action")
                 ),

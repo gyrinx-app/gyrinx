@@ -88,6 +88,9 @@ def test_fighter_action_content_is_complete_and_idempotent():
         (p.resource, p.payer, p.amount)
         for p in actions["Suit Maintenance"].use_price.all()
     ] == [("credits", "gang", 100)]
+    assert actions["Suit Evolution"].allow_repeat_in_cycle
+    assert not actions["Suit Evolution"].requires_ended_cycle
+    assert not actions["Suit Maintenance"].allow_repeat_in_cycle
     assert actions["Recruitment augmentation"].recruitment_allowance_rule_id
     assert actions["Advancement"].rank_allowance_rule.counter == ranks.counter
     assert {
@@ -688,6 +691,41 @@ class TestFighterActionRepairs:
         linked = action.outcomes.get().outcome
         assert linked == correct
         assert linked.pack != homebrew
+        assert content.status() == "complete"
+
+    def test_reseeding_restores_repeat_use_without_replacing_evolution(self):
+        content = STANDARD_CONTENT["fighter-actions"]
+        content.create()
+        action = Action.objects.get(name="Suit Evolution")
+        Action.objects.filter(pk=action.pk).update(allow_repeat_in_cycle=False)
+        assert content.status() == "incomplete"
+        content.create()
+        action.refresh_from_db()
+        assert action.allow_repeat_in_cycle
+        assert content.status() == "complete"
+
+    def test_reseeding_swaps_earned_and_repeat_settings_together(self):
+        content = STANDARD_CONTENT["fighter-actions"]
+        content.create()
+        evolution = Action.objects.get(name="Suit Evolution")
+        evolution.use_price.all().delete()
+        evolution.allow_repeat_in_cycle = False
+        evolution.battle_allowance_rule = authoring.battle_allowance_rule(3)
+        evolution.save()
+        advancement = Action.objects.get(name="Advancement")
+        advancement.rank_allowance_rule = None
+        advancement.allow_repeat_in_cycle = True
+        advancement.save()
+
+        assert content.status() == "incomplete"
+        content.create()
+        evolution.refresh_from_db()
+        advancement.refresh_from_db()
+        assert evolution.allow_repeat_in_cycle
+        assert evolution.allowance_rule is None
+        assert evolution.use_price.get().amount == 4
+        assert not advancement.allow_repeat_in_cycle
+        assert advancement.rank_allowance_rule_id
         assert content.status() == "complete"
 
     def test_reseeding_repairs_the_evolution_counter_to_the_default_pack(

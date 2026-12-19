@@ -2298,7 +2298,9 @@ def test_train_warns_on_repeats_and_undo_leaves_an_audited_result(
         "Clear glitches",
         authoring.apply_changes(authoring.counter_change(glitch, "set", 0)),
     )
-    evolve = authoring.create_action("Suit Evolution", "post_cycle", outcomes=[outcome])
+    evolve = authoring.create_action(
+        "Suit Evolution", "post_cycle", outcomes=[outcome], allow_repeat_in_cycle=True
+    )
     with operation(gang, actor=player) as op:
         op.assign(evolve, miniature=fighter)
         op.tally(op.assign(glitch, miniature=fighter), 1)
@@ -3397,6 +3399,117 @@ def counter_action(ended_sequence, player, homebrew):
         balance = op.assign(marks, miniature=fighter)
         op.open_counter(balance, 0)
     return action, outcome, change, balance
+
+
+@pytest.mark.parametrize("ordinary_first", [False, True])
+def test_repeat_use_is_for_the_same_action_only(
+    ended_sequence, counter_action, player, client, homebrew, ordinary_first
+):
+    from n26.core.operations import operation
+    from n26.library import authoring as a
+
+    gang, fighter, start = ended_sequence
+    ordinary = counter_action[0]
+    salvage = a.create_outcome(
+        "Bring back salvage",
+        a.apply_changes(a.give_gang_credits(17, pack=homebrew), pack=homebrew),
+        pack=homebrew,
+    )
+    shift = a.create_action(
+        "Yard shift",
+        "post_cycle",
+        outcomes=[salvage],
+        requires_ended_cycle=True,
+        cycle_fighter_limit=1,
+        allow_repeat_in_cycle=True,
+        pack=homebrew,
+    )
+    with operation(gang, actor=player) as op:
+        op.assign(shift, miniature=fighter)
+
+    def complete(action, *, warning=False):
+        review = start(action)
+        facts = review["facts"]
+        if warning:
+            assert "already taken a post-cycle action" in facts["post_cycle_warning"]
+            assert facts["submit_label"] == (
+                "Record as an exception" if action == shift else "Continue anyway"
+            )
+        else:
+            assert not facts["post_cycle_warning"]
+        saved = client.post(review["commandHref"], review["values"])
+        assert saved.status_code == 200, saved.content
+        return facts
+
+    balance = gang.recompute_credits()
+    if ordinary_first:
+        complete(ordinary)
+        complete(shift, warning=True)
+    else:
+        complete(shift)
+        a.revise(shift, name="Evening shift")
+        repeat = complete(shift)
+        assert repeat["post_cycle_usage"] == "Fighters this cycle: 1 of 1."
+        assert gang.recompute_credits() == balance + 34
+        complete(ordinary, warning=True)
+
+    mixed = complete(shift, warning=True)
+    assert "pays the action’s credits again" in mixed["post_cycle_warning"]
+    assert "reached its limit" not in mixed["post_cycle_warning"]
+
+
+@pytest.mark.parametrize("extra_first", [True, False])
+def test_repeat_use_does_not_change_a_separate_additional_payout(
+    ended_sequence, player, client, extra_first
+):
+    from n26.core.operations import operation
+    from n26.library import authoring as a
+
+    gang, fighter, start = ended_sequence
+    basic = a.create_outcome("Collect", a.apply_changes(a.give_gang_credits(5)))
+    extra = a.create_outcome("Bonus", a.apply_changes(a.give_gang_credits(7)))
+    action = a.create_action(
+        "Recovery run",
+        "post_cycle",
+        outcomes=[basic],
+        requires_ended_cycle=True,
+        allow_repeat_in_cycle=True,
+    )
+    a.add_action_outcome(action, extra, additional_use=True)
+    with operation(gang, actor=player) as op:
+        op.assign(action, miniature=fighter)
+
+    def review(outcome):
+        choose = start(action)
+        selected = client.post(
+            choose["commandHref"], {**choose["values"], "outcome": str(outcome.pk)}
+        )
+        return client.get(selected.json()["nextUrl"], follow=True).context[
+            "action_props"
+        ]
+
+    for outcome in ([extra, basic] if extra_first else [basic, extra]) + [basic]:
+        page = review(outcome)
+        assert not page["facts"]["post_cycle_warning"]
+        assert client.post(page["commandHref"], page["values"]).status_code == 200
+    warning = review(extra)["facts"]["post_cycle_warning"]
+    assert "already used Bonus" in warning
+    assert "pays the action’s credits again" in warning
+
+
+def test_suit_name_alone_has_no_repeat_right(ended_sequence, player, client):
+    from n26.core.operations import operation
+    from n26.library import authoring as a
+
+    gang, fighter, start = ended_sequence
+    outcome = a.create_outcome("Repair", a.apply_changes(a.give_gang_credits(5)))
+    suit = a.create_action("Suit Evolution", "post_cycle", outcomes=[outcome])
+    with operation(gang, actor=player) as op:
+        op.assign(suit, miniature=fighter)
+    review = start(suit)
+    assert client.post(review["commandHref"], review["values"]).status_code == 200
+    repeat = start(suit)
+    assert repeat["facts"]["submit_label"] == "Record as an exception"
 
 
 def test_counter_undo_uses_the_completed_award_and_fresh_balance(

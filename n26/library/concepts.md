@@ -366,6 +366,8 @@ An outcome that adds to a single fighter counter can be undone from its complete
 
 An action can require an ended campaign cycle. Its optional fighter limit counts different fighters in the gang who have completed that action during the cycle. Players and arbitrators can exceed the limit after reviewing a warning.
 
+With **May repeat this action**, a fighter can use the same action again without a repeat warning. Each use still has its usual price. A different ordinary action in the same cycle still prompts a warning, even if the player already recorded an exception. A separate additional use belongs to an outcome and keeps its own warning. Cancelled and undone actions do not count.
+
 **Give gang credits** adds its amount to the stash on confirmation. A fighter modifier can add credits to one action, and a gang modifier can increase that action’s fighter limit. Each source of a fighter-limit bonus adds to the limit. Select **Once per gang** when several sources grant the same entitlement, such as a gang type and its House pick. The receipt keeps the amount paid, including bonuses.
 
 An optional **allowance rule** says when one use is earned. Recruitment grants one use when recruitment completes. A rank rule grants uses when an increase to its counter crosses thresholds in the fighter's effective rank table. A battle rule grants one use when a post-battle report awards at least its minimum XP to the fighter. Each qualifying report grants independently. Corrections below the minimum hold unresolved uses; completed results must be undone first. The original report remains linked to the earned use. An action with an allowance has no use price.
