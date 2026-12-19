@@ -1,7 +1,21 @@
 import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 import cotton from "../generated/cotton.json";
-import { Link } from ".";
+import { ActionLinks, Link } from ".";
+
+it("leaves separators to the shared recipe when an action is omitted", () => {
+    render(
+        <ActionLinks>
+            <Link href="/notes">Notes</Link>
+            {null}
+            <Link href="/lore">Lore</Link>
+        </ActionLinks>,
+    );
+    const links = screen.getAllByRole("link");
+    const group = links[0].parentElement!;
+    expect(group.className).toBe(cotton.actionLinks);
+    expect(Array.from(group.childNodes)).toEqual(links);
+});
 
 it("keeps the default accent link and its hover underline", () => {
     render(<Link href="/n26/design/">Overview</Link>);

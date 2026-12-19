@@ -1,9 +1,30 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import cotton from "../generated/cotton.json";
-import { Button, ButtonLink, Spinner, type ButtonLinkSize } from "./index";
+import {
+    Button,
+    ButtonGroup,
+    ButtonLink,
+    Spinner,
+    type ButtonLinkSize,
+} from "./index";
 
 const recipe = cotton.buttons;
+
+it("joins related links and buttons as direct children of a named group", () => {
+    render(
+        <ButtonGroup aria-label="Gang actions">
+            <ButtonLink href="/edit">Edit</ButtonLink>
+            <Button>Print</Button>
+        </ButtonGroup>,
+    );
+    const group = screen.getByRole("group", { name: "Gang actions" });
+    expect(group.className).toBe(cotton.buttonGroup);
+    expect(Array.from(group.children)).toEqual([
+        screen.getByRole("link", { name: "Edit" }),
+        screen.getByRole("button", { name: "Print" }),
+    ]);
+});
 
 it("lets actions use the same large outlined style as links", () => {
     render(

@@ -47,6 +47,16 @@ export function InlineGroup({
     return <div {...props} className={recipe} />;
 }
 
+/** Join short, related controls. Put any overflow menu last. */
+export function ButtonGroup(props: LayoutProps) {
+    return <div {...props} role="group" className={cotton.buttonGroup} />;
+}
+
+/** Keep secondary links together. The group supplies the separators. */
+export function ActionLinks(props: LayoutProps) {
+    return <div {...props} className={cotton.actionLinks} />;
+}
+
 export function SplitRow(props: LayoutProps) {
     return <div {...props} className={cotton.layout.split} />;
 }

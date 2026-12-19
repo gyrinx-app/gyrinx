@@ -2938,26 +2938,23 @@ def _by_slug() -> dict[str, Component]:
                     "the far end."
                 ),
                 notes=(
-                    "Layout only: it keeps controls of differing heights on one "
-                    "centre line, and the trailing slot stays at the far end even "
-                    "when the bar wraps. :surface puts it on a tinted strip, for a "
-                    "secondary bar inside a card rather than at the top of a page. "
-                    "Use it for a run of filters too rather than adding a second "
-                    "component with the same markup."
+                    "Lead with the main action if there is one. Keep short "
+                    "secondary actions together in a ButtonGroup with More actions "
+                    "last. Set surface and spaced to false for a plain React row "
+                    "inside a layout that provides its own spacing. Use trailing "
+                    "to push a separate control to the far edge."
                 ),
             ),
             Component(
                 slug="button-group",
                 tag="c-n26.button-group",
                 template="n26/button_group.html",
+                react_adapters=("ButtonGroup",),
                 summary="Buttons and links joined into one segmented control.",
                 notes=(
-                    "The kit has no button group. The group draws the outer radius "
-                    "and removes its children's own, in app.css outside any layer "
-                    "so it beats the radius utilities on kit buttons. "
-                    "Anything can join the run, a dropdown trigger included, which "
-                    "is how a split caret ends a toolbar. A wrapper around a "
-                    "trigger must be a direct child, or the heights do not match."
+                    "Join related actions of the same size. Keep the primary "
+                    "action separate so the group can wrap together. A dropdown "
+                    "trigger or its wrapper must be a direct child of the group."
                 ),
             ),
             Component(
@@ -3017,13 +3014,13 @@ def _by_slug() -> dict[str, Component]:
                 slug="action-links",
                 tag="c-n26.action-links",
                 template="n26/action_links.html",
+                react_adapters=("ActionLinks",),
                 summary="A wrapping run of text links separated by middle dots.",
                 notes=(
-                    "Do not write the separators: app.css draws a dot before every "
-                    "child but the first, so adding, reordering or "
-                    "permission-hiding a link cannot leave a stray one behind. The "
-                    "icon slot is one icon for the whole run, and the dot that "
-                    "would follow it is suppressed."
+                    "Omit unavailable links from the group. The group draws "
+                    "a dot between adjacent children. React accepts Link "
+                    "children. Cotton also provides an icon slot for a single "
+                    "icon before the whole group."
                 ),
                 parts=(
                     Part(
