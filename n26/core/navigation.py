@@ -91,7 +91,14 @@ def source_url(source, **params):
     return f"{url}?{urlencode(params)}" if params else url
 
 
-def places_switcher(request, here=""):
+def home_url(user):
+    """Visitors can reach the landing page without signing in."""
+    from django.urls import reverse
+
+    return reverse("n26-dashboard" if user and user.is_authenticated else "core:index")
+
+
+def places_switcher(request, here="", *, fallback_user=None):
     """The app's places, as the bar's switcher on pages that are no one thing.
 
     Every screen keeps a switcher in the bar so the keyboard way into it
@@ -99,6 +106,9 @@ def places_switcher(request, here=""):
     dashboard, the listings — the list it offers is the app itself: the
     same places the drawer holds, authoring included for the accounts
     that write content. Costs no query.
+
+    A template rendered without a request can still supply the user for
+    Home. Staff destinations always require a staff user on the request.
 
     Help is the one row that is a written-out path rather than a reversed
     route: the guides are flatpages, addressed by the URL they are stored
@@ -112,13 +122,13 @@ def places_switcher(request, here=""):
     """
     from django.urls import reverse
 
+    user = getattr(request, "user", None)
     places = [
-        ("home", "Home", reverse("n26-dashboard")),
+        ("home", "Home", home_url(user if request is not None else fallback_user)),
         ("gangs", "Gangs", reverse("n26-gangs")),
         ("campaigns", "Campaigns", reverse("n26-campaigns")),
         ("help", "Help", "/help/n26/"),
     ]
-    user = getattr(request, "user", None)
     if user is not None and user.is_staff:
         places += [
             ("library", "Content library", reverse("authoring-index")),

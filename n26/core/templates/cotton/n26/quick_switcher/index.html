@@ -46,14 +46,14 @@ fit() measures the [data-quick-switcher] root. Wrapping markup must leave that n
 
                 <c-ui.button variant="ghost"
                              size="sm"
-                             class="shrink-0 {% if trigger_words.strip %}inline-flex items-center gap-1.5 px-2!{% else %}px-1.5!{% endif %}"
+                             class="shrink-0 {% if trigger_words.strip %}n26-switcher-trigger inline-flex items-center gap-1.5 px-2!{% else %}px-1.5!{% endif %}"
                              aria-label="{{ menu_label|default:heading }}"
                              title="{{ menu_label|default:heading }}{% if hotkey %} (⌥⇧{{ hotkey|upper }}){% endif %}"
                              aria-keyshortcuts="{% if hotkey %}Alt+Shift+{{ hotkey|upper }}{% endif %}"
                              aria-haspopup="menu"
                              ::aria-expanded="dropdownMenu">
 
-                    {% if trigger_words.strip %}<span class="text-xs text-muted">{{ trigger_words }}</span>{% endif %}
+                    {% if trigger_words.strip %}<span class="n26-switcher-words text-xs text-muted">{{ trigger_words }}</span>{% endif %}
                     <span class="n26-icon-only">
                         <c-n26.icon name="chevron-down"
                                     class="size-3 transition-transform"

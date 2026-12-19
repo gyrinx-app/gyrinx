@@ -1604,10 +1604,18 @@ def quick_switcher_recipe():
         )
     ).render(Context())
     parts = Elements(worded.split("<noscript>")[0]).elements
-    chevrons = [a for tag, a in parts if tag == "button" and a.get("aria-haspopup")]
+    chevrons = [
+        a
+        for tag, a in parts
+        if tag == "button"
+        and a.get("aria-haspopup")
+        and "n26-switcher-trigger" in class_name(a).split()
+    ]
     choices = [a for tag, a in parts if tag == "button" and a.get("role") == "menuitem"]
     words = [
-        a for tag, a in parts if tag == "span" and class_name(a) == "text-xs text-muted"
+        a
+        for tag, a in parts
+        if tag == "span" and "n26-switcher-words" in class_name(a).split()
     ]
     if len(chevrons) != 1 or len(choices) != 1 or len(words) != 1:
         raise ValueError("Cotton quick-switcher trigger words or choice changed")

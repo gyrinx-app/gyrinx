@@ -139,7 +139,7 @@ impersonation state, gtm_container_id, messages and user.
             {% endcomment %}
             {% account_menu as account_menu_ %}
             <c-n26.site.nav title="Gyrinx"
-                            href="{% url 'n26-dashboard' %}"
+                            href="{% n26_home user %}"
                             sticky="1"
                             :unread="unread_notification_count"
                             :account="account_menu_"
@@ -179,7 +179,14 @@ impersonation state, gtm_container_id, messages and user.
                 <c-slot name="switcher">
                     {% block nav_switcher %}
                         {% places_switcher as places_ %}
-                        <c-n26.quick-switcher.of :switcher="places_" hotkey="f" />
+                        {% comment %}
+                        The page name and the short trigger label share the same space.
+                        Keep the chevron available even when neither label fits.
+                        {% endcomment %}
+                        <c-n26.quick-switcher.of :switcher="places_"
+                                                 hotkey="f"
+                                                 trigger_words="Go to"
+                                                 class="[&_.n26-switcher-trigger]:px-1.5! [&_.n26-switcher-words]:hidden @min-[4rem]/places:@max-[12rem]/places:[&_.n26-switcher-words]:inline" />
                     {% endblock nav_switcher %}
                 </c-slot>
                 {% comment %}
@@ -231,13 +238,12 @@ impersonation state, gtm_container_id, messages and user.
                        class="hidden shrink-0 items-center text-ink-500 transition-colors hover:text-ink-900 focus-ring xl:inline-flex dark:text-ink-400 dark:hover:text-white">
                         <c-n26.icon name="swords" class="size-5" />
                     </a>
-                    <c-n26.site.edition-toggle />
-                    {% comment %}
-                    Keep a theme control available when the signed-out page has no
-                    account menu.
-                    {% endcomment %}
-                    {% if not user.is_authenticated %}
-                        <c-ui.mode-toggle storage_key="theme" size="sm" />
+                    {% if user.is_authenticated %}
+                        <c-n26.site.edition-toggle />
+                    {% else %}
+                        {# Signed-out visitors have no account menu for switching themes. #}
+                        {# Reserve the icon space while the theme toggle initialises. #}
+                        <c-ui.mode-toggle storage_key="theme" size="sm" class="min-w-8" />
                         {% url 'account_login' as login_url_ %}
                         {% url 'account_signup' as signup_url_ %}
                         {% comment %}
@@ -247,12 +253,14 @@ impersonation state, gtm_container_id, messages and user.
                         {% if request.path != login_url_ and request.path != signup_url_ %}
                             {% with next_param=request.get_full_path|urlencode %}
                                 <c-ui.button size="sm"
+                                             class="max-[26rem]:px-1!"
                                              variant="default"
                                              href="{{ login_url_ }}?next={{ next_param }}">
                                     Sign In
                                 </c-ui.button>
                                 {% if signup_url_ %}
                                     <c-ui.button size="sm"
+                                                 class="max-[26rem]:px-1!"
                                                  variant="primary"
                                                  href="{{ signup_url_ }}?next={{ next_param }}">
                                         Sign Up
@@ -260,11 +268,17 @@ impersonation state, gtm_container_id, messages and user.
                                 {% endif %}
                             {% endwith %}
                         {% else %}
-                            <c-ui.button size="sm" variant="default" href="{{ login_url_ }}">
+                            <c-ui.button size="sm"
+                                         class="max-[26rem]:px-1!"
+                                         variant="default"
+                                         href="{{ login_url_ }}">
                                 Sign In
                             </c-ui.button>
                             {% if signup_url_ %}
-                                <c-ui.button size="sm" variant="primary" href="{{ signup_url_ }}">
+                                <c-ui.button size="sm"
+                                             class="max-[26rem]:px-1!"
+                                             variant="primary"
+                                             href="{{ signup_url_ }}">
                                     Sign Up
                                 </c-ui.button>
                             {% endif %}

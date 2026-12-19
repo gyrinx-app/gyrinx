@@ -2,14 +2,33 @@
 {% load authoring_nav %}
 {# Extend the N26 layout with authoring navigation and union-picker behaviour. #}
 {% comment %}
-The navigation switcher links to the current kind and offers other kinds.
-Use the shared keyboard shortcut for the bar switcher.
+The library link can use an icon when its name will not fit.
+The keyboard shortcut opens the same kinds menu on every authoring page.
 {% endcomment %}
 {% block nav_heading %}
 {% endblock nav_heading %}
 {% block nav_switcher %}
-    {% kinds_switcher kind named=True as bar_kinds_ %}
-    <c-n26.quick-switcher.of :switcher="bar_kinds_" hotkey="f" />
+    {% if kind %}
+        {% kinds_switcher kind named=True as bar_kinds_ %}
+        <c-n26.quick-switcher.of :switcher="bar_kinds_" hotkey="f" />
+    {% else %}
+        {% kinds_switcher as bar_kinds_ %}
+        <c-n26.button-group class="n26-nav-pair @container/library w-38 max-w-full">
+            <c-ui.button variant="ghost"
+                         size="sm"
+                         href="{% url 'authoring-index' %}"
+                         title="Content library"
+                         aria-label="Content library"
+                         class="px-2! @max-[6rem]/library:px-0.5!">
+                <span class="@max-[9.5rem]/library:hidden">Content library</span>
+                <span class="hidden @min-[6rem]/library:@max-[9.5rem]/library:inline">Library</span>
+                <span class="hidden @max-[6rem]/library:inline-flex">
+                    <c-n26.icon name="library" class="size-5" />
+                </span>
+            </c-ui.button>
+            <c-n26.quick-switcher.of :switcher="bar_kinds_" hotkey="f" />
+        </c-n26.button-group>
+    {% endif %}
 {% endblock nav_switcher %}
 {# Default the application drawer selection to library; pages with a dedicated item override it. #}
 {% block nav_items %}

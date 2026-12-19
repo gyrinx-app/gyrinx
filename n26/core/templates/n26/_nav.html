@@ -4,7 +4,7 @@ Shared application navigation. here identifies the current destination. Authorin
 pages use their dedicated item when present and library otherwise. Help links use stored
 flatpage URLs, and staff-only authoring links share one conditional group.
 {% endcomment %}
-<c-ui.navbar.item href="{% url 'n26-dashboard' %}"
+<c-ui.navbar.item href="{% n26_home user %}"
                   current="{% if here == 'home' %}1{% endif %}">Home</c-ui.navbar.item>
 <c-ui.navbar.item href="{% url 'n26-gangs' %}"
                   current="{% if here == 'gangs' %}1{% endif %}">Gangs</c-ui.navbar.item>

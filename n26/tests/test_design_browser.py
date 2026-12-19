@@ -551,6 +551,84 @@ def capture(context, server, directory, theme, gang, campaign):
     return results
 
 
+def check_authoring_header(context, server, directory, theme):
+    """The named kinds switcher must leave the edition links reachable."""
+    page = context.new_page()
+    path = reverse("authoring-index")
+    visit(page, server + path, theme)
+    header = page.locator(".n26-site-nav")
+    link = header.get_by_role("link", name="Content library", exact=True)
+    expect(link).to_have_attribute("href", path)
+    expect(link).to_have_attribute("title", "Content library")
+    switch = header.get_by_label("Switch kind")
+    for width in (305, 320, 375):
+        page.set_viewport_size({"width": width, "height": 900})
+        screenshot(header, directory / "authoring" / f"header-{width}-{theme}")
+        trigger = switch.bounding_box()
+        edition = header.get_by_role("group", name="Edition").bounding_box()
+        assert (
+            trigger and edition and trigger["x"] + trigger["width"] <= edition["x"]
+        ), (
+            width,
+            trigger,
+            edition,
+        )
+        link.click(trial=True)
+        switch.click(trial=True)
+    page.keyboard.press("Alt+Shift+f")
+    expect(page.get_by_role("menu", name="Kinds of content")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(switch).to_be_focused()
+    page.close()
+
+
+def check_public_headers(context, server, directory, theme, gang):
+    """Check the anonymous controls before this browser signs in."""
+    page = context.new_page()
+    paths = {
+        "gang": reverse("n26-gang", args=[gang.pk]),
+        "changelog": reverse("changelog"),
+    }
+    for width in (320, 375):
+        page.set_viewport_size({"width": width, "height": 900})
+        for name, path in paths.items():
+            visit(page, server + path, theme)
+            header = page.locator(".n26-site-nav")
+            screenshot(header, directory / "public" / f"{name}-{width}-{theme}")
+            # On phones the page carries the full name. The bar has room for actions.
+            title = gang.name if name == "gang" else "Changelog"
+            expect(page.locator("h1").first).to_contain_text(title)
+            expect(header.get_by_text(title, exact=True)).to_be_hidden()
+            for label in ("Sign In", "Sign Up"):
+                expect(
+                    header.get_by_role("link", name=label, exact=True)
+                ).to_be_visible()
+            for label in ("Toggle dark mode", "Open navigation menu"):
+                expect(header.get_by_label(label)).to_be_visible()
+
+            # A click in the centre can still succeed when the neighbouring
+            # control covers part of the target.
+            assert header.evaluate("el => el.scrollWidth <= el.clientWidth"), (
+                name,
+                width,
+            )
+            blocked = header.locator("a:visible, button:visible").evaluate_all("""
+                controls => controls.filter((el, i) => {
+                    const box = el.getBoundingClientRect()
+                    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+                    return !el.contains(hit) ||
+                        (i > 0 && controls[i - 1].getBoundingClientRect().right > box.left)
+                }).map(el => el.ariaLabel || el.innerText)
+            """)
+            assert not blocked, (name, width, theme, blocked)
+            if name == "changelog":
+                page.keyboard.press("Alt+Shift+f")
+                expect(page.get_by_role("menu", name="Pages")).to_be_visible()
+                page.keyboard.press("Escape")
+                expect(header.get_by_label("Go to another page")).to_be_focused()
+    page.close()
+
+
 @pytest.mark.skipif(not CAPTURE, reason="set N26_DESIGN_CAPTURE to capture the gallery")
 @pytest.mark.django_db(transaction=True)
 def test_n26_examples_and_player_workflows_render_in_both_themes(
@@ -605,6 +683,12 @@ def test_n26_examples_and_player_workflows_render_in_both_themes(
                     });
                 """)
                 context.clock.set_fixed_time(INSTANT)
+                # Use the system fallback font and keep test sessions on this server.
+                context.route("**/*", lambda route: local_asset(route, live_server.url))
+                if width == 375:
+                    check_public_headers(
+                        context, live_server.url, directory, theme, gang
+                    )
                 context.add_cookies(
                     [
                         {
@@ -614,8 +698,8 @@ def test_n26_examples_and_player_workflows_render_in_both_themes(
                         }
                     ]
                 )
-                # Use the system fallback font and keep test sessions on this server.
-                context.route("**/*", lambda route: local_asset(route, live_server.url))
+                if width == 375:
+                    check_authoring_header(context, live_server.url, directory, theme)
                 reports[theme] = capture(
                     context,
                     live_server.url,

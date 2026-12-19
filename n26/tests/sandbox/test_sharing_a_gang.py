@@ -155,6 +155,21 @@ class TestAReadersOwnActions:
     readers can read but receive neither action.
     """
 
+    def test_only_signed_in_readers_get_gang_and_edition_switchers(
+        self, client, stranger, at
+    ):
+        visitor = read(client, at)
+        assert 'aria-label="Edition"' not in visitor
+        assert 'aria-label="Switch to another gang"' not in visitor
+        assert 'aria-label="Toggle dark mode"' in visitor
+        for route in ("account_login", "account_signup"):
+            assert f'href="{reverse(route)}?next={at}"' in visitor
+
+        client.force_login(stranger)
+        member = read(client, at)
+        assert 'aria-label="Edition"' in member
+        assert 'aria-label="Switch to another gang"' in member
+
     def test_a_signed_in_stranger_is_offered_print(self, client, stranger, gang, at):
         client.force_login(stranger)
 
