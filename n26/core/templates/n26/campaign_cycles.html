@@ -1,4 +1,4 @@
-{% extends "n26/layouts/base.html" %}
+{% extends "n26/layouts/campaign.html" %}
 {% load react %}
 {% block head_title %}
     {% if schedule_props.editor.kind == "plan" or schedule_props.editor.kind == "setup" or schedule_props.editor.kind == "phase" or schedule_props.editor.kind == "add-phase" or schedule_props.editor.kind == "duplicate-phase" or schedule_props.editor.kind == "delete-phase" %}
@@ -8,9 +8,6 @@
     {% endif %}
     — {{ campaign.name }}
 {% endblock head_title %}
-{% block nav_items %}
-    {% include "n26/_nav.html" with here="campaigns" %}
-{% endblock nav_items %}
 {% block content %}
     {% react_island "campaign-schedule" schedule_props %}
 {% endblock content %}

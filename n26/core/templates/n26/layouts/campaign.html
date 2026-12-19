@@ -1,0 +1,13 @@
+{% extends "n26/layouts/base.html" %}
+{% load navigation %}
+{% comment %}
+Pages within a campaign keep the campaign name in the bar. The page heading
+identifies the current task.
+{% endcomment %}
+{% block nav_switcher %}
+    {% campaign_switcher campaign as campaign_switcher_ %}
+    <c-n26.quick-switcher.of :switcher="campaign_switcher_" hotkey="f" />
+{% endblock nav_switcher %}
+{% block nav_items %}
+    {% include "n26/_nav.html" with here="campaigns" %}
+{% endblock nav_items %}
