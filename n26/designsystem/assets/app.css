@@ -1291,6 +1291,24 @@ dialog:modal {
     align-items: stretch;
     gap: 1px;
     margin-inline-start: 0.25rem;
+    max-width: calc(100% - 0.25rem);
+}
+
+/* Keep Add intact after a value. A following comma still needs its own space. */
+.n26-choice-actions:last-child {
+    flex-shrink: 0;
+}
+
+/* Wrap the prompt while keeping Dismiss beside it at the same height. */
+.n26-choice-actions > a {
+    min-width: 0;
+    white-space: normal;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+}
+
+.n26-choice-actions > form {
+    align-items: stretch;
 }
 
 .n26-button-group

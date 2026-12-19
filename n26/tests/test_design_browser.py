@@ -502,6 +502,36 @@ def check_narrow_figures(page, name, gang):
         expect(wealth).to_be_focused()
 
 
+def check_narrow_card_choices(page):
+    page.set_viewport_size({"width": 320, "height": 900})
+    pair = page.locator('[data-stored-example="vesna-krail-equip-crowded"]')
+    for side in ("reference", "react"):
+        card = pair.locator(f"[data-preview-{side}]")
+        choose = card.get_by_role("link", name="Choose primary skill")
+        group = card.locator(".n26-choice-actions").filter(
+            has_text="Choose primary skill"
+        )
+        dismiss = group.get_by_role("button", name="Dismiss", exact=False)
+        expect(choose).to_be_visible()
+        expect(dismiss).to_be_visible()
+        expect(dismiss).to_be_enabled()
+        assert group.evaluate("""el => {
+            const box = el.closest("dd").getBoundingClientRect()
+            return [...el.querySelectorAll("a, button")].every(control => {
+                const rect = control.getBoundingClientRect()
+                return rect.left >= box.left && rect.right <= box.right &&
+                    control.scrollWidth <= control.clientWidth &&
+                    rect.height === el.getBoundingClientRect().height
+            })
+        }"""), side
+        choose.evaluate("el => el.scrollIntoView({block: 'center'})")
+        choose.focus()
+        page.keyboard.press("Tab")
+        expect(dismiss).to_be_focused()
+        expect(dismiss).to_be_in_viewport(ratio=1)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
 def capture(context, server, directory, theme, gang, campaign):
     directory.mkdir(parents=True)
     errors = []
@@ -532,6 +562,8 @@ def capture(context, server, directory, theme, gang, campaign):
                 check_gang_rows(page)
         else:
             screenshot(page, destination)
+            if name == "gallery/model-preview" and page.viewport_size["width"] == 375:
+                check_narrow_card_choices(page)
             if name in ("gangs", "dashboard"):
                 check_gang_row_order(page, name)
             if name.startswith("galleries/"):

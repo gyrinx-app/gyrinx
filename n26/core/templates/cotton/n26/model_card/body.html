@@ -18,11 +18,11 @@ Trait lines under a named weapon profile start with an empty cell so they sit un
                     type_line="{{ card.type_line }}"
                     xp="{{ card.xp }}" xp_target="{{ card.xp_target|default_if_none:'–' }}" />
 
-    <dl class="grid grid-cols-[minmax(7rem,min(35%,12rem))_minmax(0,1fr)] items-baseline gap-x-5 gap-y-2 border-t border-box-border px-4 py-3 text-sm">
+    <dl class="grid grid-cols-[min(35%,12rem)_minmax(0,1fr)] items-baseline gap-x-5 gap-y-2 border-t border-box-border px-4 py-3 text-sm">
 
         {% for row in card.detail_rows %}
-            <dt class="font-semibold text-ink-900 dark:text-ink-100">{{ row.label }}{% if row.edit_href %}{% include "n26/includes/row_edit.html" %}{% endif %}</dt>
-            <dd class="min-w-0 text-ink-900 dark:text-ink-100">
+            <dt class="font-semibold wrap-anywhere text-ink-900 dark:text-ink-100">{{ row.label }}{% if row.edit_href %}{% include "n26/includes/row_edit.html" %}{% endif %}</dt>
+            <dd class="min-w-0 wrap-break-word text-ink-900 dark:text-ink-100">
                 {% include "n26/includes/row_parts.html" with parts=row.parts campaign_style=False slot_style=False %}
             </dd>
         {% endfor %}
