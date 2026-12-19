@@ -1942,18 +1942,19 @@ def _by_slug() -> dict[str, Component]:
                 react_adapters=("FormActions",),
                 react_alternatives=("CommandActions",),
                 react_note="Use CommandActions when the footer needs to show save errors or a pending change.",
-                summary="A form's footer: Cancel, any extra controls, then the submit.",
+                summary="Group Cancel, optional actions and the submit button at the end of a form.",
                 notes=(
-                    "cancel_url draws Cancel as a link, so it never submits; omit "
-                    "it when the form has nowhere to go back to. No "
-                    "submit_label means no submit button. Extra controls go in the "
-                    "default slot, between Cancel and the submit, and a second "
-                    "submit there needs its own name and value, because only the "
-                    "clicked one is sent. c-n26.form-page draws its footer with "
-                    "this, so a page form and a dialog end the same way. Pass issue_count "
-                    "for correctable field errors. Show each error beside its input or "
-                    "choice group and associate it with the control. Clear a field’s "
-                    "stale error when edited and update the count beside Cancel."
+                    "In React, put the buttons and links inside FormActions. "
+                    "Use a ghost ButtonLink for Cancel and a success Button for "
+                    "the main submit action. Use danger to confirm a deletion. "
+                    "Give a second submit button a name and value so the server "
+                    "can distinguish it from the main action. "
+                    "In Cotton, cancel_url and submit_label add the two controls. "
+                    "Extra actions go in the default slot. Omit Cancel if the form "
+                    "has no destination to return to. "
+                    "Associate each field with its error and clear the message when "
+                    "the field changes. Pass the number of "
+                    "remaining errors as issueCount in React or issue_count in Cotton."
                 ),
             ),
             Component(

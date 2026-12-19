@@ -1,8 +1,8 @@
-{# title: A second way to answer #}
-{# note: The slot holds further controls, drawn between the way out and the act: the reader still meets Cancel first, and the form's own act still ends the row. For the rare form that can be answered in more than one way; a form with two acts of equal standing is not this component's shape. #}
+{# title: Save a draft or publish #}
+{# note: Place a secondary action between Cancel and the main submit button. Give it a name and value so the server can tell which action was chosen. #}
 {# layout: full #}
 <c-n26.form-actions submit_label="Publish" cancel_url="#">
-    <c-ui.button type="submit" variant="default">
+    <c-ui.button type="submit" name="action" value="draft" variant="default">
         Save as draft
     </c-ui.button>
 </c-n26.form-actions>
