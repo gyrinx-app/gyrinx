@@ -114,7 +114,11 @@ function HireTimeCard({
     const open = card.act === "finish";
     const problem = controls.problem(card.requestKey);
     return (
-        <div id="n26-hire-time" tabIndex={-1} className="scroll-mt-20">
+        <div
+            id="n26-hire-time"
+            tabIndex={-1}
+            className="scroll-mt-20 scroll-mb-32"
+        >
             <Card
                 header={
                     <SectionHeading
@@ -251,7 +255,7 @@ export function FighterActivity({
             {latest && applied && (
                 <Alert
                     id="n26-recent-activity"
-                    className="scroll-mt-20"
+                    className="scroll-mt-20 scroll-mb-32"
                     tabIndex={-1}
                     tone="success"
                     dismissible={false}
@@ -269,7 +273,7 @@ export function FighterActivity({
             {!!activity.panels.length && (
                 <div
                     id="n26-action-panels"
-                    className="scroll-mt-20"
+                    className="scroll-mt-20 scroll-mb-32"
                     tabIndex={-1}
                 >
                     <ActionPanels panels={activity.panels} menuWidth="10rem" />

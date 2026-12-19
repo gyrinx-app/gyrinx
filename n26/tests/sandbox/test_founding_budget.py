@@ -1366,6 +1366,7 @@ class TestHireTimeTradePoints:
         result = endpoint_result(self._send(client, opening))
         assert result["outcome"] == "completed"
         assert result["requestKey"] == opening["requestKey"]
+        assert [message["tone"] for message in result["messages"]] == ["success"]
         assert self._send(client, opening).json()["replayed"]
         assert self._send(client, opening, act="finish").status_code == 409
         assert self._send(client, opening, request_key=str(uuid4())).status_code == 409

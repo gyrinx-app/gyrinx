@@ -101,8 +101,7 @@ def fighter_hire_time_action(request, pk):
             action=HIRE_TIME,
             act=data.get("act"),
         )
-        if not as_json:
-            messages.success(request, result.message)
+        messages.success(request, result.message)
     elif as_json:
         messages.info(
             request,

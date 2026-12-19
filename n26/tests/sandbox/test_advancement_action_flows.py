@@ -2591,6 +2591,7 @@ def test_editor_reopens_the_original_advancement_once(
     response = client.post(command, original, HTTP_ACCEPT="application/json")
     assert endpoint_result(response)["outcome"] == "completed"
     assert response.json()["requestKey"] == original["request_key"]
+    assert [message["tone"] for message in response.json()["messages"]] == ["success"]
     assert response.json()["recordId"] == str(
         ActionRecord.objects.get(fighter=advancement.fighter).pk
     )

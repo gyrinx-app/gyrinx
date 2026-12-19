@@ -171,15 +171,7 @@ def _editor_command(request, pk, target):
             request, "This change was already saved. Check the current action."
         )
     else:
-        # A newly marked use shows an inline receipt with Undo in the editor.
-        _notices(
-            request,
-            [
-                note
-                for note in result.notices
-                if target.step == "reopen" or note["tone"] != "success"
-            ],
-        )
+        _notices(request, result.notices)
     return completed(
         request,
         requestKey=key,
