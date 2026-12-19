@@ -52,11 +52,11 @@ def component(request, slug):
 
     ordered = catalog.COMPONENTS
     position = ordered.index(found)
-    react_demo = request.GET.get("react")
-    if react_demo is not None and not any(
-        d.slug == react_demo for d in found.react_demos
+    cotton_demo = request.GET.get("cotton")
+    if cotton_demo is not None and not any(
+        d.slug == cotton_demo for d in found.react_demos
     ):
-        raise Http404("Unknown React example")
+        raise Http404("Unknown paired example")
 
     return render(
         request,
@@ -64,7 +64,7 @@ def component(request, slug):
         _base_context()
         | {
             "component": found,
-            "react_demo": react_demo,
+            "cotton_demo": cotton_demo,
             "previous": ordered[position - 1] if position else None,
             "next": ordered[position + 1] if position + 1 < len(ordered) else None,
         }
@@ -134,9 +134,9 @@ def _gallery_entry(request, samples, component, example=None, implementation="")
     if not examples:
         return {"name": component.slug, "href": href, "examples": []}
     first = examples[0]
-    react = implementation == "React"
+    cotton = implementation == "Cotton"
     if implementation:
-        href = first.detail_url(component.slug, react=react)
+        href = first.detail_url(component.slug, cotton=cotton)
     document = None
     if component.slug not in {
         "campaign-gangs",
@@ -149,7 +149,7 @@ def _gallery_entry(request, samples, component, example=None, implementation="")
             | {
                 "component": component,
                 "preview_demo": first,
-                "react_demo": first.slug if react else None,
+                "cotton_demo": first.slug if cotton else None,
             },
         )
     return {
@@ -167,9 +167,9 @@ def _gallery_entry(request, samples, component, example=None, implementation="")
                 "preview": reverse(
                     "designsystem:example",
                     args=[component.slug, demo.slug],
-                    query={"react": "1"} if react else None,
+                    query={"react": "1"} if demo.react_example and not cotton else None,
                 ),
-                "source": demo.detail_url(component.slug, react=react, code=True),
+                "source": demo.detail_url(component.slug, cotton=cotton, code=True),
             }
             for demo in examples
         ],
@@ -185,7 +185,7 @@ def _comparison(request, samples, component):
         "pairs": [
             [
                 _gallery_entry(request, samples, component, demo, implementation)
-                for implementation in ("Cotton", "React")
+                for implementation in ("React", "Cotton")
             ]
             for demo in component.react_demos
         ],
@@ -253,7 +253,7 @@ def gallery(request):
                 }
                 for paired_mode, name in (
                     (False, "All examples"),
-                    (True, "Compare Cotton and React"),
+                    (True, "Compare React and Cotton"),
                 )
             ]
             if paired
@@ -302,7 +302,7 @@ def example(request, slug, variant):
         | {
             "component": found,
             "preview_demo": demo,
-            "react_demo": demo.slug if react else None,
+            "cotton_demo": None if react else demo.slug,
         },
     )
 

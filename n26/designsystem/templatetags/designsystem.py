@@ -25,21 +25,28 @@ def split(value, separator=","):
 
 
 @register.simple_tag
-def source_controls(component, demo, react_demo, source):
+def render_in_react(demo, cotton_demo):
+    """Choose React when a matching example exists unless the reader chose Cotton."""
+    return bool(demo.react_example) and demo.slug != cotton_demo
+
+
+@register.simple_tag
+def source_controls(component, demo, react, source):
     """The same links work before the React controls mount and after a load failure."""
     opened = source == demo.slug
-    react = react_demo == demo.slug
     props = {"panelId": f"{demo.dom_id}-source", "title": demo.title}
     tools = {
         "props": props,
         "open": opened,
-        "toggle_href": demo.detail_url(component.slug, react=react, code=not opened),
+        "toggle_href": demo.detail_url(
+            component.slug, cotton=not react, code=not opened
+        ),
     }
     if demo.react_example:
         alternate = {
             "label": "Cotton" if react else "React",
-            "href": demo.detail_url(component.slug, react=not react),
-            "sourceHref": demo.detail_url(component.slug, react=not react, code=True),
+            "href": demo.detail_url(component.slug, cotton=react),
+            "sourceHref": demo.detail_url(component.slug, cotton=react, code=True),
         }
         props["alternate"] = alternate
         tools["alternate_href"] = alternate["sourceHref" if opened else "href"]

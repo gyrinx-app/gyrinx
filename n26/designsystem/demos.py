@@ -39,12 +39,12 @@ class Demo:
     def react_props(self) -> dict[str, str]:
         return {"example": self.react_example}
 
-    def detail_url(self, component_slug: str, *, react=False, code=False) -> str:
+    def detail_url(self, component_slug: str, *, cotton=False, code=False) -> str:
         query = {}
         if code:
             query["source"] = self.slug
-        if react:
-            query["react"] = self.slug
+        if cotton and self.react_example:
+            query["cotton"] = self.slug
         return reverse(
             "designsystem:component",
             args=[component_slug],

@@ -226,10 +226,10 @@ def check_gallery(page, name):
         # content heights are useful evidence and need not match.
         for pair in pairs.all():
             left, right = pair.locator("iframe").all()
-            assert left.get_attribute("title").endswith(" · Cotton")
-            assert right.get_attribute("title").endswith(" · React")
+            assert left.get_attribute("title").endswith(" · React")
+            assert right.get_attribute("title").endswith(" · Cotton")
             expect(
-                right.content_frame.locator('[data-react-name="gallery-examples"]')
+                left.content_frame.locator('[data-react-name="gallery-examples"]')
             ).to_be_attached()
             a, b = left.bounding_box(), right.bounding_box()
             assert a and b and abs(a["width"] - b["width"]) <= 1

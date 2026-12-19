@@ -272,11 +272,11 @@ export function Gallery({ groups, single }: GalleryProps) {
                                 </div>
                             )}
                             <Stack spacing="generous">
-                                {group.pairs.map(([cotton, react]) => (
+                                {group.pairs.map(([react, cotton]) => (
                                     <div
-                                        key={cotton.examples[0].preview}
+                                        key={react.examples[0].preview}
                                         role="group"
-                                        aria-label={cotton.examples[0].title}
+                                        aria-label={react.examples[0].title}
                                         className="grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-x-4 md:gap-y-0"
                                     >
                                         <SectionHeading
@@ -284,14 +284,14 @@ export function Gallery({ groups, single }: GalleryProps) {
                                             variant="compact"
                                             className="md:col-span-2 md:pb-2"
                                         >
-                                            {cotton.examples[0].title}
+                                            {react.examples[0].title}
                                         </SectionHeading>
                                         <ExampleCard
-                                            entry={cotton}
+                                            entry={react}
                                             level={single ? 3 : 4}
                                         />
                                         <ExampleCard
-                                            entry={react}
+                                            entry={cotton}
                                             level={single ? 3 : 4}
                                         />
                                     </div>

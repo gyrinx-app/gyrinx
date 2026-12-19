@@ -10,7 +10,7 @@ class GalleryPage:
 
 COMPARISON = GalleryPage(
     "Gallery",
-    "Compare Cotton and React",
+    "Compare React and Cotton",
     "Try the same example in both implementations. Choose Code to see the source for either one.",
 )
 

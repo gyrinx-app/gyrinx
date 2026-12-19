@@ -46,8 +46,8 @@ def test_component_pages_render_their_registered_demos(reader, component):
         else:
             assert canvas.find() is not None, demo.template_name
         assert demo.source, demo.template_name
-        assert (
-            sections[0].select_one("code.highlight").get_text().strip() == demo.source
+        assert sections[0].select_one("code.highlight").get_text().strip() == (
+            demo.react_source or demo.source
         )
 
 
@@ -901,9 +901,10 @@ class TestVisualGallery:
                     for demo, example in zip(
                         item.demos, entry["examples"], strict=True
                     ):
-                        assert (
-                            example["preview"]
-                            == f"/n26/design/example/{item.slug}/{demo.slug}/"
+                        assert example[
+                            "preview"
+                        ] == f"/n26/design/example/{item.slug}/{demo.slug}/" + (
+                            "?react=1" if demo.react_example else ""
                         )
                         assert (
                             example["source"]
@@ -931,12 +932,28 @@ class TestVisualGallery:
         modes = page.select_one('nav[aria-label="Examples for input"]')
         current = modes.select_one('[aria-current="page"]')
         assert current.get_text(strip=True) == (
-            "Compare Cotton and React" if compare else "All examples"
+            "Compare React and Cotton" if compare else "All examples"
         )
         assert [a["href"] for a in modes.find_all("a")] == [
             "?component=input",
             "?component=input&compare=1",
         ]
+
+    def test_react_is_the_starting_point_but_cotton_is_one_click_away(self, reader):
+        (group,) = self.groups(reader, component="button")
+        example = group["entries"][0]
+        assert 'data-react-name="gallery-examples"' in example["document"]
+        assert example["examples"][0]["preview"].endswith("/variants/?react=1")
+        page = BeautifulSoup(reader.get(example["href"]).content, "html.parser")
+        section = page.select_one("#demo-variants")
+        assert section.select_one('[data-react-name="gallery-examples"]')
+        assert "export default function Example" in section.code.get_text()
+        switch = section.select_one('[data-react-name="gallery-code"] a')
+        assert switch.get_text(strip=True) == "Cotton"
+        cotton = BeautifulSoup(reader.get(switch["href"]).content, "html.parser")
+        assert "<c-ui.button" in cotton.select_one("#demo-variants code").get_text()
+        # The switch applies to this example only.
+        assert cotton.select_one('#demo-icons [data-react-name="gallery-examples"]')
 
     def test_all_react_examples_have_a_matching_demo_and_an_adjacent_preview(
         self, reader
@@ -953,16 +970,16 @@ class TestVisualGallery:
             for item, group in zip(level.paired_components, groups, strict=True):
                 assert group["anchor"] == item.slug
                 assert group["total"] == len(item.demos)
-                for demo, (cotton, react) in zip(
+                for demo, (react, cotton) in zip(
                     item.react_demos, group["pairs"], strict=True
                 ):
                     seen.append(demo.react_example)
                     assert cotton["implementation"] == "Cotton"
                     assert react["implementation"] == "React"
-                    (left,), (right,) = cotton["examples"], react["examples"]
+                    (left,), (right,) = react["examples"], cotton["examples"]
                     assert left["title"] == right["title"] == demo.title
-                    assert right["preview"] == left["preview"] + "?react=1"
-                    assert f"react={demo.slug}#{demo.dom_id}" in right["source"]
+                    assert left["preview"] == right["preview"] + "?react=1"
+                    assert f"cotton={demo.slug}#{demo.dom_id}" in right["source"]
                     assert "gallery-examples" not in cotton["document"]
                     preview = BeautifulSoup(react["document"], "html.parser")
                     host = preview.select_one('[data-react-name="gallery-examples"]')
@@ -973,7 +990,7 @@ class TestVisualGallery:
 
     def test_code_links_show_the_source_used_in_each_preview(self, reader):
         (group,) = self.groups(reader, component="button", compare="1")
-        cotton, react = group["pairs"][0]
+        react, cotton = group["pairs"][0]
         for entry, other in ((cotton, react), (react, cotton)):
             (sample,) = entry["examples"]
             doc = BeautifulSoup(reader.get(sample["source"]).content, "html.parser")
@@ -1052,7 +1069,7 @@ class TestVisualGallery:
             "example/button/unknown/",
             "example/button/unknown/?react=1",
             "example/textarea/basic/?react=1",
-            "c/button/?react=unknown",
+            "c/button/?cotton=unknown",
         ],
     )
     def test_unknown_entries_are_not_rendered(self, reader, url):

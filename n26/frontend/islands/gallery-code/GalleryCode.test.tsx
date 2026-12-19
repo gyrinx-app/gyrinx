@@ -45,7 +45,7 @@ it.each(["React", "Cotton"] as const)(
         const nav = screen.getByRole("navigation", {
             name: "Variants implementation",
         });
-        expect(nav.textContent).toBe("CottonReact");
+        expect(nav.textContent).toBe("ReactCotton");
         expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe(
             open ? "React" : "Cotton",
         );

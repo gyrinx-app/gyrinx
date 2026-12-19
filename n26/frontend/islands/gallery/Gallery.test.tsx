@@ -86,11 +86,6 @@ it("groups related implementations and gives each source a distinct name", () =>
                         [
                             {
                                 ...entry,
-                                implementation: "Cotton",
-                                examples: [example],
-                            },
-                            {
-                                ...entry,
                                 implementation: "React",
                                 examples: [
                                     {
@@ -99,6 +94,11 @@ it("groups related implementations and gives each source a distinct name", () =>
                                         source: "/react/source",
                                     },
                                 ],
+                            },
+                            {
+                                ...entry,
+                                implementation: "Cotton",
+                                examples: [example],
                             },
                         ],
                     ],

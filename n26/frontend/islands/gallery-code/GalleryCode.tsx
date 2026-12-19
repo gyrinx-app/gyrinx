@@ -65,7 +65,7 @@ export function GalleryCode({
                 {alternate && (
                     <nav aria-label={`${title} implementation`}>
                         <InlineGroup>
-                            {(["Cotton", "React"] as const).map((label) =>
+                            {(["React", "Cotton"] as const).map((label) =>
                                 alternate.label === label ? (
                                     <Link
                                         key={label}
