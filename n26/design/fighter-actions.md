@@ -8,11 +8,11 @@ gang's campaign activity and serves a different purpose.
 ## Authoring
 
 An action names its timing, its outcomes and any price paid to use it. Outcomes
-are ordered through `ActionOutcome` and each outcome selects one typed operation:
-augment a carried item, resolve an advancement, or apply configured changes. Add
-new result behaviour as another typed handler with its own validation, preview,
-application and correction functions. Keep action checkout and payment in the
-shared lifecycle.
+are ordered through `ActionOutcome`. Each outcome selects one typed operation.
+Reuse an operation when the difference is a rule or a value. When a new
+operation needs its own decisions or invariants, give it a handler for validation,
+preview, application and any safe corrections. Keep action checkout and payment
+in the shared lifecycle.
 
 A price contains ordered `ActionPriceComponent` rows. Every component is
 required: a mixed credits and counter price spends both, and repeated components
@@ -24,6 +24,25 @@ Use the existing default assignments, modifiers and availability rules to grant
 actions. Do not add action-specific access rules. Rank progression also uses the
 same access calculation to find the fighter's current `RankTable` for the XP
 counter.
+
+### Roll results
+
+Use [`compile_table` or `compile_boon`](../library/roll_tables.py) with the
+author's permitted choice lookup. Pass `pack` and `staged` to put the table,
+its results and all generated changes together. A referenced counter, profile,
+asset type or earlier action keeps its own pack. The lower-level
+`authoring.roll_for_result` also leaves supplied changes where they were made.
+
+A natural result takes precedence over the modified total. The winning result
+can update the gang's selection, then apply its counter and credit changes in
+order. Each change reads the balance left by the previous one. A reward for a
+previous participant is skipped, including its dice, when nobody qualifies.
+
+Keep the selection, any holding draw and fighter replacement with their own
+handlers. Each needs information beyond the amount and recipient, such as the
+current gang pick, holding revision or linked equipment. The shared list only
+accepts changes that [the roll workflow](../core/rolled_results.py) can both
+preview and apply. A Trading Post contribution still needs a visit.
 
 ## Runtime
 

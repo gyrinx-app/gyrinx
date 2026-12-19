@@ -1483,9 +1483,11 @@ def roll_for_result(
     participant_action=None,
     match_when=None,
     match_slot_type=None,
+    **kwargs,
 ):
-    """Create one change set per named result, shared by all its conditions."""
+    """Create each named result and its ordered changes in the table’s pack."""
     from n26.library.models import RollForResult, RollResult
+    from n26.library.roll_tables import validate_reward
 
     table = RollForResult.objects.create(
         dice=dice,
@@ -1494,16 +1496,21 @@ def roll_for_result(
         participant_action=participant_action,
         match_when=match_when,
         match_slot_type=match_slot_type,
+        **kwargs,
     )
     for name, bands, changes, gang_effect, replacement, rolls in results:
-        effects = apply_changes()
+        effects = apply_changes(**kwargs)
         for position, (change, reward_dice, participant) in enumerate(changes):
+            validate_reward(
+                change, reward_dice, participant, participant_action, replacement
+            )
             add_apply_change(
                 effects,
                 change,
                 position=position,
                 reward_dice=reward_dice,
                 for_participant=participant,
+                **kwargs,
             )
         RollResult.objects.create(
             table=table,
@@ -1513,6 +1520,7 @@ def roll_for_result(
             gang_effect=gang_effect,
             replacement_profile=replacement,
             replacement_rolls=rolls or None,
+            **kwargs,
         )
     return table
 

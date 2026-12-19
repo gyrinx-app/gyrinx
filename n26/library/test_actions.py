@@ -7,7 +7,7 @@ from django.db import IntegrityError, transaction
 from django.urls import reverse
 
 from n26.core.access import actions_for, rank_table_for, rank_tables_for
-from n26.core.operations import Refusal
+from n26.core.operations import LibraryError, Refusal
 from n26.core.render import build_model_card
 from n26.library import authoring
 from n26.library.forms import generate_form
@@ -79,6 +79,132 @@ def test_action_authoring_keeps_acquisition_and_use_prices_separate():
     assert [(part.resource, part.amount) for part in action.use_price.all()] == [
         ("credits", 100)
     ]
+
+
+def test_result_rows_share_the_table_pack_and_staging_without_moving_references(
+    homebrew,
+):
+    from n26.library.roll_tables import compile_table
+
+    counter = authoring.create_counter("Scrap")
+    table = compile_table(
+        {
+            "dice": "d6",
+            "results": [
+                {
+                    "name": "Nothing found",
+                    "bands": [{"kind": "below", "value": 3}],
+                },
+                {
+                    "name": "Recovered",
+                    "bands": [{"kind": "above", "value": 4}],
+                    "changes": [
+                        {"kind": "credits", "amount": 17},
+                        {
+                            "kind": "counter",
+                            "mode": "add",
+                            "amount": 3,
+                            "counter": str(counter.pk),
+                        },
+                    ],
+                },
+            ],
+        },
+        lambda model, key, label: model.objects.get(pk=key),
+        pack=homebrew,
+        staged=True,
+    )
+    generated = [table]
+    for result in table.results.all():
+        generated.extend([result, result.effects])
+        for member in result.effects.changes.all():
+            generated.extend([member, member.change])
+    assert len(generated) == 9
+    assert all(row.pack_id == homebrew.pk and row.staged for row in generated)
+    assert Counter.objects.in_default_pack().live().get(pk=counter.pk) == counter
+
+
+@pytest.mark.parametrize("dice", ["", "d6"])
+def test_boon_table_uses_its_own_pack_for_fixed_and_rolled_results(
+    homebrew, campaign_type, dice
+):
+    from n26.library.roll_tables import compile_boon
+
+    kind = authoring.add_asset_type(campaign_type, "Wharf", "pooled")
+    table = compile_boon(
+        {
+            "boonType": str(kind.pk),
+            "boonSource": "own",
+            "boonDice": dice,
+            "threshold": 4,
+        },
+        lambda model, key, label: model.objects.get(pk=key),
+        pack=homebrew,
+        staged=True,
+    )
+    assert table.pack_id == homebrew.pk and table.staged
+    assert table.results.count() == (2 if dice else 1)
+    assert table.results.get(boon_type=kind).boon_source == "own"
+    for result in table.results.all():
+        assert result.pack_id == result.effects.pack_id == homebrew.pk
+        assert result.staged and result.effects.staged
+
+
+def test_refused_table_leaves_no_partial_changes(homebrew):
+    from n26.library.models import GiveGangCredits
+    from n26.library.roll_tables import compile_table
+
+    with pytest.raises(ValidationError, match="gaps"):
+        compile_table(
+            {
+                "dice": "d6",
+                "results": [
+                    {
+                        "name": "Profit",
+                        "bands": [{"kind": "above", "value": 3}],
+                        "changes": [{"kind": "credits", "amount": 17}],
+                    }
+                ],
+            },
+            None,
+            pack=homebrew,
+        )
+    assert not GiveGangCredits.objects.filter(pack=homebrew).exists()
+
+
+def test_roll_rejects_changes_that_need_a_separate_workflow(homebrew):
+    from n26.core.rolled_results import definition
+    from n26.library.models import RollForResult
+
+    trade = authoring.contribute_trade_points(amount=5, pack=homebrew)
+    with pytest.raises(ValidationError, match="counter or credit"):
+        authoring.roll_for_result(
+            "d6",
+            [],
+            [
+                (
+                    "Strike a deal",
+                    [{"low": 1, "high": 6}],
+                    [(trade, "", False)],
+                    "",
+                    None,
+                    [],
+                )
+            ],
+            pack=homebrew,
+        )
+    assert not RollForResult.objects.filter(pack=homebrew).exists()
+
+    table = authoring.roll_for_result(
+        "d6",
+        [],
+        [("Strike a deal", [{"low": 1, "high": 6}], [], "", None, [])],
+        pack=homebrew,
+    )
+    # An older table can contain an operation the roll workflow cannot resolve.
+    authoring.add_apply_change(table.results.get().effects, trade, pack=homebrew)
+    with pytest.raises(LibraryError, match="counter or credit"):
+        definition(table)
 
 
 def test_action_edit_explains_conflicting_cycle_rules(default_pack):
