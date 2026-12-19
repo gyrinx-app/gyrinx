@@ -1,9 +1,8 @@
 """Named model cards are owner-only display preferences, not equipment trades."""
 
-import json
+from uuid import uuid4
 
 import pytest
-from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.db import connection
@@ -100,14 +99,20 @@ class TestManagingModelCards:
             "Stiletto knife",
         ]
         assert cards[0].card.type_line == "Fighter (Mounted)"
-        assert "Add model card" in response.content.decode()
+        props = island_props(response, "model-cards")
+        assert props["createHref"] == address(model, "new/")
+        assert props["cards"][0]["card"]["typeLine"] == "Fighter (Mounted)"
 
     def test_new_cards_start_with_all_equipment_selected(self, client, model, kit):
         response = client.get(address(model, "new/"))
         form = response.context["form"]
         assert set(form.initial["assignments"]) == {row.pk for row in kit.values()}
         assert set(form.fields["assignments"].queryset) == set(kit.values())
-        assert response.content.decode().count(" checked") == 3
+        props = island_props(response, "model-cards")
+        assert props["action"] == "create"
+        assert set(props["cards"][0]["selected"]) == {
+            str(row.pk) for row in kit.values()
+        }
 
     def test_saving_a_named_card_changes_no_equipment_or_history(
         self, client, model, kit
@@ -191,20 +196,21 @@ class TestManagingModelCards:
         assert response.status_code == 200
         assert "already has a card with that name" in response.content.decode()
         assert "name" in response.context["form"].errors
-        assert response.content.decode().count(" checked") == 1
+        draft = island_props(response, "model-cards")["draft"]
+        assert draft["selected"] == [str(kit["Stiletto knife"].pk)]
+        assert draft["errors"]["name"]
         assert model.assignment_sets.count() == 1
 
     def test_get_remove_only_asks_the_question(self, client, model, named):
         response = client.get(address(model, f"{named.pk}/remove/"))
         assert response.status_code == 200
         assert AssignmentSet.objects.filter(pk=named.pk).exists()
-        props = island_props(response, "confirm-action")
-        assert props["submitLabel"] == "Remove model card"
-        assert props["submitVariant"] == "danger"
-        assert props["action"] == address(model, f"{named.pk}/remove/")
-        assert props["hidden"][0][0] == "revision"
-        assert props["hidden"][0][1] == named.modified.isoformat()
-        assert "have only its All equipment card" in props["notes"][1]["text"]
+        props = island_props(response, "model-cards")
+        assert props["action"] == "remove"
+        assert props["current"] == str(named.pk)
+        assert len(props["cards"]) == 2
+        assert props["cards"][1]["revision"] == named.modified.isoformat()
+        assert props["cards"][1]["removeHref"] == address(model, f"{named.pk}/remove/")
 
     def test_removing_the_last_card_leaves_all_equipment(self, client, model, named):
         events = LedgerEvent.objects.count()
@@ -248,10 +254,9 @@ class TestManagingModelCards:
         }
         assert cards[0].warning["tone"] == "warning"
         assert not cards[1].note
-        page = BeautifulSoup(response.content, "html.parser")
-        (host,) = page.select("[data-react-module*='/help-']")
-        props = json.loads(page.find(id=host["data-react-props"]).string)
-        assert props == cards[0].warning
+        props = island_props(response, "model-cards")
+        assert props["cards"][0]["warning"] == cards[0].warning
+        assert props["cards"][1]["warning"] is None
 
     @pytest.mark.parametrize(
         "slots,warned", [((2, 2), True), ((0, 0, 0), False), ((1,), False)]
@@ -265,7 +270,7 @@ class TestManagingModelCards:
     def test_a_card_name_is_escaped_in_the_page(self, client, model):
         save_model_card(model, name="<script>alert(1)</script>", assignments=[])
         drawn = client.get(address(model)).content.decode()
-        assert "&lt;script&gt;alert(1)&lt;/script&gt;" in drawn
+        assert r"\u003Cscript\u003Ealert(1)\u003C/script\u003E" in drawn
         assert "<script>alert(1)</script>" not in drawn
 
 
@@ -425,6 +430,245 @@ class TestModelCardPermissions:
         assert response.status_code == 200
         assert f'href="{address(model)}"' not in response.content.decode()
         assert 'aria-label="Model cards"' not in response.content.decode()
+
+
+def cards_json(client, model):
+    response = client.get(address(model), HTTP_ACCEPT="application/json")
+    assert response.status_code == 200
+    assert "no-store" in response["Cache-Control"]
+    return response.json()
+
+
+def command(page, action, *, name="", selected=(), card=None):
+    return {
+        "action": action,
+        "request_key": page["requestKey"],
+        "card": card["id"] if card else "",
+        "name": name,
+        "assignments": [str(item.pk) for item in selected],
+        "revision": card["revision"] if card else "",
+        "equipment_revision": page["equipmentRevision"],
+        "last": "1" if len(page["cards"]) == 2 else "0",
+    }
+
+
+def preview(client, model, data):
+    return client.get(
+        address(model),
+        {
+            "preview": "1",
+            "equipment_revision": data["equipment_revision"],
+            "assignments": data["assignments"],
+        },
+        HTTP_ACCEPT="application/json",
+    )
+
+
+def test_manage_model_cards(client, model, kit, endpoint_result):
+    events = LedgerEvent.objects.count()
+    equipment = set(Assignment.objects.values_list("pk", flat=True))
+    page = cards_json(client, model)
+    create = command(
+        page,
+        "create",
+        name="Riding kit",
+        selected=[kit["Cutter"], kit["Stiletto knife"]],
+    )
+    draft = preview(client, model, create)
+    assert draft.status_code == 200
+    projected = draft.json()["card"]
+    assert projected["rating"] == 150
+    assert projected["typeLine"] == "Fighter (Mounted)"
+    assert [weapon["name"] for weapon in projected["weapons"]] == ["Stiletto knife"]
+    assert not model.assignment_sets.exists()
+    created = endpoint_result(
+        client.post(address(model), create, HTTP_ACCEPT="application/json")
+    )
+    page = created["page"]
+    assert created["requestKey"] == create["request_key"] != page["requestKey"]
+    assert created["recorded"] and not created["replayed"]
+    assert page["cards"][1]["card"] == projected
+    assert page["cards"][1]["selected"] == sorted(create["assignments"])
+    assert page["cards"][1]["id"] == created["card"]
+    assert client.post(address(model), create).json()["replayed"]
+    assert model.assignment_sets.count() == 1
+
+    edit = command(page, "edit", name="Close range", card=page["cards"][1])
+    edited = endpoint_result(
+        client.post(address(model), edit, HTTP_ACCEPT="application/json")
+    )
+    page = edited["page"]
+    row = page["cards"][1]
+    assert row["name"] == "Close range"
+    assert row["card"]["rating"] == 55
+    assert row["card"]["typeLine"] == "Fighter"
+    assert row["revision"] != edit["revision"]
+    earlier = client.post(address(model), create).json()
+    assert earlier["replayed"] and earlier["warning"]
+    assert earlier["page"]["cards"] == page["cards"]
+
+    remove = command(page, "remove", card=row)
+    removed = endpoint_result(
+        client.post(address(model), remove, HTTP_ACCEPT="application/json")
+    )
+    assert [item["name"] for item in removed["page"]["cards"]] == ["All equipment"]
+    assert client.post(address(model), remove).json()["replayed"]
+    assert client.post(address(model), edit).json()["warning"]
+    assert not model.assignment_sets.exists()
+    assert set(Assignment.objects.values_list("pk", flat=True)) == equipment
+    assert LedgerEvent.objects.count() == events
+    assert_reconciled(model.gang)
+
+
+def test_card_refusals_keep_field_names_and_cannot_be_reused(
+    client, model, named, kit, make_profile
+):
+    page = cards_json(client, model)
+    duplicate = command(page, "create", name=" LONG RANGE ", selected=[kit["Cutter"]])
+    failed = client.post(address(model), duplicate)
+    assert failed.status_code == 422
+    assert failed.json()["errors"]["name"]
+    assert failed.json()["recorded"]
+    assert client.post(address(model), duplicate).json()["replayed"]
+    changed = client.post(address(model), {**duplicate, "name": "Other name"})
+    assert changed.status_code == 409
+    assert not changed.json().get("recorded")
+    assert changed.json()["code"] == "key_used"
+
+    other = hire(model.gang, make_profile("Other profile"), "Donna")
+    foreign = give_weapon(other, create_weapon("Stub gun", profiles=[("Shot", 0)]))
+    invalid = command(failed.json()["page"], "create", name="", selected=[foreign])
+    assert preview(client, model, invalid).status_code == 409
+    failed = client.post(address(model), invalid)
+    assert failed.status_code == 422
+    assert set(failed.json()["errors"]) == {"name", "assignments"}
+    assert model.assignment_sets.count() == 1
+
+
+def test_card_changes_and_last_removal_need_review(client, model, named, kit):
+    old = cards_json(client, model)
+    row = old["cards"][1]
+    removal = command(old, "remove", card=row)
+    other = save_model_card(model, name="Other card", assignments=[])
+    refused = client.post(address(model), removal)
+    assert refused.status_code == 409 and refused.json()["recorded"]
+    assert len(refused.json()["page"]["cards"]) == 3
+    other.delete()
+    replay = client.post(address(model), removal)
+    assert replay.status_code == 409 and replay.json()["replayed"]
+    assert len(replay.json()["page"]["cards"]) == 2
+    save_model_card(
+        model,
+        name="New name",
+        assignments=[kit["Cutter"]],
+        assignment_set=named,
+        revision=row["revision"],
+    )
+    for action in ["edit", "remove"]:
+        request = command(old, action, name="Stale", card=row)
+        request["request_key"] = str(uuid4())
+        response = client.post(address(model), request)
+        assert response.status_code == 409
+        assert response.json()["page"]["cards"][1]["name"] == "New name"
+    named.refresh_from_db()
+    assert list(named.assignments.all()) == [kit["Cutter"]]
+
+
+def test_no_preview_or_save_against_sold_equipment(client, model, named, kit):
+    page = cards_json(client, model)
+    data = command(
+        page,
+        "edit",
+        name="Old selection",
+        selected=[kit["Combat shotgun"]],
+        card=page["cards"][1],
+    )
+    sell(kit["Combat shotgun"])
+    stale = preview(client, model, data)
+    assert stale.status_code == 409
+    assert stale.json()["page"]["cards"][1]["selected"] == []
+    confirmation = command(page, "remove", card=page["cards"][1])
+    confirmation["request_key"] = str(uuid4())
+    assert client.post(address(model), confirmation).status_code == 409
+    response = client.post(address(model), data)
+    assert response.json()["code"] == "cards_changed"
+    assert response.status_code == 409
+    fresh = response.json()["page"]
+    assert fresh["equipmentRevision"] != page["equipmentRevision"]
+    assert fresh["cards"][1]["selected"] == []
+    assert fresh["cards"][1]["name"] == named.name
+    assert fresh["cards"][1]["card"]["rating"] == 55
+
+
+def test_receipts_and_previews_still_require_the_live_owner(client, model, named, kit):
+    page = cards_json(client, model)
+    data = command(page, "create", name="New card", selected=[kit["Cutter"]])
+    assert client.post(address(model), data).status_code == 200
+    client.logout()
+    assert client.post(address(model), data).status_code == 401
+    client.force_login(User.objects.create_user("other-player"))
+    assert preview(client, model, data).status_code == 404
+    assert client.post(address(model), data).status_code == 404
+
+
+def test_unknown_and_malformed_commands_do_not_write(client, model):
+    page = cards_json(client, model)
+    data = command(page, "create", name="Unknown")
+    for invalid in [
+        {"action": "sell"},
+        {"request_key": ""},
+        {"card": "bogus"},
+        {"action": "edit", "card": "bogus"},
+    ]:
+        assert client.post(address(model), {**data, **invalid}).status_code == 400
+    assert not model.assignment_sets.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_saves_of_the_same_card_run_once(client, model, kit):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from django.db import close_old_connections
+    from django.http import QueryDict
+
+    from n26.core.assignment_sets import change_model_card
+    from n26.core.models import Miniature, ModelChoiceReceipt
+
+    page = cards_json(client, model)
+    fields = command(page, "create", name="Both tabs", selected=[kit["Cutter"]])
+    barrier = Barrier(2)
+    actor = model.gang.owner
+
+    def save(_):
+        close_old_connections()
+        try:
+            data = QueryDict(mutable=True)
+            data.update(fields)
+            data.setlist("assignments", fields["assignments"])
+            instance = Miniature.objects.get(pk=model.pk)
+            barrier.wait(timeout=15)
+            return change_model_card(
+                instance,
+                actor=actor,
+                action="create",
+                card_id=None,
+                request_key=fields["request_key"],
+                data=data,
+            )
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(save, range(2)))
+    assert all(result["status"] == 200 for result in results)
+    assert sum(result["replayed"] for result in results) == 1
+    assert results[0]["card"] == results[1]["card"]
+    assert (
+        model.assignment_sets.count()
+        == ModelChoiceReceipt.objects.filter(gang=model.gang).count()
+        == 1
+    )
 
 
 class TestModelCardQueryGrowth:

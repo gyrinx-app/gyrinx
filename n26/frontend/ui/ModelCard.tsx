@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useAnchoredPlacement, useDismiss } from "./anchoredPanel";
 import {
+    Badge,
     ButtonLink,
     HelpPopover,
     Icon,
@@ -237,8 +238,9 @@ export function ModelStatusLink({
 
 export function ModelCard({
     card,
+    label,
     ...controls
-}: CardControls & { card: ModelCardData }) {
+}: CardControls & { card: ModelCardData; label?: string }) {
     const stored = card.stored;
     const override = stored.ratingOverride;
     return (
@@ -246,8 +248,8 @@ export function ModelCard({
             <ModelPreview
                 {...card}
                 presentation={{
-                    id: `model-${stored.id}`,
-                    label: `${card.name} model card`,
+                    id: stored.id ? `model-${stored.id}` : undefined,
+                    label: label ?? `${card.name} model card`,
                     dead: stored.status === "dead",
                     nameAction: stored.renameHref && (
                         <>
@@ -280,6 +282,11 @@ export function ModelCard({
                     ),
                     figures: (
                         <>
+                            {!stored.id && stored.statusLabel && (
+                                <Badge color={stored.statusColour}>
+                                    {stored.statusLabel}
+                                </Badge>
+                            )}
                             {stored.statusHref && (
                                 <ModelStatusLink
                                     href={stored.statusHref}

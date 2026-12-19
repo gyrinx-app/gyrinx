@@ -866,7 +866,7 @@ function Weapons({ weapons, columns }: { weapons: Weapon[]; columns: Stat[] }) {
 export function ModelPreview(
     props: ModelPreviewProps & {
         presentation?: {
-            id: string;
+            id?: string;
             label: string;
             nameAction: ReactNode;
             profileExtra: ReactNode;
