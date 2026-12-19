@@ -87,6 +87,61 @@ def button_states(page, directory):
     primary.blur()
     primary.hover()
     screenshot(variants, directory / "hover")
+    check_button_feedback(page)
+
+
+def check_button_feedback(page: Page):
+    """Every enabled style responds without shifting the surrounding controls."""
+    matrix = page.locator("#demo-disabled .demo-canvas button")
+    busy = page.locator('#demo-busy .demo-canvas button[data-busy="on"]')
+    expect(matrix.first).to_be_visible()
+    expect(busy.first).to_be_visible()
+    link = page.locator("#demo-states").get_by_role("link", name="Link button")
+    # Sample final colours even if the theme animates transitions.
+    style = page.add_style_tag(
+        content=".demo-canvas :is(button, a) { transition: none !important }"
+    )
+    paint = """el => {
+        const s = getComputedStyle(el);
+        return [[s.color, s.backgroundColor, s.borderColor, s.textDecorationLine,
+                 s.textDecorationThickness], [el.offsetWidth, el.offsetHeight]];
+    }"""
+    failures = []
+
+    def check(control):
+        page.mouse.move(0, 0)
+        label, available = control.evaluate("""el => [
+            [...el.classList].filter(c => c.startsWith("n26-button-")).join(" ") || el.innerText.trim(),
+            !el.disabled && el.dataset.busy !== "on" && el.ariaDisabled !== "true"
+        ]""")
+        rest, size = control.evaluate(paint)
+        control.hover()
+        hovered, hover_size = control.evaluate(paint)
+        assert size == hover_size, (label, size, hover_size)
+        if (rest != hovered) != available:
+            failures.append((label, "hover" if available else "unavailable hover"))
+        page.mouse.down()
+        try:
+            pressed, press_size = control.evaluate(paint)
+            assert size == press_size, (label, size, press_size)
+            if (hovered != pressed) != available:
+                failures.append((label, "press" if available else "unavailable press"))
+        finally:
+            # Release away from the button so the link never navigates.
+            page.mouse.move(0, 0)
+            page.mouse.up()
+
+    try:
+        for control in [*matrix.all(), *busy.all(), link]:
+            check(control)
+        # PhaseSettings guards its links while a schedule edit is pending.
+        for disabled in ("true", "false"):
+            link.evaluate("(el, value) => el.ariaDisabled = value", disabled)
+            check(link)
+    finally:
+        link.evaluate("el => el.removeAttribute('aria-disabled')")
+        style.evaluate("el => el.remove()")
+    assert not failures, f"Unexpected button feedback: {failures}"
 
 
 def credit_states(page, directory, command):
@@ -153,11 +208,9 @@ def check_workflow(name, theme, result):
     # targets in both the compact and the wide campaign table.
     if name == "campaign" and sys.platform == "linux":
         allowed.update([("target-size", "Ashen Choir")])
-    # The unselected model tabs measure 4.39:1 and the dark Save button 3.22:1.
+    # The unselected model tabs measure 4.39:1.
     if theme == "light" and name == "gang":
         allowed.update([("color-contrast", "Lore"), ("color-contrast", "Notes")])
-    if theme == "dark" and name.startswith("credits"):
-        allowed.update([("color-contrast", "Save")])
     if name == "hire":
         # Compact figure labels use abbreviations and sit beside their values.
         allowed.update(
@@ -303,6 +356,17 @@ def test_n26_examples_and_player_workflows_render_in_both_themes(
     gang.refresh_from_db()
     assert gang.credits == 100
     assert_reconciled(gang)
+
+
+@pytest.mark.parametrize("name", ["credits", "credits/invalid"])
+def test_dark_save_contrast_cannot_regress(name):
+    result = {
+        "layoutWidth": 375,
+        "overflow": 0,
+        "violations": [{"id": "color-contrast", "label": "Save"}],
+    }
+    with pytest.raises(AssertionError, match="Save"):
+        check_workflow(name, "dark", result)
 
 
 def test_a_new_contrast_failure_cannot_replace_an_allowed_one():

@@ -23,6 +23,10 @@
 @import "./print.css";
 @import "./tactics.css";
 
+/* A busy control still owns the pointer and shows progress. Only an
+   available action should respond to hover or press, including links. */
+@custom-variant available (&:where(:not(:disabled, [aria-disabled="true"], [data-busy="on"])));
+
 @source inline("bg-{red,orange,amber,yellow,lime,green,emerald,teal,cyan,sky,blue,indigo,violet,purple,fuchsia,pink,rose,slate,gray,zinc,neutral,stone}-{50,100,200,300,400,500,600,700,800,900,950}");
 
 @source inline("inline-block size-2 rounded-full bg-accent align-middle");
