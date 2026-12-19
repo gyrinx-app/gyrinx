@@ -1,3 +1,4 @@
+import { CampaignSettings, type Settings } from "./CampaignSettings";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi, afterEach } from "vitest";
 import {
@@ -48,6 +49,8 @@ const counter: CampaignAdditionProps = {
 
 const label: CampaignAdditionProps = {
     kind: "label",
+    requestKey: "label-key",
+    recoveryKey: "create-label",
     title: "Add a label",
     lead: "An optional set of categories gangs can be placed into, such as factions.",
     action: "/n26/campaigns/dust/labels/add/",
@@ -229,6 +232,7 @@ it("keeps the submit control busy after the form is sent", () => {
 });
 
 afterEach(() => {
+    history.replaceState(null, "", "/");
     sessionStorage.clear();
     vi.unstubAllGlobals();
 });
@@ -252,4 +256,240 @@ it("keeps the starting value when a counter name is taken", async () => {
     expect(await screen.findByText("Name taken.")).toBeTruthy();
     expect(screen.getByRole("spinbutton")).toHaveProperty("value", "9");
     expect(screen.getByText("Please fix 1 issue in the form.")).toBeTruthy();
+});
+
+const settings: Settings = {
+    kind: "settings",
+    action: counter.cancelUrl,
+    viewer: "arb",
+    counter,
+    label,
+    shared: "Reputation comes with Dust Falls.",
+    counters: [{ id: "r", name: "Reputation", opening: 0 }],
+    labels: [],
+    archived: [],
+};
+const alignment = {
+    id: "a",
+    name: "Alignment",
+    archive_href: "/archive/a/",
+    options: ["Law Abiding", "Outlaw"],
+};
+const active = { ...settings, labels: [alignment] };
+const archived: Settings = {
+    ...settings,
+    archived: [
+        { id: "a", kind: "label", href: "/restore/a/", name: "Alignment" },
+    ],
+};
+
+function renderSettings(page: Settings = active) {
+    history.replaceState(null, "", page.action);
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+        configurable: true,
+        value(this: HTMLDialogElement) {
+            this.setAttribute("open", "");
+        },
+    });
+    Object.defineProperty(HTMLDialogElement.prototype, "close", {
+        configurable: true,
+        value(this: HTMLDialogElement) {
+            this.removeAttribute("open");
+        },
+    });
+    return render(<CampaignSettings {...page} />);
+}
+
+function preview(restore = false) {
+    return Response.json({
+        command: {
+            viewer: "arb",
+            requestKey: restore ? "restored" : "archived",
+            revision: "earlier",
+        },
+        title: restore ? "Unarchive Alignment?" : "Archive Alignment?",
+        submitLabel: restore ? "Unarchive label" : "Archive label",
+        submitVariant: restore ? "success" : "danger",
+        cancelLabel: "Cancel",
+        action: restore ? "/restore/a/" : alignment.archive_href,
+        cancelUrl: settings.action,
+        csrfToken: "csrf",
+        facts: [],
+        hidden: [],
+        notes: [],
+        alerts: [],
+        bullets: [],
+        errors: [],
+        sections: [
+            {
+                title: "Affected gangs",
+                lines: [{ label: "Ash Wolves", value: "Outlaw", muted: false }],
+            },
+        ],
+    });
+}
+function updated(key: string, page: Settings) {
+    return Response.json({ requestKey: key, settings: page, notice: "Saved." });
+}
+
+it("shows errors beside options and keeps the label name", async () => {
+    const request = vi
+        .fn()
+        .mockResolvedValueOnce(
+            Response.json(
+                { errors: { options: ["Outlaw is listed twice."] } },
+                { status: 422 },
+            ),
+        );
+    vi.stubGlobal("fetch", request);
+    render(<CampaignAddition {...label} />);
+    fireEvent.submit(submitted("Add label").form);
+    expect(await screen.findByText("Outlaw is listed twice.")).toBeTruthy();
+    expect(screen.getByText("Please fix 1 issue in the form.")).toBeTruthy();
+    expect(screen.getByLabelText("Name *")).toHaveProperty(
+        "value",
+        "Alignment",
+    );
+    const options = screen.getByLabelText("Options *");
+    expect(options.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(options, { target: { value: "Outlaw" } });
+    expect(screen.queryByText("Outlaw is listed twice.")).toBeNull();
+    expect(request.mock.calls[0][0]).toBe(label.action);
+});
+
+it("adds a label and a counter without leaving settings", async () => {
+    const request = vi
+        .fn()
+        .mockResolvedValueOnce(updated("label-key", active))
+        .mockResolvedValueOnce(
+            updated("key", {
+                ...active,
+                counters: [{ name: "Meat", id: "m", opening: 4 }],
+            }),
+        );
+    vi.stubGlobal("fetch", request);
+    renderSettings(settings);
+    expect(
+        screen.queryByRole("link", { name: "Archive Reputation" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("link", { name: "Add label" }));
+    expect(location.search).toContain("add=label");
+    fireEvent.submit(submitted("Add label").form);
+    expect(await screen.findByText("Law Abiding · Outlaw")).toBeTruthy();
+    expect(location.pathname + location.search).toBe(settings.action);
+    fireEvent.click(screen.getByRole("link", { name: "Add counter" }));
+    fireEvent.change(screen.getByLabelText("Name *"), {
+        target: { value: "Meat" },
+    });
+    fireEvent.change(screen.getByLabelText("Starting value *"), {
+        target: { value: "4" },
+    });
+    fireEvent.submit(submitted("Add counter").form);
+    expect(await screen.findByText("Starting value 4")).toBeTruthy();
+    expect(request.mock.calls[0][0]).toBe(label.action + "?settings=1");
+    expect(Object.fromEntries(request.mock.calls[0][1].body)).toMatchObject({
+        name: "Alignment",
+        options: "Law Abiding\nOutlaw",
+        request_key: "label-key",
+    });
+    expect(Object.fromEntries(request.mock.calls[1][1].body)).toMatchObject({
+        name: "Meat",
+        opening: "4",
+        request_key: "key",
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("previews archive and restore and updates the affected lists", async () => {
+    const request = vi
+        .fn()
+        .mockResolvedValueOnce(preview())
+        .mockResolvedValueOnce(updated("archived", archived))
+        .mockResolvedValueOnce(preview(true))
+        .mockResolvedValueOnce(updated("restored", active));
+    vi.stubGlobal("fetch", request);
+    renderSettings();
+    fireEvent.click(screen.getByRole("link", { name: "Archive Alignment" }));
+    expect(await screen.findByText("Ash Wolves")).toBeTruthy();
+    expect(screen.getByText("Outlaw")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Archive label" }));
+    const restore = await screen.findByRole("link", {
+        name: "Unarchive Alignment",
+    });
+    expect(document.activeElement).toBe(restore);
+    fireEvent.click(restore);
+    expect(await screen.findByText("Ash Wolves")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Unarchive label" }));
+    expect(await screen.findByText("Law Abiding · Outlaw")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Archived" })).toBeNull();
+    expect(document.activeElement).toBe(
+        screen.getByRole("link", { name: "Archive Alignment" }),
+    );
+    expect(request.mock.calls[1][0]).toBe("/archive/a/?settings=1");
+    expect(request.mock.calls[3][0]).toBe("/restore/a/?settings=1");
+    expect(Object.fromEntries(request.mock.calls[1][1].body)).toMatchObject({
+        request_key: "archived",
+        revision: "earlier",
+    });
+});
+
+it("keeps both label errors until each field is corrected and retries exactly", async () => {
+    const request = vi
+        .fn()
+        .mockResolvedValueOnce(
+            Response.json(
+                { errors: { name: ["Name taken."], options: ["Duplicate."] } },
+                { status: 422 },
+            ),
+        )
+        .mockRejectedValueOnce(new Error("Lost response"))
+        .mockResolvedValueOnce(updated("label-key", active));
+    vi.stubGlobal("fetch", request);
+    renderSettings(settings);
+    fireEvent.click(screen.getByRole("link", { name: "Add label" }));
+    fireEvent.submit(submitted("Add label").form);
+    expect(
+        await screen.findByText("Please fix 2 issues in the form."),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Name *"), {
+        target: { value: "Side" },
+    });
+    expect(screen.queryByText("Name taken.")).toBeNull();
+    expect(screen.getByText("Duplicate.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Options *"), {
+        target: { value: "Rebel\nGuild" },
+    });
+    fireEvent.submit(submitted("Add label").form);
+    fireEvent.click(await screen.findByRole("button", { name: "Retry save" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    expect(String(request.mock.calls[1][1].body)).toBe(
+        String(request.mock.calls[2][1].body),
+    );
+});
+
+it("reviews changed settings after another arbitrator tab archived the label", async () => {
+    const request = vi
+        .fn()
+        .mockResolvedValueOnce(preview())
+        .mockResolvedValueOnce(
+            Response.json(
+                { errors: { __all__: ["Gang values changed."] } },
+                { status: 409 },
+            ),
+        )
+        .mockResolvedValueOnce(Response.json(archived));
+    vi.stubGlobal("fetch", request);
+    renderSettings();
+    fireEvent.click(screen.getByRole("link", { name: "Archive Alignment" }));
+    fireEvent.click(
+        await screen.findByRole("button", { name: "Archive label" }),
+    );
+    fireEvent.click(
+        await screen.findByRole("button", { name: "Review changes" }),
+    );
+    expect(
+        await screen.findByRole("link", { name: "Unarchive Alignment" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(location.pathname + location.search).toBe(settings.action);
 });

@@ -213,7 +213,30 @@ def _legacy_picker_replay(previous, payload, gang, slot_key, data):
     return contexts[0] == contexts[1]
 
 
-def change(gang, actor, slot_key, data, *, here, back, campaign_dialog=False):
+def label_revision(found):
+    """Identify the carrier and its current picks, even if a gang chose the same value again."""
+    from hashlib import sha256
+
+    facts = [
+        str(found.anchor.pk),
+        str(found.anchor.modified),
+        str(found.slot.identity.pk),
+        *sorted(str(p.assignment.pk) for p in _settled(found)),
+    ]
+    return sha256("|".join(facts).encode()).hexdigest()
+
+
+def change(
+    gang,
+    actor,
+    slot_key,
+    data,
+    *,
+    here,
+    back,
+    campaign_dialog=False,
+    table_revision=None,
+):
     """Apply one actor-bound command, retaining its canonical result atomically.
 
     The adapters validate here and back as local navigation. Neither credentials
@@ -240,6 +263,20 @@ def change(gang, actor, slot_key, data, *, here, back, campaign_dialog=False):
         "back": back,
         "campaign_dialog": campaign_dialog,
     }
+    if table_revision is not None:
+        payload["table_revision"] = table_revision
+        if (
+            not campaign_dialog
+            or intent not in {"choose", "remove"}
+            or values["remove"]
+            or values["roll"]
+            or values["rolled"]
+        ):
+            form.add_error("thing", "Choose one of the listed options.")
+            return result
+        if not values["thing"]:
+            form.add_error("thing", "Choose an option.")
+            return result
     try:
         with choice_operation(gang, [slot_key], actor=actor) as op:
             gang.refresh_from_db()
@@ -256,6 +293,13 @@ def change(gang, actor, slot_key, data, *, here, back, campaign_dialog=False):
                         previous.payload, payload, gang, slot_key, data
                     )
                 ):
+                    if table_revision is not None:
+                        result.terminal = True
+                        form.add_error(
+                            None,
+                            "This form has already been used. Review the latest choice.",
+                        )
+                        return result
                     raise Refusal(
                         "This form was already used for another choice. Reload the page."
                     )
@@ -268,9 +312,23 @@ def change(gang, actor, slot_key, data, *, here, back, campaign_dialog=False):
             else:
                 try:
                     found = find_slot(gang, slot_key)
+                    if table_revision is not None:
+                        _campaign_label_or_404(gang, found, active_only=True)
                 except Http404:
                     found = None
-                if found is None and intent != "restore":
+                if (
+                    found is not None
+                    and table_revision is not None
+                    and label_revision(found) != table_revision
+                ):
+                    stored = {
+                        "format": FORMAT,
+                        "outcome": "unavailable",
+                        "message": "This label has changed. Review the latest choice before saving.",
+                        "next_url": back,
+                        "facts": {},
+                    }
+                elif found is None and intent != "restore":
                     stored = {
                         "format": FORMAT,
                         "outcome": "unavailable",
@@ -291,8 +349,15 @@ def change(gang, actor, slot_key, data, *, here, back, campaign_dialog=False):
                         "written": [str(key) for key in op.written],
                     }
                 else:
-                    if campaign_dialog and found is not None:
+                    if campaign_dialog and table_revision is None:
                         _campaign_label_or_404(gang, found)
+                    if (
+                        table_revision is not None
+                        and intent == "remove"
+                        and found.slot.max_picks <= 1
+                    ):
+                        form.add_error("thing", "Choose one of the listed options.")
+                        return result
                     message = ""
                     facts = {"action": intent}
                     next_url = here
@@ -1059,10 +1124,13 @@ def _host(found):
     return {}
 
 
-def _campaign_label_or_404(gang, found):
+def _campaign_label_or_404(gang, found, *, active_only=False):
     from n26.core.models import CampaignMembership
 
-    membership = CampaignMembership.objects.filter(gang=gang, left__isnull=True).first()
+    memberships = CampaignMembership.objects.filter(gang=gang, left__isnull=True)
+    if active_only:
+        memberships = memberships.filter(campaign__archived=False)
+    membership = memberships.first()
     if membership is None or found.miniature is not None:
         raise Http404("No such campaign label")
     carriers = {membership.type_carrier_id, membership.additions_carrier_id}

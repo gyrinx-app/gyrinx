@@ -570,3 +570,201 @@ test("saving a counter refreshes sorted rows and returns focus to its pencil", a
     expect(gangNames()).toEqual(["Gamma", "Alpha", "Beta"]);
     expect(document.activeElement).toBe(pencil());
 });
+
+function labelTable() {
+    const table = props();
+    table.sort = "-rating";
+    table.group = "label:division";
+    table.gangs[0].labelHrefs = ["/choose/Beta/"];
+    return table;
+}
+function showLabels(query = "") {
+    HTMLDialogElement.prototype.showModal = function () {
+        this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+        this.open = false;
+    };
+    history.replaceState(
+        null,
+        "",
+        "/campaign/?sort=-rating&group=label%3Adivision&asset_sort=-income&asset_group=holder" +
+            query +
+            "#gangs",
+    );
+    render(<CampaignGangs {...labelTable()} onOpenDialog={vi.fn()} />);
+}
+function choice() {
+    return Response.json({
+        action: "/choose/Beta/",
+        commandHref: "/choose/Beta/command/?dialog=campaign&display=table",
+        title: "Division",
+        gangName: "Beta",
+        csrfToken: "csrf",
+        requestKey: "pick",
+        revision: "before",
+        recoveryKey: "beta-label",
+        back: "/campaign/?sort=-rating&group=label%3Adivision&asset_sort=-income&asset_group=holder#gangs",
+        offer: {
+            takesSeveral: false,
+            groups: [
+                {
+                    options: [
+                        {
+                            key: "up",
+                            name: "Upper",
+                            current: false,
+                            control: "",
+                        },
+                        {
+                            key: "down",
+                            name: "Lower",
+                            current: true,
+                            control: "",
+                        },
+                    ],
+                },
+            ],
+        },
+    });
+}
+function moved() {
+    const table = labelTable();
+    table.gangs[0].labels = ["Upper"];
+    table.gangs[0].sortValues["label:division"] = "upper";
+    return Response.json({
+        requestKey: "pick",
+        table,
+        notice: "Beta joined Upper.",
+    });
+}
+const editLabel = () =>
+    screen.getByRole("link", { name: "Edit Division for Beta" });
+const saveLabel = () => screen.getByRole("button", { name: "Save" });
+
+test("edits the grouped label and moves the gang without losing table preferences", async () => {
+    const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(choice())
+        .mockResolvedValueOnce(moved());
+    vi.stubGlobal("fetch", fetchMock);
+    showLabels();
+    expect(
+        screen.queryByRole("link", { name: "Edit Division for Alpha" }),
+    ).toBeNull();
+    expect(gangNames()).toEqual(["Beta", "Alpha", "Gamma"]);
+    const previous = location.href;
+    fireEvent.click(editLabel());
+    expect(location.search).toContain("edit_label=Beta%3Alabel%3Adivision");
+    const upper = await screen.findByRole("radio", { name: "Upper" });
+    expect(screen.getByRole("radio", { name: "Lower" })).toHaveProperty(
+        "checked",
+        true,
+    );
+    fireEvent.click(upper);
+    fireEvent.click(saveLabel());
+    expect(await screen.findByText("Beta joined Upper.")).toBeTruthy();
+    expect(editLabel()).toBe(document.activeElement);
+    expect(screen.queryByText("Lower")).toBeNull();
+    expect(location.href).toBe(previous);
+    expect(
+        new URL(fetchMock.mock.calls[0][0], location.href).searchParams.get(
+            "display",
+        ),
+    ).toBe("table");
+    expect(Object.fromEntries(fetchMock.mock.calls[1][1].body)).toMatchObject({
+        thing: "up",
+        act: "choose",
+        revision: "before",
+        request_key: "pick",
+        returning:
+            "/campaign/?sort=-rating&group=label%3Adivision&asset_sort=-income&asset_group=holder#gangs",
+    });
+});
+
+test("keeps a rejected choice editable and freezes an uncertain label save until retry", async () => {
+    const request = vi
+        .fn()
+        .mockResolvedValueOnce(choice())
+        .mockResolvedValueOnce(
+            Response.json(
+                { errors: { thing: ["Choose an available option."] } },
+                { status: 422 },
+            ),
+        )
+        .mockRejectedValueOnce(new Error("lost"))
+        .mockResolvedValueOnce(moved());
+    vi.stubGlobal("fetch", request);
+    showLabels("&edit_label=Beta%3Alabel%3Adivision");
+    const upper = await screen.findByRole("radio", { name: "Upper" });
+    fireEvent.click(saveLabel());
+    expect(await screen.findByText("Choose an available option.")).toBeTruthy();
+    expect(screen.getByText("Please fix 1 issue in the form.")).toBeTruthy();
+    fireEvent.click(upper);
+    expect(screen.queryByText("Choose an available option.")).toBeNull();
+    fireEvent.click(saveLabel());
+    const retry = await screen.findByRole("button", { name: "Retry save" });
+    expect(upper.closest("fieldset[disabled]")).toBeTruthy();
+    fireEvent.click(retry);
+    expect(await screen.findByText("Beta joined Upper.")).toBeTruthy();
+    expect(String(request.mock.calls[2][1].body)).toEqual(
+        String(request.mock.calls[3][1].body),
+    );
+});
+
+test("drops an archived grouping on review while keeping the inventory view", async () => {
+    const table = labelTable();
+    table.labels = [];
+    table.gangs.forEach((gang) => {
+        gang.labels = [];
+        gang.labelHrefs = [];
+    });
+    const request = vi
+        .fn()
+        .mockResolvedValueOnce(choice())
+        .mockResolvedValueOnce(
+            Response.json(
+                { table, errors: { __all__: ["This label was archived."] } },
+                { status: 409 },
+            ),
+        );
+    vi.stubGlobal("fetch", request);
+    showLabels();
+    fireEvent.click(editLabel());
+    fireEvent.click(await screen.findByRole("radio", { name: "Upper" }));
+    fireEvent.click(saveLabel());
+    fireEvent.click(
+        await screen.findByRole("button", { name: "Review changes" }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+        screen.queryByRole("link", { name: "Edit Division for Beta" }),
+    ).toBeNull();
+    const search = new URLSearchParams(location.search);
+    expect(search.get("group")).toBe("");
+    expect(search.get("asset_sort")).toBe("-income");
+    expect(search.get("sort")).toBe("-rating");
+});
+
+test("ignores a late label load when the owner goes Back", async () => {
+    let resolve!: (response: Response) => void;
+    vi.stubGlobal(
+        "fetch",
+        vi.fn(
+            () =>
+                new Promise<Response>((done) => {
+                    resolve = done;
+                }),
+        ),
+    );
+    showLabels();
+    const previous = location.href;
+    fireEvent.click(editLabel());
+    await act(async () => {
+        history.replaceState(null, "", previous);
+        dispatchEvent(new PopStateEvent("popstate"));
+        resolve(choice());
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(location.href).toBe(previous);
+});

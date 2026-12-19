@@ -22,6 +22,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.vary import vary_on_headers
 
 # Preserve the chooser import surface while native card and asset callers migrate.
 from n26.core.choice_workflow import (
@@ -154,7 +155,7 @@ def _choice_addresses(request, gang, slot):
     return here, back, returning
 
 
-def _choice_feedback(request, gang, result):
+def _choice_feedback(request, gang, result, *, inline=False):
     from n26.analytics import EventVerb, N26Noun, record
 
     if not result.replayed:
@@ -202,7 +203,7 @@ def _choice_feedback(request, gang, result):
                     gang,
                     offer=facts["offer"],
                 )
-    if result.message:
+    if result.message and not inline:
         message = result.message
         if result.replayed and result.facts.get("action") in {"dismiss", "restore"}:
             action = (
@@ -233,6 +234,7 @@ def _choice_feedback(request, gang, result):
 
 @login_required
 @never_cache
+@vary_on_headers("Accept")
 @require_http_methods(["GET", "POST"])
 def choose(request, pk, slot):
     """Only the current gang owner may inspect or resolve a computed choice."""
@@ -278,7 +280,19 @@ def choose(request, pk, slot):
                 step="resume",
             )
         if request.GET.get("dialog") == "campaign":
-            _campaign_label_or_404(gang, found)
+            table = request.GET.get("display") == "table"
+            _campaign_label_or_404(gang, found, active_only=table)
+            if (
+                request.method == "GET"
+                and table
+                and request.get_preferred_type(["text/html", "application/json"])
+                == "application/json"
+            ):
+                return JsonResponse(
+                    choice_display.table_label(
+                        request, gang, slot, found, here=here, back=back
+                    )
+                )
     form = result.form if result else choice_workflow.initial(found)
     context = {"gang": gang}
     props = choice_display.picker(
@@ -310,6 +324,24 @@ def choose(request, pk, slot):
     return response
 
 
+def _label_table(request, gang, back):
+    from n26.core.campaign_table import gang_table_props
+    from n26.core.models import CampaignMembership
+    from n26.core.views.campaigns import refreshed_gang_table
+
+    campaign_id = (
+        CampaignMembership.objects.filter(
+            gang=gang, left__isnull=True, campaign__archived=False
+        )
+        .values_list("campaign_id", flat=True)
+        .first()
+    )
+    if campaign_id is None:
+        return None
+    sheet = refreshed_gang_table(request, campaign_id, back)
+    return gang_table_props(sheet) if sheet else None
+
+
 @never_cache
 @require_POST
 def choose_command(request, pk, slot):
@@ -322,6 +354,10 @@ def choose_command(request, pk, slot):
         return JsonResponse({"error": "Sign in again to save this choice."}, status=401)
     gang = _own_gang_or_404(request, pk)
     here, back, returning = _choice_addresses(request, gang, slot)
+    table = (
+        request.GET.get("dialog") == "campaign"
+        and request.GET.get("display") == "table"
+    )
     result = choice_workflow.change(
         gang,
         request.user,
@@ -330,8 +366,22 @@ def choose_command(request, pk, slot):
         here=here,
         back=back,
         campaign_dialog=request.GET.get("dialog") == "campaign",
+        table_revision=request.POST.get("revision", "") if table else None,
     )
     if result.saved:
+        if table and result.next_url in {here, back}:
+            snapshot = _label_table(request, gang, back)
+            if snapshot:
+                _choice_feedback(request, gang, result, inline=True)
+                return JsonResponse(
+                    {
+                        "requestKey": request.POST["request_key"],
+                        "table": snapshot,
+                        "notice": "This choice was already saved."
+                        if result.replayed
+                        else result.message,
+                    }
+                )
         _choice_feedback(request, gang, result)
         if (
             request.GET.get("dialog") == "campaign"
@@ -360,10 +410,10 @@ def choose_command(request, pk, slot):
             return JsonResponse({"nextUrl": result.next_url, "page": page})
         return JsonResponse({"nextUrl": result.next_url})
     if result.terminal:
-        return JsonResponse(
-            {"code": "choice_unavailable", "errors": dict(result.form.errors)},
-            status=409,
-        )
+        conflict = {"code": "choice_unavailable", "errors": dict(result.form.errors)}
+        if table:
+            conflict["table"] = _label_table(request, gang, back)
+        return JsonResponse(conflict, status=409)
     return JsonResponse({"errors": dict(result.form.errors)}, status=422)
 
 

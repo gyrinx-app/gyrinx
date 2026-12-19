@@ -22,6 +22,7 @@ from django.views.decorators.vary import vary_on_headers
 from n26.core.invite_pages import invitation_panel
 from n26.core.listing import DANGER, LINK, SECONDARY, Action
 from n26.core.post_cycle import links as post_cycle_links
+from n26.core.views import campaign_additions
 from n26.core.views.campaign_table_pages import (
     campaign_table_page,
     campaign_tables_page,
@@ -415,6 +416,31 @@ def more_actions(campaign, *, yours, playing=False, schedule_href=""):
     return actions
 
 
+def refreshed_gang_table(request, campaign_id, back, focus=""):
+    """Refresh the campaign a counter or label was edited from, preserving its view."""
+    from urllib.parse import urlsplit
+
+    sheet = None
+    if (
+        urlsplit(back).path == reverse("n26-campaign", args=[campaign_id])
+        and request.user.is_authenticated
+    ):
+        from n26.core.render import render_campaign
+
+        campaign = _any_campaign_or_404(request, campaign_id, with_owner_badge=False)
+        sheet = render_campaign(campaign, viewer=request.user)
+        _fill_addresses(
+            sheet,
+            campaign,
+            yours=campaign.owner_id == request.user.pk,
+            viewer=request.user,
+            request=request,
+            current_url=back,
+        )
+        sheet.table_focus_counter = focus
+    return sheet
+
+
 def _fill_addresses(sheet, campaign, *, yours, viewer, request=None, current_url=""):
     """Add role-specific URLs to a sheet for full-page and partial responses."""
     from django.urls import reverse
@@ -458,6 +484,11 @@ def _fill_addresses(sheet, campaign, *, yours, viewer, request=None, current_url
             line.remove_href = reverse(
                 "n26-campaign-remove-gang", args=[campaign.pk, line.gang_id]
             )
+        if line.yours and not campaign.archived:
+            line.label_hrefs = [
+                reverse("n26-choose", args=[line.gang_id, key]) if key else ""
+                for key in line.label_keys
+            ]
         # Counter controls follow the same owner/arbitrator permissions as gang sheets.
         if yours or line.yours:
             for counter in line.counters:
@@ -1188,29 +1219,25 @@ def save_scenario(request, pk):
     )
 
 
+@never_cache
+@vary_on_headers("Accept")
 @login_required
 def edit_campaign(request, pk):
     """Edit campaign settings, custom asset types, counters and labels."""
-    from django.db.models import Q
     from django.urls import reverse
 
     from n26.analytics import EventVerb, N26Noun, record
-    from n26.core.campaigns import archived_additions, campaign_operation
+    from n26.core.campaigns import campaign_operation
     from n26.core.forms import EditCampaignForm
-    from n26.library.models import DefaultAssignment
 
     found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
     tab = request.GET.get("tab", "general")
     if tab not in ("counters-and-labels", "asset-types") or request.method == "POST":
         tab = "general"
     edit_url = reverse("n26-edit-campaign", args=[found.pk])
-    counters = []
-    labels = []
+    additions = {}
     asset_types = []
     shared_asset_types = ""
-    shared_definitions = ""
-    archived_counters = []
-    archived_labels = []
 
     if request.method == "POST":
         form = EditCampaignForm(request.POST)
@@ -1266,65 +1293,12 @@ def edit_campaign(request, pk):
 
     else:
         form = None
-        members = (
-            DefaultAssignment.objects.filter(
-                default_set_id__in=(
-                    found.campaign_type.built_ins_id,
-                    found.additions.built_ins_id,
-                ),
-                archived=False,
-            )
-            .filter(Q(counter__isnull=False) | Q(slot__isnull=False))
-            .select_related("counter", "slot")
-            .order_by("position", "pk")
-        )
-        shared = []
-        for member in members:
-            if member.counter_id:
-                item = {"name": str(member.counter), "opening": member.amount}
-                counters.append(item)
-                thing, route = member.counter, "n26-campaign-archive-counter"
-            else:
-                item = {"name": member.slot.choice_label}
-                labels.append(item)
-                thing, route = member.slot, "n26-campaign-archive-label"
-            # Archive only campaign additions; shared definitions remain read-only.
-            if (
-                member.default_set_id == found.additions.built_ins_id
-                and thing.pack_id == found.pack_id
-            ):
-                item["archive_href"] = reverse(route, args=[found.pk, member.pk])
-            else:
-                shared.append(item["name"])
-        if len(shared) == 1:
-            shared_definitions = (
-                f"{shared[0]} comes with {found.campaign_type}. "
-                "You cannot archive it here."
-            )
-        elif shared:
-            names = f"{', '.join(shared[:-1])} and {shared[-1]}"
-            shared_definitions = (
-                f"{names} come with {found.campaign_type}. "
-                "You cannot archive them here."
-            )
-        archived_counters = [
-            {
-                "name": str(member.counter),
-                "unarchive_href": reverse(
-                    "n26-campaign-unarchive-counter", args=[found.pk, member.pk]
-                ),
-            }
-            for member in archived_additions(found, "counter")
-        ]
-        archived_labels = [
-            {
-                "name": member.slot.choice_label,
-                "unarchive_href": reverse(
-                    "n26-campaign-unarchive-label", args=[found.pk, member.pk]
-                ),
-            }
-            for member in archived_additions(found, "slot")
-        ]
+        additions = campaign_additions.definitions(request, found)
+        if (
+            request.get_preferred_type(["text/html", "application/json"])
+            == "application/json"
+        ):
+            return JsonResponse(additions["settings"])
 
     _badge_a_redrawn_page(request, found)
     return render(
@@ -1358,13 +1332,9 @@ def edit_campaign(request, pk):
                     "current": tab == "asset-types",
                 },
             ],
-            "counters": counters,
-            "labels": labels,
+            **additions,
             "asset_types": asset_types,
             "shared_asset_types": shared_asset_types,
-            "shared_definitions": shared_definitions,
-            "archived_counters": archived_counters,
-            "archived_labels": archived_labels,
         },
     )
 
@@ -2365,6 +2335,7 @@ def _addition_page(
     *,
     island=None,
     command_kind=None,
+    inline_settings=False,
     **context,
 ):
     """Validate and run a campaign-addition form through campaign_operation.
@@ -2381,6 +2352,12 @@ def _addition_page(
 
     from n26.core.campaigns import campaign_operation
     from n26.core.operations import FieldRefusal, Refusal
+
+    def success(message):
+        if json_command and inline_settings and request.GET.get("settings") == "1":
+            return campaign_additions.updated_settings(request, campaign, message)
+        _addition_feedback(request, key, message)
+        return JsonResponse({"nextUrl": back}) if json_command else redirect(back)
 
     key = None
     digest = None
@@ -2410,15 +2387,16 @@ def _addition_page(
                 if campaign.owner_id != request.user.pk or campaign.archived:
                     raise Http404
                 replay = (
-                    key
-                    and campaign.events.filter(
-                        batch=key, kind=command_kind, actor=request.user
+                    list(
+                        campaign.events.filter(batch=key)
+                        .order_by()
+                        .values_list("actor_id", "kind", "command_digest")
                     )
-                    .only("command_digest")
-                    .first()
+                    if key
+                    else []
                 )
                 if replay:
-                    if replay.command_digest != digest:  # ty: ignore[missing-union-attribute]  # a truthy `key and row` is the event; a missing key is falsy
+                    if (request.user.pk, command_kind, digest) not in replay:
                         form.add_error(
                             None,
                             "These fields could not be matched to the earlier save. Review the current form.",
@@ -2427,14 +2405,7 @@ def _addition_page(
                             return _campaign_form_errors(form, status=409)
                         valid = False
                     else:
-                        _addition_feedback(
-                            request, key, "This change was already saved."
-                        )
-                        return (
-                            JsonResponse({"nextUrl": back})
-                            if json_command
-                            else redirect(back)
-                        )
+                        return success("This change was already saved.")
                 elif valid:
                     if key:
                         op.batch = key
@@ -2450,10 +2421,7 @@ def _addition_page(
             )
         else:
             if valid:
-                _addition_feedback(request, key, said)
-                return (
-                    JsonResponse({"nextUrl": back}) if json_command else redirect(back)
-                )
+                return success(said)
     if command_kind and _campaign_form_json(request):
         return _campaign_form_errors(form, inline=True)
     _badge_a_redrawn_page(request, campaign)
@@ -2629,12 +2597,9 @@ def new_asset(request, pk):
     )
 
 
-def _campaign_settings_url(campaign):
-    from django.urls import reverse
-
-    return reverse("n26-edit-campaign", args=[campaign.pk]) + "?tab=counters-and-labels"
-
-
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "POST"])
 @_campaign_form_login
 def add_counter(request, pk):
     """Give every gang in the campaign a counter, opening at a value."""
@@ -2650,7 +2615,7 @@ def add_counter(request, pk):
         )
         return f"Added the counter {counter}. Every gang starts at {data['opening']}."
 
-    back = _campaign_settings_url(found)
+    back = campaign_additions.settings_url(found)
     from n26.core.addition_pages import add_counter_page
 
     return _addition_page(
@@ -2663,23 +2628,30 @@ def add_counter(request, pk):
         if _campaign_form_json(request)
         else back,
         command_kind=CampaignEvent.Kind.COUNTER_ADDED,
+        inline_settings=True,
         island=lambda: add_counter_page(request, found, form, back),
     )
 
 
-@login_required
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "POST"])
+@_campaign_form_login
 def add_label(request, pk):
     """Add a fixed-option label to every gang in the campaign."""
     from n26.core.forms import AddLabelForm
+    from n26.core.models import CampaignEvent
 
     found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
-    form = AddLabelForm(request.POST or None)
+    form = AddLabelForm(request.POST if request.method == "POST" else None)
 
-    def act(op, data):
-        slot = op.add_label(data["name"], data["options"])
+    def act(op, data, *, command_digest):
+        slot = op.add_label(
+            data["name"], data["options"], command_digest=command_digest
+        )
         return f"Added the label {slot.choice_label}. Every gang picks one option."
 
-    back = _campaign_settings_url(found)
+    back = campaign_additions.settings_url(found)
     from n26.core.addition_pages import add_label_page
 
     return _addition_page(
@@ -2689,209 +2661,28 @@ def add_label(request, pk):
         "n26/add_label.html",
         act,
         back,
+        command_kind=CampaignEvent.Kind.LABEL_ADDED,
+        inline_settings=True,
         island=lambda: add_label_page(request, found, form, back),
     )
 
 
-@login_required
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "POST"])
+@_campaign_form_login
 def archive_addition(request, pk, member_pk, kind):
-    """Confirm and archive a campaign-added counter or label.
-
-    Only the campaign's own additions are reachable. Show affected gang values
-    and any refusal caused by rules that still reference the addition.
-    """
-    from django.http import Http404
-
-    from n26.core.campaigns import archive_refusal, campaign_operation, own_addition
-    from n26.core.operations import Refusal
-
-    found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
-    field = "counter" if kind == "counter" else "slot"
-    try:
-        member = own_addition(found, member_pk, field)
-    except ValueError:
-        raise Http404(f"No such {kind} in this campaign") from None
-    name = str(member.counter) if member.counter_id else member.slot.choice_label
-    back = _campaign_settings_url(found)
-
-    if request.method == "POST":
-        try:
-            with campaign_operation(found, actor=request.user) as act:
-                if member.counter_id:
-                    act.archive_counter(member)
-                else:
-                    act.archive_label(member)
-        except Refusal as refused:
-            messages.error(request, str(refused))
-        else:
-            messages.success(request, f"Archived the {kind} {name}.")
-        return redirect(back)
-
-    kept = (
-        f"every change to {name} and the value it ended on"
-        if member.counter_id
-        else f"the gang's pick for {name}"
-    )
-    _badge_a_redrawn_page(request, found)
-    heading = f"Archiving removes {name} from every gang in {found.name}"
-    consequences = (
-        f"Gangs that join later will not get it. "
-        f"Each gang's history keeps {kept}. "
-        f"You can unarchive it later to give each gang still in "
-        f"{found.name} what it had."
-    )
-    gangs = _what_each_gang_has(found, member)
-    refusal = archive_refusal(found, member)
-    from n26.core.confirm_page import archive_addition_page
-
-    return render(
-        request,
-        "n26/confirm_action.html",
-        {
-            "page": archive_addition_page(
-                request,
-                found,
-                kind=kind,
-                name=name,
-                action=request.path,
-                back=back,
-                heading=heading,
-                consequences=consequences,
-                gangs=gangs,
-                refusal=refusal,
-            ),
-            "head_title": f"Archive {name}",
-            "nav_here": "campaigns",
-            "campaign": found,
-            "kind": kind,
-            "name": name,
-            "action": request.path,
-            "back": back,
-            "heading": heading,
-            "consequences": consequences,
-            "gangs": gangs,
-            "refusal": refusal,
-        },
+    return campaign_additions.confirmation(
+        request, pk, member_pk, kind, restoring=False
     )
 
 
-def _what_each_gang_has(campaign, member):
-    """List active gangs carrying an addition with its counter value or label pick.
-
-    Load counter values with assignments; label picks use one extra query.
-    """
-    from n26.core.models import Assignment
-
-    copies = list(
-        Assignment.objects.filter(
-            materialised_from=member,
-            archived=False,
-            gang_root__campaign_memberships__campaign=campaign,
-            gang_root__campaign_memberships__left__isnull=True,
-        )
-        .select_related("gang_root", "counter_value")
-        .order_by("gang_root__name", "pk")
-    )
-    if member.counter_id:
-        # Match the gang sheet's zero value for an uninitialised counter.
-        values = [getattr(copy, "counter_value", None) for copy in copies]
-        return [
-            {
-                "gang": copy.gang_root.name,
-                "value": str(held.value if held is not None else 0),
-                "muted": False,
-            }
-            for copy, held in zip(copies, values, strict=True)
-        ]
-    picks = {
-        pick.chosen_for_id: pick.pickable.name
-        for pick in Assignment.objects.filter(
-            chosen_for__in=copies, archived=False
-        ).select_related("pickable")
-    }
-    return [
-        {
-            "gang": copy.gang_root.name,
-            "value": picks.get(copy.pk, "Nothing picked yet"),
-            "muted": copy.pk not in picks,
-        }
-        for copy in copies
-    ]
-
-
-@login_required
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "POST"])
+@_campaign_form_login
 def unarchive_addition(request, pk, member_pk, kind):
-    """Confirm and restore a campaign-added counter or label.
-
-    Preview returning values separately from defaults for gangs that joined later.
-    """
-    from django.http import Http404
-
-    from n26.core.campaigns import (
-        archived_addition,
-        campaign_operation,
-        unarchive_preview,
-    )
-    from n26.core.operations import Refusal
-
-    found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
-    field = "counter" if kind == "counter" else "slot"
-    try:
-        member = archived_addition(found, member_pk, field)
-    except ValueError:
-        raise Http404(f"No such archived {kind} in this campaign") from None
-    name = str(member.counter) if member.counter_id else member.slot.choice_label
-    back = _campaign_settings_url(found)
-
-    if request.method == "POST":
-        try:
-            with campaign_operation(found, actor=request.user) as act:
-                if member.counter_id:
-                    act.unarchive_counter(member)
-                else:
-                    act.unarchive_label(member)
-        except Refusal as refused:
-            messages.error(request, str(refused))
-        else:
-            messages.success(request, f"Unarchived the {kind} {name}.")
-        return redirect(back)
-
-    preview = unarchive_preview(found, member)
-    _badge_a_redrawn_page(request, found)
-    new_heading = (
-        f"Gangs that get {name} at its starting value"
-        if member.counter_id
-        else f"Gangs that get {name} with nothing picked"
-    )
-    from n26.core.confirm_page import unarchive_addition_page
-
-    return render(
-        request,
-        "n26/confirm_action.html",
-        {
-            "page": unarchive_addition_page(
-                request,
-                found,
-                kind=kind,
-                name=name,
-                action=request.path,
-                back=back,
-                returning=preview.returning,
-                new=preview.new,
-                new_heading=new_heading,
-            ),
-            "head_title": f"Unarchive {name}",
-            "nav_here": "campaigns",
-            "campaign": found,
-            "kind": kind,
-            "name": name,
-            "action": request.path,
-            "back": back,
-            "returning": preview.returning,
-            "new": preview.new,
-            "new_heading": new_heading,
-        },
-    )
+    return campaign_additions.confirmation(request, pk, member_pk, kind, restoring=True)
 
 
 @_campaign_form_login

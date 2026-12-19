@@ -806,3 +806,99 @@ class TestTheUnarchivePages:
                 response = client.get(unarchive_url(table, kind))
             assert len(response.context["new"]) == 4
             assert len(queries) <= small[kind]
+
+
+JSON = {"HTTP_ACCEPT": "application/json"}
+
+
+def confirmation_data(page):
+    return {
+        "request_key": page["command"]["requestKey"],
+        "revision": page["command"]["revision"],
+    }
+
+
+@pytest.mark.parametrize("dialog", [True, False])
+def test_archive_and_restore_refresh_the_current_definitions(
+    client, table, dialog, endpoint_result
+):
+    campaign = table["campaign"]
+    client.force_login(table["arbitrator"])
+    for kind, key in [("label", "alignment"), ("counter", "faith")]:
+        entry = table[key]
+        previous = None
+        for restoring in (False, True):
+            action = (unarchive_url if restoring else archive_url)(table, kind)
+            if dialog:
+                page = client.get(action, **JSON).json()
+            else:
+                page = island_props(client.get(action), "confirm-action")
+            assert page["sections"]
+            assert page["action"] == action
+            data = confirmation_data(page)
+            post = action + "?settings=1" if dialog else action
+            for _ in range(2):
+                result = endpoint_result(client.post(post, data, **JSON))
+                assert result["requestKey"] == data["request_key"]
+                if dialog:
+                    settings = result["settings"]
+                    assert (
+                        any(row["id"] == str(entry.pk) for row in settings[kind + "s"])
+                        == restoring
+                    )
+                    assert (
+                        any(row["id"] == str(entry.pk) for row in settings["archived"])
+                        != restoring
+                    )
+                else:
+                    assert result["nextUrl"] == settings_url(campaign)
+            assert (
+                campaign.events.filter(
+                    batch=data["request_key"], actor=table["arbitrator"]
+                ).count()
+                == 1
+            )
+            assert copies(entry).filter(archived=not restoring).count() == 2
+            if previous:
+                # Retrying the older archive after a restore must not remove the restored copies.
+                assert client.post(previous[0], previous[1], **JSON).status_code == 200
+                assert copies(entry).filter(archived=False).count() == 2
+            previous = (post, data)
+
+
+def test_archive_checks_the_values_and_gangs_seen_before_saving(
+    client, table, gang_type
+):
+    client.force_login(table["arbitrator"])
+    url = archive_url(table, "counter")
+    data = confirmation_data(client.get(url, **JSON).json())
+    tally(copies(table["faith"]).get(gang_root=table["kings"]), 1)
+    assert client.post(url, data, **JSON).status_code == 409
+    assert copies(table["faith"]).filter(archived=False).count() == 2
+    assert not table["campaign"].events.filter(batch=data["request_key"]).exists()
+    fresh = confirmation_data(client.get(url, **JSON).json())
+    archive(table, "counter")
+    assert client.post(url, fresh, **JSON).status_code == 409
+    restore = unarchive_url(table, "counter")
+    data = confirmation_data(client.get(restore, **JSON).json())
+    with campaign_operation(table["campaign"], actor=table["arbitrator"]) as op:
+        op.add_gang(found_gang("Late gang", gang_type, owner=table["player"]))
+    assert client.post(restore, data, **JSON).status_code == 409
+    assert not copies(table["faith"]).filter(archived=False).exists()
+
+
+def test_archiving_checks_permitted_definitions_and_shows_rule_refusals(client, table):
+    client.force_login(table["arbitrator"])
+    a_rule_reads_faith(table)
+    url = archive_url(table, "counter")
+    page = client.get(url, **JSON)
+    assert "Accept" in page["Vary"] and "no-store" in page["Cache-Control"]
+    assert not page.json()["submitLabel"] and "command" not in page.json()
+    assert "Shrines add two Faith" in page.json()["alerts"][0]["body"]
+    assert client.post(url, {}, **JSON).status_code == 422
+    label = archive_url(table, "label")
+    data = confirmation_data(client.get(label, **JSON).json())
+    client.force_login(table["player"])
+    assert client.get(label, **JSON).status_code == 404
+    assert client.post(label, data, **JSON).status_code == 404
+    assert copies(table["alignment"]).filter(archived=False).count() == 2

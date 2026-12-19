@@ -251,6 +251,7 @@ def gang_table_props(sheet):
                 "tooManyTactics": line.too_many_tactics,
                 "sortValues": gang_sort_values(sheet, line),
                 "labels": line.labels,
+                "labelHrefs": line.label_hrefs,
                 "assets": [
                     {
                         "label": detail.label,
