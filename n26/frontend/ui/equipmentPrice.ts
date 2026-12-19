@@ -8,10 +8,17 @@ export const maxPayment = 100_000;
 
 // Keep the preview within the same whole-credit bounds as n26/core/prices.py.
 // Only a blank field falls back to its quoted price. Zero is a real payment.
-export function linePayment(raw: string, quoted: number) {
-    if (raw === "") return quoted;
+export function linePayment(
+    raw: string,
+    quoted: number,
+    kind: "base" | "profile",
+) {
+    if (raw.trim() === "") return quoted;
+    // Buy converts the base to a number before adding option charges. Profile
+    // payments reach Django as typed, so they must already be whole-credit text.
+    if (kind === "profile" && !/^-?[0-9]+$/.test(raw)) return null;
     const value = Number(raw);
-    return /^-?[0-9]+$/.test(raw) &&
+    return Number.isInteger(value) &&
         value >= Math.min(0, quoted) &&
         value <= maxPayment
         ? value
@@ -22,7 +29,7 @@ export function purchaseTotal(
     purchase: EquipmentPurchase,
     { paid, selection, parts }: EquipmentDraft,
 ) {
-    let total = linePayment(paid, purchase.price);
+    let total = linePayment(paid, purchase.price, "base");
     if (total === null) return null;
 
     // A refreshed offer might no longer contain a saved option or profile.
@@ -36,7 +43,7 @@ export function purchaseTotal(
     for (const [key, raw] of Object.entries(parts)) {
         const part = purchase.parts.find((item) => item.key === key);
         if (!part) return null;
-        const payment = linePayment(raw, part.price);
+        const payment = linePayment(raw, part.price, "profile");
         if (payment === null) return null;
         total += payment;
     }

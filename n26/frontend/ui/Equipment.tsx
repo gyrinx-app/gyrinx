@@ -266,9 +266,10 @@ export function EquipmentRow({
         part: EquipmentPart,
         raw: string,
         change: (raw: string) => void,
-        base = false,
+        kind: "base" | "profile" = "profile",
     ) {
-        const payment = linePayment(raw, part.price);
+        const payment = linePayment(raw, part.price, kind);
+        const base = kind === "base" && purchase?.choices.length;
         return (
             <div className="n26-cp-price flex shrink-0 items-center justify-end gap-1.5 text-sm text-ink-900 dark:text-ink-100 @max-sm:flex-col-reverse @max-sm:items-end @max-sm:gap-0">
                 {payment !== null && payment !== part.price && (
@@ -352,7 +353,7 @@ export function EquipmentRow({
                             ...previous,
                             paid: raw,
                         })),
-                    purchase.choices.length > 0,
+                    "base",
                 )}
             </div>
             {!showTotal && action}

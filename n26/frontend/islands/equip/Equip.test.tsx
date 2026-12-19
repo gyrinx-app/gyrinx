@@ -1264,6 +1264,32 @@ test("shows the whole purchase before Buy, including only selected profiles", as
     ]);
 });
 
+test.each([
+    ["1e2", "115"],
+    ["1.0", "16"],
+])(
+    "the quote matches the posted base payment for %s with an option",
+    async (raw, expected) => {
+        const fetcher = vi.fn().mockImplementation(completeFetch);
+        vi.stubGlobal("fetch", fetcher);
+        render(<Equip {...page} />);
+        const row = within(
+            screen.getByRole("group", { name: "Harness equipment" }),
+        );
+        await userEvent.click(row.getByRole("radio", { name: /Armed/ }));
+        fireEvent.change(
+            row.getByRole("spinbutton", { name: "Base price for Harness" }),
+            {
+                target: { value: raw },
+            },
+        );
+        expect(row.getByRole("status").textContent).toBe(`Total ${expected}¢`);
+        await userEvent.click(row.getByRole("button", { name: "Buy Harness" }));
+        await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+        expect(fetcher.mock.calls[0][1].body.get("paid")).toBe(expected);
+    },
+);
+
 test("the total includes the option once and declines to quote invalid prices", async () => {
     const combined = {
         ...harness,
