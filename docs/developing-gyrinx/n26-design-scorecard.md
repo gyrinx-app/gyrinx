@@ -8,7 +8,7 @@ A wider scan can change totals without introducing a defect.
 ## Catalogue and source checks
 
 The reference is `1f9969fe5`. The current source and Django render checks
-use `39d06b788`. A rendered demo has matching source and a unique anchor.
+use `3a27bcecd`. A rendered demo has matching source and a unique anchor.
 The intentionally empty post-cycle summary has its own assertion.
 Interaction coverage is separate.
 
@@ -17,9 +17,9 @@ Interaction coverage is separate.
 | Entries with a rendered demo and matching source | 136/136 | 136/136 | All |
 | Entries with a resolved Cotton template and props | 136/136 | 136/136 | All |
 | Entries with a source documentation comment | 121/136 | 121/136 | Explain the 15 kit defaults |
-| Catalogue examples | 368 | 369 | Cover distinct states |
-| React design findings | 152 | 135 | Reduce inherited debt, block new findings |
-| Copies of the field-only error message in islands | 7 | 7 | Share equivalent behaviour |
+| Catalogue examples | 368 | 371 | Cover distinct states |
+| React design findings | 152 | 117 | Reduce inherited debt, block new findings |
+| Copies of the exact field-only fallback in islands | 7 | 0 | Keep the shared default in `FieldErrorSummary` |
 
 The [gallery](https://gyrinx.app/n26/design/gallery/) derives its levels and
 families from `n26/designsystem/catalog.py`. All 136 entries have Cotton
@@ -29,25 +29,26 @@ recorded for that entry. A nested control can still use React.
 
 | Level | Entries | Demos | Unmapped | Adapter | Mount | Alternative | Paired entries | Pairs |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Foundations](https://gyrinx.app/n26/design/gallery/?level=foundations) | 3 | 7 | 0 | 3 | 0 | 0 | 0 | 0 |
-| [Primitives](https://gyrinx.app/n26/design/gallery/?level=primitives) | 18 | 50 | 4 | 13 | 1 | 1 | 8 | 14 |
-| [Layout](https://gyrinx.app/n26/design/gallery/?level=layout) | 6 | 11 | 4 | 2 | 0 | 0 | 0 | 0 |
-| [Components](https://gyrinx.app/n26/design/gallery/?level=components) | 60 | 152 | 25 | 28 | 9 | 5 | 1 | 1 |
-| [Compositions](https://gyrinx.app/n26/design/gallery/?level=compositions) | 30 | 97 | 13 | 13 | 6 | 2 | 0 | 0 |
+| [Foundations](https://gyrinx.app/n26/design/gallery/?level=foundations) | 3 | 7 | 0 | 3 | 0 | 0 | 2 | 3 |
+| [Primitives](https://gyrinx.app/n26/design/gallery/?level=primitives) | 18 | 50 | 4 | 13 | 1 | 2 | 8 | 24 |
+| [Layout](https://gyrinx.app/n26/design/gallery/?level=layout) | 6 | 11 | 4 | 2 | 0 | 0 | 1 | 3 |
+| [Components](https://gyrinx.app/n26/design/gallery/?level=components) | 60 | 154 | 25 | 28 | 9 | 5 | 5 | 8 |
+| [Compositions](https://gyrinx.app/n26/design/gallery/?level=compositions) | 30 | 97 | 13 | 13 | 6 | 2 | 1 | 5 |
 | [Patterns](https://gyrinx.app/n26/design/gallery/?level=patterns) | 11 | 35 | 5 | 2 | 4 | 3 | 0 | 0 |
-| [Pages](https://gyrinx.app/n26/design/gallery/?level=pages) | 8 | 17 | 7 | 1 | 0 | 1 | 0 | 0 |
-| **Total** | **136** | **369** | **58** | **62** | **20** | **12** | **9** | **15** |
+| [Pages](https://gyrinx.app/n26/design/gallery/?level=pages) | 8 | 17 | 6 | 1 | 1 | 1 | 0 | 0 |
+| **Total** | **136** | **371** | **57** | **62** | **21** | **13** | **17** | **43** |
 
-The sidebar now marks 78 entries with React support, up from 23. The
-[React directory](https://gyrinx.app/n26/design/react/ui/) lists 133 public UI
-exports. Of these, 111 link to catalogue entries and 22 stand alone. A
+The sidebar now marks 79 entries with React support, up from 23. The
+[React directory](https://gyrinx.app/n26/design/react/ui/) lists 134 public UI
+exports. Of these, 112 link to catalogue entries and 22 stand alone. A
 mount runs inside Cotton. An adapter implements the corresponding UI in
 React. An alternative has a different contract. For example, `DateInput`
 supports one date while the Cotton picker can select a range.
 
 Count [live pairs](https://gyrinx.app/n26/design/gallery/?compare=1) only
 when a matching React example exists for the same demo. A mount alone
-does not qualify. `TestTheReactMarks` in `n26/designsystem/tests.py`
+does not qualify. One extra React-only search example brings the runnable
+React total to 44 across 18 entries. `TestTheReactMarks` in `n26/designsystem/tests.py`
 checks the generated declarations and island entry points. Recount by
 level using each entry’s `demos`, `react_adapters`, `react_mounts`,
 `react_alternatives` and `react_demos`.
@@ -56,24 +57,23 @@ level using each entry’s `demos`, `react_adapters`, `react_mounts`,
 
 Run the [full browser matrix](testing.md#n26-design-checks) using Chromium on
 macOS with fixed player data. The comparison uses widths of 375, 768 and
-1440px in both themes. The latest complete run at `39d06b788` produced
-2,412 screenshots. It covered 369 demos at each width and theme, 12 gallery
+1440px in both themes. The latest complete run at `3a27bcecd` produced
+2,456 screenshots. It covered 371 demos at each width and theme, 15 gallery
 views, the staff tools and seven player states. The dashboard and gang
 index are new, so compare the five original player states separately.
 
 | Measure | Reference | Latest full run |
 | --- | ---: | ---: |
 | Entries captured at all three widths in both themes | 136/136 | 136/136 |
-| Detail pages wider than the viewport at each width | 13 / 1 / 0 | 6 / 1 / 0 |
-| Demo canvases with overflow at each width | 16 / 1 / 0 | 9 / 1 / 0 |
+| Detail pages wider than the viewport at each width | 13 / 1 / 0 | 0 / 0 / 0 |
+| Demo canvases with overflow at each width | 16 / 1 / 0 | 0 / 0 / 0 |
 | Entries with axe findings in light / dark | 55 / 53 | 45 / 38 |
 | Player axe findings across five states and six settings | 54 | 6 |
 
-At 375px, inspect rich text, radio cards, navigation, pagination, action
-bars and model cards. Only the rich text sanitising example still widens
-the page at 768px. The gang sheet budget example has internal overflow at
-375px. Distinguish an intentionally scrollable region from a hidden action.
-No measured gallery or player page exceeded its viewport.
+No measured page or demo canvas exceeded its available width. This
+does not catch a menu painted over a name, a toast obscuring a focused
+button or controls inside a scrolling table. Inspect the actual controls
+at 320px and with long names as well.
 
 Each affected entry counts once per theme. The five player states are the
 gang sheet, Hire, campaign, and initial and rejected credit forms. Their
@@ -92,20 +92,34 @@ holding their resting fill. Earlier comparisons also identified a fixture’s
 staff badge and seven antialiased pixels on an editor icon. Preserve the
 pixel diff and explain rendering noise.
 
+## Repeated decisions
+
+Use the [arrangements by task](n26-design-audit.md#reuse-the-same-arrangement-for-the-same-task)
+to pick a comparable page. At `3a27bcecd` the non-test TSX files in
+`n26/frontend/islands` and `ui`, excluding gallery and demo islands, had
+51 direct `FormActions` uses in 44 files. Of 29 blocks with a literal
+Cancel label, 20 put it first, one followed another navigation control,
+seven put it last and Equip used both orders. Dynamic labels were
+excluded. Check the rendered order before migrating a caller.
+
+Of 52 literal number fields, 49 already used `Input`. The remaining
+three were price editors. Compare the meaning of Enter, Reset and an
+empty value before changing the appearance of the field.
+
 ## Retiring debt
 
 | React rule | Reference | Current |
 | --- | ---: | ---: |
-| Typography | 89 | 76 |
-| Feedback | 28 | 26 |
+| Typography | 89 | 66 |
+| Feedback | 28 | 20 |
 | Hook dependencies | 14 | 14 |
-| Controls | 10 | 9 |
+| Controls | 10 | 7 |
 | Layout | 7 | 6 |
 | Headings | 4 | 4 |
 | Literal colour | 0 | 0 |
 
-The scan grew from 316 to 339 files. Findings span 52 files, down from 54.
-Dynamic expressions for review changed from 225 to 224. These totals
+The scan grew from 316 to 385 files. Findings span 49 files, down from 54.
+The scan flagged 225 dynamic expressions for review. These totals
 include changes elsewhere on main.
 
 - **Block regressions.** Run `npm run lint:n26-design` and
@@ -113,10 +127,8 @@ include changes elsewhere on main.
   another disappears. Run the Django catalogue checks for broken examples.
   Player captures reject new axe violations. Remove allowances with fixes.
 - **Inspect candidates.** Use `npm run --silent lint:n26-design -- --report`
-  for source locations. Find the seven field-only messages with
-  `rg -F '<p>Check the highlighted fields.</p>' n26/frontend/islands`.
-  Check focus and recovery in Hire, Manage credits, Edit holding, Edit asset
-  type, Campaign table, Campaign tables and New table before consolidating.
+  for source locations. Check focus and recovery before sharing a form
+  footer. The crew editor still needs its selection-specific guidance.
 - **Judge the result.** Inspect adjacent controls, hierarchy, grouping,
   clipped focus, intended scrolling and incomplete axe checks. Confirm the
   change on a real screen as well as in the example. Review unexpected
