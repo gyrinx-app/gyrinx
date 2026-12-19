@@ -283,6 +283,22 @@ class ActionRecord(Base):
             ),
         ]
 
+    @property
+    def recorded_outcome(self):
+        if self.completed_event_id and isinstance(self.review.get("target"), list):
+            return self.completed_event.note or str(self.outcome or "")
+        return str(self.outcome or "")
+
+    @property
+    def recorded_name(self):
+        if self.completed_event_id:
+            return (
+                self.review.get("action_name")
+                or self.source.get("name")
+                or str(self.action)
+            )
+        return str(self.action)
+
     def clean(self):
         super().clean()
         if self.fighter_id and self.gang_id:

@@ -2254,7 +2254,7 @@ def test_train_warns_on_repeats_and_undo_leaves_an_audited_result(
 
     result = client.get(saved.json()["nextUrl"]).context["action_props"]
     undo = client.get(result["facts"]["undo_href"]).context["action_props"]
-    assert undo["facts"]["undo_label"] == "Undo training"
+    assert undo["facts"]["undo_label"] == "Undo Train"
     assert undo["facts"]["changes"] == [
         {"kind": "counter", "name": "XP", "before": 7, "after": 5}
     ]
@@ -2262,7 +2262,7 @@ def test_train_warns_on_repeats_and_undo_leaves_an_audited_result(
         refused = client.post(undo["commandHref"], undo["values"])
     assert refused.status_code == 422
     assert refused.json()["errors"]["__all__"] == [
-        "Training cannot be undone while counter tracking is paused."
+        "You cannot undo this award while counter tracking is paused."
     ]
     assert xp_value() == 7
     assert not ActionRecord.objects.filter(
@@ -3374,6 +3374,174 @@ def test_pack_counter_award_only_shows_decisions_the_player_can_make(
     ]
 
 
+@pytest.fixture
+def counter_action(ended_sequence, player, homebrew):
+    from n26.core.operations import operation
+    from n26.library import authoring as a
+
+    gang, fighter, start = ended_sequence
+    marks = a.create_counter("Marks", pack=homebrew)
+    change = a.counter_change(marks, "add", 3, pack=homebrew)
+    outcome = a.create_outcome(
+        "Gain three marks", a.apply_changes(change, pack=homebrew), pack=homebrew
+    )
+    action = a.create_action(
+        "Field study",
+        "post_cycle",
+        outcomes=[outcome],
+        requires_ended_cycle=True,
+        pack=homebrew,
+    )
+    with operation(gang, actor=player) as op:
+        op.assign(action, miniature=fighter)
+        balance = op.assign(marks, miniature=fighter)
+        op.open_counter(balance, 0)
+    return action, outcome, change, balance
+
+
+def test_counter_undo_uses_the_completed_award_and_fresh_balance(
+    ended_sequence, counter_action, player, owner, client
+):
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+    from n26.library import authoring as a
+
+    gang, fighter, start = ended_sequence
+    action, outcome, change, balance = counter_action
+    page = start(action)
+    saved = client.post(page["commandHref"], page["values"])
+    url = saved.json()["nextUrl"]
+    a.revise(action, name="Debrief")
+    a.revise(outcome, name="Gain nine marks")
+    a.revise(change, amount=9)
+    client.force_login(owner)
+    done = client.get(url).context["action_props"]
+    assert done["title"] == "Field study"
+    assert done["facts"]["outcome"] == "Gain three marks"
+    assert done["facts"]["undo_label"] == "Undo Field study"
+    undo_url = done["facts"]["undo_href"]
+    undo = client.get(undo_url).context["action_props"]
+    assert undo["facts"]["changes"] == [
+        {"kind": "counter", "name": "Marks", "before": 3, "after": 0}
+    ]
+    with operation(gang, actor=player) as op:
+        op.tally(balance, 1)
+    stale = client.post(undo["commandHref"], undo["values"])
+    assert stale.status_code == 422
+    assert "counter changed" in stale.json()["errors"]["__all__"][0]
+    fresh = client.get(undo_url).context["action_props"]
+    assert fresh["facts"]["changes"][0]["after"] == 1
+    result = client.post(fresh["commandHref"], fresh["values"])
+    assert result.status_code == 200, result.content
+    assert result.json()["nextUrl"].endswith("?actions=recorded")
+    assert client.post(fresh["commandHref"], fresh["values"]).json()["replayed"]
+    balance.refresh_from_db()
+    assert balance.counter_value.value == 1
+    record = ActionRecord.objects.get(fighter=fighter)
+    assert record.state == ActionRecord.State.UNDONE
+    history = client.get(result.json()["nextUrl"]).context["props"]
+    row = history["records"][0]
+    assert (row["action"], row["outcome"], row["state"]) == (
+        "Field study",
+        "Gain three marks",
+        "Undone",
+    )
+    assert not history["fighters"][0]["completedCount"]
+
+
+def test_counter_undo_rejects_extra_tallies_even_if_the_balance_matches(
+    ended_sequence, counter_action, player, client
+):
+    from n26.core.action_records import counter_undo_snapshot
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+
+    gang, fighter, start = ended_sequence
+    action, _, _, balance = counter_action
+    page = start(action)
+    assert client.post(page["commandHref"], page["values"]).status_code == 200
+    record = ActionRecord.objects.get(fighter=fighter)
+    with operation(gang, actor=player) as op:
+        op.tally(balance, 1, action_record=record)
+        op.tally(balance, -1, action_record=record)
+    with pytest.raises(Refusal, match="on its own"):
+        counter_undo_snapshot(record)
+
+
+def test_counter_undo_keeps_the_minimum_and_earned_rank(
+    ended_sequence, counter_action, player, homebrew, client
+):
+    from n26.core.models import ActionAllowance
+    from n26.core.operations import operation
+    from n26.library import authoring as a
+
+    gang, fighter, start = ended_sequence
+    action, _, change, balance = counter_action
+    ranks = a.create_rank_table(
+        "Field ranks", change.counter, thresholds=[3], pack=homebrew
+    )
+    advancement = a.create_action(
+        "Mastery",
+        "post_cycle",
+        allowance_rule=a.rank_allowance_rule(change.counter, pack=homebrew),
+        pack=homebrew,
+    )
+    with operation(gang, actor=player) as op:
+        op.assign(advancement, miniature=fighter)
+        op.assign(ranks, miniature=fighter)
+    review = start(action)
+    saved = client.post(review["commandHref"], review["values"])
+    receipt = client.get(saved.json()["nextUrl"]).context["action_props"]
+    undo_url = receipt["facts"]["undo_href"]
+    undo = client.get(undo_url).context["action_props"]
+    assert undo["facts"]["undo_detail"] == "Mastery will be on hold until 3 Marks."
+    with operation(gang, actor=player) as op:
+        op.tally(balance, -1)
+    refused = client.post(undo["commandHref"], undo["values"])
+    assert refused.status_code == 422
+    assert "enough Marks" in refused.json()["errors"]["__all__"][0]
+    allowance = ActionAllowance.objects.get(fighter=fighter, action=advancement)
+    with operation(gang, actor=player) as op:
+        op.tally(balance, 1)
+    with operation(gang, actor=player) as op:
+        op.apply_allowance_by_hand(fighter, advancement, uuid4(), allowance=allowance)
+    refused = client.post(undo["commandHref"], undo["values"])
+    assert refused.status_code == 422
+    assert "advancement earned" in refused.json()["errors"]["__all__"][0]
+    balance.refresh_from_db()
+    assert balance.counter_value.value == 3
+
+
+@pytest.mark.parametrize("mode", ["set", "paid", "multiple"])
+def test_counter_undo_ignores_non_awards_and_other_changes(
+    ended_sequence, counter_action, mode, client, homebrew
+):
+    from n26.core.action_records import counter_undo_snapshot
+    from n26.core.models import ActionRecord
+    from n26.library import authoring as a
+
+    _, fighter, start = ended_sequence
+    action, outcome, change, _ = counter_action
+    if mode == "set":
+        a.revise(change, mode="set")
+    elif mode == "paid":
+        a.add_action_price_component(
+            action, resource="credits", payer="gang", amount=5, pack=homebrew
+        )
+    else:
+        a.add_apply_change(
+            outcome.operation,
+            a.counter_change(change.counter, "add", 1, pack=homebrew),
+            pack=homebrew,
+        )
+    review = start(action)
+    saved = client.post(review["commandHref"], review["values"])
+    receipt = client.get(saved.json()["nextUrl"]).context["action_props"]
+    assert not receipt["facts"]["undo_href"]
+    with pytest.raises(Refusal, match="no counter award"):
+        counter_undo_snapshot(ActionRecord.objects.get(fighter=fighter))
+
+
 def test_train_cannot_undo_only_the_xp_from_a_mixed_reward(
     ended_sequence, player, client, campaign
 ):
@@ -3400,11 +3568,10 @@ def test_train_cannot_undo_only_the_xp_from_a_mixed_reward(
     saved = client.post(review["commandHref"], review["values"])
     assert saved.status_code == 200, saved.content
     receipt = client.get(saved.json()["nextUrl"]).context["action_props"]
-    undo = client.get(receipt["facts"]["undo_href"]).context["action_props"]
-    assert undo["facts"]["stage"] == "unavailable"
+    assert not receipt["facts"]["undo_href"]
     record = ActionRecord.objects.get(fighter=fighter, action=train)
     with (
-        pytest.raises(Refusal, match="also paid credits"),
+        pytest.raises(Refusal, match="cannot undo this action"),
         operation(gang, actor=player) as op,
     ):
         op.undo_action(record, expected={})

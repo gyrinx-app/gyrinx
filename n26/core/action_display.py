@@ -94,7 +94,7 @@ def page_data(request, page, target, *, errors=None, conflict=False):
     facts = {name: context.get(name) for name in scalar_names}
     facts.update(
         {
-            "outcome": str(record.outcome) if record and record.outcome_id else "",
+            "outcome": record.recorded_outcome if record and record.outcome_id else "",
             "steps": [asdict(step) for step in context.get("steps", [])],
             "prices": [asdict(price) for price in context.get("prices", [])],
             "payments": [
@@ -167,7 +167,7 @@ def page_data(request, page, target, *, errors=None, conflict=False):
         + urlencode({**target.query, "recover": "1", "gang_id": str(fighter.gang.pk)})
     )
     return {
-        "title": record.review.get("action_name", str(context["action"]))
+        "title": record.recorded_name
         if record and context["stage"] in {"done", "undo"}
         else str(context["action"]),
         "modelName": fighter.name,
