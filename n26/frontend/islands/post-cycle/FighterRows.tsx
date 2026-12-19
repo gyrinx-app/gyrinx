@@ -263,9 +263,7 @@ export function FighterRows({
                             {line.result}
                         </td>
                     )}
-                    <td
-                        className={`pt-[5px]! pb-0! pl-0! max-sm:col-start-3 max-sm:row-start-1 ${line.result ? "max-sm:h-0" : ""}`}
-                    >
+                    <td className="pt-[5px]! pb-0! pl-0! max-sm:col-start-3 max-sm:row-start-1">
                         <div className="flex items-start justify-end gap-1">
                             {i === 0 && more}
                             {line.control}
