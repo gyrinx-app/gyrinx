@@ -1,6 +1,7 @@
 {% comment %}
 <c-n26.user-link> — A person's username with their platform badge beside it.
 
+Set wrap in narrow columns to let a long name break and keep its badge beside it.
 Pass a User as user. Names open their public profile unless linked is False.
 Set linked to False inside an account menu button. An explicit href overrides the profile.
 username is read here; the badge comes from the platform registry.
@@ -13,7 +14,8 @@ Whitespace around the markup becomes a space in the surrounding sentence.
     user=""
     href=""
     :linked="True"
+    :wrap="False"
     underline="hover"
     tone="accent"
     class=""
-/>{% badge_for user as badge %}{% with profile_href="" %}{% if linked and not href and user.pk %}{% url "user-profile" user.username as profile_href %}{% endif %}<c-n26.flair-link text="{{ user.username }}" href="{% if linked %}{{ href|default:profile_href }}{% endif %}" underline="{{ underline }}" tone="{{ tone }}" label="{{ badge.description }}" class="{{ class }}">{% badge_svg badge %}</c-n26.flair-link>{% endwith %}
+/>{% badge_for user as badge %}{% with profile_href="" %}{% if linked and not href and user.pk %}{% url "user-profile" user.username as profile_href %}{% endif %}<c-n26.flair-link text="{{ user.username }}" href="{% if linked %}{{ href|default:profile_href }}{% endif %}" underline="{{ underline }}" tone="{{ tone }}" label="{{ badge.description }}" class="{% if wrap %}max-w-full wrap-anywhere whitespace-normal! {% endif %}{{ class }}">{% badge_svg badge %}</c-n26.flair-link>{% endwith %}

@@ -310,6 +310,7 @@ export function CampaignGangs(
                                         ·{" "}
                                         <UserLink
                                             name={gang.owner.name}
+                                            wrap
                                             href={gang.owner.href}
                                             badge={
                                                 gang.owner.badge

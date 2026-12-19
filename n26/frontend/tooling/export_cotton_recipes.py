@@ -1983,8 +1983,12 @@ def user_link_recipe():
         "span",
         "span",
     )
+    (wrapped,) = classes(
+        '<c-n26.user-link href="/u/" tone="current" :wrap="True" />', "a"
+    )
     return {
         "link": class_name(link),
+        "wrap": wrapped.removeprefix(class_name(link)).strip(),
         "text": class_name(text),
         "flair": class_name(flair),
         "plain": class_name(plain),

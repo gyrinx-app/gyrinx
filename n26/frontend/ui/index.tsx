@@ -1375,14 +1375,18 @@ export function UserLink({
     href,
     badge,
     tone = "current",
+    wrap = false,
 }: {
     name: string;
     href?: string;
     badge?: BadgeMark | null;
+    /** Allow long names to wrap within an activity row or breadcrumb. */
+    wrap?: boolean;
     /** Accent matches a standalone profile link. Current inherits the line. */
     tone?: "current" | "accent";
 }) {
     const recipe = cotton.userLink;
+    const width = wrap ? ` ${recipe.wrap}` : "";
     const mark = badge && (
         <span
             className={recipe.flair}
@@ -1399,13 +1403,13 @@ export function UserLink({
             : recipe.link;
     if (!href)
         return (
-            <span className={recipe.plain}>
+            <span className={recipe.plain + width}>
                 {name}
                 {mark}
             </span>
         );
     return (
-        <a href={href} className={linkClass}>
+        <a href={href} className={linkClass + width}>
             <span className={recipe.text}>{name}</span>
             {mark}
         </a>

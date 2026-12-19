@@ -32,6 +32,20 @@ describe("UserLink", () => {
         expect(svg.querySelector("rect")?.getAttribute("width")).toBe("3");
     });
 
+    it("lets a long name wrap with its badge inside the profile link", () => {
+        const name = "TheAshWasteArbitratorForDistrictTwentyTwoEast";
+        render(<UserLink name={name} href="/u/arb/" badge={guilder} wrap />);
+        const link = screen.getByRole("link", { name: new RegExp(name) });
+        expect(link.classList.contains("max-w-full")).toBe(true);
+        expect(link.classList.contains("wrap-anywhere")).toBe(true);
+        expect(link.hasAttribute("wrap")).toBe(false);
+        expect(
+            link.contains(
+                screen.getByRole("img", { name: "Guilder supporter" }),
+            ),
+        ).toBe(true);
+    });
+
     it("keeps an accent name and its badge in one link", () => {
         render(
             <UserLink

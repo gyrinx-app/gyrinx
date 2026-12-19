@@ -20,6 +20,19 @@ def test_link_tones_and_underlines_match_cotton():
                 assert links[key][1] == text
 
 
+def test_user_link_wrapping_preserves_the_default_name_and_badge_recipe():
+    user = recipes()["userLink"]
+    (normal,) = classes('<c-n26.user-link href="/u/" tone="current" />', "a")
+    (wrapped,) = classes(
+        '<c-n26.user-link href="/u/" tone="current" :wrap="True" />', "a"
+    )
+    assert normal == user["link"]
+    assert "whitespace-nowrap" in normal
+    assert "wrap-anywhere" not in normal
+    assert "max-w-full" in wrapped and "whitespace-normal!" in wrapped
+    assert wrapped == f"{normal} {user['wrap']}"
+
+
 def test_changelog_recipes_keep_cotton_badge_and_sidebar_classes():
     got = recipes()
     assert "bg-sky-600" in got["badgeLink"]["solid"]["sky"]

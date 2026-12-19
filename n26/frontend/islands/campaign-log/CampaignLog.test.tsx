@@ -100,7 +100,10 @@ it("filters through a GET form and links the dice roll", () => {
             .getByRole("link", { name: "Log a dice roll" })
             .getAttribute("href"),
     ).toBe(page.recordHref);
-    expect(screen.getByRole("link", { name: "player" })).toBeTruthy();
+    for (const name of ["arb", "player"]) {
+        const link = screen.getByRole("link", { name });
+        expect(link.classList.contains("wrap-anywhere")).toBe(true);
+    }
     expect(screen.getByText("added 7 to Meat")).toBeTruthy();
     expect(screen.getByText("Rust Kings")).toBeTruthy();
 });

@@ -115,6 +115,16 @@ beforeEach(() => {
     vi.unstubAllGlobals();
 });
 
+test("a long player link can wrap inside the gang heading", () => {
+    const data = props();
+    const name = "TheAshWasteArbitratorForDistrictTwentyTwoEast";
+    data.gangs[0].owner = { name, href: "/u/arb/", badge: null };
+    render(<CampaignGangs {...data} onOpenDialog={vi.fn()} />);
+    const player = screen.getByRole("link", { name });
+    expect(player.getAttribute("href")).toBe("/u/arb/");
+    expect(player.classList.contains("wrap-anywhere")).toBe(true);
+});
+
 test("keeps comma-containing asset names and repeated names as separate list items", () => {
     const data = props();
     data.gangs = [data.gangs[0]];
