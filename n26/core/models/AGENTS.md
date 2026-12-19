@@ -19,6 +19,10 @@ explanations.
 - Create `Assignment`, `LedgerEntry`, and `LedgerEvent` rows through
   `operation(...)` (`no-ledger-create-outside-operation`). A queryset
   stored on another name is outside that check too.
+- Delete `Assignment` rows, and update or delete `LedgerEntry` and
+  `LedgerEvent` rows, through `operation(...)`
+  (`no-ledger-queryset-mutate-outside-operation`). A queryset `delete`
+  skips the `caused_by` chain. The ledger is append-only.
 - `Operation.hire` sets a membership assignment's `miniature_root` by hand.
   Any other membership creator must do the same.
 - Deleting a membership assignment also deletes its `Miniature`. Removing a

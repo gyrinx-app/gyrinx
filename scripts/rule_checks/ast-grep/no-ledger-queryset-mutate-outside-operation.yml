@@ -1,0 +1,111 @@
+id: no-ledger-queryset-mutate-outside-operation
+language: Python
+severity: error
+message: >-
+  Do not delete Assignment rows, or update or delete LedgerEntry or
+  LedgerEvent rows, through a queryset outside operation(). A queryset
+  delete skips the caused_by chain. A ledger queryset write breaks the
+  append-only journal.
+note: A queryset stored on another name is outside this rule.
+# Tests build and tear down ledger rows the operation API would write.
+# merging.py and deletion.py are library conversions. The remaining
+# modules are maintenance repairs. Migrations rewrite historical ledger
+# columns. Assignment queryset update stays on
+# no-assignment-queryset-update.
+ignores:
+  - "**/test_*.py"
+  - "**/tests/**"
+  - "**/*_tests.py"
+  - "**/tests.py"
+  - "**/migrations/**"
+  - n26/library/merging.py
+  - n26/library/deletion.py
+  - n26/core/reset_spyrer_built_ins.py
+  - n26/core/legacy_affiliation_assignments.py
+  - n26/core/doubled_refunds.py
+  - n26/core/counter_activation.py
+  - n26/core/deletion.py
+utils:
+  assignmentModel:
+    any:
+      - kind: identifier
+        regex: ^Assignment$
+      - kind: attribute
+        has:
+          field: attribute
+          regex: ^Assignment$
+  ledgerRecordModel:
+    any:
+      - kind: identifier
+        regex: ^(LedgerEntry|LedgerEvent)$
+      - kind: attribute
+        has:
+          field: attribute
+          regex: ^(LedgerEntry|LedgerEvent)$
+  assignmentManager:
+    kind: attribute
+    all:
+      - has:
+          field: attribute
+          regex: ^objects$
+      - has:
+          field: object
+          matches: assignmentModel
+  ledgerRecordManager:
+    kind: attribute
+    all:
+      - has:
+          field: attribute
+          regex: ^objects$
+      - has:
+          field: object
+          matches: ledgerRecordModel
+  # Follow only the receiver: the object of each call, never its arguments.
+  assignmentQueryset:
+    any:
+      - matches: assignmentManager
+      - all:
+          - kind: call
+          - has:
+              field: function
+              all:
+                - kind: attribute
+                - has:
+                    field: object
+                    matches: assignmentQueryset
+  ledgerRecordQueryset:
+    any:
+      - matches: ledgerRecordManager
+      - all:
+          - kind: call
+          - has:
+              field: function
+              all:
+                - kind: attribute
+                - has:
+                    field: object
+                    matches: ledgerRecordQueryset
+rule:
+  any:
+    - kind: call
+      has:
+        field: function
+        all:
+          - kind: attribute
+          - has:
+              field: attribute
+              regex: ^delete$
+          - has:
+              field: object
+              matches: assignmentQueryset
+    - kind: call
+      has:
+        field: function
+        all:
+          - kind: attribute
+          - has:
+              field: attribute
+              regex: ^(update|bulk_update|delete)$
+          - has:
+              field: object
+              matches: ledgerRecordQueryset
