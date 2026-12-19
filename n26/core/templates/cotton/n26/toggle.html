@@ -24,7 +24,7 @@ The wrapping label associates the text with the hidden checkbox, so the words to
 
 <label {{ attrs }}
        class="inline-flex select-none items-center gap-2 text-sm
-              {% if disabled %}cursor-not-allowed opacity-50{% else %}cursor-pointer{% endif %} {{ class }}">
+              cursor-pointer has-[:disabled]:cursor-not-allowed has-[:disabled]:text-muted {{ class }}">
 
     <c-ui.switch
         label=""

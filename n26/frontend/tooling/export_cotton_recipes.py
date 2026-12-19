@@ -1029,14 +1029,12 @@ def name_list_recipe():
     return dict(root=root, item=item, separator=separator, text=text)
 
 
-def _switch_face(size="md", checked=False, accent=True, disabled=False):
+def _switch_face(size="md", checked=False, accent=True):
     parts = ['<c-ui.switch.face name="example"', f' size="{size}"']
     if checked:
         parts.append(' :checked="True"')
     if not accent:
         parts.append(' :accent="False"')
-    if disabled:
-        parts.append(' :disabled="True"')
     parts.append(" />")
     root, control, track, thumb = attributes(
         "".join(parts), "div", "input", "button", "span"
@@ -1063,31 +1061,34 @@ def switch_recipe():
         tracks[f"{size}-on"] = on_track
         thumbs[f"{size}-on"] = on_thumb
     _, _, muted, _ = _switch_face(checked=True, accent=False)
-    _, _, disabled, _ = _switch_face(disabled=True)
 
     def expect(found, expected, label):
         if found != expected:
             raise ValueError(f"Cotton switch {label} classes changed: {found}")
         return found
 
-    track_checked = expect(
+    def track_state(classes, background, label):
+        # Keep the resting colours pinned, and copy the state's pointer colours too.
+        resting = " ".join(
+            token
+            for token in classes.split()
+            if not token.startswith(("[--switch-", "dark:[--switch-"))
+        )
+        expect(resting, background, label)
+        return classes
+
+    track_checked = track_state(
         _without(tracks["md-on"], tracks["md"]), "bg-accent", "checked track"
     )
-    track_unchecked = expect(
+    track_unchecked = track_state(
         _without(tracks["md"], tracks["md-on"]),
         "bg-ink-200 dark:bg-ink-700",
         "unchecked track",
     )
-    track_muted = expect(
+    track_muted = track_state(
         _without(muted, tracks["md-on"]),
         "bg-[var(--color-accent-muted,currentColor)]",
         "muted track",
-    )
-    enabled = expect(_without(tracks["md"], disabled), "cursor-pointer", "enabled")
-    disabled_classes = expect(
-        _without(disabled, tracks["md"]),
-        "opacity-50 cursor-not-allowed",
-        "disabled",
     )
     expected_tracks = {
         "xs": "h-4 w-7",
@@ -1156,7 +1157,10 @@ def switch_recipe():
         raise ValueError(
             f"Cotton switch transitions changed: {track_transition}, {thumb_transition}"
         )
-    if control.get("type") != "checkbox" or class_name(control) != "sr-only":
+    if (
+        control.get("type") != "checkbox"
+        or class_name(control) != "sr-only peer/switch"
+    ):
         raise ValueError("Cotton switch checkbox changed")
     return {
         "root": class_name(root),
@@ -1164,8 +1168,6 @@ def switch_recipe():
         "track": _without(
             tracks["md"],
             "h-6 w-11",
-            enabled,
-            disabled_classes,
             track_unchecked,
             track_checked,
         ),
@@ -1179,8 +1181,6 @@ def switch_recipe():
         "thumbTransition": thumb_transition,
         "thumbChecked": size_recipes["md"]["on"],
         "thumbUnchecked": size_recipes["md"]["off"],
-        "enabled": enabled,
-        "disabled": disabled_classes,
         "sizes": size_recipes,
     }
 

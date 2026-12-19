@@ -100,13 +100,24 @@ def test_form_recipes_keep_the_cotton_controls_and_toggle_layout():
     form = recipes()
 
     assert "focus-ring" in form["input"]["control"]
-    assert form["switch"]["trackChecked"] == "bg-accent"
+    assert "bg-accent" in form["switch"]["trackChecked"].split()
     assert form["switch"]["thumbChecked"] == "translate-x-[1.375rem]"
     assert form["switch"]["sizes"]["sm"]["track"] == "h-5 w-9"
     assert "accent-muted" in form["switch"]["trackCheckedMuted"]
-    assert "cursor-not-allowed" in form["switch"]["disabled"]
+    assert "disabled:cursor-not-allowed" in form["switch"]["track"]
     assert "justify-between" in form["field"]["toggleRow"]
     assert "shrink-0" in form["field"]["toggleControl"]
+
+
+def test_switch_recipe_gives_enabled_tracks_and_their_labels_pointer_feedback():
+    switch = recipes()["switch"]
+    track = switch["track"].split()
+    assert "peer/switch" in switch["control"].split()
+    for state, colour in (("hover", "hover"), ("active", "pressed")):
+        assert f"available:{state}:bg-(--switch-{colour})" in track
+        assert f"available:peer-{state}/switch:bg-(--switch-{colour})" in track
+        for variant in ("trackUnchecked", "trackChecked", "trackCheckedMuted"):
+            assert f"[--switch-{colour}:" in switch[variant]
 
 
 def test_radio_card_recipes_keep_the_cotton_layout_and_states():

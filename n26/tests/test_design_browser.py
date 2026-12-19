@@ -214,6 +214,27 @@ def button_states(page, directory):
     screenshot(declaration, directory / "react-props")
 
 
+def check_toggle_feedback(page: Page):
+    """Either part of the ownership filter acts on the same switch."""
+    track = page.get_by_role("switch", name="Your gangs only")
+    words = page.get_by_text("Your gangs only", exact=True)
+    page.add_style_tag(content='[role="switch"] { transition: none !important }')
+    paint = "el => getComputedStyle(el).backgroundColor"
+    for target in (track, words):
+        page.mouse.move(0, 0)
+        rest = track.evaluate(paint)
+        target.hover()
+        hover = track.evaluate(paint)
+        page.mouse.down()
+        try:
+            pressed = track.evaluate(paint)
+            assert len({rest, hover, pressed}) == 3, (target, rest, hover, pressed)
+        finally:
+            # A click would submit the filter and leave the page.
+            page.mouse.move(0, 0)
+            page.mouse.up()
+
+
 def check_button_feedback(page: Page):
     """Every enabled style responds without shifting the surrounding controls."""
     matrix = page.locator("#demo-disabled .demo-canvas button")
@@ -729,6 +750,8 @@ def capture(context, server, directory, theme, gang, campaign):
                 check_narrow_card_choices(page)
             if name in ("gangs", "dashboard"):
                 check_gang_row_order(page, name)
+            if name == "gangs":
+                check_toggle_feedback(page)
             if name == "campaign":
                 # A link to a section must leave its title below the sticky header.
                 for target in ("gangs", "battles", "assets", "log", "players"):

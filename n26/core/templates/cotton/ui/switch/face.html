@@ -2,6 +2,7 @@
 <c-ui.switch.face> — The switch as the server draws it, before React mounts.
 
 The class strings here are the ones the React track copies. A size or a colour changes here.
+A label targets the checkbox. Its peer classes let the track respond to the label as well as the button.
 checked, disabled and accent are booleans. The checkbox carries checked when the switch starts on, so a form posted with scripting off sends the state the server drew.
 {% endcomment %}
 
@@ -39,7 +40,7 @@ checked, disabled and accent are booleans. The checkbox carries checked when the
            name="{{ name }}"
            value="{{ value }}"
            {% if id %}id="{{ id }}"{% endif %}
-           class="sr-only"
+           class="sr-only peer/switch"
            {% if disabled %}disabled{% endif %}
            {% if checked %}checked{% endif %}
            {{ attrs }} />
@@ -47,7 +48,23 @@ checked, disabled and accent are booleans. The checkbox carries checked when the
             role="switch"
             aria-checked="{% if checked %}true{% else %}false{% endif %}"
             {% if disabled %}disabled{% endif %}
-            class="relative inline-flex items-center rounded-full focus-ring {{ size_classes|get_item:size }} {% if disabled %}opacity-50 cursor-not-allowed{% else %}cursor-pointer{% endif %} {{ class }} {% if checked %}{% if accent %}bg-accent{% else %}bg-[var(--color-accent-muted,currentColor)]{% endif %}{% else %}bg-ink-200 dark:bg-ink-700{% endif %}">
+            class="relative inline-flex items-center rounded-full focus-ring {{ size_classes|get_item:size }}
+                   cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed {{ class }}
+                   available:hover:bg-(--switch-hover) available:peer-hover/switch:bg-(--switch-hover)
+                   available:active:bg-(--switch-pressed) available:peer-active/switch:bg-(--switch-pressed)
+                   {% if checked %}
+                       {% if accent %}
+                           bg-accent [--switch-hover:var(--color-accent-content)] [--switch-pressed:color-mix(in_oklab,var(--color-accent-content)_65%,currentColor)]
+                       {% else %}
+                           bg-[var(--color-accent-muted,currentColor)]
+                           [--switch-hover:var(--color-ink-700)] [--switch-pressed:var(--color-ink-600)]
+                           dark:[--switch-hover:var(--color-ink-300)] dark:[--switch-pressed:var(--color-ink-400)]
+                       {% endif %}
+                   {% else %}
+                       bg-ink-200 dark:bg-ink-700
+                       [--switch-hover:var(--color-ink-300)] [--switch-pressed:var(--color-ink-400)]
+                       dark:[--switch-hover:var(--color-ink-600)] dark:[--switch-pressed:var(--color-ink-500)]
+                   {% endif %}">
         <span class="inline-block transform rounded-full bg-white dark:bg-ink-900 shadow-lg {{ indicator_classes|get_item:size }} {% if size == 'xs' %}{% if checked %}translate-x-[0.875rem]{% else %}translate-x-0.5{% endif %}{% elif size == 'sm' %}{% if checked %}translate-x-[1.125rem]{% else %}translate-x-0.5{% endif %}{% elif size == 'lg' %}{% if checked %}translate-x-[1.875rem]{% else %}translate-x-0.5{% endif %}{% elif size == 'xl' %}{% if checked %}translate-x-[2.125rem]{% else %}translate-x-0.5{% endif %}{% elif size == '2xl' %}{% if checked %}translate-x-[2.375rem]{% else %}translate-x-0.5{% endif %}{% else %}{% if checked %}translate-x-[1.375rem]{% else %}translate-x-0.5{% endif %}{% endif %}"></span>
     </button>
 </div>

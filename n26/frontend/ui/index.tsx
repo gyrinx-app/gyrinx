@@ -607,6 +607,7 @@ export function Switch({
           : recipe.trackCheckedMuted;
     return (
         <div className={recipe.root}>
+            {/* The label and form submit through this checkbox. Only the track takes focus. */}
             <input
                 ref={inputRef}
                 id={embedded ? id : undefined}
@@ -616,8 +617,7 @@ export function Switch({
                 checked={checked}
                 disabled={disabled}
                 readOnly={embedded ? undefined : true}
-                tabIndex={-1}
-                aria-hidden={embedded ? undefined : true}
+                hidden
                 className={recipe.control}
                 onChange={(event) => {
                     if (!embedded || disabled) return;
@@ -637,7 +637,6 @@ export function Switch({
                 className={[
                     recipe.track,
                     sizeRecipe.track,
-                    disabled ? recipe.disabled : recipe.enabled,
                     ready ? recipe.trackTransition : "",
                     trackState,
                     className,
