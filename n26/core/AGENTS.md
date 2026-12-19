@@ -25,13 +25,18 @@ underlying spec. Import boundaries for this package are checked by
   outside `operation(gang, actor=...)`. A bare `objects.create()` skips the
   ledger entry, event and repin.
   `no-ledger-create-outside-operation` rejects `create`, `get_or_create`,
-  `update_or_create`, and `bulk_create` on those querysets. A queryset
-  stored on another name is outside the check. Conversions in
-  `n26.library` are the exception: they move no money, emit no event and
-  must prove that every affected gang reconciles or unwind the whole
-  conversion.
+  `update_or_create`, and `bulk_create` on those querysets.
+  `no-assignment-queryset-update` rejects `update` and `bulk_update` on an
+  `Assignment` queryset. `no-ledger-queryset-mutate-outside-operation`
+  rejects `delete` on an `Assignment` queryset, and `update`,
+  `bulk_update`, and `delete` on a `LedgerEntry` or `LedgerEvent`
+  queryset. A queryset stored on another name is outside those checks.
+  Conversions in `n26.library` are the exception: they move no money, emit
+  no event and must prove that every affected gang reconciles or unwind
+  the whole conversion.
 - Removing an assignment recursively removes everything in its `caused_by`
-  chain. Hire, built-ins and grants depend on this behaviour.
+  chain. Hire, built-ins and grants depend on this behaviour. A queryset
+  `delete` skips that chain.
 - Recompute totals rather than applying deltas. `settle()` repins every touched
   total. If a new object changes rating or credits, update `Operation.touched()`,
   `reconcile.sum_rating` and `total_spent` as needed.
