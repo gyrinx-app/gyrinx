@@ -704,6 +704,30 @@ class TestFighterActionRepairs:
         assert action.allow_repeat_in_cycle
         assert content.status() == "complete"
 
+    def test_reseeding_swaps_earned_and_repeat_settings_together(self):
+        content = STANDARD_CONTENT["fighter-actions"]
+        content.create()
+        evolution = Action.objects.get(name="Suit Evolution")
+        evolution.use_price.all().delete()
+        evolution.allow_repeat_in_cycle = False
+        evolution.battle_allowance_rule = authoring.battle_allowance_rule(3)
+        evolution.save()
+        advancement = Action.objects.get(name="Advancement")
+        advancement.rank_allowance_rule = None
+        advancement.allow_repeat_in_cycle = True
+        advancement.save()
+
+        assert content.status() == "incomplete"
+        content.create()
+        evolution.refresh_from_db()
+        advancement.refresh_from_db()
+        assert evolution.allow_repeat_in_cycle
+        assert evolution.allowance_rule is None
+        assert evolution.use_price.get().amount == 4
+        assert not advancement.allow_repeat_in_cycle
+        assert advancement.rank_allowance_rule_id
+        assert content.status() == "complete"
+
     def test_reseeding_repairs_the_evolution_counter_to_the_default_pack(
         self, default_pack
     ):

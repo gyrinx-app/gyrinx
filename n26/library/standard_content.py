@@ -2540,8 +2540,12 @@ def _create_fighter_actions():
             )
             continue
         changed_fields = []
-        if repeat and not action.allow_repeat_in_cycle:
-            action.allow_repeat_in_cycle = True
+        # Repair incompatible settings in the same update as the new rule.
+        if action.battle_allowance_rule_id is not None:
+            action.battle_allowance_rule = None
+            changed_fields.append("battle_allowance_rule")
+        if (repeat or rule_kind) and action.allow_repeat_in_cycle != repeat:
+            action.allow_repeat_in_cycle = repeat
             changed_fields.append("allow_repeat_in_cycle")
         if action.timing != timing:
             action.timing = timing
