@@ -2,17 +2,17 @@ import {
     Artwork,
     ButtonLink,
     ColorSwatch,
-    Icon,
+    GangListFigures,
     Link,
     Text,
-    Tooltip,
+    type GangListFiguresData,
     type SvgNode,
 } from "../../ui";
 import { RecordIndex, type EmptyCopy } from "../../ui/RecordListing";
 import type { RecordTableControlsProps } from "../../ui/RecordTableControls";
 import type { PaginationData } from "../../ui/Pagination";
 
-export type GangRow = {
+export type GangRow = GangListFiguresData & {
     id: string;
     name: string;
     type: string;
@@ -22,11 +22,6 @@ export type GangRow = {
     owner: string;
     campaignName: string;
     campaignHref: string;
-    models: number;
-    rating: number;
-    credits: number | null;
-    equipment: number;
-    wealth: number;
 };
 
 export type GangIndexProps = {
@@ -36,104 +31,6 @@ export type GangIndexProps = {
     pages: PaginationData | null;
     empty: EmptyCopy;
 };
-
-function Figure({
-    short,
-    icon,
-    label,
-    value,
-    unit,
-    edge = false,
-}: {
-    short: string;
-    icon?: "users";
-    label: string;
-    value: number | null;
-    unit: string;
-    edge?: boolean;
-}) {
-    return (
-        <div
-            className={`flex flex-col items-center px-3 ${edge ? "border-r border-box-border" : ""}`}
-        >
-            <Text as="dt" variant="compactLabel">
-                <Tooltip label={label} size="sm">
-                    <span
-                        tabIndex={0}
-                        className="relative z-10 flex cursor-help focus-ring"
-                    >
-                        {icon ? (
-                            <Icon
-                                name={icon}
-                                className="size-4"
-                                strokeWidth={1.8}
-                                label={label}
-                            />
-                        ) : (
-                            short
-                        )}
-                    </span>
-                </Tooltip>
-            </Text>
-            {value === null ? (
-                <Text
-                    as="dd"
-                    variant="supporting"
-                    className="whitespace-nowrap"
-                >
-                    <Tooltip label="Unlimited credits" size="sm">
-                        <span
-                            tabIndex={0}
-                            className="relative z-10 cursor-help focus-ring"
-                        >
-                            —
-                        </span>
-                    </Tooltip>
-                </Text>
-            ) : (
-                <Text
-                    as="dd"
-                    variant="small-strong"
-                    className="whitespace-nowrap tabular-nums"
-                >
-                    {value}
-                    {unit}
-                </Text>
-            )}
-        </div>
-    );
-}
-
-function Figures({ gang }: { gang: GangRow }) {
-    const figures = [
-        {
-            short: "",
-            icon: "users" as const,
-            label: "Models in the gang",
-            value: gang.models,
-            unit: "",
-            edge: true,
-        },
-        { short: "R", label: "Rating", value: gang.rating, unit: "¢" },
-        { short: "Cr", label: "Credits", value: gang.credits, unit: "¢" },
-        {
-            short: "Eq",
-            label: "Stashed equipment value",
-            value: gang.equipment,
-            unit: "¢",
-        },
-        { short: "W", label: "Wealth", value: gang.wealth, unit: "¢" },
-    ];
-    return (
-        <div className="overflow-x-auto">
-            <dl className="flex w-max items-stretch">
-                {figures.map((figure) => (
-                    <Figure key={figure.label} {...figure} />
-                ))}
-            </dl>
-        </div>
-    );
-}
 
 function GangRowView({ gang }: { gang: GangRow }) {
     return (
@@ -170,7 +67,7 @@ function GangRowView({ gang }: { gang: GangRow }) {
                 )}
             </div>
             <div className="n26-gang-totals">
-                <Figures gang={gang} />
+                <GangListFigures gang={gang} />
             </div>
             <div className="relative [grid-area:actions] flex shrink-0 flex-col items-stretch gap-2 justify-self-end @2xl:flex-row @2xl:items-center">
                 <ButtonLink href={gang.href} size="sm" variant="default">

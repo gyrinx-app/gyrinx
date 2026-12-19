@@ -1770,6 +1770,7 @@ export {
 export { HelpPopover } from "./HelpPopover";
 export { Tooltip } from "./Tooltip";
 export { GangFigures, type GangFiguresData } from "./GangFigures";
+export { GangListFigures, type GangListFiguresData } from "./GangListFigures";
 export { Pagination, type PaginationData } from "./Pagination";
 export { RosterBreakdown, type RosterSummaryData } from "./RosterBreakdown";
 export { IncomeTooltip, type IncomeTooltipProps } from "./IncomeTooltip";

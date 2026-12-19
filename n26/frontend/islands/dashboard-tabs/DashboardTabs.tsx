@@ -3,14 +3,14 @@ import {
     ActionMenu,
     Artwork,
     ColorSwatch,
-    Icon,
+    GangListFigures,
     Link,
     RecordTableControls,
     Tabs,
     Text,
-    Tooltip,
     UserLink,
     type BadgeMark,
+    type GangListFiguresData,
     type ListingFilter,
     type RecordTableControlsProps,
     type SvgNode,
@@ -23,19 +23,15 @@ import {
 
 type Person = { name: string; href: string; badge: string | null };
 type RecordRow = { id: string; name: string; type: string; href: string };
-type Gang = RecordRow & {
-    artwork: SvgNode | null;
-    colour: string;
-    editHref: string;
-    printHref: string;
-    campaignName: string;
-    campaignHref: string;
-    models: number;
-    rating: number;
-    credits: number | null;
-    equipment: number;
-    wealth: number;
-};
+type Gang = RecordRow &
+    GangListFiguresData & {
+        artwork: SvgNode | null;
+        colour: string;
+        editHref: string;
+        printHref: string;
+        campaignName: string;
+        campaignHref: string;
+    };
 type Campaign = RecordRow & {
     owner: Person | null;
     status: string;
@@ -119,70 +115,6 @@ function RowName({ row, leading }: { row: RecordRow; leading?: ReactNode }) {
     );
 }
 
-function Figures({ gang }: { gang: Gang }) {
-    const figures = [
-        { short: "", label: "Models in the gang", value: gang.models },
-        { short: "R", label: "Rating", value: gang.rating },
-        { short: "Cr", label: "Credits", value: gang.credits },
-        {
-            short: "Eq",
-            label: "Stashed equipment value",
-            value: gang.equipment,
-        },
-        { short: "W", label: "Wealth", value: gang.wealth },
-    ];
-    return (
-        <div className="min-w-0 flex-1 overflow-x-auto [grid-area:figures]">
-            <dl className="flex w-max items-stretch">
-                {figures.map(({ short, label, value }) => (
-                    <div
-                        key={label}
-                        className={`flex flex-col items-center px-3 ${short ? "" : "border-r border-box-border"}`}
-                    >
-                        <Text as="dt" variant="compactLabel">
-                            <Tooltip label={label} size="sm">
-                                <span
-                                    tabIndex={0}
-                                    className="relative z-10 flex cursor-help focus-ring"
-                                >
-                                    {short || (
-                                        <Icon
-                                            name="users"
-                                            className="size-4"
-                                            label={label}
-                                        />
-                                    )}
-                                </span>
-                            </Tooltip>
-                        </Text>
-                        {value === null ? (
-                            <Text as="dd" variant="supporting">
-                                <Tooltip label="Unlimited credits" size="sm">
-                                    <span
-                                        tabIndex={0}
-                                        className="relative z-10 cursor-help focus-ring"
-                                    >
-                                        —
-                                    </span>
-                                </Tooltip>
-                            </Text>
-                        ) : (
-                            <Text
-                                as="dd"
-                                variant="small"
-                                className="whitespace-nowrap tabular-nums"
-                            >
-                                {value}
-                                {short && "¢"}
-                            </Text>
-                        )}
-                    </div>
-                ))}
-            </dl>
-        </div>
-    );
-}
-
 function GangRow({ gang }: { gang: Gang }) {
     const menu = [
         { label: "View gang", href: gang.href },
@@ -221,7 +153,9 @@ function GangRow({ gang }: { gang: Gang }) {
                         aria-hidden="true"
                     />
                 )}
-                <Figures gang={gang} />
+                <div className="min-w-0 flex-1 [grid-area:figures]">
+                    <GangListFigures gang={gang} />
+                </div>
             </div>
             <div className="relative [grid-area:actions] justify-self-end">
                 <ActionMenu
