@@ -545,6 +545,10 @@ class TestCampaignDashboardLayout:
             ]
             assert len(outside_checklist) == 1
             assert outside_checklist[0].get_text(strip=True) == "Invite players"
+            assert page.select("main a.bg-accent") == outside_checklist
+            assert page.select_one("#gangs a[href$='/gangs/add/']")
+            record = page.select_one("#battles a[href$='/battles/new/']")
+            assert record.get_text(strip=True) == "Record a battle"
             assert (
                 page.select_one("#campaign-overview").find_previous("a", href=invite)
                 == outside_checklist[0]

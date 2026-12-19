@@ -540,7 +540,8 @@ def test_the_menu_offers_the_generator_without_a_campaign_header_button(
     campaign_generator = reverse("n26-scenario-generator", args=[campaign.pk])
     assert f'href="{campaign_generator}"' not in body
     assert "Generate scenario" not in body
-    assert "Record battle" in body
+    record = reverse("n26-campaign-add-battle", args=[campaign.pk])
+    assert f'href="{record}"' in body
 
 
 def test_inline_generation_returns_the_chosen_result_without_saving(client, campaign):

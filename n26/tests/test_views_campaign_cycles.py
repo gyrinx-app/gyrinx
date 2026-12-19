@@ -111,16 +111,23 @@ def test_dashboard_groups_cycle_information_and_management_menu(
     response = client.get(reverse("n26-campaign", args=[campaign.pk]))
     page = BeautifulSoup(response.content, "html.parser")
     info = page.select_one('[aria-label="Campaign info"]')
+    assert info["role"] == "group"
     assert "Current cycle" not in info.get_text()
     summary = page.select_one("#campaign-cycle-summary")
     assert "Current cycle" in summary.get_text()
+    assert [link["href"] for link in page.select("main a.bg-accent")] == [
+        editor_url(campaign, "start")
+    ]
     assert summary.select_one('[aria-label="Edit campaign schedule"]')[
         "href"
     ] == editor_url(campaign, "plan")
     host = page.select_one('#campaign-overview [data-react-name="campaign-setup"]')
     assert "md:col-span-2" in host["class"]
-    assert host.select_one("h2").get_text(strip=True) == "Set up your campaign"
-    assert host.select_one("h3").get_text(strip=True) == "Manage your campaign"
+    assert host.select_one("h2").get_text(strip=True) == "Campaign setup"
+    assert not host.find("h3")
+    assert [link["href"] for link in host.select("li a")] == [
+        item["href"] for item in response.context["campaign_setup"]["items"]
+    ]
     actions = response.context["more_actions"]
     assert [(item.label, item.separator_before) for item in actions] == [
         ("Campaign settings", False),
