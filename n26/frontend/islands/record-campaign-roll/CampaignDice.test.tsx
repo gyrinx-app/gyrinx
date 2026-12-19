@@ -208,7 +208,10 @@ it("saves an outcome in place and preserves a conflicting draft", async () => {
         revision: "v1",
         outcome: "Trading post",
     });
-    expect(screen.getByLabelText("Note")).toBe(document.activeElement);
+    // The toast arrives before the effect that focuses the unlocked note.
+    await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByLabelText("Note")),
+    );
     saveNote("My draft");
     await screen.findByText("The note has changed.");
     expect(screen.getByText("From another tab")).toBeTruthy();
