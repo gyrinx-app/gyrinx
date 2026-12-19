@@ -555,6 +555,10 @@ def check_public_headers(context, server, directory, theme, gang):
             visit(page, server + path, theme)
             header = page.locator(".n26-site-nav")
             screenshot(header, directory / "public" / f"{name}-{width}-{theme}")
+            # On phones the page carries the full name. The bar has room for actions.
+            title = gang.name if name == "gang" else "Changelog"
+            expect(page.locator("h1").first).to_contain_text(title)
+            expect(header.get_by_text(title, exact=True)).to_be_hidden()
             for label in ("Sign In", "Sign Up"):
                 expect(
                     header.get_by_role("link", name=label, exact=True)

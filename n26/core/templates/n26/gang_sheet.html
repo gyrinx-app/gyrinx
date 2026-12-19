@@ -7,7 +7,7 @@ gallery uses sample data in designsystem/shell/gang.html.
 {% load badge_tags %}
 {% block head_title %}{{ sheet.name }}{% endblock head_title %}
 {% block nav_heading %}
-    {% if not user.is_authenticated %}{{ sheet.name }}{% endif %}
+    {% if not user.is_authenticated %}<span class="hidden sm:inline">{{ sheet.name }}</span>{% endif %}
 {% endblock nav_heading %}
 {% block nav_switcher %}
     {% if user.is_authenticated %}

@@ -179,7 +179,14 @@ impersonation state, gtm_container_id, messages and user.
                 <c-slot name="switcher">
                     {% block nav_switcher %}
                         {% places_switcher as places_ %}
-                        <c-n26.quick-switcher.of :switcher="places_" hotkey="f" />
+                        {% comment %}
+                        The page name and the short trigger label share the same space.
+                        Keep the chevron available even when neither label fits.
+                        {% endcomment %}
+                        <c-n26.quick-switcher.of :switcher="places_"
+                                                 hotkey="f"
+                                                 trigger_words="Go to"
+                                                 class="[&_[aria-keyshortcuts]]:px-1.5! [&_[aria-keyshortcuts]>span:first-child]:hidden @min-[4rem]/places:@max-[12rem]/places:[&_[aria-keyshortcuts]>span:first-child]:inline" />
                     {% endblock nav_switcher %}
                 </c-slot>
                 {% comment %}
@@ -235,7 +242,8 @@ impersonation state, gtm_container_id, messages and user.
                         <c-n26.site.edition-toggle />
                     {% else %}
                         {# Signed-out visitors have no account menu for switching themes. #}
-                        <c-ui.mode-toggle storage_key="theme" size="sm" />
+                        {# Reserve the icon space while the theme toggle initialises. #}
+                        <c-ui.mode-toggle storage_key="theme" size="sm" class="min-w-8" />
                         {% url 'account_login' as login_url_ %}
                         {% url 'account_signup' as signup_url_ %}
                         {% comment %}
@@ -245,14 +253,14 @@ impersonation state, gtm_container_id, messages and user.
                         {% if request.path != login_url_ and request.path != signup_url_ %}
                             {% with next_param=request.get_full_path|urlencode %}
                                 <c-ui.button size="sm"
-                                             class="max-[24rem]:px-1!"
+                                             class="max-[26rem]:px-1!"
                                              variant="default"
                                              href="{{ login_url_ }}?next={{ next_param }}">
                                     Sign In
                                 </c-ui.button>
                                 {% if signup_url_ %}
                                     <c-ui.button size="sm"
-                                                 class="max-[24rem]:px-1!"
+                                                 class="max-[26rem]:px-1!"
                                                  variant="primary"
                                                  href="{{ signup_url_ }}?next={{ next_param }}">
                                         Sign Up
@@ -261,14 +269,14 @@ impersonation state, gtm_container_id, messages and user.
                             {% endwith %}
                         {% else %}
                             <c-ui.button size="sm"
-                                         class="max-[24rem]:px-1!"
+                                         class="max-[26rem]:px-1!"
                                          variant="default"
                                          href="{{ login_url_ }}">
                                 Sign In
                             </c-ui.button>
                             {% if signup_url_ %}
                                 <c-ui.button size="sm"
-                                             class="max-[24rem]:px-1!"
+                                             class="max-[26rem]:px-1!"
                                              variant="primary"
                                              href="{{ signup_url_ }}">
                                     Sign Up
