@@ -1438,7 +1438,9 @@ class CampaignOperation:
             op.gain_asset(campaign_asset, battle=battle)
         return campaign_asset
 
-    def unassign(self, campaign_asset, by_holder=None, *, battle=None, reverses=None):
+    def unassign(
+        self, campaign_asset, by_holder=None, *, battle=None, reverses=None, mark=None
+    ):
         """Release a held asset and record a journal-only LOST event for its gang.
 
         Lock campaign before gang. Return None if already unclaimed. ``by_holder``
@@ -1452,7 +1454,7 @@ class CampaignOperation:
             return None
         _still_held_by(campaign_asset, by_holder)
         holder = campaign_asset.holder
-        with operation(holder.gang, actor=self.actor) as op:
+        with operation(holder.gang, actor=self.actor, batch=mark) as op:
             op.remove_holding_picks(campaign_asset)
             campaign_asset.holder = None
             campaign_asset.ownership_revision += 1

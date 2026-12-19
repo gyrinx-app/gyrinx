@@ -1,6 +1,8 @@
+import { useOwnership } from "../../ui/AssetGang";
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import {
     ActionMenu,
+    Alert,
     IncomeTooltip,
     Link,
     SortableTable,
@@ -17,10 +19,30 @@ import {
 } from "./table";
 
 export function CampaignAssets(
-    props: CampaignAssetsProps & {
-        onOpenDialog: (href: string) => Promise<void>;
+    initial: CampaignAssetsProps & {
+        refresh?: () => Promise<void>;
+        onOpenDialog?: (href: string) => Promise<void>;
     },
 ) {
+    const [props, setInventory] = useState<CampaignAssetsProps>(initial);
+    const [message, setMessage] = useState("");
+    const ownership = useOwnership(({ message, table }) => {
+        if (
+            !table ||
+            typeof table !== "object" ||
+            !("entries" in table) ||
+            !Array.isArray(table.entries)
+        ) {
+            setError("Saved. Reload the campaign to see the changes.");
+            return;
+        }
+        setInventory(table as CampaignAssetsProps);
+        setMessage(message);
+        if (initial.refresh)
+            void runCampaignDialog(initial.refresh).catch(() =>
+                setError("Saved. Reload the campaign to refresh gang totals."),
+            );
+    });
     const [view, setView] = useState<TableView>({
         sort: props.sort,
         group: props.group,
@@ -86,9 +108,12 @@ export function CampaignAssets(
             ?.focus({ preventScroll: true });
         openingRef.current = true;
         setOpening(true);
+        setMessage("");
         setError("");
         try {
-            await runCampaignDialog(() => props.onOpenDialog(href));
+            await runCampaignDialog(() =>
+                (initial.onOpenDialog ?? ownership.open)(href),
+            );
         } catch {
             if (alive.current)
                 setError(
@@ -113,105 +138,116 @@ export function CampaignAssets(
         },
     ];
     return (
-        <SortableTable
-            id={id}
-            label={`${props.plural} inventory`}
-            view={view}
-            columns={columns}
-            groupOptions={GROUPS}
-            groups={assetGroups(props, view)}
-            onViewChange={change}
-            viewHref={(next) =>
-                props.href ? viewHref(props.href, next, search) : "#"
-            }
-            disabled={pending || opening}
-            error={error}
-            empty={`No ${props.plural.toLowerCase()} yet.`}
-            renderRows={(entries, groupId) => (
-                <tbody key={groupId ?? "all"}>
-                    {entries.map((entry) => {
-                        const rowId = `${id}-entry-${entry.id}`;
-                        const headers = (index: number) =>
-                            [
-                                rowId,
-                                `${id}-col-${index === 4 ? "actions" : index}`,
-                                groupId,
-                            ]
-                                .filter(Boolean)
-                                .join(" ");
-                        return (
-                            <tr key={entry.id}>
-                                <th
-                                    id={rowId}
-                                    scope="row"
-                                    headers={[`${id}-col-0`, groupId]
-                                        .filter(Boolean)
-                                        .join(" ")}
-                                    className="min-w-32 max-w-48 whitespace-normal! [overflow-wrap:anywhere]"
-                                >
-                                    <Link
-                                        href={hrefFor(entry.href)}
-                                        tone="current"
-                                        className="font-semibold text-ink-900 dark:text-ink-100"
+        <>
+            {ownership.dialog}
+            {message && <Alert tone="success">{message}</Alert>}
+            <SortableTable
+                id={id}
+                label={`${props.plural} inventory`}
+                view={view}
+                columns={columns}
+                groupOptions={GROUPS}
+                groups={assetGroups(props, view)}
+                onViewChange={change}
+                viewHref={(next) =>
+                    props.href ? viewHref(props.href, next, search) : "#"
+                }
+                disabled={pending || opening}
+                error={error}
+                empty={`No ${props.plural.toLowerCase()} yet.`}
+                renderRows={(entries, groupId) => (
+                    <tbody key={groupId ?? "all"}>
+                        {entries.map((entry) => {
+                            const rowId = `${id}-entry-${entry.id}`;
+                            const headers = (index: number) =>
+                                [
+                                    rowId,
+                                    `${id}-col-${index === 4 ? "actions" : index}`,
+                                    groupId,
+                                ]
+                                    .filter(Boolean)
+                                    .join(" ");
+                            return (
+                                <tr key={entry.id}>
+                                    <th
+                                        id={rowId}
+                                        scope="row"
+                                        headers={[`${id}-col-0`, groupId]
+                                            .filter(Boolean)
+                                            .join(" ")}
+                                        className="min-w-32 max-w-48 whitespace-normal! [overflow-wrap:anywhere]"
                                     >
-                                        {entry.name}
-                                    </Link>
-                                    {entry.assetName && (
-                                        <span className="block text-xs font-normal text-muted">
-                                            {entry.assetName}
-                                        </span>
-                                    )}
-                                </th>
-                                <td
-                                    headers={headers(1)}
-                                    className="text-right tabular-nums whitespace-nowrap"
-                                >
-                                    <IncomeTooltip {...entry.income} />
-                                </td>
-                                <td
-                                    headers={headers(2)}
-                                    className="w-1/3 min-w-40 max-w-64 [overflow-wrap:anywhere]"
-                                >
-                                    {entry.held ? (
-                                        <Link href={entry.holderHref}>
-                                            {entry.holder}
+                                        <Link
+                                            href={hrefFor(entry.href)}
+                                            tone="current"
+                                            className="font-semibold text-ink-900 dark:text-ink-100"
+                                        >
+                                            {entry.name}
                                         </Link>
-                                    ) : (
-                                        <span className="text-muted">
-                                            Unclaimed
-                                        </span>
-                                    )}
-                                </td>
-                                <td
-                                    headers={headers(3)}
-                                    className="min-w-32 max-w-64 break-words text-sm [overflow-wrap:anywhere]"
-                                >
-                                    {entry.boon || "—"}
-                                </td>
-                                <td
-                                    headers={headers(4)}
-                                    className="w-12 text-right"
-                                    onClick={(event) => void open(event)}
-                                >
-                                    {entry.actions.length > 0 && (
-                                        <ActionMenu
-                                            label={`Actions for ${entry.name}`}
-                                            variant="ghost"
-                                            align="end"
-                                            items={entry.actions.map(
-                                                (action) => ({
-                                                    ...action,
-                                                    href: hrefFor(action.href),
-                                                }),
-                                            )}
-                                        />
-                                    )}
-                                </td>
-                            </tr>
-                        );
-                    })}
-                </tbody>
-            )}
-        />
+                                        {entry.assetName && (
+                                            <span className="block text-xs font-normal text-muted">
+                                                {entry.assetName}
+                                            </span>
+                                        )}
+                                    </th>
+                                    <td
+                                        headers={headers(1)}
+                                        className="text-right tabular-nums whitespace-nowrap"
+                                    >
+                                        <IncomeTooltip {...entry.income} />
+                                    </td>
+                                    <td
+                                        headers={headers(2)}
+                                        className="w-1/3 min-w-40 max-w-64 [overflow-wrap:anywhere]"
+                                    >
+                                        {entry.held ? (
+                                            <Link href={entry.holderHref}>
+                                                {entry.holder}
+                                            </Link>
+                                        ) : (
+                                            <span className="text-muted">
+                                                Unclaimed
+                                            </span>
+                                        )}
+                                    </td>
+                                    <td
+                                        headers={headers(3)}
+                                        className="min-w-32 max-w-64 break-words text-sm [overflow-wrap:anywhere]"
+                                    >
+                                        {entry.boon || "—"}
+                                    </td>
+                                    <td
+                                        headers={headers(4)}
+                                        className="w-12 text-right"
+                                        onClick={(event) => void open(event)}
+                                    >
+                                        {entry.actions.length > 0 && (
+                                            <fieldset
+                                                disabled={pending || opening}
+                                                className="contents"
+                                            >
+                                                <ActionMenu
+                                                    label={`Actions for ${entry.name}`}
+                                                    variant="ghost"
+                                                    align="end"
+                                                    items={entry.actions.map(
+                                                        (action) => ({
+                                                            ...action,
+                                                            href: hrefFor(
+                                                                action.href,
+                                                            ),
+                                                        }),
+                                                    )}
+                                                />
+                                            </fieldset>
+                                        )}
+                                    </td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                )}
+            />
+        </>
     );
 }

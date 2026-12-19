@@ -5,14 +5,23 @@ messages arrive through HX-Trigger.
 {% endcomment %}
 {% include "n26/includes/campaign_figures.html" with redrawn=True %}
 {% include "n26/includes/campaign_gangs.html" with redrawn=True %}
-{% include "n26/includes/campaign_assets_section.html" with redrawn=True assets_actions="" %}
+{% if ownership_summary %}
+    {% for table in sheet.assets %}
+        <span id="holding-count-{{ table.asset_type_id }}"
+              hx-swap-oob="innerHTML">{{ table.held }} held, {{ table.unclaimed }} unclaimed</span>
+    {% endfor %}
+{% else %}
+    {% include "n26/includes/campaign_assets_section.html" with redrawn=True assets_actions="" %}
+{% endif %}
 {% include "n26/includes/campaign_log.html" with redrawn=True %}
 {% include "n26/includes/campaign_log_count.html" with redrawn=True %}
 {% if campaign_setup %}
     {% include "n26/includes/campaign_setup.html" with redrawn=True %}
 {% endif %}
-{% comment %}
+{% if not ownership_summary %}
+    {% comment %}
 An empty roll-dialog host closes the submitted panel.
-{% endcomment %}
-<div id="n26-roll-dialog-host" hx-swap-oob="true"></div>
-<div id="n26-asset-dialog-host" hx-swap-oob="true"></div>
+    {% endcomment %}
+    <div id="n26-roll-dialog-host" hx-swap-oob="true"></div>
+    <div id="n26-asset-dialog-host" hx-swap-oob="true"></div>
+{% endif %}

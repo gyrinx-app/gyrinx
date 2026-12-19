@@ -742,7 +742,10 @@ def test_inline_boons_save_multiple_choices_together_and_keep_other_copies_indep
 ):
     _, player, campaign, holding, _, _, other = inline_boons
     editor = editor_payload(client, campaign, holding)
-    assert editor["recoveryKey"] == f"territory-boons:{player.pk}:{holding.pk}"
+    assert (
+        editor["recoveryKey"]
+        == f"territory-boons:{player.pk}:{holding.pk}:{holding.ownership_revision}"
+    )
     assert editor["effects"] == []
     assert [group["label"] for group in editor["groups"]] == ["Production", "Support"]
     assert [
@@ -989,13 +992,19 @@ def test_inline_boons_refuse_an_old_form_after_another_saved_selection(
 
 
 def test_inline_boons_do_not_follow_a_transfer(client, inline_boons):
-    arbitrator, _, campaign, holding, _, second, _ = inline_boons
+    arbitrator, _, campaign, holding, first, second, _ = inline_boons
     editor = editor_payload(client, campaign, holding)
     with campaign_operation(campaign, actor=arbitrator) as op:
         op.transfer(holding, second)
     before = LedgerEvent.objects.count()
     assert client.post(editor["saveUrl"], changed_boons(editor)).status_code == 404
     assert LedgerEvent.objects.count() == before
+    with campaign_operation(campaign, actor=arbitrator) as op:
+        op.transfer(holding, first)
+    assert (
+        editor_payload(client, campaign, holding)["recoveryKey"]
+        != editor["recoveryKey"]
+    )
 
 
 def test_inline_boons_require_csrf(client, inline_boons):
@@ -1075,3 +1084,67 @@ def test_concurrent_group_saves_apply_once_and_reject_the_stale_submission(
         results = list(pool.map(lambda _: post(), range(2)))
     assert sorted(results) == [200, 409]
     assert client.get(address(campaign, holding)).context["details"].income == 45
+
+
+def test_ownership_commands(client, setup, endpoint_result):
+    arbitrator, player, campaign, holding, first, second = setup
+    headers = {"HTTP_ACCEPT": "application/json"}
+
+    def route(intent):
+        return reverse("n26-campaign-asset-" + intent, args=[campaign.pk, holding.pk])
+
+    def change(intent, recipient=None, detail=False):
+        url = route(intent) + ("?from=detail" if detail else "?asset_group=holder")
+        page = client.get(url, **headers).json()
+        data = {
+            "request_key": page["requestKey"],
+            "revision": page["revision"],
+            "dialog": "1",
+        }
+        if recipient:
+            data["membership"] = str(recipient.pk)
+        result = endpoint_result(client.post(url, data, **headers))
+        holding.refresh_from_db()
+        assert holding.holder_id == (recipient.pk if recipient else None)
+        count = LedgerEvent.objects.filter(campaign_asset=holding).count()
+        assert (
+            client.post(url, data, **headers).json()["requestKey"] == page["requestKey"]
+        )
+        assert LedgerEvent.objects.filter(campaign_asset=holding).count() == count
+        return result
+
+    client.force_login(player)
+    assert client.get(route("assign"), **headers).status_code == 404
+    page = client.get(route("transfer"), **headers).json()
+    data = {
+        "request_key": page["requestKey"],
+        "revision": page["revision"],
+        "membership": str(first.pk),
+    }
+    assert client.post(route("transfer"), data, **headers).json()["errors"][
+        "membership"
+    ]
+    result = change("transfer", second, True)
+    assert not result["detail"]["actions"]
+    assert client.get(route("unassign"), **headers).status_code == 404
+    client.force_login(arbitrator)
+    result = change("unassign")
+    assert not result["table"]["entries"][0]["held"]
+    result = change("assign", first)
+    assert result["table"]["entries"][0]["holder"] == first.gang.name
+    assert "asset_group=holder" in result["nextUrl"]
+    client.force_login(player)
+    data["membership"] = str(second.pk)
+    stale = client.post(route("transfer"), data, **headers)
+    assert stale.status_code == 409
+    holding.refresh_from_db()
+    assert holding.holder == first
+    summary = client.get(
+        reverse("n26-campaign", args=[campaign.pk]) + "?ownership_summary=1",
+        HTTP_HX_REQUEST="true",
+    )
+    assert (
+        b"holding-count-" in summary.content
+        and b"n26-campaign-gangs" in summary.content
+    )
+    assert b'n26-campaign-assets"' not in summary.content

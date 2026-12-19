@@ -8,7 +8,11 @@ export function mount(element: HTMLElement, props: CampaignAssetsProps) {
     const releaseDialogs = registerCampaignDialogLifecycle();
     const dispose = mountRoot(element, CampaignAssets, {
         ...props,
-        onOpenDialog: (href: string) => openCampaignDialog(source, href),
+        refresh: () => {
+            const url = new URL(location.href);
+            url.searchParams.set("ownership_summary", "1");
+            return openCampaignDialog(source, url.pathname + url.search);
+        },
     });
     return () => {
         releaseDialogs();

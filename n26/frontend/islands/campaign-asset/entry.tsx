@@ -1,5 +1,5 @@
 import { mount as mountRoot } from "../../runtime/mount";
-import { openCampaignDialog, registerCampaignDialogLifecycle } from "../../ui";
+import { registerCampaignDialogLifecycle } from "../../ui";
 import { CampaignAsset, type CampaignAssetProps } from "./CampaignAsset";
 import type { TerritoryBoonChoicesProps } from "./TerritoryBoonChoices";
 
@@ -26,18 +26,12 @@ async function loadChoices(
 }
 
 export function mount(element: HTMLElement, props: CampaignAssetProps) {
-    const source =
-        element.closest<HTMLElement>("#n26-campaign-asset-detail") ?? element;
     const releaseDialogs = registerCampaignDialogLifecycle();
     const controller = new AbortController();
     const dispose = mountRoot(element, CampaignAsset, {
         ...props,
-        onOpenDialog: (href: string) => openCampaignDialog(source, href),
-        onRefreshEditor: () => {
-            if (!props.editor)
-                return Promise.reject(new Error("No boon editor"));
-            return loadChoices(props.editor, controller.signal);
-        },
+        onRefreshEditor: (editor: TerritoryBoonChoicesProps) =>
+            loadChoices(editor, controller.signal),
     });
     return () => {
         controller.abort();

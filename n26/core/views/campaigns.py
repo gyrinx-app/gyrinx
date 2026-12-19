@@ -9,12 +9,15 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.messages.storage.base import BaseStorage
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Count, OuterRef, Subquery
 from django.db.models.functions import Coalesce
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.views.decorators.http import require_GET
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.vary import vary_on_headers
 
 from n26.core.listing import DANGER, LINK, SECONDARY, Action
 from n26.core.post_cycle import links as post_cycle_links
@@ -242,6 +245,8 @@ def campaign(request, pk):
         and bool(request.GET.get("roll") or request.GET.get("starting"))
     )
     found = _any_campaign_or_404(request, pk, with_owner_badge=not asked_for_a_dialog)
+    if is_htmx(request) and request.GET.get("ownership_summary") == "1":
+        return _campaign_update(request, found, ownership_summary=True)
     reading = getattr(request.user, "id", None)
     yours = found.owner_id == reading
     sheet = render_campaign(
@@ -746,7 +751,7 @@ def _roll_dialog(request, campaign, rolling, starting, form, *, cancel_url=""):
     )
 
 
-def _campaign_update(request, campaign):
+def _campaign_update(request, campaign, *, ownership_summary=False):
     """Redraw campaign sections and close the dialog after a roll.
 
     Keep table sorting and grouping in the URL and deliver queued messages
@@ -780,6 +785,7 @@ def _campaign_update(request, campaign):
         request,
         "n26/includes/campaign_update.html",
         {
+            "ownership_summary": ownership_summary,
             "campaign": campaign,
             "sheet": sheet,
             "acts": acts,
@@ -787,7 +793,9 @@ def _campaign_update(request, campaign):
             "campaign_setup": guidance,
         },
     )
-    response["HX-Replace-Url"] = sheet.table_href or _campaign_page(campaign)
+    response["HX-Replace-Url"] = (
+        "false" if ownership_summary else sheet.table_href or _campaign_page(campaign)
+    )
     return with_toasts(request, response)
 
 
@@ -1997,6 +2005,23 @@ def _render_asset_gang(
     back = _asset_back(request, campaign, asset)
     action = _table_action_href(request)
     dialog = is_htmx(request)
+    page = asset_gang_page(
+        request,
+        campaign,
+        asset,
+        form,
+        memberships,
+        verb=verb,
+        legend=legend,
+        empty=empty,
+        held_by=held_by,
+        back=back,
+        action=action,
+        dialog=dialog,
+    )
+    page.update(_ownership_fields(request, asset))
+    if _ownership_json(request):
+        return JsonResponse(page)
     return render(
         request,
         "n26/includes/campaign_asset_gang_dialog.html"
@@ -2006,20 +2031,7 @@ def _render_asset_gang(
             "form": form,
             "campaign": campaign,
             "campaign_asset": asset,
-            "page": asset_gang_page(
-                request,
-                campaign,
-                asset,
-                form,
-                memberships,
-                verb=verb,
-                legend=legend,
-                empty=empty,
-                held_by=held_by,
-                back=back,
-                action=action,
-                dialog=dialog,
-            ),
+            "page": page,
             "back": back,
             "action": action,
             "redrawn": dialog,
@@ -2028,215 +2040,274 @@ def _render_asset_gang(
     )
 
 
-@login_required
-def assign_asset(request, pk, asset_pk):
-    """Assign a campaign asset to a selected active gang."""
-    from n26.core.campaigns import campaign_operation
-    from n26.core.forms import AssignAssetForm
-    from n26.core.models import CampaignMembership
-    from n26.core.operations import Refusal
-    from n26.core.views.htmx import is_htmx
-
-    found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
-    campaign_asset = _campaign_asset_or_404(found, asset_pk)
-    playing = (
-        CampaignMembership.objects.filter(campaign=found, left__isnull=True)
-        .select_related("gang", "gang__gang_type", "gang__owner")
-        .order_by("gang__name")
+def _ownership_json(request):
+    return (
+        request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
     )
 
-    if request.method == "POST":
-        form = AssignAssetForm(request.POST, playing=playing)
-        if form.is_valid():
-            membership = form.cleaned_data["membership"]
-            try:
-                with campaign_operation(found, actor=request.user) as act:
-                    assigned = act.assign(campaign_asset, membership)
-            except Refusal as refused:
-                messages.error(request, str(refused))
-            else:
-                if assigned is None:
-                    messages.error(request, f"{campaign_asset} was already removed.")
-                else:
-                    messages.success(
-                        request, f"Assigned {campaign_asset} to {membership.gang.name}."
-                    )
-            if is_htmx(request):
-                return _asset_update(request, found, campaign_asset)
-            return redirect(_asset_back(request, found, campaign_asset))
-    else:
-        form = AssignAssetForm(playing=playing)
 
-    _badge_a_redrawn_page(request, found)
-    response = _render_asset_gang(
-        request,
-        found,
-        campaign_asset,
-        form,
-        playing,
-        verb="Assign",
-        legend="Gang",
-        empty="No gangs in this campaign yet.",
-        held_by="",
-    )
+def _ownership_fields(request, asset):
+    from uuid import uuid4
 
-    if is_htmx(request):
-        response["HX-Replace-Url"] = _table_action_href(request)
-    return response
+    return {
+        "revision": str(asset.ownership_revision),
+        "requestKey": str(uuid4()),
+        "recoveryKey": f"ownership:{request.user.pk}:{asset.pk}:{request.path}",
+    }
 
 
-@login_required
-def unassign_asset(request, pk, asset_pk):
-    """Confirm and return a held asset to the unclaimed pool.
+def _ownership_success(request, campaign, asset, message):
+    back = _asset_back(request, campaign, asset)
+    result = {
+        "requestKey": request.POST["request_key"],
+        "nextUrl": back,
+        "message": message,
+    }
+    if request.POST.get("dialog") == "1":
+        if request.GET.get("from") == "detail":
+            from n26.core.views.campaign_assets import _asset_context
 
-    Allow the arbitrator or the holding gang's owner.
-    """
-    from django.http import Http404
-
-    from n26.core.campaigns import campaign_operation
-    from n26.core.operations import Refusal
-    from n26.core.views.htmx import is_htmx
-
-    found = _any_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
-    campaign_asset = _campaign_asset_or_404(found, asset_pk)
-    reading = getattr(request.user, "id", None)
-    arbitrating = found.owner_id == reading
-    if not arbitrating and not _holding_owner(campaign_asset, request.user):
-        raise Http404("No such asset in this campaign")
-    if not campaign_asset.held:
-        messages.error(request, f"{campaign_asset} is not held by any gang.")
-        if is_htmx(request):
-            return _asset_update(request, found, campaign_asset)
-        return redirect(_asset_back(request, found, campaign_asset))
-
-    if request.method == "POST":
-        holder = campaign_asset.holder.gang.name
-        # The holding owner must still hold this asset; the arbitrator may act
-        # regardless of its current holder.
-        try:
-            with campaign_operation(found, actor=request.user) as act:
-                unassigned = act.unassign(
-                    campaign_asset,
-                    by_holder=None if arbitrating else campaign_asset.holder_id,
-                )
-        except Refusal as refused:
-            messages.error(request, str(refused))
+            result["detail"] = _asset_context(
+                request, campaign.pk, asset.pk, back=back
+            )["asset_page"]
         else:
-            if unassigned is None:
-                messages.error(request, f"{campaign_asset} is not held by any gang.")
-            else:
-                messages.success(request, f"Unassigned {campaign_asset} from {holder}.")
-        if is_htmx(request):
-            return _asset_update(request, found, campaign_asset)
-        return redirect(_asset_back(request, found, campaign_asset))
+            from n26.core.campaign_table import asset_table_props
+            from n26.core.render import render_campaign
 
-    from n26.core.confirm_page import unassign_asset_page, unassign_consequences
+            sheet = render_campaign(campaign, viewer=request.user)
+            _fill_addresses(
+                sheet,
+                campaign,
+                yours=campaign.owner_id == request.user.pk,
+                viewer=request.user,
+                request=request,
+            )
+            result["table"] = next(
+                (
+                    asset_table_props(table)
+                    for table in sheet.assets
+                    if any(
+                        str(entry.campaign_asset_id) == str(asset.pk)
+                        for entry in table.entries
+                    )
+                ),
+                None,
+            )
+    return JsonResponse(result)
 
-    back = _asset_back(request, found, campaign_asset)
+
+def _unassign_page(request, campaign, asset):
+    from n26.core.confirm_page import unassign_asset_page
+    from n26.core.views.htmx import is_htmx
+
+    back = _asset_back(request, campaign, asset)
     action = _table_action_href(request)
-    consequences = unassign_consequences(campaign_asset)
-    if is_htmx(request):
-        template = "n26/includes/campaign_unassign_dialog.html"
-        context = {
-            "campaign": found,
-            "campaign_asset": campaign_asset,
+    page = unassign_asset_page(request, campaign, asset, action, back)
+    page.update(_ownership_fields(request, asset))
+    page.update(
+        verb="Unassign",
+        presentation="page",
+        gangs=[],
+        membershipErrors=[],
+        errors=[],
+        heldBy=asset.holder.gang.name,
+        legend="",
+        empty="",
+    )
+    if _ownership_json(request):
+        return JsonResponse(page)
+    response = render(
+        request,
+        "n26/includes/campaign_unassign_dialog.html"
+        if is_htmx(request)
+        else "n26/asset_gang.html",
+        {
+            "campaign": campaign,
+            "campaign_asset": asset,
+            "page": page,
             "back": back,
             "action": action,
-            "bullets": consequences,
-        }
-    else:
-        template = "n26/confirm_action.html"
-        context = {
-            "page": unassign_asset_page(request, found, campaign_asset, action, back),
-            "head_title": f"Unassign {campaign_asset}",
-            "nav_here": "campaigns",
-            "campaign": found,
-            "back": back,
-        }
-    response = render(request, template, context)
-
+            "bullets": page["bullets"],
+        },
+    )
     if is_htmx(request):
-        response["HX-Replace-Url"] = _table_action_href(request)
+        response["HX-Replace-Url"] = action
     return response
 
 
-@login_required
-def transfer_asset(request, pk, asset_pk):
-    """Transfer a held asset to another active gang.
+@transaction.atomic
+def _change_ownership(op, asset, intent, membership, arbitrating, mark):
+    """Roll back all gang effects before a refusal is rendered."""
+    from n26.core.operations import Refusal
 
-    Allow the arbitrator or the holding gang's owner; validate the recipient
-    against the same list shown by the form.
-    """
+    holder = asset.holder.gang.name if asset.held else ""
+    by_holder = None if arbitrating else asset.holder_id
+    if intent == "unassign":
+        changed = op.unassign(asset, by_holder=by_holder, mark=mark)
+        message = f"Unassigned {asset} from {holder}."
+    elif intent == "transfer":
+        changed = op.transfer(asset, membership, by_holder=by_holder, mark=mark)
+        message = f"{asset} went from {holder} to {membership.gang.name}."
+    else:
+        changed = op.assign(asset, membership, mark=mark)
+        message = f"Assigned {asset} to {membership.gang.name}."
+    if changed is None:
+        raise Refusal(f"{asset} was already removed.")
+    return message
+
+
+def _ownership(request, pk, asset_pk, intent):
+    from contextlib import nullcontext
+    from uuid import UUID, uuid5
+
     from django.http import Http404
 
     from n26.core.campaigns import campaign_operation
     from n26.core.forms import AssignAssetForm
-    from n26.core.models import CampaignMembership
+    from n26.core.models import CampaignMembership, LedgerEvent
     from n26.core.operations import Refusal
     from n26.core.views.htmx import is_htmx
 
-    found = _any_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
-    campaign_asset = _campaign_asset_or_404(found, asset_pk)
-    reading = getattr(request.user, "id", None)
-    arbitrating = found.owner_id == reading
-    if not arbitrating and not _holding_owner(campaign_asset, request.user):
-        raise Http404("No such asset in this campaign")
-    if not campaign_asset.held:
-        messages.error(request, f"{campaign_asset} is not held by any gang.")
-        if is_htmx(request):
-            return _asset_update(request, found, campaign_asset)
-        return redirect(_asset_back(request, found, campaign_asset))
-    receiving = (
-        CampaignMembership.objects.filter(campaign=found, left__isnull=True)
-        .exclude(pk=campaign_asset.holder_id)
-        .select_related("gang", "gang__gang_type", "gang__owner")
-        .order_by("gang__name")
-    )
-
-    if request.method == "POST":
-        form = AssignAssetForm(request.POST, playing=receiving)
-        if form.is_valid():
-            membership = form.cleaned_data["membership"]
-            holder = campaign_asset.holder.gang.name
+    writing = request.method == "POST"
+    campaign = _any_campaign_or_404(request, pk, with_owner_badge=not writing)
+    command = writing and _ownership_json(request)
+    with (
+        campaign_operation(campaign, actor=request.user)
+        if writing
+        else nullcontext() as op
+    ):
+        asset = _campaign_asset_or_404(campaign, asset_pk)
+        arbitrating = campaign.owner_id == request.user.pk
+        if campaign.archived:
+            raise Http404
+        mark = None
+        if command:
             try:
-                with campaign_operation(found, actor=request.user) as act:
-                    moved = act.transfer(
-                        campaign_asset,
-                        membership,
-                        by_holder=None if arbitrating else campaign_asset.holder_id,
-                    )
-            except Refusal as refused:
-                messages.error(request, str(refused))
-            else:
-                if moved is None:
-                    messages.error(request, f"{campaign_asset} was already removed.")
-                else:
-                    messages.success(
-                        request,
-                        f"{campaign_asset} went from {holder} to {membership.gang.name}.",
-                    )
+                key = UUID(request.POST.get("request_key", ""))
+            except ValueError:
+                return JsonResponse(
+                    {"errors": {"__all__": ["Reopen the asset to save this change."]}},
+                    status=422,
+                )
+            revision = request.POST.get("revision", "")
+            # A former holder can confirm their exact handover after losing access.
+            mark = uuid5(
+                key,
+                f"ownership:{request.user.pk}:{asset.pk}:{revision}:{intent}:{request.POST.get('membership', '')}",
+            )
+            if LedgerEvent.objects.filter(
+                campaign_asset=asset, actor=request.user, batch=mark
+            ).exists():
+                return _ownership_success(
+                    request, campaign, asset, f"Already saved the change to {asset}."
+                )
+        if not arbitrating and (
+            intent == "assign" or not _holding_owner(asset, request.user)
+        ):
+            raise Http404
+        if command and request.POST.get("revision") != str(asset.ownership_revision):
+            holder = asset.holder.gang.name if asset.held else "Unclaimed"
+            return JsonResponse(
+                {
+                    "currentRevision": str(asset.ownership_revision),
+                    "errors": {
+                        "__all__": [f"Ownership changed. Current holder: {holder}."]
+                    },
+                },
+                status=409,
+            )
+        if intent != "assign" and not asset.held:
+            error = f"{asset} is not held by any gang."
+            if _ownership_json(request):
+                return JsonResponse({"errors": {"__all__": [error]}}, status=409)
+            messages.error(request, error)
             if is_htmx(request):
-                return _asset_update(request, found, campaign_asset)
-            return redirect(_asset_back(request, found, campaign_asset))
-    else:
-        form = AssignAssetForm(playing=receiving)
+                return _asset_update(request, campaign, asset)
+            return redirect(_asset_back(request, campaign, asset))
 
-    _badge_a_redrawn_page(request, found)
-    response = _render_asset_gang(
-        request,
-        found,
-        campaign_asset,
-        form,
-        receiving,
-        verb="Transfer" if arbitrating else "Hand over",
-        legend="Receiving gang",
-        empty="No other gangs in this campaign yet.",
-        held_by=campaign_asset.holder.gang.name,
-    )
+        membership = None
+        if intent != "unassign":
+            playing = (
+                CampaignMembership.objects.filter(campaign=campaign, left__isnull=True)
+                .select_related("gang", "gang__gang_type", "gang__owner")
+                .order_by("gang__name")
+            )
+            if intent == "transfer":
+                playing = playing.exclude(pk=asset.holder_id)
+            form = AssignAssetForm(request.POST if writing else None, playing=playing)
+            if not writing or not form.is_valid():
+                if command:
+                    return _campaign_form_errors(form, inline=True)
+                _badge_a_redrawn_page(request, campaign)
+                assigning = intent == "assign"
+                response = _render_asset_gang(
+                    request,
+                    campaign,
+                    asset,
+                    form,
+                    playing,
+                    verb="Assign"
+                    if assigning
+                    else "Transfer"
+                    if arbitrating
+                    else "Hand over",
+                    legend="Gang" if assigning else "Receiving gang",
+                    empty="No gangs in this campaign yet."
+                    if assigning
+                    else "No other gangs in this campaign yet.",
+                    held_by="" if assigning else asset.holder.gang.name,
+                )
+                if is_htmx(request):
+                    response["HX-Replace-Url"] = _table_action_href(request)
+                return response
+            membership = form.cleaned_data["membership"]
+        elif not writing:
+            return _unassign_page(request, campaign, asset)
 
+        assert op is not None
+        try:
+            message = _change_ownership(
+                op, asset, intent, membership, arbitrating, mark
+            )
+        except Refusal as refused:
+            if command:
+                return JsonResponse(
+                    {"errors": {"__all__": [refused.public_message]}}, status=422
+                )
+            messages.error(request, refused.public_message)
+        else:
+            if not command:
+                messages.success(request, message)
+    if command:
+        return _ownership_success(request, campaign, asset, message)
     if is_htmx(request):
-        response["HX-Replace-Url"] = _table_action_href(request)
-    return response
+        return _asset_update(request, campaign, asset)
+    return redirect(_asset_back(request, campaign, asset))
+
+
+@_campaign_form_login
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "POST"])
+def assign_asset(request, pk, asset_pk):
+    return _ownership(request, pk, asset_pk, "assign")
+
+
+@_campaign_form_login
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "POST"])
+def transfer_asset(request, pk, asset_pk):
+    return _ownership(request, pk, asset_pk, "transfer")
+
+
+@_campaign_form_login
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "POST"])
+def unassign_asset(request, pk, asset_pk):
+    return _ownership(request, pk, asset_pk, "unassign")
 
 
 @login_required

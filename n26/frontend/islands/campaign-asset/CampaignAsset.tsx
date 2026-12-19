@@ -1,5 +1,7 @@
+import { useOwnership } from "../../ui/AssetGang";
 import { useState, type MouseEvent } from "react";
 import {
+    Alert,
     Breadcrumbs,
     ButtonLink,
     CardControlsContext,
@@ -83,8 +85,10 @@ export type CampaignAssetProps = {
 };
 
 type PageProps = CampaignAssetProps & {
-    onOpenDialog: (href: string) => Promise<void>;
-    onRefreshEditor: () => Promise<TerritoryBoonChoicesProps>;
+    onOpenDialog?: (href: string) => Promise<void>;
+    onRefreshEditor: (
+        editor: TerritoryBoonChoicesProps,
+    ) => Promise<TerritoryBoonChoicesProps>;
 };
 
 function choiceLabel(choice: BoonChoice) {
@@ -101,7 +105,7 @@ function AssetActions({
     onError,
 }: {
     actions: AssetAction[];
-    onOpenDialog: PageProps["onOpenDialog"];
+    onOpenDialog: NonNullable<PageProps["onOpenDialog"]>;
     onError: (message: string) => void;
 }) {
     const [pending, setPending] = useState(false);
@@ -368,8 +372,23 @@ function History({
 export function CampaignAsset({
     onOpenDialog,
     onRefreshEditor,
-    ...props
+    ...initial
 }: PageProps) {
+    const [props, setProps] = useState(initial);
+    const [message, setMessage] = useState("");
+    const ownership = useOwnership(({ message, detail }) => {
+        if (
+            !detail ||
+            typeof detail !== "object" ||
+            !("actions" in detail) ||
+            !Array.isArray(detail.actions)
+        ) {
+            setError("Saved. Reload the asset to see the changes.");
+            return;
+        }
+        setProps(detail as CampaignAssetProps);
+        setMessage(message);
+    });
     const [error, setError] = useState("");
     return (
         <PageFrame
@@ -386,16 +405,23 @@ export function CampaignAsset({
             actions={
                 <AssetActions
                     actions={props.actions}
-                    onOpenDialog={onOpenDialog}
+                    onOpenDialog={onOpenDialog ?? ownership.open}
                     onError={setError}
                 />
             }
         >
+            {ownership.dialog}
+            {message && (
+                <Alert key={message} tone="success">
+                    {message}
+                </Alert>
+            )}
             {error && <InlineError>{error}</InlineError>}
             {props.editor ? (
                 <TerritoryBoonChoices
+                    key={props.editor.recoveryKey}
                     {...props.editor}
-                    onRefresh={onRefreshEditor}
+                    onRefresh={() => onRefreshEditor(props.editor!)}
                 />
             ) : (
                 <>

@@ -319,5 +319,41 @@
     ],
     "django_test": "n26/tests/test_campaign_counter_adjustment.py::test_counter_adjustment_replays_once_and_refreshes_the_table",
     "react_test": "n26/frontend/islands/counter-adjustment/CounterAdjustment.test.tsx::saves twice with new keys and clears the confirmed change"
+  },
+  "Campaign assets / assign": {
+    "page": "n26-campaign-asset-assign",
+    "mount": "n26/core/templates/n26/asset_gang.html#asset-gang",
+    "endpoint": "n26-campaign-asset-assign#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/ui/AssetGang.tsx#OwnershipForm useWorkflowForm",
+      "n26/frontend/ui/AssetGang.tsx#OwnershipForm form WorkflowPage save"
+    ],
+    "django_test": "n26/tests/test_campaign_asset_detail.py::test_ownership_commands",
+    "react_test": "n26/frontend/islands/asset-gang/AssetGang.test.tsx::updates ownership without replacing neighbouring controls"
+  },
+  "Campaign assets / transfer": {
+    "page": "n26-campaign-asset-transfer",
+    "mount": "n26/core/templates/n26/asset_gang.html#asset-gang",
+    "endpoint": "n26-campaign-asset-transfer#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/ui/AssetGang.tsx#OwnershipForm useWorkflowForm",
+      "n26/frontend/ui/AssetGang.tsx#OwnershipForm form WorkflowPage save"
+    ],
+    "django_test": "n26/tests/test_campaign_asset_detail.py::test_ownership_commands",
+    "react_test": "n26/frontend/islands/asset-gang/AssetGang.test.tsx::updates ownership without replacing neighbouring controls"
+  },
+  "Campaign assets / unassign": {
+    "page": "n26-campaign-asset-unassign",
+    "mount": "n26/core/templates/n26/asset_gang.html#asset-gang",
+    "endpoint": "n26-campaign-asset-unassign#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/ui/AssetGang.tsx#OwnershipForm useWorkflowForm",
+      "n26/frontend/ui/AssetGang.tsx#OwnershipForm form WorkflowPage save"
+    ],
+    "django_test": "n26/tests/test_campaign_asset_detail.py::test_ownership_commands",
+    "react_test": "n26/frontend/islands/asset-gang/AssetGang.test.tsx::updates ownership without replacing neighbouring controls"
   }
 }
