@@ -323,6 +323,15 @@ def check_gallery(page, name):
                 "Ensure this value has at least 12 characters (it has 5).",
             )
         if name == "galleries/compare-components":
+            for implementation in ("React", "Cotton"):
+                title = f"user-link · Long names in activity · {implementation}"
+                frame = page.get_by_title(title, exact=True).content_frame
+                link = frame.locator("[data-gallery-example] a")
+                expect(link).to_be_visible()
+                # A single unbroken player name must fit the activity column.
+                assert link.evaluate(
+                    "link => link.parentElement.scrollWidth <= link.parentElement.clientWidth"
+                ), title
             check_error_pair(
                 page,
                 "field · Errors from a Django form",

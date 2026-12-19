@@ -921,6 +921,7 @@ def context():
         "houses": HOUSES,
         "gang_owner": OWNER,
         "sample_user": SampleUser("kesh"),
+        "activity_author": SampleUser("TheAshWasteArbitratorForDistrictTwentyTwoEast"),
         "sortable_table": inventory,
         "empty_sortable_table": inventory | {"rows": []},
         "campaign_sheet": campaign_sheet(),

@@ -129,7 +129,7 @@ function ActRow({ act, recent = false }: { act: Act; recent?: boolean }) {
                 <Text variant="small" className="wrap-anywhere">
                     {act.actorUser ? (
                         <Text as="span" variant="emphasis">
-                            <UserLink {...act.actorUser} />
+                            <UserLink {...act.actorUser} wrap />
                         </Text>
                     ) : act.actor ? (
                         <Text as="span" variant="emphasis">
@@ -187,7 +187,7 @@ export function CampaignLog(props: CampaignLogProps) {
                 <Breadcrumbs
                     items={[
                         ...(props.owner
-                            ? [{ label: <UserLink {...props.owner} /> }]
+                            ? [{ label: <UserLink {...props.owner} wrap /> }]
                             : []),
                         { label: "Campaigns", href: props.campaignsHref },
                         {

@@ -41,9 +41,7 @@ checked action URLs. The gallery preview uses designsystem/shell/campaign.html.
         <c-slot name="breadcrumb">
             <c-ui.breadcrumbs>
                 <c-ui.breadcrumbs.item>
-                    <c-n26.user-link :user="campaign.owner"
-                                     tone="current"
-                                     class="max-w-full wrap-anywhere whitespace-normal!" />
+                    <c-n26.user-link :user="campaign.owner" tone="current" :wrap="True" />
                 </c-ui.breadcrumbs.item>
                 <c-ui.breadcrumbs.item href="{% url 'n26-campaigns' %}">Campaigns</c-ui.breadcrumbs.item>
                 <c-ui.breadcrumbs.item :current="True">
@@ -52,9 +50,7 @@ checked action URLs. The gallery preview uses designsystem/shell/campaign.html.
             </c-ui.breadcrumbs>
         </c-slot>
         <c-slot name="arbitrator">
-            <c-n26.user-link :user="campaign.owner"
-                             tone="current"
-                             class="max-w-full wrap-anywhere whitespace-normal!" />
+            <c-n26.user-link :user="campaign.owner" tone="current" :wrap="True" />
         </c-slot>
         {% if yours %}
             <c-slot name="trailing">
@@ -153,7 +149,7 @@ checked action URLs. The gallery preview uses designsystem/shell/campaign.html.
                         {% for player in player_lines %}
                             <tr>
                                 <td class="font-semibold text-ink-900 dark:text-ink-100">
-                                    <c-n26.user-link :user="player.user" tone="current" />
+                                    <c-n26.user-link :user="player.user" tone="current" :wrap="True" />
                                     <ul class="mt-1 space-y-1 text-sm font-normal">
                                         {% for gang in player.gangs %}
                                             <li>
