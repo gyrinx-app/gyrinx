@@ -975,7 +975,12 @@ def editor_back(campaign, action):
 
 def next_url(campaign, action, submitted):
     if action in {"advance", "finish"} and flags.post_cycle_enabled(campaign.owner):
-        return reverse("n26-campaign", args=[campaign.pk]) + "#post-cycle"
+        return reverse(
+            "n26-campaign",
+            args=[campaign.pk],
+            query={"post_cycle": "open"},
+            fragment="post-cycle",
+        )
     if action == "move-phase":
         from n26.core.cycle_display import SAVED_PAGE_SIZE
         from n26.core.models import CampaignCycle
