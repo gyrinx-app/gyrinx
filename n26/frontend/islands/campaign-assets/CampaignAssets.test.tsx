@@ -418,7 +418,25 @@ test("cancelled dialogs keep modified header navigation on the campaign", async 
     expect(window.location.pathname + window.location.search).toBe(returnUrl);
 });
 
-test("returns to the same asset on cancel and after regrouping by ownership", async () => {
+test.each([
+    { group: "status", afterSave: "covered" },
+    { group: "", afterSave: "covered" },
+    { group: "holder", afterSave: "no actions" },
+    { group: "holder", afterSave: "visible" },
+    { group: "", afterSave: "moved on" },
+])(
+    "returns to the holding after a dialog (group '$group', $afterSave)",
+    checkReturnToHolding,
+);
+
+async function checkReturnToHolding({
+    group,
+    afterSave,
+}: {
+    group: string;
+    afterSave: string;
+}) {
+    const keepMenu = afterSave !== "no actions";
     const toasts = captureSuccessToasts();
     const user = userEvent.setup();
     HTMLDialogElement.prototype.showModal = function () {
@@ -452,6 +470,7 @@ test("returns to the same asset on cancel and after regrouping by ownership", as
             },
         ],
     };
+    if (!keepMenu) table.entries[1].actions = [];
     const fetchMock = vi
         .fn()
         .mockResolvedValueOnce(Response.json(page))
@@ -469,8 +488,19 @@ test("returns to the same asset on cancel and after regrouping by ownership", as
     const refresh = new Promise<void>((resolve) => {
         complete = resolve;
     });
+    const reveal = vi.fn();
+    const originalHit = document.elementFromPoint;
+    const originalScroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = reveal;
     try {
-        render(<CampaignAssets {...props()} refresh={() => refresh} />);
+        render(
+            <CampaignAssets
+                {...props()}
+                sort="holder"
+                group={group}
+                refresh={() => refresh}
+            />,
+        );
         const menu = () =>
             screen.getByRole("button", { name: "Actions for Workshop" });
         const open = async () => {
@@ -482,18 +512,52 @@ test("returns to the same asset on cancel and after regrouping by ownership", as
         await user.click(screen.getByRole("button", { name: "Cancel" }));
         await waitFor(() => expect(document.activeElement).toBe(menu()));
         expect(toasts).toHaveLength(0);
+        expect(reveal).not.toHaveBeenCalled();
         await open();
         await user.click(screen.getByRole("button", { name: "Assign" }));
         await waitFor(() => expect(toasts).toEqual(["Assigned Workshop."]));
-        expect(menu().closest("fieldset")?.disabled).toBe(true);
+        const target = keepMenu
+            ? menu()
+            : screen.getByRole("link", { name: "Workshop" });
+        if (keepMenu) expect(target.closest("fieldset")?.disabled).toBe(true);
+        const elsewhere = screen.getByRole("link", { name: "Cave" });
+        if (afterSave === "moved on") elsewhere.focus();
+        // The success message appears on the frame after saving.
+        let covered = false;
+        const hit = vi.fn(() => (covered ? null : target));
+        document.elementFromPoint = hit;
+        requestAnimationFrame(() => {
+            covered = afterSave !== "visible";
+        });
         await act(async () => complete());
-        await waitFor(() => expect(document.activeElement).toBe(menu()));
-        await user.keyboard("{Enter}");
-        expect(screen.getByRole("menuitem", { name: "Transfer" })).toBeTruthy();
+        if (afterSave === "moved on") {
+            expect(document.activeElement).toBe(elsewhere);
+            expect(reveal).not.toHaveBeenCalled();
+            return;
+        }
+        await waitFor(() => expect(document.activeElement).toBe(target));
+        await waitFor(() => expect(hit).toHaveBeenCalled());
+        if (afterSave === "visible") {
+            expect(reveal).not.toHaveBeenCalled();
+        } else {
+            expect(reveal.mock.contexts).toEqual([target]);
+            expect(reveal).toHaveBeenCalledWith({
+                block: "center",
+                inline: "nearest",
+            });
+        }
+        if (keepMenu) {
+            await user.keyboard("{Enter}");
+            expect(
+                screen.getByRole("menuitem", { name: "Transfer" }),
+            ).toBeTruthy();
+        }
     } finally {
+        document.elementFromPoint = originalHit;
+        Element.prototype.scrollIntoView = originalScroll;
         vi.unstubAllGlobals();
     }
-});
+}
 
 test("keyboard dialog requests retain the actions button as their focus return target", async () => {
     const user = userEvent.setup();
