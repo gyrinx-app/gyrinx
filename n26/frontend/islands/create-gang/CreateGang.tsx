@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import {
-    Button,
     Field,
     FieldErrors,
     FormActions,
@@ -151,16 +150,7 @@ export function CreateGang({
                 />
             </FormSection>
             <div className="border-t border-box-border pt-6">
-                <FormActions>
-                    <Button
-                        type="submit"
-                        variant="success"
-                        busy={pending}
-                        disabled={pending}
-                    >
-                        {submitLabel}
-                    </Button>
-                </FormActions>
+                <FormActions submitLabel={submitLabel} pending={pending} />
             </div>
         </Stack>
     );

@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import {
-    Button,
-    ButtonLink,
     CheckboxCard,
     Field,
     FieldErrors,
@@ -194,19 +192,11 @@ export function CampaignForm({
                 <RichTextField {...summary} />
             </FormSection>
             <div className="border-t border-box-border pt-6">
-                <FormActions>
-                    <ButtonLink variant="ghost" href={cancelHref}>
-                        Cancel
-                    </ButtonLink>
-                    <Button
-                        type="submit"
-                        variant="success"
-                        busy={pending}
-                        disabled={pending}
-                    >
-                        {submitLabel}
-                    </Button>
-                </FormActions>
+                <FormActions
+                    cancelUrl={cancelHref}
+                    submitLabel={submitLabel}
+                    pending={pending}
+                />
             </div>
         </Stack>
     );

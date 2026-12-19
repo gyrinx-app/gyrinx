@@ -150,14 +150,7 @@ function General({
                 />
             </FormSection>
             <div className="border-t border-box-border pt-6">
-                <FormActions>
-                    <ButtonLink variant="ghost" href={cancelUrl}>
-                        Cancel
-                    </ButtonLink>
-                    <Button type="submit" variant="success">
-                        Save changes
-                    </Button>
-                </FormActions>
+                <FormActions cancelUrl={cancelUrl} submitLabel="Save changes" />
             </div>
         </Stack>
     );
