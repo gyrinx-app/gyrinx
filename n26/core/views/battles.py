@@ -1,20 +1,21 @@
 """Battle records: shared reading and arbitrator-owned metadata."""
 
 from dataclasses import dataclass
-from uuid import uuid4
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Count, Prefetch, Q, Sum
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
-from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.vary import vary_on_headers
 
 from n26.core.battle_pages import (
     archived_battles_page,
+    battle_detail_page,
     battle_outcome_page,
     battles_page,
 )
@@ -31,8 +32,14 @@ from n26.core.models import (
 )
 from n26.core.operations import Refusal
 from n26.core.scenarios import results
+from n26.core.views.battle_commands import battle_command
 from n26.core.views.campaigns import _badge_a_redrawn_page
-from n26.core.views.permissions import _any_campaign_or_404, _own_campaign_or_404
+from n26.core.views.permissions import (
+    _any_campaign_or_404,
+    _campaign_form_login,
+    _own_campaign_or_404,
+)
+from n26.core.views.scenario_props import battle_scenario_props
 from n26.library.scenario_tables import request_catalogue
 
 
@@ -71,10 +78,41 @@ class BattleParticipant:
         return "View results"
 
 
-@login_required
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "HEAD", "POST"])
+@_campaign_form_login
 def battle(request, pk, battle_pk):
-    campaign = _any_campaign_or_404(request, pk)
+    json = (
+        request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    )
+    campaign = _any_campaign_or_404(request, pk, with_owner_badge=not json)
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action not in ("outcome", "archive", "restore", "scenario"):
+            raise Http404
+        with campaign_operation(campaign, actor=request.user) as op:
+            found = battle_or_404(campaign, battle_pk)
+            result = battle_command(request, op, found, action)
+        page, _ = _battle_page(request, campaign, battle_or_404(campaign, battle_pk))
+        return JsonResponse(
+            {**result, "requestKey": request.POST.get("request_key", ""), "page": page},
+            status=result["status"],
+        )
     found = battle_or_404(campaign, battle_pk)
+    if json:
+        page, _ = _battle_page(request, campaign, found)
+        return JsonResponse(page)
+    return render_battle(request, campaign, found)
+
+
+def render_battle(request, campaign, found, *, task="", form=None):
+    page, context = _battle_page(request, campaign, found, task=task, form=form)
+    return render(request, "n26/battle.html", {**context, "page": page})
+
+
+def _battle_page(request, campaign, found, *, task="", form=None):
     from n26 import flags
 
     cycle_attribution = None
@@ -151,53 +189,42 @@ def battle(request, pk, battle_pk):
         .prefetch_related("actor__badge_grants")
         .first()
     )
-    from urllib.parse import urlencode
-
-    rolls_query = urlencode(found.scenario_rolls or {})
-    scenario_url = reverse("n26-generate-scenario")
-    scenario_share_url = (
-        f"{scenario_url}?{rolls_query}" if rolls_query else scenario_url
+    catalogue = request_catalogue(request)
+    rolls = found.scenario_rolls or {}
+    scenario = (
+        battle_scenario_props(rolls, catalogue)
+        if may_change_battle_scenario(found, request.user)
+        else None
     )
-    scenario_generate_url = f"{scenario_url}?{urlencode({'campaign': str(campaign.pk), 'battle': str(found.pk)})}"
-    scenario_editor = None
-    if may_change_battle_scenario(found, request.user):
-        from django.middleware.csrf import get_token
-
-        from n26.core.views.scenario_props import battle_scenario_props
-
-        scenario_editor = battle_scenario_props(
-            found.scenario_rolls or {}, request_catalogue(request)
+    selected = results(rolls, catalogue)
+    stake = battle_stake(found, request.user)
+    outcome = None
+    if may_record_outcome(found, request.user):
+        outcome = battle_outcome_page(
+            campaign, found, form or BattleOutcomeForm(battle=found)
         )
-        scenario_editor["save"] = {
-            "action": reverse("n26-generate-scenario-save"),
-            "csrfToken": get_token(request),
-            "campaign": str(campaign.pk),
-            "battle": str(found.pk),
-            "revision": found.revision,
-            "printUrl": reverse("n26-scenario-print"),
-        }
-    return render(
+    page = battle_detail_page(
         request,
-        "n26/battle.html",
-        {
-            "campaign": campaign,
-            "battle": found,
-            "cycle_attribution": cycle_attribution,
-            "participants": participants,
-            "request_key": uuid4(),
-            "recorded": recorded,
-            "stake": battle_stake(found, request.user),
-            "yours": campaign.owner_id == request.user.pk,
-            "may_record_outcome": may_record_outcome(found, request.user),
-            "scenario_results": results(
-                found.scenario_rolls or {}, request_catalogue(request)
-            ),
-            "scenario_share_url": scenario_share_url,
-            "scenario_print_url": f"{reverse('n26-scenario-print')}?{rolls_query}",
-            "scenario_generate_url": scenario_generate_url,
-            "battle_scenario": scenario_editor,
-        },
+        campaign=campaign,
+        battle=found,
+        participants=participants,
+        recorded=recorded,
+        stake=stake,
+        cycle=cycle_attribution,
+        scenario=scenario,
+        selected=selected,
+        outcome=outcome,
+        task=task,
     )
+    return page, {
+        "campaign": campaign,
+        "battle": found,
+        "participants": participants,
+        "cycle_attribution": cycle_attribution,
+        "stake": stake,
+        "scenario_results": selected,
+        "battle_scenario": scenario,
+    }
 
 
 @login_required
@@ -408,6 +435,7 @@ def restore_battle(request, pk, battle_pk):
     return redirect("n26-battle", pk=campaign.pk, battle_pk=found.pk)
 
 
+@never_cache
 @login_required
 def record_battle_outcome(request, pk, battle_pk):
     """Record an unrecorded battle's outcome and winners.
@@ -441,12 +469,4 @@ def record_battle_outcome(request, pk, battle_pk):
         form = BattleOutcomeForm(battle=found)
 
     _badge_a_redrawn_page(request, campaign)
-    return render(
-        request,
-        "n26/battle_outcome.html",
-        {
-            "campaign": campaign,
-            "battle": found,
-            "outcome": battle_outcome_page(request, campaign, found, form),
-        },
-    )
+    return render_battle(request, campaign, found, task="outcome", form=form)

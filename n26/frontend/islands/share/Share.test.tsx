@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import cotton from "../../generated/cotton.json";
-import { Share, shareNavigation, type ShareProps } from "./Share";
+import { Share, shareNavigation, type ShareProps } from "../../ui/Share";
 import { QUERY_CHANGE } from "../../runtime/useQueryHref";
 
 const props: ShareProps = {

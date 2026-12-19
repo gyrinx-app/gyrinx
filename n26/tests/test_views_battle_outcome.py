@@ -151,7 +151,9 @@ def test_the_outcome_page_uses_the_shared_form_and_only_offers_participants(
     client.force_login(player)
     response = client.get(outcome_url(battle))
     assert response.status_code == 200
-    page = island_props(response, "record-battle-outcome")
+    detail = island_props(response, "battle-detail")
+    assert detail["task"] == "outcome"
+    page = detail["outcome"]
     assert page["action"] == outcome_url(battle)
     assert page["cancelUrl"] == battle_url(battle)
     assert page["revision"] == str(battle.revision)
@@ -174,7 +176,7 @@ def test_invalid_outcome_keeps_the_submitted_winner_and_original_revision(
         {"result": "draw", "winners": [winner.pk], "revision": battle.revision},
     )
     assert response.status_code == 200
-    page = island_props(response, "record-battle-outcome")
+    page = island_props(response, "battle-detail")["outcome"]
     assert page["result"]["value"] == "draw"
     assert page["revision"] == str(battle.revision)
     assert [

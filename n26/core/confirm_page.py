@@ -374,42 +374,6 @@ def remove_asset_page(request, campaign, campaign_asset, back):
     return page
 
 
-def remove_battle_page(request, campaign, battle):
-    page = _base(
-        request,
-        title=f"Archive {battle.title}?",
-        lead="",
-        action=reverse("n26-campaign-remove-battle", args=[campaign.pk, battle.pk]),
-        submit_label="Archive battle",
-        submit_variant="danger",
-        cancel_url=reverse("n26-battle", args=[campaign.pk, battle.pk]),
-        cancel_label="Cancel",
-        breadcrumbs=_campaign_crumbs(campaign, "Archive a battle"),
-    )
-    page["alerts"] = [
-        _warning(
-            f"Archive this battle in {campaign.name}",
-            (
-                "The battle will be hidden from battle lists. You can restore "
-                "it from Archived battles."
-            ),
-        )
-    ]
-    page["hidden"] = hidden_fields([("revision", str(battle.revision))])
-    page["notes"] = [
-        {
-            "text": (
-                "Saved crews, post-battle reports, dice rolls and gang history "
-                "will be kept. Applied rewards, injuries and stake transfers "
-                "will stay in effect. Restore the battle before changing its "
-                "records."
-            ),
-            "tone": "supporting",
-        }
-    ]
-    return page
-
-
 def remove_gang_page(request, campaign, gang, losing, returning, back):
     page = _base(
         request,

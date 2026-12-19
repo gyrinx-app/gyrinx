@@ -88,7 +88,7 @@ def battle_url(battle):
 
 
 def change(client, battle, **rolls):
-    """Save a scenario as the battle page's editor does."""
+    """Save via the standalone scenario generator's original endpoint."""
     return client.post(
         reverse("n26-generate-scenario-save"),
         {
@@ -104,6 +104,234 @@ def change(client, battle, **rolls):
 def changes(battle):
     return CampaignEvent.objects.filter(
         battle=battle, kind=CampaignEvent.Kind.SCENARIO_CHANGED
+    )
+
+
+def detail(client, upcoming):
+    response = client.get(battle_url(upcoming), HTTP_ACCEPT="application/json")
+    assert response.status_code == 200
+    assert "no-store" in response["Cache-Control"]
+    assert "Accept" in response["Vary"]
+    return response.json()
+
+
+def payload(page, action, **fields):
+    return {
+        "request_key": page["requestKey"],
+        "revision": page["revision"],
+        "action": action,
+        **fields,
+    }
+
+
+def test_one_outcome_updates_winners_permissions_and_reports(
+    client, player, upcoming, endpoint_result
+):
+    from n26.core.models import LedgerEvent, TableCommandReceipt
+
+    client.force_login(player)
+    page = detail(client, upcoming)
+    rows = page["participants"]
+    assert page["scenario"] and page["outcome"]
+    assert rows[0]["report"]["requestKey"] and rows[0]["editCrew"]
+    assert rows[1]["report"] is None and not rows[1]["editCrew"]
+    ids = [row["id"] for row in rows]
+    before = LedgerEvent.objects.count()
+    data = payload(page, "outcome", result="winners", winners=ids, scenario="ignored")
+    saved = endpoint_result(client.post(page["href"], data))
+    assert saved["requestKey"] == page["requestKey"]
+    assert saved["recorded"] and not saved["replayed"]
+    now = saved["page"]
+    assert not now["outcome"] and not now["scenario"]
+    assert len(now["results"]) == 2
+    assert all(row["winner"] for row in now["participants"])
+    assert now["participants"][0]["report"]["requestKey"]
+    assert now["revision"] == page["revision"] + 1
+    assert client.get(page["outcome"]["action"]).status_code == 404
+    retry = client.post(page["href"], data).json()
+    assert retry["replayed"] and retry["page"]["resultLabel"] == now["resultLabel"]
+    upcoming.refresh_from_db()
+    assert upcoming.result == Battle.Result.WINNERS
+    assert upcoming.scenario == "Stand-off"
+    assert {str(g.pk) for g in upcoming.winners.all()} == set(ids)
+    event = CampaignEvent.objects.get(
+        battle=upcoming, kind=CampaignEvent.Kind.BATTLE_EDITED
+    )
+    assert event.actor == player
+    assert TableCommandReceipt.objects.filter(campaign=upcoming.campaign).count() == 1
+    assert LedgerEvent.objects.count() == before
+
+
+def test_scenario_and_outcome_share_the_battle_revision(
+    client, upcoming, player, endpoint_result, monkeypatch
+):
+    from n26.core.forms import ScenarioGeneratorForm
+
+    client.force_login(player)
+    page = detail(client, upcoming)
+    choose = payload(
+        page,
+        "scenario",
+        generate="1",
+        crew_pick="3",
+        side_job_pick="leave",
+        deployment_pick="leave",
+        objective_pick="leave",
+    )
+    saved = endpoint_result(client.post(page["href"], choose))
+    assert saved["version"] == page["revision"] + 1
+    assert saved["page"]["scenario"]["rolls"]["crew"] == "3"
+    assert saved["page"]["outcome"]["revision"] == str(saved["version"])
+    assert changes(upcoming).count() == 1
+    monkeypatch.setattr(
+        ScenarioGeneratorForm, "generate", lambda *_: pytest.fail("Rerolled a retry")
+    )
+    stale = client.post(
+        page["href"],
+        payload(
+            page, "outcome", result="draw", request_key=saved["page"]["requestKey"]
+        ),
+    )
+    assert stale.status_code == 409
+    assert stale.json()["recorded"]
+    assert stale.json()["page"]["revision"] == saved["version"]
+    assert (
+        client.post(
+            page["href"], {**choose, "request_key": stale.json()["page"]["requestKey"]}
+        ).status_code
+        == 409
+    )
+    data = payload(detail(client, upcoming), "outcome", result="draw")
+    result = client.post(page["href"], data)
+    assert result.json()["page"]["resultLabel"] == "Draw"
+    retry = client.post(page["href"], choose).json()
+    assert retry["replayed"] and retry["version"] == saved["version"]
+    assert not retry["page"]["scenario"]
+    assert retry["page"]["results"][0]["entry"]["roll"] == 3
+    assert retry["page"]["resultLabel"] == "Draw"
+    assert (
+        client.post(
+            page["href"], payload(detail(client, upcoming), "scenario", generate="1")
+        ).status_code
+        == 409
+    )
+    assert changes(upcoming).count() == 1
+
+
+def test_field_error_requires_a_new_key_and_cannot_turn_into_a_late_save(
+    client, upcoming, player
+):
+    client.force_login(player)
+    page = detail(client, upcoming)
+    data = payload(page, "outcome", result="winners")
+    invalid = client.post(page["href"], data)
+    assert invalid.status_code == 422
+    body = invalid.json()
+    assert body["recorded"] and not body["replayed"]
+    assert body["errors"]["winners"] == ["Select at least one winning gang."]
+    assert body["page"]["requestKey"] != page["requestKey"]
+    assert (
+        client.post(
+            page["href"], {**data, "winners": [page["participants"][0]["id"]]}
+        ).status_code
+        == 409
+    )
+    assert client.post(page["href"], data).json()["replayed"]
+    upcoming.refresh_from_db()
+    assert upcoming.revision == page["revision"]
+    saved = client.post(page["href"], payload(body["page"], "outcome", result="draw"))
+    assert saved.json()["page"]["resultLabel"] == "Draw"
+    assert client.post(page["href"], data).status_code == 422
+    assert upcoming.winners.count() == 0
+
+
+def test_battle_permissions_and_receipts_are_scoped_to_the_actor_and_destination(
+    client, player, upcoming, onlooker, opponent, campaign
+):
+    client.force_login(onlooker)
+    page = detail(client, upcoming)
+    assert page["scenario"] is None and page["outcome"] is None
+    assert not page["archiveHref"] and not page["canRestore"]
+    for action in ("outcome", "archive", "restore", "scenario"):
+        assert (
+            client.post(page["href"], payload(page, action, result="draw")).status_code
+            == 404
+        )
+    client.force_login(player)
+    for action in ("archive", "restore"):
+        assert client.post(page["href"], payload(page, action)).status_code == 404
+    assert (
+        client.post(
+            page["href"], {"action": "outcome", "result": "draw", "revision": "0"}
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            page["href"], payload(page, "outcome", result="draw", revision="")
+        ).status_code
+        == 409
+    )
+    data = payload(detail(client, upcoming), "outcome", result="draw")
+    assert client.post(page["href"], data).status_code == 200
+    client.force_login(opponent)
+    assert client.post(page["href"], data).status_code == 409
+    client.force_login(campaign.owner)
+    assert client.post(page["href"], {**data, "action": "archive"}).status_code == 409
+    client.logout()
+    assert (
+        client.post(page["href"], data, HTTP_ACCEPT="application/json").status_code
+        == 401
+    )
+    upcoming.refresh_from_db()
+    assert not upcoming.archived
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_copies_of_the_same_save_share_one_receipt_and_event(
+    client, upcoming, player
+):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from django.db import connections
+    from django.test import RequestFactory
+
+    from n26.core.models import Campaign, TableCommandReceipt
+    from n26.core.views.battle_commands import battle_command
+    from n26.core.views.battles import battle_or_404
+
+    client.force_login(player)
+    page = detail(client, upcoming)
+    data = payload(page, "outcome", result="draw")
+    start = Barrier(2)
+
+    def submit(_):
+        try:
+            campaign = Campaign.objects.get(pk=upcoming.campaign_id)
+            request = RequestFactory().post(page["href"], data)
+            request.user = player
+            start.wait(timeout=20)
+            with campaign_operation(campaign, actor=player) as op:
+                return battle_command(
+                    request, op, battle_or_404(campaign, upcoming.pk), "outcome"
+                )
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(submit, range(2)))
+    assert sorted(r["replayed"] for r in results) == [False, True]
+    assert all(r["status"] == 200 for r in results)
+    assert (
+        TableCommandReceipt.objects.filter(campaign_id=upcoming.campaign_id).count()
+        == 1
+    )
+    assert (
+        CampaignEvent.objects.filter(
+            battle=upcoming, kind=CampaignEvent.Kind.BATTLE_EDITED
+        ).count()
+        == 1
     )
 
 
@@ -141,9 +369,10 @@ class TestTheBattlePage:
     ):
         client.force_login(player)
         page = client.get(battle_url(upcoming))
-        editor = page.context["battle_scenario"]
-        assert editor["save"]["battle"] == str(upcoming.pk)
-        assert 'data-react-name="battle-scenario"' in page.content.decode()
+        editor = page.context["page"]
+        assert editor["href"] == battle_url(upcoming)
+        assert editor["scenario"]["rolls"]["crew"] == "2"
+        assert 'data-react-name="battle-detail"' in page.content.decode()
 
     def test_a_player_in_a_past_battle_only_sees_the_scenario(
         self, client, campaign, gang_type, player, opponent

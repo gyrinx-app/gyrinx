@@ -302,6 +302,11 @@ export function useWorkflowForm<
         values,
         setValues,
         errors,
+        clearFeedback() {
+            if (inFlight.current || uncertain || conflicted) return;
+            setErrors({});
+            setNotice("");
+        },
         clearFieldError(name: string) {
             if (!errors[name]?.length || pending || uncertain || conflicted)
                 return;

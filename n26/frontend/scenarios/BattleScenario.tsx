@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Die } from "../ui/RollResult";
 import { createPortal } from "react-dom";
 import { SideJobFields } from "./SideJobFields";
 import { useScenarioPicks } from "./useScenarioPicks";
@@ -11,6 +12,9 @@ import {
     FormActions,
     Icon,
     NativeSelect,
+    SectionHeading,
+    Text,
+    InlineGroup,
 } from "../ui";
 
 type Entry = {
@@ -30,7 +34,12 @@ type SideJobSet = {
 };
 
 // Retain the originating set so side-job results can be rerolled.
-type Result = { key: string; heading: string; entry: Entry; set?: string };
+export type Result = {
+    key: string;
+    heading: string;
+    entry: Entry;
+    set?: string;
+};
 
 // Picks can be empty, leave, a set key for a random result, or a set and
 // roll such as escher-3.
@@ -40,7 +49,7 @@ function setOf(pick: string, sets: SideJobSet[]) {
     );
 }
 
-function Text({ entry }: { entry: Entry }) {
+function EntryText({ entry }: { entry: Entry }) {
     return (
         <>
             {(entry.parts ?? [[entry.text, false]]).map(
@@ -51,6 +60,73 @@ function Text({ entry }: { entry: Entry }) {
     );
 }
 
+export function ScenarioResults({
+    results,
+    onReroll,
+    disabled,
+}: {
+    results: Result[];
+    onReroll?: (key: string, heading: string, set: string) => void;
+    disabled?: boolean;
+}) {
+    return (
+        <div
+            className="divide-y divide-box-border rounded-control border border-box-border"
+            aria-label="Selected scenario components"
+        >
+            {results.map(({ key, heading, entry, set }) => (
+                <details key={key} className="group">
+                    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-3 py-2 focus-ring [&::-webkit-details-marker]:hidden">
+                        <div className="min-w-0 flex-1">
+                            <Text as="span" variant="caption" className="block">
+                                {heading}
+                            </Text>
+                            <Text
+                                as="span"
+                                variant="small-label"
+                                className="block"
+                            >
+                                {entry.name}
+                            </Text>
+                        </div>
+                        <Die value={entry.roll} compact />
+                        <Icon
+                            name="chevron-down"
+                            className="size-4 shrink-0 text-muted group-open:rotate-180"
+                        />
+                    </summary>
+                    <div className="space-y-2 px-3 pb-3">
+                        <Text variant="small">
+                            <EntryText entry={entry} />
+                        </Text>
+                        {entry.image && (
+                            <img
+                                className="w-full max-w-sm"
+                                src={entry.image}
+                                alt={
+                                    entry.imageAlt ||
+                                    `${heading}: ${entry.name}`
+                                }
+                            />
+                        )}
+                        {set && onReroll && (
+                            <Button
+                                size="sm"
+                                variant="default"
+                                disabled={disabled}
+                                aria-label={`Reroll ${heading}`}
+                                onClick={() => onReroll(key, heading, set)}
+                            >
+                                Reroll
+                            </Button>
+                        )}
+                    </div>
+                </details>
+            ))}
+        </div>
+    );
+}
+
 export type BattleScenarioProps = {
     rollUrl: string;
     valueRolls?: Record<string, string>;
@@ -58,12 +134,12 @@ export type BattleScenarioProps = {
     onBusyChange?: (pending: boolean) => void;
     disabled?: boolean;
     save?: {
-        action: string;
-        csrfToken: string;
-        campaign: string;
-        battle: string;
-        revision: number;
         printUrl: string;
+        submit: (choices: URLSearchParams, done: () => void) => void;
+        pending: boolean;
+        feedback?: ReactNode;
+        errors?: Record<string, string[]>;
+        clearFeedback?: () => void;
     };
     rolls: Record<string, string>;
     tables: {
@@ -84,7 +160,6 @@ export function BattleScenario(props: BattleScenarioProps) {
         setLocalRolls(next);
         props.onRollsChange?.(next);
     }
-    const [revision, setRevision] = useState(props.save?.revision);
     const sideJobKeys = props.sideJobKeys ?? [];
     const sideJobSets = props.sideJobSets ?? [];
     const resultSets = [...sideJobSets, ...(props.referencedSideJobSets ?? [])];
@@ -100,7 +175,8 @@ export function BattleScenario(props: BattleScenarioProps) {
         limit: props.sideJobLimit ?? 6,
         initialSidePicks: initialSidePicks.length ? initialSidePicks : [""],
     });
-    const [pending, setPending] = useState(false);
+    const [generating, setPending] = useState(false);
+    const pending = props.save?.pending ?? generating;
     const [error, setError] = useState("");
     const [optionsOpen, setOptionsOpen] = useState(false);
 
@@ -111,8 +187,9 @@ export function BattleScenario(props: BattleScenarioProps) {
     } | null>(null);
     const root = useRef<HTMLElement>(null);
     const request = useRef<AbortController | null>(null);
+    const attached = !!props.save;
     useEffect(() => {
-        const form = props.save ? null : root.current?.closest("form");
+        const form = attached ? null : root.current?.closest("form");
         const guard = (event: Event) => {
             if (request.current) {
                 event.preventDefault();
@@ -124,7 +201,7 @@ export function BattleScenario(props: BattleScenarioProps) {
             form?.removeEventListener("submit", guard);
             request.current?.abort();
         };
-    }, [props.save]);
+    }, [attached]);
     let invalid = props.tables.some(
         (table) =>
             rolls[table.key] &&
@@ -208,37 +285,23 @@ export function BattleScenario(props: BattleScenarioProps) {
         done: () => void = () => {},
     ) {
         if (request.current || props.disabled) return;
+        if (props.save) {
+            props.save.submit(choices, done);
+            return;
+        }
         const controller = new AbortController();
         request.current = controller;
         setPending(true);
         props.onBusyChange?.(true);
         setError("");
-        const failure = props.save
-            ? "The scenario could not be attached. Reload the battle and try again."
-            : "The scenario could not be generated. Try again.";
+        const failure = "The scenario could not be generated. Try again.";
         try {
-            let response: Response;
-            if (props.save) {
-                const body = new FormData();
-                for (const [key, value] of choices) body.set(key, value);
-                body.set("csrfmiddlewaretoken", props.save.csrfToken);
-                body.set("campaign", props.save.campaign);
-                body.set("battle", props.save.battle);
-                body.set("revision", String(revision));
-                response = await fetch(props.save.action, {
-                    method: "POST",
-                    body,
-                    signal: controller.signal,
-                    headers: { Accept: "application/json" },
-                });
-            } else {
-                const url = new URL(props.rollUrl, window.location.href);
-                url.search = choices.toString();
-                response = await fetch(url.href, {
-                    signal: controller.signal,
-                    headers: { Accept: "application/json" },
-                });
-            }
+            const url = new URL(props.rollUrl, window.location.href);
+            url.search = choices.toString();
+            const response = await fetch(url.href, {
+                signal: controller.signal,
+                headers: { Accept: "application/json" },
+            });
             if (
                 !response.headers
                     .get("content-type")
@@ -251,7 +314,6 @@ export function BattleScenario(props: BattleScenarioProps) {
                 return;
             }
             setError("");
-            if (props.save) setRevision(data.revision);
             setRolls(
                 Object.fromEntries(
                     Object.entries(data.rolls).map(([key, value]) => [
@@ -295,70 +357,19 @@ export function BattleScenario(props: BattleScenarioProps) {
                 ),
             )}
             {results.length > 0 && (
-                <div
-                    className="divide-y divide-box-border rounded-control border border-box-border"
-                    aria-label="Selected scenario components"
-                >
-                    {results.map(({ key, heading, entry, set }) => (
-                        <details key={key} className="group">
-                            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-3 py-2 focus-ring [&::-webkit-details-marker]:hidden">
-                                <div className="min-w-0 flex-1">
-                                    <span className="block text-xs text-muted">
-                                        {heading}
-                                    </span>
-                                    <span className="block text-sm font-medium">
-                                        {entry.name}
-                                    </span>
-                                </div>
-                                <Icon
-                                    name="chevron-down"
-                                    className="size-4 shrink-0 text-muted group-open:rotate-180"
-                                />
-                            </summary>
-                            <div className="space-y-2 px-3 pb-3 text-sm">
-                                <p>
-                                    <Text entry={entry} />
-                                </p>
-                                {entry.image && (
-                                    <img
-                                        className="w-full max-w-sm"
-                                        src={entry.image}
-                                        alt={
-                                            entry.imageAlt ||
-                                            `${heading}: ${entry.name}`
-                                        }
-                                    />
-                                )}
-                                {set && (
-                                    <Button
-                                        size="sm"
-                                        variant="default"
-                                        disabled={
-                                            pending ||
-                                            !sideJobSets.length ||
-                                            props.disabled
-                                        }
-                                        aria-label={`Reroll ${heading}`}
-                                        onClick={() =>
-                                            setReroll({
-                                                key,
-                                                heading,
-                                                set: sideJobSets.some(
-                                                    (each) => each.key === set,
-                                                )
-                                                    ? set
-                                                    : (sideJobSets[0]?.key ??
-                                                      ""),
-                                            })
-                                        }
-                                    >
-                                        Reroll
-                                    </Button>
-                                )}
-                            </div>
-                        </details>
-                    ))}
-                </div>
+                <ScenarioResults
+                    results={results}
+                    disabled={pending || !sideJobSets.length || props.disabled}
+                    onReroll={(key, heading, set) =>
+                        setReroll({
+                            key,
+                            heading,
+                            set: sideJobSets.some((each) => each.key === set)
+                                ? set
+                                : (sideJobSets[0]?.key ?? ""),
+                        })
+                    }
+                />
             )}
             {(results.length === 0 || optionsOpen) && (
                 <section
@@ -366,15 +377,15 @@ export function BattleScenario(props: BattleScenarioProps) {
                     aria-label="Scenario generation choices"
                 >
                     <div>
-                        <h3 className="text-sm font-semibold">
+                        <SectionHeading level={3} variant="compact">
                             {results.length
                                 ? "Change scenario components"
                                 : "Choose scenario components"}
-                        </h3>
-                        <p className="mt-1 text-sm text-muted">
+                        </SectionHeading>
+                        <Text variant="supporting" className="mt-1">
                             Choose results or leave components out, then
                             generate the scenario.
-                        </p>
+                        </Text>
                     </div>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         {props.tables.map((table) => (
@@ -382,17 +393,21 @@ export function BattleScenario(props: BattleScenarioProps) {
                                 key={table.key}
                                 label={table.name}
                                 htmlFor={`preview-${table.key}`}
+                                errors={
+                                    props.save?.errors?.[`${table.key}_pick`]
+                                }
                             >
                                 <NativeSelect
                                     id={`preview-${table.key}`}
                                     disabled={pending || props.disabled}
                                     value={picks[table.key] ?? "roll"}
-                                    onChange={(event) =>
+                                    onChange={(event) => {
+                                        props.save?.clearFeedback?.();
                                         setPicks({
                                             ...picks,
                                             [table.key]: event.target.value,
-                                        })
-                                    }
+                                        });
+                                    }}
                                 >
                                     <option value="roll">Roll a D6</option>
                                     <option value="leave">Leave out</option>
@@ -410,9 +425,13 @@ export function BattleScenario(props: BattleScenarioProps) {
                     </div>
                     {sideJobKeys.length > 0 && (
                         <div className="border-t border-box-border pt-3">
-                            <h4 className="mb-2 text-sm font-semibold">
+                            <SectionHeading
+                                level={4}
+                                variant="compact"
+                                className="mb-2"
+                            >
                                 Side jobs
-                            </h4>
+                            </SectionHeading>
                             <SideJobFields
                                 prefix="preview"
                                 picks={sidePicks}
@@ -421,7 +440,11 @@ export function BattleScenario(props: BattleScenarioProps) {
                                 keys={sideJobKeys}
                                 limit={props.sideJobLimit ?? 6}
                                 disabled={pending || props.disabled}
-                                onChange={setSidePicks}
+                                errors={props.save?.errors}
+                                onChange={(values) => {
+                                    props.save?.clearFeedback?.();
+                                    setSidePicks(values);
+                                }}
                             />
                         </div>
                     )}
@@ -432,7 +455,8 @@ export function BattleScenario(props: BattleScenarioProps) {
                     {error}
                 </Alert>
             )}
-            <div className="flex flex-wrap items-center gap-2">
+            {props.save?.feedback}
+            <InlineGroup>
                 <Button
                     onClick={() =>
                         generate(menuChoices(), () => setOptionsOpen(false))
@@ -470,7 +494,7 @@ export function BattleScenario(props: BattleScenarioProps) {
                         )}
                         {props.save && (
                             <ButtonLink
-                                href={`${props.save.printUrl}?${query}`}
+                                href={props.save.printUrl}
                                 size="sm"
                                 target="_blank"
                                 rel="noopener"
@@ -488,7 +512,7 @@ export function BattleScenario(props: BattleScenarioProps) {
                         </ButtonLink>
                     </>
                 )}
-            </div>
+            </InlineGroup>
             {/* On the battle form this panel sits inside the page's form,
                 and a dialog's form may not nest in it. */}
             {reroll &&

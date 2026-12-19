@@ -130,99 +130,33 @@ it("retains an invalid component until the reader generates or removes it", () =
     expect(container.querySelector("dl")).toBeNull();
 });
 
-it("attaches generated results immediately and uses the updated revision on the next roll", async () => {
-    const request = vi
-        .fn()
-        .mockResolvedValueOnce({
-            ok: true,
-            headers: new Headers({ "content-type": "application/json" }),
-            json: async () => ({ rolls: { crew: 2 }, revision: 4 }),
-        })
-        .mockResolvedValueOnce({
-            ok: true,
-            headers: new Headers({ "content-type": "application/json" }),
-            json: async () => ({ rolls: { objective: 1 }, revision: 5 }),
-        });
-    vi.stubGlobal("fetch", request);
-    const { container } = render(
-        <BattleScenario
-            {...props}
-            save={{
-                action: "/connect/",
-                csrfToken: "token",
-                campaign: "campaign",
-                battle: "battle",
-                revision: 3,
-                printUrl: "/print/",
-            }}
-        />,
+it("passes the choices to the battle page and waits for its saved results", () => {
+    const submit = vi.fn();
+    const save = { printUrl: "/print/?crew=2", pending: false, submit };
+    const { rerender } = render(
+        <BattleScenario {...props} save={save} rolls={{ crew: "2" }} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Generate scenario" }));
-    await waitFor(() =>
-        expect(
-            container.querySelector<HTMLInputElement>('[name="crew"]')?.value,
-        ).toBe("2"),
-    );
-    expect(request).toHaveBeenCalledTimes(1);
-    const first = request.mock.calls[0][1].body as FormData;
-    expect(first.get("generate")).toBe("1");
-    expect(first.get("battle")).toBe("battle");
-    expect(first.get("revision")).toBe("3");
-    expect(
-        screen.queryByRole("button", { name: /Save scenario|Discard preview/ }),
-    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Change components" }));
     fireEvent.click(screen.getByRole("button", { name: "Generate again" }));
-    await waitFor(() =>
-        expect(
-            container.querySelector<HTMLInputElement>('[name="objective"]')
-                ?.value,
-        ).toBe("1"),
-    );
-    expect(request).toHaveBeenCalledTimes(2);
-    const second = request.mock.calls[1][1].body as FormData;
-    expect(second.get("revision")).toBe("4");
-    expect(second.has("crew")).toBe(false);
-});
-it("preserves the saved result when automatic attachment is refused", async () => {
-    vi.stubGlobal(
-        "fetch",
-        vi.fn().mockResolvedValueOnce({
-            ok: false,
-            headers: new Headers({ "content-type": "application/json" }),
-            json: async () => ({
-                errors: [
-                    "This battle changed. Reload it before saving your changes.",
-                ],
-            }),
-        }),
-    );
-    const { container } = render(
+    expect(submit.mock.calls[0][0].get("generate")).toBe("1");
+    expect(
+        screen.getByRole("link", { name: "Print" }).getAttribute("href"),
+    ).toBe(save.printUrl);
+    rerender(
         <BattleScenario
             {...props}
+            save={{ ...save, feedback: "Can't change this scenario." }}
             rolls={{ crew: "2" }}
-            save={{
-                action: "/connect/",
-                csrfToken: "token",
-                campaign: "campaign",
-                battle: "battle",
-                revision: 3,
-                printUrl: "/print/",
-            }}
         />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Generate again" }));
-    await screen.findByRole("alert");
-    expect(screen.getByRole("alert").textContent).toContain(
-        "This battle changed.",
-    );
+    expect(screen.getByText("Can't change this scenario.")).toBeTruthy();
     expect(
-        container.querySelector<HTMLInputElement>('[name="crew"]')?.value,
-    ).toBe("2");
+        screen.getByText("Hold Nothing Back", { selector: "span" }),
+    ).toBeTruthy();
     expect(
-        container.querySelector<HTMLInputElement>('[name="objective"]')?.value,
-    ).toBe("");
+        screen.getByRole("region", { name: "Scenario generation choices" }),
+    ).toBeTruthy();
 });
-
 it("blocks battle submission while generation is pending", async () => {
     let finish!: (value: unknown) => void;
     const request = vi.fn().mockReturnValue(
@@ -505,26 +439,13 @@ it("keeps the selected replacement set on Generate again after rerolling a retir
         name: "Available",
         label: "Available side jobs",
     };
-    const request = vi.fn().mockResolvedValue({
-        ok: true,
-        headers: new Headers({ "content-type": "application/json" }),
-        json: async () => ({
-            rolls: { side_job: "available-3" },
-            revision: 1,
-        }),
-    });
-    vi.stubGlobal("fetch", request);
+    const request = vi.fn((_choices: URLSearchParams, done: () => void) =>
+        done(),
+    );
     render(
         <BattleScenario
             {...props}
-            save={{
-                action: "/save/",
-                csrfToken: "csrf",
-                campaign: "campaign",
-                battle: "battle",
-                revision: 0,
-                printUrl: "/print/",
-            }}
+            save={{ printUrl: "/print/", submit: request, pending: false }}
             rolls={{ side_job: "retired-set-3" }}
             sideJobKeys={["side_job"]}
             sideJobSets={[offered]}
@@ -549,7 +470,5 @@ it("keeps the selected replacement set on Generate again after rerolling a retir
     );
     fireEvent.click(screen.getByRole("button", { name: "Generate again" }));
     await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
-    expect(
-        (request.mock.calls[1][1].body as FormData).get("side_job_pick"),
-    ).toBe("available");
+    expect(request.mock.calls[1][0].get("side_job_pick")).toBe("available");
 });
