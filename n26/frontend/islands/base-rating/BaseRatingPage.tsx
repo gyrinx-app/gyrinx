@@ -11,6 +11,7 @@ import {
     RatingBaseline,
     Text,
 } from "../../ui";
+import { SaveOnEnter } from "../../ui/Button";
 
 type Crumb = { label: string; href?: string };
 
@@ -81,10 +82,7 @@ export function BaseRatingPage(props: BaseRatingPageProps) {
                     <ButtonLink href={props.cancelUrl} variant="ghost">
                         Cancel
                     </ButtonLink>
-                    {/* Enter activates the first submit button. */}
-                    <Button type="submit" variant="success">
-                        Save
-                    </Button>
+                    <SaveOnEnter />
                     <Button
                         type="submit"
                         name="act"
@@ -92,6 +90,9 @@ export function BaseRatingPage(props: BaseRatingPageProps) {
                         formNoValidate
                     >
                         Remove Override
+                    </Button>
+                    <Button type="submit" variant="success">
+                        Save
                     </Button>
                 </FormActions>
             </div>

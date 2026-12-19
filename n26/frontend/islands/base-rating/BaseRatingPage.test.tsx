@@ -84,9 +84,21 @@ test("Enter saves the entered rating and only Remove Override clears it", async 
         rating: "150",
     });
 
-    await user.click(screen.getByRole("button", { name: "Remove Override" }));
+    await user.tab();
+    expect(document.activeElement).toBe(
+        screen.getByRole("link", { name: "Cancel" }),
+    );
+    await user.tab();
+    expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Remove Override" }),
+    );
+    await user.keyboard("{Enter}");
     expect(submit).toHaveBeenLastCalledWith(
         expect.objectContaining({ act: "remove-override" }),
+    );
+    await user.tab();
+    expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Save" }),
     );
 });
 

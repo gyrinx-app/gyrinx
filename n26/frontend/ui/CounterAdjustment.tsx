@@ -22,6 +22,7 @@ import {
     Stack,
     WorkflowPage,
 } from ".";
+import { SaveOnEnter } from "./Button";
 import { fieldErrors } from "../http/command";
 
 type CounterPage = {
@@ -304,22 +305,7 @@ function IncomeAdjustment(props: CounterAdjustmentProps) {
                     The adjustment stays until you change or reset it. Add
                     collected income to your gang's credits.
                 </p>
-                {/* Save follows this field. Enter must never activate Reset. */}
-                <Button
-                    type="submit"
-                    hidden
-                    onClick={(event) => {
-                        if (props.page) return;
-                        // The gang sheet's Cotton form marks the submitter busy.
-                        // Activate its unnamed Save button with its own guards.
-                        event.preventDefault();
-                        event.currentTarget.form
-                            ?.querySelector<HTMLButtonElement>(
-                                'button[type="submit"]:not([name], [hidden])',
-                            )
-                            ?.click();
-                    }}
-                />
+                <SaveOnEnter />
                 <Button
                     type="submit"
                     name="reset"

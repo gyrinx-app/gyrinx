@@ -260,6 +260,13 @@ it("Enter saves income in the gang sheet form without requesting a reset", async
     await user.type(input, "30{Enter}");
     expect(submit).not.toHaveBeenCalled();
     save.disabled = false;
+    const other = document.createElement("button");
+    other.type = "submit";
+    save.after(other);
+    await user.keyboard("{Enter}");
+    expect(submit).not.toHaveBeenCalled();
+    other.remove();
+
     await user.keyboard("{Enter}");
     expect(clicked).toHaveBeenCalledOnce();
     expect(submit).toHaveBeenCalledExactlyOnceWith({ value: "30" });
@@ -291,17 +298,17 @@ it.each([0, 5])(
             />,
         );
         const input = screen.getByRole("spinbutton");
+        const save = screen.getByRole("button", { name: "Save" });
+        const clicked = vi.fn();
+        save.addEventListener("click", clicked);
         await user.clear(input);
         await user.type(input, "30{Enter}");
+        expect(clicked).toHaveBeenCalledOnce();
         expect(send).toHaveBeenCalledTimes(1);
         const body = send.mock.calls[0][1].body;
         expect(body.get("value")).toBe("30");
         expect(body.has("reset")).toBe(false);
-        expect(
-            screen
-                .getByRole("button", { name: "Save" })
-                .getAttribute("aria-busy"),
-        ).toBe("true");
+        expect(save.getAttribute("aria-busy")).toBe("true");
     },
 );
 

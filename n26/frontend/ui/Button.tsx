@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, MouseEvent } from "react";
 import cotton from "../generated/cotton.json";
 import { useBusyControl } from "./Busy";
 
@@ -82,4 +82,24 @@ export function ButtonLink({
         link: true,
     });
     return <a {...props} {...busyProps} className={`${styles} ${className}`} />;
+}
+
+/** @internal Place before a named reset so Enter activates the form's unnamed Save. */
+export function SaveOnEnter() {
+    function save(event: MouseEvent<HTMLButtonElement>) {
+        event.preventDefault();
+        const { form } = event.currentTarget;
+        if (!form) return;
+        const buttons = Array.from(form.elements).filter(
+            (control): control is HTMLButtonElement =>
+                control instanceof HTMLButtonElement &&
+                control.type === "submit" &&
+                !control.name &&
+                !control.closest("[hidden]"),
+        );
+        // The visible button owns validation, disabled and busy behaviour.
+        if (buttons.length === 1) buttons[0].click();
+    }
+
+    return <Button type="submit" hidden onClick={save} />;
 }
