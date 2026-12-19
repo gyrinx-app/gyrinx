@@ -9,6 +9,7 @@ an assignment that removes Mounted restores Mounted. Hide internal
 carriers and fold a weapon's included profiles into its weapon line.
 """
 
+import re
 from dataclasses import dataclass, field
 
 from django.urls import reverse
@@ -1625,19 +1626,19 @@ def _tell_campaign(e, catalogue=None):
                 verb = (
                     "updated an outcome note" if e.note else "cleared the outcome note"
                 )
-                return (Span(f"{verb} for {roll.reason}", href),), "campaign"
+                return (Span(f"{verb} for "), Span(roll.reason, href)), "campaign"
             spans = [
-                Span(
-                    f"recorded {roll.calculation} ({roll.get_source_display()}) for {roll.reason}",
-                    href,
-                )
+                Span("recorded "),
+                Span(roll.calculation, href),
+                Span(f" ({roll.get_source_display()}) for {roll.reason}"),
             ]
             if roll.miniature_id:
                 spans.append(Span(f" · model: {roll.miniature.name}"))
             if roll.battle_id:
+                spans.append(Span(" in "))
                 spans.append(
                     Span(
-                        f" in {roll.battle.title}",
+                        roll.battle.title,
                         reverse("n26-battle", args=[e.campaign_id, roll.battle_id]),
                     )
                 )
@@ -1650,68 +1651,72 @@ def _tell_campaign(e, catalogue=None):
 
             rolls, name = read_history_note(e.note)
             found = results(rolls, catalogue)
-            what = f"saved the scenario {name}" if name else "saved a scenario"
             if not found:
+                what = f"saved the scenario {name}" if name else "saved a scenario"
                 return (Span(what),), "campaign"
+            href = _scenario_href(e.campaign_id, rolls)
+            if not name:
+                return (
+                    Span("saved a scenario: "),
+                    Span(describe(found), href),
+                ), "campaign"
             return (
-                Span(
-                    f"{what}: {describe(found)}", _scenario_href(e.campaign_id, rolls)
-                ),
+                Span("saved the scenario "),
+                Span(name, href),
+                Span(f": {describe(found)}"),
             ), "campaign"
         case kinds.SCENARIO_CHANGED:
             # The note holds the old and new components. The entries are
             # named from the tables as they are now.
             from n26.core.scenarios import describe_changes, read_change_note
 
-            href = (
-                reverse("n26-battle", args=[e.campaign_id, e.battle_id])
-                if e.battle_id
-                else ""
-            )
-            which = f"the scenario of {e.battle.title}" if e.battle else "a scenario"
             changes = describe_changes(*read_change_note(e.note), catalogue)
-            if not changes:
-                return (Span(f"changed {which}", href),), "campaign"
-            return (Span(f"changed {which}: {'; '.join(changes)}", href),), "campaign"
-        case kinds.BATTLE_RECORDED:
+            spans = [Span("changed a scenario")]
+            if e.battle:
+                href = reverse("n26-battle", args=[e.campaign_id, e.battle_id])
+                spans = [Span("changed the scenario of "), Span(e.battle.title, href)]
+            if changes:
+                spans.append(Span(f": {'; '.join(changes)}"))
+            return tuple(spans), "campaign"
+        case (
+            kinds.BATTLE_RECORDED
+            | kinds.BATTLE_EDITED
+            | kinds.BATTLE_ARCHIVED
+            | kinds.BATTLE_RESTORED
+        ):
             href = (
                 reverse("n26-battle", args=[e.campaign_id, e.battle_id])
                 if e.battle_id
                 else ""
             )
-            if e.note:
-                return (Span(f"recorded {e.note}", href),), "campaign"
-            when = e.battle.date if e.battle else None
-            if when:
+            if e.kind == kinds.BATTLE_RECORDED and not e.note:
+                if not e.battle:
+                    return (Span("recorded a battle"),), "campaign"
                 return (
-                    Span(f"recorded a battle fought on {when:%-d %B}", href),
+                    Span("recorded "),
+                    Span(f"a battle fought on {e.battle.date:%-d %B}", href),
                 ), "campaign"
-            return (Span("recorded a battle"),), "campaign"
-        case kinds.BATTLE_EDITED:
-            href = (
-                reverse("n26-battle", args=[e.campaign_id, e.battle_id])
-                if e.battle_id
-                else ""
-            )
-            return (Span(f"edited the battle: {e.note}", href),), "campaign"
-        case kinds.BATTLE_ARCHIVED:
-            href = (
-                reverse("n26-battle", args=[e.campaign_id, e.battle_id])
-                if e.battle_id
-                else ""
-            )
-            return (Span(f"archived the battle: {e.note}", href),), "campaign"
+            prefix = {
+                kinds.BATTLE_RECORDED: "recorded ",
+                kinds.BATTLE_EDITED: "edited the battle: ",
+                kinds.BATTLE_ARCHIVED: "archived the battle: ",
+                kinds.BATTLE_RESTORED: "restored the battle: ",
+            }[e.kind]
+            if not href or not e.note:
+                return (Span(prefix + e.note, href),), "campaign"
+            # Only records and edits append an ISO date to the name at the time.
+            if e.kind in (kinds.BATTLE_RECORDED, kinds.BATTLE_EDITED):
+                if dated := re.fullmatch(r"(.+)( on \d{4}-\d{2}-\d{2})", e.note):
+                    return (
+                        Span(prefix),
+                        Span(dated[1], href),
+                        Span(dated[2]),
+                    ), "campaign"
+            return (Span(prefix), Span(e.note, href)), "campaign"
         case kinds.BATTLE_REMOVED:
             if e.note:
                 return (Span(f"removed the battle of {e.note}"),), "campaign"
             return (Span("removed a battle"),), "campaign"
-        case kinds.BATTLE_RESTORED:
-            href = (
-                reverse("n26-battle", args=[e.campaign_id, e.battle_id])
-                if e.battle_id
-                else ""
-            )
-            return (Span(f"restored the battle: {e.note}", href),), "campaign"
         case kinds.ASSET_ADDED:
             # Use the recorded name even if the asset has since been deleted.
             what = f"the asset {e.note}" if e.note else "an asset"

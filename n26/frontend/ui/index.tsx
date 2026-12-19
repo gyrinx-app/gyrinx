@@ -1088,16 +1088,19 @@ export function Divider({ className = "" }: { className?: string }) {
     );
 }
 
+/** Use an always-visible underline for links within a sentence. */
 export function Link({
     children,
     trailing,
     busy = false,
     className = "",
     tone = "accent",
+    underline = "hover",
     ...props
 }: ComponentProps<"a"> & {
     busy?: boolean;
     trailing?: ReactNode;
+    underline?: "hover" | "always" | "dashed" | "none";
     /** Tones use the corresponding `<c-n26.link>` recipe. */
     tone?: "accent" | "current" | "muted" | "danger";
 }) {
@@ -1110,7 +1113,7 @@ export function Link({
     }[tone];
     return (
         <a {...props} {...busyProps} className={`${recipe[0]} ${className}`}>
-            <span className={recipe[1]}>{children}</span>
+            <span className={cotton.linkUnderline[underline]}>{children}</span>
             {trailing}
         </a>
     );

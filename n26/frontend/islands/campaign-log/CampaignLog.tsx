@@ -126,7 +126,7 @@ function ActRow({ act, recent = false }: { act: Act; recent?: boolean }) {
                 {act.gangName && (
                     <Text variant="supporting-label">{act.gangName}</Text>
                 )}
-                <Text variant="small">
+                <Text variant="small" className="wrap-anywhere">
                     {act.actorUser ? (
                         <Text as="span" variant="emphasis">
                             <UserLink {...act.actorUser} />
@@ -139,7 +139,12 @@ function ActRow({ act, recent = false }: { act: Act; recent?: boolean }) {
                     {named ? " " : null}
                     {act.spans.map((span, index) =>
                         span.href ? (
-                            <Link key={index} href={span.href} tone="current">
+                            <Link
+                                key={index}
+                                href={span.href}
+                                tone="current"
+                                underline="always"
+                            >
                                 {span.text}
                             </Link>
                         ) : (

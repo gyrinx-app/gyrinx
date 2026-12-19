@@ -98,11 +98,27 @@ it("filters through a GET form and leaves Enter to submit it", () => {
     ).toBe("kind");
     const vex = screen.getByRole("link", { name: "Vex" });
     expect(vex.getAttribute("href")).toBe("/n26/fighters/vex/");
+    expect(vex.firstElementChild?.classList.contains("underline")).toBe(true);
     expect(vex.closest("p")?.textContent).toBe("You hired Vex");
     expect(screen.getByText("+60¢").className).toContain("font-medium");
     expect(screen.getByText("-2 TP").className).toContain("text-muted");
     expect(screen.getByText("Stub gun")).toBeTruthy();
     expect(screen.getByText("Today")).toBeTruthy();
+});
+
+it("leaves a former fighter as plain text in the history", () => {
+    const day = page.days[0];
+    const act = {
+        ...day.acts[0],
+        spans: [
+            { text: "hired ", href: "" },
+            { text: "Kestrel", href: "" },
+        ],
+    };
+    render(<GangHistory {...page} days={[{ ...day, acts: [act] }]} />);
+    const name = screen.getByText("Kestrel");
+    expect(name.closest("a")).toBeNull();
+    expect(name.classList.contains("underline")).toBe(false);
 });
 
 it("offers clear when the address is already narrowed", () => {

@@ -305,7 +305,9 @@ class TestSaving:
             f"Deployment 6 ({name_of('deployment', 6)}), "
             f"Crew 2 ({name_of('crew', 2)})"
         )
-        assert acts[-1].spans[0].href.startswith(generator_url(campaign) + "?")
+        assert [(s.text, s.href) for s in acts[-1].spans if s.href] == [
+            ("Dust-up at the sump", response["Location"])
+        ]
 
     def test_the_arbitrator_saves_too(self, client, campaign):
         client.post(save_url(campaign), {"objective": "1", "name": "Grudge"})
