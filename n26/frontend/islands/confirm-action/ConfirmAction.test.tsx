@@ -487,3 +487,57 @@ it("requests a new preview if gang removal would now cost more", async () => {
         sessionStorage.clear();
     }
 });
+
+it("returns to settings after archiving or restoring a definition", async () => {
+    const back = "/n26/campaigns/dust/edit/?tab=counters-and-labels";
+    try {
+        for (const verb of ["Archive", "Unarchive"]) {
+            for (const kind of ["counter", "label"]) {
+                const command = {
+                    viewer: "arb",
+                    requestKey: verb + kind,
+                    revision: "preview",
+                };
+                const fetchMock = vi.fn().mockResolvedValueOnce(
+                    Response.json({
+                        requestKey: command.requestKey,
+                        nextUrl: back,
+                    }),
+                );
+                vi.stubGlobal("fetch", fetchMock);
+                const navigate = vi.fn();
+                const submitLabel = verb + " " + kind;
+                const { unmount } = render(
+                    <CommandConfirmation
+                        command={command}
+                        onNavigate={navigate}
+                        page={page({
+                            command,
+                            action: "/settings/" + verb + "/" + kind + "/",
+                            title: submitLabel + "?",
+                            submitLabel,
+                            cancelUrl: back,
+                            alerts: [],
+                        })}
+                    />,
+                );
+                fireEvent.click(
+                    screen.getByRole("button", { name: submitLabel }),
+                );
+                await waitFor(() =>
+                    expect(navigate).toHaveBeenCalledWith(back),
+                );
+                expect(
+                    Object.fromEntries(fetchMock.mock.calls[0][1].body),
+                ).toMatchObject({
+                    request_key: command.requestKey,
+                    revision: "preview",
+                });
+                unmount();
+            }
+        }
+    } finally {
+        vi.unstubAllGlobals();
+        sessionStorage.clear();
+    }
+});

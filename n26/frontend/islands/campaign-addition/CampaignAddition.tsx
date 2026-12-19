@@ -1,20 +1,16 @@
-import { CommandFormPage } from "../../ui/CommandFormPage";
+import { CommandActions, CommandFormPage } from "../../ui/CommandFormPage";
 import { fieldErrors } from "../../http/command";
-import { useWorkflowForm } from "../../ui";
-import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
     Breadcrumbs,
-    Button,
-    ButtonLink,
+    Dialog,
     Field,
-    FieldErrors,
-    FormActions,
     FormSection,
     Input,
     Textarea,
     UserLink,
-    WorkflowPage,
+    useWorkflowForm,
     type BadgeMark,
+    type WorkflowResult,
 } from "../../ui";
 
 type Person = {
@@ -40,6 +36,8 @@ type TextField = {
 type NumberField = TextField & { min?: number };
 
 type AdditionPage = {
+    requestKey: string;
+    recoveryKey: string;
     title: string;
     lead: string;
     action: string;
@@ -56,94 +54,13 @@ export type CampaignAdditionProps =
     | (AdditionPage & {
           kind: "counter";
           opening: NumberField;
-          requestKey: string;
-          recoveryKey: string;
       })
     | (AdditionPage & { kind: "label"; options: TextField });
-
-export function AdditionWorkflow(props: CampaignAdditionProps) {
-    return props.kind === "counter" ? (
-        <NewCounter {...props} />
-    ) : (
-        <CampaignAddition {...props} />
-    );
-}
-function CampaignAddition(
-    props: Extract<CampaignAdditionProps, { kind: "label" }>,
-) {
-    const [pending, setPending] = useState(false);
-    const submitting = useRef(false);
-
-    useEffect(() => {
-        function restored(event: PageTransitionEvent) {
-            if (!event.persisted) return;
-            submitting.current = false;
-            setPending(false);
-        }
-        window.addEventListener("pageshow", restored);
-        return () => window.removeEventListener("pageshow", restored);
-    }, []);
-
-    function onSubmit(event: FormEvent) {
-        if (submitting.current) {
-            event.preventDefault();
-            return;
-        }
-        submitting.current = true;
-        setPending(true);
-    }
-
-    return (
-        <WorkflowPage
-            method="post"
-            action={props.action}
-            aria-busy={pending}
-            onSubmit={onSubmit}
-            title={props.title}
-            lead={props.lead}
-            breadcrumb={
-                <Breadcrumbs
-                    items={props.breadcrumbs.map((crumb) =>
-                        crumb.person
-                            ? { label: <UserLink {...crumb.person} /> }
-                            : {
-                                  label: crumb.label,
-                                  href: crumb.href || undefined,
-                              },
-                    )}
-                />
-            }
-            footer={
-                <FormActions>
-                    <ButtonLink href={props.cancelUrl} variant="ghost">
-                        Cancel
-                    </ButtonLink>
-                    <Button
-                        type="submit"
-                        variant="success"
-                        busy={pending}
-                        disabled={pending}
-                    >
-                        {props.submitLabel}
-                    </Button>
-                </FormActions>
-            }
-        >
-            <input
-                type="hidden"
-                name="csrfmiddlewaretoken"
-                value={props.csrfToken}
-            />
-            <AdditionFields {...props} />
-        </WorkflowPage>
-    );
-}
 
 function AdditionFields(props: CampaignAdditionProps) {
     const nameId = props.kind === "counter" ? "counter-name" : "label-name";
     return (
         <>
-            {props.errors.length > 0 && <FieldErrors errors={props.errors} />}
             <FormSection boxed title={props.sectionTitle}>
                 <Field
                     label={`${props.name.label} *`}
@@ -195,35 +112,123 @@ function AdditionFields(props: CampaignAdditionProps) {
     );
 }
 
-function NewCounter(
-    props: Extract<CampaignAdditionProps, { kind: "counter" }>,
+type AdditionDialog = {
+    onDismiss: () => void;
+    onPending: (value: boolean) => void;
+    onReview: () => void;
+    onUpdated: (data: Record<string, unknown>) => boolean;
+};
+
+export function AdditionWorkflow(
+    props: CampaignAdditionProps & { dialog?: AdditionDialog },
 ) {
+    const { dialog } = props;
+    const secondary = props.kind === "counter" ? "opening" : "options";
+    const spec = props.kind === "counter" ? props.opening : props.options;
     const workflow = useWorkflowForm({
         values: { request_key: props.requestKey },
-        errors: { name: props.name.errors, opening: props.opening.errors },
+        errors: {
+            name: props.name.errors,
+            [secondary]: spec.errors,
+            __all__: props.errors,
+        },
         csrfToken: props.csrfToken,
-        commandHref: props.action,
+        commandHref: dialog ? props.action + "?settings=1" : props.action,
         recoveryKey: props.recoveryKey,
-        interpret(status, data) {
-            if (
-                status === 200 &&
-                typeof data.nextUrl === "string" &&
-                data.nextUrl.startsWith("/") &&
-                new URL(data.nextUrl, location.href).origin === location.origin
-            )
-                return { kind: "saved", nextUrl: data.nextUrl };
+        onPending: dialog?.onPending,
+        interpret(status, data): WorkflowResult | null {
             if ((status === 422 || status === 409) && fieldErrors(data.errors))
                 return {
                     kind: status === 409 ? "conflict" : "invalid",
                     errors: data.errors,
                 };
+            if (status !== 200) return null;
+            if (dialog)
+                return data.requestKey === workflow.values.request_key &&
+                    dialog.onUpdated(data)
+                    ? { kind: "updated" }
+                    : null;
+            if (
+                typeof data.nextUrl === "string" &&
+                data.nextUrl.startsWith("/") &&
+                new URL(data.nextUrl, location.href).origin === location.origin
+            )
+                return { kind: "saved", nextUrl: data.nextUrl };
             return null;
         },
     });
-    const restored = workflow.recoveredSubmission?.body;
+    function field<T extends TextField>(name: string, original: T) {
+        return {
+            ...original,
+            errors: workflow.errors[name] ?? [],
+            value:
+                workflow.recoveredSubmission?.body.get(name) ?? original.value,
+        };
+    }
+    const fields = (
+        <>
+            <input
+                type="hidden"
+                name="request_key"
+                value={workflow.values.request_key}
+            />
+            <AdditionFields
+                {...(props.kind === "counter"
+                    ? { ...props, opening: field("opening", props.opening) }
+                    : { ...props, options: field("options", props.options) })}
+                name={field("name", props.name)}
+            />
+        </>
+    );
+    const actions = {
+        workflow,
+        cancelUrl: props.cancelUrl,
+        inlineFields: ["name", secondary],
+        onReview: workflow.conflicted
+            ? () => workflow.review(dialog?.onReview ?? props.action)
+            : undefined,
+        submitLabel: workflow.conflicted
+            ? "Review current form"
+            : workflow.uncertain
+              ? "Retry save"
+              : props.submitLabel,
+    };
+    if (dialog)
+        return (
+            <Dialog
+                title={props.title}
+                lead={props.lead}
+                pending={workflow.pending}
+                onSubmit={workflow.save}
+                onDismiss={dialog.onDismiss}
+                formProps={{
+                    action: props.action,
+                    method: "post",
+                    noValidate: true,
+                    onChange: (event) => {
+                        const field = event.target;
+                        if (
+                            field instanceof HTMLInputElement ||
+                            field instanceof HTMLTextAreaElement
+                        )
+                            workflow.clearFieldError(field.name);
+                    },
+                }}
+            >
+                <input
+                    type="hidden"
+                    name="csrfmiddlewaretoken"
+                    value={props.csrfToken}
+                />
+                <fieldset disabled={workflow.frozen} className="min-w-0">
+                    {fields}
+                </fieldset>
+                <CommandActions {...actions} onDismiss={dialog.onDismiss} />
+            </Dialog>
+        );
     return (
         <CommandFormPage
-            workflow={workflow}
+            {...actions}
             action={props.action}
             title={props.title}
             lead={props.lead}
@@ -239,40 +244,9 @@ function NewCounter(
                     )}
                 />
             }
-            cancelUrl={props.cancelUrl}
             csrfToken={props.csrfToken}
-            inlineFields={["name", "opening"]}
-            onReview={
-                workflow.conflicted
-                    ? () => workflow.review(props.action)
-                    : undefined
-            }
-            submitLabel={
-                workflow.conflicted
-                    ? "Review current form"
-                    : workflow.uncertain
-                      ? "Retry save"
-                      : props.submitLabel
-            }
         >
-            <input
-                type="hidden"
-                name="request_key"
-                value={workflow.values.request_key}
-            />
-            <AdditionFields
-                {...props}
-                name={{
-                    ...props.name,
-                    errors: workflow.errors.name ?? [],
-                    value: restored?.get("name") ?? props.name.value,
-                }}
-                opening={{
-                    ...props.opening,
-                    errors: workflow.errors.opening ?? [],
-                    value: restored?.get("opening") ?? props.opening.value,
-                }}
-            />
+            {fields}
         </CommandFormPage>
     );
 }

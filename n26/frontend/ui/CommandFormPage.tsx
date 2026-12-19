@@ -5,6 +5,7 @@ import {
     FieldErrors,
     FieldErrorSummary,
     FormActions,
+    InlineGroup,
     WorkflowPage,
     type useWorkflowForm,
 } from ".";
@@ -59,6 +60,7 @@ export function CommandActions({
     ].filter(Boolean);
     return (
         <FormActions
+            className={onDismiss ? "border-t border-box-border pt-5" : ""}
             issueCount={issueCount}
             issueRef={errors.length ? undefined : workflow.summary}
         >
@@ -70,31 +72,33 @@ export function CommandActions({
                     <FieldErrors errors={errors} />
                 </FieldErrorSummary>
             )}
-            {onDismiss ? (
-                <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={workflow.pending}
-                    onClick={onDismiss}
-                >
-                    {cancelLabel}
-                </Button>
-            ) : cancelUrl ? (
-                <ButtonLink href={cancelUrl} variant="ghost">
-                    {cancelLabel}
-                </ButtonLink>
-            ) : null}
-            {submitLabel && (
-                <Button
-                    type={onReview ? "button" : "submit"}
-                    onClick={onReview}
-                    variant={variant}
-                    busy={workflow.pending}
-                    disabled={workflow.pending}
-                >
-                    {submitLabel}
-                </Button>
-            )}
+            <InlineGroup>
+                {onDismiss ? (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={workflow.pending}
+                        onClick={onDismiss}
+                    >
+                        {cancelLabel}
+                    </Button>
+                ) : cancelUrl ? (
+                    <ButtonLink href={cancelUrl} variant="ghost">
+                        {cancelLabel}
+                    </ButtonLink>
+                ) : null}
+                {submitLabel && (
+                    <Button
+                        type={onReview ? "button" : "submit"}
+                        onClick={onReview}
+                        variant={variant}
+                        busy={workflow.pending}
+                        disabled={workflow.pending}
+                    >
+                        {submitLabel}
+                    </Button>
+                )}
+            </InlineGroup>
         </FormActions>
     );
 }

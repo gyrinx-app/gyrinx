@@ -1655,6 +1655,10 @@ class CampaignGangLine:
     #: for that label, or empty where it has not picked yet — drawn as a
     #: dash, as an unset counter is.
     labels: list[str] = field(default_factory=list)
+    #: Address each materialised choice by its carrier and slot, even when
+    #: another question uses the same name. The view authorises edit links.
+    label_keys: list[str] = field(default_factory=list)
+    label_hrefs: list[str] = field(default_factory=list)
     #: One list of names per ``CampaignSheet.asset_types``: what this gang
     #: has of that type, possessions and holdings alike. Empty is a dash.
     assets: list[list[str]] = field(default_factory=list)
@@ -4314,7 +4318,7 @@ def render_campaign(campaign, viewer=None, *, with_owner_badges=True):
         # Each campaign label reads its own slot's answer. Other gang or
         # campaign choices may share its display name.
         picks[membership.pk] = {
-            choice.slot.pk: choice.chosen_name or ""
+            choice.slot.pk: (choice.chosen_name or "", slot_key(choice, GANG_SLOT_HOST))
             for choice in computed.choices
             if choice.slot is not None
         }
@@ -4381,6 +4385,7 @@ def render_campaign(campaign, viewer=None, *, with_owner_badges=True):
             column = column_of.get(campaign_asset.asset.asset_type_id)
             if column is not None:
                 assets[column].append(str(campaign_asset))
+        labels = [picks[membership.pk].get(slot.pk, ("", "")) for slot in label_slots]
         lines.append(
             CampaignGangLine(
                 gang_id=str(gang.pk),
@@ -4396,7 +4401,8 @@ def render_campaign(campaign, viewer=None, *, with_owner_badges=True):
                 over_budget=over_budget(campaign, gang),
                 too_many_tactics=gang.pk in too_many_tactics,
                 counters=[readings_by_name.get(name) for name in counter_columns],
-                labels=[picks[membership.pk].get(slot.pk, "") for slot in label_slots],
+                labels=[name for name, _ in labels],
+                label_keys=[key for _, key in labels] if not gang.archived else [],
                 assets=assets,
                 starting_rolls=_starting_rolls(
                     asset_types, held_tables[membership.pk], received[membership.pk]

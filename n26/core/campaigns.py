@@ -1767,14 +1767,14 @@ class CampaignOperation:
         )
         return counter
 
-    def add_label(self, name, options):
+    def add_label(self, name, options, *, command_digest=None):
         """Create a gang-level choice and its options in the campaign pack.
 
         Create the slot type, qualified pickables, ordered picklist and built-in
         slot. Future and current gangs receive it through the ordinary additions
         paths. Refuse an existing question name.
         """
-        from n26.core.operations import Refusal
+        from n26.core.operations import FieldRefusal
         from n26.library.authoring import (
             add_built_in,
             create_pickable,
@@ -1793,12 +1793,15 @@ class CampaignOperation:
             pack=pack, name__iexact=name, archived=True
         ).first()
         if archived is not None:
-            raise Refusal(
+            raise FieldRefusal(
+                "name",
                 f"{self.campaign.name} has an archived label called "
-                f"{archived.name}. Unarchive it, or use another name."
+                f"{archived.name}. Unarchive it, or use another name.",
             )
         if SlotType.objects.filter(pack=pack, name__iexact=name).exists():
-            raise Refusal(f"{self.campaign.name} already has a label called {name}.")
+            raise FieldRefusal(
+                "name", f"{self.campaign.name} already has a label called {name}."
+            )
         slot_type = create_slot_type(name, pack=pack, allows_repeats=False)
         pickables = [
             create_pickable(option, slot_type, qualifier=name, pack=pack)
@@ -1819,11 +1822,13 @@ class CampaignOperation:
         )
         add_built_in(self.campaign.additions, slot, pack=pack)
         self.event(
-            CampaignEvent.Kind.LABEL_ADDED, note=f"{name} → {', '.join(options)}"
+            CampaignEvent.Kind.LABEL_ADDED,
+            note=f"{name} → {', '.join(options)}",
+            command_digest=command_digest,
         )
         return slot
 
-    def archive_counter(self, member):
+    def archive_counter(self, member, *, command_digest=None):
         """Archive an authored counter and its copies while retaining their values.
 
         Archive the built-in member first, then remove each current gang's copy
@@ -1845,10 +1850,14 @@ class CampaignOperation:
 
         self._off_every_gang(member, remove)
         counter.archive()
-        self.event(CampaignEvent.Kind.COUNTER_ARCHIVED, note=str(counter))
+        self.event(
+            CampaignEvent.Kind.COUNTER_ARCHIVED,
+            command_digest=command_digest,
+            note=str(counter),
+        )
         return counter
 
-    def archive_label(self, member):
+    def archive_label(self, member, *, command_digest=None):
         """Archive an authored label and each gang's slot and selection.
 
         Archive the member first, remove copies under each gang lock, then archive
@@ -1874,7 +1883,11 @@ class CampaignOperation:
         # still carries the label, and its picker offers only live options.
         for row in (slot, slot.slot_type):
             row.archive()
-        self.event(CampaignEvent.Kind.LABEL_ARCHIVED, note=slot.choice_label)
+        self.event(
+            CampaignEvent.Kind.LABEL_ARCHIVED,
+            command_digest=command_digest,
+            note=slot.choice_label,
+        )
         return slot
 
     def _still_own(self, member, kind):
@@ -1912,7 +1925,7 @@ class CampaignOperation:
                 ).order_by("pk"):
                     remove(op, copy)
 
-    def unarchive_counter(self, member):
+    def unarchive_counter(self, member, *, command_digest=None):
         """Restore an authored counter and current member gangs' archived balances.
 
         Restore the exact copy removed by archival. Gangs that joined during
@@ -1933,10 +1946,14 @@ class CampaignOperation:
 
         self._back_on_every_gang(member, restore)
         file_propagation_task(member.default_set)
-        self.event(CampaignEvent.Kind.COUNTER_UNARCHIVED, note=str(counter))
+        self.event(
+            CampaignEvent.Kind.COUNTER_UNARCHIVED,
+            command_digest=command_digest,
+            note=str(counter),
+        )
         return counter
 
-    def unarchive_label(self, member):
+    def unarchive_label(self, member, *, command_digest=None):
         """Restore an authored label and selections removed by its archival.
 
         Restore only picks identified by that removal, preserving independently
@@ -1964,7 +1981,11 @@ class CampaignOperation:
 
         self._back_on_every_gang(member, restore)
         file_propagation_task(member.default_set)
-        self.event(CampaignEvent.Kind.LABEL_UNARCHIVED, note=slot.choice_label)
+        self.event(
+            CampaignEvent.Kind.LABEL_UNARCHIVED,
+            command_digest=command_digest,
+            note=slot.choice_label,
+        )
         return slot
 
     def _still_archived(self, member, kind):

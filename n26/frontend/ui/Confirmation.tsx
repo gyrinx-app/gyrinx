@@ -331,6 +331,7 @@ export function ConfirmationBody({
 
 type ConfirmationDialog = {
     href: string;
+    returnFocusId?: string;
     onDismiss: () => void;
     onPending?: (value: boolean) => void;
     onReview: () => void;
@@ -443,6 +444,7 @@ export function CommandConfirmation({
                 pending={workflow.pending}
                 onSubmit={workflow.save}
                 onDismiss={dialog.onDismiss}
+                returnFocusId={dialog.returnFocusId}
                 formProps={{ method: "post", action: page.action }}
             >
                 {body}

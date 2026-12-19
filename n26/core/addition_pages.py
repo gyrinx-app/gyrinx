@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from django.middleware.csrf import get_token
 from django.urls import reverse
 
@@ -67,8 +69,6 @@ def add_counter_page(request, campaign, form, back):
         section_title="The counter",
         back=back,
     )
-    from uuid import uuid4
-
     page["requestKey"] = str(uuid4())
     page["recoveryKey"] = f"counter-create:{request.user.pk}:{campaign.pk}"
     page["kind"] = "counter"
@@ -90,6 +90,8 @@ def add_label_page(request, campaign, form, back):
         section_title="The label",
         back=back,
     )
+    page["requestKey"] = str(uuid4())
+    page["recoveryKey"] = f"label-create:{request.user.pk}:{campaign.pk}"
     page["kind"] = "label"
     page["options"] = _field(form, "options")
     return page

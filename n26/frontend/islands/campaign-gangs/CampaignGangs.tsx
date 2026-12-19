@@ -1,3 +1,4 @@
+import { LabelEditor } from "./CampaignLabelPicker";
 import {
     CounterAdjustment,
     type CounterAdjustmentProps,
@@ -42,6 +43,24 @@ function ordinaryClick(event: MouseEvent<HTMLAnchorElement>) {
     );
 }
 
+function editedLabel() {
+    return new URLSearchParams(location.search).get("edit_label") ?? "";
+}
+
+function labelUrl(key: string) {
+    const url = new URL(location.href);
+    if (key) url.searchParams.set("edit_label", key);
+    else url.searchParams.delete("edit_label");
+    return url;
+}
+
+function labelLink(href: string, back: string) {
+    const url = new URL(href, location.href);
+    url.searchParams.set("dialog", "campaign");
+    url.searchParams.set("return", back);
+    return url.pathname + url.search;
+}
+
 export function CampaignGangs(
     initial: CampaignGangsProps & {
         loadCounter?: (href: string) => Promise<CounterAdjustmentProps>;
@@ -49,6 +68,8 @@ export function CampaignGangs(
     },
 ) {
     const [props, setProps] = useState(initial);
+    const [labelKey, setLabelKey] = useState(editedLabel);
+    const savingLabel = useRef(false);
     const [counter, setCounter] = useState<CounterAdjustmentProps>();
     const [message, setMessage] = useState("");
     const [view, setView] = useState<View>({
@@ -71,7 +92,72 @@ export function CampaignGangs(
         (column) => column.token === view.group,
     );
     const back = viewHref(props.href, view, "gangs");
-    const busy = Boolean(pending) || externalPending;
+    const busy = Boolean(pending || labelKey) || externalPending;
+    const [gangKey, ...columnKey] = labelKey.split(":");
+    const editing = props.gangs.find((item) => item.id === gangKey);
+    const labelIndex = props.labels.findIndex(
+        (column) => column.token === columnKey.join(":"),
+    );
+    const labelHref = editing?.labelHrefs?.[labelIndex];
+
+    function closeLabel() {
+        history.replaceState(
+            { ...history.state, htmx: false },
+            "",
+            labelUrl(""),
+        );
+        setLabelKey("");
+    }
+    function openLabel(event: MouseEvent<HTMLAnchorElement>, key: string) {
+        if (!ordinaryClick(event)) return;
+        event.preventDefault();
+        if (
+            opening.current ||
+            externalRequests.current.size > 0 ||
+            savingLabel.current
+        )
+            return;
+        setMessage("");
+        setError("");
+        history.pushState({ ...history.state, htmx: false }, "", labelUrl(key));
+        setLabelKey(key);
+    }
+    function updated(table: CampaignGangsProps, notice: string) {
+        const next = readView(table, new URL(back, location.href).search);
+        if (labelKey) closeLabel();
+        setProps({ ...initial, ...table, ...next });
+        setView(next);
+        if (next.group !== view.group || next.sort !== view.sort) {
+            history.replaceState(
+                { ...history.state, htmx: false },
+                "",
+                viewHref(location.href, next),
+            );
+        }
+        setMessage(notice);
+    }
+    useEffect(() => {
+        function restore() {
+            if (savingLabel.current) {
+                history.replaceState(
+                    { ...history.state, htmx: false },
+                    "",
+                    labelUrl(labelKey),
+                );
+                return;
+            }
+            setLabelKey(editedLabel());
+        }
+        window.addEventListener("popstate", restore);
+        return () => window.removeEventListener("popstate", restore);
+    }, [labelKey]);
+    useEffect(() => {
+        if (labelKey && !labelHref) {
+            closeLabel();
+            setError("This label is no longer available for editing.");
+        }
+    }, [labelKey, labelHref]);
+
     useEffect(() => {
         if (props.focusCounter)
             counterLinks.current
@@ -79,7 +165,10 @@ export function CampaignGangs(
                 ?.focus({ preventScroll: true });
     }, [props]);
     useEffect(() => {
-        const restore = () => setView(readView(props, window.location.search));
+        const restore = () => {
+            if (!savingLabel.current)
+                setView(readView(props, window.location.search));
+        };
         window.addEventListener("popstate", restore);
         window.addEventListener("n26:location-changed", restore);
         const query = new URLSearchParams(window.location.search);
@@ -170,17 +259,19 @@ export function CampaignGangs(
                 .filter(Boolean)
                 .join(" ");
         const details = [
-            ...props.labels.flatMap((label, index) =>
-                index === groupedIndex
-                    ? []
-                    : [
-                          {
-                              label: label.label,
-                              text: gang.labels[index],
-                              names: undefined,
-                          },
-                      ],
-            ),
+            ...props.labels.flatMap((label, index) => {
+                const href = gang.labelHrefs?.[index];
+                if (index === groupedIndex && !href) return [];
+                return [
+                    {
+                        label: label.label,
+                        text: gang.labels[index],
+                        names: undefined,
+                        edit: href ? labelLink(href, back) : "",
+                        key: gang.id + ":" + label.token,
+                    },
+                ];
+            }),
             ...gang.assets,
         ];
         return (
@@ -402,8 +493,10 @@ export function CampaignGangs(
                                 )}
                                 {details.map((detail, index) => (
                                     <div
-                                        key={index}
-                                        className="inline-flex min-w-0 max-w-full flex-wrap gap-x-2 [overflow-wrap:anywhere]"
+                                        key={
+                                            "key" in detail ? detail.key : index
+                                        }
+                                        className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-2 [overflow-wrap:anywhere]"
                                     >
                                         <Text as="span" variant="muted">
                                             {detail.label}
@@ -425,6 +518,24 @@ export function CampaignGangs(
                                                     </Text>
                                                 )}
                                             </span>
+                                        )}
+                                        {"edit" in detail && detail.edit && (
+                                            <ButtonLink
+                                                id={id + "-label-" + detail.key}
+                                                href={detail.edit}
+                                                size="sm"
+                                                variant="text"
+                                                className="py-0!"
+                                                aria-label={`Edit ${detail.label} for ${gang.name}`}
+                                                onClick={(event) =>
+                                                    openLabel(event, detail.key)
+                                                }
+                                            >
+                                                <Icon
+                                                    name="pencil"
+                                                    className="size-3.5"
+                                                />
+                                            </ButtonLink>
                                         )}
                                     </div>
                                 ))}
@@ -462,6 +573,19 @@ export function CampaignGangs(
     return (
         <>
             {message && <Alert tone="success">{message}</Alert>}
+            {labelHref && (
+                <LabelEditor
+                    key={labelLink(labelHref, back)}
+                    href={labelLink(labelHref, back)}
+                    focusId={id + "-label-" + labelKey}
+                    column={props.labels[labelIndex]}
+                    onPending={(value) => {
+                        savingLabel.current = value;
+                    }}
+                    onDismiss={closeLabel}
+                    onUpdated={updated}
+                />
+            )}
             {counter && (
                 <CounterAdjustment
                     {...counter}
@@ -474,13 +598,8 @@ export function CampaignGangs(
                             "gangs" in table &&
                             Array.isArray(table.gangs)
                         ) {
-                            setProps({
-                                ...initial,
-                                ...(table as CampaignGangsProps),
-                                sort: view.sort,
-                                group: view.group,
-                            });
-                            setMessage(
+                            updated(
+                                table as CampaignGangsProps,
                                 counter.page?.title.replace(/^Edit /, "") +
                                     " is now " +
                                     total +

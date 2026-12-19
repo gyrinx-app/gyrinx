@@ -28,6 +28,7 @@ export type Gang = {
     tooManyTactics?: boolean;
     sortValues: Record<string, string | number | null>;
     labels: string[];
+    labelHrefs?: string[];
     assets: { label: string; names: CountedName[] }[];
     rolls: { label: string; href: string }[];
     counters: ({

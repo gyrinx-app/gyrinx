@@ -301,8 +301,8 @@
     "endpoint": "n26-campaign-add-counter#write",
     "success": "navigate",
     "client_sites": [
-      "n26/frontend/islands/campaign-addition/CampaignAddition.tsx#NewCounter useWorkflowForm",
-      "n26/frontend/islands/campaign-addition/CampaignAddition.tsx#NewCounter form CommandFormPage command",
+      "n26/frontend/islands/campaign-addition/CampaignAddition.tsx#AdditionWorkflow useWorkflowForm",
+      "n26/frontend/islands/campaign-addition/CampaignAddition.tsx#AdditionWorkflow form CommandFormPage command",
       "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage save"
     ],
     "django_test": "n26/tests/test_campaign_counter_adjustment.py::test_create_counter_retries_and_reports_duplicate_names",
@@ -515,5 +515,150 @@
     ],
     "django_test": "n26/tests/test_campaign_enrolment.py::test_leave_once",
     "react_test": "n26/frontend/islands/confirm-action/ConfirmAction.test.tsx::leaves the campaign after reviewing the departing gangs"
+  },
+  "Campaign labels / create": {
+    "page": "n26-campaign-add-label",
+    "mount": "n26/core/templates/n26/add_label.html#campaign-addition",
+    "endpoint": "n26-campaign-add-label#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/islands/campaign-addition/CampaignAddition.tsx#AdditionWorkflow useWorkflowForm",
+      "n26/frontend/islands/campaign-addition/CampaignAddition.tsx#AdditionWorkflow form CommandFormPage command",
+      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage save"
+    ],
+    "django_test": "n26/tests/test_campaign_edit_settings.py::test_label_creation_preserves_the_standalone_destination",
+    "react_test": "n26/frontend/islands/campaign-addition/CampaignAddition.test.tsx::shows errors beside options and keeps the label name"
+  },
+  "Campaign settings / create counter": {
+    "page": "n26-edit-campaign",
+    "mount": "n26/core/templates/n26/edit_campaign.html#campaign-addition",
+    "success": "in-place",
+    "endpoint": "n26-campaign-add-counter#write",
+    "client_sites": [
+      "n26/frontend/islands/campaign-addition/CampaignAddition.tsx#AdditionWorkflow useWorkflowForm",
+      "n26/frontend/islands/campaign-addition/CampaignAddition.tsx#AdditionWorkflow form Dialog save"
+    ],
+    "django_test": "n26/tests/test_campaign_edit_settings.py::test_additions_return_the_current_settings_once",
+    "react_test": "n26/frontend/islands/campaign-addition/CampaignAddition.test.tsx::adds a label and a counter without leaving settings"
+  },
+  "Campaign settings / archive counter": {
+    "page": "n26-edit-campaign",
+    "mount": "n26/core/templates/n26/edit_campaign.html#campaign-addition",
+    "success": "in-place",
+    "endpoint": "n26-campaign-archive-counter#write",
+    "django_test": "n26/tests/test_campaign_archive_additions.py::test_archive_and_restore_refresh_the_current_definitions",
+    "client_sites": [
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation useWorkflowForm",
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation form Dialog save"
+    ],
+    "react_test": "n26/frontend/islands/campaign-addition/CampaignAddition.test.tsx::previews archive and restore and updates the affected lists"
+  },
+  "Campaign counters / archive": {
+    "page": "n26-campaign-archive-counter",
+    "mount": "n26/core/templates/n26/confirm_action.html#confirm-action",
+    "endpoint": "n26-campaign-archive-counter#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation useWorkflowForm",
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation form WorkflowPage save"
+    ],
+    "django_test": "n26/tests/test_campaign_archive_additions.py::test_archive_and_restore_refresh_the_current_definitions",
+    "react_test": "n26/frontend/islands/confirm-action/ConfirmAction.test.tsx::returns to settings after archiving or restoring a definition"
+  },
+  "Campaign settings / unarchive counter": {
+    "page": "n26-edit-campaign",
+    "mount": "n26/core/templates/n26/edit_campaign.html#campaign-addition",
+    "success": "in-place",
+    "endpoint": "n26-campaign-unarchive-counter#write",
+    "django_test": "n26/tests/test_campaign_archive_additions.py::test_archive_and_restore_refresh_the_current_definitions",
+    "client_sites": [
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation useWorkflowForm",
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation form Dialog save"
+    ],
+    "react_test": "n26/frontend/islands/campaign-addition/CampaignAddition.test.tsx::previews archive and restore and updates the affected lists"
+  },
+  "Campaign counters / unarchive": {
+    "page": "n26-campaign-unarchive-counter",
+    "mount": "n26/core/templates/n26/confirm_action.html#confirm-action",
+    "endpoint": "n26-campaign-unarchive-counter#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation useWorkflowForm",
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation form WorkflowPage save"
+    ],
+    "django_test": "n26/tests/test_campaign_archive_additions.py::test_archive_and_restore_refresh_the_current_definitions",
+    "react_test": "n26/frontend/islands/confirm-action/ConfirmAction.test.tsx::returns to settings after archiving or restoring a definition"
+  },
+  "Campaign settings / create label": {
+    "page": "n26-edit-campaign",
+    "mount": "n26/core/templates/n26/edit_campaign.html#campaign-addition",
+    "success": "in-place",
+    "endpoint": "n26-campaign-add-label#write",
+    "client_sites": [
+      "n26/frontend/islands/campaign-addition/CampaignAddition.tsx#AdditionWorkflow useWorkflowForm",
+      "n26/frontend/islands/campaign-addition/CampaignAddition.tsx#AdditionWorkflow form Dialog save"
+    ],
+    "django_test": "n26/tests/test_campaign_edit_settings.py::test_additions_return_the_current_settings_once",
+    "react_test": "n26/frontend/islands/campaign-addition/CampaignAddition.test.tsx::adds a label and a counter without leaving settings"
+  },
+  "Campaign settings / archive label": {
+    "page": "n26-edit-campaign",
+    "mount": "n26/core/templates/n26/edit_campaign.html#campaign-addition",
+    "success": "in-place",
+    "endpoint": "n26-campaign-archive-label#write",
+    "django_test": "n26/tests/test_campaign_archive_additions.py::test_archive_and_restore_refresh_the_current_definitions",
+    "client_sites": [
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation useWorkflowForm",
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation form Dialog save"
+    ],
+    "react_test": "n26/frontend/islands/campaign-addition/CampaignAddition.test.tsx::previews archive and restore and updates the affected lists"
+  },
+  "Campaign labels / archive": {
+    "page": "n26-campaign-archive-label",
+    "mount": "n26/core/templates/n26/confirm_action.html#confirm-action",
+    "endpoint": "n26-campaign-archive-label#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation useWorkflowForm",
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation form WorkflowPage save"
+    ],
+    "django_test": "n26/tests/test_campaign_archive_additions.py::test_archive_and_restore_refresh_the_current_definitions",
+    "react_test": "n26/frontend/islands/confirm-action/ConfirmAction.test.tsx::returns to settings after archiving or restoring a definition"
+  },
+  "Campaign settings / unarchive label": {
+    "page": "n26-edit-campaign",
+    "mount": "n26/core/templates/n26/edit_campaign.html#campaign-addition",
+    "success": "in-place",
+    "endpoint": "n26-campaign-unarchive-label#write",
+    "django_test": "n26/tests/test_campaign_archive_additions.py::test_archive_and_restore_refresh_the_current_definitions",
+    "client_sites": [
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation useWorkflowForm",
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation form Dialog save"
+    ],
+    "react_test": "n26/frontend/islands/campaign-addition/CampaignAddition.test.tsx::previews archive and restore and updates the affected lists"
+  },
+  "Campaign labels / unarchive": {
+    "page": "n26-campaign-unarchive-label",
+    "mount": "n26/core/templates/n26/confirm_action.html#confirm-action",
+    "endpoint": "n26-campaign-unarchive-label#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation useWorkflowForm",
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation form WorkflowPage save"
+    ],
+    "django_test": "n26/tests/test_campaign_archive_additions.py::test_archive_and_restore_refresh_the_current_definitions",
+    "react_test": "n26/frontend/islands/confirm-action/ConfirmAction.test.tsx::returns to settings after archiving or restoring a definition"
+  },
+  "Campaign labels / change on gang table": {
+    "page": "n26-campaign",
+    "mount": "n26/core/templates/cotton/n26/campaign_gangs.html#campaign-gangs",
+    "endpoint": "n26-choice-command#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/campaign-gangs/CampaignLabelPicker.tsx#CampaignLabelPicker useWorkflowForm",
+      "n26/frontend/islands/campaign-gangs/CampaignLabelPicker.tsx#CampaignLabelPicker form Dialog save"
+    ],
+    "django_test": "n26/tests/test_campaign_table_labels.py::test_campaign_table_label_updates_the_group_once",
+    "react_test": "n26/frontend/islands/campaign-gangs/CampaignGangs.test.tsx::edits the grouped label and moves the gang without losing table preferences"
   }
 }

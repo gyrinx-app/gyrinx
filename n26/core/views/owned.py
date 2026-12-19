@@ -769,7 +769,9 @@ def _campaign_counter_update(request, assignment, gang, back, *, close=False):
         return no_update(request)
     messages.success(request, f"{counter.name} is now {counter.value}.")
 
-    sheet = _counter_table(
+    from n26.core.views.campaigns import refreshed_gang_table
+
+    sheet = refreshed_gang_table(
         request, block.campaign_id, back, str(assignment.pk) if close else ""
     )
     return with_toasts(
@@ -786,32 +788,6 @@ def _campaign_counter_update(request, assignment, gang, back, *, close=False):
             },
         ),
     )
-
-
-def _counter_table(request, campaign_id, back, focus):
-    from urllib.parse import urlsplit
-
-    sheet = None
-    if (
-        urlsplit(back).path == reverse("n26-campaign", args=[campaign_id])
-        and request.user.is_authenticated
-    ):
-        from n26.core.render import render_campaign
-        from n26.core.views.campaigns import _fill_addresses
-        from n26.core.views.permissions import _any_campaign_or_404
-
-        campaign = _any_campaign_or_404(request, campaign_id, with_owner_badge=False)
-        sheet = render_campaign(campaign, viewer=request.user)
-        _fill_addresses(
-            sheet,
-            campaign,
-            yours=campaign.owner_id == request.user.pk,
-            viewer=request.user,
-            request=request,
-            current_url=back,
-        )
-        sheet.table_focus_counter = focus
-    return sheet
 
 
 def _counter_snapshot(assignment, gang, miniature):
@@ -1231,7 +1207,9 @@ def _counter_result(request, assignment, gang, miniature, back, key):
             .first()
         )
         if campaign_id:
-            sheet = _counter_table(request, campaign_id, back, str(assignment.pk))
+            from n26.core.views.campaigns import refreshed_gang_table
+
+            sheet = refreshed_gang_table(request, campaign_id, back, str(assignment.pk))
             if sheet:
                 result["table"] = gang_table_props(sheet)
     return JsonResponse(result)

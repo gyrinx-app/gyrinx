@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from urllib.parse import urlencode
+from uuid import uuid4
 
 from django.middleware.csrf import get_token
 from django.urls import reverse
@@ -38,6 +39,32 @@ def offer_data(offer: ChoiceOffer):
             }
             for group in offer.groups
         ],
+    }
+
+
+def table_label(request, gang, slot_key, found, *, here, back):
+    """Show the current campaign choice with the same options as the standalone picker."""
+    from n26.core.choice_workflow import label_revision
+    from n26.core.render import build_choice_offer
+
+    offer = build_choice_offer(
+        found.slot, found.computed, include_staged=sees_staged(request.user)
+    )
+    return {
+        "title": offer.label,
+        "gangName": gang.name,
+        "offer": offer_data(offer),
+        "action": here,
+        "back": back,
+        "commandHref": with_query(
+            reverse("n26-choice-command", args=[gang.pk, slot_key]),
+            dialog="campaign",
+            display="table",
+        ),
+        "requestKey": str(uuid4()),
+        "revision": label_revision(found),
+        "csrfToken": get_token(request),
+        "recoveryKey": f"n26-table-label:{request.user.pk}:{gang.pk}:{slot_key}",
     }
 
 

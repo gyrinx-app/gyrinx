@@ -113,3 +113,99 @@ def test_more_counter_and_label_definitions_do_not_grow_page_queries(client, cam
     assert len(response.context["counters"]) == 8
     assert len(response.context["labels"]) == 7
     assert len(large) <= len(small)
+
+
+JSON = {"HTTP_ACCEPT": "application/json"}
+
+
+def test_additions_return_the_current_settings_once(client, campaign, endpoint_result):
+    page = island_props(client.get(settings_url(campaign)), "campaign-addition")
+    assert page["labels"][0]["options"] == ["Law Abiding", "Outlaw"]
+    assert "archive_href" not in next(
+        row for row in page["counters"] if row["name"] == "Reputation"
+    )
+    for kind, fields in [
+        ("counter", {"name": "Supply", "opening": "4"}),
+        ("label", {"name": "Patron", "options": "Guild\nCouncil"}),
+    ]:
+        form = page[kind]
+        url = form["action"] + "?settings=1"
+        data = {"request_key": form["requestKey"], **fields}
+        for _ in range(2):
+            response = endpoint_result(client.post(url, data, **JSON))
+            assert response["requestKey"] == data["request_key"]
+            page = response["settings"]
+            assert page[kind]["requestKey"] != data["request_key"]
+            (item,) = [
+                item for item in page[kind + "s"] if item["name"] == fields["name"]
+            ]
+            assert item["archive_href"]
+            if kind == "label":
+                assert item["options"] == ["Guild", "Council"]
+            else:
+                assert item["opening"] == 4
+        assert (
+            campaign.events.filter(
+                batch=data["request_key"], actor=campaign.owner
+            ).count()
+            == 1
+        )
+        assert (
+            client.post(url, {**data, "name": "Different"}, **JSON).status_code == 409
+        )
+        if kind == "counter":
+            reused = {**data, "name": "Another", "options": "First\nSecond"}
+            assert (
+                client.post(page["label"]["action"], reused, **JSON).status_code == 409
+            )
+
+
+def test_label_creation_preserves_the_standalone_destination(
+    client, campaign, endpoint_result
+):
+    url = reverse("n26-campaign-add-label", args=[campaign.pk])
+    page = island_props(client.get(url), "campaign-addition")
+    data = {
+        "request_key": page["requestKey"],
+        "name": "District",
+        "options": "Docks\nCanal",
+    }
+    response = endpoint_result(client.post(url, data, **JSON))
+    assert response["nextUrl"] == settings_url(campaign)
+
+
+def test_label_errors_belong_to_the_invalid_input(client, campaign):
+    page = client.get(settings_url(campaign), **JSON)
+    assert "Accept" in page["Vary"]
+    assert "no-store" in page["Cache-Control"]
+    form = page.json()["label"]
+    data = {"request_key": form["requestKey"], "name": "faction", "options": "One\nTwo"}
+    url = form["action"] + "?settings=1"
+    for field, fields in [
+        ("name", {}),
+        ("options", {"name": "Location", "options": "Docks\ndocks"}),
+    ]:
+        error = client.post(url, {**data, **fields}, **JSON)
+        assert error.status_code == 422
+        assert list(error.json()["errors"]) == [field]
+    assert not campaign.events.filter(batch=data["request_key"]).exists()
+    client.force_login(User.objects.create_user("other-arbitrator"))
+    assert client.post(url, {**data, "name": "New"}, **JSON).status_code == 404
+    client.logout()
+    assert client.post(url, data, **JSON).status_code == 401
+
+
+def test_creation_shows_the_first_counter_or_label_on_an_empty_campaign(
+    client, campaign_type
+):
+    owner = User.objects.create_user("fresh-arbitrator")
+    campaign = found_campaign("Rust Lake", campaign_type, owner=owner)
+    client.force_login(owner)
+    form = client.get(settings_url(campaign), **JSON).json()["label"]
+    result = client.post(
+        form["action"] + "?settings=1",
+        {"request_key": form["requestKey"], "name": "Ward", "options": "North\nSouth"},
+        **JSON,
+    )
+    assert result.status_code == 200
+    assert result.json()["settings"]["labels"][0]["name"] == "Ward"
