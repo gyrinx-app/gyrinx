@@ -270,12 +270,16 @@ class TestRecordingPages:
             == notes
         )
         assert campaign.events.filter(kind=CampaignEvent.Kind.DICE_ROLLED).count() == 1
-        body = client.get(
-            reverse("n26-campaign-log", args=[campaign.pk])
-        ).content.decode()
-        assert "Rare item available." in body
-        assert "Rare item bought." in body
-        assert "cleared the outcome note for Rare trade" in body
+        log = client.get(reverse("n26-campaign-log", args=[campaign.pk]))
+        assert "Rare item available." in log.content.decode()
+        assert "Rare item bought." in log.content.decode()
+        latest = log.context["days"][0].acts[0]
+        assert "".join(span.text for span in latest.spans) == (
+            "cleared the outcome note for Rare trade"
+        )
+        assert [(s.text, s.href) for s in latest.spans if s.href] == [
+            ("Rare trade", roll_url(roll))
+        ]
 
     def test_latest_activity_separates_the_roll_and_battle_links(
         self, client, campaign
@@ -291,11 +295,18 @@ class TestRecordingPages:
                 battle=battle,
             )
         page = client.get(reverse("n26-campaign", args=[campaign.pk]))
-        log = BeautifulSoup(page.content, "html.parser").select_one("#n26-campaign-log")
-        sentence = log.find("a", href=roll_url(roll)).find_parent("p")
-        assert "Rare trade in Stand-off" in sentence.get_text()
+        page = BeautifulSoup(page.content, "html.parser")
+        (sentence,) = page.select(
+            f'#n26-campaign-log p:has(a[href="{roll_url(roll)}"])'
+        )
+        told = "recorded D6: 5 (Physical dice) for Rare trade in Stand-off"
+        assert told in sentence.get_text()
+        assert told.casefold() in campaign_history(campaign)[-1].search
         battle_url = reverse("n26-battle", args=[campaign.pk, battle.pk])
-        assert sentence.find("a", href=battle_url).get_text() == "Stand-off"
+        assert [(a.get_text(), a["href"]) for a in sentence.select("a")] == [
+            ("D6: 5", roll_url(roll)),
+            ("Stand-off", battle_url),
+        ]
         assert len(sentence.select("a > span.underline")) == 2
 
     def test_archiving_retains_roll_attribution_and_blocks_new_rolls(

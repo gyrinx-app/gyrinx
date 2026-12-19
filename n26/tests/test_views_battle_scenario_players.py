@@ -282,5 +282,7 @@ class TestTheLog:
             f"Crew: removed {table('crew').entry(2).label}; "
             f"Side job 1: added {orlock.entry(5).label} (Orlock)"
         )
-        assert acts[-1].spans[0].href == battle_url(upcoming)
+        assert [(s.text, s.href) for s in acts[-1].spans if s.href] == [
+            ("Stand-off", battle_url(upcoming))
+        ]
         assert acts[-1].actor_pk == player.pk

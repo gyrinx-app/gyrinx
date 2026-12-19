@@ -1027,8 +1027,13 @@ class TestBattlesOnTheCampaignsPage:
 
         drawn = self.page(client, campaign)
         assert "3 Aug 2026" in drawn
-        assert "recorded Stand-off on 2026-08-03" in drawn
-        assert Battle.objects.get(campaign=campaign).gangs.count() == 1
+        battle = Battle.objects.get(campaign=campaign)
+        assert battle.gangs.count() == 1
+        (log,) = BeautifulSoup(drawn, "html.parser").select("#n26-campaign-log")
+        assert "recorded Stand-off on 2026-08-03" in log.get_text()
+        href = reverse("n26-battle", args=[campaign.pk, battle.pk])
+        (link,) = log.find_all("a", href=href)
+        assert link.get_text() == "Stand-off"
 
     def test_a_battle_with_nobody_named_still_draws(self, client, campaign):
         client.post(
@@ -1078,7 +1083,13 @@ class TestBattlesOnTheCampaignsPage:
         assert Battle.objects.get().archived
         drawn = self.page(client, campaign)
         assert "No battles yet." in drawn
-        assert "archived the battle: Stand-off" in drawn
+        (log,) = BeautifulSoup(drawn, "html.parser").select("#n26-campaign-log")
+        assert "archived the battle: Stand-off" in log.get_text()
+        href = reverse("n26-battle", args=[campaign.pk, battle.pk])
+        assert [a.get_text() for a in log.find_all("a", href=href)] == [
+            "Stand-off",
+            "Stand-off",
+        ]
 
     def battles_drawn(self, drawn):
         section = BeautifulSoup(drawn, "html.parser").find(id="battles")
