@@ -18,8 +18,7 @@ gangs; submitting search opens the full gangs page.
     need the explicit @source inline list in n26/designsystem/assets/app.css.
     {% endcomment %}
     <c-n26.view.dashboard new_gang_href="{% url 'n26-create-gang' %}"
-                          new_campaign_href="{% url 'n26-create-campaign' %}"
-                          new_campaign_label="Set up campaign">
+                          new_campaign_href="{% url 'n26-create-campaign' %}">
         {% comment %}
         The platform badge component resolves the account's supporter or staff badge and
         renders no gap when there is none.

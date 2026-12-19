@@ -1362,6 +1362,7 @@ class TestWhatAParticipantSees:
         self.accept(client, theirs)
         response = client.get("/n26/campaigns/")
         assert [row.pk for row in response.context["campaigns"]] == [theirs.pk]
+        assert 'data-react-name="campaign-invitations"' not in response.content.decode()
 
     def test_the_home_page_holds_it_too(self, client, theirs):
         self.accept(client, theirs)
@@ -1384,7 +1385,10 @@ class TestWhatAParticipantSees:
         self, client, theirs
     ):
         """Show pending invitations separately from accepted campaign memberships."""
-        assert list(client.get("/n26/campaigns/").context["campaigns"]) == []
+        response = client.get("/n26/campaigns/")
+        assert list(response.context["campaigns"]) == []
+        panel = island_props(response.content, "campaign-invitations")
+        assert len(panel["invitations"]) == 1
 
     def test_declining_leaves_it_out(self, client, theirs):
         client.post(f"/n26/campaigns/{theirs.pk}/invitation/", {"answer": "decline"})

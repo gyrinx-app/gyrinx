@@ -66,11 +66,7 @@ export function RecordTableControls({
                     />
                 </div>
                 <input type="hidden" name="q" value={query} />
-                {action && (
-                    <Button type="submit" variant="primary">
-                        Search
-                    </Button>
-                )}
+                {action && <Button type="submit">Search</Button>}
             </div>
             {mineOnly === false && (
                 <input type="hidden" name="everyone" value="1" />
