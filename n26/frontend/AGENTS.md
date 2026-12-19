@@ -16,6 +16,8 @@ n26/frontend/
 │       ├── entry.tsx          # Public mount(element, props) boundary
 │       ├── <Feature>.tsx      # Feature component and prop types
 │       └── <Feature>.test.tsx # Behaviour tests beside the feature
+├── campaign-settings/         # Forms shared by settings and their direct links
+├── scenarios/                 # Scenario choices shared by the generator and battles
 ├── runtime/                   # Generic island mounting and lifecycle code
 ├── http/                      # Shared form-encoded JSON transport
 ├── ui/                        # Shared Cotton-derived React primitives
@@ -30,6 +32,11 @@ because the repository has one npm project; do not create a config per island.
 If a genuinely independent TypeScript project appears later, its leaf config
 may extend the root config and replace `include`; keep shared compiler options
 at the root instead of copying them.
+
+Both the endpoint and design checks scan production TypeScript in this tree,
+including shared workflow directories. Keep fixtures in `test/`, build tools in
+`tooling/` and generated files in `generated/`. When a page adopts an existing
+command, exercise it from the new page root and keep the direct link covered.
 
 ## Dependency direction
 

@@ -22,7 +22,7 @@ import {
 import {
     AdditionWorkflow,
     type CampaignAdditionProps,
-} from "./CampaignAddition";
+} from "../../campaign-settings/CampaignAddition";
 
 type Definition = { id: string; name: string; archive_href?: string };
 type Kind = "counter" | "label";
@@ -74,7 +74,9 @@ function hrefFor(action: string) {
     return url;
 }
 
-export function CampaignSettings(initial: Settings) {
+export function CampaignSettings(
+    initial: Settings & { onPending?: (pending: boolean) => void },
+) {
     const [settings, setSettings] = useState(initial);
     const [action, setAction] = useState(currentAction);
     const [confirmation, setConfirmation] = useState<ConfirmActionProps | null>(
@@ -207,6 +209,7 @@ export function CampaignSettings(initial: Settings) {
         returnFocusId,
         onPending: (value: boolean) => {
             submitting.current = value;
+            initial.onPending?.(value);
         },
         onDismiss: () => {
             if (!submitting.current) close();

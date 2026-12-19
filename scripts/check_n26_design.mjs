@@ -6,11 +6,10 @@ import { fileURLToPath } from "node:url";
 import valueParser from "postcss-value-parser";
 import { parseSync } from "rolldown/utils";
 import { scanHooks } from "./check_n26_react_hooks.mjs";
+import { isFrontendSource } from "./n26_frontend_source.mjs";
 
 const islands = "n26/frontend/islands";
 const frontend = "n26/frontend";
-const productionPath =
-    /^n26\/frontend\/(?:islands|ui|runtime|http|scenarios)\/.+\.(?:ts|tsx)$/;
 const baselinePath = "n26/frontend/tooling/design-baseline.json";
 const adoptableRules = new Set(["layout", "hook-deps"]);
 
@@ -796,8 +795,7 @@ function baselineGrowth(candidate, previous, baseSha) {
         const match = /^(\S+) (.+) [a-f0-9]{16}$/.exec(id);
         if (!match || previous[id]) return true;
         const [, rule, path] = match;
-        if (!adoptableRules.has(rule) || !productionPath.test(path))
-            return true;
+        if (!adoptableRules.has(rule) || !isFrontendSource(path)) return true;
         if (!inherited.has(path)) {
             const tracked = execFileSync(
                 "git",
@@ -820,11 +818,7 @@ function main() {
     const [mode = "--check"] = process.argv.slice(2);
     const files = readdirSync(frontend, { recursive: true })
         .map((path) => `${frontend}/${path}`)
-        .filter(
-            (path) =>
-                productionPath.test(path) &&
-                !/\.(?:test|spec|d)\.tsx?$/.test(path),
-        )
+        .filter(isFrontendSource)
         .sort();
     const scans = files.map((path) =>
         scanFile(path, readFileSync(path, "utf8")),

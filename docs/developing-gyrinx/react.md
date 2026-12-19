@@ -865,6 +865,21 @@ permits an explicit review action. The shared hook does not infer that distincti
 from an HTTP status alone. Existing interaction tests remain beside all three
 consumers, including the financial retry cases.
 
+A lost validation response can leave a retry frozen on the invalid input. Use
+`{ kind: "invalid", errors, terminal: true }` only when the server matches the
+original command and rules out success for every delivery of that payload. For
+example, campaign setup checks the key under the creator's lock. A blank name
+will always fail validation. An unavailable campaign type can become selectable
+later, so that error alone leaves an earlier delivery unconfirmed. Test both
+cases, including a retry with a different response key.
+
+For forms that let players review a competing edit in place, pass the result of
+`draftFields(original, typed)` from `ui/workflowDraft.ts` as the second argument
+to `form.save`. The hook stores which fields changed alongside the retained
+submission. Use `form.recoveredSubmission?.labels` when available and call
+`reviewedDraft(saved, typed, fields)` so a reload keeps concurrent changes to
+untouched fields. Show the result for review before the next write.
+
 Edit asset type also signs the initial ownership lock state. Adding an asset or
 table can fix ownership without changing the asset type's modification time.
 Include that derived constraint in the locked comparison. Validate disabled

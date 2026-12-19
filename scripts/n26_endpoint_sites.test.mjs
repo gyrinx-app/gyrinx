@@ -1,6 +1,27 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { clientSites, playerMounts } from "./n26_endpoint_sites.mjs";
+import { isFrontendSource } from "./n26_frontend_source.mjs";
+
+test("shared workflow directories stay visible to the design and endpoint checks", () => {
+    for (const file of [
+        "campaign-settings/EditAssetType.tsx",
+        "future/child/save.ts",
+        "islands/new/entry.tsx",
+    ]) {
+        assert.equal(isFrontendSource("n26/frontend/" + file), true, file);
+    }
+    for (const file of [
+        "test/actions.ts",
+        "tooling/tool.ts",
+        "generated/schema.ts",
+        "ui/Demo.test.tsx",
+        "shared/example.spec.ts",
+        "ui/global.d.ts",
+    ]) {
+        assert.equal(isFrontendSource("n26/frontend/" + file), false, file);
+    }
+});
 
 test("finds native forms and new command sites even when a workflow already submits another command", () => {
     const sites = clientSites(

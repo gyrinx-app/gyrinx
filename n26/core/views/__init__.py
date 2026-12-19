@@ -35,6 +35,11 @@ from n26.core.views.campaign_rolls import (
     preview_pool_roll,
     record_campaign_roll,
 )
+from n26.core.views.campaign_settings import (
+    archive_campaign,
+    create_campaign,
+    edit_campaign,
+)
 from n26.core.views.campaigns import (
     add_asset,
     add_asset_type,
@@ -45,15 +50,12 @@ from n26.core.views.campaigns import (
     add_player,
     answer_invitation,
     archive_addition,
-    archive_campaign,
     assign_asset,
     campaign,
     campaign_grouping,
     campaign_log,
     campaign_table,
     campaign_tables,
-    create_campaign,
-    edit_campaign,
     leave_campaign,
     manage_tables,
     new_asset,

@@ -2977,12 +2977,31 @@ class CampaignTypeSummary:
     checked: bool = False
 
 
-def summarise_campaign_type(campaign_type, checked=False):
-    """What founding a campaign on this type gives, in sentences.
+def setup_types(types):
+    """Load grants and campaign rules once for all the offered setup cards."""
+    from django.db.models import Prefetch
 
-    Reads the type's asset types, its built-in members and its modifiers, each
-    once. Three or four queries per type; the screen offers a handful.
-    """
+    from n26.library.models import DefaultAssignment, Modifier
+    from n26.library.models.defaults import DEFAULT_ASSIGNABLE_FIELDS
+    from n26.library.references import reading_sentences
+
+    members = (
+        DefaultAssignment.objects.filter(archived=False, asset_table__isnull=True)
+        .select_related(*DEFAULT_ASSIGNABLE_FIELDS)
+        .order_by("position")
+    )
+    return types.prefetch_related(
+        Prefetch("built_ins__members", queryset=members, to_attr="setup_members"),
+        Prefetch(
+            "modifiers",
+            queryset=reading_sentences(Modifier.objects.all()),
+            to_attr="setup_modifiers",
+        ),
+    )
+
+
+def summarise_campaign_type(campaign_type, checked=False):
+    """Summarise a single type or a card already loaded by setup_types."""
     from n26.library.models.defaults import DEFAULT_ASSIGNABLE_FIELDS
     from n26.library.prose import Carriage, sentence_for
     from n26.library.references import reading_sentences
@@ -2993,16 +3012,21 @@ def summarise_campaign_type(campaign_type, checked=False):
     )
     # A table is drawn nowhere, the founding page included: it is how a
     # gang comes to roll, not something the gang starts with.
-    members = (
-        campaign_type.built_in_members.filter(asset_table__isnull=True)
-        .select_related(*DEFAULT_ASSIGNABLE_FIELDS)
-        .order_by("position")
-    )
+    members = getattr(campaign_type.built_ins, "setup_members", None)
+    if members is None:
+        members = (
+            campaign_type.built_in_members.filter(asset_table__isnull=True)
+            .select_related(*DEFAULT_ASSIGNABLE_FIELDS)
+            .order_by("position")
+        )
     given = [_given(member) for member in members]
     starts_with = f"Every gang starts with {_and(given)}." if given else ""
+    modifiers = getattr(campaign_type, "setup_modifiers", None)
+    if modifiers is None:
+        modifiers = reading_sentences(campaign_type.modifiers.all())
     rules = tuple(
         sentence_for(modifier, Carriage.GANG, thing=campaign_type).text
-        for modifier in reading_sentences(campaign_type.modifiers.all())
+        for modifier in modifiers
     )
     return CampaignTypeSummary(
         pk=str(campaign_type.pk),

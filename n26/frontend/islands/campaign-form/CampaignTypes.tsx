@@ -9,10 +9,15 @@ import {
     Text,
     showSuccessToast,
 } from "../../ui";
-import { EditAssetType, type EditAssetTypeProps } from "./EditAssetType";
-import type { AssetTypeSettings } from "./settings";
+import {
+    EditAssetType,
+    type EditAssetTypeProps,
+} from "../../campaign-settings/EditAssetType";
+import type { AssetTypeSettings } from "../../campaign-settings/settings";
 
-export function CampaignTypes(initial: AssetTypeSettings) {
+export function CampaignTypes(
+    initial: AssetTypeSettings & { onPending?: (pending: boolean) => void },
+) {
     const [settings, setSettings] = useState(initial);
     const [editor, setEditor] = useState<EditAssetTypeProps>();
     const [loading, setLoading] = useState("");
@@ -119,6 +124,7 @@ export function CampaignTypes(initial: AssetTypeSettings) {
             )}
             {editor && (
                 <EditAssetType
+                    onPending={initial.onPending}
                     {...editor}
                     onDismiss={close}
                     onReview={() => {

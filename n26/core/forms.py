@@ -357,6 +357,7 @@ class CampaignForm(forms.Form):
     budget = forms.IntegerField(
         required=False,
         min_value=0,
+        max_value=2147483647,
         initial=1000,
         label="Gang budget",
         help_text="Available credits for hiring and equipping the gang.",
@@ -447,12 +448,13 @@ class FoundCampaignForm(CampaignForm):
 
         Use the same queryset for validation, including badges, grants and authored rules.
         """
-        from n26.core.campaigns import summarise_campaign_type
+        from n26.core.campaigns import setup_types, summarise_campaign_type
 
+        types = self.fields["campaign_type"].queryset  # ty: ignore[missing-attribute]  # The type selector is a ModelChoiceField.
         submitted = str(self["campaign_type"].value() or "")
         return [
             summarise_campaign_type(row, checked=str(row.pk) == submitted)
-            for row in self.fields["campaign_type"].queryset  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
+            for row in setup_types(types)
         ]
 
 
