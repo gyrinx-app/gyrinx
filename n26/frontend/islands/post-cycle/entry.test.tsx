@@ -1,8 +1,9 @@
-import { act, screen } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { mount } from "./entry";
 
+const available = { available: true, additional: "", earned: false };
 const props = {
     gang: "Ash Lanterns",
     gangHref: "/gang/",
@@ -17,26 +18,35 @@ const props = {
             id: "mara",
             name: "Mara",
             profile: "Spyrer Hunter",
-            completedActions: [],
-            selectedFor: [],
-            hasAvailableAction: true,
+            outOfAction: "",
             actions: [
                 {
+                    ...available,
                     id: "evolve",
                     name: "Suit evolution",
                     key: "suit-key",
                 },
-                { id: "train", name: "Train", key: "mara-train-key" },
+                {
+                    ...available,
+                    id: "train",
+                    name: "Train",
+                    key: "mara-train-key",
+                },
             ],
         },
         {
             id: "flint",
             name: "Flint",
             profile: "Gang fighter",
-            completedActions: ["Crew drill"],
-            selectedFor: [],
-            hasAvailableAction: false,
-            actions: [{ id: "train", name: "Train", key: "flint-train-key" }],
+            outOfAction: "",
+            actions: [
+                {
+                    ...available,
+                    id: "train",
+                    name: "Train",
+                    key: "flint-train-key",
+                },
+            ],
         },
     ],
     records: [],
@@ -108,97 +118,234 @@ test("selecting an action waits for Start and submits that fighter's choice", as
     }
 });
 
-test("participation explains a spent action without blocking an exception", async () => {
-    const user = userEvent.setup();
+const drill = {
+    id: "drill",
+    fighterId: "flint",
+    name: "Flint",
+    profile: "Gang fighter",
+    action: "Crew drill",
+    state: "Completed",
+    selectedName: "Mara",
+    usesActionOf: "mara",
+    participation: ["Uses Mara’s action"],
+    outcome: "+2 XP",
+    actor: "Arbitrator",
+    href: "/result/",
+    status: "completed",
+};
+
+const spent = props.fighters.map((fighter) => ({
+    ...fighter,
+    actions: fighter.actions.map((action) => ({ ...action, available: false })),
+}));
+
+function draw(changes: Partial<Parameters<typeof mount>[1]> = {}) {
+    HTMLDialogElement.prototype.showModal = function () {
+        this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+        this.open = false;
+    };
     const host = document.createElement("div");
     document.body.append(host);
     let unmount: (() => void) | undefined;
     act(() => {
-        unmount = mount(host, {
-            ...props,
-            fighters: [
-                {
-                    ...props.fighters[0],
-                    selectedFor: ["Crew drill"],
-                    hasAvailableAction: false,
-                },
-                { ...props.fighters[1], hasAvailableAction: true },
-            ],
-            records: [
-                {
-                    id: "drill",
-                    name: "Flint",
-                    profile: "Gang fighter",
-                    action: "Crew drill",
-                    state: "Completed",
-                    participation: ["Uses Mara’s action"],
-                    outcome: "+2 XP",
-                    actor: "Player",
-                    href: "/result/",
-                    inProgress: false,
-                },
-            ],
-        });
+        unmount = mount(host, { ...props, ...changes });
     });
-    try {
-        expect(screen.getAllByRole("rowheader")[0].textContent).toContain(
-            "Mara",
-        );
-        expect(screen.getByText("Action used for Crew drill")).toBeTruthy();
-        expect(screen.getByText("Completed Crew drill")).toBeTruthy();
-        await user.selectOptions(
-            screen.getByLabelText("Action for Mara"),
-            "train",
-        );
-        expect(
-            screen.getByRole<HTMLButtonElement>("button", {
-                name: "Start Train for Mara",
-            }).disabled,
-        ).toBe(false);
-        await user.selectOptions(
-            screen.getByLabelText("Fighter actions view"),
-            "recorded",
-        );
-        expect(screen.getByText("Uses Mara’s action")).toBeTruthy();
-        expect(screen.getByText("+2 XP")).toBeTruthy();
-        expect(screen.getByText("Recorded by Player")).toBeTruthy();
-        await user.selectOptions(
-            screen.getByLabelText("Fighter actions view"),
-            "todo",
-        );
-    } finally {
+    dispose = () => {
         act(() => unmount?.());
         host.remove();
-    }
+    };
+    return userEvent.setup();
+}
+
+let dispose: (() => void) | undefined;
+afterEach(() => {
+    dispose?.();
+    dispose = undefined;
+    window.history.replaceState({}, "", "/");
+    vi.restoreAllMocks();
 });
 
-test("out-of-action fighters stay selectable after the active roster", () => {
-    const host = document.createElement("div");
-    document.body.append(host);
-    let unmount: (() => void) | undefined;
-    act(() => {
-        unmount = mount(host, {
-            ...props,
-            fighters: [
-                { ...props.fighters[0], outOfAction: "Critically Damaged" },
-                props.fighters[1],
-            ],
-        });
+test("a spent action links both fighters to the same result and leaves an exception", async () => {
+    const user = draw({ fighters: spent, records: [drill] });
+    expect(screen.getAllByRole("rowheader")[0].textContent).toContain("Mara");
+    expect(screen.getByText("Action used for Crew drill")).toBeTruthy();
+    expect(screen.getByText("Crew drill for Mara")).toBeTruthy();
+    expect(
+        screen
+            .getByText("View Flint’s result")
+            .closest("a")
+            ?.getAttribute("href"),
+    ).toBe("/result/");
+    expect(screen.getByText("+2 XP").closest("a")?.getAttribute("href")).toBe(
+        "/result/",
+    );
+    expect(screen.getByText("Recorded by Arbitrator")).toBeTruthy();
+    expect(
+        screen.getByText("No available actions left for Cycle 3."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    await user.click(
+        screen.getByRole("button", { name: "More actions for Mara" }),
+    );
+    await user.click(
+        screen.getByRole("menuitem", { name: "Take another action" }),
+    );
+    const picker = screen.getByLabelText("Action for Mara");
+    await user.selectOptions(picker, "train");
+    expect(
+        screen.getByRole<HTMLButtonElement>("button", {
+            name: "Start Train for Mara",
+        }).disabled,
+    ).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Never mind" }));
+    expect(screen.queryByRole("combobox")).toBeNull();
+});
+
+test("a fighter keeps all results beside a remaining additional use", async () => {
+    const visit = {
+        ...available,
+        id: "visit",
+        name: "Go to market",
+        key: "extra",
+        additional: "Local contacts",
+    };
+    const user = draw({
+        fighters: [{ ...spent[1], actions: [...spent[1].actions, visit] }],
+        records: [
+            drill,
+            { ...drill, id: "another", outcome: "+3 XP", href: "/other/" },
+        ],
     });
-    try {
-        expect(screen.getAllByRole("rowheader")[0].textContent).toContain(
-            "Flint",
-        );
-        expect(screen.getByText("Out of action")).toBeTruthy();
-        expect(screen.getByText("Critically Damaged")).toBeTruthy();
-        expect(
-            screen.getByLabelText<HTMLSelectElement>("Action for Mara")
-                .disabled,
-        ).toBe(false);
-    } finally {
-        act(() => unmount?.());
-        host.remove();
-    }
+    const roster = within(
+        screen.getByRole("table", { name: "Fighter actions" }),
+    );
+    expect(roster.getAllByRole("rowheader")).toHaveLength(1);
+    expect(roster.getByRole("rowheader").getAttribute("rowspan")).toBe("3");
+    expect(screen.getByText("+3 XP").closest("a")?.getAttribute("href")).toBe(
+        "/other/",
+    );
+    expect(screen.getByText("Extra action (Local contacts)")).toBeTruthy();
+    expect(
+        screen.getByRole("button", { name: "Start Go to market for Flint" }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/No available actions/)).toBeNull();
+    await user.click(
+        screen.getByRole("button", { name: "More actions for Flint" }),
+    );
+    await user.click(
+        screen.getByRole("menuitem", { name: "Take another action" }),
+    );
+    expect(screen.getByRole("option", { name: "Train" })).toBeTruthy();
+});
+
+test("drafts in this and earlier cycles stay with their fighter", async () => {
+    const user = draw({
+        fighters: [props.fighters[1]],
+        records: [
+            {
+                ...drill,
+                state: "Started",
+                status: "started",
+                usesActionOf: "",
+                href: "/resume/",
+            },
+        ],
+        otherDrafts: [
+            {
+                ...drill,
+                id: "older",
+                action: "Explore",
+                state: "Started outside this cycle",
+                href: "/older/",
+            },
+        ],
+    });
+    expect(screen.getByText("In progress")).toBeTruthy();
+    expect(screen.getByText("Started outside this cycle")).toBeTruthy();
+    expect(
+        screen
+            .getByRole("link", { name: "Resume Crew drill for Flint" })
+            .getAttribute("href"),
+    ).toBe("/resume/");
+    expect(
+        screen
+            .getByRole("link", { name: "Resume Explore for Flint" })
+            .getAttribute("href"),
+    ).toBe("/older/");
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Result" })).toBeNull();
+    await user.click(
+        screen.getByRole("button", { name: "More actions for Flint" }),
+    );
+    await user.click(screen.getByRole("menuitem", { name: "Take an action" }));
+    expect(
+        screen.getByRole("combobox", { name: "Action for Flint" }),
+    ).toBeTruthy();
+});
+
+test("out-of-action fighters stay selectable after the active roster", async () => {
+    const user = draw({
+        fighters: [
+            { ...props.fighters[0], outOfAction: "Critically Damaged" },
+            props.fighters[1],
+        ],
+    });
+    expect(screen.getAllByRole("rowheader")[0].textContent).toContain("Flint");
+    expect(screen.getByText("Out of action")).toBeTruthy();
+    expect(screen.getByText("Critically Damaged")).toBeTruthy();
+    expect(screen.queryByLabelText("Action for Mara")).toBeNull();
+    await user.click(
+        screen.getByRole("button", { name: "More actions for Mara" }),
+    );
+    await user.click(screen.getByRole("menuitem", { name: "Take an action" }));
+    expect(
+        screen.getByLabelText<HTMLSelectElement>("Action for Mara").disabled,
+    ).toBe(false);
+});
+
+test("recorded actions links open history including undone actions and former fighters", async () => {
+    window.history.replaceState({}, "", "/?actions=recorded&action=train");
+    const user = draw({
+        records: [
+            {
+                ...drill,
+                usesActionOf: "",
+                state: "Undone",
+                status: "undone",
+                href: "",
+                participation: ["Selected Mara"],
+            },
+            {
+                ...drill,
+                id: "past",
+                fighterId: "former",
+                name: "Old Jack",
+                href: "",
+                usesActionOf: "",
+            },
+        ],
+    });
+    const history = within(
+        screen.getByRole("dialog", { name: "Action history" }),
+    );
+    expect(history.getByText("Undone")).toBeTruthy();
+    expect(history.getByText("Old Jack")).toBeTruthy();
+    expect(history.queryByRole("link")).toBeNull();
+    await user.click(history.getByRole("button", { name: "Close history" }));
+    expect(location.search).toBe("?action=train");
+    expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "History" }),
+    );
+    expect(screen.queryByText("Old Jack")).toBeNull();
+    expect(screen.queryByText("Undone")).toBeNull();
+    expect(
+        screen.getByLabelText<HTMLSelectElement>("Action for Mara").value,
+    ).toBe("train");
+    await user.click(screen.getByRole("button", { name: "History" }));
+    expect(location.search).toContain("actions=recorded");
+    expect(screen.getByRole("dialog")).toBeTruthy();
 });
 
 test("collecting income shows the saved receipt and preserves the fighter selection", async () => {
@@ -238,6 +385,9 @@ test("collecting income shows the saved receipt and preserves the fighter select
         expect(await screen.findByRole("alert")).toBeTruthy();
         expect(toast).not.toHaveBeenCalled();
         await user.click(collect);
+        await user.click(
+            await screen.findByRole("button", { name: "12¢ received" }),
+        );
         expect(
             await screen.findByText("Collected by Arbitrator."),
         ).toBeTruthy();

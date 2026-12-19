@@ -1,4 +1,3 @@
-from collections import defaultdict
 from uuid import UUID
 
 from django.contrib.auth.decorators import login_required
@@ -32,21 +31,32 @@ def _income_receipt(receipt):
 
 def _recorded_participation(record):
     people = participants(record)
+    other = people.selected
+    used = (
+        other
+        and other.usage == "restricted"
+        and record.state == ActionRecord.State.COMPLETED
+        and not record.allowance_id
+        and record.action.timing == Action.Timing.POST_CYCLE
+    )
     details = []
     if people.actor.usage == "additional":
         details.append("Additional action")
     elif people.actor.usage == "earned":
         details.append("Earned action")
-    if (other := people.selected) and other.name:
-        if other.usage == "restricted" and record.state == ActionRecord.State.COMPLETED:
+    if other and other.name:
+        if used:
             details.append(f"Uses {other.name}’s action")
         else:
             details.append(f"Selected {other.name}")
     if previous := people.previous:
         details.append(f"{previous.source}: {previous.name}")
     return {
+        "fighterId": people.actor.fighter_id,
         "name": people.actor.name,
         "action": people.action_name,
+        "selectedName": other.name if other else "",
+        "usesActionOf": other.fighter_id if other and used else "",
         "participation": details,
     }
 
@@ -218,13 +228,6 @@ def sequence(request, pk, gang_pk, cycle_pk):
         )
     )
     fighters = post_cycle.fighter_rows(gang, card, index, cycle, drafts)
-    # Show earned actions here too, even though they don't use a regular action.
-    completed = defaultdict(list)
-    for record in records:
-        if record.state == ActionRecord.State.COMPLETED:
-            completed[str(record.fighter_id)].append(record.recorded_name)
-    for fighter_row in fighters:
-        fighter_row["completedActions"] = completed[fighter_row["id"]]
     joined = campaign.memberships.get(gang=gang, left__isnull=True).created
     history = []
     for past in post_cycle.endings(campaign).filter(occurred_at__gte=joined):
@@ -254,6 +257,7 @@ def sequence(request, pk, gang_pk, cycle_pk):
         "otherDrafts": [
             {
                 "id": str(draft.pk),
+                "fighterId": str(draft.fighter_id),
                 **post_cycle.fighter_label(draft.fighter),
                 "action": str(draft.action),
                 "href": flow_url(draft.fighter, draft, "resume"),
@@ -283,7 +287,7 @@ def sequence(request, pk, gang_pk, cycle_pk):
                 and r.state
                 in (ActionRecord.State.STARTED, ActionRecord.State.COMPLETED)
                 else "",
-                "inProgress": r.state == ActionRecord.State.STARTED,
+                "status": r.state,
             }
             for r in records
         ],

@@ -2733,6 +2733,8 @@ def recipes():
                 "users",
                 "user-round",
                 "ellipsis-vertical",
+                "ellipsis",
+                "history",
                 "grip-vertical",
                 "info",
                 "check",
