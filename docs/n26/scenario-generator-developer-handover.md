@@ -42,7 +42,10 @@ developer can maintain or extend it. For what the feature does, see
 | `n26/library/scenario_tables.py` | Immutable `ScenarioEntry`, `ScenarioTable` and `SideJobSet` display objects; `load_catalogue()` and request-local catalogue reuse. |
 | `n26/core/scenarios.py` | `ScenarioResult`, `roll`, `parse`, `results`, `rolls_of`, `describe`, and the log-note helpers. |
 | `n26/core/templates/n26/scenario_generator.html` | The generator page. |
-| `n26/core/templates/n26/save_scenario.html` | The **Save scenario** page. |
+| `n26/core/templates/n26/save_scenario.html` | Mounts the `save-scenario` React island. |
+| `n26/core/save_scenario_page.py` | `save_scenario_props` and `post_save_scenario`. |
+| `n26/core/views/save_scenario.py` | The `save_scenario` view. |
+| `n26/frontend/islands/save-scenario/` | The **Save scenario** page body. |
 | `n26/core/templates/n26/includes/scenario_results.html` | Full results: the table, the entry, the die, the description and the map. |
 | `n26/core/templates/n26/includes/scenario_summary.html` | A compact list of each table and its entry. |
 | `n26/core/static/n26/scenarios/deployment-{1..6}.png` | The Deployment maps. |
@@ -64,7 +67,7 @@ developer can maintain or extend it. For what the feature does, see
 | `n26/core/campaigns.py` | `record_battle(..., scenario_rolls=None)` checks and stores the rolls. Adds `save_scenario(rolls, *, name)`. |
 | `n26/core/forms.py` | Adds `ScenarioGeneratorForm` (the `<key>_pick` selects, including the side job menus), `ScenarioComponentsMixin` (the hidden component fields) and `SaveScenarioForm`. `BattleForm` uses the mixin when a battle is added. |
 | `n26/core/history.py` | Words the `SCENARIO_SAVED` log line. `BATTLE_RECORDED` is unchanged. |
-| `n26/core/views/campaigns.py` | Adds the `scenario_generator` and `save_scenario` views. `add_battle` reads and checks the rolls. |
+| `n26/core/views/campaigns.py` | Adds the `scenario_generator` view. `add_battle` reads and checks the rolls. |
 | `n26/core/views/battles.py` | The battle page passes `scenario_results`. |
 | `n26/urls.py`, `n26/core/views/__init__.py` | Register the two new routes. |
 | `campaign.html`, `add_battle.html`, `battle.html` | Provide battle creation, inline generation and the Scenario section. |
@@ -187,18 +190,22 @@ shows an error and no scenario.
 **Save to log** carries the resolved components and non-default choices to
 `n26-save-scenario`.
 
-1. The GET shows the summary and a `SaveScenarioForm`. The components ride
-   as hidden fields. The form action keeps the choices in its query string,
-   and **Cancel** returns to the same scenario with those choices intact.
-2. The POST validates the form: a required name of up to 200 characters,
+1. The GET renders `save_scenario.html`, which mounts the `save-scenario`
+   React island from `save_scenario_props`. The components ride as hidden
+   fields. The form action keeps the choices in its query string, and
+   **Cancel** returns to the same scenario with those choices intact.
+2. The island posts a JSON command. A native form POST is the fallback.
+   `post_save_scenario` validates a required name of up to 200 characters,
    every component on its table, and at least one component.
-3. If the form is valid, the view calls `CampaignOperation.save_scenario`.
+3. If the form is valid, it calls `CampaignOperation.save_scenario`.
    The operation checks the permission through `_require_recorder`, then
    checks the name and the components again, and writes one `SCENARIO_SAVED`
-   event.
-4. Errors render the bound form, so the name and the scenario stay visible.
-5. On success the view redirects to the generator with the saved scenario
-   and the same choices, so **Generate again** keeps chosen and omitted parts.
+   event. A JSON retry with the same request key returns the earlier save.
+4. Errors re-render the island props, so the name and the scenario stay
+   visible. A JSON command returns those errors as JSON.
+5. On success a native POST redirects to the generator with the saved
+   scenario and the same choices. A JSON command returns that address as
+   `nextUrl`. **Generate again** keeps chosen and omitted parts.
 
 ### Recording a battle
 
