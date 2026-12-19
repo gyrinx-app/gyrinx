@@ -1942,17 +1942,18 @@ def _by_slug() -> dict[str, Component]:
                 template="n26/form_actions.html",
                 react_adapters=("FormActions",),
                 react_alternatives=("CommandActions",),
-                react_note="Use CommandActions when the footer needs to show save errors or a pending change.",
+                react_note="Use CommandActions for a command workflow that handles save errors and retries.",
                 summary="Group Cancel, optional actions and the submit button at the end of a form.",
                 notes=(
-                    "In React, put the buttons and links inside FormActions. "
-                    "Use a ghost ButtonLink for Cancel and a success Button for "
-                    "the main submit action. Use danger to confirm a deletion. "
-                    "Give a second submit button a name and value so the server "
-                    "can distinguish it from the main action. "
-                    "In Cotton, cancel_url and submit_label add the two controls. "
-                    "Extra actions go in the default slot. Omit Cancel if the form "
-                    "has no destination to return to. "
+                    "In React, pass submitLabel and a cancelUrl to FormActions. "
+                    "Set pending while the form submits. In Cotton, use "
+                    "submit_label and cancel_url. Omit the Cancel link when "
+                    "there is no destination to return to. "
+                    "For a destructive or multi-action form, supply your own "
+                    "controls as children in React. In Cotton, use submit_variant "
+                    "or put extra actions in the default slot. "
+                    "Give alternative submits a name and value and check which "
+                    "action Enter triggers. "
                     "Associate each field with its error and clear the message when "
                     "the field changes. Pass the number of "
                     "remaining errors as issueCount in React or issue_count in Cotton."

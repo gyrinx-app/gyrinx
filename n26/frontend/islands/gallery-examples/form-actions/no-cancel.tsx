@@ -1,11 +1,5 @@
-import { Button, FormActions } from "../../../ui";
+import { FormActions } from "../../../ui";
 
 export default function Example() {
-    return (
-        <FormActions>
-            <Button type="submit" variant="success">
-                Save changes
-            </Button>
-        </FormActions>
-    );
+    return <FormActions submitLabel="Save changes" />;
 }
