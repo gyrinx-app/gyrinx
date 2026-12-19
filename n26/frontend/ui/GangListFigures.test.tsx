@@ -41,3 +41,14 @@ it("keeps the difference between zero and unlimited credits", () => {
     rerender(<GangListFigures gang={{ ...gang, credits: null }} />);
     expect(screen.getByText("—")).toBeTruthy();
 });
+
+it("keeps a tapped label or unlimited balance explained until dismissal", async () => {
+    const user = userEvent.setup();
+    render(<GangListFigures gang={{ ...gang, credits: null }} />);
+    await user.click(screen.getByText("R"));
+    expect(screen.getByRole("tooltip").textContent).toBe("Rating");
+    await user.click(screen.getByText("—"));
+    expect(screen.getByRole("tooltip").textContent).toBe("Unlimited credits");
+    await user.click(document.body);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+});

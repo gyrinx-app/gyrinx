@@ -34,7 +34,11 @@ export function GangListFigures({ gang }: { gang: GangListFiguresData }) {
                         className={`flex flex-col items-center px-3 ${short ? "" : "border-r border-box-border"}`}
                     >
                         <Text as="dt" variant="compactLabel">
-                            <Tooltip label={label} size="sm">
+                            <Tooltip
+                                label={label}
+                                size="sm"
+                                closeOnActivate={false}
+                            >
                                 <span
                                     tabIndex={0}
                                     className="relative z-10 flex cursor-help focus-ring"
@@ -55,7 +59,11 @@ export function GangListFigures({ gang }: { gang: GangListFiguresData }) {
                                 variant="supporting"
                                 className="whitespace-nowrap"
                             >
-                                <Tooltip label="Unlimited credits" size="sm">
+                                <Tooltip
+                                    label="Unlimited credits"
+                                    size="sm"
+                                    closeOnActivate={false}
+                                >
                                     <span
                                         tabIndex={0}
                                         className="relative z-10 cursor-help focus-ring"

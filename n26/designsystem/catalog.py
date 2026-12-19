@@ -2519,6 +2519,7 @@ def _by_slug() -> dict[str, Component]:
                 tag="c-n26.wealth",
                 template="n26/wealth/index.html",
                 react_adapters=("GangListFigures",),
+                react_note='Use GangListFigures for the model count and balances in a list. It matches lead="models" in Cotton. Use GangFigures on a gang sheet for roster details and linked values.',
                 summary=(
                     "A gang's Trade Points or model count, then rating, credits, "
                     "stashed equipment value and wealth, as a figure strip."
