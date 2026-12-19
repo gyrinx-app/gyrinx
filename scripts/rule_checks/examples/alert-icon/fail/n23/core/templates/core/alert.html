@@ -1,0 +1,7 @@
+<div class="alert alert-danger" role="alert">Missing icon layout</div>
+<div class="alert alert-{{ variant }}" role="alert">Dynamic colour</div>
+<div class="alert alert-{% if error %}danger{% else %}warning{% endif %}"
+     role="alert">Branch</div>
+<div class="{{ 'alert alert-warning' }}" role="alert">Literal</div>
+<div class="{{ tone|yesno:'alert alert-info,alert alert-secondary' }}"
+     role="alert">Choice</div>

@@ -90,7 +90,8 @@ the gate, fix the call site.
   djlint and `end-of-file-fixer` exclude both directories, so do not reformat those files.
 - Mobile-first; responsive utilities scale up. Left-aligned content typically `col-12 col-xl-6`.
 - Feedback goes in `<c-callout>`; neutral grouped content goes in `<c-box>`. Don't reach for
-  `alert` classes or hand-write a bordered box. Bootstrap `card` stays reserved for fighter
+  `alert` classes or hand-write a bordered box. A colour `alert-*` needs `alert-icon`
+  (`python scripts/rule_checks.py alert-icon`). Bootstrap `card` stays reserved for fighter
   grids and equipment categories.
 - A new `|safe` fails the `safe` rule (`python scripts/rule_checks.py`). Use
   `safe_rich_text`, which returns a safe string, or leave the value auto-escaped.

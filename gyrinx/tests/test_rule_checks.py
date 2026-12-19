@@ -81,6 +81,8 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "small-class ok: passed" in self_test.stdout
     assert "muted-class fail: passed" in self_test.stdout
     assert "muted-class ok: passed" in self_test.stdout
+    assert "alert-icon fail: passed" in self_test.stdout
+    assert "alert-icon ok: passed" in self_test.stdout
     assert "cotton-comment fail: passed" in self_test.stdout
     assert "cotton-comment ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
@@ -100,6 +102,7 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "badge-class: ok" in repo.stdout
     assert "small-class: ok" in repo.stdout
     assert "muted-class: ok" in repo.stdout
+    assert "alert-icon: ok" in repo.stdout
     assert "cotton-comment: ok" in repo.stdout
 
 
@@ -2689,3 +2692,204 @@ def test_muted_class_rejects_bootstrap_text_muted(tmp_path, monkeypatch, capsys)
     assert "n23/core/templates/core/muted.html:3:" in out
     assert "n23/core/templates/core/muted.html:4:" not in out
     assert out.count("muted-class: error:") == 3
+
+
+def test_alert_icon_rejects_colour_alerts_without_layout_class(
+    tmp_path, monkeypatch, capsys
+):
+    """A colour alert without alert-icon fails. CDN, banner, and other shells do not."""
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+
+    def check(files: dict[str, str]) -> tuple[int, str]:
+        for path in tmp_path.rglob("*.html"):
+            path.unlink()
+        for rel, text in files.items():
+            path = tmp_path / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        code = runner.main(["alert-icon"])
+        return code, capsys.readouterr().out
+
+    clean = (
+        '<div class="alert alert-danger alert-icon" role="alert">Error</div>\n'
+        '<div class="alert alert-{{ variant }} alert-icon" role="alert">Dynamic</div>\n'
+        '<div class="alert alert-dismissible fade show" role="alert">No colour</div>\n'
+        '<div class="alert-icon" role="alert">Layout only</div>\n'
+        "<p>\n"
+        "    <code>alert-icon</code>\n"
+        '    <code>class="alert alert-danger"</code>\n'
+        "</p>\n"
+    )
+    code, out = check({"n23/core/templates/core/alert.html": clean})
+    assert code == 0, out
+    assert "alert-icon: ok" in out
+
+    code, out = check(
+        {
+            "n23/core/templates/core/layouts/base.html": (
+                '<div class="alert alert-success alert-dismissible fade show"'
+                ' role="alert">Saved</div>\n'
+            )
+        }
+    )
+    assert code == 1
+    assert (
+        "alert-icon: error: "
+        "n23/core/templates/core/layouts/base.html:1: "
+        'class uses a colour "alert-*" without "alert-icon". '
+        "Colour alerts use alert-icon."
+    ) in out
+
+    code, out = check(
+        {
+            "gyrinx/templates/cotton/alert.html": (
+                '<div class="alert alert-warning" role="alert">Cotton</div>\n'
+            ),
+            "gyrinx/templates/platform/includes/alert.html": (
+                "<div class='alert alert-info' role='alert'>Include</div>\n"
+            ),
+            "gyrinx/pages/templates/pages/alert.html": (
+                '<div class="alert alert-secondary" role="alert">Page</div>\n'
+            ),
+            "n26/core/templates/n26/alert.html": (
+                '<div class="alert alert-danger" role="alert">N26</div>\n'
+            ),
+            "gyrinx/pages/templates/flatpages/default.html": (
+                '<div class="alert alert-danger" role="alert">Help</div>\n'
+            ),
+            "gyrinx/templates/500.html": (
+                '<div class="alert alert-secondary mb-4" role="alert">CDN</div>\n'
+            ),
+            "gyrinx/templates/platform/includes/site_banner.html": (
+                '<div class="alert alert-{{ banner.colour }} hstack" role="alert">'
+                "Banner</div>\n"
+            ),
+            "gyrinx/templates/platform/layouts/base.html": (
+                '<div class="alert alert-danger" role="alert">Platform</div>\n'
+            ),
+            "gyrinx/templates/404.html": (
+                '<div class="alert alert-danger" role="alert">Missing</div>\n'
+            ),
+            "docs/note.html": '<div class="alert alert-danger" role="alert">Doc</div>\n',
+        }
+    )
+    assert code == 1
+    assert (
+        "alert-icon: error: gyrinx/templates/cotton/alert.html:1: "
+        'class uses a colour "alert-*" without "alert-icon".'
+    ) in out
+    assert (
+        "alert-icon: error: gyrinx/templates/platform/includes/alert.html:1: "
+        'class uses a colour "alert-*" without "alert-icon".'
+    ) in out
+    assert (
+        "alert-icon: error: gyrinx/pages/templates/pages/alert.html:1: "
+        'class uses a colour "alert-*" without "alert-icon".'
+    ) in out
+    assert "n26/" not in out
+    assert "flatpages/default.html" not in out
+    assert "gyrinx/templates/500.html" not in out
+    assert "site_banner.html" not in out
+    assert "platform/layouts/base.html" not in out
+    assert "gyrinx/templates/404.html" not in out
+    assert "docs/note.html" not in out
+    assert out.count("alert-icon: error:") == 3
+
+    code, out = check(
+        {
+            "n23/core/templates/core/alert.html": (
+                '<div class="alert alert-{% if error %}danger{% else %}warning'
+                '{% endif %}" role="alert">Branch</div>\n'
+                '<div class="alert alert-{{ variant }}" role="alert">Dynamic</div>\n'
+                "<div\n"
+                '    class="alert alert-info"\n'
+                '    role="alert"\n'
+                "></div>\n"
+                '<div class="{{ \'alert alert-warning\' }}" role="alert"></div>\n'
+                "<div class=\"{% if tone == 'alert-danger' %}on{% endif %}\"></div>\n"
+            )
+        }
+    )
+    assert code == 1
+    assert "n23/core/templates/core/alert.html:1:" in out
+    assert "n23/core/templates/core/alert.html:2:" in out
+    assert "n23/core/templates/core/alert.html:4:" in out
+    assert "n23/core/templates/core/alert.html:7:" in out
+    assert out.count("alert-icon: error:") == 4
+
+    hidden = (
+        '{# class="alert alert-danger" #}\n'
+        "{% comment %}\n"
+        '<div class="alert alert-warning"></div>\n'
+        "{% endcomment %}\n"
+        '<!-- <div class="alert alert-info"></div> -->\n'
+        '{% comment "retired" %}\n'
+        '<div class="alert alert-danger"></div>\n'
+        "{% endcomment %}\n"
+        '<div class="alert alert-danger alert-icon"></div>\n'
+        '<div class="alert {% if tone == "alert-danger" %}on{% endif %}"></div>\n'
+        '<code>class="alert alert-danger"</code>\n'
+    )
+    code, out = check({"n23/core/templates/core/alert.html": hidden})
+    assert code == 0, out
+
+    code, out = check(
+        {
+            "n23/core/templates/core/alert.html": (
+                "{# {% comment %} #}\n"
+                '<div class="alert alert-danger"></div>\n'
+                "{% verbatim %}\n"
+                "{% comment %}\n"
+                '<div class="alert alert-warning"></div>\n'
+                "{% endcomment %}\n"
+                "{% endverbatim %}\n"
+            )
+        }
+    )
+    assert code == 1
+    assert "n23/core/templates/core/alert.html:2:" in out
+    assert "n23/core/templates/core/alert.html:5:" in out
+    assert out.count("alert-icon: error:") == 2
+
+    code, out = check(
+        {
+            "n23/core/templates/core/change_username.html": (
+                '{% extends "account/base_manage.html" %}\n'
+                '<div class="alert alert-danger" role="alert">Name</div>\n'
+            ),
+            "n23/core/templates/admin/maintenance/n23/backfill_pins.html": (
+                "{% extends 'admin/base_site.html' %}\n"
+                '<div class="alert alert-danger" role="alert">Pins</div>\n'
+            ),
+            "n23/core/templates/core/page.html": (
+                '{# {% extends "admin/base_site.html" %} #}\n'
+                "{% comment %}\n"
+                '{% extends "account/base_manage.html" %}\n'
+                "{% endcomment %}\n"
+                '<div class="alert alert-danger" role="alert">Shown</div>\n'
+            ),
+        }
+    )
+    assert code == 1
+    assert "change_username.html" not in out
+    assert "backfill_pins.html" not in out
+    assert "n23/core/templates/core/page.html:5:" in out
+    assert out.count("alert-icon: error:") == 1
+
+    code, out = check(
+        {
+            "n23/core/templates/core/alert.html": (
+                "<div class=\"{{ alert_danger|yesno:'alert-icon,fw-bold' }}\"></div>\n"
+                '<div class="{{ alert_danger }}"></div>\n'
+                "<div class=\"{{ alert_danger|default:'alert alert-danger' }}\"></div>\n"
+                "<div class=\"{{ 'alert alert-danger' }}\"></div>\n"
+            )
+        }
+    )
+    assert code == 1
+    assert "n23/core/templates/core/alert.html:1:" not in out
+    assert "n23/core/templates/core/alert.html:2:" not in out
+    assert "n23/core/templates/core/alert.html:3:" in out
+    assert "n23/core/templates/core/alert.html:4:" in out
+    assert out.count("alert-icon: error:") == 2

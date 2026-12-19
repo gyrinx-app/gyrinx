@@ -109,7 +109,7 @@ repos:
       # warnings, the safe known-set, cotton-newline, cotton-comment,
       # gallery-demos, gallery-extends, gallery-meta, gallery-template,
       # n26-apps, spec-within, setting-groups, hash-comment, icon-class,
-      # badge-class, small-class, and muted-class.
+      # badge-class, small-class, muted-class, and alert-icon.
       # The wrapper runs python scripts/rule_checks.py with the worktree
       # interpreter.
       # catalog.py, the N26 apps.py files, gyrinx/settings.py, the library
