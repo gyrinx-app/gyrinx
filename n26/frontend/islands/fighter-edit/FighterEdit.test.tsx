@@ -4,6 +4,7 @@ import {
     render,
     screen,
     waitFor,
+    within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -89,6 +90,8 @@ function props(): FighterEditProps {
         dismissed: [],
         activity: {
             gangId: "gang",
+            commandHref: "/n26/fighters/vex/actions/command/",
+            marks: [],
             hireTime: null,
             panels: [],
             missingCounters: [],
@@ -727,3 +730,342 @@ test("refreshing characteristics preserves genuine edits and adopts untouched fi
     ).toBe("4");
     expect(woundInput.value).toBe("5");
 });
+
+function earned() {
+    const initial = props();
+    const item = {
+        label: "Mark as applied",
+        href: "/n26/fighters/vex/actions/advance/by-hand/?allowance=earned",
+        tone: "default" as const,
+        separatorBefore: false,
+    };
+    initial.activity.marks = [
+        {
+            href: item.href,
+            name: "Advance",
+            threshold: "4 XP",
+            requestKey: "mark-earned",
+            target: {
+                target_kind: "by-hand",
+                target_id: "advance",
+                target_allowance: "earned",
+                target_allowance_present: "1",
+            },
+        },
+    ];
+    initial.activity.panels = [
+        {
+            key: "advance",
+            name: "Advance",
+            timing: "After a cycle",
+            flagged: true,
+            menu: [item],
+            startHref: "/n26/fighters/vex/actions/advance/start/",
+            prices: [],
+            availableUses: 1,
+            thresholds: ["4 XP"],
+            problem: "",
+            drafts: [],
+        },
+    ];
+    return initial;
+}
+
+function applied() {
+    const after = props();
+    after.activity.actionHistory = [
+        {
+            id: "advance",
+            name: "Advance",
+            results: [
+                {
+                    id: "made",
+                    label: "Applied by hand",
+                    href: "",
+                    detail: "",
+                    time: null,
+                    threshold: "4 XP",
+                    reportHref: "",
+                    appliedByHand: true,
+                    reopenHref: "/n26/reopen/",
+                    commandKey: "undo-key",
+                    revision: 2,
+                    undoHref: "",
+                },
+            ],
+        },
+    ];
+    return after;
+}
+
+async function openMark() {
+    fireEvent.click(screen.getByRole("button", { name: "More for Advance" }));
+    fireEvent.click(
+        await screen.findByRole("menuitem", { name: "Mark as applied" }),
+    );
+    return screen.findByRole("button", { name: "Mark as applied" });
+}
+
+function activitySaved(requestKey: string) {
+    return json({
+        outcome: "completed",
+        requestKey,
+        recordId: "made",
+        messages: [],
+    });
+}
+
+test("marks an earned use and undoes it without resetting a draft", async () => {
+    history.replaceState({}, "", here);
+    const initial = earned();
+    const submit = vi
+        .fn()
+        .mockResolvedValueOnce(activitySaved("mark-earned"))
+        .mockResolvedValueOnce(json({ page: applied() }))
+        .mockResolvedValueOnce(activitySaved("undo-key"))
+        .mockResolvedValueOnce(json({ page: initial }));
+    vi.stubGlobal("fetch", submit);
+    render(<FighterEdit {...initial} />);
+    const draft = screen.getByRole("textbox", { name: "Notes" });
+    fireEvent.change(draft, {
+        target: { value: "Waiting for our next battle" },
+    });
+    await openMark();
+    expect(screen.getByText(/the use earned at 4 XP for Vex/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(submit).not.toHaveBeenCalled();
+    const accept = await openMark();
+    fireEvent.click(accept);
+    fireEvent.click(accept);
+    const recent = await waitFor(() => {
+        const row = document.querySelector<HTMLButtonElement>(
+            "#n26-recent-activity button",
+        );
+        expect(row).toBeTruthy();
+        return row!;
+    });
+    expect(submit).toHaveBeenCalledTimes(2);
+    expect(submit.mock.calls[0][0]).toBe(initial.activity.commandHref);
+    expect(Object.fromEntries(submit.mock.calls[0][1].body)).toMatchObject({
+        surface: "fighter-edit",
+        request_key: "mark-earned",
+        gang_id: "gang",
+        target_kind: "by-hand",
+        target_id: "advance",
+        target_allowance: "earned",
+    });
+    fireEvent.click(recent);
+    await screen.findByRole("button", { name: "More for Advance" });
+    expect(Object.fromEntries(submit.mock.calls[2][1].body)).toMatchObject({
+        target_kind: "flow",
+        target_id: "made",
+        target_step: "reopen",
+        request_key: "undo-key",
+        revision: "2",
+    });
+    expect(screen.getByRole("textbox", { name: "Notes" })).toBe(draft);
+    expect((draft as HTMLTextAreaElement).value).toBe(
+        "Waiting for our next battle",
+    );
+    expect(submit).toHaveBeenCalledTimes(4);
+});
+
+test("checks an uncertain Undo with the original revision after a reload", async () => {
+    history.replaceState({}, "", here);
+    const submit = vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError("lost"))
+        .mockResolvedValueOnce(activitySaved("undo-key"))
+        .mockResolvedValueOnce(json({ page: earned() }));
+    vi.stubGlobal("fetch", submit);
+    const first = render(<FighterEdit {...applied()} />);
+    fireEvent.click(
+        screen.getByRole("button", {
+            name: "Undo marking Advance as applied by hand",
+        }),
+    );
+    await screen.findByRole("button", { name: "Retry the same change" });
+    first.unmount();
+    render(<FighterEdit {...earned()} />);
+    fireEvent.click(
+        screen.getByRole("button", { name: "Retry the same change" }),
+    );
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(3));
+    expect(submit.mock.calls[1][1].body.toString()).toEqual(
+        submit.mock.calls[0][1].body.toString(),
+    );
+    expect(sessionStorage.getItem(recoveryKey)).toBeNull();
+});
+
+test("shows a changed use at the confirmation and refreshes without marking another", async () => {
+    history.replaceState({}, "", here);
+    const submit = vi
+        .fn()
+        .mockResolvedValueOnce(
+            json(
+                {
+                    requestKey: "mark-earned",
+                    code: "activity_changed",
+                    errors: { __all__: ["The use has already been taken."] },
+                },
+                409,
+            ),
+        )
+        .mockResolvedValueOnce(json({ page: applied() }));
+    vi.stubGlobal("fetch", submit);
+    render(<FighterEdit {...earned()} />);
+    fireEvent.click(await openMark());
+    await screen.findByText("The use has already been taken.");
+    fireEvent.click(screen.getByRole("button", { name: "Refresh actions" }));
+    await screen.findByRole("button", {
+        name: "Undo marking Advance as applied by hand",
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(submit).toHaveBeenCalledTimes(2);
+    expect(submit.mock.calls[1][1].method).not.toBe("POST");
+});
+
+function personal(act: "start" | "finish" | "reopen", remaining = 1) {
+    const page = props();
+    page.activity.hireTime = {
+        act,
+        requestKey: remaining === 0 ? "depleted-key" : act + "-key",
+        revision: "grant-" + act + "-" + remaining,
+        activityId: act === "start" ? "" : "session-one",
+        url: "/n26/fighters/vex/hire-time/",
+        title: "Hire-time Trade Points",
+        about: "Previous spending still counts.",
+        label: {
+            start: "Spend hire-time TP",
+            finish: "Complete action",
+            reopen: "Reopen for correction",
+        }[act],
+        facts: [
+            {
+                label: "Remaining",
+                value: String(remaining),
+                sub: "",
+                strong: true,
+                ruled: true,
+            },
+        ],
+        remaining,
+        equipHref: act === "finish" ? "/n26/fighters/vex/equip/" : "",
+    };
+    return page;
+}
+
+test("finishes the reviewed personal allowance without replacing a notes draft", async () => {
+    history.replaceState({}, "", here);
+    const initial = personal("start", 3);
+    const submit = vi
+        .fn()
+        .mockResolvedValueOnce(activitySaved("start-key"))
+        .mockResolvedValueOnce(json({ page: personal("finish") }))
+        .mockResolvedValueOnce(activitySaved("finish-key"))
+        .mockResolvedValueOnce(json({ page: personal("reopen") }))
+        .mockResolvedValueOnce(activitySaved("reopen-key"))
+        .mockResolvedValueOnce(json({ page: personal("finish") }));
+    vi.stubGlobal("fetch", submit);
+    render(<FighterEdit {...initial} />);
+    const notes = screen.getByRole("textbox", { name: "Notes" });
+    fireEvent.change(notes, { target: { value: "New draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Spend hire-time TP" }));
+    await screen.findByRole("link", { name: "Equip model" });
+    fireEvent.click(screen.getByRole("button", { name: "Complete action" }));
+    expect(screen.getByText(/Vex has 1 unspent Trade Point\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(submit).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "Complete action" }));
+    fireEvent.submit(document.querySelector("dialog form")!);
+    const reopen = await screen.findByRole("button", {
+        name: "Reopen for correction",
+    });
+    expect(submit.mock.calls[2][0]).toBe(initial.activity.hireTime!.url);
+    expect(Object.fromEntries(submit.mock.calls[2][1].body)).toMatchObject({
+        request_key: "finish-key",
+        act: "finish",
+        activity: "session-one",
+        revision: "grant-finish-1",
+    });
+    expect(screen.queryByRole("link", { name: "Equip model" })).toBeNull();
+    fireEvent.click(reopen);
+    await screen.findByRole("link", { name: "Equip model" });
+    expect(submit).toHaveBeenCalledTimes(6);
+    expect(screen.getByRole("textbox", { name: "Notes" })).toBe(notes);
+    expect((notes as HTMLTextAreaElement).value).toBe("New draft");
+});
+
+test("checks the current personal balance before a new completion", async () => {
+    const submit = vi
+        .fn()
+        .mockResolvedValueOnce(
+            json(
+                {
+                    requestKey: "finish-key",
+                    code: "activity_changed",
+                    errors: { __all__: ["Review the current balance."] },
+                },
+                409,
+            ),
+        )
+        .mockResolvedValueOnce(json({ page: personal("finish", 0) }));
+    vi.stubGlobal("fetch", submit);
+    render(<FighterEdit {...personal("finish")} />);
+    fireEvent.click(screen.getByRole("button", { name: "Complete action" }));
+    fireEvent.submit(document.querySelector("dialog form")!);
+    await waitFor(() =>
+        expect(document.querySelector("dialog")?.textContent).toContain(
+            "Review the current balance.",
+        ),
+    );
+    expect(screen.queryByText(/Vex has 1 unspent Trade Point/)).toBeNull();
+    const refresh = within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Refresh actions",
+    });
+    await waitFor(() => expect(document.activeElement).toBe(refresh));
+    fireEvent.click(refresh);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(submit).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("0")).toBeTruthy();
+});
+
+test.each(["account", "actions"])(
+    "requires a fresh editor when the %s changes mid-save",
+    async (reason) => {
+        history.replaceState({}, "", here);
+        const after = applied();
+        const unreadable =
+            reason === "account"
+                ? { ...after, recoveryKey: "fighter-edit:different:vex" }
+                : {
+                      ...after,
+                      activity: { ...after.activity, marks: undefined },
+                  };
+        const submit = vi
+            .fn()
+            .mockResolvedValueOnce(activitySaved("mark-earned"))
+            .mockResolvedValueOnce(json({ page: unreadable }))
+            .mockResolvedValueOnce(json({ page: after }));
+        vi.stubGlobal("fetch", submit);
+        render(<FighterEdit {...earned()} />);
+        fireEvent.click(await openMark());
+        const refresh = await screen.findByRole("button", {
+            name: "Refresh details",
+        });
+        expect(
+            screen.queryByRole("button", {
+                name: "Undo marking Advance as applied by hand",
+            }),
+        ).toBeNull();
+        fireEvent.click(refresh);
+        await screen.findByRole("button", {
+            name: "Undo marking Advance as applied by hand",
+        });
+        expect(
+            submit.mock.calls.filter(
+                ([, request]) => request.method === "POST",
+            ),
+        ).toHaveLength(1);
+    },
+);

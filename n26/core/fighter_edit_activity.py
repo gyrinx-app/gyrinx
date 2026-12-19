@@ -1,6 +1,7 @@
 """Project the existing Fighter Edit activity and history reads into React props."""
 
 from dataclasses import asdict
+from uuid import uuid4
 
 from django.contrib.humanize.templatetags.humanize import naturaltime
 from django.urls import reverse
@@ -21,39 +22,26 @@ def _time_props(when):
 
 
 def _hire_time_props(context):
-    card = context.get("hire_time_card")
-    if card:
-        return {
-            "act": card.act,
-            "activityId": card.activity_id,
-            "url": card.action,
-            "title": card.title,
-            "about": card.about,
-            "help": card.help,
-            "label": card.button_label,
-            "facts": [asdict(fact) for fact in card.facts],
-            "marked": card.marked,
-            "equipHref": context["hire_time_equip_url"],
-        }
-
-    state = context.get("hire_time_state")
-    if not state:
+    review = context.get("hire_time_review")
+    if review is None:
         return None
+    state = review.state
     return {
         "act": state.act,
         "activityId": state.activity_id,
+        "revision": review.revision,
+        "requestKey": str(uuid4()),
         "url": context["hire_time_action_url"],
-        "title": "Spend hire-time TP",
-        "about": (
-            "Reopen this action to correct it. Previous spending still counts."
-            if state.act == "reopen"
-            else "Spend this model's starting Trade Points at the Trading Post."
-        ),
-        "help": "",
+        "title": "Hire-time Trade Points",
+        "about": {
+            "start": "Spend this model’s personal Trade Points at the Trading Post.",
+            "finish": "Complete the action when you have finished equipping this model.",
+            "reopen": "Reopen this action to correct it. Previous spending still counts.",
+        }[state.act],
         "label": state.button_label,
-        "facts": [],
-        "marked": False,
-        "equipHref": "",
+        "facts": [asdict(fact) for fact in review.facts],
+        "remaining": review.remaining,
+        "equipHref": context["hire_time_equip_url"],
     }
 
 
@@ -64,6 +52,19 @@ def activity_props(context):
     return {
         "gangId": str(context["gang"].pk),
         "hireTime": _hire_time_props(context),
+        "commandHref": reverse("n26-action-command", args=[model_id]),
+        "marks": [
+            {
+                "href": item["href"],
+                "name": panel.name,
+                "threshold": item["threshold"],
+                "target": item["target"],
+                "requestKey": str(uuid4()),
+            }
+            for panel in context["action_panels"]
+            for item in panel.menu
+            if "target" in item
+        ],
         "panels": action_panel_props(context["action_panels"]),
         "missingCounters": [
             {"id": str(counter.pk), "name": str(counter)}

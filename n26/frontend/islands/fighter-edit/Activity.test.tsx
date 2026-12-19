@@ -7,7 +7,18 @@ import {
     type FighterActivityData,
 } from "./Activity";
 
+const controls = {
+    blocked: false,
+    pending: "",
+    recent: "",
+    problem: () => "",
+    hire: vi.fn(),
+    undo: vi.fn(),
+    review: vi.fn(),
+};
 const activity: FighterActivityData = {
+    commandHref: "/n26/actions/command/",
+    marks: [],
     gangId: "gang",
     hireTime: null,
     panels: [],
@@ -54,7 +65,7 @@ it("shows zero progression and keeps tracking attached to its clicked counter", 
     const onTrackProgression = vi.fn();
     const { rerender } = render(
         <FighterActivity
-            {...{ activity, onTrackProgression }}
+            {...{ activity, onTrackProgression, controls }}
             csrfToken="csrf"
             actionUrl="/edit/"
         />,
@@ -71,6 +82,7 @@ it("shows zero progression and keeps tracking attached to its clicked counter", 
             {...{ activity, onTrackProgression }}
             csrfToken="csrf"
             actionUrl="/edit/"
+            controls={controls}
             pendingCounter="rank-xp"
         />,
     );
@@ -78,18 +90,16 @@ it("shows zero progression and keeps tracking attached to its clicked counter", 
     expect((button as HTMLButtonElement).disabled).toBe(true);
 });
 
-it("retains the original action identity and report address in history", () => {
-    render(<FighterHistory activity={activity} csrfToken="csrf" />);
+it("sends the reviewed use to Undo and keeps its report link", async () => {
+    render(<FighterHistory activity={activity} controls={controls} />);
     const button = screen.getByRole("button", {
         name: "Undo marking Advance as applied by hand",
-    }) as HTMLButtonElement;
-    expect(button.form?.getAttribute("action")).toBe("/n26/actions/reopen/");
-    expect(Object.fromEntries(new FormData(button.form!))).toEqual({
-        csrfmiddlewaretoken: "csrf",
-        command_key: "undo-key",
-        gang_id: "gang",
-        revision: "2",
     });
+    await userEvent.click(button);
+    expect(controls.undo).toHaveBeenCalledWith(
+        expect.objectContaining({ commandKey: "undo-key", revision: 2 }),
+        "Advance",
+    );
     expect(
         screen
             .getByRole("link", { name: "Originating battle report" })
@@ -111,7 +121,7 @@ it("shows a result with no timestamp", () => {
                     },
                 ],
             }}
-            csrfToken="csrf"
+            controls={controls}
         />,
     );
     expect(screen.getByText("Old injury")).toBeTruthy();

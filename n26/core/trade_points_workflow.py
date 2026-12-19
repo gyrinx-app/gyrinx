@@ -1,4 +1,4 @@
-"""Read and change Trading Post visits and founding under the owning gang's lock."""
+"""Review and change gang and personal Trade Points under the owning gang’s lock."""
 
 import hashlib
 import json
@@ -17,6 +17,7 @@ from n26.core.render import roster
 from n26.core.trading import computed_members, minted, receipt_for, visitors
 
 VISIT = Activity.Kind.TRADING_POST_VISIT
+HIRE_TIME = Activity.Kind.HIRE_TIME
 FOUNDING = Activity.Kind.FOUNDING
 TRADE_POINT_CEILING = 999
 CHANGED = "This action has changed. Review the current Trade Points before continuing."
@@ -279,7 +280,35 @@ def _founding(op, state, act, data, key):
     return Result(f"{verb} the {FOUNDING.label} action.")
 
 
-def change(gang, actor, kind, data, *, key: UUID | None = None, expected_visit=""):
+def _hire_time(op, model_id, act, data, key):
+    if act not in {"start", "reopen", "finish"}:
+        raise TradeConflict(CHANGED)
+    changed = op.change_hire_time_tp(
+        model_id,
+        act,
+        expected=data.get("activity", "") if act != "start" or key else None,
+        revision=data.get("revision", "") if key else None,
+        request_key=key,
+    )
+    if changed is None:
+        raise _NoChange
+    return Result(
+        "Hire-time Trade Points action completed."
+        if act == "finish"
+        else "Hire-time Trade Points action opened."
+    )
+
+
+def change(
+    gang,
+    actor,
+    kind,
+    data,
+    *,
+    key: UUID | None = None,
+    expected_visit="",
+    model_id=None,
+):
     """Apply one command. Check the journal before re-reading a changed roster.
 
     The opening or closing event has a unique request key per gang. Its batch
@@ -294,7 +323,8 @@ def change(gang, actor, kind, data, *, key: UUID | None = None, expected_visit="
             for k in sorted(data)
             if k not in {"csrfmiddlewaretoken", "request_key", "return_url"}
         ]
-        batch = uuid5(key, json.dumps([str(gang.pk), kind, expected_visit, payload]))
+        subject = str(model_id) if kind == HIRE_TIME else expected_visit
+        batch = uuid5(key, json.dumps([str(gang.pk), kind, subject, payload]))
     try:
         with operations.operation(gang, actor=actor, batch=batch) as op:
             gang.refresh_from_db()
@@ -305,11 +335,22 @@ def change(gang, actor, kind, data, *, key: UUID | None = None, expected_visit="
                     gang=gang, request_key=key
                 ).first()
                 if previous:
+                    if (
+                        kind == HIRE_TIME
+                        and not Miniature.objects.filter(
+                            pk=model_id,
+                            membership__gang=gang,
+                            membership__archived=False,
+                        ).exists()
+                    ):
+                        raise Unavailable
                     if previous.actor_id != actor.pk or previous.batch != batch:
                         raise TradeConflict(
                             "This request has already been used. Review the current Trade Points."
                         )
                     raise _NoChange
+            if kind == HIRE_TIME:
+                return _hire_time(op, model_id, act, data, key)
             state = TradePoints(gang)
             if kind == VISIT:
                 return _visit(op, state, act, data, key, expected_visit)

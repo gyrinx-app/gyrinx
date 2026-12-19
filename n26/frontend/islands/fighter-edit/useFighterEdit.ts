@@ -33,8 +33,34 @@ type Recovery = {
     refusal?: string;
 };
 type Outcome =
-    | { kind: "saved"; imageUrl?: string; reviewHref?: string }
+    | {
+          kind: "saved";
+          imageUrl?: string;
+          reviewHref?: string;
+          recordId?: string;
+      }
     | { kind: "rejected" | "unknown"; message: string };
+
+function hasActivityControls(activity: unknown, gangId: string) {
+    if (
+        !object(activity) ||
+        activity.gangId !== gangId ||
+        typeof activity.commandHref !== "string" ||
+        !Array.isArray(activity.marks) ||
+        !Array.isArray(activity.panels) ||
+        !Array.isArray(activity.actionHistory)
+    )
+        return false;
+    const card = activity.hireTime;
+    return (
+        card === null ||
+        (object(card) &&
+            typeof card.requestKey === "string" &&
+            typeof card.revision === "string" &&
+            typeof card.remaining === "number" &&
+            Array.isArray(card.facts))
+    );
+}
 
 function object(value: unknown): value is Record<string, unknown> {
     return !!value && typeof value === "object" && !Array.isArray(value);
@@ -218,7 +244,12 @@ export function useFighterEdit(initial: FighterEditProps) {
                     !object(payload.page) ||
                     payload.page.id !== initial.id ||
                     !isModelCard(payload.page.card) ||
-                    !object(payload.page.activity) ||
+                    payload.page.recoveryKey !== initial.recoveryKey ||
+                    payload.page.gangId !== initial.gangId ||
+                    !hasActivityControls(
+                        payload.page.activity,
+                        initial.gangId,
+                    ) ||
                     !object(payload.page.picture) ||
                     !object(payload.page.editRevisions) ||
                     (revisionSection &&
@@ -247,7 +278,7 @@ export function useFighterEdit(initial: FighterEditProps) {
                 }
             }
         },
-        [initial.id],
+        [initial.id, initial.gangId, initial.recoveryKey],
     );
 
     const readCurrent = (section?: EditSection) =>
@@ -358,6 +389,22 @@ export function useFighterEdit(initial: FighterEditProps) {
             );
             if (status >= 400 && fieldErrors(data.errors)) {
                 if (
+                    request.key &&
+                    data.requestKey === request.key &&
+                    data.code === "activity_changed" &&
+                    retry
+                ) {
+                    const message =
+                        Object.values(data.errors).flat()[0] ??
+                        "Check the current action.";
+                    setRetained({
+                        label: request.label,
+                        refusal: message,
+                        reviewHref: gangReviewHref(data.reviewHref),
+                    });
+                    return { kind: "rejected", message };
+                }
+                if (
                     status === 409 &&
                     section &&
                     typeof data.revision === "string"
@@ -430,6 +477,10 @@ export function useFighterEdit(initial: FighterEditProps) {
             }
             return {
                 kind: "saved",
+                recordId:
+                    typeof data.recordId === "string"
+                        ? data.recordId
+                        : undefined,
                 reviewHref,
                 imageUrl:
                     typeof data.imageUrl === "string"

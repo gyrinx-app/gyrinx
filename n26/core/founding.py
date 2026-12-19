@@ -78,13 +78,17 @@ class FoundingBudget:
     @property
     def facts(self):
         """Return grant, lifetime spending and remainder for the shared tally display."""
-        from n26.core.confirm import Fact
+        return _balance_facts(self.granted, self.spent)
 
-        return (
-            Fact("Available", str(self.granted)),
-            Fact("Spent", str(self.spent)),
-            Fact("Remaining", str(self.remaining), ruled=True, strong=True),
-        )
+
+def _balance_facts(granted, spent):
+    from n26.core.confirm import Fact
+
+    return (
+        Fact("Available", str(granted)),
+        Fact("Spent", str(spent)),
+        Fact("Remaining", str(granted - spent), ruled=True, strong=True),
+    )
 
 
 def budget_for(gang, miniature, computed):
@@ -217,6 +221,7 @@ class HireTimeState:
     """A later recruit's available, open or completed spending opportunity."""
 
     activity: Activity | None = None
+    granted: int = 0
 
     @property
     def act(self):
@@ -253,8 +258,38 @@ def hire_time_states(gang, models, computed, *, grants=None):
     grants = grants_by_model(computed, models=models) if grants is None else grants
     latest = gang.hire_time_activities()
     return {
-        pk: HireTimeState(latest.get(model.pk))
+        pk: HireTimeState(latest.get(model.pk), grants.get(pk, 0))
         for pk, model in later.items()
         if grants.get(pk, 0) > 0
         or (latest.get(model.pk) is not None and latest[model.pk].is_open)
     }
+
+
+@dataclass(frozen=True)
+class HireTimeReview:
+    state: HireTimeState
+    spent: int
+    revision: str
+
+    @property
+    def remaining(self):
+        return self.state.granted - self.spent
+
+    @property
+    def facts(self):
+        return _balance_facts(self.state.granted, self.spent)
+
+
+def hire_time_review(gang, miniature, computed):
+    """A correction keeps the full lifetime spend, including before the action opened."""
+    from n26.core.reconcile import trade_points_spent_by_kind
+
+    pk = str(miniature.pk)
+    state = hire_time_states(gang, [miniature], {pk: computed}).get(pk)
+    if state is None:
+        return None
+    spent = trade_points_spent_by_kind(
+        gang, (Activity.Kind.FOUNDING, Activity.Kind.HIRE_TIME), miniature
+    )
+    revision = f"{miniature.membership_id}:{state.act}:{state.activity_id}:{state.granted}:{spent}"
+    return HireTimeReview(state, spent, revision)

@@ -141,6 +141,45 @@ def action_flow(request, pk, record_id, step):
     return _native(request, pk, _target("flow", record_id, request, step))
 
 
+def _editor_command(request, pk, target):
+    """Mark the reviewed use or undo it, then let Edit refresh the whole model."""
+    from n26.core.fighter_edit_commands import completed, refused
+
+    data = request.POST
+    key = data.get("request_key", "")
+    mark = target.kind == "by-hand" and target.allowance and not target.step
+    flow = (
+        target.kind == "flow"
+        and target.step in {"by-hand", "reopen"}
+        and data.get("revision", "").isdecimal()
+    )
+    if not key or "command_key" in data or not (mark or flow):
+        return refused("Check the current action before trying again.")
+    result = change(request.user, pk, target, data)
+    if not result.saved:
+        return JsonResponse(
+            {
+                "requestKey": key,
+                "code": "activity_changed",
+                "errors": result.errors,
+                "reviewHref": result.review_url if result.terminal else "",
+            },
+            status=409 if result.conflict else 422,
+        )
+    if result.replayed:
+        messages.info(
+            request, "This change was already saved. Check the current action."
+        )
+    else:
+        _notices(request, result.notices)
+    return completed(
+        request,
+        requestKey=key,
+        replayed=result.replayed,
+        recordId=result.facts.get("record", ""),
+    )
+
+
 @never_cache
 @require_POST
 def action_command(request, pk):
@@ -148,7 +187,10 @@ def action_command(request, pk):
         return JsonResponse(
             {"error": "Sign in again before retrying this save."}, status=401
         )
-    result = change(request.user, pk, target_from(request.POST), request.POST)
+    target = target_from(request.POST)
+    if request.POST.get("surface") == "fighter-edit":
+        return _editor_command(request, pk, target)
+    result = change(request.user, pk, target, request.POST)
     if not result.saved:
         return JsonResponse(
             {

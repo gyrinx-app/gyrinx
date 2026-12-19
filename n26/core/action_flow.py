@@ -44,6 +44,7 @@ class ActionPanel:
     timing: str
     prices: tuple[PaymentFigures, ...] = ()
     allowance_id: str = ""
+    allowance_threshold: str = ""
     available_uses: int | None = None
     held_uses: int = 0
     hold_reason: str = ""
@@ -374,6 +375,7 @@ def action_panels(fighter, *, card, computed, counter_tracking_active=True):
             name=str(action),
             timing=action.get_timing_display(),
             allowance_id=str(granted[0].pk) if granted else "",
+            allowance_threshold=earned_threshold(granted[0]) if granted else "",
             available_uses=len(granted) if action.allowance_rule else None,
             earned_thresholds=tuple(
                 threshold for row in granted if (threshold := earned_threshold(row))
@@ -406,6 +408,7 @@ def action_panels(fighter, *, card, computed, counter_tracking_active=True):
                         f"View {action} flow" if problem else f"Resume {action} flow",
                         when=record.created,
                         earned=record.allowance_id is not None,
+                        revision=record.revision,
                         problem=problem,
                         suspended=bool(
                             record.allowance_id
