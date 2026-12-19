@@ -1286,6 +1286,33 @@ dialog:modal {
     border-style: dashed;
 }
 
+/* Balance short rows so Next stays with the page numbers. Use inline
+   items on phones so the browser can balance the line breaks. */
+.n26-pagination {
+    @apply w-fit flex-wrap justify-end;
+
+    @media (width < 40rem) {
+        @apply block text-center text-balance leading-none;
+
+        /* Ignore the space between items in server-rendered lists. */
+        font-size: 0;
+
+        & > li {
+            @apply my-0.5 inline-flex align-middle text-sm;
+        }
+
+        & > li + li {
+            @apply ms-0.5;
+        }
+    }
+
+    @media (width < 24rem) {
+        & > li > span {
+            @apply min-w-4;
+        }
+    }
+}
+
 .n26-choice-actions {
     display: inline-flex;
     align-items: stretch;

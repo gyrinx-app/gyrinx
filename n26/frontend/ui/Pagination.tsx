@@ -114,7 +114,7 @@ export function Pagination({ pages }: { pages: PaginationData }) {
                     />
                 </ul>
             </nav>
-            <p className="text-sm text-muted">{pages.label}</p>
+            {pages.label && <p className="text-sm text-muted">{pages.label}</p>}
         </div>
     );
 }
