@@ -23,7 +23,6 @@
   "feedback n26/frontend/islands/modifier-naming/ModifierNaming.tsx 6955b88bf53315ec": 1,
   "feedback n26/frontend/islands/rename-dialog/RenameDialog.tsx d14c4b7241d9a933": 1,
   "feedback n26/frontend/islands/reorder-demo/ReorderDemo.tsx 6955b88bf53315ec": 1,
-  "feedback n26/frontend/islands/trade-points/TradePoints.tsx 6955b88bf53315ec": 1,
   "heading n26/frontend/islands/campaign-schedule/CampaignSchedule.tsx 7fe1f3cd5a8b69fa": 1,
   "heading n26/frontend/islands/campaign-schedule/SetupDraft.tsx 4b316b28357e8dc2": 1,
   "heading n26/frontend/islands/choice-workflow/ChoiceWorkflow.tsx 7030052d34b3a3ad": 1,
@@ -102,8 +101,5 @@
   "typography n26/frontend/islands/post-battle/PostBattle.tsx 20f16e22dc2202da": 1,
   "typography n26/frontend/islands/print-picker/PrintPicker.tsx ebd2aefe880b49b9": 1,
   "typography n26/frontend/islands/reorder-demo/ReorderDemo.tsx a42d1fb5d3beed12": 1,
-  "typography n26/frontend/islands/reorder-demo/ReorderDemo.tsx b4883c21f3816f0b": 1,
-  "typography n26/frontend/islands/trade-points/TradePoints.tsx 96223c2632a98819": 1,
-  "typography n26/frontend/islands/trade-points/TradePoints.tsx b2b2ca971cb0878e": 1,
-  "typography n26/frontend/islands/trade-points/TradePoints.tsx b4883c21f3816f0b": 1
+  "typography n26/frontend/islands/reorder-demo/ReorderDemo.tsx b4883c21f3816f0b": 1
 }

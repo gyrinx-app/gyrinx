@@ -276,7 +276,17 @@ def edit_gang(request, pk):
     if as_json:
         return JsonResponse(props)
 
+    return render_gang_editor(request, gang, props, form=form, notes_form=notes_form)
+
+
+def render_gang_editor(request, gang, props, *, form=None, notes_form=None):
+    """Mount the selected editor panel with shared navigation and script URLs."""
+    tab = props["tab"]
     tabs = edit_tabs(gang, tab)
+    if tab == "trade-points":
+        for item in tabs:
+            if item["id"] == tab:
+                item["href"] = props["visit"]["href"]
     props["page"] = {
         "name": gang.name,
         "gangHref": reverse("n26-gang", args=[gang.pk]),
@@ -297,7 +307,7 @@ def edit_gang(request, pk):
             "form": form,
             "notes_form": notes_form,
             "edit_props": props,
-            "edit_url": at,
+            "edit_url": props["action"],
             "tab": tab,
             "edit_tabs": tabs,
         },

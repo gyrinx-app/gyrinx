@@ -1,14 +1,4 @@
-"""The Visit Trading Post action: the open one, and starting another.
-
-Two posts and no query string. Starting names the fighters who perform
-the action and takes what they add; finishing shuts the post and loses
-whatever is left, which is the book's rule rather than this screen's
-idea. What the page must get right is that neither is a GET — following
-a link must not open or close an action — and that the receipt is read
-from the ledger rather than kept as a second copy of it.
-"""
-
-import re
+"""The gang editor and native Trading Post actions use the same operations."""
 
 import pytest
 from django.contrib.auth.models import User
@@ -17,6 +7,7 @@ from django.urls import reverse
 from n26.core.models import Gang, LedgerEvent
 from n26.core.operations import operation
 from n26.library.models import Subtype
+from n26.tests.fixtures import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -83,33 +74,18 @@ def start(client, gang, *models, brought=None):
     return client.post(page(gang), data)
 
 
-#: The `disabled` attribute itself, never the `disabled:` styling classes
-#: the button component carries whatever its state.
-_SHUT = re.compile(r"\bdisabled(?![:\w-])")
+def visit_panel(client, gang):
+    response = client.get(page(gang))
+    assert response.status_code == 200
+    return island_props(response.content, "gang-edit")["visit"]
 
 
-def shut_boxes(body):
-    """The visiting tick boxes that are shut, as their own tags."""
-    return [
-        tag
-        for tag in re.findall(r'<input[^>]*name="visiting"[^>]*>', body)
-        if _SHUT.search(tag)
-    ]
-
-
-def submit_buttons(body):
-    return re.findall(r'<button[^>]*type="submit"[^>]*>', body)
-
-
-def unrendered(body):
-    """Template tags that reached the page as text.
-
-    Cotton does not read a template tag written among a component's
-    attributes. It emits it verbatim, so the page carries the source and
-    the attribute never applies — a control that draws shut and works.
-    Nothing in a rendered page should hold a tag delimiter.
-    """
-    return re.findall(r"\{%[^%]*%\}", body)
+def offered_keys(client, gang):
+    return {
+        row["key"]
+        for group in visit_panel(client, gang)["offer"]["groups"]
+        for row in group["options"]
+    }
 
 
 class TestTheWayIn:
@@ -117,22 +93,17 @@ class TestTheWayIn:
         client.force_login(tester)
         general = client.get(reverse("n26-edit-gang", args=[gang.pk]))
         trade_points = client.get(page(gang))
-        assert page(gang) in general.content.decode()
-        from n26.tests.fixtures import island_props
-
         tabs = island_props(general.content, "gang-edit")["page"]["tabs"]
+        trade = island_props(trade_points.content, "gang-edit")
+        assert trade["tab"] == "trade-points"
+        assert trade["visit"]["href"] == page(gang)
         assert [(t["label"], t["href"]) for t in tabs] == [
-            (t["label"], t["href"]) for t in trade_points.context["edit_tabs"]
+            (t["label"], t["href"]) for t in trade["page"]["tabs"]
         ]
         assert [t["id"] for t in tabs if t["current"]] == ["general"]
-        assert [t["id"] for t in trade_points.context["edit_tabs"] if t["current"]] == [
+        assert [t["id"] for t in trade["page"]["tabs"] if t["current"]] == [
             "trade-points"
         ]
-        # Same heading as the other edit tabs, with no lead restating
-        # what the tab already says.
-        here = trade_points.content.decode()
-        assert "may spend at the Trading Post" not in here
-        assert "Required fields are marked" not in here
 
     def test_somebody_elses_gang_is_not_theirs_to_visit(self, client, gang):
         client.force_login(User.objects.create_user("stranger"))
@@ -268,70 +239,45 @@ class TestWhoIsOffered:
     def test_only_the_ranks_that_add_something_are_offered(
         self, client, tester, roster, gang
     ):
-        """Picking a fighter who adds nothing is a choice with no
-        consequence, so the form asks one question rather than listing a
-        roster to say no to most of it."""
         client.force_login(tester)
-        boxes = re.findall(
-            r'<input[^>]*name="visiting"[^>]*value="([^"]+)"',
-            client.get(page(gang)).content.decode(),
-        )
+        boxes = offered_keys(client, gang)
         assert set(boxes) == {str(roster["Vex"].pk), str(roster["Sura"].pk)}
-
-    def test_they_open_unticked(self, client, tester, roster, gang):
-        client.force_login(tester)
-        body = client.get(page(gang)).content.decode()
-        for name in ("Vex", "Sura"):
-            box = body[body.index(f'value="{roster[name].pk}"') :][:200]
-            assert "checked" not in box
 
     def test_each_rank_says_what_it_adds(self, client, tester, roster, gang):
         client.force_login(tester)
-        body = client.get(page(gang)).content.decode()
-        assert "2 Trade Points each" in body
-        assert "1 Trade Point each" in body
-        assert "Vex · 2 TP" in body
-        assert "Sura · 1 TP" in body
+        first, second = visit_panel(client, gang)["offer"]["groups"]
+        assert first == {
+            "name": "2 Trade Points each",
+            "options": [
+                {"key": str(roster["Vex"].pk), "name": "Vex · 2 TP", "points": 2}
+            ],
+        }
+        assert second == {
+            "name": "1 Trade Point each",
+            "options": [
+                {"key": str(roster["Sura"].pk), "name": "Sura · 1 TP", "points": 1}
+            ],
+        }
 
-    def test_the_start_form_says_how_it_adds_up(self, client, tester, roster, gang):
-        """The ticks start clear, the box empty, and the running total
-        follows them. A typed figure shuts the ticks and drops that
-        help — the box is then the amount, so "selected fighters" would
-        be a lie."""
+    def test_the_editor_receives_the_override_alongside_contributions(
+        self, client, tester, roster, gang
+    ):
         client.force_login(tester)
-        body = client.get(page(gang)).content.decode()
-        assert "Visit Trading Post" in body
+        offer = visit_panel(client, gang)["offer"]
+        assert offer["amountLabel"] == "Custom TP amount"
         assert (
-            "Select models to add their Trade Points, or enter the total yourself."
-            in body
+            offer["amountDescription"]
+            == "Optional. Replaces the selected models' total."
         )
-        assert "Nobody else" not in body
-        assert "Start visit" in body
-        assert "Start action" not in body
-        assert "Total from selected models:" in body
-        assert "data-react-fallback" in body
-        assert 'x-text="added"' not in body
-        assert 'x-model="override"' not in body
-        assert '"points": 2' in body
 
-    def test_a_gang_with_nobody_says_so(self, client, tester, gang):
-        """A gang can be full of Gangers and still have nobody who adds
-        anything, so "nobody to send" would read as a lie. The page says
-        what is actually absent."""
+    def test_the_typed_amount_is_available_without_contributors(
+        self, client, tester, gang
+    ):
         client.force_login(tester)
-        body = client.get(page(gang)).content.decode()
-        assert f"No model in {gang.name} adds Trade Points." in body
-
-    def test_the_typed_amount_is_still_offered(self, client, tester, gang):
-        """The box is the way in for a roster where nothing adds Trade
-        Points — including a library where the contribution was never
-        authored — so it is drawn whether or not anybody is ticked."""
-        client.force_login(tester)
-        body = client.get(page(gang)).content.decode()
-        assert re.search(r'<input[^>]*name="brought"[^>]*>', body)
-        assert "Trade Points" in body
-        assert "Start visit" in body
-        assert "Total from selected models:" not in body
+        offer = visit_panel(client, gang)["offer"]
+        assert not offer["groups"]
+        assert offer["amountLabel"] == "Trade Points"
+        assert offer["emptyMessage"] == f"No model in {gang.name} adds Trade Points."
 
     def test_a_typed_amount_starts_a_visit_with_nobody_to_tick(
         self, client, tester, gang
@@ -352,10 +298,7 @@ class TestWhoIsOffered:
             op.assign(ranks["Champion"], miniature=roster["Nix"])
 
         client.force_login(tester)
-        boxes = re.findall(
-            r'<input[^>]*name="visiting"[^>]*value="([^"]+)"',
-            client.get(page(gang)).content.decode(),
-        )
+        boxes = offered_keys(client, gang)
         assert str(roster["Nix"].pk) in boxes
 
     def test_a_model_holding_both_ranks_adds_the_better_figure(
@@ -389,33 +332,12 @@ class TestWhoIsOffered:
 
 
 class TestWhatThePageCosts:
-    """The page's own budget, pinned so it changes deliberately.
+    """Both the first page and JSON refresh should cost the same for three or seven models."""
 
-    What a model adds is a counter reading, so drawing this page builds
-    the whole gang's cards and the modifier index behind them — much more
-    than the two queries the ranks used to take. That is a fixed price
-    for a gang, not a price per fighter, and the second reading below is
-    what says so: four more models, two of them ranked, and the same
-    number.
-    """
-
-    #: The page with the post shut. Session and the signed-in reader, the
-    #: gang and its stash, the roster read once for both the offer and
-    #: the equip list, the gang's rows and their hydration, the campaign
-    #: assets the gang holds, the modifier index behind them, the actions
-    #: the gang has open, and the standard Trading Post the receipt links
-    #: to. One scope-state read supplies the write-pause notice. None of it
-    #: repeats per model. The modifier index batches status conditions too.
-    #: One read checks the built-in action's default visibility. An unchanged
-    #: client updates its session's last seen in one query.
-    BUDGET = 36
-
-    #: The same page with a visit open, which is the state it is for.
-    #: There is a receipt to draw then, and it costs two readings of the
-    #: log: who performed the action, and what the visit has spent. Both
-    #: are one query however many fighters went and however much the gang
-    #: has bought, so this is a second fixed price and not a second rate.
-    WITH_A_VISIT = 38
+    # Only the picker needs contribution calculations. The receipt reads
+    # recorded attendance and spending directly from the gang's journal.
+    BUDGET = 35
+    WITH_A_VISIT = 16
 
     @pytest.fixture
     def bigger(self, tester, gang, ranks, make_profile, make_statline):
@@ -452,12 +374,9 @@ class TestWhatThePageCosts:
             assert client.get(page(gang)).status_code == 200
         assert len(more) == self.BUDGET
 
-    def test_an_open_visit_adds_the_receipts_two_readings(
+    def test_an_open_visit_does_not_recalculate_contributions(
         self, client, tester, roster, gang, bigger
     ):
-        """A visit open is the state the page exists for, so its cost is
-        pinned too: the two readings the receipt takes, and no more —
-        not one per fighter who went, and not one per purchase."""
         from django.db import connection
         from django.test.utils import CaptureQueriesContext
 
@@ -474,6 +393,24 @@ class TestWhatThePageCosts:
         with CaptureQueriesContext(connection) as more:
             assert client.get(page(gang)).status_code == 200
         assert len(more) == self.WITH_A_VISIT
+
+    @pytest.mark.parametrize("open_visit", [True, False])
+    def test_refresh_cost_stays_flat_as_the_roster_grows(
+        self, client, tester, roster, gang, bigger, open_visit
+    ):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        client.force_login(tester)
+        if open_visit:
+            start(client, gang, roster["Vex"], roster["Sura"])
+        _review(client, gang)
+        with CaptureQueriesContext(connection) as small:
+            _review(client, gang)
+        bigger()
+        with CaptureQueriesContext(connection) as large:
+            _review(client, gang)
+        assert len(large) == len(small)
 
 
 class TestALibraryWithNoVisitContribution:
@@ -498,20 +435,15 @@ class TestALibraryWithNoVisitContribution:
 
     def test_the_page_says_nobody_adds_anything(self, client, tester, gang, unauthored):
         client.force_login(tester)
-        body = client.get(page(gang)).content.decode()
-
-        assert f"No model in {gang.name} adds Trade Points." in body
-        assert not re.findall(r'<input[^>]*name="visiting"[^>]*>', body)
-        assert not unrendered(body)
+        offer = visit_panel(client, gang)["offer"]
+        assert not offer["groups"]
+        assert offer["emptyMessage"] == f"No model in {gang.name} adds Trade Points."
 
     def test_the_typed_amount_still_opens_a_visit(
         self, client, tester, gang, unauthored
     ):
         client.force_login(tester)
-        assert re.search(
-            r'<input[^>]*name="brought"[^>]*>',
-            client.get(page(gang)).content.decode(),
-        )
+        assert visit_panel(client, gang)["offer"]["amountLabel"] == "Trade Points"
 
         client.post(page(gang), {"brought": "5"})
 
@@ -668,12 +600,6 @@ class TestATypedFigure:
     def signed_in(self, client, tester):
         client.force_login(tester)
 
-    def test_the_box_opens_empty(self, client, roster, gang):
-        body = client.get(page(gang)).content.decode()
-        assert "brought_default" not in body
-        tag = re.search(r'<input[^>]*name="brought"[^>]*>', body).group()
-        assert "value=" not in tag
-
     def test_left_alone_the_ticks_decide(self, client, roster, gang):
         start(client, gang, roster["Vex"])
 
@@ -741,50 +667,34 @@ class TestATypedFigure:
         told = [str(m) for m in answer.context["messages"]]
         assert any("whole number" in line for line in told)
 
-    def test_the_box_still_looks_like_a_box(self, client, roster, gang):
-        """c-ui.input declares no `class`, so one passed to it arrives as a
-        second class attribute and the browser keeps the first — dropping
-        the component's whole styling, and with it any sign that this is
-        somewhere to type."""
-        body = client.get(page(gang)).content.decode()
-
-        tag = re.search(r'<input[^>]*name="brought"[^>]*>', body).group()
-        assert tag.count("class=") == 1
-        assert "Custom TP amount" in body
-
-    def test_the_amount_box_is_hidden_while_a_visit_is_open(self, client, roster, gang):
-        start(client, gang, roster["Vex"])
-
-        body = client.get(page(gang)).content.decode()
-        box = re.findall(r'<input[^>]*name="brought"[^>]*>', body)
-        assert not box
-        assert not unrendered(body)
-
 
 class TestTheReceipt:
     @pytest.fixture(autouse=True)
     def signed_in(self, client, tester):
         client.force_login(tester)
 
-    def test_it_is_drawn_only_while_an_action_is_open(self, client, roster, gang):
-        assert "Complete action" not in client.get(page(gang)).content.decode()
-
+    def test_a_visit_replaces_the_picker_with_the_current_receipt(
+        self, client, roster, gang
+    ):
+        initial = visit_panel(client, gang)
+        assert initial["offer"]["groups"]
+        assert initial["receipt"] is None
         start(client, gang, roster["Vex"])
-
-        assert "Complete action" in client.get(page(gang)).content.decode()
-
-    def test_it_says_unspent_points_are_lost(self, client, roster, gang):
-        start(client, gang, roster["Vex"])
-
-        body = client.get(page(gang)).content.decode()
-        assert "Complete when you have finished at the Trading Post." in body
-        assert "Unspent Trade Points are lost." in body
+        current = visit_panel(client, gang)
+        assert current["offer"] is None
+        gang.refresh_from_db()
+        assert current["activity"] == str(gang.open_visit.pk)
+        assert current["revision"] != initial["revision"]
+        receipt = current["receipt"]
+        assert receipt["available"] == 2
+        assert receipt["spent"] == 0
+        assert receipt["remaining"] == 2
+        assert receipt["visitors"] == ["Vex"]
 
     def test_it_names_the_ranks_that_added_the_figure(self, client, roster, gang):
         start(client, gang, roster["Vex"], roster["Sura"])
 
-        body = client.get(page(gang)).content.decode()
-        assert "Leader, Champion" in body
+        assert visit_panel(client, gang)["receipt"]["sources"] == "Leader, Champion"
 
     def test_it_offers_every_fighter_to_equip(self, client, roster, gang):
         """What a visit added is the gang's, and it is spent on whoever
@@ -795,10 +705,8 @@ class TestTheReceipt:
         create_trading_post("Trading Post", contains=[Wargear])
         start(client, gang, roster["Vex"])
 
-        body = client.get(page(gang)).content.decode()
-        assert "Equip a model" in body
-        for name in ("Vex", "Sura", "Nix"):
-            assert name in body
+        models = visit_panel(client, gang)["receipt"]["roster"]
+        assert {m["name"] for m in models} == {"Vex", "Sura", "Nix"}
 
     def test_each_fighter_gets_a_way_to_spend_what_they_added(
         self, client, roster, gang
@@ -812,8 +720,12 @@ class TestTheReceipt:
         post = create_trading_post("Trading Post", contains=[Wargear])
         start(client, gang, roster["Vex"])
 
-        body = client.get(page(gang)).content.decode()
-        assert f"{reverse('n26-equip', args=[roster['Vex'].pk])}?list={post.pk}" in body
+        models = visit_panel(client, gang)["receipt"]["roster"]
+        links = {m["name"]: m["equipHref"] for m in models}
+        assert (
+            links["Vex"]
+            == f"{reverse('n26-equip', args=[roster['Vex'].pk])}?list={post.pk}"
+        )
 
     def test_a_fighter_who_has_left_is_not_offered(self, client, tester, roster, gang):
         """Off the roster is off the list: there is no page left to send
@@ -827,55 +739,9 @@ class TestTheReceipt:
         with operation(gang, actor=tester) as op:
             op.remove(roster["Vex"].membership)
 
-        body = client.get(page(gang)).content.decode()
-        assert reverse("n26-equip", args=[roster["Vex"].pk]) not in body
-        assert reverse("n26-equip", args=[roster["Nix"].pk]) in body
-
-    def test_the_start_form_is_hidden_while_an_action_is_open(
-        self, client, roster, gang
-    ):
-        """Never offer an act that will be refused: with an action open,
-        starting another would throw away what it has left.
-
-        Asserted on the tags themselves. The button component carries
-        `disabled:` styling classes whatever its state, so counting the
-        word in the page would pass on a form that is wide open.
-        """
-        assert not shut_boxes(client.get(page(gang)).content.decode())
-
-        start(client, gang, roster["Vex"])
-
-        shut = client.get(page(gang)).content.decode()
-        assert not shut_boxes(shut)
-        assert 'data-react-name="trade-points"' not in shut
-        assert "Start visit" not in shut
-        # The word alone is not proof: an unread `{% if %}` among a
-        # component's attributes puts "disabled" in the page as text.
-        assert not unrendered(shut)
-
-    def test_finishing_the_action_stays_live_while_it_is(self, client, roster, gang):
-        """Only the start form shuts. The button that ends the action is
-        the one thing on the card that must still work."""
-        start(client, gang, roster["Vex"])
-
-        submits = submit_buttons(client.get(page(gang)).content.decode())
-        assert len(submits) == 1
-        assert not any(_SHUT.search(tag) for tag in submits)
-
-    def test_an_open_visit_has_no_disabled_start_button(self, client, roster, gang):
-        """The current visit replaces the start form."""
-        start(client, gang, roster["Vex"])
-
-        body = client.get(page(gang)).content.decode()
-        assert "Start visit" not in body
-        assert "Complete action" in body
-
-    def test_it_shows_the_three_figures(self, client, roster, gang):
-        start(client, gang, roster["Vex"])
-
-        body = client.get(page(gang)).content.decode()
-        for label in ("Available", "Spent", "Remaining"):
-            assert label in body
+        receipt = visit_panel(client, gang)["receipt"]
+        assert "Vex" in receipt["visitors"]
+        assert {m["name"] for m in receipt["roster"]} == {"Sura", "Nix"}
 
 
 class TestFinishingTheAction:
@@ -911,15 +777,12 @@ class TestFinishingTheAction:
             gang=gang, kind=LedgerEvent.Kind.TRADE_POINTS_SET
         ).exists()
 
-    def test_the_confirmation_lands_where_the_card_was(self, client, roster, gang):
-        """Display completion confirmation in the removed activity card's position."""
+    def test_native_completion_returns_to_the_picker(self, client, roster, gang):
         start(client, gang, roster["Vex"])
-
-        body = client.post(page(gang), {"act": "finish"}, follow=True).content.decode()
-
-        assert "left the Trading Post" in body
-        assert body.index("left the Trading Post") < body.index("Visit Trading Post")
-        assert body.index("What to edit") < body.index("left the Trading Post")
+        response = client.post(page(gang), {"act": "finish"}, follow=True)
+        assert response.redirect_chain == [(page(gang), 302)]
+        assert island_props(response.content, "gang-edit")["visit"]["offer"]
+        assert "left the Trading Post" in response.content.decode()
 
     def test_it_is_said_once(self, client, roster, gang):
         """Reading the storage is what consumes it, so a page that moves
@@ -978,3 +841,253 @@ class TestTheShutPostSaysSo:
         props = self.stash(client, gang, post)
         assert props["postIsShut"] is False
         assert props["visitingTradingPost"] is True
+
+
+_JSON = {"HTTP_ACCEPT": "application/json"}
+
+
+def _review(client, gang):
+    response = client.get(page(gang), **_JSON)
+    assert response.status_code == 200
+    assert "no-store" in response["Cache-Control"]
+    assert "Accept" in response["Vary"]
+    return response.json()
+
+
+def _submit(client, panel, *, status=200, endpoint_result=None, **values):
+    data = {
+        "act": panel.get("act", "finish" if panel["activity"] else "start"),
+        "activity": panel["activity"],
+        "request_key": panel["requestKey"],
+        "revision": panel["revision"],
+        **values,
+    }
+    response = client.post(panel["href"], data, **_JSON)
+    assert response.status_code == status, response.content[:400]
+    reply = endpoint_result(response) if endpoint_result else response.json()
+    assert reply["requestKey"] == str(data["request_key"])
+    return reply
+
+
+class TestLiveTradePoints:
+    def test_a_duplicate_start_returns_the_same_receipt_and_does_not_mint_twice(
+        self, client, tester, gang, roster, endpoint_result
+    ):
+        client.force_login(tester)
+        root = _review(client, gang)
+        assert root["viewer"] == str(tester.pk)
+        assert root["action"] == reverse("n26-edit-gang", args=[gang.pk])
+        visit = root["visit"]
+        ids = [str(roster[name].pk) for name in ("Sura", "Vex")]
+        first = _submit(client, visit, visiting=ids, endpoint_result=endpoint_result)
+        assert not first["replay"]
+        opened = first["panel"]["visit"]
+        assert opened["activity"] and not opened["offer"]
+        receipt = opened["receipt"]
+        assert receipt["available"] == receipt["remaining"] == 3
+        assert receipt["spent"] == 0
+        assert sorted(receipt["visitors"]) == ["Sura", "Vex"]
+        events = LedgerEvent.objects.filter(gang=gang)
+        count = events.count()
+        assert events.filter(request_key=visit["requestKey"]).count() == 1
+        retried = _submit(client, visit, visiting=ids)
+        assert retried["replay"]
+        assert retried["panel"]["visit"]["activity"] == opened["activity"]
+        assert retried["panel"]["visit"]["receipt"] == receipt
+        refused = _submit(client, visit, visiting=ids, brought=99, status=409)
+        assert refused["code"] == "activity_conflict"
+        assert refused["panel"]["visit"]["receipt"] == receipt
+        assert events.count() == count
+
+    @pytest.mark.parametrize("amount", ["-1", "1.2", "1000", "9" * 5000])
+    def test_an_invalid_override_never_spends_the_key_or_falls_back_to_a_sum(
+        self, client, tester, gang, roster, amount
+    ):
+        client.force_login(tester)
+        visit = _review(client, gang)["visit"]
+        ids = [str(roster["Vex"].pk)]
+        refused = _submit(client, visit, visiting=ids, brought=amount, status=422)
+        assert set(refused["errors"]) == {"brought"}
+        assert refused["terminal"]
+        assert not LedgerEvent.objects.filter(
+            gang=gang, request_key=visit["requestKey"]
+        ).exists()
+        opened = _submit(client, visit, visiting=ids, brought="0")["panel"]["visit"]
+        assert opened["receipt"]["available"] == 0
+        assert opened["receipt"]["visitors"] == ["Vex"]
+        assert "discarded" not in _submit(client, opened)["message"]
+
+    def test_a_forged_choice_is_rejected_at_the_picker(
+        self, client, tester, gang, roster
+    ):
+        client.force_login(tester)
+        visit = _review(client, gang)["visit"]
+        rejected = _submit(client, visit, visiting=[str(roster["Nix"].pk)], status=422)
+        assert set(rejected["errors"]) == {"visiting"}
+        assert set(_submit(client, visit, status=422)["errors"]) == {"brought"}
+        assert not _review(client, gang)["visit"]["activity"]
+
+    def test_a_changed_contribution_needs_another_review(
+        self, client, tester, gang, roster, ranks
+    ):
+        client.force_login(tester)
+        old = _review(client, gang)["visit"]
+        with operation(gang, actor=tester) as op:
+            op.assign(ranks["Champion"], miniature=roster["Nix"])
+        reply = _submit(client, old, visiting=[str(roster["Vex"].pk)], status=409)
+        assert reply["panel"]["visit"]["revision"] != old["revision"]
+        assert not reply["panel"]["visit"]["activity"]
+
+    def test_a_late_finish_or_start_never_changes_a_subsequent_visit(
+        self, client, tester, gang
+    ):
+        client.force_login(tester)
+        stale = _review(client, gang)["visit"]
+        first = _submit(client, _review(client, gang)["visit"], brought=1)["panel"][
+            "visit"
+        ]
+        other = _review(client, gang)["visit"]
+        _submit(client, other, activity="", status=409)
+        response = _submit(client, first)
+        assert "1 unspent Trade Point was discarded" in response["message"]
+        _submit(client, stale, brought=8, status=409)
+        second = _submit(client, response["panel"]["visit"], brought=6)["panel"][
+            "visit"
+        ]
+        assert second["activity"] != first["activity"]
+        for reply in (_submit(client, first), _submit(client, other, status=409)):
+            assert reply["panel"]["visit"]["activity"] == second["activity"]
+        gang.refresh_from_db()
+        assert gang.trade_points_left == 6
+
+    def test_the_cycle_link_can_only_complete_its_own_visit(self, client, tester, gang):
+        client.force_login(tester)
+        active = _submit(client, _review(client, gang)["visit"], brought=4)["panel"][
+            "visit"
+        ]
+        query = {"return_url": "/n26/?tab=actions", "visit": active["activity"]}
+        visit = client.get(page(gang), query, **_JSON).json()["visit"]
+        stale = client.get(page(gang), query, **_JSON).json()["visit"]
+        assert _submit(client, visit)["nextUrl"] == query["return_url"]
+        assert _submit(client, visit)["nextUrl"] == query["return_url"]
+        second = _submit(client, _review(client, gang)["visit"], brought=3)["panel"][
+            "visit"
+        ]
+        assert client.get(page(gang), query, **_JSON).json() == {
+            "nextUrl": query["return_url"]
+        }
+        expired = _submit(client, stale, status=409)
+        assert expired["code"] == "visit_ended"
+        assert expired["nextUrl"] == query["return_url"]
+        assert "panel" not in expired
+        _submit(client, {**second, "href": visit["href"]}, status=409)
+        assert _review(client, gang)["visit"]["activity"] == second["activity"]
+        unsafe = {"return_url": "//outside.invalid/", "visit": second["activity"]}
+        panel = client.get(page(gang), unsafe, **_JSON).json()["visit"]
+        assert panel["href"] == page(gang)
+        assert "nextUrl" not in _submit(client, panel)
+
+    def test_both_commands_require_a_review_and_the_current_owner(
+        self, client, tester, gang
+    ):
+        client.force_login(tester)
+        root = _review(client, gang)
+        for panel in (root["visit"], root["founding"]):
+            for payload in ({}, {"request_key": panel["requestKey"]}):
+                assert client.post(panel["href"], payload, **_JSON).status_code == 422
+        client.logout()
+        assert client.get(page(gang), **_JSON).status_code == 401
+        client.force_login(User.objects.create_user("other_owner"))
+        for panel in (root["visit"], root["founding"]):
+            assert client.get(panel["href"], **_JSON).status_code == 404
+            assert client.post(panel["href"], {}, **_JSON).status_code == 404
+
+    def test_a_founding_correction_keeps_only_the_original_grants(
+        self, client, tester, gang, make_profile, make_statline, endpoint_result
+    ):
+        from n26.library.authoring import (
+            create_counter,
+            ef_contributes_to_counter,
+            modifier,
+            targets_model,
+        )
+        from n26.library.standard_content import FOUNDING_BUDGET_COUNTER
+
+        profile = make_profile("Hunter", price=0)
+        make_statline(profile)
+        modifier(
+            "Personal Trade Points",
+            targets_model(),
+            ef_contributes_to_counter(create_counter(FOUNDING_BUDGET_COUNTER), 3),
+            attach_to=profile,
+        )
+        with operation(gang, actor=tester) as op:
+            op.hire(profile, "Vex")
+        client.force_login(tester)
+        start = _review(client, gang)["founding"]
+        assert start["act"] == "start"
+        finish = _submit(client, start)["panel"]["founding"]
+        assert finish["act"] == "finish"
+        closed = _submit(client, finish)["panel"]["founding"]
+        assert closed["act"] == "reopen"
+        with operation(gang, actor=tester) as op:
+            op.hire(profile, "Late hire")
+        other = _review(client, gang)["founding"]
+        assert [row["name"] for row in other["allowances"]] == ["Vex"]
+        assert other["allowances"][0]["remaining"] == 3
+        _submit(client, other, activity="", status=409)
+        reopened = _submit(client, closed, endpoint_result=endpoint_result)["panel"][
+            "founding"
+        ]
+        assert reopened["activity"] != finish["activity"]
+        assert reopened["act"] == "finish"
+        _submit(client, other, status=409)
+        for old in (start, finish, closed):
+            replay = _submit(client, old)
+            assert replay["replay"]
+            assert replay["panel"]["founding"]["activity"] == reopened["activity"]
+
+    def test_finishing_without_grants_removes_the_founding_control(
+        self, client, tester, gang
+    ):
+        client.force_login(tester)
+        opened = _submit(client, _review(client, gang)["founding"])["panel"]["founding"]
+        assert not _submit(client, opened)["panel"]["founding"]["act"]
+
+    @pytest.mark.django_db(transaction=True)
+    def test_simultaneous_retries_have_one_recorded_opening(self, client, tester, gang):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from uuid import UUID
+
+        from django.db import close_old_connections
+        from django.http import QueryDict
+
+        from n26.core.models import Activity
+        from n26.core.trade_points_workflow import VISIT, change
+
+        client.force_login(tester)
+        visit = _review(client, gang)["visit"]
+        key = UUID(visit["requestKey"])
+        ready = Barrier(2)
+
+        def submit(_):
+            close_old_connections()
+            try:
+                local_gang = Gang.objects.get(pk=gang.pk)
+                actor = User.objects.get(pk=tester.pk)
+                data = QueryDict("", mutable=True)
+                data.update(
+                    {"act": "start", "brought": "3", "revision": visit["revision"]}
+                )
+                ready.wait(timeout=15)
+                return change(local_gang, actor, VISIT, data, key=key).replay
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            assert sorted(pool.map(submit, range(2))) == [False, True]
+        assert Activity.objects.filter(gang=gang, kind=VISIT).count() == 1
+        assert LedgerEvent.objects.filter(gang=gang, request_key=key).count() == 1
+        gang.refresh_from_db()
+        assert gang.trade_points_left == 3

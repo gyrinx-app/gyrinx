@@ -1197,6 +1197,7 @@ class Operation:
         *,
         miniature: Miniature | None = None,
         action_record: ActionRecord | None = None,
+        request_key: UUID | None = None,
     ) -> Activity:
         """Open an activity and record its starting Trade Points in the journal.
 
@@ -1221,6 +1222,7 @@ class Operation:
             LedgerEvent.Kind.ACTION_OPENED,
             note=note_for(kind, trade_points),
             action_record=action_record,
+            request_key=request_key,
         )
         activity = Activity.objects.create(
             gang=gang,
@@ -1232,7 +1234,9 @@ class Operation:
         gang.forget_open_activities()
         return activity
 
-    def close_activity(self, activity: Activity) -> Activity | None:
+    def close_activity(
+        self, activity: Activity, *, request_key: UUID | None = None
+    ) -> Activity | None:
         """Close this gang's activity and record its remaining Trade Points.
 
         Reload under the gang lock to prevent duplicate closing events. An
@@ -1258,6 +1262,7 @@ class Operation:
             fresh.miniature,
             LedgerEvent.Kind.ACTION_CLOSED,
             note=note_for(fresh.kind, left),
+            request_key=request_key,
         )
         fresh.closed = closed
         fresh.save(update_fields=["closed", "modified"])
@@ -1295,7 +1300,11 @@ class Operation:
         return self.open_activity(Activity.Kind.HIRE_TIME, miniature=miniature)
 
     def visit_trading_post(
-        self, visitors: Iterable[Visitor] = (), brought: int | None = None
+        self,
+        visitors: Iterable[Visitor] = (),
+        brought: int | None = None,
+        *,
+        request_key: UUID | None = None,
     ) -> Gang:
         """Open a Trading Post visit with these fighters and their Trade Points.
 
@@ -1313,7 +1322,7 @@ class Operation:
         self._refuse_if_open(kind)
         going = [visitor for visitor in visitors if visitor.visiting]
         amount = minted(going) if brought is None else brought
-        visit = self.open_activity(kind, trade_points=amount)
+        visit = self.open_activity(kind, trade_points=amount, request_key=request_key)
         for visitor in going:
             self.event(
                 visitor.miniature,
@@ -1358,7 +1367,7 @@ class Operation:
             note=source[:255],
         )
 
-    def leave_trading_post(self) -> Gang:
+    def leave_trading_post(self, *, request_key: UUID | None = None) -> Gang:
         """Close the current Trading Post visit and record its unused allowance.
 
         Purchases made without an open visit remain permitted after confirmation
@@ -1372,7 +1381,7 @@ class Operation:
         open_now = self.gang.open_activity(Activity.Kind.TRADING_POST_VISIT)
         if open_now is None:
             return self.gang
-        self.close_activity(open_now)
+        self.close_activity(open_now, request_key=request_key)
         return self.gang
 
     def edit_notes(self, miniature: Miniature, notes: str) -> Miniature:

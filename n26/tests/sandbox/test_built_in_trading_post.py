@@ -166,10 +166,9 @@ class TestOwnerDiscovery:
         assert str(gang.gang_type) in props["visit"]["body"]
         assert "house rules or an exception" in props["visit"]["body"]
         assert visit_url(gang) in opened.content.decode()
-        assert (
-            "house rules or an exception"
-            in client.get(visit_url(gang)).content.decode()
-        )
+        panel = island_props(client.get(visit_url(gang)).content, "gang-edit")
+        assert panel["excludedType"] == str(gang.gang_type)
+        assert panel["visit"]["offer"]
         response = client.post(visit_url(gang), {"brought": "4"})
         assert response.status_code == 302
         gang.refresh_from_db()
@@ -186,7 +185,8 @@ class TestOwnerDiscovery:
         client.force_login(gang.owner)
         body = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
         assert f'href="{visit_url(gang)}"' in body
-        assert "Complete action" in client.get(visit_url(gang)).content.decode()
+        panel = island_props(client.get(visit_url(gang)).content, "gang-edit")
+        assert panel["visit"]["receipt"]["remaining"] == 3
         assert client.post(visit_url(gang), {"act": "finish"}).status_code == 302
         gang.refresh_from_db()
         assert not gang.visiting_trading_post
