@@ -59,6 +59,265 @@ def roll_url(roll):
     return reverse("n26-campaign-roll", args=[roll.campaign_id, roll.pk])
 
 
+JSON = {"HTTP_ACCEPT": "application/json"}
+
+
+def note_payload(page, note):
+    return {
+        "request_key": page["requestKey"],
+        "revision": page["revision"],
+        "outcome": note,
+    }
+
+
+def test_live_roll(client, campaign, player, endpoint_result, monkeypatch):
+    roller = Mock(side_effect=[51, 34])
+    monkeypatch.setattr(Dice, "roll", roller)
+    url = record_url(campaign)
+    page = client.get(url, **JSON)
+    assert "no-store" in page["Cache-Control"] and "Accept" in page["Vary"]
+    current = page.json()
+    assert current["kind"] == "new" and current["viewer"] == str(player.pk)
+    data = payload(
+        request_key=current["source"]["requestKey"],
+        dice="d66",
+        count="2",
+        modifier="-1",
+        modifier_application="each",
+    )
+    for _ in range(2):
+        response = endpoint_result(client.post(url, data, **JSON))
+        assert response["requestKey"] == data["request_key"]
+        assert response["notice"] == "Dice roll recorded."
+        saved = response["page"]
+        roll = CampaignRoll.objects.get()
+        assert saved["kind"] == "result" and saved["href"] == roll_url(roll)
+        assert saved["faces"] == ["5", "1", "3", "4"]
+        assert saved["total"] == 83
+        assert saved["mayNote"] and saved["requestKey"] != data["request_key"]
+    assert roller.call_count == 2
+    assert campaign.events.filter(kind=CampaignEvent.Kind.DICE_ROLLED).count() == 1
+    next_page = client.get(saved["againUrl"], **JSON).json()
+    assert next_page["href"] == saved["againUrl"]
+    assert next_page["reason"]["value"] == data["reason"]
+    assert next_page["dice"]["value"] == "d66"
+    source = next_page["source"]
+    assert source["requestKey"] != data["request_key"]
+    assert source["count"] == "2" and source["modifier"] == "-1"
+    assert source["modifierApplication"] == "each"
+    assert source["source"] == "generated" and source["rolled"] == ""
+    changed = client.post(url, {**data, "reason": "Other roll"}, **JSON)
+    assert changed.status_code == 409
+    assert changed.json()["recorded"] is False
+    assert changed.json()["page"]["source"]["requestKey"] != data["request_key"]
+    assert CampaignRoll.objects.count() == 1
+
+
+def test_live_note(client, campaign, player, endpoint_result):
+    data = payload(source="manual", rolled="7", count="2", modifier="2")
+    original = client.post(record_url(campaign), data, **JSON).json()["page"]
+    assert original["groups"] == [] and original["total"] == 9
+    assert original["beforeModifier"] == "Total before modifier: 7"
+    again = client.get(original["againUrl"], **JSON).json()
+    assert again["source"]["rolled"] == "" and again["source"]["source"] == "manual"
+    url = original["href"]
+    note = note_payload(original, "  Bought a medkit.  ")
+    for _ in range(2):
+        response = endpoint_result(client.post(url, note, **JSON))
+        assert response["requestKey"] == note["request_key"]
+        saved = response["page"]
+        assert saved["savedOutcome"] == saved["outcome"]["value"] == "Bought a medkit."
+        assert saved["revision"] != original["revision"]
+        assert saved["requestKey"] != note["request_key"]
+        assert saved["href"] == url and saved["total"] == 9
+    assert campaign.events.filter(kind=CampaignEvent.Kind.DICE_ROLL_NOTED).count() == 1
+    for changed in [
+        {**note, "outcome": "Different note"},
+        {**note, "request_key": str(uuid4())},
+        {"outcome": "No revision"},
+    ]:
+        refused = client.post(url, changed, **JSON)
+        assert refused.status_code == 409
+        assert refused.json()["page"]["savedOutcome"] == "Bought a medkit."
+    cleared = endpoint_result(client.post(url, note_payload(saved, ""), **JSON))
+    assert cleared["page"]["savedOutcome"] == ""
+    assert cleared["notice"] == "Outcome note cleared."
+    retry = client.post(url, note, **JSON)
+    assert retry.status_code == 409 and retry.json()["page"]["savedOutcome"] == ""
+    assert retry.json()["recorded"] is True
+    assert campaign.events.filter(kind=CampaignEvent.Kind.DICE_ROLL_NOTED).count() == 2
+    assert CampaignRoll.objects.get().outcome == ""
+
+
+def test_live_errors_offer_a_new_key_and_never_write_on_replay(client, campaign):
+    url = record_url(campaign)
+    data = payload(reason=" ", count="", source="manual", dice="d66", rolled="0")
+    error = client.post(url, data, **JSON)
+    assert error.status_code == 422
+    assert set(error.json()["errors"]) == {"reason", "count", "rolled"}
+    key = error.json()["page"]["source"]["requestKey"]
+    assert key and key != data["request_key"]
+    assert error.json()["recorded"] is True
+    assert client.post(url, data, **JSON).status_code == 422
+    assert (
+        client.post(url, payload(request_key=data["request_key"]), **JSON).status_code
+        == 409
+    )
+    assert not campaign.dice_rolls.exists()
+    saved = client.post(url, payload(request_key=key), **JSON).json()["page"]
+    error = client.post(saved["href"], note_payload(saved, "a" * 513), **JSON)
+    assert error.status_code == 422 and set(error.json()["errors"]) == {"outcome"}
+    next_note = error.json()["page"]
+    assert next_note["requestKey"] != saved["requestKey"]
+    assert next_note["savedOutcome"] == ""
+    assert (
+        client.post(
+            saved["href"], note_payload(next_note, "Corrected"), **JSON
+        ).status_code
+        == 200
+    )
+
+
+def test_live_commands_recheck_access_and_keep_results_read_only(
+    client, campaign, player
+):
+    url, data = record_url(campaign), payload()
+    page = client.post(url, data, **JSON).json()["page"]
+    note = note_payload(page, "Still mine")
+    client.force_login(campaign.owner)
+    public = client.get(page["href"], **JSON).json()
+    assert not public["mayNote"] and not public["requestKey"] and not public["againUrl"]
+    assert client.get(page["againUrl"], **JSON).status_code == 404
+    assert client.post(page["href"], note, **JSON).status_code == 404
+    assert client.post(url, data, **JSON).status_code == 409
+    assert client.get(url, {"again": "wrong"}, **JSON).status_code == 404
+    with campaign_operation(campaign, actor=campaign.owner) as act:
+        act.remove_player(campaign.participants.get(user=player))
+    client.force_login(player)
+    assert not client.get(page["href"], **JSON).json()["mayNote"]
+    assert client.post(page["href"], note, **JSON).status_code == 404
+    assert client.post(url, data, **JSON).status_code == 404
+    client.logout()
+    assert client.post(url, data, **JSON).status_code == 401
+    assert client.post(page["href"], note, **JSON).status_code == 401
+    assert CampaignRoll.objects.get().outcome == ""
+
+
+def test_lost_roll_reply_after_a_battle_is_archived(client, campaign):
+    with campaign_operation(campaign, actor=campaign.owner) as act:
+        battle = act.record_battle(date(2026, 10, 2), scenario="Stand-off")
+    url, data = record_url(campaign), payload(battle=str(battle.pk))
+    saved = client.post(url, data, **JSON).json()["page"]
+    assert client.get(saved["againUrl"], **JSON).json()["battle"]["value"] == str(
+        battle.pk
+    )
+    remove = reverse("n26-campaign-remove-battle", args=[campaign.pk, battle.pk])
+    assert client.post(remove, {"revision": battle.revision}).status_code == 302
+    recovered = client.post(url, data, **JSON).json()["page"]
+    assert recovered["href"] == saved["href"] and not recovered["mayNote"]
+    assert (
+        client.post(saved["href"], note_payload(saved, "Late"), **JSON).status_code
+        == 404
+    )
+    again = client.get(saved["againUrl"], **JSON).json()
+    assert again["warning"] and not again["battle"]["value"]
+    assert campaign.dice_rolls.count() == 1
+
+
+def test_repeat_roll_queries_are_flat_as_attribution_grows(
+    client, campaign, gang_type, person_type, default_pack
+):
+    profile = create_profile("Ganger", person_type, gang_type)
+
+    def add(index):
+        gang = found_gang(f"Gang {index}", gang_type, owner=campaign.owner)
+        join_campaign(gang, campaign)
+        return gang, hire(gang, profile, f"Player {index}")
+
+    gang, model = add(0)
+    data = payload(gang=str(gang.pk), miniature=str(model.pk))
+    saved = client.post(record_url(campaign), data, **JSON).json()["page"]
+    url = saved["againUrl"]
+    client.get(url, **JSON)
+
+    def read(size):
+        with CaptureQueriesContext(connection) as queries:
+            page = client.get(url, **JSON).json()
+        linked = page["attribution"]
+        assert len(linked["models"]) == len(linked["gangs"]) == size
+        assert (
+            linked["gang"] == data["gang"] and linked["miniature"] == data["miniature"]
+        )
+        return len(queries)
+
+    before = read(1)
+    for index in range(1, 6):
+        add(index)
+    assert read(6) == before
+
+
+@pytest.mark.django_db(transaction=True)
+def test_simultaneous_outcome_edits_preserve_one_baseline(client, campaign, player):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from django.db import close_old_connections
+    from django.test import Client
+
+    saved = client.post(record_url(campaign), payload(), **JSON).json()["page"]
+    ready = Barrier(2)
+
+    def note(text):
+        close_old_connections()
+        try:
+            tab = Client(HTTP_ACCEPT="application/json")
+            tab.force_login(player)
+            data = {**note_payload(saved, text), "request_key": str(uuid4())}
+            ready.wait(timeout=10)
+            response = tab.post(saved["href"], data)
+            return response.status_code, response.json()["page"]["savedOutcome"]
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        results = list(workers.map(note, ["Sold", "Kept"]))
+    assert sorted(status for status, _ in results) == [200, 409]
+    assert results[0][1] == results[1][1] == CampaignRoll.objects.get().outcome
+    assert campaign.events.filter(kind=CampaignEvent.Kind.DICE_ROLL_NOTED).count() == 1
+
+
+def test_outcome_revision_and_command_key_are_bound_to_the_roll(client, campaign):
+    first, second = [
+        client.post(record_url(campaign), payload(), **JSON).json()["page"]
+        for _ in range(2)
+    ]
+    note = note_payload(first, "Saved on one roll")
+    assert client.post(first["href"], note, **JSON).status_code == 200
+    for field in ("request_key", "revision"):
+        other = {**note_payload(second, note["outcome"]), field: note[field]}
+        assert client.post(second["href"], other, **JSON).status_code == 409
+    assert client.get(second["href"], **JSON).json()["savedOutcome"] == ""
+
+
+def test_reject_invalid_roll_keys_and_cross_campaign_repeats(
+    client, campaign, campaign_type
+):
+    url = record_url(campaign)
+    for key in ("", "wrong", f" {uuid4()} "):
+        result = client.post(url, payload(request_key=key), **JSON)
+        assert result.status_code == 422 and "request_key" in result.json()["errors"]
+    assert not campaign.dice_rolls.exists()
+    saved = client.post(url, payload(), **JSON).json()["page"]
+    other = found_campaign("Elsewhere", campaign_type, owner=campaign.owner)
+    assert (
+        client.get(
+            record_url(other), {"again": str(campaign.dice_rolls.get().pk)}, **JSON
+        ).status_code
+        == 404
+    )
+    assert client.get(saved["againUrl"], **JSON).status_code == 200
+
+
 class TestRecordingPages:
     def test_players_get_header_actions_and_dedicated_pages(
         self, client, campaign, player
@@ -148,7 +407,7 @@ class TestRecordingPages:
             for group in page.context["recorded_roll"]["groups"]
             for face in group["faces"]
         ] == faces
-        assert b'data-react-name="recorded-roll"' in page.content
+        assert b'data-react-name="record-campaign-roll"' in page.content
         assert "Physical dice" in page.content.decode()
         assert LedgerEvent.objects.count() == 0
 
@@ -682,6 +941,7 @@ class TestMultipleDice:
             payload(dice="d66", count="20", modifier="-2", modifier_application="each"),
         )
         large = CampaignRoll.objects.order_by("created").last()
+        assert large is not None
         assert (large.rolled, large.total, len(large.results)) == (1320, 1280, 20)
         with CaptureQueriesContext(connection) as after:
             page = client.get(roll_url(large))

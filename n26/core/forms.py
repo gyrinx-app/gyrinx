@@ -1744,13 +1744,21 @@ class CampaignRollForm(forms.Form):
         ):
             self.add_error("miniature", "Select a model from the related gang.")
         cleaned["modifier"] = cleaned.get("modifier") or 0
-        cleaned["count"] = cleaned.get("count") if self["count"].value() else 1
+        if (
+            "count" in self.data
+            and "count" not in self.errors
+            and cleaned.get("count") is None
+        ):
+            self.add_error("count", "Enter the number of dice.")
+        elif "count" not in self.data:
+            cleaned["count"] = 1
         cleaned["modifier_application"] = cleaned.get("modifier_application") or "total"
         if cleaned.get("source") == CampaignRoll.Source.MANUAL:
             dice, count = cleaned.get("dice"), cleaned.get("count")
             if (
                 dice
                 and count
+                and "rolled" not in self.errors
                 and not CampaignRoll.valid_total(dice, count, cleaned.get("rolled"))
             ):
                 message = (

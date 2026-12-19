@@ -1,9 +1,5 @@
 {% extends "n26/layouts/base.html" %}
 {% load navigation react %}
-{% comment %}
-The island shows the saved dice and posts the outcome note. The view still
-decides who may write that note.
-{% endcomment %}
 {% block head_title %}{{ roll.reason }}{% endblock %}
 {% block nav_switcher %}
     {% campaign_switcher campaign as campaign_switcher_ %}
@@ -13,5 +9,5 @@ decides who may write that note.
     {% include "n26/_nav.html" with here="campaigns" %}
 {% endblock %}
 {% block content %}
-    {% react_island "recorded-roll" recorded_roll %}
+    {% react_island "record-campaign-roll" recorded_roll %}
 {% endblock %}

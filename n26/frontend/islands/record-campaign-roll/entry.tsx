@@ -1,9 +1,7 @@
 import { mount as mountRoot } from "../../runtime/mount";
-import {
-    RecordCampaignRoll,
-    type RecordCampaignRollProps,
-} from "./RecordCampaignRoll";
+import { CampaignDice } from "./CampaignDice";
+import type { DicePage } from "./dice";
 
-export function mount(element: HTMLElement, props: RecordCampaignRollProps) {
-    return mountRoot(element, RecordCampaignRoll, props);
+export function mount(element: HTMLElement, props: DicePage) {
+    return mountRoot(element, CampaignDice, props);
 }
