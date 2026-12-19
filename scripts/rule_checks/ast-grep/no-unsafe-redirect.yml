@@ -1,0 +1,54 @@
+id: no-unsafe-redirect
+language: Python
+severity: error
+message: >-
+  Do not pass a request value straight to redirect() or
+  HttpResponseRedirect(). Validate it with safe_redirect or get_return_url.
+note: A URL stored on another name is outside this rule.
+utils:
+  redirectCall:
+    kind: call
+    has:
+      field: function
+      any:
+        - kind: identifier
+          regex: ^(redirect|HttpResponseRedirect)$
+        - kind: attribute
+          has:
+            field: attribute
+            regex: ^(redirect|HttpResponseRedirect)$
+  requestLookup:
+    any:
+      - pattern: request.GET.get($$$ARGS)
+      - pattern: request.POST.get($$$ARGS)
+      - pattern: request.GET[$KEY]
+      - pattern: request.POST[$KEY]
+      - pattern: request.META.get($$$ARGS)
+      - pattern: self.request.GET.get($$$ARGS)
+      - pattern: self.request.POST.get($$$ARGS)
+      - pattern: self.request.GET[$KEY]
+      - pattern: self.request.POST[$KEY]
+      - pattern: self.request.META.get($$$ARGS)
+  unsafeValue:
+    any:
+      - matches: requestLookup
+      - all:
+          - kind: boolean_operator
+          - has:
+              stopBy: end
+              matches: requestLookup
+  unsafeTarget:
+    any:
+      - matches: unsafeValue
+      - all:
+          - kind: keyword_argument
+          - has:
+              field: value
+              matches: unsafeValue
+rule:
+  all:
+    - matches: redirectCall
+    - has:
+        field: arguments
+        has:
+          matches: unsafeTarget

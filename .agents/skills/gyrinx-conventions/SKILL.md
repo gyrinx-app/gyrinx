@@ -37,7 +37,7 @@ These are the canonical conventions for the Gyrinx project. All new code should 
 - Ownership via `get_clean_list_or_404(List, id=id, owner=request.user)` helper
 - Standard form flow: validate -> `form.save(commit=False)` -> set ownership fields -> call handler -> catch `ValidationError` -> redirect with flash or re-render with error
 - Redirects use `HttpResponseRedirect(reverse(...))` with flash param: `?flash=<id>#<id>`
-- `safe_redirect()` for any user-provided redirect URLs
+- `safe_redirect()` for any user-provided redirect URLs. `no-unsafe-redirect` rejects `redirect()` or `HttpResponseRedirect()` when the destination is a raw request lookup.
 - `@transaction.atomic` on views with complex write operations
 - `@traced("view_name")` for performance tracing
 - `log_event()` called in views AFTER successful handler completion (includes request context)
