@@ -68,6 +68,7 @@ describe("FormSwitch", () => {
             'input[name="foundable"]',
         ) as HTMLInputElement;
 
+        expect(screen.queryByRole("checkbox")).toBeNull();
         expect(box.value).toBe("on");
         expect(box.id).toBe("id_foundable");
         expect(new FormData(form).has("foundable")).toBe(false);
@@ -91,6 +92,7 @@ describe("FormSwitch", () => {
             </label>,
         );
         const control = screen.getByRole("switch", { name: "Your lists only" });
+        expect(screen.queryByRole("checkbox")).toBeNull();
         expect(control.getAttribute("aria-label")).toBe("Your lists only");
     });
 
@@ -176,7 +178,7 @@ describe("FormSwitch", () => {
         );
         const disabled = screen.getByRole("switch");
         expect(disabled.hasAttribute("disabled")).toBe(true);
-        expect(disabled.className).toContain(cotton.switch.disabled);
+        expect(disabled.className).toContain(cotton.switch.track);
         await user.click(disabled);
         expect(
             container.querySelector<HTMLInputElement>(

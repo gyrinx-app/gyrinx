@@ -134,6 +134,7 @@ describe("Toggle", () => {
         const user = userEvent.setup();
         render(<Harness />);
         const control = screen.getByRole("switch", { name: "Hide gangs" });
+        expect(screen.queryByRole("checkbox")).toBeNull();
         expect(control.getAttribute("aria-checked")).toBe("true");
         await user.click(control);
         expect(screen.getByRole("status").textContent).toBe("off");
