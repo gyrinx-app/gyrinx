@@ -52,7 +52,7 @@
                         {% endif %}
                     </c-n26.link>
                 {% endif %}
-                {% if component.react_demos %}
+                {% if component.paired_demos %}
                     <c-n26.link href="{% url 'designsystem:gallery' %}?component={{ component.slug }}&amp;compare=1"
                                 class="inline-flex py-1">{{ comparison_title }}</c-n26.link>
                 {% endif %}

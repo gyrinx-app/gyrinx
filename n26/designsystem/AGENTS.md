@@ -69,6 +69,10 @@ or another introductory block. Review the shell as well as its examples.
    Match the Cotton content and state. For example, `button/10-variants.html`
    pairs with `button/variants.tsx`. The gallery runs and displays that file.
    Inspect `/n26/design/gallery/?component=button&compare=1` in both themes.
+   For a React interaction without a matching Cotton example, number
+   the TSX file instead, as in `search-bar/05-live-filter.tsx`. The number
+   orders it alongside the template demos. The gallery shows the React
+   source and offers comparisons only for real pairs.
 
 ## Demo files
 

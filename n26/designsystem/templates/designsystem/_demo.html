@@ -6,6 +6,9 @@
         <div class="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <h3 class="min-w-0 text-sm font-semibold">
                 <a href="#{{ demo.dom_id }}" class="hover:text-accent-text">{{ demo.title }}</a>
+                {% if not demo.template_name %}
+                    <span class="ml-2 text-xs font-normal text-muted">React</span>
+                {% endif %}
             </h3>
             {% react_host "gallery-code" tools.props class="min-w-0 max-w-full" %}
                 <div class="flex flex-wrap items-center gap-3 text-sm">

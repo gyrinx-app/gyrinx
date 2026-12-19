@@ -52,6 +52,10 @@ class Component:
         return tuple(demo for demo in self.demos if demo.react_example)
 
     @property
+    def paired_demos(self) -> tuple[Demo, ...]:
+        return tuple(demo for demo in self.react_demos if demo.template_name)
+
+    @property
     def react_mounts(self) -> tuple[str, ...]:
         return introspect.react_mounts(
             (self.template, *(part.template for part in self.parts))
@@ -118,7 +122,7 @@ class Level:
             item
             for family in self.families
             for item in family.components
-            if item.react_demos
+            if item.paired_demos
         ]
 
 
@@ -1314,21 +1318,15 @@ def _by_slug() -> dict[str, Component]:
                 tag="c-n26.search-bar",
                 template="n26/search_bar.html",
                 react_adapters=("SearchBar",),
-                summary=(
-                    "A search field with its submit button, as a GET form or a live "
-                    "filter."
-                ),
+                summary="Filter the current list as you type or submit a search across records.",
                 notes=(
-                    "By default it is a real form and submits with no JavaScript. "
-                    "It fills narrow containers up to max-w-xl on wide pages. "
-                    ":live binds x-model to the parent Alpine field named by model, "
-                    "and that parent must own the state. Set :nested inside an "
-                    "existing form: a browser discards a nested <form> tag and "
-                    "reparents its children, which stops the field and the button "
-                    "being one control. A live bar with no action, or a live nested "
-                    "bar, captures Enter so it cannot submit the surrounding form. "
-                    "A live bar with an action does not. The input id is "
-                    "search-<name>, so two bars sharing a name on one page collide."
+                    "In React, pass value and onChange for a live filter. Clearing "
+                    "the field restores the list and keeps focus in the field. "
+                    "For a submitted search, put SearchBar and a submit button in a "
+                    "form. Pass name and the initial value to SearchBar. "
+                    "In Cotton, the default is a GET form. Use :live with a parent "
+                    "Alpine model for a filter and :nested inside an existing form. "
+                    "Give each named search on a page a different name."
                 ),
             ),
             Component(

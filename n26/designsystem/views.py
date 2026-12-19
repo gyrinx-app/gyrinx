@@ -55,7 +55,7 @@ def component(request, slug):
     position = ordered.index(found)
     cotton_demo = request.GET.get("cotton")
     if cotton_demo is not None and not any(
-        d.slug == cotton_demo for d in found.react_demos
+        d.slug == cotton_demo for d in found.paired_demos
     ):
         raise Http404("Unknown paired example")
 
@@ -199,7 +199,7 @@ def _comparison(request, samples, component):
                 _gallery_entry(request, samples, component, demo, implementation)
                 for implementation in ("React", "Cotton")
             ]
-            for demo in component.react_demos
+            for demo in component.paired_demos
         ],
     }
 
@@ -316,7 +316,7 @@ def example(request, slug, variant):
         | {
             "component": found,
             "preview_demo": demo,
-            "cotton_demo": None if react else demo.slug,
+            "cotton_demo": demo.slug if demo.template_name and not react else None,
         },
     )
 
@@ -590,17 +590,21 @@ def _form_preview_context(request, demo):
 @staff_member_required
 def view_preview(request, slug):
     found = catalog.get(slug)
-    if found is None or not found.demos:
+    if found is None:
+        raise Http404(f"No view {slug!r}")
+    # This route renders a full-page template, independent of gallery ordering.
+    demo = next((item for item in found.demos if item.template_name), None)
+    if demo is None:
         raise Http404(f"No view {slug!r}")
     return render(
         request,
         "designsystem/view_preview.html",
-        _demo_context(request, found, found.demos[:1])
+        _demo_context(request, found, [demo])
         | {
             "component": found,
-            "demo_template": found.demos[0].template_name,
+            "demo_template": demo.template_name,
             **(
-                _form_preview_context(request, found.demos[0].template_name)
+                _form_preview_context(request, demo.template_name)
                 if slug == "form-page"
                 else {}
             ),

@@ -42,7 +42,7 @@ def source_controls(component, demo, cotton_demo, source):
             component.slug, cotton_demo=cotton_demo, code=not opened
         ),
     }
-    if demo.react_example:
+    if demo.react_example and demo.template_name:
         switch_to_cotton = demo.slug != cotton_demo
         target = demo.slug if switch_to_cotton else None
         alternate = {
