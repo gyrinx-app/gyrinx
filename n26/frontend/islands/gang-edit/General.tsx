@@ -194,7 +194,7 @@ export function General({
                     <Field
                         label="Credits budget"
                         htmlFor="starting-credits"
-                        description={`Leave blank for unlimited credits. A new budget must cover the gang’s current value of ${page.wealth}¢. The rest becomes credits in hand.`}
+                        description={`Leave blank for unlimited credits. A new budget must be at least the gang’s current value of ${page.wealth}¢. It must also cover past spending.`}
                         descriptionPlacement="before"
                         errors={form.errors.starting_credits}
                     >
