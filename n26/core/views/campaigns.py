@@ -2272,8 +2272,10 @@ def _ownership(request, pk, asset_pk, intent):
             )
         except Refusal as refused:
             if command:
-                return JsonResponse({"errors": {"__all__": [str(refused)]}}, status=422)
-            messages.error(request, str(refused))
+                return JsonResponse(
+                    {"errors": {"__all__": [refused.public_message]}}, status=422
+                )
+            messages.error(request, refused.public_message)
         else:
             if not command:
                 messages.success(request, message)

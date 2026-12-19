@@ -742,7 +742,10 @@ def test_inline_boons_save_multiple_choices_together_and_keep_other_copies_indep
 ):
     _, player, campaign, holding, _, _, other = inline_boons
     editor = editor_payload(client, campaign, holding)
-    assert editor["recoveryKey"] == f"territory-boons:{player.pk}:{holding.pk}"
+    assert (
+        editor["recoveryKey"]
+        == f"territory-boons:{player.pk}:{holding.pk}:{holding.ownership_revision}"
+    )
     assert editor["effects"] == []
     assert [group["label"] for group in editor["groups"]] == ["Production", "Support"]
     assert [
@@ -989,13 +992,19 @@ def test_inline_boons_refuse_an_old_form_after_another_saved_selection(
 
 
 def test_inline_boons_do_not_follow_a_transfer(client, inline_boons):
-    arbitrator, _, campaign, holding, _, second, _ = inline_boons
+    arbitrator, _, campaign, holding, first, second, _ = inline_boons
     editor = editor_payload(client, campaign, holding)
     with campaign_operation(campaign, actor=arbitrator) as op:
         op.transfer(holding, second)
     before = LedgerEvent.objects.count()
     assert client.post(editor["saveUrl"], changed_boons(editor)).status_code == 404
     assert LedgerEvent.objects.count() == before
+    with campaign_operation(campaign, actor=arbitrator) as op:
+        op.transfer(holding, first)
+    assert (
+        editor_payload(client, campaign, holding)["recoveryKey"]
+        != editor["recoveryKey"]
+    )
 
 
 def test_inline_boons_require_csrf(client, inline_boons):

@@ -433,7 +433,7 @@ def _territory_facts(request, campaign, holding, *, back=None):
                             ),
                         ),
                         "csrfToken": get_token(request),
-                        "recoveryKey": f"territory-boons:{request.user.pk}:{holding.pk}",
+                        "recoveryKey": f"territory-boons:{request.user.pk}:{holding.pk}:{holding.ownership_revision}",
                         "snapshot": signing.dumps(
                             _boon_snapshot(holding, groups),
                             salt="territory-boon-choices",

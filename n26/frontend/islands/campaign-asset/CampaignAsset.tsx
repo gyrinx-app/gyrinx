@@ -419,6 +419,7 @@ export function CampaignAsset({
             {error && <InlineError>{error}</InlineError>}
             {props.editor ? (
                 <TerritoryBoonChoices
+                    key={props.editor.recoveryKey}
                     {...props.editor}
                     onRefresh={() => onRefreshEditor(props.editor!)}
                 />
