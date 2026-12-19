@@ -118,6 +118,14 @@ def gallery_nav(context):
                                 "reactNames": c.react_names,
                                 "parts": len(c.parts),
                                 "term": c.search_term,
+                                "examples": [
+                                    {
+                                        "title": demo.title,
+                                        "href": demo.detail_url(c.slug, code=True),
+                                        "react": bool(demo.react_example),
+                                    }
+                                    for demo in c.demos
+                                ],
                             }
                             for c in family.components
                         ],

@@ -10,6 +10,7 @@ const component = (slug: string, group: string, extra = {}) => ({
     current: false,
     reactLabel: "",
     reactNames: [],
+    examples: [],
     parts: 0,
     term: `${slug} c-ui.${slug} ${group}`.toLowerCase(),
     ...extra,
@@ -41,6 +42,18 @@ const props: GalleryNavProps = {
                             parts: 2,
                             reactNames: ["Button", "ButtonLink"],
                             term: "button c-ui.button actions buttonlink",
+                            examples: [
+                                {
+                                    title: "Disabled buttons",
+                                    href: "/n26/design/c/button/?source=disabled#demo-disabled",
+                                    react: true,
+                                },
+                                {
+                                    title: "Inside a form with validation",
+                                    href: "/n26/design/c/button/?source=submit#demo-submit",
+                                    react: false,
+                                },
+                            ],
                         }),
                         component("dropdown", "Actions", {
                             reactLabel: "React adapters",
@@ -133,6 +146,46 @@ describe("gallery nav", () => {
         expect(
             screen.getByRole("link", { name: /^button/ }).getAttribute("href"),
         ).toBe("/n26/design/c/button/");
+    });
+
+    it("keeps exact names focused on the component and its API", () => {
+        render(<GalleryNav {...props} query="Button" />);
+        expect(screen.queryByText("Disabled buttons")).toBeNull();
+        expect(
+            screen.getByRole("link", { name: "Button" }).getAttribute("href"),
+        ).toBe("/n26/design/c/button/#Button");
+    });
+
+    it("opens matching examples with code in the context of their component", async () => {
+        const user = userEvent.setup();
+        render(<GalleryNav {...props} />);
+        expect(screen.queryByText("Disabled buttons")).toBeNull();
+        await user.type(filter(), "di");
+        expect(screen.queryByText("Disabled buttons")).toBeNull();
+        await user.type(filter(), "SABLED");
+        const example = screen.getByRole("link", {
+            name: "Disabled buttons React code",
+        });
+        expect(example.getAttribute("href")).toBe(
+            "/n26/design/c/button/?source=disabled#demo-disabled",
+        );
+        const button = screen.getByRole("link", { name: /^button/ });
+        expect(example.closest("li")).toBe(button.closest("li"));
+        expect(screen.queryByText("Inside a form with validation")).toBeNull();
+        await user.clear(filter());
+        await user.type(filter(), "with");
+        expect(screen.queryByText("Inside a form with validation")).toBeNull();
+        await user.clear(filter());
+        await user.type(filter(), "inside-a-form");
+        expect(
+            screen
+                .getByRole("link", {
+                    name: "Inside a form with validation Cotton code",
+                })
+                .getAttribute("href"),
+        ).toBe("/n26/design/c/button/?source=submit#demo-submit");
+        await user.clear(filter());
+        expect(screen.queryByText("Inside a form with validation")).toBeNull();
     });
 
     it("finds React components without a Cotton entry by import name", async () => {
