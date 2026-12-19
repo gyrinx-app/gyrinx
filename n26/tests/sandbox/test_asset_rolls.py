@@ -2290,8 +2290,12 @@ class TestTableCommands:
             "roll_high": "3",
             "request_key": KEY,
         }
+        before = island_props(client.get(created["Location"]), "campaign-table")
+        data["revision"] = before["values"]["revision"]
         saved = endpoint_result(json_post(client, created["Location"], data))
-        assert saved["nextUrl"] == created["Location"]
+        assert saved["page"]["rows"][0]["label"] == "Old Ruins"
+        assert saved["page"]["coverage"]["tone"] == "success"
+        assert saved["requestKey"] == KEY
         assert table.entries.count() == 1
         endpoint_result(json_post(client, created["Location"], data))
         assert table.entries.count() == 1
@@ -2405,11 +2409,15 @@ class TestTableCommands:
             "n26-campaign-table-entry-remove",
             args=[campaign.pk, table.pk, entry.pk],
         )
-        data = {"request_key": KEY}
-        saved = endpoint_result(json_post(client, address, data))
-        assert saved["nextUrl"] == reverse(
-            "n26-campaign-table", args=[campaign.pk, table.pk]
+        before = island_props(
+            client.get(reverse("n26-campaign-table", args=[campaign.pk, table.pk])),
+            "campaign-table",
         )
+        data = {"request_key": KEY, "revision": before["values"]["revision"]}
+        saved = endpoint_result(json_post(client, address, data))
+        assert saved["requestKey"] == KEY
+        assert saved["page"]["rows"] == []
+        assert saved["page"]["coverage"]["nextRoll"] == 1
         assert not AssetTableEntry.objects.filter(pk=entry.pk).exists()
         endpoint_result(json_post(client, address, data))
         assert TableCommandReceipt.objects.filter(campaign=campaign).count() == 1
@@ -2459,3 +2467,201 @@ class TestTableCommands:
             client.get(reverse("n26-campaign-tables", args=[campaign.pk])).status_code
             == 302
         )
+
+
+@pytest.fixture
+def editor(client, campaign, territory, arbitrator):
+    client.force_login(arbitrator)
+    table = create_campaign_table(campaign, territory, "South docks", dice="d6")
+    url = reverse("n26-campaign-table", args=[campaign.pk, table.pk])
+    page = island_props(client.get(url), "campaign-table")
+    return table, url, page
+
+
+def table_add(page, low, high="", *, index=0):
+    return {
+        **page["values"],
+        "asset": page["assets"][index]["value"],
+        "roll_low": str(low),
+        "roll_high": str(high),
+    }
+
+
+def table_remove(page, index=0):
+    row = page["rows"][index]
+    return row["removeHref"], {
+        "request_key": row["requestKey"],
+        "revision": page["values"]["revision"],
+    }
+
+
+def test_live_entries_show_gaps_overlaps_and_fresh_retries(client, editor, campaign):
+    from django.contrib.messages import get_messages
+
+    table, url, page = editor
+    response = client.get(url, HTTP_ACCEPT="application/json")
+    assert "Accept" in response["Vary"] and "no-store" in response["Cache-Control"]
+    assert response.json()["values"]["revision"] == page["values"]["revision"]
+    assert page["coverage"]["nextRoll"] == 1
+    first = table_add(page, 1, 3)
+    added = json_post(client, url, first)
+    assert added.status_code == 200 and not list(get_messages(added.wsgi_request))
+    assert "nextUrl" not in added.json()
+    page = added.json()["page"]
+    assert page["values"]["request_key"] != first["request_key"]
+    assert page["coverage"]["nextRoll"] == 4
+    assert page["coverage"]["summary"] == "3 of 6 rolls covered. No result for 4, 5, 6."
+    assert page["rows"][0]["band"] == "1-3"
+
+    second = table_add(page, 3, 6, index=1)
+    page = json_post(client, url, second).json()["page"]
+    assert len(page["rows"]) == 2
+    assert page["coverage"]["tone"] == "warning"
+    assert "3 is claimed" in page["coverage"]["lines"][0]
+    replay = json_post(client, url, first).json()
+    assert replay["requestKey"] == first["request_key"]
+    assert len(replay["page"]["rows"]) == 2
+    assert table.entries.count() == 2
+
+    remove = table_remove(page, 1)
+    page = json_post(client, *remove).json()["page"]
+    assert len(page["rows"]) == 1
+    assert page["coverage"]["nextRoll"] == 4
+    page = json_post(client, url, table_add(page, 4, 6, index=1)).json()["page"]
+    assert page["coverage"]["tone"] == "success"
+    assert page["coverage"]["nextRoll"] is None
+    replay = json_post(client, *remove)
+    assert len(replay.json()["page"]["rows"]) == 2
+    assert replay.json()["page"]["coverage"]["tone"] == "success"
+    assert TableCommandReceipt.objects.filter(campaign=campaign).count() == 4
+
+
+def test_latest_table_is_returned_for_both_stale_commands(client, editor):
+    table, url, page = editor
+    older = json_post(client, url, table_add(page, 1)).json()["page"]
+    remove = table_remove(older)
+    competing = client.get(url, HTTP_ACCEPT="application/json").json()
+    current = json_post(client, url, table_add(competing, 2)).json()["page"]
+    for address, data in [(url, table_add(older, 3)), remove]:
+        result = json_post(client, address, data)
+        assert result.status_code == 409
+        assert result.json()["errors"]["__all__"]
+        assert (
+            result.json()["page"]["values"]["revision"] == current["values"]["revision"]
+        )
+    assert table.entries.count() == 2
+    assert json_post(client, *table_remove(current)).status_code == 200
+    gone = json_post(client, *remove)
+    assert gone.status_code == 409 and len(gone.json()["page"]["rows"]) == 1
+
+
+@pytest.mark.parametrize(
+    "fields,expected",
+    [
+        ({"asset": ""}, "asset"),
+        ({"roll_low": "7"}, "roll_low"),
+        ({"roll_low": "", "roll_high": "4"}, "roll_low"),
+        ({"roll_low": "3", "roll_high": "2"}, "roll_high"),
+        ({"roll_high": "9"}, "roll_high"),
+    ],
+)
+def test_roll_validation_is_attached_to_the_repairable_field(
+    client, editor, fields, expected
+):
+    table, url, page = editor
+    data = table_add(page, 1)
+    failed = json_post(client, url, {**data, **fields})
+    assert failed.status_code == 422 and list(failed.json()["errors"]) == [expected]
+    assert failed.json()["requestKey"] == data["request_key"]
+    current = failed.json()["page"]["values"]
+    assert current["revision"] == page["values"]["revision"]
+    assert current["request_key"] != data["request_key"]
+    assert not table.entries.exists()
+    assert json_post(client, url, data).status_code == 200
+    changed = json_post(client, url, {**data, "roll_low": "2"})
+    assert changed.status_code == 409
+    assert table.entries.get().roll_low == 1
+
+
+def test_table_ownership_is_required_to_read_write_and_replay(client, editor, owner):
+    table, url, page = editor
+    data = table_add(page, 1)
+    saved = json_post(client, url, data).json()["page"]
+    client.force_login(owner)
+    assert client.get(url, HTTP_ACCEPT="application/json").status_code == 404
+    assert json_post(client, url, data).status_code == 404
+    assert json_post(client, *table_remove(saved)).status_code == 404
+    client.logout()
+    assert json_post(client, url, data).status_code == 401
+    assert json_post(client, *table_remove(saved)).status_code == 401
+    assert table.entries.count() == 1
+
+
+def test_a_plain_list_stays_unrolled_and_offers_repeated_assets(
+    client, campaign, territory, arbitrator
+):
+    client.force_login(arbitrator)
+    table = create_campaign_table(campaign, territory, "Plain list")
+    url = reverse("n26-campaign-table", args=[campaign.pk, table.pk])
+    page = client.get(url, HTTP_ACCEPT="application/json").json()
+    for amount in [1, 2]:
+        assert not page["rolled"] and "roll_low" not in page["values"]
+        data = {**page["values"], "asset": page["assets"][0]["value"]}
+        page = json_post(client, url, data).json()["page"]
+        assert page["coverage"] is None and len(page["rows"]) == amount
+    assert table.entries.count() == 2
+
+
+def test_live_table_query_count_does_not_grow_per_row(client, editor):
+    table, url, page = editor
+
+    def add(page, low):
+        with CaptureQueriesContext(connection) as queries:
+            result = json_post(client, url, table_add(page, low))
+            assert result.status_code == 200
+        return len(queries), result.json()["page"]
+
+    _, page = add(page, 1)
+    small, page = add(page, 2)
+    for roll in [3, 4, 5]:
+        _, page = add(page, roll)
+    large, page = add(page, 6)
+    assert table.entries.count() == 6 and len(page["rows"]) == 6
+    assert large <= small
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("duplicate", [False, True])
+def test_simultaneous_table_adds_replay_or_show_a_conflict(
+    client, editor, arbitrator, duplicate
+):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from django.db import close_old_connections
+    from django.test import Client
+
+    table, url, page = editor
+    first = table_add(page, 2)
+    second = (
+        first
+        if duplicate
+        else table_add(client.get(url, HTTP_ACCEPT="application/json").json(), 4)
+    )
+    ready = Barrier(2, timeout=15)
+
+    def save(data):
+        close_old_connections()
+        try:
+            browser = Client()
+            browser.force_login(User.objects.get(pk=arbitrator.pk))
+            ready.wait()
+            return json_post(browser, url, data).status_code
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        statuses = list(pool.map(save, [first, second]))
+    assert sorted(statuses) == ([200, 200] if duplicate else [200, 409])
+    assert table.entries.count() == 1
+    assert TableCommandReceipt.objects.count() == 1

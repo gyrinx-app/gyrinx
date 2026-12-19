@@ -290,7 +290,7 @@ def _own_table(campaign, table_pk):
 
     try:
         return get_object_or_404(
-            AssetTable.objects.select_related("asset_type"),
+            AssetTable.objects.unarchived().select_related("asset_type"),
             pk=table_pk,
             pack=campaign.pack,
         )
@@ -599,94 +599,198 @@ def _new_table_props(request, campaign, form, asset_types):
     return page
 
 
-def campaign_table_page(request, pk, table_pk):
+def _table_form(request, campaign, table, *, data=None):
     from n26.core.forms import TableEntryForm
-    from n26.core.views.campaigns import (
-        _badge_a_redrawn_page,
-        _holding_assets,
-        _own_campaign_or_404,
-    )
+    from n26.core.views.campaigns import _holding_assets
     from n26.library.staged import sees_staged
 
-    found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
-    table = _own_table(found, table_pk)
-    offered = _holding_assets(found, include_staged=sees_staged(request.user)).filter(
-        asset_type=table.asset_type
+    offered = _holding_assets(
+        campaign, include_staged=sees_staged(request.user)
+    ).filter(asset_type=table.asset_type)
+    return TableEntryForm(data, offered=offered, table=table), offered
+
+
+def _revision(table, rows, offered):
+    """Include the die, eligible choices and exact entries the arbitrator saw."""
+    from n26.core.views.campaign_commands import fingerprint
+
+    return fingerprint(
+        table.pk,
+        table.name,
+        table.dice,
+        table.asset_type_id,
+        [(row.pk, row.asset_id, row.label, row.position, row.band) for row in rows],
+        sorted((str(asset.pk), asset.name) for asset in offered),
     )
-    form = TableEntryForm(
-        request.POST if request.method == "POST" else None,
-        offered=offered,
-        table=table,
-    )
-    if request.method == "POST":
-        response = _add_entry(request, found, table, form)
-        if response is not None:
-            return response
-    _badge_a_redrawn_page(request, found)
+
+
+def _editor(request, campaign, table):
+    form, offered = _table_form(request, campaign, table)
+    return _table_props(request, campaign, table, form, offered)
+
+
+def _render_editor(request, campaign, table, page):
+    from n26.core.views.campaigns import _badge_a_redrawn_page
+
+    _badge_a_redrawn_page(request, campaign)
     return render(
         request,
         "n26/campaign_table.html",
-        {
-            "campaign": found,
-            "table": table,
-            "page": _table_props(request, found, table, form, offered),
-        },
+        {"campaign": campaign, "table": table, "page": page},
     )
 
 
-def _add_entry(request, campaign, table, form):
-    from n26.core.operations import Refusal
+def campaign_table_page(request, pk, table_pk):
+    from n26.core.views.campaigns import _own_campaign_or_404
 
-    payload = {
-        "table": str(table.pk),
-        "asset": request.POST.get("asset") or "",
-        "roll_low": _posted_roll(request, "roll_low"),
-        "roll_high": _posted_roll(request, "roll_high"),
-    }
-    replayed = _replay(request, campaign, "add", payload)
-    if replayed is not None:
-        return replayed
-    if not form.is_valid():
-        if accepts_json(request):
-            return respond(request, Outcome(errors=form_errors(form)))
-        return None
-    asset = form.cleaned_data["asset"]
-    roll_low = form.cleaned_data["roll_low"]
-    roll_high = form.cleaned_data["roll_high"]
+    campaign = _own_campaign_or_404(
+        request, pk, with_owner_badge=request.method == "GET"
+    )
+    if request.method == "POST":
+        return _edit_entry(request, campaign, table_pk)
+    table = _own_table(campaign, table_pk)
+    page = _editor(request, campaign, table)
+    if accepts_json(request):
+        return JsonResponse(page)
+    return _render_editor(request, campaign, table, page)
 
-    def apply(act):
-        try:
-            entry = act.add_table_entry(
-                table, asset, roll_low=roll_low, roll_high=roll_high
-            )
-        except ValidationError as refused:
-            for message in refused.messages:
-                form.add_error(None, message)
-            raise CommandRefusal(Outcome(errors=form_errors(form))) from None
-        except Refusal as refused:
-            form.add_error(None, str(refused))
-            raise CommandRefusal(Outcome(errors=form_errors(form))) from None
-        return Outcome(
-            message=f"Added {entry.label} to {table}.",
-            next_url=_table_url(campaign, table),
+
+def remove_table_entry_page(request, pk, table_pk, entry_pk):
+    from n26.core.views.campaigns import _own_campaign_or_404
+
+    campaign = _own_campaign_or_404(request, pk, with_owner_badge=False)
+    if request.method != "POST":
+        return redirect(_table_url(campaign, _own_table(campaign, table_pk)))
+    return _edit_entry(request, campaign, table_pk, entry_pk=entry_pk)
+
+
+def _edit_entry(request, campaign, table_pk, *, entry_pk=None):
+    """Serialise changes, including permission and preview checks, with the campaign."""
+    from n26.core.campaigns import campaign_operation
+    from n26.core.views.campaign_commands import check_owner
+
+    adding = entry_pk is None
+    command = "add" if adding else "remove"
+    payload: dict = {"table": str(table_pk)}
+    if adding:
+        payload.update(
+            asset=request.POST.get("asset") or "",
+            roll_low=_posted_roll(request, "roll_low"),
+            roll_high=_posted_roll(request, "roll_high"),
         )
+    else:
+        payload["entry"] = str(entry_pk)
+    revision = request.POST.get("revision")
+    if revision is not None:
+        payload["revision"] = revision
+    json = accepts_json(request)
+    key = posted_key(request)
+    with campaign_operation(campaign, actor=request.user) as act:
+        check_owner(act)
+        table = _own_table(campaign, table_pk)
+        back = _table_url(campaign, table)
+        if key is None and (json or request.POST.get("request_key")):
+            return respond(
+                request,
+                Outcome(errors={"request_key": [KEY_MESSAGE]}, next_url=back),
+                redirect_errors=True,
+            )
 
-    return _apply(request, campaign, "add", payload, apply)
+        # A successful removal has already deleted its row. Look up the receipt
+        # before validating mutable choices or comparing table revisions.
+        prior = _recall(campaign, request.user, key, command, payload) if key else None
+        if prior is not None:
+            outcome = prior
+        else:
+            form, offered = _table_form(request, campaign, table, data=request.POST)
+            outcome = _write_entry(act, table, entry_pk, revision, form, offered)
+            if key and outcome.errors is None:
+                _remember(campaign, request.user, key, command, payload, outcome)
+
+        if outcome.errors:
+            if json:
+                # Only a rejection after the locked receipt check can resolve a
+                # retry whose original response never reached the browser.
+                return JsonResponse(
+                    {
+                        "requestKey": str(key),
+                        "errors": outcome.errors,
+                        "page": _editor(request, campaign, table),
+                    },
+                    status=outcome.status,
+                )
+            if adding and prior is None and outcome.status == 422:
+                page = _table_props(request, campaign, table, form, offered)
+                page["errors"] = outcome.errors
+                return _render_editor(request, campaign, table, page)
+            messages.error(request, first_message(outcome.errors))
+            return redirect(back)
+
+        if not json:
+            return respond(request, outcome)
+        result = {
+            "requestKey": str(key),
+            "notice": "This change was already saved." if prior else outcome.message,
+            "page": _editor(request, campaign, table),
+        }
+        # Forms loaded before live editing still follow the saved destination.
+        if revision is None:
+            result["nextUrl"] = back
+        return JsonResponse(result)
+
+
+def _write_entry(act, table, entry_pk, revision, form, offered):
+    from n26.core.operations import Refusal
+    from n26.library.models import AssetTableEntry
+
+    campaign = act.campaign
+    if revision is not None:
+        rows = _entries(table)
+        if revision != _revision(table, rows, offered):
+            return Outcome(
+                errors={
+                    "__all__": [
+                        "This table has changed. Review the latest results before saving."
+                    ]
+                },
+                status=409,
+            )
+    if entry_pk is not None:
+        try:
+            entry = get_object_or_404(
+                AssetTableEntry.objects.select_related("asset"),
+                pk=entry_pk,
+                table=table,
+            )
+        except ValidationError:
+            raise Http404("No such entry on this table") from None
+        label = entry.label
+        act.remove_table_entry(entry)
+        message = f"Removed {label} from {table}."
+    else:
+        if not form.is_valid():
+            return Outcome(errors=form_errors(form))
+        try:
+            entry = act.add_table_entry(table, **form.cleaned_data)
+        except ValidationError as refused:
+            return Outcome(errors={"__all__": refused.messages})
+        except Refusal as refused:
+            return Outcome(errors={"__all__": [refused.public_message]})
+        message = f"Added {entry.label} to {table}."
+    return Outcome(message=message, next_url=_table_url(campaign, table))
 
 
 def _coverage_notice(table, rows):
     if not table.dice:
         return None
     said = table.coverage(rows)
+    summary = f"{said.covered} of {said.total} rolls covered."
     if said.whole:
-        summary = f"{said.covered} of {said.total} rolls covered."
         lines = []
     else:
         unclaimed = ", ".join(str(roll) for roll in said.unclaimed)
-        summary = f"{said.covered} of {said.total} rolls covered"
         if unclaimed:
-            summary += f" — {unclaimed} unclaimed"
-        summary += "."
+            summary += f" No result for {unclaimed}."
         lines = [
             (
                 f"{roll} is claimed by more than one result — "
@@ -701,17 +805,22 @@ def _coverage_notice(table, rows):
         "tone": "success" if said.whole else "warning",
         "summary": summary,
         "lines": lines,
+        "nextRoll": next(iter(said.unclaimed), None),
     }
 
 
-def _table_rows(campaign, table):
+def _entries(table):
     from django.db.models import F
 
-    rows = list(
+    return list(
         table.entries.select_related("asset").order_by(
-            F("roll_low").asc(nulls_last=True), "position", "asset__name"
+            F("roll_low").asc(nulls_last=True), "position", "asset__name", "pk"
         )
     )
+
+
+def _table_rows(campaign, table):
+    rows = _entries(table)
     return rows, [
         {
             "entry": str(entry.pk),
@@ -734,13 +843,9 @@ def _table_props(request, campaign, table, form, offered):
     rows, listed = _table_rows(campaign, table)
     submitted = str(form["asset"].value() or "")
     if table.dice:
-        lead = (
-            f"Rolled with a {table.get_dice_display()}. Every roll the die can "
-            f"make should land on exactly one {label}: give each {label} the "
-            "lowest and highest roll that lands on it."
-        )
+        lead = f"Rolled with a {table.get_dice_display()}. Assign each roll to one {label}."
     else:
-        lead = "A plain list, not rolled for."
+        lead = f"Choose {plural} from this list without rolling."
     page = _base(
         request,
         campaign,
@@ -758,6 +863,7 @@ def _table_props(request, campaign, table, form, offered):
     values = {
         "request_key": str(uuid4()),
         "asset": submitted,
+        "revision": _revision(table, rows, offered),
     }
     if table.dice:
         values["roll_low"] = (
@@ -769,13 +875,17 @@ def _table_props(request, campaign, table, form, offered):
     page["values"] = values
     page["rolled"] = bool(table.dice)
     page["listTitle"] = table.asset_type.plural
-    page["emptyList"] = f"No {plural} yet. Add the {plural} a roll can land on."
+    page["emptyList"] = (
+        f"No {plural} yet. Add the {plural} a roll can land on."
+        if table.dice
+        else f"No {plural} yet."
+    )
     page["removeTitle"] = f"Remove this {label}"
     page["rows"] = listed
     page["coverage"] = _coverage_notice(table, rows)
     page["addTitle"] = f"Add a {label}"
     page["assetLegend"] = table.asset_type.label_singular
-    page["assetDescription"] = f"The {plural} available to this campaign."
+    page["assetPlaceholder"] = f"Choose a {label}"
     page["assets"] = [
         {"value": str(asset.pk), "label": asset.name} for asset in offered
     ]
@@ -784,11 +894,8 @@ def _table_props(request, campaign, table, form, offered):
         f"This campaign has no {plural} yet. Create one from the campaign page first."
     )
     page["lowLabel"] = "Lowest roll"
-    page["lowDescription"] = "The lowest roll that lands here."
     page["highLabel"] = "Highest roll"
-    page["highDescription"] = (
-        "The highest roll that lands here. Leave blank for a band of one roll."
-    )
+    page["highDescription"] = "Leave blank for one roll."
     page["breadcrumbs"] = _trail(
         campaign,
         ("Tables", _tables_url(campaign)),
@@ -796,46 +903,3 @@ def _table_props(request, campaign, table, form, offered):
         (str(table), ""),
     )
     return page
-
-
-def remove_table_entry_page(request, pk, table_pk, entry_pk):
-    from n26.core.campaigns import campaign_operation
-    from n26.core.views.campaigns import _own_campaign_or_404
-    from n26.library.models import AssetTableEntry
-
-    found = _own_campaign_or_404(request, pk, with_owner_badge=False)
-    table = _own_table(found, table_pk)
-    back = _table_url(found, table)
-    if request.method != "POST":
-        return redirect(back)
-    if not accepts_json(request):
-        try:
-            entry = get_object_or_404(
-                AssetTableEntry.objects.select_related("asset"),
-                pk=entry_pk,
-                table=table,
-            )
-        except ValidationError:
-            raise Http404("No such entry on this table") from None
-        label = entry.label
-        with campaign_operation(found, actor=request.user) as act:
-            act.remove_table_entry(entry)
-        messages.success(request, f"Removed {label} from {table}.")
-        return redirect(back)
-
-    payload = {"table": str(table.pk), "entry": str(entry_pk)}
-
-    def apply(act):
-        try:
-            entry = get_object_or_404(
-                AssetTableEntry.objects.select_related("asset"),
-                pk=entry_pk,
-                table=table,
-            )
-        except ValidationError:
-            raise Http404("No such entry on this table") from None
-        label = entry.label
-        act.remove_table_entry(entry)
-        return Outcome(message=f"Removed {label} from {table}.", next_url=back)
-
-    return _apply(request, found, "remove", payload, apply)
