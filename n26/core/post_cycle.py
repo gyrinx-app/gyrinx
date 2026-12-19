@@ -26,7 +26,6 @@ from n26.core.models import (
 from n26.core.models.cycle import CycleIncomeReceipt
 from n26.core.operations import Refusal
 from n26.core.status import OUT_OF_ACTION, Status
-from n26.library.fighter_action_content import is_standard_action
 from n26.library.income import is_income_counter
 from n26.library.models import Action
 
@@ -167,6 +166,9 @@ def action_review(record):
     uses = [row for row in history if row["fighter_id"] == record.fighter_id]
     prior = {row["action_id"] for row in uses}
     ordinary = {row["action_id"] for row in uses if not row["review__additional_use"]}
+    allowed_repeat = record.action.allow_repeat_in_cycle and ordinary == {
+        record.action_id
+    }
     additional_use = (
         record.outcome_id
         and record.action.outcomes.filter(
@@ -201,20 +203,20 @@ def action_review(record):
                 f"{record.fighter.name} was selected for {row['action__name']} in {record.cycle.name} and normally gives up their own action that cycle."
             )
             break
+    repeated_use = False
     if additional_use:
-        if any(
+        repeated_use = any(
             row["action_id"] == record.action_id
             and row["outcome_id"] == record.outcome_id
             and row["review__additional_use"]
             for row in uses
-        ):
+        )
+        if repeated_use:
             warnings.append(
                 f"{record.fighter.name} has already used {record.outcome} in {record.cycle.name}. Continuing records another use."
             )
-    elif ordinary and not (
-        record.action_id in prior
-        and is_standard_action(record.action, "Suit Evolution")
-    ):
+    elif ordinary and not allowed_repeat:
+        repeated_use = record.action_id in ordinary
         warnings.append(
             f"{record.fighter.name} has already taken a post-cycle action in {record.cycle.name}. "
             "Continuing records another action for this cycle."
@@ -232,7 +234,7 @@ def action_review(record):
     if status in OUT_OF_ACTION and not repairing_critical:
         warnings.append(f"{record.fighter.name} is {Status(status).label.lower()}.")
     if (
-        record.action_id in prior
+        repeated_use
         and record.outcome_id
         and record.outcome.apply_changes_id
         and record.outcome.apply_changes.changes.filter(

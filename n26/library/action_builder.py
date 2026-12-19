@@ -491,6 +491,9 @@ def create_from_draft(raw):
     ended_cycle = draft.get("requiresEndedCycle", False)
     if not isinstance(ended_cycle, bool):
         raise ValidationError("Choose where the action starts.")
+    repeat = draft.get("allowRepeatInCycle", False)
+    if not isinstance(repeat, bool):
+        raise ValidationError("Choose whether a fighter can repeat this action.")
     raw_limit = draft.get("cycleFighterLimit")
     limit = (
         None
@@ -606,6 +609,7 @@ def create_from_draft(raw):
         timing,
         outcomes=(),
         requires_ended_cycle=ended_cycle,
+        allow_repeat_in_cycle=repeat,
         warn_selected_fighter_action=warn,
         cycle_fighter_limit=limit,
         use_price=price,

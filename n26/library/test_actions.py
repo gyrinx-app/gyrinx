@@ -98,6 +98,22 @@ def test_action_edit_explains_conflicting_cycle_rules(default_pack):
         action.clean()
 
 
+def test_repeat_use_only_applies_to_unearned_post_cycle_actions():
+    action = authoring.create_action("Study", "post_cycle", allow_repeat_in_cycle=True)
+    action.clean()
+    with pytest.raises(ValidationError, match="repeat use"):
+        authoring.create_action("Initiation", "recruitment", allow_repeat_in_cycle=True)
+    rule = authoring.battle_allowance_rule(5)
+    with pytest.raises(ValidationError, match="repeat use"):
+        authoring.create_action(
+            "Bonus", "post_cycle", allowance_rule=rule, allow_repeat_in_cycle=True
+        )
+    action.battle_allowance_rule = rule
+    with pytest.raises(ValidationError, match="repeat use"):
+        action.clean()
+    assert not Action.objects.filter(name__in=["Initiation", "Bonus"]).exists()
+
+
 def test_action_authoring_rejects_an_allowance_and_price_without_partial_rows():
     rule = authoring.recruitment_allowance_rule()
     before = (Action.objects.count(), ActionPriceComponent.objects.count())

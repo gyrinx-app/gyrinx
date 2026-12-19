@@ -797,6 +797,11 @@ spends **4 Kill Count** to augment an item or clear glitches. Suit Maintenance
 spends **100¢** to clear glitches. Recruitment augmentation uses an earned
 recruitment allowance. Granting an action does not spend these resources.
 
+Suit Evolution has **May repeat this action** enabled. A fighter with 8 Kill
+Count can use it twice in a cycle. To allow this on another action, choose
+**after a cycle**, leave the earned allowance blank and enable **May repeat
+this action**. Each fighter still counts once towards any gang fighter limit.
+
 ### Check action access
 
 The **Spyrer** subtype grants **Suit Evolution** and **Suit Maintenance**. Its

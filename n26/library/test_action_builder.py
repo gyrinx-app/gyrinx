@@ -367,6 +367,22 @@ class TestCreatingAnAction:
         assert action.outcomes.get().outcome == existing
         assert Outcome.objects.count() == 1
 
+    def test_repeat_use_is_optional_and_must_be_a_boolean(self, default_pack):
+        spec = {
+            "name": "Recover salvage",
+            "operation": "changes",
+            "changes": [{"kind": "credits", "amount": "17"}],
+        }
+        with pytest.raises(ValidationError, match="repeat"):
+            create_from_draft(
+                draft(name="Yard shift", outcomes=[spec], allowRepeatInCycle="false")
+            )
+        repeat = create_from_draft(
+            draft(name="Yard shift", outcomes=[spec], allowRepeatInCycle=True)
+        )
+        assert repeat.allow_repeat_in_cycle
+        assert repeat.use_price.get().amount == 100
+
     def test_a_credit_reward_can_be_the_whole_outcome(self, default_pack):
         action = create_from_draft(
             draft(
@@ -384,6 +400,7 @@ class TestCreatingAnAction:
 
         changes = action.outcomes.get().outcome.apply_changes
         assert changes.changes.get().give_gang_credits.amount == 15
+        assert not action.allow_repeat_in_cycle
 
     def test_an_invalid_price_rolls_back_all_new_content(self, default_pack):
         tier = SlotType.objects.create(name="Augmentation")

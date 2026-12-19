@@ -2518,6 +2518,7 @@ def _create_fighter_actions():
     from n26.library.models import ActionOutcome, ActionPriceComponent
 
     for name, timing, outcomes, rule_kind, price in definitions:
+        repeat = name == "Suit Evolution"
         action = Action.objects.filter(
             pack=pack, name__iexact=name, qualifier=""
         ).first()
@@ -2530,10 +2531,18 @@ def _create_fighter_actions():
                 )
             )
             authoring.create_action(
-                name, timing, outcomes=outcomes, allowance_rule=rule, use_price=price
+                name,
+                timing,
+                outcomes=outcomes,
+                allowance_rule=rule,
+                use_price=price,
+                allow_repeat_in_cycle=repeat,
             )
             continue
         changed_fields = []
+        if repeat and not action.allow_repeat_in_cycle:
+            action.allow_repeat_in_cycle = True
+            changed_fields.append("allow_repeat_in_cycle")
         if action.timing != timing:
             action.timing = timing
             changed_fields.append("timing")
@@ -2670,6 +2679,8 @@ def _check_fighter_actions():
     if not actions["Recruitment augmentation"].recruitment_allowance_rule_id:
         return incomplete()
     if not actions["Advancement"].rank_allowance_rule_id:
+        return incomplete()
+    if not actions["Suit Evolution"].allow_repeat_in_cycle:
         return incomplete()
     evolution_price = list(
         actions["Suit Evolution"].use_price.values_list(

@@ -169,6 +169,12 @@ class Action(Content, Assignable, UsableBy):
         default=False,
         help_text="Start this action from an ended cycle’s post-cycle sequence.",
     )
+    allow_repeat_in_cycle = models.BooleanField(
+        default=False,
+        db_default=False,
+        verbose_name="May repeat this action",
+        help_text="Players still see a warning if the fighter takes a different action in the same cycle.",
+    )
     foundation_key = models.SlugField(
         max_length=80,
         null=True,
@@ -241,6 +247,16 @@ class Action(Content, Assignable, UsableBy):
                 name="ended_cycle_action_free_of_allowances",
             ),
             models.CheckConstraint(
+                condition=models.Q(allow_repeat_in_cycle=False)
+                | models.Q(
+                    timing="post_cycle",
+                    recruitment_allowance_rule__isnull=True,
+                    battle_allowance_rule__isnull=True,
+                    rank_allowance_rule__isnull=True,
+                ),
+                name="repeat_action_free_of_allowances",
+            ),
+            models.CheckConstraint(
                 condition=models.Q(cycle_fighter_limit__isnull=True)
                 | models.Q(requires_ended_cycle=True),
                 name="cycle_limit_requires_ended_cycle",
@@ -284,10 +300,17 @@ class Action(Content, Assignable, UsableBy):
         allowance_rule,
         cycle_fighter_limit,
         warn_selected_fighter_action,
+        allow_repeat_in_cycle,
     ):
         if requires_ended_cycle and (timing != cls.Timing.POST_CYCLE or allowance_rule):
             raise ValidationError(
                 "An ended-cycle action needs after-cycle timing and cannot use earned allowances."
+            )
+        if allow_repeat_in_cycle and (
+            timing != cls.Timing.POST_CYCLE or allowance_rule
+        ):
+            raise ValidationError(
+                "Only after-cycle actions without earned allowances can allow repeat use."
             )
         if warn_selected_fighter_action and not requires_ended_cycle:
             raise ValidationError(
@@ -316,6 +339,7 @@ class Action(Content, Assignable, UsableBy):
             self.allowance_rule,
             self.cycle_fighter_limit,
             self.warn_selected_fighter_action,
+            self.allow_repeat_in_cycle,
         )
         if self.allowance_rule and self.pk and self.use_price.exists():
             raise ValidationError(
