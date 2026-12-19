@@ -49,9 +49,9 @@ In the menu layout, reserve the slot whenever artwork sits beside the figures so
     </div>
 
     {% if layout == "menu" %}
-        <div class="n26-gang-totals contents items-center gap-3 @md:flex">
+        <div class="n26-gang-totals">
             {% with artwork=type_icon|safe_artwork %}
-                <span class="n26-icon-inline text-ink-800 dark:text-ink-200 {% if not artwork %}hidden @md:inline-flex{% endif %}"
+                <span class="n26-icon-inline text-ink-800 dark:text-ink-200"
                       aria-hidden="true">{{ artwork }}</span>
             {% endwith %}
             <c-n26.wealth :sheet="sheet" lead="models" class="min-w-0 flex-1 [grid-area:figures]" />
@@ -63,7 +63,7 @@ In the menu layout, reserve the slot whenever artwork sits beside the figures so
 
     <div class="relative [grid-area:actions] flex shrink-0 flex-col
                 items-stretch gap-2 justify-self-end
-                @2xl:flex-row @2xl:items-center">
+                @md:flex-row @md:items-center">
         {% if layout == "menu" and static_menu %}
             <details class="relative text-sm">
                 <summary aria-label="Actions for {{ name }}" class="cursor-pointer focus-ring">Actions</summary>

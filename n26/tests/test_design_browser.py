@@ -120,6 +120,38 @@ def check_gang_row_order(page, name):
     expect(first_figure).to_be_focused()
 
 
+def check_dashboard_grid(page):
+    # Home narrows the list when the changelog moves alongside it.
+    row = page.locator(".n26-gang-row").first
+    menu = row.get_by_role("button", name="Actions for")
+    original = page.viewport_size
+    try:
+        for width in (688, 1032, 544):
+            page.set_viewport_size({**original, "width": width})
+            name = row.locator(".n26-gang-name").bounding_box()
+            figures = row.locator("dl").bounding_box()
+            action = menu.bounding_box()
+            if width == 544:
+                # On a narrow row the menu stays with the name. All five
+                # figures use the space below, including the artwork column.
+                assert figures["y"] >= action["y"] + action["height"]
+                assert abs(figures["x"] - name["x"]) <= 1
+                assert (
+                    abs(figures["x"] + figures["width"] - action["x"] - action["width"])
+                    <= 1
+                )
+            else:
+                # The figures sit between the name and menu on one row.
+                assert name["x"] + name["width"] <= figures["x"]
+                assert figures["x"] + figures["width"] <= action["x"]
+                centre = figures["y"] + figures["height"] / 2
+                for box in (name, action):
+                    assert box["y"] <= centre <= box["y"] + box["height"]
+            check_gang_values(row)
+    finally:
+        page.set_viewport_size(original)
+
+
 def check_gang_rows(page):
     # The page can fit while wealth runs underneath an action or the Print link.
     rows = page.locator("#demo-menu [data-record-row], #demo-table [data-record-row]")
@@ -149,6 +181,15 @@ def check_gang_rows(page):
         )""")
         for values in zip(*columns, strict=True):
             assert max(values) - min(values) <= 1, values
+
+        # Print needs room beside View gang at the point where Home can
+        # already fit the figures alongside its single menu.
+        listing = page.locator("#demo-table [data-record-row]")
+        group = listing.first.locator("..")
+        group.evaluate("el => el.style.width = '36rem'")
+        for row in listing.all():
+            check_gang_values(row)
+        group.evaluate("el => el.style.removeProperty('width')")
 
         # A wide row fits large balances in one line. Inside a phone the
         # same amounts must remain visible without swiping the row link.
@@ -750,6 +791,8 @@ def capture(context, server, directory, theme, gang, campaign):
                 check_narrow_card_choices(page)
             if name in ("gangs", "dashboard"):
                 check_gang_row_order(page, name)
+            if name == "dashboard" and page.viewport_size["width"] == 1440:
+                check_dashboard_grid(page)
             if name == "gangs":
                 check_toggle_feedback(page)
             if name == "campaign":

@@ -92,7 +92,7 @@ function GangRow({ gang }: { gang: Gang }) {
                     )}
                 </Text>
             </div>
-            <div className="n26-gang-totals contents items-center gap-3 @md:flex">
+            <div className="n26-gang-totals">
                 {gang.artwork ? (
                     <Artwork
                         node={gang.artwork}
@@ -100,10 +100,7 @@ function GangRow({ gang }: { gang: Gang }) {
                         tone="ink"
                     />
                 ) : (
-                    <span
-                        className="n26-icon-inline hidden @md:inline-flex"
-                        aria-hidden="true"
-                    />
+                    <span className="n26-icon-inline" aria-hidden="true" />
                 )}
                 <div className="min-w-0 flex-1 [grid-area:figures]">
                     <GangListFigures gang={gang} />
