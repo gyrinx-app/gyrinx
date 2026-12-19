@@ -13,7 +13,7 @@ boxed puts the same heading and controls in the card header.
 flush removes card body padding when its contents supply their own, such as table cells.
 {% endcomment %}
 
-<c-vars title="" count="" count_id="" description="" help_text="" help_label="More about this section" actions="" id="" class="" heading_class="" :boxed="False" :flush="False" :subsection="False" />
+<c-vars title="" count="" count_id="" description="" help_text="" help_label="More about this section" actions="" :id="None" class="" heading_class="" :boxed="False" :flush="False" :subsection="False" />
 
 <section {% if id %}id="{{ id }}"{% endif %} class="min-w-0 flex flex-col gap-3 {% if id %}scroll-mt-24{% endif %} {% if boxed %}h-full{% endif %} {{ class }}">
     {% with rank=subsection|yesno:"group,section" %}

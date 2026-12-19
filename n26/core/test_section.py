@@ -41,7 +41,9 @@ def test_section_preserves_explicit_heading_style_and_count():
             '<c-n26.section title="Sequence" heading_class="text-sm" :subsection="True" count="Cycle 4" />'
         )
     )
-    heading = BeautifulSoup(template.render(Context()), "html.parser").h3
+    section = BeautifulSoup(template.render(Context()), "html.parser").section
+    assert not section.has_attr("id")
+    heading = section.h3
     assert "text-sm" in heading["class"]
     assert "text-base" not in heading["class"]
     assert "text-lg" not in heading["class"]
