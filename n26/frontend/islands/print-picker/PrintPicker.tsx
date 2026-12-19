@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { Checkbox, CheckboxCard, Stack, StatusText, Text } from "../../ui";
 
 export type PrintWeapon = {
@@ -41,6 +41,33 @@ export type PrintPickerProps = {
     focus?: { name: string; value: string } | null;
 };
 
+export type Picked = {
+    fighters: Set<string>;
+    weapons: Set<string>;
+};
+
+export function initialSelection({ models, shown }: PrintPickerProps): Picked {
+    return {
+        fighters: new Set(
+            models
+                .filter((m) => shown?.fighters[m.id] ?? m.ticked)
+                .map((m) => m.id),
+        ),
+        weapons: new Set(
+            models.flatMap((m) =>
+                m.weapons
+                    .filter((w) => shown?.weapons[w.id] ?? w.ticked)
+                    .map((w) => w.id),
+            ),
+        ),
+    };
+}
+
+type Controls = {
+    picked: Picked;
+    onChange: (picked: Picked) => void;
+};
+
 /**
  * Submit fighter and weapon selections through the containing form. Disabled
  * weapon checkboxes retain their state but submit nothing while their model is
@@ -53,33 +80,12 @@ export function PrintPicker({
     marker,
     slotBudget,
     models,
-    shown,
+    picked,
+    onChange,
     focus = null,
-}: PrintPickerProps) {
+}: PrintPickerProps & Controls) {
     const root = useRef<HTMLDivElement>(null);
-    const [pickedModels, setPickedModels] = useState(
-        () =>
-            new Set(
-                models
-                    .filter(
-                        (model) => shown?.fighters[model.id] ?? model.ticked,
-                    )
-                    .map((model) => model.id),
-            ),
-    );
-    const [pickedWeapons, setPickedWeapons] = useState(
-        () =>
-            new Set(
-                models.flatMap((model) =>
-                    model.weapons
-                        .filter(
-                            (weapon) =>
-                                shown?.weapons[weapon.id] ?? weapon.ticked,
-                        )
-                        .map((weapon) => weapon.id),
-                ),
-            ),
-    );
+    const { fighters: pickedModels, weapons: pickedWeapons } = picked;
 
     useLayoutEffect(() => {
         if (!focus) return;
@@ -101,17 +107,11 @@ export function PrintPicker({
         box?.focus();
     }, [focus, models]);
 
-    function toggle(
-        set: (update: (previous: Set<string>) => Set<string>) => void,
-        id: string,
-        on: boolean,
-    ) {
-        set((previous) => {
-            const next = new Set(previous);
-            if (on) next.add(id);
-            else next.delete(id);
-            return next;
-        });
+    function toggle(field: keyof Picked, id: string, on: boolean) {
+        const next = new Set(picked[field]);
+        if (on) next.add(id);
+        else next.delete(id);
+        onChange({ ...picked, [field]: next });
     }
 
     const total = models
@@ -145,7 +145,7 @@ export function PrintPicker({
                             description={model.profileName}
                             checked={picked}
                             onCheckedChange={(on) =>
-                                toggle(setPickedModels, model.id, on)
+                                toggle("fighters", model.id, on)
                             }
                             meta={
                                 <>
@@ -186,7 +186,7 @@ export function PrintPicker({
                                             disabled={!picked}
                                             onChange={(event) =>
                                                 toggle(
-                                                    setPickedWeapons,
+                                                    "weapons",
                                                     weapon.id,
                                                     event.target.checked,
                                                 )

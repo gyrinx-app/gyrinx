@@ -1,13 +1,6 @@
 {% extends "n26/layouts/base.html" %}
 {% load navigation react %}
-{% comment %}
-Use one form for new and saved print selections. Owners may save configurations by POST;
-non-owners submit a GET directly to the print page without configuration editing.
-{% endcomment %}
 {% block head_title %}Print {{ gang.name }}{% endblock head_title %}
-{% comment %}
-The switcher supplies the navigation heading; leave the separate heading block empty.
-{% endcomment %}
 {% block nav_switcher %}
     {% gang_switcher gang as gang_switcher_ %}
     <c-n26.quick-switcher.of :switcher="gang_switcher_" hotkey="f" />
@@ -16,138 +9,128 @@ The switcher supplies the navigation heading; leave the separate heading block e
     {% include "n26/_nav.html" with here="gangs" %}
 {% endblock %}
 {% block content %}
-    <c-n26.form-page action="{{ form_action }}"
-                     method="{{ form_method }}"
-                     :form="setup_errors"
-                     title="Print {{ gang.name }}"
-                     lead="{{ lead }}"
-                     submit_label="Print"
-                     submit_variant="primary"
-                     cancel_url="{% url 'n26-gang' gang.pk %}">
-        <c-slot name="breadcrumb">
-            <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item>
-                    <c-n26.user-link :user="gang.owner" tone="current" />
-                </c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{% url 'n26-gang' gang.pk %}">{{ gang.name }}</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item :current="True">
-                    Print
-                </c-ui.breadcrumbs.item>
-            </c-ui.breadcrumbs>
-        </c-slot>
-        {% comment %}
-        Include CSRF only on the owner's POST, avoiding token exposure through GET URLs.
-        {% endcomment %}
-        {% if yours %}
-            {% csrf_token %}
-            {% if loaded_config %}<input type="hidden" name="config" value="{{ loaded_config }}">{% endif %}
-        {% else %}
-            {# Mark explicit URL selection for _what_to_print. #}
-            <input type="hidden" name="pick" value="1">
-        {% endif %}
-        {% if saved %}
-            <section class="space-y-4">
-                <h2 class="text-xl font-semibold text-ink-900 dark:text-ink-100">Previously printed</h2>
-                <div class="flex flex-col divide-y divide-box-border rounded-box border border-box-border">
-                    {% for config in saved %}
-                        <div class="flex flex-wrap items-center gap-2 p-3">
-                            <div class="min-w-0 flex-1">
-                                <p class="font-medium text-ink-900 dark:text-ink-100">{{ config.name }}</p>
-                                <p class="text-sm text-muted">
-                                    {{ config.model_count }} model{{ config.model_count|pluralize }}
-                                    {% if not config.include_header %}· no header{% endif %}
-                                    {% if not config.include_stash %}· no stash{% endif %}
-                                    {% if not config.include_notes %}· no notes, pictures, or space to write{% endif %}
-                                    {% if config.orientation == "landscape" %}· landscape{% endif %}
-                                </p>
-                            </div>
-                            <div class="flex shrink-0 items-center gap-2">
-                                {% comment %}
-                                Only owners can edit saved setups; readers with print
-                                access can reuse them.
-                                {% endcomment %}
-                                {% if yours %}
-                                    <c-ui.button size="sm"
-                                                 variant="default"
-                                                 href="{% url 'n26-print-setup' gang.pk %}?config={{ config.pk }}">Edit</c-ui.button>
-                                {% endif %}
-                                <c-ui.button size="sm"
-                                             variant="primary"
-                                             href="{% url 'n26-print' gang.pk %}?config={{ config.pk }}">Print</c-ui.button>
-                            </div>
-                        </div>
-                    {% endfor %}
-                </div>
-            </section>
-            <c-n26.divider label="or set up a new print" icon="printer" />
-        {% endif %}
-        <c-n26.form-section title="{{ setup_title }}" :boxed="True">
+    {% react_host "print-picker" print_picker %}
+        {# Keep a usable form until the print editor mounts, including with scripts off. #}
+        <c-n26.form-page action="{{ form_action }}"
+                         method="{{ form_method }}"
+                         :form="setup_errors"
+                         title="Print {{ gang.name }}"
+                         lead="{{ lead }}"
+                         submit_label="Print"
+                         submit_variant="primary"
+                         cancel_url="{% url 'n26-gang' gang.pk %}">
+            <c-slot name="breadcrumb">
+                <c-ui.breadcrumbs>
+                    <c-ui.breadcrumbs.item>
+                        <c-n26.user-link :user="gang.owner" tone="current" />
+                    </c-ui.breadcrumbs.item>
+                    <c-ui.breadcrumbs.item href="{% url 'n26-gang' gang.pk %}">{{ gang.name }}</c-ui.breadcrumbs.item>
+                    <c-ui.breadcrumbs.item :current="True">
+                        Print
+                    </c-ui.breadcrumbs.item>
+                </c-ui.breadcrumbs>
+            </c-slot>
             {% if yours %}
-                <c-ui.field label="Setup name"
-                            description="Optional — a named setup is saved and listed here for next time."
-                            for="print-name">
-                    <c-ui.input id="print-name"
-                                name="name"
-                                autocomplete="off"
-                                value="{{ setup_name }}" />
-                </c-ui.field>
+                {% csrf_token %}
+                <input type="hidden" name="revision" value="{{ print_picker.revision }}">
+                <input type="hidden"
+                       name="scratch_revision"
+                       value="{{ print_picker.scratchRevision }}">
+                {% if loaded_config %}<input type="hidden" name="config" value="{{ loaded_config }}">{% endif %}
+            {% else %}
+                <input type="hidden" name="pick" value="1">
             {% endif %}
-            {% comment %}
-            Use independent native inputs because the kit checkbox requires group state.
-            {% endcomment %}
-            <div class="flex flex-col gap-1">
-                <label class="flex min-h-9 cursor-pointer items-center gap-2.5">
-                    <input type="checkbox"
-                           name="include_header"
-                           {% if include_header %}checked{% endif %}
-                           class="size-4 shrink-0 accent-[var(--color-accent)] focus-ring">
-                    <span class="text-sm text-ink-900 dark:text-ink-100">Include the gang header</span>
-                </label>
-                <label class="flex min-h-9 cursor-pointer items-center gap-2.5">
-                    <input type="checkbox"
-                           name="include_stash"
-                           {% if include_stash %}checked{% endif %}
-                           class="size-4 shrink-0 accent-[var(--color-accent)] focus-ring">
-                    <span class="text-sm text-ink-900 dark:text-ink-100">Include the stash</span>
-                </label>
-                <label class="flex min-h-9 cursor-pointer items-center gap-2.5">
-                    <input type="checkbox"
-                           name="include_notes"
-                           {% if include_notes %}checked{% endif %}
-                           class="size-4 shrink-0 accent-[var(--color-accent)] focus-ring">
-                    <span class="text-sm text-ink-900 dark:text-ink-100">Include notes, pictures, and space to write</span>
-                </label>
-            </div>
-            <fieldset class="flex flex-col gap-1">
-                <legend class="text-sm font-medium text-ink-900 dark:text-ink-100">Paper</legend>
-                <label class="flex min-h-9 cursor-pointer items-center gap-2.5">
-                    <input type="radio"
-                           name="orientation"
-                           value="portrait"
-                           {% if orientation != "landscape" %}checked{% endif %}
-                           class="size-4 shrink-0 accent-[var(--color-accent)] focus-ring">
-                    <span class="text-sm text-ink-900 dark:text-ink-100">Portrait, two cards across</span>
-                </label>
-                <label class="flex min-h-9 cursor-pointer items-center gap-2.5">
-                    <input type="radio"
-                           name="orientation"
-                           value="landscape"
-                           {% if orientation == "landscape" %}checked{% endif %}
-                           class="size-4 shrink-0 accent-[var(--color-accent)] focus-ring">
-                    <span class="text-sm text-ink-900 dark:text-ink-100">Landscape, three cards across</span>
-                </label>
-                <p class="text-sm text-muted">Pick the same orientation in your print dialog.</p>
-            </fieldset>
-        </c-n26.form-section>
-        <c-n26.form-section title="Models"
-                            :boxed="True"
-                            description="Tick who gets a card, and which of their weapons show on it.">
-            {% comment %}
-            Keep native checkbox fallbacks and the selection marker until React mounts.
-            Leave fallback weapon boxes enabled; the server excludes weapons whose model
-            is unticked.
-            {% endcomment %}
-            {% react_host "print-picker" print_picker %}
+            {% if saved %}
+                <section class="space-y-4">
+                    <h2 class="text-xl font-semibold text-ink-900 dark:text-ink-100">Previously printed</h2>
+                    <div class="flex flex-col divide-y divide-box-border rounded-box border border-box-border">
+                        {% for config in saved %}
+                            <div class="flex flex-wrap items-center gap-2 p-3">
+                                <div class="min-w-0 flex-1">
+                                    <p class="font-medium text-ink-900 dark:text-ink-100">{{ config.name }}</p>
+                                    <p class="text-sm text-muted">
+                                        {{ config.model_count }} model{{ config.model_count|pluralize }}
+                                        {% if not config.include_header %}· no header{% endif %}
+                                        {% if not config.include_stash %}· no stash{% endif %}
+                                        {% if not config.include_notes %}· no notes, pictures, or space to write{% endif %}
+                                        {% if config.orientation == "landscape" %}· landscape{% endif %}
+                                    </p>
+                                </div>
+                                <div class="flex shrink-0 items-center gap-2">
+                                    {% if yours %}
+                                        <c-ui.button size="sm"
+                                                     variant="default"
+                                                     href="{% url 'n26-print-setup' gang.pk %}?config={{ config.pk }}">Edit</c-ui.button>
+                                    {% endif %}
+                                    <c-ui.button size="sm"
+                                                 variant="primary"
+                                                 href="{% url 'n26-print' gang.pk %}?config={{ config.pk }}">Print</c-ui.button>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </section>
+                <c-n26.divider label="or set up a new print" icon="printer" />
+            {% endif %}
+            <c-n26.form-section title="{{ setup_title }}" :boxed="True">
+                {% if yours %}
+                    <c-ui.field label="Setup name"
+                                description="Name this setup to use it again. Leave it blank to print once."
+                                :errors="setup_errors.name.errors"
+                                for="print-name">
+                        <c-ui.input id="print-name"
+                                    name="name"
+                                    autocomplete="off"
+                                    value="{{ setup_name }}" />
+                    </c-ui.field>
+                {% endif %}
+                <div class="flex flex-col gap-1">
+                    <label class="flex min-h-9 cursor-pointer items-center gap-2.5">
+                        <input type="checkbox"
+                               name="include_header"
+                               {% if include_header %}checked{% endif %}
+                               class="size-4 shrink-0 accent-[var(--color-accent)] focus-ring">
+                        <span class="text-sm text-ink-900 dark:text-ink-100">Include the gang header</span>
+                    </label>
+                    <label class="flex min-h-9 cursor-pointer items-center gap-2.5">
+                        <input type="checkbox"
+                               name="include_stash"
+                               {% if include_stash %}checked{% endif %}
+                               class="size-4 shrink-0 accent-[var(--color-accent)] focus-ring">
+                        <span class="text-sm text-ink-900 dark:text-ink-100">Include the stash</span>
+                    </label>
+                    <label class="flex min-h-9 cursor-pointer items-center gap-2.5">
+                        <input type="checkbox"
+                               name="include_notes"
+                               {% if include_notes %}checked{% endif %}
+                               class="size-4 shrink-0 accent-[var(--color-accent)] focus-ring">
+                        <span class="text-sm text-ink-900 dark:text-ink-100">Include notes, pictures, and space to write</span>
+                    </label>
+                </div>
+                <fieldset class="flex flex-col gap-1">
+                    <legend class="text-sm font-medium text-ink-900 dark:text-ink-100">Paper</legend>
+                    <label class="flex min-h-9 cursor-pointer items-center gap-2.5">
+                        <input type="radio"
+                               name="orientation"
+                               value="portrait"
+                               {% if orientation != "landscape" %}checked{% endif %}
+                               class="size-4 shrink-0 accent-[var(--color-accent)] focus-ring">
+                        <span class="text-sm text-ink-900 dark:text-ink-100">Portrait, two cards across</span>
+                    </label>
+                    <label class="flex min-h-9 cursor-pointer items-center gap-2.5">
+                        <input type="radio"
+                               name="orientation"
+                               value="landscape"
+                               {% if orientation == "landscape" %}checked{% endif %}
+                               class="size-4 shrink-0 accent-[var(--color-accent)] focus-ring">
+                        <span class="text-sm text-ink-900 dark:text-ink-100">Landscape, three cards across</span>
+                    </label>
+                    <p class="text-sm text-muted">Pick the same orientation in your print dialog.</p>
+                </fieldset>
+            </c-n26.form-section>
+            <c-n26.form-section title="Models"
+                                :boxed="True"
+                                description="Tick who gets a card, and which of their weapons show on it.">
                 <div class="space-y-4">
                     {% if print_picker.marker %}
                         <input type="hidden" name="{{ print_picker.marker }}" value="1">
@@ -190,7 +173,7 @@ The switcher supplies the navigation heading; leave the separate heading block e
                         </span>
                     </div>
                 </div>
-            {% endreact_host %}
-        </c-n26.form-section>
-    </c-n26.form-page>
+            </c-n26.form-section>
+        </c-n26.form-page>
+    {% endreact_host %}
 {% endblock content %}

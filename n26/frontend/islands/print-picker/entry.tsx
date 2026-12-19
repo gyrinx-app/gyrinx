@@ -1,7 +1,8 @@
 import { mount as mountRoot } from "../../runtime/mount";
-import { PrintPicker, type PrintPickerProps } from "./PrintPicker";
+import { PrintPage } from "./PrintSetup";
+import type { PrintSetupProps } from "./types";
 
-export function mount(element: HTMLElement, props: PrintPickerProps) {
+export function mount(element: HTMLElement, props: PrintSetupProps) {
     // Preserve selections and focus from before mounting, including
     // back/forward restoration. Keep weapon selections even when their
     // model disables them.
@@ -21,8 +22,33 @@ export function mount(element: HTMLElement, props: PrintPickerProps) {
         (active.name === "fighters" || active.name === "weapons")
             ? { name: active.name, value: active.value }
             : null;
-    return mountRoot(element, PrintPicker, {
+    const values = { ...props.values };
+    const initialFocus =
+        active instanceof HTMLInputElement && element.contains(active) && !focus
+            ? {
+                  name: active.name,
+                  value: active.value,
+                  start: active.selectionStart,
+                  end: active.selectionEnd,
+              }
+            : undefined;
+    for (const field of element.querySelectorAll<HTMLInputElement>("input")) {
+        const key = field.name;
+        if (key === "name") values.setup_name = field.value;
+        if (key === "orientation" && field.checked)
+            values.orientation =
+                field.value === "landscape" ? "landscape" : "portrait";
+        if (
+            key === "include_header" ||
+            key === "include_notes" ||
+            key === "include_stash"
+        )
+            values[key] = field.checked;
+    }
+    return mountRoot(element, PrintPage, {
         ...props,
+        values,
+        initialFocus,
         shown: { fighters: shown("fighters"), weapons: shown("weapons") },
         focus,
     });

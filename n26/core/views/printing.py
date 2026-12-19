@@ -7,13 +7,27 @@ for every print.
 """
 
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import ValidationError
 from django.db.models import Count
+from django.http import Http404, JsonResponse
+from django.middleware.csrf import get_token
 from django.shortcuts import redirect, render
 from django.template.defaultfilters import pluralize
 from django.urls import reverse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods
+from django.views.decorators.vary import vary_on_headers
 
-from n26.core.fields import to_ulid
+from n26.core.people import person_link
+from n26.core.print_setups import (
+    SetupChanged,
+    SetupForm,
+    save_setup,
+    selected_ids,
+    selected_weapons,
+    version,
+)
 from n26.core.views.permissions import _any_gang_or_404, _own_gang_or_404
 
 
@@ -140,31 +154,11 @@ def _gang_config(gang, config_id):
         return None
 
 
-def _ids(values):
-    """Parse valid identifiers and discard malformed values individually."""
-    kept = []
-    for value in values:
-        try:
-            kept.append(to_ulid(value))
-        except ValueError, AttributeError, TypeError:
-            continue
-    return kept
-
-
 def _weapons_named(gang, values, models):
-    """Resolve selected weapons belonging to this gang and the selected models."""
-    return set(_picked_weapons(gang, values, models).values_list("pk", flat=True))
-
-
-def _picked_weapons(gang, values, models):
-    """Filter weapon assignments by gang, selected identities and selected models."""
-    from n26.core.models import Assignment
-
-    return Assignment.objects.filter(
-        gang_root=gang,
-        weapon__isnull=False,
-        pk__in=_ids(values),
-        miniature_root__in=_ids(models),
+    return set(
+        selected_weapons(gang, values, selected_ids(models)).values_list(
+            "pk", flat=True
+        )
     )
 
 
@@ -194,7 +188,10 @@ def _what_to_print(request, gang, config):
         )
     if request.GET.get("pick"):
         return (
-            {str(model_id) for model_id in _ids(request.GET.getlist("fighters"))},
+            {
+                str(model_id)
+                for model_id in selected_ids(request.GET.getlist("fighters"))
+            },
             _weapons_named(
                 gang,
                 request.GET.getlist("weapons"),
@@ -280,80 +277,119 @@ def _picker_fallback(picker):
     return {"rows": rows, "total": total}
 
 
-@login_required
+def _setup_summary(config, count, *, editor_id):
+    def link(name):
+        return reverse(name, args=[config.gang_id]) + f"?config={config.pk}"
+
+    return {
+        "id": str(config.pk),
+        "name": config.name,
+        "href": link("n26-print-setup") if editor_id else "",
+        "printHref": link("n26-print"),
+        "revision": version(config, editor_id) if editor_id else "",
+        "count": count,
+        "header": config.include_header,
+        "stash": config.include_stash,
+        "notes": config.include_notes,
+        "orientation": config.orientation,
+    }
+
+
+def _json(request):
+    return (
+        request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    )
+
+
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "POST"])
 def print_setup(request, pk):
-    """Display shared print setups and save owner submissions.
+    """Read the print editor or save the owner's selection for later use."""
+    if not request.user.is_authenticated:
+        if _json(request):
+            return JsonResponse({"error": "Sign in to print this gang."}, status=401)
+        return redirect_to_login(request.get_full_path())
 
-    Require the picker marker before saving so a failed island cannot clear
-    model and weapon selections. Match names case-insensitively; an empty name
-    reuses the scratch setup. Non-owners submit GET directly to print_gang.
-    """
-    from n26.core.models import Miniature, PrintConfig
+    if request.method != "POST":
+        gang = _any_gang_or_404(request, pk)
+        loaded = _config_for(request, gang)
+        if _json(request) and request.GET.get("config") and loaded is None:
+            raise Http404
+        return _setup_page(request, gang, loaded)
 
-    if request.method == "POST":
-        from django.db import transaction
-
-        from n26.write_pause import write_guard
-
-        gang = _own_gang_or_404(request, pk)
-        name = request.POST.get("name", "").strip()
-        if not request.POST.get(PICKER_MARKER):
-            # A missing marker must not clear selections; restore the loaded or matching named setup.
-            loaded = _gang_config(gang, request.POST.get("config"))
-            if loaded is None and name:
-                loaded = gang.print_configs.filter(name__iexact=name).first()
-            return _setup_page(
-                request, gang, loaded, error=PICKER_MISSING, posted=request.POST
+    gang = _own_gang_or_404(request, pk)
+    data = request.POST
+    json = _json(request)
+    fields = data.copy()
+    if not json:
+        fields["orientation"] = _orientation(data.get("orientation"))
+    form = SetupForm(fields)
+    review = ""
+    status = 422
+    if not data.get(PICKER_MARKER):
+        form.add_error(None, PICKER_MISSING)
+    if json and (
+        "revision" not in data
+        or "scratch_revision" not in data
+        or data.get("intent") not in ("print", "save")
+    ):
+        form.add_error(None, "Reload this page to check the current setup.")
+    if form.is_valid():
+        try:
+            setup, count = save_setup(gang, request.user, form, reviewed=json)
+        except SetupChanged as changed:
+            status = 409
+            form.add_error(
+                None if changed.field == "__all__" else changed.field, str(changed)
             )
-        miniatures = Miniature.objects.filter(
-            membership__gang=gang,
-            membership__archived=False,
-            pk__in=_ids(request.POST.getlist("fighters")),
+            review = reverse("n26-print-setup", args=[gang.pk])
+            target = changed.config or _gang_config(gang, data.get("config"))
+            if target:
+                review += f"?config={target.pk}"
+        else:
+            saved = _setup_summary(setup, count, editor_id=request.user.pk)
+            if json:
+                return JsonResponse(
+                    {
+                        "outcome": "saved",
+                        "message": f"Saved {setup.name}."
+                        if setup.name
+                        else "Print setup saved.",
+                        "setup": saved,
+                    }
+                )
+            return redirect(saved["printHref"])
+
+    if json:
+        return JsonResponse(
+            {
+                "outcome": "conflict" if review else "invalid",
+                "errors": dict(form.errors),
+                "reviewHref": review,
+            },
+            status=status,
         )
-        weapons = _picked_weapons(
-            gang, request.POST.getlist("weapons"), request.POST.getlist("fighters")
-        )
-        # Match names case-insensitively to agree with the gang-scoped unique constraint.
-        with transaction.atomic(), write_guard():
-            config = PrintConfig.objects.filter(gang=gang, name__iexact=name).first()
-            if config is None:
-                config = PrintConfig(gang=gang, name=name)
-            config.include_header = bool(request.POST.get("include_header"))
-            config.include_stash = bool(request.POST.get("include_stash"))
-            config.include_notes = bool(request.POST.get("include_notes"))
-            config.orientation = _orientation(request.POST.get("orientation"))
-            config.save()
-            config.miniatures.set(miniatures)
-            config.assignments.set(weapons)
-        return redirect(f"{reverse('n26-print', args=[gang.pk])}?config={config.pk}")
-
-    gang = _any_gang_or_404(request, pk)
-    return _setup_page(request, gang, _config_for(request, gang))
+    loaded = _gang_config(gang, data.get("config"))
+    if loaded is None and data.get("name", "").strip():
+        loaded = gang.print_configs.filter(name__iexact=data["name"].strip()).first()
+    return _setup_page(request, gang, loaded, errors=form, posted=data)
 
 
-def _setup_page(request, gang, loaded, error="", posted=None):
-    """Build setup props from a saved configuration or whole-gang defaults.
-
-    After an invalid submission, preserve posted name, toggles and orientation;
-    use the loaded configuration to restore model and weapon selections.
-    """
-    from django import forms
-
+def _setup_page(request, gang, loaded, errors=None, posted=None):
+    """Share the initial selection and form defaults with the native fallback."""
     from n26.core.render import WEAPON_SLOTS_PER_CARD, render_gang
 
-    yours = gang.owner_id == request.user.id
+    yours = gang.owner_id == request.user.pk
     sheet = render_gang(gang)
-    errors = None
-    if error:
-        # Use a bound form to render the non-field setup error.
-        errors = forms.Form(data={})
-        errors.is_valid()
-        errors.add_error(None, error)
-    # Expose named setups to all signed-in readers and annotate counts in the same query.
-    saved = list(
-        gang.print_configs.exclude(name="").annotate(model_count=Count("miniatures"))
-    )
-    if loaded is not None:
+    configs = list(gang.print_configs.annotate(model_count=Count("miniatures")))
+    saved = [config for config in configs if config.name]
+    scratch = next((config for config in configs if not config.name), None)
+    if posted is not None and posted.get(PICKER_MARKER):
+        ticked_models = set(posted.getlist("fighters"))
+        ticked_weapons = set(posted.getlist("weapons"))
+    elif loaded is not None:
         ticked_models = {
             str(pk) for pk in loaded.miniatures.values_list("pk", flat=True)
         }
@@ -373,6 +409,60 @@ def _setup_page(request, gang, loaded, error="", posted=None):
         PICKER_MARKER if yours else "",
     )
 
+    if posted is not None:
+        values = {
+            "setup_name": posted.get("name", "").strip(),
+            "include_header": bool(posted.get("include_header")),
+            "include_stash": bool(posted.get("include_stash")),
+            "include_notes": bool(posted.get("include_notes")),
+            "orientation": _orientation(posted.get("orientation")),
+        }
+    else:
+        values = {
+            "setup_name": loaded.name if loaded else "",
+            "include_header": loaded.include_header if loaded else True,
+            "include_stash": loaded.include_stash if loaded else True,
+            "include_notes": loaded.include_notes if loaded else True,
+            "orientation": _orientation(loaded.orientation if loaded else None),
+        }
+
+    setup_url = reverse("n26-print-setup", args=[gang.pk])
+    print_url = reverse("n26-print", args=[gang.pk])
+    lead = (
+        "Save a crew for later or print a one-off selection."
+        if yours
+        else "Choose what to print. Only the gang’s owner can save setups."
+    )
+    owner = None
+    if gang.owner:
+        badges = {}
+        owner = person_link(gang.owner, badges)
+        owner["badge"] = badges.get(owner.get("badge"))
+    editor_id = request.user.pk if yours else None
+    picker.update(
+        {
+            "gangName": gang.name,
+            "gangHref": reverse("n26-gang", args=[gang.pk]),
+            "owner": owner,
+            "lead": lead,
+            "here": setup_url,
+            "printHref": print_url,
+            "canSave": yours,
+            "viewerKey": f"n26-print:{request.user.pk}:{gang.pk}",
+            "csrfToken": get_token(request) if yours else "",
+            "saved": [
+                _setup_summary(c, c.model_count, editor_id=editor_id) for c in saved
+            ],
+            "config": str(loaded.pk) if loaded else "",
+            "revision": version(loaded, editor_id) if yours else "",
+            "scratchRevision": version(scratch, editor_id) if yours else "",
+            "values": values,
+            "errors": dict(errors.errors) if errors is not None else {},
+        }
+    )
+    if _json(request):
+        return JsonResponse(picker)
+
     return render(
         request,
         "n26/print_setup.html",
@@ -383,42 +473,15 @@ def _setup_page(request, gang, loaded, error="", posted=None):
             "print_fallback": _picker_fallback(picker),
             "setup_errors": errors,
             "saved": saved,
-            # Resolve optional setup defaults in Python; Django missing attributes become empty
-            # strings, which default_if_none cannot replace.
-            **(
-                {
-                    "setup_name": posted.get("name", "").strip(),
-                    "include_header": bool(posted.get("include_header")),
-                    "include_stash": bool(posted.get("include_stash")),
-                    "include_notes": bool(posted.get("include_notes")),
-                    "orientation": _orientation(posted.get("orientation")),
-                }
-                if posted is not None
-                else {
-                    "setup_name": loaded.name if loaded else "",
-                    "include_header": loaded.include_header if loaded else True,
-                    "include_stash": loaded.include_stash if loaded else True,
-                    "include_notes": loaded.include_notes if loaded else True,
-                    "orientation": _orientation(loaded.orientation if loaded else None),
-                }
-            ),
+            **values,
             "yours": yours,
-            # Carry the loaded setup identifier so a failed save can restore its selection.
             "loaded_config": str(loaded.pk) if yours and loaded else "",
-            # Owners POST to save; other readers GET the same selection directly as a printable URL.
-            "form_action": reverse(
-                "n26-print-setup" if yours else "n26-print", args=[gang.pk]
-            ),
+            "form_action": setup_url if yours else print_url,
             "form_method": "post" if yours else "get",
-            "lead": (
-                "Pick what goes on paper. Name the setup to keep it for next time."
-                if yours
-                else "Pick what goes on paper. Saved setups belong to whoever owns "
-                "the gang, so yours prints without being kept."
-            ),
-            "setup_title": (
-                ("New setup" if saved else "Setup") if yours else "This print"
-            ),
+            "lead": lead,
+            "setup_title": ("New setup" if saved else "Setup")
+            if yours
+            else "This print",
         },
     )
 
