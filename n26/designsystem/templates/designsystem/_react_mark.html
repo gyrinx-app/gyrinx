@@ -1,6 +1,6 @@
 <svg viewBox="-11.5 -10.23 23 20.46"
      class="{{ size|default:'size-3.5' }} shrink-0 text-sky-700 dark:text-sky-400"
-     {% if decorative %}aria-hidden="true"{% else %}role="img" aria-label="Uses React"{% endif %}>
+     {% if decorative %}aria-hidden="true"{% else %}role="img" aria-label="{{ label|default:'Uses React' }}"{% endif %}>
     <circle r="2.05" fill="currentColor" />
     <g stroke="currentColor" stroke-width="1" fill="none">
     <ellipse rx="11" ry="4.2" />

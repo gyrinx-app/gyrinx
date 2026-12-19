@@ -58,7 +58,12 @@ or another introductory block. Review the shell as well as its examples.
    beside related components at `/n26/design/gallery/?level=primitives`
    (use the appropriate level). Open `?component=button` to compare every
    variant. Check both the grid and the full-width example.
-6. The gallery shows React first where it has an example. When React
+6. List matching UI exports in `react_adapters` on the component. Use
+   `react_alternatives` when the contract differs, and `react_note` for the
+   difference a caller needs to know. The gallery reads mount names from
+   templates and TypeScript declarations from the frontend build. Check
+   `/n26/design/react/ui/` for exports without a Cotton entry.
+7. The gallery shows React first where it has an example. When React
    supports the same design, add a default-exported example
    with no props in `n26/frontend/islands/gallery-examples/<slug>/<demo>.tsx`.
    Match the Cotton content and state. For example, `button/10-variants.html`

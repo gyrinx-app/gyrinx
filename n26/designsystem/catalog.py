@@ -28,7 +28,9 @@ class Component:
 
     parts: tuple[Part, ...] = ()
 
-    has_react_adapter: bool = False
+    react_adapters: tuple[str, ...] = ()
+    react_alternatives: tuple[str, ...] = ()
+    react_note: str = ""
     full_width_preview: bool = False
 
     @property
@@ -50,11 +52,28 @@ class Component:
         return tuple(demo for demo in self.demos if demo.react_example)
 
     @property
-    def uses_react(self) -> bool:
-        return self.has_react_adapter or any(
-            introspect.mounts_react(template)
-            for template in (self.template, *(part.template for part in self.parts))
+    def react_mounts(self) -> tuple[str, ...]:
+        return introspect.react_mounts(
+            (self.template, *(part.template for part in self.parts))
         )
+
+    @property
+    def react_label(self) -> str:
+        if self.react_mounts:
+            return "Mounts React"
+        if self.react_adapters:
+            return "React adapters"
+        if self.react_alternatives:
+            return "React alternative"
+        return ""
+
+    @property
+    def title(self) -> str:
+        return self.slug.replace("-", " ").capitalize()
+
+    @property
+    def react_names(self) -> tuple[str, ...]:
+        return self.react_adapters + self.react_alternatives
 
     @property
     def family(self) -> Family:
@@ -71,6 +90,7 @@ class Component:
             family.name,
             self.summary,
             family.legacy_anchor,
+            *self.react_names,
         )
         return " ".join(filter(None, terms)).lower()
 
@@ -358,6 +378,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="button",
                 tag="c-ui.button",
                 template="button.html",
+                react_adapters=("Button", "ButtonLink"),
                 summary=(
                     "The standard action control: a <button>, or an <a> when href "
                     "is set."
@@ -402,6 +423,14 @@ def _by_slug() -> dict[str, Component]:
                 slug="dropdown",
                 tag="c-ui.dropdown",
                 template="dropdown/index.html",
+                react_adapters=(
+                    "MenuButton",
+                    "MenuAction",
+                    "MenuGroup",
+                    "MenuLink",
+                    "MenuSeparator",
+                    "MenuSubmit",
+                ),
                 summary=("A menu of actions opened from a trigger."),
                 needs=(ALPINE, KIT_JS, FOCUS),
                 notes=(
@@ -441,6 +470,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="action-menu",
                 tag="c-n26.action-menu",
                 template="n26/action_menu.html",
+                react_adapters=("ActionMenu",),
                 summary="A button that opens a menu of links.",
                 notes=(
                     "Every item is a link. Pass Action links, or the list that "
@@ -478,6 +508,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="field",
                 tag="c-ui.field",
                 template="field.html",
+                react_adapters=("Field", "FieldDescription"),
                 summary=(
                     "The label, description and error scaffold the other form "
                     "components are built on."
@@ -494,6 +525,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="input",
                 tag="c-ui.input",
                 template="input/index.html",
+                react_adapters=("Input",),
                 summary="A text input, with optional leading and trailing addons.",
                 notes=(
                     "left_addon and right_addon are positioned absolutely and take "
@@ -507,6 +539,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="textarea",
                 tag="c-ui.textarea",
                 template="textarea/index.html",
+                react_adapters=("Textarea",),
                 summary="A multi-line text input, at a fixed height or auto-growing.",
                 notes=(
                     "size sets the padding and type size; height is a separate "
@@ -519,6 +552,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="select",
                 tag="c-ui.select",
                 template="select/index.html",
+                react_adapters=("NativeSelect",),
                 summary="A list of options: the native <select>, or a styled listbox.",
                 needs=(ALPINE, KIT_JS),
                 notes=(
@@ -624,6 +658,8 @@ def _by_slug() -> dict[str, Component]:
                 slug="checkbox",
                 tag="c-ui.checkbox.group",
                 template="checkbox/group/index.html",
+                react_alternatives=("Checkbox", "ChoiceInput"),
+                react_note="Checkbox renders a native input. Group the controls in a fieldset and give each one a label. Use CheckboxCard for an interactive card.",
                 summary=(
                     "A multiple-choice group, as a stacked list, a segmented "
                     "control or cards."
@@ -648,6 +684,8 @@ def _by_slug() -> dict[str, Component]:
                 slug="radio",
                 tag="c-ui.radio.group",
                 template="radio/group/index.html",
+                react_adapters=("RadioGroup",),
+                react_note="RadioGroup lays out native controls. Use RadioOption for a list or RadioCards for a card grid. The segmented and pill examples use Cotton.",
                 summary=(
                     "A single-choice group, as a stacked list, a segmented control, "
                     "pills or cards."
@@ -659,7 +697,6 @@ def _by_slug() -> dict[str, Component]:
                     "c-ui.radio.group with c-ui.radio for the segmented and pill "
                     "examples. Set their selected value with :value on the group."
                 ),
-                has_react_adapter=True,
                 parts=(
                     Part(
                         "c-ui.radio",
@@ -673,6 +710,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="switch",
                 tag="c-ui.switch",
                 template="switch/index.html",
+                react_adapters=("Switch",),
                 summary=(
                     "An on/off toggle, standalone or as a settings line with the "
                     "label on the left."
@@ -754,6 +792,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="error",
                 tag="c-ui.error",
                 template="error.html",
+                react_adapters=("FieldErrors",),
                 summary=(
                     "A validation message, from a string or from a Django form's "
                     "errors."
@@ -770,6 +809,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="card",
                 tag="c-ui.card",
                 template="card.html",
+                react_adapters=("Card",),
                 summary="A surface panel, with an optional header band above its body.",
                 notes=(
                     "Setting title, subheading or the header slot switches it to "
@@ -783,6 +823,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="table",
                 tag="c-ui.table",
                 template="table.html",
+                react_adapters=("Table",),
                 summary="Styling and horizontal overflow for a plain HTML table.",
                 notes=(
                     "Write ordinary thead, tbody, tr, th and td inside; the "
@@ -796,6 +837,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="badge",
                 tag="c-ui.badge",
                 template="badge.html",
+                react_adapters=("Badge", "BadgeLink", "StagedBadge"),
                 summary="A compact pill for a status, category or count.",
                 notes=(
                     "pill and solid are both values of variant, so they cannot be "
@@ -842,6 +884,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="spinner",
                 tag="c-ui.spinner",
                 template="spinner.html",
+                react_adapters=("Spinner",),
                 summary="An indeterminate loading spinner.",
                 notes=(
                     'color="current" takes the surrounding text colour, which is '
@@ -852,6 +895,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="alert",
                 tag="c-ui.alert",
                 template="alert.html",
+                react_adapters=("Alert", "Callout"),
                 summary="An inline message box for status, feedback or errors.",
                 needs=(ALPINE,),
                 notes=(
@@ -882,6 +926,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="tooltip",
                 tag="c-ui.tooltip",
                 template="tooltip.html",
+                react_adapters=("Tooltip",),
                 summary="A small label shown on hover or focus.",
                 needs=(ALPINE,),
                 notes=(
@@ -979,6 +1024,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="breadcrumbs",
                 tag="c-ui.breadcrumbs",
                 template="breadcrumbs/index.html",
+                react_adapters=("Breadcrumbs",),
                 summary="A trail of links back up the hierarchy.",
                 notes=(
                     'With no separator slot the "/" is drawn in CSS and needs no '
@@ -999,6 +1045,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="pagination",
                 tag="c-ui.pagination",
                 template="pagination/index.html",
+                react_adapters=("Pagination",),
                 summary="Page links, generated from a Django Page or composed by hand.",
                 notes=(
                     "Pass :page_obj and it renders the previous link, elided page "
@@ -1050,6 +1097,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="tabs",
                 tag="c-ui.tabs",
                 template="tabs/index.html",
+                react_adapters=("Tabs",),
                 summary=(
                     "In-page panels, with a tab bar generated from the panels "
                     "themselves."
@@ -1118,6 +1166,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="help-popover",
                 tag="c-n26.help-popover",
                 template="n26/help_popover.html",
+                react_adapters=("HelpPopover",),
                 summary="A question-mark button that opens an explanation on click.",
                 notes=(
                     "Use for optional context beside a heading or label. "
@@ -1189,6 +1238,8 @@ def _by_slug() -> dict[str, Component]:
                 slug="mode-toggle",
                 tag="c-ui.mode-toggle",
                 template="mode_toggle/index.html",
+                react_alternatives=("ThemeChoice",),
+                react_note="ThemeChoice presents the colour scheme choices as a field.",
                 summary=(
                     "A control for switching between light, dark and system colour "
                     "schemes."
@@ -1239,6 +1290,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="icon",
                 tag="c-n26.icon",
                 template="n26/icon.html",
+                react_adapters=("Icon",),
                 summary="A Lucide or brand icon, inlined as SVG.",
                 notes=(
                     "name is required, and must be a canonical Lucide name or "
@@ -1255,6 +1307,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="search-bar",
                 tag="c-n26.search-bar",
                 template="n26/search_bar.html",
+                react_adapters=("SearchBar",),
                 summary=(
                     "A search field with its submit button, as a GET form or a live "
                     "filter."
@@ -1276,6 +1329,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="filter-menu",
                 tag="c-n26.filter-menu",
                 template="n26/filter_menu.html",
+                react_adapters=("FilterMenu", "SelectionLinks"),
                 summary=(
                     "A dropdown of checkboxes that applies a named set of values."
                 ),
@@ -1296,6 +1350,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="range-menu",
                 tag="c-n26.range-menu",
                 template="n26/range_menu.html",
+                react_adapters=("RangeMenu",),
                 summary=("A dropdown holding a slider that sets a bound on a number."),
                 needs=(ALPINE, KIT_JS),
                 notes=(
@@ -1324,6 +1379,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="tab-links",
                 tag="c-n26.tab-links",
                 template="n26/tab_links.html",
+                react_adapters=("TabLinks",),
                 summary="A tab strip whose tabs are links to whole pages.",
                 needs=(ALPINE, KIT_JS),
                 notes=(
@@ -1386,6 +1442,8 @@ def _by_slug() -> dict[str, Component]:
                 slug="collection-picker",
                 tag="c-n26.collection-picker",
                 template="n26/collection_picker/index.html",
+                react_alternatives=("CatalogueFrame",),
+                react_note="CatalogueFrame handles filtering and groups in Hire and Equip.",
                 summary=(
                     "A long categorised list of priced lines, filtered in the page "
                     "and acted on inline."
@@ -1436,6 +1494,8 @@ def _by_slug() -> dict[str, Component]:
                 slug="profile-picker",
                 tag="c-n26.profile-picker",
                 template="n26/profile_picker/index.html",
+                react_alternatives=("HireCatalogue",),
+                react_note="HireCatalogue supplies the fighter selection screen in the Hire workflow.",
                 summary=(
                     "A collection picker preset for the profiles a gang can hire."
                 ),
@@ -1466,6 +1526,8 @@ def _by_slug() -> dict[str, Component]:
                 slug="server-dialog",
                 tag="c-n26.dialog",
                 template="n26/dialog.html",
+                react_adapters=("Dialog",),
+                react_note="Dialog uses a native modal. React manages opening and dismissal.",
                 summary="A form in a dialog whose open state is decided by the server.",
                 needs=(ALPINE,),
                 notes=(
@@ -1563,6 +1625,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="toggle",
                 tag="c-n26.toggle",
                 template="n26/toggle.html",
+                react_adapters=("Toggle",),
                 summary="A switch with its label beside it, sized to its content.",
                 notes=(
                     "Use it in a toolbar, where the kit switch does not fit: "
@@ -1579,6 +1642,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="link",
                 tag="c-n26.link",
                 template="n26/link.html",
+                react_adapters=("Link",),
                 summary="An inline text link, with tones and underline modes.",
                 notes=(
                     "The kit has no link component, since c-ui.button "
@@ -1595,6 +1659,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="color-swatch",
                 tag="c-n26.color-swatch",
                 template="n26/color_swatch.html",
+                react_adapters=("ColorSwatch",),
                 summary="A colour as a small round mark before a name.",
                 notes=(
                     "color takes a theme token or a literal: a hex is fixed, while "
@@ -1625,6 +1690,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="flair-link",
                 tag="c-n26.flair-link",
                 template="n26/flair_link.html",
+                react_adapters=("FlairName",),
                 summary="Text with a small SVG badge after it, linked or not.",
                 notes=(
                     "The words go on text and the default slot holds the badge as "
@@ -1668,6 +1734,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="user-link",
                 tag="c-n26.user-link",
                 template="n26/user_link.html",
+                react_adapters=("UserLink",),
                 summary="A person's username with the badge they hold.",
                 notes=(
                     "Pass a User as user. The username is read here; the badge is "
@@ -1687,6 +1754,8 @@ def _by_slug() -> dict[str, Component]:
                 slug="page-header",
                 tag="c-n26.page-header",
                 template="n26/page_header.html",
+                react_alternatives=("PageFrame",),
+                react_note="PageFrame supplies the header as part of a full React page.",
                 summary=(
                     "A page title, with optional breadcrumb, lead text and controls."
                 ),
@@ -1706,6 +1775,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="sortable-table",
                 tag="c-n26.sortable-table",
                 template="n26/sortable_table.html",
+                react_adapters=("SortableTable",),
                 summary="A table with clickable sort headers, group controls and distinct group headings.",
                 parts=(
                     Part(
@@ -1774,6 +1844,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="layout",
                 tag="c-n26.layout",
                 template="n26/layout.html",
+                react_adapters=("Stack", "InlineGroup", "SplitRow"),
                 summary="Spacing for vertical stacks and wrapping horizontal groups.",
                 notes="Use Form Actions for form submissions and Action Bar for labelled toolbars.",
             ),
@@ -1781,6 +1852,13 @@ def _by_slug() -> dict[str, Component]:
                 slug="typography",
                 tag="c-n26.typography",
                 template="n26/typography.html",
+                react_adapters=(
+                    "SectionHeading",
+                    "Text",
+                    "StatusText",
+                    "LiveRegion",
+                    "InlineError",
+                ),
                 summary="Section headings and supporting text.",
                 notes="Choose the element for the document outline and the variant for its size and emphasis.",
             ),
@@ -1815,6 +1893,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="flow-progress",
                 tag="c-n26.flow-progress",
                 template="n26/flow_progress.html",
+                react_adapters=("FlowProgress",),
                 summary="The ordered steps in a workflow.",
                 notes=(
                     "Use the sidebar layout inside flow-layout to place steps "
@@ -1827,6 +1906,13 @@ def _by_slug() -> dict[str, Component]:
                 slug="action-facts",
                 tag="c-n26.action-facts",
                 template="n26/action_facts.html",
+                react_adapters=(
+                    "ActionFacts",
+                    "ActionDetail",
+                    "ActionText",
+                    "ActionAttempts",
+                    "ActionFooterLink",
+                ),
                 summary="Prepared reviews, stored results and consequences in an action flow.",
                 notes=(
                     "Use the same summary for review and completion. The section "
@@ -1840,12 +1926,14 @@ def _by_slug() -> dict[str, Component]:
                 slug="payment-figures",
                 tag="c-n26.payment-figures",
                 template="n26/payment_figures.html",
+                react_adapters=("PaymentFigures",),
                 summary="Available balance and price for one payment resource.",
             ),
             Component(
                 slug="form-actions",
                 tag="c-n26.form-actions",
                 template="n26/form_actions.html",
+                react_adapters=("FormActions",),
                 summary="A form's footer: Cancel, any extra controls, then the submit.",
                 notes=(
                     "cancel_url draws Cancel as a link, so it never submits; omit "
@@ -1865,6 +1953,7 @@ def _by_slug() -> dict[str, Component]:
                 full_width_preview=True,
                 tag="c-n26.form-page",
                 template="n26/form_page.html",
+                react_adapters=("WorkflowPage", "WorkflowLayout"),
                 summary=(
                     "The wrapper for a form screen: heading, non-field errors, "
                     "fields and footer."
@@ -1885,6 +1974,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="form-section",
                 tag="c-n26.form-section",
                 template="n26/form_section.html",
+                react_adapters=("FormSection",),
                 summary="A form section with an optional heading and introduction.",
                 notes=(
                     "Use a section for each major topic on the page. Its title "
@@ -1907,6 +1997,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="colour-picker",
                 tag="c-n26.colour-picker",
                 template="n26/colour_picker.html",
+                react_adapters=("ColourPicker",),
                 summary=(
                     "A grid of colour swatches to pick one from, plus a none choice."
                 ),
@@ -1946,21 +2037,21 @@ def _by_slug() -> dict[str, Component]:
                 slug="radio-option",
                 tag="c-n26.radio-option",
                 template="n26/radio_option.html",
+                react_adapters=("RadioOption",),
                 summary="A native radio option with a label and optional description.",
                 notes=(
                     "Options in one choice share a name. Use RadioOption inside "
                     "a React form."
                 ),
-                has_react_adapter=True,
             ),
             Component(
                 slug="radio-cards",
                 tag="c-n26.radio-cards",
                 template="n26/radio_cards/index.html",
+                react_adapters=("RadioCards", "RadioCard"),
                 summary=(
                     "A fieldset of radio options, laid out as a wrapping grid of cards."
                 ),
-                has_react_adapter=True,
                 parts=(
                     Part(
                         "c-n26.radio-cards.card",
@@ -2069,6 +2160,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="roll-result",
                 tag="c-n26.roll-result",
                 template="n26/roll_result.html",
+                react_adapters=("RollResult",),
                 summary=(
                     "The outcome of a recorded roll, above the table it was rolled on."
                 ),
@@ -2097,6 +2189,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="pick-list",
                 tag="c-n26.pick-list",
                 template="n26/pick_list/index.html",
+                react_adapters=("PickList", "PickBox", "PickLegend"),
                 summary=(
                     "A ticked list of options, with a searchable panel for adding more."
                 ),
@@ -2127,6 +2220,9 @@ def _by_slug() -> dict[str, Component]:
                 slug="tick-list",
                 tag="c-n26.tick-list",
                 template="n26/tick_list.html",
+                react_adapters=("TickList", "TickListGroup", "TickListOption"),
+                react_alternatives=("PickList",),
+                react_note="TickList shows all the choices. PickList adds a searchable panel.",
                 summary="A grouped list of options to tick, as native checkboxes.",
                 notes=(
                     "It must sit inside a form and runs no script, so what arrives "
@@ -2143,6 +2239,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="checkbox-card",
                 tag="c-n26.checkbox-card",
                 template="n26/checkbox_card.html",
+                react_adapters=("CheckboxCard", "CheckboxCardItem", "CheckboxCardMeta"),
                 summary="A checkbox drawn as a card whose body stays interactive.",
                 notes=(
                     "Use it where the card holds ticks of its own: the kit's "
@@ -2160,6 +2257,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="divider",
                 tag="c-n26.divider",
                 template="n26/divider.html",
+                react_adapters=("Divider",),
                 summary=(
                     "A horizontal rule that can carry a label or icons in the middle."
                 ),
@@ -2191,6 +2289,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="count-badge",
                 tag="c-n26.count-badge",
                 template="n26/count_badge.html",
+                react_adapters=("CountBadge",),
                 summary="A small filled pill saying how many are waiting.",
                 notes=(
                     'Pass the count as :count. Written count="{{ n }}" it arrives '
@@ -2208,6 +2307,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="name-list",
                 tag="c-n26.name-list",
                 template="n26/name_list.html",
+                react_adapters=("NameList",),
                 summary="A compact list of names that wrap independently.",
                 notes="Pass counted names and an accessible label. Punctuation stays inside each item; an optional href links each name to the same page.",
             ),
@@ -2264,6 +2364,9 @@ def _by_slug() -> dict[str, Component]:
                 slug="record-table",
                 tag="c-n26.record-table",
                 template="n26/record_table/index.html",
+                react_adapters=("RecordTableControls",),
+                react_alternatives=("RecordIndex",),
+                react_note="RecordTableControls runs the search and filters inside Cotton. RecordIndex renders the listing inside React.",
                 summary=(
                     "A searchable list of gangs or campaigns, each listing a link "
                     "to one."
@@ -2321,6 +2424,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="tally",
                 tag="c-n26.tally",
                 template="n26/tally.html",
+                react_adapters=("Tally",),
                 summary=(
                     "A stack of labelled figures that add up, label left and value "
                     "right."
@@ -2384,6 +2488,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="founding-mark",
                 tag="c-n26.founding-mark",
                 template="n26/founding_mark.html",
+                react_adapters=("FoundingMark",),
                 summary="The violet flag that marks a founding action or allowance.",
                 notes=(
                     "Use the same mark wherever founding Trade Points appear, so "
@@ -2432,6 +2537,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="gang-figures",
                 tag="c-n26.gang-figures",
                 template="n26/gang_figures/index.html",
+                react_adapters=("GangFigures",),
                 summary=("The roster count beside a gang's wealth strip."),
                 needs=(ALPINE, KIT_JS),
                 notes=(
@@ -2450,6 +2556,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="roster-summary",
                 tag="c-n26.roster-summary",
                 template="n26/roster_summary.html",
+                react_adapters=("RosterBreakdown",),
                 summary=(
                     "A gang's model count, which opens a breakdown of the roster."
                 ),
@@ -2631,6 +2738,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="model-header",
                 tag="c-n26.model-header",
                 template="n26/model_header.html",
+                react_adapters=("ModelHeader", "ModelScreenTabs"),
                 summary=(
                     "A model's name and rank, above the tab strip for that model's "
                     "screens."
@@ -2651,18 +2759,29 @@ def _by_slug() -> dict[str, Component]:
                 slug="rating-baseline",
                 tag="c-n26.rating-baseline",
                 template="n26/rating_baseline.html",
+                react_adapters=("RatingBaseline",),
                 summary="The base rating without a manual override, beside its label.",
             ),
             Component(
                 slug="rating-receipt",
                 tag="c-n26.rating-receipt",
                 template="n26/rating_receipt.html",
+                react_adapters=("RatingReceipt",),
                 summary="A model's default rating, override and grouped additions.",
             ),
             Component(
                 slug="model-card",
                 tag="c-n26.model-card",
                 template="n26/model_card/index.html",
+                react_adapters=(
+                    "ModelCard",
+                    "ModelCardBody",
+                    "ModelPreview",
+                    "ModelPicture",
+                    "ModelStatusLink",
+                    "ChoiceDismiss",
+                ),
+                react_note="ModelPreview renders a preview inside React. The Cotton card mounts its own controls and tabs.",
                 summary="A model's card: characteristics, weapons, skills, gear and XP.",
                 notes=(
                     "It renders an n26.render.ModelCard the backend assembles in "
@@ -2757,6 +2876,8 @@ def _by_slug() -> dict[str, Component]:
                 slug="picture-input",
                 tag="c-n26.picture-input",
                 template="n26/picture_input.html",
+                react_alternatives=("PictureEditor",),
+                react_note="PictureEditor includes a preview and controls for changing the image.",
                 summary="A picture upload whose crop is chosen in a dialog.",
                 needs=("n26/imagecrop.js", "Cropper.js"),
                 notes=(
@@ -2776,6 +2897,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="rich-text",
                 tag="c-n26.rich-text",
                 template="n26/rich_text.html",
+                react_alternatives=("RichText", "RichTextField"),
                 summary=(
                     "A TinyMCE editor field, and the safe renderer for what it "
                     "produces."
@@ -2796,6 +2918,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="action-bar",
                 tag="c-n26.action-bar",
                 template="n26/action_bar.html",
+                react_adapters=("ActionBar",),
                 summary=(
                     "A wrapping line of controls, with a trailing group pushed to "
                     "the far end."
@@ -2827,6 +2950,7 @@ def _by_slug() -> dict[str, Component]:
                 slug="quick-switcher",
                 tag="c-n26.quick-switcher",
                 template="n26/quick_switcher/index.html",
+                react_adapters=("QuickSwitcher",),
                 summary=(
                     "A filtered menu of places to go or states to switch to, beside "
                     "the current one."
@@ -3023,6 +3147,11 @@ def _by_slug() -> dict[str, Component]:
                 slug="site-nav",
                 tag="c-n26.site.nav",
                 template="n26/site/nav/index.html",
+                react_adapters=("SiteNavAccount",),
+                react_note=(
+                    "SiteNavAccount shows the name and unread count inside the account button. "
+                    "Cotton mounts the account-menu island, which owns the button and dropdown."
+                ),
                 summary=(
                     "The bar across the top of every page, and the drawer behind "
                     "its menu button."
@@ -3237,6 +3366,16 @@ def _index(entries: list[Component]) -> dict[str, Component]:
 
 BY_SLUG = _by_slug()
 COMPONENTS = [c for family in FAMILIES for c in family.components]
+
+# An adapter's own page is the best destination when another entry also
+# suggests it as an alternative.
+REACT_COMPONENTS = {
+    name: component for component in COMPONENTS for name in component.react_alternatives
+} | {name: component for component in COMPONENTS for name in component.react_adapters}
+
+
+def react_only() -> list[str]:
+    return sorted(introspect.react_apis().keys() - REACT_COMPONENTS.keys())
 
 
 def get(slug: str) -> Component | None:

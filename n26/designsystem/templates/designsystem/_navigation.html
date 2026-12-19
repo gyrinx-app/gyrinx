@@ -45,11 +45,12 @@ Keep these links and native disclosures available before GalleryNav mounts and w
                         {% for c in family.components %}
                             <li>
                                 <a href="{{ c.href }}"
+                                   {% if c.reactLabel %}title="{{ c.reactLabel }}"{% endif %}
                                    {% if c.current %}aria-current="page"{% endif %}
                                    class="flex items-center gap-2 rounded-control px-3 py-1.5 hover:bg-ink-500/10 focus-ring {% if c.current %}nav-current{% endif %}">
                                     {{ c.slug }}
-                                    {% if c.usesReact %}
-                                        {% include "designsystem/_react_mark.html" %}
+                                    {% if c.reactLabel %}
+                                        {% include "designsystem/_react_mark.html" with label=c.reactLabel %}
                                     {% endif %}
                                     {% if c.parts %}<span class="ml-auto text-xs text-muted">+{{ c.parts }}</span>{% endif %}
                                 </a>

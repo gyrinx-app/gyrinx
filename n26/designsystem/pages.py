@@ -36,6 +36,11 @@ PAGES = {
         "Tokens",
         "Inspect the current CSS values and the utilities they generate.",
     ),
+    "react_ui": GalleryPage(
+        "React components",
+        "React components",
+        "Look up an import, check its props or open the source on GitHub.",
+    ),
     "react": GalleryPage(
         "React islands",
         "React islands",

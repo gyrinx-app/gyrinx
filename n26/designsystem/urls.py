@@ -11,6 +11,7 @@ urlpatterns = [
     path("refinement/", views.refinement_lab, name="refinement_lab"),
     path("refinement/preview/", views.refinement_preview, name="refinement_preview"),
     path("theming/", views.theming, name="theming"),
+    path("react/ui/", views.react_ui, name="react_ui"),
     path("react/", views.react_demo, name="react"),
     path("react/reorder/", views.reorder_demo, name="reorder"),
     path("react/tactic-card/", views.tactic_card_preview, name="tactic_card_preview"),

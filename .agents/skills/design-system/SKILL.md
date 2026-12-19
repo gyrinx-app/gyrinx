@@ -13,8 +13,8 @@ For **N26** use this workflow.
 
 1. Find the closest example at `/n26/design/` and a page that uses it.
 2. Reuse the highest-level component that fits. Follow [n26-react](../n26-react/SKILL.md)
-   for interactions. Check `n26/frontend/ui/` for adapters and the Cotton source
-   for the underlying styles.
+   for interactions. Search `/n26/design/react/ui/` for imports and props.
+   Compare both implementations at `/n26/design/gallery/?compare=1`.
 3. Replace local copies within the area you touch when behaviour can be preserved.
    Extend a component if the same decision applies to other callers. Use tokens
    from `n26/designsystem/assets/app.css` for shared styles.

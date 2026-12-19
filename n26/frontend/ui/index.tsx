@@ -1459,15 +1459,15 @@ export function CountBadge({
     );
 }
 
-/** The design gallery's mark for a component that renders through React. */
-export function ReactMark() {
+/** The design gallery's mark for a React interaction or component. */
+export function ReactMark({ label }: { label?: string } = {}) {
     const mark = cotton.reactMark;
     return (
         <svg
             viewBox={mark.viewBox}
             className={mark.className}
             role="img"
-            aria-label={mark.label}
+            aria-label={label ?? mark.label}
         >
             <circle {...mark.dot} />
             <g {...mark.group}>
