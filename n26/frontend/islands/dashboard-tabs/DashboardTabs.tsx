@@ -5,17 +5,15 @@ import {
     ColorSwatch,
     GangListFigures,
     Link,
-    RecordTableControls,
     Tabs,
     Text,
     UserLink,
     type BadgeMark,
     type GangListFiguresData,
-    type ListingFilter,
     type RecordTableControlsProps,
     type SvgNode,
 } from "../../ui";
-
+import { RecordIndex } from "../../ui/RecordListing";
 import {
     CampaignInvitations,
     type Invitation,
@@ -53,52 +51,6 @@ export type DashboardTabsProps = {
     csrfToken: string;
     returnHref: string;
 };
-
-function RecordList<Row extends RecordRow>({
-    controls,
-    rows,
-    empty,
-    draw,
-}: {
-    controls: RecordTableControlsProps;
-    rows: Row[];
-    empty: ReactNode;
-    draw: (row: Row) => ReactNode;
-}) {
-    const [filter, setFilter] = useState<ListingFilter>({
-        query: controls.query,
-        types: null,
-    });
-    const query = filter.query.trim().toLowerCase();
-    const visible = rows.filter(
-        (row) =>
-            (filter.types === null || filter.types.includes(row.type)) &&
-            (!query ||
-                query === controls.query.toLowerCase() ||
-                `${row.name} ${row.type}`.toLowerCase().includes(query)),
-    );
-    return (
-        <div className="flex flex-col gap-3">
-            <RecordTableControls {...controls} onFilter={setFilter} />
-            <Text variant="supporting">
-                <strong className="tabular-nums">{visible.length}</strong>{" "}
-                {visible.length === 1 ? controls.singular : controls.noun}
-            </Text>
-            <div className="@container divide-y divide-box-border border-y border-box-border">
-                {visible.map((row) => (
-                    <div key={row.id}>{draw(row)}</div>
-                ))}
-            </div>
-            {!visible.length && (
-                <Text variant="supporting" className="py-6 text-center">
-                    {filter.query !== controls.query || filter.types !== null
-                        ? `No ${controls.noun} match your filters.`
-                        : empty}
-                </Text>
-            )}
-        </div>
-    );
-}
 
 function RowName({ row, leading }: { row: RecordRow; leading?: ReactNode }) {
     return (
@@ -283,23 +235,18 @@ export function DashboardTabs(props: DashboardTabsProps) {
                     id: "Gangs",
                     label: "Gangs",
                     content: (
-                        <RecordList
-                            controls={props.gangFilters}
+                        <RecordIndex
+                            filters={props.gangFilters}
                             rows={props.gangs}
-                            draw={(gang) => <GangRow gang={gang} />}
-                            empty={
-                                props.query ? (
-                                    "No gangs match that. Try a shorter search."
-                                ) : (
-                                    <>
-                                        No gangs yet —{" "}
-                                        <Link href={props.newGangHref}>
-                                            Create one
-                                        </Link>
-                                        .
-                                    </>
-                                )
-                            }
+                            renderRow={(gang) => <GangRow gang={gang} />}
+                            empty={{
+                                matched: props.query
+                                    ? "No gangs match that. Try a shorter search."
+                                    : "No gangs match your filters.",
+                                none: "No gangs yet — ",
+                                action: "Create one",
+                                href: props.newGangHref,
+                            }}
                         />
                     ),
                 },
@@ -321,24 +268,21 @@ export function DashboardTabs(props: DashboardTabsProps) {
                                     )
                                 }
                             />
-                            <RecordList
-                                controls={props.campaignFilters}
+                            <RecordIndex
+                                filters={props.campaignFilters}
                                 rows={props.campaigns}
-                                draw={(row) => (
+                                renderRow={(row) => (
                                     <CampaignRow
                                         row={row}
                                         badges={props.badges}
                                     />
                                 )}
-                                empty={
-                                    <>
-                                        No campaigns yet —{" "}
-                                        <Link href={props.newCampaignHref}>
-                                            set one up
-                                        </Link>
-                                        .
-                                    </>
-                                }
+                                empty={{
+                                    matched: "No campaigns match your filters.",
+                                    none: "No campaigns yet — ",
+                                    action: "set one up",
+                                    href: props.newCampaignHref,
+                                }}
                             />
                         </div>
                     ),

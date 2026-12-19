@@ -88,6 +88,7 @@ it("preserves the search when changing panels and restores URL-selected panels",
     const tabs = within(screen.getByRole("tablist", { name: "Home sections" }));
     const search = screen.getByRole("searchbox", { name: "Search gangs" });
     await user.type(search, "Rust");
+    expect(screen.getByRole("status").textContent).toBe("1 of 2 gangs");
     expect(screen.queryByRole("link", { name: "Vex's Crew" })).toBeNull();
     await user.click(tabs.getByRole("tab", { name: "Content packs" }));
     expect(new URLSearchParams(window.location.search).get("tab")).toBe(
@@ -100,8 +101,18 @@ it("preserves the search when changing panels and restores URL-selected panels",
         window.dispatchEvent(new PopStateEvent("popstate"));
     });
     expect(search).toHaveProperty("value", "Rust");
+    expect(screen.getByRole("status").textContent).toBe("1 of 2 gangs");
     expect(screen.getByRole("link", { name: "Rust Choir" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Vex's Crew" })).toBeNull();
+});
+
+it("keeps invitations and setup visible when there are no campaigns", () => {
+    render(<DashboardTabs {...props} selected="Campaigns" />);
+    expect(screen.getByRole("status").textContent).toBe("0 campaigns");
+    expect(
+        screen.getByRole("link", { name: "set one up" }).getAttribute("href"),
+    ).toBe(props.newCampaignHref);
+    expect(screen.getByRole("button", { name: "Accept" })).toBeTruthy();
 });
 
 it("declines an invitation on Home without losing the selected tab", async () => {

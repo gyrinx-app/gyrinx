@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Link, Text } from "./index";
+import { Link, Stack, StatusText, Text } from "./index";
 import { Pagination, type PaginationData } from "./Pagination";
 import {
     RecordTableControls,
@@ -16,37 +16,40 @@ export type EmptyCopy = {
 
 type Named = { id: string; name: string; type: string };
 
+function previewQuery(submitted: string, draft: string) {
+    // A full-text search may return words in a different order from the query.
+    const query = draft.trim().toLowerCase();
+    return query === submitted.toLowerCase() ? "" : query;
+}
+
 export function matchingRows<Row extends Named>(
     rows: Row[],
     controls: Pick<RecordTableControlsProps, "query">,
     filter: ListingFilter,
 ) {
-    const query = filter.query.trim().toLowerCase();
-    const answered = controls.query.toLowerCase();
+    const query = previewQuery(controls.query, filter.query);
     return rows.filter((row) => {
         const matchesType =
             filter.types === null || filter.types.includes(row.type);
         const matchesSearch =
-            !query ||
-            query === answered ||
-            `${row.name} ${row.type}`.toLowerCase().includes(query);
+            !query || `${row.name} ${row.type}`.toLowerCase().includes(query);
         return matchesType && matchesSearch;
     });
 }
 
 export function RecordIndex<Row extends Named>({
     filters,
-    total,
+    rows,
+    total = rows.length,
     pages,
     empty,
-    rows,
     renderRow,
 }: {
     filters: RecordTableControlsProps;
-    total: number;
-    pages: PaginationData | null;
-    empty: EmptyCopy;
     rows: Row[];
+    total?: number;
+    pages?: PaginationData | null;
+    empty: EmptyCopy;
     renderRow: (row: Row) => ReactNode;
 }) {
     const [filter, setFilter] = useState<ListingFilter>({
@@ -54,21 +57,30 @@ export function RecordIndex<Row extends Named>({
         types: null,
     });
     const visible = matchingRows(rows, filters, filter);
-    const narrowed =
-        filter.types !== null ||
-        filter.query.trim().toLowerCase() !== filters.query.toLowerCase();
+    const byType =
+        filter.types !== null &&
+        filter.types.length < filters.typeOptions.length;
+    const preview = byType || previewQuery(filters.query, filter.query) !== "";
+    const pageOnly = pages && preview;
+    const available = pageOnly ? rows.length : total;
+    const noun = available === 1 ? filters.singular : filters.noun;
+    const noMatches = !pageOnly
+        ? empty.matched
+        : byType
+          ? `No ${filters.noun} on this page match your filters.`
+          : "Use Search to check all pages.";
+
     return (
-        <div className="flex flex-col gap-8">
-            <div className="flex flex-col gap-3">
+        <Stack spacing="page">
+            <Stack>
                 <RecordTableControls {...filters} onFilter={setFilter} />
-                <Text variant="supporting">
+                <StatusText>
                     <Text as="span" variant="compact" className="tabular-nums">
                         {visible.length}
                     </Text>
-                    {total
-                        ? ` of ${total} ${filters.noun}`
-                        : ` ${visible.length === 1 ? filters.singular : filters.noun}`}
-                </Text>
+                    {visible.length < available && ` of ${available}`} {noun}
+                    {pageOnly && " on this page"}
+                </StatusText>
                 <div className="@container divide-y divide-box-border border-y border-box-border">
                     {visible.map((row) => (
                         <div key={row.id}>{renderRow(row)}</div>
@@ -76,8 +88,8 @@ export function RecordIndex<Row extends Named>({
                 </div>
                 {!visible.length && (
                     <Text variant="supporting" className="py-6 text-center">
-                        {narrowed || filters.query ? (
-                            empty.matched
+                        {preview || filters.query ? (
+                            noMatches
                         ) : (
                             <>
                                 {empty.none}
@@ -86,8 +98,8 @@ export function RecordIndex<Row extends Named>({
                         )}
                     </Text>
                 )}
-            </div>
+            </Stack>
             {pages && <Pagination pages={pages} />}
-        </div>
+        </Stack>
     );
 }

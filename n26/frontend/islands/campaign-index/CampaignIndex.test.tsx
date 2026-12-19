@@ -53,10 +53,13 @@ it("names the arbitrator, the type and the counts, and offers no edit action", (
 it("hides a campaign that the typed search does not match", async () => {
     const user = userEvent.setup();
     render(<CampaignIndex {...props} />);
+    const count = screen.getByRole("status");
+    expect(count.textContent).toBe("1 campaign");
     await user.type(
         screen.getByRole("searchbox", { name: "Search campaigns" }),
         "missing",
     );
+    expect(count.textContent).toBe("0 of 1 campaign");
     expect(screen.queryByRole("link", { name: "Dust Falls" })).toBeNull();
     expect(
         screen.getByText("No campaigns match that. Try a shorter search."),

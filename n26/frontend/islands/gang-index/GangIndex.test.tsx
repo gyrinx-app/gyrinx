@@ -48,7 +48,7 @@ const props: GangIndexProps = {
             models: 0,
         }),
     ],
-    total: 2,
+    total: 3,
     pages: {
         previous: "",
         next: "?page=2",
@@ -68,14 +68,14 @@ const props: GangIndexProps = {
 
 it("filters the loaded gangs by type and by what you type", async () => {
     const user = userEvent.setup();
-    render(<GangIndex {...props} />);
-    expect(screen.getByText(/of 2 gangs/)).toBeTruthy();
+    render(<GangIndex {...props} pages={null} total={2} />);
+    expect(screen.getByRole("status").textContent).toBe("2 gangs");
     await user.click(screen.getByRole("button", { name: "Type" }));
     await user.click(screen.getByRole("checkbox", { name: "Escher" }));
     await user.click(screen.getByRole("button", { name: "OK" }));
     expect(screen.queryByRole("link", { name: "The Ashen Choir" })).toBeNull();
     expect(screen.getByRole("link", { name: "Hammers" })).toBeTruthy();
-    expect(document.body.textContent).toContain("1 of 2 gangs");
+    expect(screen.getByRole("status").textContent).toBe("1 of 2 gangs");
 
     await user.type(
         screen.getByRole("searchbox", { name: "Search gangs" }),
@@ -84,6 +84,59 @@ it("filters the loaded gangs by type and by what you type", async () => {
     expect(
         screen.getByText("No gangs match that. Try a shorter search."),
     ).toBeTruthy();
+});
+
+it("limits live filters to the loaded page and keeps the pager available", async () => {
+    const user = userEvent.setup();
+    render(<GangIndex {...props} />);
+    const count = screen.getByRole("status");
+    expect(count.textContent).toBe("2 of 3 gangs");
+    const search = screen.getByRole("searchbox", { name: "Search gangs" });
+    await user.type(search, "Choir");
+    expect(count.textContent).toBe("1 of 2 gangs on this page");
+    await user.type(search, "s");
+    expect(count.textContent).toBe("0 of 2 gangs on this page");
+    expect(screen.getByText("Use Search to check all pages.")).toBeTruthy();
+    expect(
+        screen.getByRole("link", { name: "Next page" }).getAttribute("href"),
+    ).toBe("?page=2");
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(count.textContent).toBe("2 of 3 gangs");
+    expect(document.activeElement).toBe(search);
+});
+
+it("restores the full result count when all types are selected again", async () => {
+    const user = userEvent.setup();
+    render(<GangIndex {...props} />);
+    await user.click(screen.getByRole("button", { name: "Type" }));
+    await user.click(screen.getByRole("checkbox", { name: "Escher" }));
+    await user.click(screen.getByRole("button", { name: "OK" }));
+    expect(screen.getByRole("status").textContent).toBe(
+        "1 of 2 gangs on this page",
+    );
+    await user.type(screen.getByRole("searchbox"), "Choir");
+    expect(
+        screen.getByText("No gangs on this page match your filters."),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    await user.click(screen.getByRole("button", { name: /Type/ }));
+    await user.click(screen.getByRole("button", { name: "All" }));
+    await user.click(screen.getByRole("button", { name: "OK" }));
+    expect(screen.getByRole("status").textContent).toBe("2 of 3 gangs");
+});
+
+it("keeps a full-text match returned by the server", () => {
+    render(
+        <GangIndex
+            {...props}
+            rows={[gang()]}
+            total={1}
+            pages={null}
+            filters={{ ...props.filters, query: "Choir Ashen" }}
+        />,
+    );
+    expect(screen.getByRole("link", { name: "The Ashen Choir" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("1 gang");
 });
 
 it("links the gang name and View gang action to the same sheet", () => {
