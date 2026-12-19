@@ -1,5 +1,4 @@
-// A link to a definitions tab opens without TinyMCE. Load the same media as
-// the General page on its first visit, including the image upload handler.
+// Load the editor media declared by the page once, in dependency order.
 const scripts = new Map<string, Promise<void>>();
 
 export async function loadEditor(urls: string[] = []) {

@@ -118,10 +118,16 @@ class TestTheWayIn:
         general = client.get(reverse("n26-edit-gang", args=[gang.pk]))
         trade_points = client.get(page(gang))
         assert page(gang) in general.content.decode()
-        for response in (general, trade_points):
-            assert "n26/layouts/edit_gang.html" in {
-                template.name for template in response.templates
-            }
+        from n26.tests.fixtures import island_props
+
+        tabs = island_props(general.content, "gang-edit")["page"]["tabs"]
+        assert [(t["label"], t["href"]) for t in tabs] == [
+            (t["label"], t["href"]) for t in trade_points.context["edit_tabs"]
+        ]
+        assert [t["id"] for t in tabs if t["current"]] == ["general"]
+        assert [t["id"] for t in trade_points.context["edit_tabs"] if t["current"]] == [
+            "trade-points"
+        ]
         # Same heading as the other edit tabs, with no lead restating
         # what the tab already says.
         here = trade_points.content.decode()

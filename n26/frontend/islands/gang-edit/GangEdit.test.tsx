@@ -10,7 +10,42 @@ function response(data: Record<string, unknown>, status = 200) {
 }
 
 const action = "/n26/gangs/one/edit/";
+const page = {
+    gangHref: "/n26/gangs/one/",
+    name: "The Choir",
+    owner: { name: "owner" },
+    tabs: [
+        { id: "general", label: "General", href: action, current: false },
+        {
+            id: "notes",
+            label: "Notes and Lore",
+            href: action + "?tab=notes",
+            current: true,
+        },
+        {
+            id: "trade-points",
+            label: "Trade Points",
+            href: "/n26/gangs/one/trade-points/",
+            current: false,
+        },
+        {
+            id: "dismissed",
+            label: "Dismissed choices",
+            href: action + "?tab=dismissed",
+            current: false,
+        },
+    ],
+    switcher: {
+        heading: "Your gangs",
+        menuLabel: "Switch to another gang",
+        placeholder: "Search gangs",
+        items: [],
+    },
+    editorScripts: [],
+} satisfies GangEditProps["page"];
 const props: GangEditProps = {
+    page,
+    viewer: "7",
     tab: "notes",
     action,
     readUrl: action + "?tab=notes",
@@ -34,7 +69,7 @@ const props: GangEditProps = {
     picture: {
         id: "gang-image",
         imageUrl: "",
-        alt: "Gang picture",
+        alt: "A picture of The Choir",
         ratio: "16:9",
         maxPx: 1600,
     },
@@ -209,12 +244,7 @@ it("restores both drafts after leaving during a save and checks the original sub
         );
     vi.stubGlobal("fetch", fetch);
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-    const page = render(
-        <>
-            <a href={action}>General</a>
-            <GangEdit {...props} />
-        </>,
-    );
+    const page = render(<GangEdit {...props} />);
     fireEvent.change(screen.getByRole("textbox", { name: "Notes" }), {
         target: { value: "Submitted notes" },
     });
@@ -236,9 +266,9 @@ it("restores both drafts after leaving during a save and checks the original sub
     expect(
         window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
     ).toBe(false);
-    expect(fireEvent.click(screen.getByRole("link", { name: "General" }))).toBe(
-        false,
-    );
+    expect(
+        fireEvent.click(screen.getByRole("link", { name: "The Choir" })),
+    ).toBe(false);
     expect(confirm).toHaveBeenCalledOnce();
     page.unmount();
 
@@ -391,4 +421,389 @@ it("fences an uncertain picture removal and uses the returned revision for retry
     await screen.findByText("Picture removed.");
     expect(fetch.mock.calls[2][1].body.get("revision")).toBe("4");
     expect(screen.queryByAltText(props.picture.alt)).toBeNull();
+});
+
+const general: GangEditProps = {
+    page,
+    action,
+    viewer: "7",
+    csrfToken: "csrf",
+    tab: "general",
+    name: "The Choir",
+    budget: "1000",
+    wealth: 1000,
+    credits: 360,
+    colour: "",
+    gangType: "Escher",
+    nameMaxLength: 100,
+    cancelUrl: page.gangHref,
+    revision: "first",
+    errors: {},
+};
+const firstChoice = {
+    key: "one",
+    label: "Hideout",
+    dismissal: "first-hideout",
+    restoreHref: "/restore/one/",
+    requestKey: "key1",
+};
+const lastChoice = {
+    key: "two",
+    label: "Rival",
+    dismissal: "first-rival",
+    restoreHref: "/restore/two/",
+    requestKey: "key2",
+};
+const dismissed: GangEditProps = {
+    page,
+    action,
+    viewer: "7",
+    csrfToken: "csrf",
+    tab: "dismissed",
+    choices: [firstChoice, lastChoice],
+};
+function nameInput() {
+    return screen.getByRole<HTMLInputElement>("textbox", {
+        name: "Gang name *",
+    });
+}
+function budgetInput() {
+    return screen.getByRole<HTMLInputElement>("textbox", {
+        name: "Credits budget",
+    });
+}
+function button(label: string) {
+    return screen.getByRole<HTMLButtonElement>("button", { name: label });
+}
+function tab(label: string) {
+    fireEvent.click(screen.getAllByRole("link", { name: label })[0]);
+}
+function edit(field: HTMLElement, value: string) {
+    fireEvent.change(field, { target: { value } });
+}
+
+it("saves the name, budget and colour and updates the editor", async () => {
+    const saved = {
+        ...general,
+        revision: "second",
+        name: "Locks",
+        budget: "1300",
+        colour: "amber",
+        credits: 660,
+        wealth: 1300,
+    };
+    const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+            response(
+                {
+                    errors: {
+                        name: ["Enter a name."],
+                        starting_credits: ["Budget too low."],
+                    },
+                },
+                422,
+            ),
+        )
+        .mockResolvedValueOnce(
+            response({
+                previousRevision: "first",
+                message: "Saved Locks.",
+                form: saved,
+            }),
+        );
+    vi.stubGlobal("fetch", fetch);
+    render(<GangEdit {...general} />);
+    edit(nameInput(), "");
+    edit(budgetInput(), "20");
+    fireEvent.click(button("Save changes"));
+    await screen.findByText("Please fix 2 issues in the form.");
+    expect(nameInput().getAttribute("aria-invalid")).toBe("true");
+    expect(budgetInput().getAttribute("aria-invalid")).toBe("true");
+    edit(nameInput(), " Locks ");
+    expect(screen.getByText("Please fix 1 issue in the form.")).toBeTruthy();
+    edit(budgetInput(), "1300");
+    fireEvent.click(screen.getByRole("radio", { name: /amber/i }));
+    fireEvent.click(button("Save changes"));
+    fireEvent.click(button("Save changes"));
+    await screen.findByRole("heading", { name: "Edit Locks" });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const [url, init] = fetch.mock.calls[1];
+    expect(url).toBe(action);
+    expect(Object.fromEntries(init.body)).toMatchObject({
+        name: " Locks ",
+        starting_credits: "1300",
+        colour: "amber",
+        revision: "first",
+        act: "general",
+    });
+    expect(screen.getByText("Credits in hand · 660¢")).toBeTruthy();
+    expect(document.title).toBe("Edit Locks | Gyrinx");
+    expect(nameInput().value).toBe("Locks");
+});
+
+it("sends incomplete credit amounts for validation without clearing the budget", async () => {
+    const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+            response(
+                { errors: { starting_credits: ["Enter a whole number."] } },
+                422,
+            ),
+        );
+    vi.stubGlobal("fetch", fetch);
+    render(<GangEdit {...general} />);
+    edit(budgetInput(), "-");
+    fireEvent.click(button("Save changes"));
+    await screen.findByText("Please fix 1 issue in the form.");
+    expect(fetch.mock.calls[0][1].body.get("starting_credits")).toBe("-");
+    expect(budgetInput().value).toBe("-");
+    expect(budgetInput().getAttribute("aria-invalid")).toBe("true");
+});
+
+it("recovers a lost restore only for the same dismissal", async () => {
+    const fetch = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("Lost reply"))
+        .mockResolvedValueOnce(
+            response({
+                outcome: "completed",
+                requestKey: "fresh",
+                panel: { ...dismissed, choices: [] },
+            }),
+        );
+    vi.stubGlobal("fetch", fetch);
+    const original = render(<GangEdit {...dismissed} />);
+    fireEvent.click(button("Restore Hideout"));
+    await screen.findByRole("button", { name: "Retry restore Hideout" });
+    original.unmount();
+    const again = render(
+        <GangEdit
+            {...dismissed}
+            choices={[{ ...firstChoice, requestKey: "second-page" }]}
+        />,
+    );
+    expect(button("Retry restore Hideout")).toBeTruthy();
+    again.unmount();
+    render(
+        <GangEdit
+            {...dismissed}
+            choices={[
+                {
+                    ...firstChoice,
+                    requestKey: "fresh",
+                    dismissal: "second-hideout",
+                },
+            ]}
+        />,
+    );
+    fireEvent.click(button("Restore Hideout"));
+    await screen.findByText("No dismissed gang choices.");
+    expect(Object.fromEntries(fetch.mock.calls[1][1].body)).toMatchObject({
+        request_key: "fresh",
+        dismissal: "second-hideout",
+    });
+});
+
+it("restores a choice and focuses the next available action", async () => {
+    const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+            response({
+                outcome: "completed",
+                requestKey: "key1",
+                panel: { ...dismissed, choices: [lastChoice] },
+            }),
+        )
+        .mockResolvedValueOnce(
+            response({
+                outcome: "completed",
+                requestKey: "key2",
+                panel: { ...dismissed, choices: [] },
+            }),
+        );
+    vi.stubGlobal("fetch", fetch);
+    render(<GangEdit {...dismissed} />);
+    fireEvent.click(button("Restore Hideout"));
+    await waitFor(() =>
+        expect(document.activeElement).toBe(button("Restore Rival")),
+    );
+    expect(screen.queryByText("Hideout")).toBeNull();
+    expect(fetch.mock.calls[0][0]).toBe(firstChoice.restoreHref);
+    expect(Object.fromEntries(fetch.mock.calls[0][1].body)).toMatchObject({
+        panel: "dismissed",
+        request_key: "key1",
+        dismissal: "first-hideout",
+        back: action + "?tab=dismissed",
+    });
+    fireEvent.click(button("Restore Rival"));
+    const empty = await screen.findByText("No dismissed gang choices.");
+    expect(document.activeElement?.contains(empty)).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it("keeps both editors mounted across tab changes and history", async () => {
+    const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(response(props))
+        .mockResolvedValueOnce(response(dismissed));
+    vi.stubGlobal("fetch", fetch);
+    history.replaceState(null, "", action);
+    render(<GangEdit {...general} />);
+    edit(nameInput(), "First draft");
+    edit(budgetInput(), "0");
+    tab("Notes and Lore");
+    edit(await screen.findByRole("textbox", { name: "Notes" }), "Rich draft");
+    tab("Dismissed choices");
+    await screen.findByText("Rival");
+    expect(location.search).toBe("?tab=dismissed");
+    tab("General");
+    expect(nameInput().value).toBe("First draft");
+    expect(budgetInput().value).toBe("0");
+    tab("Notes and Lore");
+    expect(screen.getByRole("textbox", { name: "Notes" })).toHaveProperty(
+        "value",
+        "Rich draft",
+    );
+    history.replaceState(null, "", action);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await waitFor(() => expect(nameInput().value).toBe("First draft"));
+    expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it("requires review before saving a competing draft and keeps the newer budget", async () => {
+    const current = { ...general, budget: "2000", revision: "newer" };
+    const fetch = vi.fn().mockResolvedValueOnce(
+        response(
+            {
+                code: "revision_conflict",
+                previousRevision: "first",
+                current,
+                errors: { __all__: ["Settings changed."] },
+            },
+            409,
+        ),
+    );
+    vi.stubGlobal("fetch", fetch);
+    render(<GangEdit {...general} />);
+    edit(nameInput(), "My draft");
+    fireEvent.click(button("Save changes"));
+    await screen.findByRole("region", { name: "Saved settings" });
+    expect(nameInput().matches(":disabled")).toBe(true);
+    fireEvent.click(button("Review my edits"));
+    expect(nameInput().value).toBe("My draft");
+    expect(document.activeElement).toBe(nameInput());
+    expect(budgetInput().value).toBe("2000");
+    expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it("retries the same General change after a reload with a new CSRF token", async () => {
+    const saved = { ...general, name: "The Locks", revision: "second" };
+    const fetch = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("Offline"))
+        .mockResolvedValueOnce(
+            response({
+                previousRevision: "first",
+                message: "Already saved.",
+                form: saved,
+            }),
+        );
+    vi.stubGlobal("fetch", fetch);
+    const view = render(<GangEdit {...general} />);
+    edit(nameInput(), "The Locks");
+    fireEvent.click(button("Save changes"));
+    await screen.findByRole("button", { name: "Retry save" });
+    view.unmount();
+    render(<GangEdit {...saved} csrfToken="fresh" />);
+    expect(nameInput().matches(":disabled")).toBe(true);
+    fireEvent.click(button("Retry save"));
+    await screen.findByRole("button", { name: "Save changes" });
+    expect(Object.fromEntries(fetch.mock.calls[1][1].body)).toEqual({
+        ...Object.fromEntries(fetch.mock.calls[0][1].body),
+        csrfmiddlewaretoken: "fresh",
+    });
+    expect(nameInput().matches(":disabled")).toBe(false);
+});
+
+it("unlocks a rejected budget only for the matching revision", async () => {
+    const errors = { starting_credits: ["Too low."] };
+    const fetch = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("Lost refusal"))
+        .mockResolvedValueOnce(
+            response(
+                { errors, previousRevision: "other", terminal: true },
+                422,
+            ),
+        )
+        .mockResolvedValueOnce(
+            response(
+                { errors, previousRevision: "first", terminal: true },
+                422,
+            ),
+        )
+        .mockResolvedValueOnce(
+            response({
+                message: "Saved.",
+                previousRevision: "first",
+                form: { ...general, budget: "1250", revision: "next" },
+            }),
+        );
+    vi.stubGlobal("fetch", fetch);
+    const view = render(<GangEdit {...general} />);
+    edit(budgetInput(), "99");
+    fireEvent.click(button("Save changes"));
+    await screen.findByRole("button", { name: "Retry save" });
+    view.unmount();
+    render(<GangEdit {...general} csrfToken="fresh" />);
+    fireEvent.click(button("Retry save"));
+    await screen.findByText(/The earlier save is still unconfirmed/);
+    expect(budgetInput().matches(":disabled")).toBe(true);
+    fireEvent.click(button("Retry save"));
+    await screen.findByRole("button", { name: "Save changes" });
+    expect(budgetInput().matches(":disabled")).toBe(false);
+    expect(budgetInput().getAttribute("aria-invalid")).toBe("true");
+    edit(budgetInput(), "1250");
+    fireEvent.click(button("Save changes"));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
+    expect(fetch.mock.calls[3][1].body.get("starting_credits")).toBe("1250");
+});
+
+it("preserves edits from both tabs after recovering a conflict on reload", async () => {
+    const current = {
+        ...general,
+        revision: "next",
+        wealth: 1300,
+        budget: "1300",
+        credits: 660,
+    };
+    const fetch = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("Lost conflict"))
+        .mockResolvedValueOnce(
+            response(
+                {
+                    code: "revision_conflict",
+                    previousRevision: "first",
+                    current,
+                    errors: { __all__: ["Settings changed."] },
+                },
+                409,
+            ),
+        );
+    vi.stubGlobal("fetch", fetch);
+    const view = render(<GangEdit {...general} />);
+    edit(nameInput(), "New name");
+    fireEvent.click(button("Save changes"));
+    await screen.findByRole("button", { name: "Retry save" });
+    view.unmount();
+    render(<GangEdit {...current} />);
+    fireEvent.click(button("Retry save"));
+    fireEvent.click(
+        await screen.findByRole("button", { name: "Review my edits" }),
+    );
+    expect(nameInput().value).toBe("New name");
+    expect(budgetInput().value).toBe("1300");
+    expect(budgetInput().matches(":disabled")).toBe(false);
 });

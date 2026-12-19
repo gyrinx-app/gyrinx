@@ -436,6 +436,7 @@ def _dismissal(request, pk, slot, intent):
     data["act"] = intent
     if "request_key" not in data:
         data["request_key"] = request.GET.get("request_key", "")
+    from_panel = intent == "restore" and data.get("panel") == "dismissed"
     result = choice_workflow.change(
         gang,
         request.user,
@@ -443,10 +444,19 @@ def _dismissal(request, pk, slot, intent):
         data,
         here=reverse("n26-choose", args=[gang.pk, slot]),
         back=back,
+        dismissal=data.get("dismissal", "") if from_panel else None,
     )
     if result.saved:
         _choice_feedback(request, gang, result)
         if wants_fighter_json(request):
+            if from_panel:
+                from n26.core.views.gang_settings import dismissed_panel
+
+                return completed(
+                    request,
+                    requestKey=data.get("request_key", ""),
+                    panel=dismissed_panel(request, _own_gang_or_404(request, pk)),
+                )
             return completed(request, requestKey=data.get("request_key", ""))
     elif wants_fighter_json(request):
         errors = dict(result.form.errors)

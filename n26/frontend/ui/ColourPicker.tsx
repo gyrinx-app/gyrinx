@@ -8,12 +8,14 @@ export function ColourPicker({
     description,
     value,
     errors = [],
+    onChange,
 }: {
     name: string;
     label: string;
     description?: string;
     value: string;
     errors?: string[];
+    onChange?: (colour: string) => void;
 }) {
     const id = useId();
     const helpId = description ? `${id}-help` : undefined;
@@ -40,7 +42,12 @@ export function ColourPicker({
                             type="radio"
                             name={name}
                             value={choice.value}
-                            defaultChecked={choice.value === value}
+                            {...(onChange
+                                ? {
+                                      checked: choice.value === value,
+                                      onChange: () => onChange(choice.value),
+                                  }
+                                : { defaultChecked: choice.value === value })}
                             className={choice.inputClass}
                             aria-invalid={errorId ? true : undefined}
                         />
