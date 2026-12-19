@@ -44,6 +44,8 @@ header.sticky:has([aria-label="Open navigation"]) {
 
 
 def targets(gang, campaign):
+    yield "gangs", reverse("n26-gangs"), None
+    yield "dashboard", reverse("n26-dashboard"), None
     yield "gang", reverse("n26-gang", args=[gang.pk]), None
     yield "credits", reverse("n26-gang-credits", args=[gang.pk]), None
     yield "campaign", reverse("n26-campaign", args=[campaign.pk]), None
@@ -78,6 +80,25 @@ def screenshot(target, path):
         target.screenshot(**options, full_page=True)
     else:
         target.screenshot(**options, style=ISOLATE)
+
+
+def check_gang_row_order(page, name):
+    row = page.locator(".n26-gang-row").first
+    last_link = row.locator(".n26-gang-name a").last
+    action = (
+        row.get_by_role("link", name="View gang", exact=True)
+        if name == "gangs"
+        else row.get_by_role("button", name="Actions for")
+    )
+    first_figure = row.locator('dl [tabindex="0"]').first
+    last_link.focus()
+    page.keyboard.press("Tab")
+    # The controls move above the figures on phones. On desktop, the
+    # figures are between the name and the action.
+    if page.viewport_size["width"] == 375:
+        expect(action).to_be_focused()
+        page.keyboard.press("Tab")
+    expect(first_figure).to_be_focused()
 
 
 def check_gang_rows(page):
@@ -403,6 +424,8 @@ def capture(context, server, directory, theme, gang, campaign):
                 check_gang_rows(page)
         else:
             screenshot(page, destination)
+            if name in ("gangs", "dashboard"):
+                check_gang_row_order(page, name)
             if name.startswith("galleries/"):
                 assert results[name]["overflow"] == 0
                 check_gallery(page, name)

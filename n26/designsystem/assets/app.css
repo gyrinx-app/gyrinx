@@ -38,6 +38,8 @@
     @apply relative grid items-center gap-x-2 gap-y-2 px-1 py-3 hover:bg-ink-500/5 @md:gap-x-4;
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas: "name art actions" "figures figures figures";
+    /* Follow the visible rows when actions move ahead of the figure tips. */
+    reading-flow: grid-rows;
 
     @variant @md {
         grid-template-columns: minmax(0, 1fr) auto;
