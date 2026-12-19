@@ -1,4 +1,5 @@
 import { act, render, screen } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 import { beforeEach, expect, it } from "vitest";
 import { QUERY_CHANGE, useQueryHref } from "./useQueryHref";
 
@@ -51,4 +52,25 @@ it("removes cleared choices from links on history navigation", () => {
     expect(screen.getByRole<HTMLAnchorElement>("link").href).not.toContain(
         "side_job_pick",
     );
+});
+
+it("keeps the first choice made before a new result link subscribes", () => {
+    function Results() {
+        useLayoutEffect(() => {
+            history.pushState(
+                null,
+                "",
+                "/n26/scenario/?crew=2&crew_pick=leave",
+            );
+            window.dispatchEvent(new Event(QUERY_CHANGE));
+        }, []);
+        return <Link />;
+    }
+    history.replaceState(null, "", "/n26/scenario/?crew=2&crew_pick=3");
+    render(<Results />);
+    const url = new URL(screen.getByRole<HTMLAnchorElement>("link").href);
+    expect(url.searchParams.get("crew_pick")).toBe("leave");
+    expect(url.searchParams.get("crew")).toBe("2");
+    expect(url.searchParams.get("reroll")).toBe("side_job");
+    expect(url.hash).toBe("#scenario");
 });

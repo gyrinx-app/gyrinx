@@ -1,20 +1,30 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 export const QUERY_CHANGE = "n26:query-change";
 
+function subscribe(update: () => void) {
+    window.addEventListener("popstate", update);
+    window.addEventListener(QUERY_CHANGE, update);
+    return () => {
+        window.removeEventListener("popstate", update);
+        window.removeEventListener(QUERY_CHANGE, update);
+    };
+}
+
+const ignoreChanges = () => () => {};
+const searchString = () => window.location.search;
+
+export function useQuerySearch(enabled = true) {
+    // A choice can change as a result mounts. React rechecks the URL after
+    // subscribing so a link cannot miss that first change.
+    return useSyncExternalStore(
+        enabled ? subscribe : ignoreChanges,
+        searchString,
+    );
+}
+
 export function useQueryHref(href: string, keys: string[] = []) {
-    const [search, setSearch] = useState(window.location.search);
-    const signature = keys.join("\0");
-    useEffect(() => {
-        if (!signature) return;
-        const update = () => setSearch(window.location.search);
-        window.addEventListener("popstate", update);
-        window.addEventListener(QUERY_CHANGE, update);
-        return () => {
-            window.removeEventListener("popstate", update);
-            window.removeEventListener(QUERY_CHANGE, update);
-        };
-    }, [signature]);
+    const search = useQuerySearch(keys.length > 0);
     if (!keys.length) return href;
     const url = new URL(href, window.location.href);
     if (url.origin !== window.location.origin) return href;

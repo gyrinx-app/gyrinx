@@ -405,6 +405,33 @@ test("generates a fixed result and renders emphasis and the deployment diagram",
     );
 });
 
+test("Back and Forward restore the crew picker and battle link together", async () => {
+    const first = { ...page, href: base + "?crew_pick=3&crew=3#scenario" };
+    show(first);
+    change("Crew", "leave");
+    const changed = location.href;
+    expect(link("Connect to battle").getAttribute("href")).toContain(
+        "crew_pick=leave",
+    );
+
+    async function restore(href: string, pick: string) {
+        response({ ...first, href });
+        await act(async () => {
+            history.replaceState(history.state, "", href);
+            window.dispatchEvent(new PopStateEvent("popstate"));
+        });
+        expect(screen.getByRole("combobox", { name: "Crew" })).toHaveProperty(
+            "value",
+            pick,
+        );
+        expect(link("Connect to battle").getAttribute("href")).toContain(
+            "crew_pick=" + pick,
+        );
+    }
+    await restore(first.href, "3");
+    await restore(changed, "leave");
+});
+
 test("rerolls only the selected side job and closes or restores its dialog", async () => {
     const side = {
         ...page.results[0],

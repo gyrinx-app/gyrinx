@@ -503,9 +503,13 @@ test("keeps a scenario error out of the outcome dialog and clears it on correcti
     });
     click("Generate again");
     expect(await screen.findByText(error)).toBeTruthy();
+    const choices = location.search;
+    expect(new URLSearchParams(choices).get("crew_pick")).toBe("leave");
     click("Record outcome");
+    expect(location.search).toBe(choices);
     expect(within(screen.getByRole("dialog")).queryByText(error)).toBeNull();
     submit("Cancel");
+    expect(location.search).toBe(choices);
     expect(screen.queryByText(error)).toBeNull();
     expect(screen.getByLabelText<HTMLSelectElement>("Crew").value).toBe(
         "leave",
