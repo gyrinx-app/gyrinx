@@ -21,12 +21,11 @@ from n26.core.models import (
     ActionRecord,
     CampaignCycleTransition,
     CampaignMembership,
-    Miniature,
     PhaseCreditReceipt,
 )
 from n26.core.models.cycle import CycleIncomeReceipt
 from n26.core.operations import Refusal
-from n26.core.status import OUT_OF_ACTION, Status
+from n26.core.status import OUT_OF_ACTION, Status, label_for
 from n26.library.income import is_income_counter
 from n26.library.models import Action, ActionOutcome
 
@@ -258,13 +257,11 @@ def fighter_label(fighter):
 
 
 def fighter_rows(gang, card, index, cycle, drafts, *, tracking=None):
+    from n26.core.render import roster, roster_order
+
     blocked = {(draft.fighter_id, draft.action_id) for draft in drafts}
     usage = fighter_usage(cycle_history(completed_actions(gang, cycle.pk)))
-    fighters = list(
-        Miniature.objects.filter(
-            membership__gang=gang, membership__archived=False
-        ).select_related("membership__profile")
-    )
+    fighters = roster(gang)
     if tracking is None:
         tracking = counter_tracking_active()
     earned = defaultdict(dict)
@@ -300,6 +297,14 @@ def fighter_rows(gang, card, index, cycle, drafts, *, tracking=None):
                 and (fighter.pk, offer.action.pk) not in blocked
             }
             offers[fighter.pk] = options, computed
+
+    recategorised = {
+        pk: computed.sorted_under
+        for pk, (_, computed) in offers.items()
+        if computed.sorted_under is not None
+    }
+    if recategorised:
+        fighters = roster_order(fighters, recategorised)
 
     outcomes = defaultdict(list)
     action_ids = {pk for options, _ in offers.values() for pk in options}
@@ -339,7 +344,15 @@ def fighter_rows(gang, card, index, cycle, drafts, *, tracking=None):
             {
                 "id": str(fighter.pk),
                 **fighter_label(fighter),
-                "completedCount": len(mine.actions),
+                "outOfAction": label_for(
+                    fighter.status,
+                    vehicle=bool(
+                        fighter.membership.profile_id
+                        and fighter.membership.profile.profile_type.name == "Vehicle"
+                    ),
+                )
+                if fighter.status in OUT_OF_ACTION
+                else "",
                 "selectedFor": list(
                     dict.fromkeys(row.action_name for row in mine.restricted_by)
                 ),

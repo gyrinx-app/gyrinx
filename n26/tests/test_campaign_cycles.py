@@ -2117,8 +2117,9 @@ def test_post_cycle_handoff(
         )
     completed = client.get(url).context["props"]
     assert completed["records"][0]["profile"] == "Hunter"
+    assert completed["records"][0]["actor"] == ""
     model_row = completed["fighters"][0]
-    assert model_row["completedCount"] == 1
+    assert model_row["completedActions"] == ["Suit evolution"]
     assert [option["id"] for option in model_row["actions"]] == [str(offered.pk)]
     assert client.post(url, {**start, "key": str(uuid4())}).status_code == 200
 
@@ -2249,7 +2250,7 @@ def test_train_warns_on_repeats_and_undo_leaves_an_audited_result(
     assert saved.status_code == 200
     assert xp_value() == 7
     sequence = client.get(url).context["props"]
-    assert sequence["fighters"][0]["completedCount"] == 2
+    assert sequence["fighters"][0]["completedActions"] == ["Train", "Train"]
     assert [row["outcome"] for row in sequence["records"]] == ["Gain 2 XP", "Gain 2 XP"]
 
     result = client.get(saved.json()["nextUrl"]).context["action_props"]
@@ -2275,7 +2276,7 @@ def test_train_warns_on_repeats_and_undo_leaves_an_audited_result(
         assert client.post(undo["commandHref"], undo["values"]).json()["replayed"]
     assert xp_value() == 5
     sequence = client.get(url).context["props"]
-    assert sequence["fighters"][0]["completedCount"] == 1
+    assert sequence["fighters"][0]["completedActions"] == ["Train"]
     assert [row["state"] for row in sequence["records"]] == ["Undone", "Completed"]
     record = ActionRecord.objects.get(action=train, state=ActionRecord.State.UNDONE)
     assert str(record.cycle_id) == cycle_id
@@ -2579,11 +2580,18 @@ def test_territory_credit_actions_warn_about_status_and_allow_cancel(
     assert review["facts"]["submit_label"] == "Record as an exception"
     assert Status(status).label.lower() in review["facts"]["post_cycle_warning"]
     assert review["facts"]["receipt"][0]["value"] == f"+{amount}¢"
-    cancel = client.get(review["facts"]["cancel_href"]).context["action_props"]
-    assert client.post(cancel["commandHref"], cancel["values"]).status_code == 200
+    assert review["facts"]["cancel_href"]
+    assert review["postCycleHref"] == sequence
+    cancel = {**review["values"], "target_step": "cancel"}
+    cancelled = client.post(review["commandHref"], cancel)
+    assert cancelled.json()["nextUrl"] == sequence
+    assert client.post(review["commandHref"], cancel).json()["replayed"]
     assert (
         ActionRecord.objects.get(fighter=fighter).state == ActionRecord.State.CANCELLED
     )
+    sequence_props = client.get(sequence).context["props"]
+    assert sequence_props["records"] == []
+    assert sequence_props["fighters"][0]["outOfAction"] == Status(status).label
     assert gang.recompute_credits() == starting_balance
 
     with operation(gang, actor=player) as op:
@@ -2866,6 +2874,9 @@ def test_develop_tactics_handoff_replay_and_card_management(
     receipt = client.get(href, follow=True).context["action_props"]["facts"]
     earned = GangTactic.objects.get(action_record__isnull=False)
     assert earned.source == fighter
+    (recorded,) = client.get(review["postCycleHref"]).context["props"]["records"]
+    assert recorded["outcome"] == f"Generated {earned.pickable.name}"
+    assert recorded["actor"] == str(owner)
     assert receipt["reviewChoice"]["title"] == earned.pickable.name
     roll = receipt["reviewChoice"]["rolls"][0]
     assert roll["total"] == earned.roll
@@ -3559,7 +3570,7 @@ def test_counter_undo_uses_the_completed_award_and_fresh_balance(
         "Gain three marks",
         "Undone",
     )
-    assert not history["fighters"][0]["completedCount"]
+    assert not history["fighters"][0]["completedActions"]
 
 
 def test_counter_undo_rejects_extra_tallies_even_if_the_balance_matches(
@@ -4211,7 +4222,7 @@ def test_connected_and_ordinary_visit_each_have_one_use(
         assert response.status_code == 200, response.content
         history = client.get(page["postCycleHref"]).context["props"]
         (row,) = history["fighters"]
-        assert row["completedCount"] == position + 1
+        assert row["completedActions"] == ["Visit Trading Post"] * (position + 1)
         assert row["hasAvailableAction"] is (position == 0)
         assert history["records"][0]["participation"] == (
             ["Additional action"] if additional else []
@@ -4474,6 +4485,10 @@ def test_fit_bionics_warns_in_both_orders_and_undo_restores_only_treatment(
     assert selected["actions"] and selected["selectedFor"] == ["Fit Bionics"]
     assert result["participation"] == ["Uses Mae’s action"]
     assert "Mae" not in result["outcome"]
+    assert (
+        result["outcome"]
+        == "Removed Hand Injury (1 of 2), Hand Injury (2 of 2) (50¢ paid)"
+    )
     blocked = start(train, patient)
     assert "Mae was selected for Fit Bionics" in blocked["facts"]["post_cycle_warning"]
     submit(page(blocked["facts"]["cancel_href"]))

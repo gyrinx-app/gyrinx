@@ -17,7 +17,7 @@ const props = {
             id: "mara",
             name: "Mara",
             profile: "Spyrer Hunter",
-            completedCount: 0,
+            completedActions: [],
             selectedFor: [],
             hasAvailableAction: true,
             actions: [
@@ -33,7 +33,7 @@ const props = {
             id: "flint",
             name: "Flint",
             profile: "Gang fighter",
-            completedCount: 1,
+            completedActions: ["Crew drill"],
             selectedFor: [],
             hasAvailableAction: false,
             actions: [{ id: "train", name: "Train", key: "flint-train-key" }],
@@ -142,9 +142,10 @@ test("participation explains a spent action without blocking an exception", asyn
     });
     try {
         expect(screen.getAllByRole("rowheader")[0].textContent).toContain(
-            "Flint",
+            "Mara",
         );
         expect(screen.getByText("Action used for Crew drill")).toBeTruthy();
+        expect(screen.getByText("Completed Crew drill")).toBeTruthy();
         await user.selectOptions(
             screen.getByLabelText("Action for Mara"),
             "train",
@@ -160,10 +161,40 @@ test("participation explains a spent action without blocking an exception", asyn
         );
         expect(screen.getByText("Uses Mara’s action")).toBeTruthy();
         expect(screen.getByText("+2 XP")).toBeTruthy();
+        expect(screen.getByText("Recorded by Player")).toBeTruthy();
         await user.selectOptions(
             screen.getByLabelText("Fighter actions view"),
             "todo",
         );
+    } finally {
+        act(() => unmount?.());
+        host.remove();
+    }
+});
+
+test("out-of-action fighters stay selectable after the active roster", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    let unmount: (() => void) | undefined;
+    act(() => {
+        unmount = mount(host, {
+            ...props,
+            fighters: [
+                { ...props.fighters[0], outOfAction: "Critically Damaged" },
+                props.fighters[1],
+            ],
+        });
+    });
+    try {
+        expect(screen.getAllByRole("rowheader")[0].textContent).toContain(
+            "Flint",
+        );
+        expect(screen.getByText("Out of action")).toBeTruthy();
+        expect(screen.getByText("Critically Damaged")).toBeTruthy();
+        expect(
+            screen.getByLabelText<HTMLSelectElement>("Action for Mara")
+                .disabled,
+        ).toBe(false);
     } finally {
         act(() => unmount?.());
         host.remove();

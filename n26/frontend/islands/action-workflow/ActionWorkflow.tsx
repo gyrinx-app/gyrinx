@@ -1704,22 +1704,39 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
             /* Command recovery checks storage before sending. */
         }
     }
+    function prepareRecovery() {
+        try {
+            window.history.replaceState(
+                window.history.state,
+                "",
+                props.recoveryHref,
+            );
+            return true;
+        } catch {
+            setStorageNotice(
+                "Your browser could not keep this page ready for recovery. Reload the page and try again.",
+            );
+            return false;
+        }
+    }
+    function cancelDraft() {
+        if (frozen || !prepareRecovery()) return;
+        const summary = `Cancel ${props.title} for ${props.modelName}`;
+        const command = new URLSearchParams(
+            metadata.map((name) => [name, values[name] || ""]),
+        );
+        command.set("target_step", "cancel");
+        command.set("submitted_summary", summary);
+        workflow.setValues({ ...values, submitted_summary: summary });
+        void workflow.submit(command);
+    }
     function save(event: FormEvent<HTMLFormElement>) {
         const submitter = (event.nativeEvent as SubmitEvent).submitter;
         const decline = submitter?.getAttribute("data-intent") === "decline";
         setBusyControl(submitter?.getAttribute("data-busy-id") || null);
         if (!workflow.uncertain && !workflow.conflicted) {
-            try {
-                window.history.replaceState(
-                    window.history.state,
-                    "",
-                    props.recoveryHref,
-                );
-            } catch {
+            if (!prepareRecovery()) {
                 event.preventDefault();
-                setStorageNotice(
-                    "Your browser could not keep this page ready for recovery. Reload the page and try again.",
-                );
                 return;
             }
             // The readable snapshot and exact submitted body must describe the same click.
@@ -1966,7 +1983,19 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                     {f.cancel_href &&
                         !["done", "cancel", "by-hand"].includes(f.stage) &&
                         !f.correction &&
-                        link(f.cancel_href, "Cancel")}
+                        (props.postCycleHref &&
+                        values.target_kind === "flow" ? (
+                            <Button
+                                type="button"
+                                variant="text-danger"
+                                disabled={frozen}
+                                onClick={cancelDraft}
+                            >
+                                Cancel
+                            </Button>
+                        ) : (
+                            link(f.cancel_href, "Cancel")
+                        ))}
                     {link(f.undo_href, f.undo_label || "Undo advancement")}
                     {link(
                         f.done_href,

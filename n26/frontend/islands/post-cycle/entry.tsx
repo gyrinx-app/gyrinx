@@ -29,9 +29,10 @@ type Props = {
     history: { href: string; name: string }[];
     fighters: (FighterLabel & {
         id: string;
-        completedCount: number;
+        completedActions: string[];
         selectedFor: string[];
         hasAvailableAction: boolean;
+        outOfAction?: string;
         actions: { id: string; name: string; key: string }[];
     })[];
     records: (FighterLabel & {
@@ -171,7 +172,11 @@ function FighterActionPicker({
         >
             <Button
                 size="sm"
-                variant="primary"
+                variant={
+                    fighter.hasAvailableAction && !fighter.outOfAction
+                        ? "primary"
+                        : "default"
+                }
                 className="w-full"
                 aria-label={`Start ${selectedAction?.name ?? "action"} for ${fighter.name}`}
                 disabled={!selectedAction || pending !== null}
@@ -189,6 +194,84 @@ function FighterActionPicker({
                 Start
             </Button>
         </FighterActionControls>
+    );
+}
+
+function FighterRows({
+    title,
+    fighters,
+    pending,
+    submit,
+}: {
+    title: string;
+    fighters: Props["fighters"];
+    pending: string | null;
+    submit: (key: string, fields: Record<string, string>) => void;
+}) {
+    if (!fighters.length) return null;
+    return (
+        <tbody>
+            {title && (
+                <tr className="bg-ink-50 dark:bg-ink-800">
+                    <th colSpan={2} scope="rowgroup">
+                        <Text as="div" variant="strong">
+                            {title}
+                        </Text>
+                        <Text
+                            as="div"
+                            variant="supporting"
+                            className="whitespace-normal"
+                        >
+                            Only start an action here if a rule allows it.
+                        </Text>
+                    </th>
+                </tr>
+            )}
+            {fighters.map((fighter) => (
+                <tr key={fighter.id} className="align-top">
+                    <th scope="row">
+                        <FighterName
+                            name={fighter.name}
+                            profile={fighter.profile}
+                        />
+                        {fighter.outOfAction && (
+                            <Text
+                                as="div"
+                                variant="supporting"
+                                className="whitespace-normal"
+                            >
+                                {fighter.outOfAction}
+                            </Text>
+                        )}
+                    </th>
+                    <td>
+                        <FighterActionPicker
+                            fighter={fighter}
+                            pending={pending}
+                            submit={submit}
+                        />
+                        {fighter.completedActions.length > 0 && (
+                            <Text
+                                as="div"
+                                variant="supporting"
+                                className="mt-1 wrap-anywhere whitespace-normal"
+                            >
+                                Completed {fighter.completedActions.join(", ")}
+                            </Text>
+                        )}
+                        {fighter.selectedFor.length > 0 && (
+                            <Text
+                                as="div"
+                                variant="supporting"
+                                className="wrap-anywhere whitespace-normal"
+                            >
+                                Action used for {fighter.selectedFor.join(", ")}
+                            </Text>
+                        )}
+                    </td>
+                </tr>
+            ))}
+        </tbody>
     );
 }
 
@@ -270,12 +353,14 @@ function Sequence(p: Props) {
         }
     }
 
-    const available = p.fighters
-        .filter((fighter) => fighter.actions.length)
-        .sort(
-            (a, b) =>
-                Number(b.hasAvailableAction) - Number(a.hasAvailableAction),
-        );
+    const available = p.fighters.filter((fighter) => fighter.actions.length);
+    const groups = [
+        { title: "", fighters: available.filter((f) => !f.outOfAction) },
+        {
+            title: "Out of action",
+            fighters: available.filter((f) => f.outOfAction),
+        },
+    ];
     const idle = p.fighters.filter((fighter) => !fighter.actions.length);
     const records = p.records;
     const inProgress = [
@@ -429,7 +514,10 @@ function Sequence(p: Props) {
                                                             as="div"
                                                             variant="supporting"
                                                         >
-                                                            {record.actor}
+                                                            {record.inProgress
+                                                                ? "Started"
+                                                                : "Recorded"}{" "}
+                                                            by {record.actor}
                                                         </Text>
                                                     )}
                                                     {record.href && (
@@ -507,54 +595,15 @@ function Sequence(p: Props) {
                                             </td>
                                         </tr>
                                     ))}
-                                    {available.map((fighter) => (
-                                        <tr
-                                            key={fighter.id}
-                                            className="align-top"
-                                        >
-                                            <th scope="row">
-                                                <FighterName
-                                                    name={fighter.name}
-                                                    profile={fighter.profile}
-                                                />
-                                            </th>
-                                            <td>
-                                                <FighterActionPicker
-                                                    fighter={fighter}
-                                                    pending={pending}
-                                                    submit={submit}
-                                                />
-                                                {fighter.completedCount > 0 && (
-                                                    <Text
-                                                        as="div"
-                                                        variant="supporting"
-                                                        className="mt-1 whitespace-normal"
-                                                    >
-                                                        {fighter.completedCount}{" "}
-                                                        {fighter.completedCount ===
-                                                        1
-                                                            ? "action"
-                                                            : "actions"}{" "}
-                                                        recorded
-                                                    </Text>
-                                                )}
-                                                {fighter.selectedFor.length >
-                                                    0 && (
-                                                    <Text
-                                                        as="div"
-                                                        variant="supporting"
-                                                        className="wrap-anywhere whitespace-normal"
-                                                    >
-                                                        Action used for{" "}
-                                                        {fighter.selectedFor.join(
-                                                            ", ",
-                                                        )}
-                                                    </Text>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    ))}
                                 </tbody>
+                                {groups.map((group) => (
+                                    <FighterRows
+                                        key={group.title}
+                                        {...group}
+                                        pending={pending}
+                                        submit={submit}
+                                    />
+                                ))}
                             </Table>
                         ) : (
                             <div className="px-4 py-3">

@@ -1,3 +1,4 @@
+from collections import defaultdict
 from uuid import UUID
 
 from django.contrib.auth.decorators import login_required
@@ -50,7 +51,16 @@ def _recorded_participation(record):
     }
 
 
+def _recorded_by(record, owner_id):
+    event = record.completed_event or record.started_event
+    if event and event.actor_id and event.actor_id != owner_id:
+        return str(event.actor)
+    return ""
+
+
 def _recorded_outcome(record):
+    if record.completed_event_id and (tactic := record.review.get("generated_tactic")):
+        return f"Generated {tactic['name']}"
     if record.completed_event_id and (rolled := record.review.get("rolled_result")):
         return rolled["title"]
     target = record.review.get("target")
@@ -82,13 +92,14 @@ def _recorded_outcome(record):
     ):
         return "In Recovery" if result["success"] else "Treatment had no effect"
     if record.completed_event_id and isinstance(target, dict) and target.get("effects"):
-        count = len(target["effects"])
+        effects = ", ".join(row["label"] for row in target["effects"])
         price = sum(
             line["amount"]
             for line in record.review["price"]
             if line["resource"] == "credits"
         )
-        return f"{count} effect{'s' if count != 1 else ''} removed, {price}¢ paid"
+        removed = f"Removed {effects}"
+        return f"{removed} ({price}¢ paid)" if price else removed
     if record.completed_event_id and isinstance(target, list):
         credits = sum(line["amount"] for line in target if line["kind"] == "credits")
         results = []
@@ -187,6 +198,7 @@ def sequence(request, pk, gang_pk, cycle_pk):
     )
     records = list(
         ActionRecord.objects.filter(gang=gang, cycle=cycle)
+        .exclude(state=ActionRecord.State.CANCELLED)
         .select_related(
             "action",
             "fighter__membership__profile",
@@ -202,6 +214,13 @@ def sequence(request, pk, gang_pk, cycle_pk):
         )
     )
     fighters = post_cycle.fighter_rows(gang, card, index, cycle, drafts)
+    # Show earned actions here too, even though they don't use a regular action.
+    completed = defaultdict(list)
+    for record in records:
+        if record.state == ActionRecord.State.COMPLETED:
+            completed[str(record.fighter_id)].append(record.recorded_name)
+    for fighter_row in fighters:
+        fighter_row["completedActions"] = completed[fighter_row["id"]]
     joined = campaign.memberships.get(gang=gang, left__isnull=True).created
     history = []
     for past in post_cycle.endings(campaign).filter(occurred_at__gte=joined):
@@ -250,9 +269,7 @@ def sequence(request, pk, gang_pk, cycle_pk):
                 **_recorded_participation(r),
                 "state": r.get_state_display(),
                 "outcome": _recorded_outcome(r),
-                "actor": str((r.completed_event or r.started_event).actor or "")
-                if (r.completed_event or r.started_event)
-                else "",
+                "actor": _recorded_by(r, gang.owner_id),
                 "href": flow_url(
                     r.fighter,
                     r,
