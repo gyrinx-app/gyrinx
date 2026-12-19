@@ -173,12 +173,18 @@ class TestOwnershipCopy:
             is None
         )
 
+    def test_tables_without_any_asset_types(self, client, campaign):
+        response = client.get(reverse("n26-campaign-tables", args=[campaign.pk]))
+        props = island_props(response, "campaign-tables")
+        assert "Add a transferable asset type" in props["emptyState"]["body"]
+
     def test_tables_empty_state_uses_inherent(self, client, campaign):
         add_asset_type(
             campaign.campaign_type, "Settlement", AssetType.Ownership.POSSESSION
         )
         response = client.get(reverse("n26-campaign-tables", args=[campaign.pk]))
         props = island_props(response, "campaign-tables")
+        assert not props["lead"]
         assert props["emptyState"]["title"] == "No tables possible"
         assert (
             "is inherent. Each gang has its own assets" in props["emptyState"]["body"]

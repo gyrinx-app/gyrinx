@@ -1,18 +1,13 @@
 import { useState } from "react";
 import { fieldErrors, type FormErrors } from "../../http/command";
+import { CommandActions } from "../../ui/CommandFormPage";
 import {
     Alert,
     Breadcrumbs,
-    Button,
     ButtonLink,
     CheckboxCard,
-    Divider,
-    FieldErrorSummary,
-    FormActions,
     FormSection,
-    Icon,
     InlineGroup,
-    Link,
     Text,
     UserLink,
     WorkflowPage,
@@ -45,7 +40,6 @@ type Section = {
     title: string;
     intro: string;
     legend: string;
-    manageLabel: string;
     ticksHelp: string;
     empty: string;
     included: string;
@@ -97,16 +91,12 @@ export function CampaignTables({
         onNavigate,
         interpret,
     });
-    const {
-        values,
-        errors,
-        pending,
-        uncertain,
-        notice,
-        summary,
-        hasErrors,
-        save,
-    } = form;
+    const { values, pending, uncertain, save } = form;
+    const submitLabel = uncertain
+        ? "Retry save"
+        : props.sections.some((section) => section.offered.length > 0)
+          ? props.submitLabel
+          : "";
     const stored = form.recoveredSubmission
         ? form.recoveredSubmission.body.getAll("open")
         : null;
@@ -117,6 +107,7 @@ export function CampaignTables({
     const selected = new Set(picked ?? stored ?? initial);
 
     function toggle(value: string, checked: boolean) {
+        form.clearFieldError("open");
         setPicked((current) => {
             const next = new Set(current ?? stored ?? initial);
             if (checked) next.add(value);
@@ -143,33 +134,31 @@ export function CampaignTables({
                 />
             }
             actions={
-                <InlineGroup>
-                    <ButtonLink href={props.manageHref} size="sm">
-                        Manage tables
-                    </ButtonLink>
-                    <ButtonLink
-                        href={props.createHref}
-                        size="sm"
-                        variant="primary"
-                    >
-                        {props.createLabel}
-                    </ButtonLink>
-                </InlineGroup>
+                props.sections.length > 0 && (
+                    <InlineGroup>
+                        <ButtonLink href={props.manageHref} size="sm">
+                            Manage tables
+                        </ButtonLink>
+                        <ButtonLink
+                            href={props.createHref}
+                            size="sm"
+                            variant={submitLabel ? "default" : "primary"}
+                        >
+                            {props.createLabel}
+                        </ButtonLink>
+                    </InlineGroup>
+                )
             }
             footer={
-                <FormActions>
-                    <ButtonLink href={props.cancelUrl} variant="ghost">
-                        {props.cancelLabel}
-                    </ButtonLink>
-                    <Button
-                        type="submit"
-                        variant={props.submitVariant}
-                        busy={pending}
-                        disabled={pending}
-                    >
-                        {uncertain ? "Retry save" : props.submitLabel}
-                    </Button>
-                </FormActions>
+                <CommandActions
+                    workflow={form}
+                    variant={props.submitVariant}
+                    cancelUrl={props.cancelUrl}
+                    cancelLabel={
+                        submitLabel ? props.cancelLabel : "Back to campaign"
+                    }
+                    submitLabel={submitLabel}
+                />
             }
         >
             <input
@@ -182,18 +171,6 @@ export function CampaignTables({
                 name="request_key"
                 value={values.request_key}
             />
-            {hasErrors && (
-                <FieldErrorSummary
-                    ref={summary}
-                    aria-label="Save errors"
-                    messages={[
-                        errors.__all__,
-                        errors.request_key,
-                        errors.open,
-                        notice,
-                    ]}
-                />
-            )}
             <fieldset disabled={form.frozen} className="contents">
                 {props.emptyState && (
                     <Alert
@@ -262,14 +239,6 @@ export function CampaignTables({
                                         />
                                     ))}
                                 </div>
-                                <Divider className="my-3" />
-                                <Link
-                                    href={props.manageHref}
-                                    className="inline-flex items-center gap-1"
-                                    trailing={<Icon name="arrow-right" />}
-                                >
-                                    {section.manageLabel}
-                                </Link>
                             </fieldset>
                         ) : (
                             section.given.length === 0 && (

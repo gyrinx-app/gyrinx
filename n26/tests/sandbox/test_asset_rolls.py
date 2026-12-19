@@ -1408,9 +1408,9 @@ class TestThePages:
         assert any(row["detail"] == "D6 · 6 territories" for row in offered)
         assert "Included with Territory campaign. Available to every gang." in page
         assert "Goliath Territories" in page
+        assert props["submitVariant"] == "success"
         assert any(
             section["legend"] == "Optional territory tables"
-            and section["manageLabel"] == "Manage territory tables"
             for section in props["sections"]
         )
         assert "Available to every gang</legend>" not in page
