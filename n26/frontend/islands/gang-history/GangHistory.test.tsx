@@ -5,9 +5,9 @@ import { GangHistory, type GangHistoryProps } from "./GangHistory";
 const field = {
     id: "history-kind",
     name: "kind",
-    label: "Kind of act",
+    label: "Action type",
     value: "",
-    blank: "Everything",
+    blank: "All action types",
     options: [{ value: "credits", label: "Credits" }],
 };
 
@@ -30,8 +30,6 @@ const page: GangHistoryProps = {
         blank: "Any model",
         options: [{ value: "vex", label: "Vex" }],
     },
-    filterLabel: "Filter",
-    clearLabel: "Clear",
     clearHref: "/n26/gangs/gang/history/",
     showAllLabel: "Show everything",
     narrowed: false,
@@ -79,7 +77,7 @@ const page: GangHistoryProps = {
 it("filters through a GET form and leaves Enter to submit it", () => {
     render(<GangHistory {...page} query="hired" />);
     const form = screen
-        .getByRole("button", { name: "Filter" })
+        .getByRole("button", { name: "Apply filters" })
         .closest("form")!;
     expect(form.method).toBe("get");
     expect(form.getAttribute("action")).toBe(page.action);
@@ -89,13 +87,14 @@ it("filters through a GET form and leaves Enter to submit it", () => {
     const enter = createEvent.keyDown(search, { key: "Enter" });
     fireEvent(search, enter);
     expect(enter.defaultPrevented).toBe(false);
-    expect(
-        (
-            screen.getByRole("combobox", {
-                name: "Kind of act",
-            }) as HTMLSelectElement
-        ).name,
-    ).toBe("kind");
+    expect(screen.queryByRole("link", { name: "Clear filters" })).toBeNull();
+    expect(screen.getByRole("combobox", { name: "Action type" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Model" })).toBeTruthy();
+    expect(Array.from(new FormData(form))).toEqual([
+        ["q", "hired"],
+        ["kind", ""],
+        ["model", ""],
+    ]);
     const vex = screen.getByRole("link", { name: "Vex" });
     expect(vex.getAttribute("href")).toBe("/n26/fighters/vex/");
     expect(vex.firstElementChild?.classList.contains("underline")).toBe(true);
@@ -131,13 +130,15 @@ it("offers clear when the address is already narrowed", () => {
         />,
     );
     expect(
-        screen.getByRole("link", { name: "Clear" }).getAttribute("href"),
+        screen
+            .getByRole("link", { name: "Clear filters" })
+            .getAttribute("href"),
     ).toBe(page.clearHref);
     expect(screen.getByText("1 of 4 acts")).toBeTruthy();
     expect(
         (
             screen.getByRole("combobox", {
-                name: "Kind of act",
+                name: "Action type",
             }) as HTMLSelectElement
         ).value,
     ).toBe("credits");

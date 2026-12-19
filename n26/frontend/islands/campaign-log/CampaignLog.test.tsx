@@ -95,6 +95,7 @@ it("filters through a GET form and links the dice roll", () => {
         screen.getByText("Choose an end date on or after the start date."),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Apply filters" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Clear filters" })).toBeNull();
     expect(
         screen
             .getByRole("link", { name: "Log a dice roll" })
@@ -131,6 +132,32 @@ it("underlines the roll and battle without joining their links or underlining th
         "player recorded a roll in Stand-off",
     );
     expect(actor.querySelector(".underline")).toBeNull();
+});
+
+it("submits the selected player with both date bounds and blank options", () => {
+    const { filters } = page;
+    render(
+        <CampaignLog
+            {...page}
+            narrowed
+            filters={{
+                ...filters,
+                player: { ...filters.player, value: "7" },
+                fromDate: { ...filters.fromDate, value: "2026-12-16" },
+                toDate: { ...filters.toDate, value: "2026-12-18", errors: [] },
+            }}
+        />,
+    );
+    const form = screen
+        .getByRole("button", { name: "Apply filters" })
+        .closest("form")!;
+    expect(Array.from(new FormData(form))).toEqual([
+        ["player", "7"],
+        ["gang", ""],
+        ["kind", ""],
+        ["from_date", "2026-12-16"],
+        ["to_date", "2026-12-18"],
+    ]);
 });
 
 it("offers clear filters only when the log is narrowed", () => {
