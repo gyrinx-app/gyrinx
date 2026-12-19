@@ -81,9 +81,12 @@ def _edit_props(request, context, form, result=None):
     campaign = context["campaign"]
     return {
         "heading": f"Edit {holding}",
+        "kind": "edit",
         "holdingName": str(holding),
         "campaignName": campaign.name,
-        "campaignHref": reverse("n26-campaign", args=[campaign.pk]),
+        "campaignHref": table_view_href(
+            request, reverse("n26-campaign", args=[campaign.pk])
+        ),
         "campaignsHref": reverse("n26-campaigns"),
         "detailHref": context["detail_href"],
         "back": context["back"],
@@ -111,6 +114,7 @@ def _edit_props(request, context, form, result=None):
 
 @login_required
 @never_cache
+@vary_on_headers("Accept")
 @require_http_methods(["GET", "POST"])
 def edit_asset(request, pk, asset_pk):
     from n26.core import asset_edit
@@ -127,6 +131,12 @@ def edit_asset(request, pk, asset_pk):
     else:
         form = asset_edit.initial_form(holding, request.user)
     context.update(form=form, edit_props=_edit_props(request, context, form, result))
+    if (
+        request.method == "GET"
+        and request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    ):
+        return JsonResponse(context["edit_props"])
     return render(request, "n26/edit_asset.html", context)
 
 
@@ -141,6 +151,17 @@ def edit_asset_command(request, pk, asset_pk):
         context["campaign"], context["holding"], request.user, request.POST
     )
     if result.saved:
+        if request.GET.get("dialog") == "1":
+            from n26.core.views.campaign_asset_rolls import campaign_changes
+
+            response = {"message": result.message}
+            if request.GET.get("from") == "detail":
+                response["detail"] = _asset_context(
+                    request, pk, asset_pk, back=context["detail_href"]
+                )["asset_page"]
+            else:
+                response["changes"] = campaign_changes(request, context["campaign"])
+            return JsonResponse(response)
         _edit_feedback(request, result)
         return JsonResponse({"nextUrl": context["detail_href"]})
     return JsonResponse(
@@ -159,6 +180,9 @@ def edit_asset_command(request, pk, asset_pk):
 @vary_on_headers("Accept")
 def asset_detail(request, pk, asset_pk):
     if request.headers.get("Accept") == "application/json":
+        if request.GET.get("holding_summary") == "1":
+            _own_campaign_or_404(request, pk)
+            return JsonResponse(_asset_context(request, pk, asset_pk)["asset_page"])
         campaign = _any_campaign_or_404(request, pk)
         holding = _campaign_asset_or_404(campaign, asset_pk)
         if not _holding_owner(holding, request.user):
@@ -249,7 +273,7 @@ def _asset_page(request, campaign, context):
                 "label": action.label,
                 "href": action.href,
                 "variant": action.variant,
-                "dialog": bool(action.attrs),
+                "dialog": True,
             }
             for action in context["actions"]
         ],
@@ -297,10 +321,8 @@ def _asset_context(request, pk, asset_pk, *, back=None):
 
     def action(label, route, danger=False):
         href = table_view_href(request, reverse(route, args=[campaign.pk, holding.pk]))
-        attrs = {}
-        if not danger:
-            href += ("&" if "?" in href else "?") + "from=detail"
-            attrs = {"hx-get": href, "hx-swap": "none"}
+        href += ("&" if "?" in href else "?") + "from=detail"
+        attrs = {} if danger else {"hx-get": href, "hx-swap": "none"}
         actions.append(
             CampaignAssetAction(
                 label=label,

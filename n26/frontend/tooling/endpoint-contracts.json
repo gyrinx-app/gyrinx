@@ -800,5 +800,121 @@
     ],
     "django_test": "n26/tests/test_views_post_battle.py::TestRecordResultsEntry::test_battle_detail_starts_and_reopens_one_report",
     "react_test": "n26/frontend/islands/battle-detail/BattleDetail.test.tsx::opens the saved report for the selected gang"
+  },
+  "Campaign assets / edit a holding": {
+    "page": "n26-campaign",
+    "mount": "n26/core/templates/cotton/n26/campaign_assets.html#campaign-assets",
+    "endpoint": "n26-campaign-asset-edit-command#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/ui/EditHolding.tsx#EditHolding useWorkflowForm",
+      "n26/frontend/ui/EditHolding.tsx#EditHolding form CommandFormPage command",
+      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form Dialog save"
+    ],
+    "django_test": "n26/tests/test_campaign_asset_detail.py::test_edit_holding_updates_the_gang_and_detail",
+    "react_test": "n26/frontend/islands/campaign-assets/CampaignAssets.test.tsx::edits and removes a holding without losing sort or group"
+  },
+  "Campaign assets / remove a holding": {
+    "page": "n26-campaign",
+    "mount": "n26/core/templates/cotton/n26/campaign_assets.html#campaign-assets",
+    "endpoint": "n26-campaign-asset-remove#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation useWorkflowForm",
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation form Dialog save"
+    ],
+    "django_test": "n26/tests/test_campaign_asset_detail.py::test_remove_holding_replays_after_the_row_is_gone",
+    "react_test": "n26/frontend/islands/campaign-assets/CampaignAssets.test.tsx::edits and removes a holding without losing sort or group"
+  },
+  "Asset detail / edit": {
+    "page": "n26-campaign-asset",
+    "mount": "n26/core/templates/n26/includes/campaign_asset_detail.html#campaign-asset",
+    "endpoint": "n26-campaign-asset-edit-command#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/ui/EditHolding.tsx#EditHolding useWorkflowForm",
+      "n26/frontend/ui/EditHolding.tsx#EditHolding form CommandFormPage command",
+      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form Dialog save"
+    ],
+    "django_test": "n26/tests/test_campaign_asset_detail.py::test_edit_holding_updates_the_gang_and_detail",
+    "react_test": "n26/frontend/islands/campaign-asset/CampaignAsset.test.tsx::renames an asset and shows its updated income"
+  },
+  "Asset detail / remove": {
+    "page": "n26-campaign-asset",
+    "mount": "n26/core/templates/n26/includes/campaign_asset_detail.html#campaign-asset",
+    "endpoint": "n26-campaign-asset-remove#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation useWorkflowForm",
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation form Dialog save"
+    ],
+    "django_test": "n26/tests/test_campaign_asset_detail.py::test_remove_holding_replays_after_the_row_is_gone",
+    "react_test": "n26/frontend/islands/campaign-asset/CampaignAsset.test.tsx::returns to the campaign only after removing the open holding"
+  },
+  "Edit holding / save": {
+    "page": "n26-campaign-asset-edit",
+    "mount": "n26/core/templates/n26/edit_asset.html#edit-holding",
+    "endpoint": "n26-campaign-asset-edit-command#write",
+    "success": "navigate",
+    "native_routes": ["n26-campaign-asset-edit#write"],
+    "client_sites": [
+      "n26/frontend/ui/EditHolding.tsx#EditHolding useWorkflowForm",
+      "n26/frontend/ui/EditHolding.tsx#EditHolding form CommandFormPage command",
+      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage save"
+    ],
+    "django_test": "n26/tests/test_campaign_asset_detail.py::test_edit_holding_updates_the_gang_and_detail",
+    "react_test": "n26/frontend/islands/edit-holding/EditHolding.test.tsx::restores an uncertain draft with its original snapshot and a fresh CSRF token"
+  },
+  "Remove holding / confirm": {
+    "page": "n26-campaign-asset-remove",
+    "mount": "n26/core/templates/n26/confirm_action.html#confirm-action",
+    "endpoint": "n26-campaign-asset-remove#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation useWorkflowForm",
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation form WorkflowPage save"
+    ],
+    "django_test": "n26/tests/test_campaign_asset_detail.py::test_remove_holding_replays_after_the_row_is_gone",
+    "react_test": "n26/frontend/islands/confirm-action/ConfirmAction.test.tsx::confirms the original holding after a lost reply"
+  },
+  "Campaign settings / create an asset type": {
+    "page": "n26-edit-campaign",
+    "mount": "n26/core/templates/n26/edit_campaign.html#edit-asset-type",
+    "endpoint": "n26-campaign-add-asset-type#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/edit-asset-type/EditAssetType.tsx#EditAssetType useWorkflowForm",
+      "n26/frontend/islands/edit-asset-type/EditAssetType.tsx#EditAssetType form CommandFormPage command",
+      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form Dialog save"
+    ],
+    "django_test": "n26/tests/sandbox/test_campaign_asset_type_edits.py::test_settings_create_and_edit_refresh_the_type_list",
+    "react_test": "n26/frontend/islands/edit-asset-type/EditAssetType.test.tsx::creates and renames an asset type without leaving settings"
+  },
+  "Campaign settings / edit an asset type": {
+    "page": "n26-edit-campaign",
+    "mount": "n26/core/templates/n26/edit_campaign.html#edit-asset-type",
+    "endpoint": "n26-campaign-edit-asset-type-command#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/edit-asset-type/EditAssetType.tsx#EditAssetType useWorkflowForm",
+      "n26/frontend/islands/edit-asset-type/EditAssetType.tsx#EditAssetType form CommandFormPage command",
+      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form Dialog save"
+    ],
+    "django_test": "n26/tests/sandbox/test_campaign_asset_type_edits.py::test_settings_create_and_edit_refresh_the_type_list",
+    "react_test": "n26/frontend/islands/edit-asset-type/EditAssetType.test.tsx::creates and renames an asset type without leaving settings"
+  },
+  "Edit asset type / save": {
+    "page": "n26-campaign-edit-asset-type",
+    "mount": "n26/core/templates/n26/edit_asset_type.html#edit-asset-type",
+    "endpoint": "n26-campaign-edit-asset-type-command#write",
+    "success": "navigate",
+    "native_routes": ["n26-campaign-edit-asset-type#write"],
+    "client_sites": [
+      "n26/frontend/islands/edit-asset-type/EditAssetType.tsx#EditAssetType useWorkflowForm",
+      "n26/frontend/islands/edit-asset-type/EditAssetType.tsx#EditAssetType form CommandFormPage command",
+      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage save"
+    ],
+    "django_test": "n26/tests/sandbox/test_campaign_asset_type_edits.py::test_settings_create_and_edit_refresh_the_type_list",
+    "react_test": "n26/frontend/islands/edit-asset-type/EditAssetType.test.tsx::saves labels, blank plural, display group and the selected ownership"
   }
 }

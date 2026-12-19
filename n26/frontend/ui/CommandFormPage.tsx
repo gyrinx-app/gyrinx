@@ -2,6 +2,7 @@ import { type ComponentProps } from "react";
 import {
     Button,
     ButtonLink,
+    Dialog,
     FieldErrors,
     FieldErrorSummary,
     FormActions,
@@ -11,14 +12,18 @@ import {
 } from ".";
 type Props = Pick<
     ComponentProps<typeof WorkflowPage>,
-    "title" | "lead" | "breadcrumb" | "children"
+    "breadcrumb" | "children"
 > & {
+    title: string;
+    lead?: string;
     action: string;
     csrfToken: string;
     cancelUrl: string;
     submitLabel: string;
     inlineFields?: string[];
     onReview?: () => void;
+    onDismiss?: () => void;
+    variant?: ComponentProps<typeof Button>["variant"];
     workflow: Pick<
         ReturnType<typeof useWorkflowForm>,
         | "save"
@@ -111,41 +116,70 @@ export function CommandFormPage({
     submitLabel,
     workflow,
     onReview,
+    onDismiss,
+    variant,
     children,
     inlineFields = [],
     ...page
 }: Props) {
-    return (
-        <WorkflowPage
-            {...page}
-            method="post"
-            noValidate={inlineFields.length > 0}
-            onSubmit={workflow.save}
-            onChange={(event) => {
-                const field = event.target;
-                if (
-                    (field instanceof HTMLInputElement ||
-                        field instanceof HTMLTextAreaElement ||
-                        field instanceof HTMLSelectElement) &&
-                    inlineFields.includes(field.name)
-                )
-                    workflow.clearFieldError(field.name);
-            }}
-            aria-busy={workflow.pending}
-            footer={
-                <CommandActions
-                    cancelUrl={cancelUrl}
-                    submitLabel={submitLabel}
-                    workflow={workflow}
-                    inlineFields={inlineFields}
-                    onReview={onReview}
-                />
-            }
-        >
+    const footer = (
+        <CommandActions
+            cancelUrl={cancelUrl}
+            submitLabel={submitLabel}
+            workflow={workflow}
+            inlineFields={inlineFields}
+            onReview={onReview}
+            onDismiss={onDismiss}
+            variant={variant}
+        />
+    );
+    const fields = (
+        <>
             <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />
             <fieldset disabled={workflow.frozen} className="contents">
                 {children}
             </fieldset>
+        </>
+    );
+    function onChange(event: React.FormEvent<HTMLFormElement>) {
+        const field = event.target;
+        if (
+            (field instanceof HTMLInputElement ||
+                field instanceof HTMLTextAreaElement ||
+                field instanceof HTMLSelectElement) &&
+            inlineFields.includes(field.name)
+        )
+            workflow.clearFieldError(field.name);
+    }
+    const validation = { noValidate: inlineFields.length > 0, onChange };
+    if (onDismiss)
+        return (
+            <Dialog
+                title={page.title}
+                lead={page.lead}
+                onDismiss={onDismiss}
+                onSubmit={workflow.save}
+                pending={workflow.pending}
+                formProps={{
+                    method: "post",
+                    action: page.action,
+                    ...validation,
+                }}
+                footer={footer}
+            >
+                {fields}
+            </Dialog>
+        );
+    return (
+        <WorkflowPage
+            {...page}
+            method="post"
+            {...validation}
+            onSubmit={workflow.save}
+            aria-busy={workflow.pending}
+            footer={footer}
+        >
+            {fields}
         </WorkflowPage>
     );
 }

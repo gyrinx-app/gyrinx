@@ -7,7 +7,7 @@ from django.core import signing
 
 from n26.core.campaigns import campaign_operation, ownership_fixed_because
 from n26.core.forms import EditAssetTypeForm
-from n26.core.operations import Refusal
+from n26.core.operations import FieldRefusal, Refusal
 from n26.library.models import AssetType
 
 SALT = "n26.edit-asset-type"
@@ -130,5 +130,8 @@ def change(campaign, asset_type, user, data):
             else f"Saved the asset type {desired['label_singular']}."
         )
     except Refusal as error:
-        form.add_error(None, error.public_message)
+        form.add_error(
+            error.field if isinstance(error, FieldRefusal) else None,
+            error.public_message,
+        )
     return result

@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
-import { EditHolding, type EditHoldingProps } from "./EditHolding";
+import { EditHolding, type EditHoldingProps } from "../../ui/EditHolding";
 
 const props: EditHoldingProps = {
     heading: "Edit Old Ruins",

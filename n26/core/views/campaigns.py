@@ -1010,8 +1010,7 @@ def edit_campaign(request, pk):
         tab = "general"
     edit_url = reverse("n26-edit-campaign", args=[found.pk])
     additions = {}
-    asset_types = []
-    shared_asset_types = ""
+    asset_types = None
 
     if request.method == "POST":
         form = EditCampaignForm(request.POST)
@@ -1039,31 +1038,14 @@ def edit_campaign(request, pk):
 
     elif tab == "asset-types":
         form = None
-        own, shared = [], []
-        for asset_type in _campaign_asset_types(found):
-            if asset_type.campaign_type_id != found.additions_id:
-                shared.append(asset_type.plural)
-                continue
-            own.append(
-                {
-                    "label": asset_type.label_singular,
-                    "plural": asset_type.plural,
-                    "ownership": asset_type.get_ownership_display(),
-                    "href": reverse(
-                        "n26-campaign-edit-asset-type", args=[found.pk, asset_type.pk]
-                    ),
-                }
-            )
-        asset_types = own
-        if shared:
-            names = (
-                shared[0]
-                if len(shared) == 1
-                else f"{', '.join(shared[:-1])} and {shared[-1]}"
-            )
-            shared_asset_types = (
-                f"{names} come with {found.campaign_type}. You cannot edit them here."
-            )
+        from n26.core.views.asset_types import type_settings
+
+        asset_types = type_settings(found)
+        if (
+            request.get_preferred_type(["text/html", "application/json"])
+            == "application/json"
+        ):
+            return JsonResponse(asset_types)
 
     else:
         form = None
@@ -1108,7 +1090,6 @@ def edit_campaign(request, pk):
             ],
             **additions,
             "asset_types": asset_types,
-            "shared_asset_types": shared_asset_types,
         },
     )
 
@@ -2017,46 +1998,6 @@ def unassign_asset(request, pk, asset_pk):
     return _ownership(request, pk, asset_pk, "unassign")
 
 
-@login_required
-def remove_asset(request, pk, asset_pk):
-    """Confirm on GET and remove a campaign asset on POST."""
-    from n26.core.campaign_table import table_view_href
-    from n26.core.campaigns import campaign_operation
-    from n26.core.operations import Refusal
-
-    found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
-    campaign_asset = _campaign_asset_or_404(found, asset_pk)
-    back = table_view_href(request, _campaign_page(found)) + "#assets"
-
-    if request.method == "POST":
-        name = str(campaign_asset)
-        try:
-            with campaign_operation(found, actor=request.user) as act:
-                removed = act.remove_asset(campaign_asset)
-        except Refusal as refused:
-            messages.error(request, str(refused))
-        else:
-            if removed is None:
-                messages.error(request, f"{name} was already removed.")
-            else:
-                messages.success(request, f"Removed {name}.")
-        return redirect(back)
-
-    from n26.core.confirm_page import remove_asset_page
-
-    return render(
-        request,
-        "n26/confirm_action.html",
-        {
-            "page": remove_asset_page(request, found, campaign_asset, back),
-            "head_title": f"Remove {campaign_asset}",
-            "nav_here": "campaigns",
-            "campaign": found,
-            "back": back,
-        },
-    )
-
-
 def _campaign_asset_types(campaign):
     """List shared asset types before campaign additions, in authored order."""
     from django.db.models import Case, IntegerField, When
@@ -2101,7 +2042,7 @@ def _addition_page(
     *,
     island=None,
     command_kind=None,
-    inline_settings=False,
+    inline_settings=None,
     **context,
 ):
     """Validate and run a campaign-addition form through campaign_operation.
@@ -2121,7 +2062,7 @@ def _addition_page(
 
     def success(message):
         if json_command and inline_settings and request.GET.get("settings") == "1":
-            return campaign_additions.updated_settings(request, campaign, message)
+            return inline_settings(request, campaign, message)
         _addition_feedback(request, key, message)
         return JsonResponse({"nextUrl": back}) if json_command else redirect(back)
 
@@ -2205,15 +2146,25 @@ def _addition_page(
     )
 
 
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "HEAD", "POST"])
 @_campaign_form_login
 def add_asset_type(request, pk):
     """Declare a new asset type for this campaign alone."""
     from n26.core.asset_form_pages import add_asset_type_page
     from n26.core.forms import AddAssetTypeForm
     from n26.core.models import CampaignEvent
+    from n26.core.views.asset_types import type_editor, updated_types
 
     found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
     form = AddAssetTypeForm(request.POST if request.method == "POST" else None)
+    if (
+        request.method == "GET"
+        and request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    ):
+        return JsonResponse(type_editor(request, found, None, form))
 
     def act(op, data, *, command_digest=None):
         asset_type = op.add_asset_type(
@@ -2234,6 +2185,7 @@ def add_asset_type(request, pk):
         act,
         back,
         command_kind=CampaignEvent.Kind.ASSET_TYPE_ADDED,
+        inline_settings=updated_types,
         island=lambda: add_asset_type_page(
             request,
             found,
@@ -2394,7 +2346,7 @@ def add_counter(request, pk):
         if _campaign_form_json(request)
         else back,
         command_kind=CampaignEvent.Kind.COUNTER_ADDED,
-        inline_settings=True,
+        inline_settings=campaign_additions.updated_settings,
         island=lambda: add_counter_page(request, found, form, back),
     )
 
@@ -2428,7 +2380,7 @@ def add_label(request, pk):
         act,
         back,
         command_kind=CampaignEvent.Kind.LABEL_ADDED,
-        inline_settings=True,
+        inline_settings=campaign_additions.updated_settings,
         island=lambda: add_label_page(request, found, form, back),
     )
 

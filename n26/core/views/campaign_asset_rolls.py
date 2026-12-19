@@ -311,13 +311,15 @@ def _new_sheet(request, campaign):
     return sheet
 
 
-def campaign_changes(request, campaign, sheet):
+def campaign_changes(request, campaign, sheet=None):
     """The sections whose contents can change after assigning or rolling a holding."""
     from n26.core.campaign_records import recent_activity
     from n26.core.campaign_setup import setup_checklist
     from n26.core.cycle_display import dashboard_summary
     from n26.core.views.campaigns import _recent_acts
 
+    if sheet is None:
+        sheet = _new_sheet(request, campaign)
     setup = None
     if campaign.owner_id == request.user.pk:
         setup = setup_checklist(

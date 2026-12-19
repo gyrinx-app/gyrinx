@@ -9,6 +9,11 @@ import {
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { captureSuccessToasts } from "../../test/toasts";
+import {
+    mountHoldingDialogs,
+    holdingForm,
+    removeForm,
+} from "../../test/holdings";
 import { CampaignAssets } from "./CampaignAssets";
 import { mount as mountAssets } from "./entry";
 import {
@@ -511,4 +516,144 @@ test("keyboard dialog requests retain the actions button as their focus return t
     expect(screen.getByRole("alert").textContent).toContain(
         "The form could not load.",
     );
+});
+
+test("edits and removes a holding without losing sort or group", async () => {
+    const user = userEvent.setup();
+    mountHoldingDialogs();
+    const table = props();
+    const workshop = table.entries[1];
+    workshop.actions.push({
+        ...workshop.actions[0],
+        label: "Edit",
+        href: "/asset/c/edit/",
+    });
+    const foundry = entry("c", "Foundry", 48);
+    foundry.actions.push({
+        ...foundry.actions[0],
+        label: "Remove",
+        tone: "danger",
+        href: "/asset/c/remove/",
+    });
+    const saved = { ...table, entries: [foundry, table.entries[3]] };
+    function changes(inventory: CampaignAssetsProps) {
+        return {
+            href: "/campaign/",
+            assets: [inventory],
+            gangs: { gangs: [], labels: [], counters: [] },
+            activity: { acts: [] },
+            setup: null,
+        };
+    }
+    const fetcher = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(holdingForm()))
+        .mockResolvedValueOnce(
+            Response.json({ message: "Asset saved.", changes: changes(saved) }),
+        )
+        .mockResolvedValueOnce(Response.json(removeForm()))
+        .mockResolvedValueOnce(
+            Response.json({
+                message: "Removed Foundry.",
+                requestKey: "remove",
+                changes: changes({ ...saved, entries: [table.entries[3]] }),
+            }),
+        );
+    vi.stubGlobal("fetch", fetcher);
+    const toasts = captureSuccessToasts();
+    try {
+        render(<CampaignAssets {...table} />);
+        await user.click(screen.getByRole("link", { name: "Income" }));
+        const before = location.search;
+        await user.click(
+            screen.getByRole("button", { name: "Actions for Workshop" }),
+        );
+        await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+        const editor = within(await screen.findByRole("dialog"));
+        await user.type(editor.getByRole("textbox"), "Foundry");
+        await user.type(editor.getByRole("spinbutton"), "48");
+        await user.click(editor.getByRole("button", { name: "Save" }));
+        expect(fetcher.mock.calls[1][1].body.get("income")).toBe("48");
+        const actions = await screen.findByRole("button", {
+            name: "Actions for Foundry",
+        });
+        expect(
+            screen.getByRole("button", { name: "Income breakdown: 48¢" }),
+        ).toBeTruthy();
+        await user.click(actions);
+        await user.click(screen.getByRole("menuitem", { name: "Remove" }));
+        await user.click(
+            within(await screen.findByRole("dialog")).getByRole("button", {
+                name: "Remove",
+            }),
+        );
+        await waitFor(() =>
+            expect(document.activeElement).toBe(
+                screen.getByRole("button", { name: "Actions for Cave" }),
+            ),
+        );
+        expect(screen.queryByText("Foundry")).toBeNull();
+        expect(fetcher.mock.calls[3][1].body.get("revision")).toBe("checked");
+        expect(toasts).toEqual(["Asset saved.", "Removed Foundry."]);
+        expect(location.search).toBe(before);
+    } finally {
+        vi.unstubAllGlobals();
+        sessionStorage.clear();
+    }
+});
+
+test("reviewing a conflict refreshes the table before reopening the form", async () => {
+    mountHoldingDialogs();
+    const user = userEvent.setup();
+    const table = props();
+    const workshop = table.entries[1];
+    workshop.actions.push({
+        ...workshop.actions[0],
+        label: "Edit",
+        href: "/asset/c/edit/",
+    });
+    const latest = holdingForm();
+    latest.values = { name: "Foundry", income: "65", snapshot: "new" };
+    const fetcher = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(holdingForm()))
+        .mockResolvedValueOnce(
+            Response.json(
+                {
+                    code: "revision_conflict",
+                    errors: { __all__: ["This asset has changed."] },
+                    current: { name: "Foundry", income: 65 },
+                },
+                { status: 409 },
+            ),
+        )
+        .mockResolvedValueOnce(Response.json(latest));
+    vi.stubGlobal("fetch", fetcher);
+    const refresh = vi.fn(async () => {
+        expect(fetcher).toHaveBeenCalledTimes(2);
+    });
+    try {
+        render(<CampaignAssets {...table} refresh={refresh} />);
+        await user.click(
+            screen.getByRole("button", { name: "Actions for Workshop" }),
+        );
+        await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+        const editor = within(await screen.findByRole("dialog"));
+        await user.type(editor.getByRole("textbox"), "Smithy");
+        await user.click(editor.getByRole("button", { name: "Save" }));
+        expect(refresh).not.toHaveBeenCalled();
+        await user.click(
+            await screen.findByRole("button", { name: "Review current asset" }),
+        );
+        await waitFor(() =>
+            expect(
+                (screen.getByRole("textbox") as HTMLInputElement).value,
+            ).toBe("Foundry"),
+        );
+        expect(refresh).toHaveBeenCalledOnce();
+        expect(fetcher).toHaveBeenCalledTimes(3);
+    } finally {
+        vi.unstubAllGlobals();
+        sessionStorage.clear();
+    }
 });

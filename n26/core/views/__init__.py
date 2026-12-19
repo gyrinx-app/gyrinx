@@ -9,6 +9,7 @@ from n26.core.views.action_flows import (
 )
 from n26.core.views.api import preview_view
 from n26.core.views.arrivals import arrivals_command, gang_next
+from n26.core.views.asset_removal import remove_asset
 from n26.core.views.asset_types import edit_asset_type, edit_asset_type_command
 from n26.core.views.assignment_sets import (
     edit_model_card,
@@ -57,7 +58,6 @@ from n26.core.views.campaigns import (
     manage_tables,
     new_asset,
     new_table,
-    remove_asset,
     remove_battle,
     remove_gang,
     remove_player,

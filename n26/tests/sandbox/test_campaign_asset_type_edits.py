@@ -200,16 +200,18 @@ class TestTheAssetTypesTab:
         client.force_login(campaign.owner)
         response = client.get(tab_url(campaign))
         assert response.context["tab"] == "asset-types"
-        assert response.context["asset_types"] == [
+        assert response.context["asset_types"]["types"] == [
             {
                 "label": "Rakit",
                 "plural": "Rakits",
+                "group": "",
                 "ownership": "Transferable",
                 "href": edit_url(campaign, racket),
             },
             {
                 "label": "Hideout",
                 "plural": "Hideouts",
+                "group": "",
                 "ownership": "Inherent",
                 "href": edit_url(
                     campaign, AssetType.objects.get(label_singular="Hideout")
@@ -226,8 +228,8 @@ class TestTheAssetTypesTab:
 
     def test_it_says_when_the_campaign_has_none_of_its_own(self, client, campaign):
         client.force_login(campaign.owner)
-        body = client.get(tab_url(campaign)).content.decode()
-        assert "This campaign has no asset types of its own yet." in body
+        response = client.get(tab_url(campaign))
+        assert props(response)["types"] == []
 
     def test_the_more_actions_menu_opens_it(self, campaign):
         assert tab_url(campaign) in [
@@ -281,7 +283,7 @@ class TestTheEditPage:
             {"label_singular": "Territory", "ownership": HOLDING},
         )
         assert response.status_code == 200
-        assert props(response)["errors"]["__all__"] == [
+        assert props(response)["errors"]["label_singular"] == [
             "Dust Falls already has an asset type called Territory."
         ]
 
@@ -661,3 +663,51 @@ def test_simultaneous_type_drafts_cannot_overwrite_each_other(campaign, racket):
         campaign.events.filter(kind=CampaignEvent.Kind.ASSET_TYPE_EDITED).count()
         == before + 1
     )
+
+
+def test_settings_create_and_edit_refresh_the_type_list(
+    client, campaign, endpoint_result
+):
+    client.force_login(campaign.owner)
+    headers = {"HTTP_ACCEPT": "application/json"}
+    initial = client.get(tab_url(campaign), **headers).json()
+    assert initial["types"] == []
+    add = client.get(initial["addHref"], **headers).json()
+    fields = {**add["values"], "label_singular": "Route", "display_group": "Trade"}
+    target = add["commandHref"] + "?settings=1"
+    for _ in range(2):
+        response = endpoint_result(client.post(target, fields, **headers))
+        assert len(response["settings"]["types"]) == 1
+    row = response["settings"]["types"][0]
+    assert row["plural"] == "Routes"
+    assert row["group"] == "Trade"
+    assert campaign.events.filter(kind=CampaignEvent.Kind.ASSET_TYPE_ADDED).count() == 1
+    editor = client.get(row["href"], **headers).json()
+    url = editor["commandHref"] + "?settings=1"
+    refused = client.post(
+        url, {**editor["values"], "label_singular": "territory"}, **headers
+    )
+    assert refused.status_code == 422
+    assert list(refused.json()["errors"]) == ["label_singular"]
+    data = {
+        **editor["values"],
+        "label_singular": "Path",
+        "label_plural": "Paths",
+        "ownership": POSSESSION,
+        "display_group": "",
+    }
+    for _ in range(2):
+        saved = endpoint_result(client.post(url, data, **headers))
+        assert saved["settings"]["types"] == [
+            {
+                "label": "Path",
+                "plural": "Paths",
+                "ownership": "Inherent",
+                "group": "",
+                "href": row["href"],
+            }
+        ]
+    assert (
+        campaign.events.filter(kind=CampaignEvent.Kind.ASSET_TYPE_EDITED).count() == 1
+    )
+    assert saved["settings"] == client.get(tab_url(campaign), **headers).json()

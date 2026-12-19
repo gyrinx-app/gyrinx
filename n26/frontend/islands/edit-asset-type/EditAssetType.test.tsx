@@ -1,4 +1,7 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { CampaignTypes } from "./CampaignTypes";
+import { captureSuccessToasts } from "../../test/toasts";
+import { mountHoldingDialogs } from "../../test/holdings";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { EditAssetType, type EditAssetTypeProps } from "./EditAssetType";
@@ -208,4 +211,101 @@ test("restores an uncertain selection with its original snapshot and fresh crede
     expect(fetch.mock.calls[1][1].body.get("csrfmiddlewaretoken")).toBe(
         "fresh",
     );
+});
+
+test("creates and renames an asset type without leaving settings", async () => {
+    mountHoldingDialogs();
+    const user = userEvent.setup();
+    const addHref = "/types/add/";
+    const item = {
+        label: "Rakit",
+        plural: "Rakits",
+        group: "",
+        href: props.action,
+        ownership: "Transferable",
+    };
+    const settings = {
+        types: [item],
+        shared: "Territories come with this campaign.",
+        addHref,
+    };
+    const toasts = captureSuccessToasts();
+    const fetcher = vi
+        .fn()
+        .mockResolvedValueOnce(
+            Response.json({
+                ...props,
+                heading: "Add an asset type",
+                action: addHref,
+                commandHref: addHref,
+                values: {
+                    label_singular: "",
+                    label_plural: "",
+                    display_group: "",
+                    ownership: "pooled",
+                    request_key: "new",
+                },
+            }),
+        )
+        .mockResolvedValueOnce(
+            Response.json({ settings, message: "Added Rakit." }),
+        )
+        .mockResolvedValueOnce(Response.json(props))
+        .mockResolvedValueOnce(
+            Response.json(
+                { errors: { label_singular: ["This label is taken."] } },
+                { status: 422 },
+            ),
+        )
+        .mockResolvedValueOnce(
+            Response.json({
+                settings: {
+                    ...settings,
+                    types: [
+                        {
+                            ...item,
+                            label: "Route",
+                            plural: "Routes",
+                            group: "Trade",
+                        },
+                    ],
+                },
+                message: "Saved Route.",
+            }),
+        );
+    vi.stubGlobal("fetch", fetcher);
+    render(<CampaignTypes {...settings} types={[]} />);
+    expect(screen.getByText(/no asset types of its own/)).toBeTruthy();
+    await user.click(screen.getByRole("link", { name: "Add asset type" }));
+    const add = within(await screen.findByRole("dialog"));
+    await user.type(add.getByRole("textbox", { name: "Label *" }), "Rakit");
+    await user.click(add.getByRole("button", { name: "Add asset type" }));
+    expect(fetcher.mock.calls[1][1].body.get("request_key")).toBe("new");
+    await user.click(await screen.findByRole("link", { name: "Edit Rakit" }));
+    const editor = within(await screen.findByRole("dialog"));
+    const label = editor.getByRole("textbox", { name: "Label *" });
+    await user.clear(label);
+    await user.type(label, "Territory");
+    await user.type(
+        editor.getByRole("textbox", { name: "Display group" }),
+        "Trade",
+    );
+    await user.click(editor.getByRole("button", { name: "Save asset type" }));
+    expect(await editor.findByText("This label is taken.")).toBeTruthy();
+    expect(label.getAttribute("aria-invalid")).toBe("true");
+    expect(editor.getByText("Please fix 1 issue in the form.")).toBeTruthy();
+    expect(
+        editor.getByRole("textbox", { name: "Display group" }),
+    ).toHaveProperty("value", "Trade");
+    await user.clear(label);
+    await user.type(label, "Route");
+    await user.clear(editor.getByRole("textbox", { name: "Plural label" }));
+    await user.click(editor.getByRole("button", { name: "Save asset type" }));
+    expect(
+        await screen.findByText("Routes · Transferable · Trade"),
+    ).toBeTruthy();
+    expect(document.activeElement).toBe(
+        screen.getByRole("link", { name: "Edit Route" }),
+    );
+    expect(toasts).toEqual(["Added Rakit.", "Saved Route."]);
 });
