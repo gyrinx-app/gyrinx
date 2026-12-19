@@ -665,6 +665,12 @@ def capture(context, server, directory, theme, gang, campaign):
                         """h => h.getBoundingClientRect().top >=
                             document.querySelector('.n26-site-nav').getBoundingClientRect().bottom"""
                     ), target
+                # A gang name without spaces must fit beside the log time.
+                label = page.locator("#log").get_by_text(gang.name, exact=True).first
+                assert label.evaluate("""el => {
+                    el.textContent = "Orlock".repeat(15);
+                    return el.scrollWidth <= el.clientWidth;
+                }""")
             if name.startswith("galleries/"):
                 assert results[name]["overflow"] == 0
                 check_gallery(page, name)

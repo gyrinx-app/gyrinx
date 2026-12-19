@@ -116,17 +116,17 @@ function ActRow({ act, recent = false }: { act: Act; recent?: boolean }) {
                 title={act.whenTitle}
                 className={
                     recent
-                        ? "w-24 shrink-0 pt-px text-right tabular-nums whitespace-nowrap"
+                        ? "w-14 shrink-0 pt-px text-right tabular-nums @sm:w-24"
                         : "w-11 shrink-0 pt-px text-right tabular-nums"
                 }
             >
                 {act.time}
             </Text>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 wrap-anywhere">
                 {act.gangName && (
                     <Text variant="supporting-label">{act.gangName}</Text>
                 )}
-                <Text variant="small" className="wrap-anywhere">
+                <Text variant="small">
                     {act.actorUser ? (
                         <Text as="span" variant="emphasis">
                             <UserLink {...act.actorUser} wrap />
@@ -320,7 +320,7 @@ export function RecentActivity(initial: RecentProps) {
                 }
             >
                 {activity.acts.length ? (
-                    <ol>
+                    <ol className="@container">
                         {activity.acts.map((act, index) => (
                             <ActRow key={index} act={act} recent />
                         ))}
