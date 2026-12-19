@@ -1015,6 +1015,29 @@ class TestBattlesOnTheCampaignsPage:
     def page(self, client, campaign):
         return client.get(f"/n26/campaigns/{campaign.pk}/").content.decode()
 
+    @pytest.mark.parametrize(
+        "role, actions",
+        [
+            ("arbitrator", ["Record a battle", "Battle actions"]),
+            ("player", ["Record a battle"]),
+            ("reader", []),
+        ],
+    )
+    def test_recording_precedes_the_arbitrators_menu(
+        self, client, campaign, role, actions
+    ):
+        if role != "arbitrator":
+            user = User.objects.create_user(role)
+            if role == "player":
+                seat(campaign, user)
+            client.force_login(user)
+
+        page = BeautifulSoup(self.page(client, campaign), "html.parser")
+        assert [
+            control.get("aria-label") or control.get_text(strip=True)
+            for control in page.select("#battles a, #battles button")
+        ] == actions
+
     def test_a_campaign_with_no_battles_says_so(self, client, campaign):
         drawn = self.page(client, campaign)
         assert "Battles" in drawn
