@@ -36,6 +36,7 @@ import {
 import { StatusDialog } from "../../ui/StatusDialog";
 import type { FighterEditProps } from "./types";
 import { useFighterEdit } from "./useFighterEdit";
+import { useActivityChanges } from "./ActivityChanges";
 
 const equipmentKinds = [
     "sell",
@@ -100,6 +101,7 @@ export function FighterEdit(initial: FighterEditProps) {
     const [pendingCounter, setPendingCounter] = useState("");
     const blocked =
         !!pending || !!loading || !!recovery || editor.refreshFailed;
+    const actions = useActivityChanges(editor, blocked);
 
     useEffect(() => {
         document.title = `${page.name} | Gyrinx`;
@@ -107,6 +109,7 @@ export function FighterEdit(initial: FighterEditProps) {
 
     useEffect(() => {
         if (recovery) {
+            document.getElementById("n26-fighter-recovery")?.focus();
             history.replaceState(
                 history.state,
                 "",
@@ -115,6 +118,11 @@ export function FighterEdit(initial: FighterEditProps) {
             editor.discardDialogs();
         }
     }, [recovery, editor.discardDialogs]);
+
+    useEffect(() => {
+        if (editor.refreshFailed && !recovery)
+            document.getElementById("n26-fighter-refresh")?.focus();
+    }, [editor.refreshFailed, recovery]);
 
     useEffect(() => {
         const target = location.hash.slice(1);
@@ -172,6 +180,17 @@ export function FighterEdit(initial: FighterEditProps) {
         const ownHref = (candidate: string | undefined) =>
             !!candidate && new URL(candidate, location.href).href === url.href;
         let href = "";
+        const mark = page.activity.marks.find((item) => ownHref(item.href));
+        if (mark) {
+            event.preventDefault();
+            actions.mark(
+                mark,
+                link
+                    .closest('[role="menu"]')
+                    ?.getAttribute("aria-labelledby") ?? undefined,
+            );
+            return;
+        }
         if (ownHref(page.card.stored.renameHref)) {
             here.searchParams.set("rename", page.id);
             href = here.pathname + here.search;
@@ -418,6 +437,7 @@ export function FighterEdit(initial: FighterEditProps) {
                         </div>
                         <div className="min-w-0">
                             <FighterActivity
+                                controls={actions.controls}
                                 activity={activity}
                                 csrfToken={page.csrfToken}
                                 actionUrl={page.here}
@@ -441,6 +461,7 @@ export function FighterEdit(initial: FighterEditProps) {
                 </ModelHeader>
 
                 {failed &&
+                    !failed.startsWith("activity:") &&
                     !recovery &&
                     !page.renameDialog &&
                     !page.ratingDialog &&
@@ -449,7 +470,13 @@ export function FighterEdit(initial: FighterEditProps) {
                         <FieldErrors errors={errors.__all__ ?? []} />
                     )}
                 {recovery && (
-                    <Alert tone="warning">
+                    <Alert
+                        tone="warning"
+                        dismissible={false}
+                        id="n26-fighter-recovery"
+                        tabIndex={-1}
+                        className="scroll-mt-20"
+                    >
                         <p>
                             {recovery.refusal ? (
                                 recovery.refusal
@@ -497,7 +524,13 @@ export function FighterEdit(initial: FighterEditProps) {
                     </Alert>
                 )}
                 {editor.refreshFailed && (
-                    <Alert tone="warning">
+                    <Alert
+                        tone="warning"
+                        dismissible={false}
+                        id="n26-fighter-refresh"
+                        tabIndex={-1}
+                        className="scroll-mt-20"
+                    >
                         <p>Could not load the model’s current details.</p>
                         <Button
                             size="sm"
@@ -582,7 +615,7 @@ export function FighterEdit(initial: FighterEditProps) {
                     {textField("lore")}
                     <FighterHistory
                         activity={activity}
-                        csrfToken={page.csrfToken}
+                        controls={actions.controls}
                     />
                     {!!page.dismissed.length && (
                         <div id="n26-dismissed-choices">
@@ -620,6 +653,7 @@ export function FighterEdit(initial: FighterEditProps) {
                         </div>
                     )}
                 </div>
+                {actions.dialog}
                 {page.renameDialog ? (
                     <RenameEditor
                         data={page.renameDialog}

@@ -25,6 +25,7 @@ from uuid import UUID, uuid4
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models import Q, Sum
+from ulid import ULID
 
 from n26.core.builtins import ReconcileOutcome
 from n26.core.models import (
@@ -1273,31 +1274,57 @@ class Operation:
         self, miniature: Miniature, *, reopen: bool = False
     ) -> Activity | None:
         """Enable one recruit's existing allowance, retaining lifetime spend."""
+        return self.change_hire_time_tp(miniature.pk, "reopen" if reopen else "start")
+
+    def change_hire_time_tp(
+        self,
+        miniature_id: ULID | UUID,
+        act: str,
+        *,
+        expected: str | None = None,
+        revision: str | None = None,
+        request_key: UUID | None = None,
+    ) -> Activity | None:
+        """Check this recruit's activity and balance after acquiring the gang lock."""
         from n26.core.card import build_card, build_modifier_index, carriers
         from n26.core.effects import compute
-        from n26.core.founding import hire_time_states
+        from n26.core.founding import hire_time_review
         from n26.core.models import Activity
 
-        miniature = Miniature.objects.select_related("membership").get(pk=miniature.pk)
-        membership = miniature.membership
-        if membership is None:
-            raise AttributeError("'NoneType' object has no attribute 'gang_id'")
-        if membership.gang_id != self.gang.pk:
+        miniature = (
+            Miniature.objects.select_related("membership")
+            .filter(
+                pk=miniature_id, membership__gang=self.gang, membership__archived=False
+            )
+            .first()
+        )
+        if miniature is None:
             raise Refusal("That model does not belong to this gang.")
         card = build_card(miniature)
         folded = compute(card, build_modifier_index(carriers(card)))
-        state = hire_time_states(
-            self.gang, [miniature], {str(miniature.pk): folded}
-        ).get(str(miniature.pk))
-        if state is None:
+        review = hire_time_review(self.gang, miniature, folded)
+        if review is None:
             raise Refusal("This model has no available hire-time Trade Points action.")
-        if state.act == "finish":
+        state = review.state
+        if (revision is not None and revision != review.revision) or (
+            expected is not None and expected != state.activity_id
+        ):
+            raise Refusal(
+                "This action or its balance has changed. Check the current Trade Points."
+            )
+        if act == "finish":
+            if state.act != "finish" or state.activity is None:
+                raise Refusal("This hire-time action is no longer open.")
+            return self.close_activity(state.activity, request_key=request_key)
+        if state.act == "finish" and revision is None:
             return None
-        if (state.act == "reopen") != reopen:
+        if state.act != act:
             raise Refusal(
                 "Reopen the completed action for correction to use its remaining Trade Points."
             )
-        return self.open_activity(Activity.Kind.HIRE_TIME, miniature=miniature)
+        return self.open_activity(
+            Activity.Kind.HIRE_TIME, miniature=miniature, request_key=request_key
+        )
 
     def visit_trading_post(
         self,

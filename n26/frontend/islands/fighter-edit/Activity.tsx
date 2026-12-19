@@ -1,10 +1,16 @@
 import type { ComponentProps } from "react";
 import {
+    UndoApplied,
+    type Mark,
+    type ActivityControls,
+} from "./ActivityChanges";
+import {
     Stack,
+    Alert,
     Button,
     ButtonLink,
     Card,
-    Icon,
+    FieldErrors,
     Link,
     SectionHeading,
     Tally,
@@ -31,15 +37,18 @@ type HireTime = {
     url: string;
     title: string;
     about: string;
-    help: string;
+    revision: string;
+    requestKey: string;
+    remaining: number;
     label: string;
     facts: ComponentProps<typeof Tally>["facts"];
-    marked: boolean;
     equipHref: string;
 };
 
 export type FighterActivityData = {
     gangId: string;
+    marks: Mark[];
+    commandHref: string;
     hireTime: HireTime | null;
     panels: ActionPanelData[];
     missingCounters: { id: string; name: string }[];
@@ -97,83 +106,65 @@ function HistoryDate({ time }: { time: DateLabel }) {
 
 function HireTimeCard({
     card,
-    csrfToken,
+    controls,
 }: {
     card: HireTime;
-    csrfToken: string;
+    controls: ActivityControls;
 }) {
     const open = card.act === "finish";
-    const form = (
-        <form method="post" action={card.url}>
-            <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />
-            <input type="hidden" name="act" value={card.act} />
-            <input type="hidden" name="activity" value={card.activityId} />
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <Button
-                    size="sm"
-                    variant={open ? "default" : "primary"}
-                    type="submit"
-                >
-                    <span className="flex items-center gap-1.5">
-                        {open && <Icon name="check" strokeWidth={2.5} />}
-                        {card.label}
-                    </span>
-                </Button>
-                {card.help && !card.equipHref && (
-                    <Text variant="supporting">{card.help}</Text>
-                )}
-            </div>
-        </form>
-    );
-    if (!open) {
-        return (
-            <Card header={card.title}>
-                <Text variant="supporting" className="mb-3">
-                    {card.about}
-                </Text>
-                {form}
-            </Card>
-        );
-    }
+    const problem = controls.problem(card.requestKey);
     return (
-        <Card
-            header={
-                <>
-                    <Text variant="eyebrow">Action</Text>
+        <div id="n26-hire-time" tabIndex={-1} className="scroll-mt-20">
+            <Card
+                header={
                     <SectionHeading
                         level={2}
                         className="flex items-center gap-2"
                     >
-                        {card.marked && <FoundingMark className="size-5" />}
+                        {open && <FoundingMark className="size-5" />}
                         {card.title}
                     </SectionHeading>
-                    {card.about && (
-                        <Text variant="supporting" className="mt-1">
-                            {card.about}
-                        </Text>
-                    )}
-                </>
-            }
-        >
-            <Stack spacing="roomy">
-                {!!card.facts.length && <Tally facts={card.facts} />}
-                {card.equipHref && card.help && (
-                    <Text variant="supporting">{card.help}</Text>
-                )}
-                <InlineGroup variant="roomy">
-                    {card.equipHref && (
-                        <ButtonLink
-                            href={card.equipHref}
-                            size="sm"
-                            variant="primary"
-                        >
-                            Equip model
-                        </ButtonLink>
-                    )}
-                    {form}
-                </InlineGroup>
-            </Stack>
-        </Card>
+                }
+            >
+                <Stack spacing="roomy">
+                    <Text variant="supporting">{card.about}</Text>
+                    <Tally facts={card.facts} />
+                    <div className="border-t border-box-border pt-4">
+                        <InlineGroup variant="roomy">
+                            {card.equipHref && !problem && (
+                                <ButtonLink
+                                    href={card.equipHref}
+                                    size="sm"
+                                    variant="primary"
+                                >
+                                    Equip model
+                                </ButtonLink>
+                            )}
+                            <Button
+                                size="sm"
+                                type="button"
+                                variant={
+                                    open && !problem ? "default" : "primary"
+                                }
+                                busy={
+                                    controls.pending ===
+                                    "activity:" + card.requestKey
+                                }
+                                disabled={controls.blocked}
+                                onClick={
+                                    problem
+                                        ? controls.review
+                                        : () => controls.hire(card)
+                                }
+                            >
+                                {problem ? "Refresh actions" : card.label}
+                            </Button>
+                        </InlineGroup>
+                        {problem && <FieldErrors errors={[problem]} />}
+                    </div>
+                </Stack>
+            </Card>
+        </div>
     );
 }
 
@@ -224,19 +215,27 @@ export function FighterActivity({
     activity,
     csrfToken,
     actionUrl,
+    controls,
     pendingCounter,
     onTrackProgression,
 }: {
     activity: FighterActivityData;
     csrfToken: string;
     actionUrl: string;
+    controls: ActivityControls;
     pendingCounter?: string;
     onTrackProgression?: (counterId: string) => void;
 }) {
+    const latest = activity.actionHistory.find((panel) =>
+        panel.results.some(
+            (row) => row.appliedByHand && row.id === controls.recent,
+        ),
+    );
+    const applied = latest?.results.find((row) => row.id === controls.recent);
     return (
-        <div id="actions" className="space-y-4 scroll-mt-20">
+        <div id="actions" tabIndex={-1} className="space-y-4 scroll-mt-20">
             {activity.hireTime && (
-                <HireTimeCard card={activity.hireTime} csrfToken={csrfToken} />
+                <HireTimeCard card={activity.hireTime} controls={controls} />
             )}
             {!!activity.rankSummaries.length && (
                 <div id="n26-progression-status">
@@ -249,8 +248,30 @@ export function FighterActivity({
                     </Card>
                 </div>
             )}
+            {latest && applied && (
+                <Alert
+                    id="n26-recent-activity"
+                    className="scroll-mt-20"
+                    tabIndex={-1}
+                    tone="success"
+                    dismissible={false}
+                    title={latest.name}
+                >
+                    Applied by hand
+                    {applied.threshold ? " · " + applied.threshold : ""}
+                    <UndoApplied
+                        controls={controls}
+                        name={latest.name}
+                        result={applied}
+                    />
+                </Alert>
+            )}
             {!!activity.panels.length && (
-                <div id="n26-action-panels">
+                <div
+                    id="n26-action-panels"
+                    className="scroll-mt-20"
+                    tabIndex={-1}
+                >
                     <ActionPanels panels={activity.panels} menuWidth="10rem" />
                 </div>
             )}
@@ -293,7 +314,7 @@ export function FighterActivity({
                                 type="submit"
                                 variant="success"
                                 size="sm"
-                                disabled={!!pendingCounter}
+                                disabled={controls.blocked || !!pendingCounter}
                                 busy={pendingCounter === counter.id}
                             >
                                 Track {counter.name}
@@ -310,13 +331,11 @@ type ActionHistoryPanel = FighterActivityData["actionHistory"][number];
 function ActionHistoryRow({
     result,
     actionName,
-    gangId,
-    csrfToken,
+    controls,
 }: {
     result: ActionHistoryPanel["results"][number];
     actionName: string;
-    gangId: string;
-    csrfToken: string;
+    controls: ActivityControls;
 }) {
     return (
         <li>
@@ -347,36 +366,11 @@ function ActionHistoryRow({
                 </Link>
             )}
             {result.appliedByHand ? (
-                <form
-                    method="post"
-                    action={result.reopenHref}
-                    className="mt-0.5"
-                >
-                    <input
-                        type="hidden"
-                        name="csrfmiddlewaretoken"
-                        value={csrfToken}
-                    />
-                    <input
-                        type="hidden"
-                        name="command_key"
-                        value={result.commandKey}
-                    />
-                    <input type="hidden" name="gang_id" value={gangId} />
-                    <input
-                        type="hidden"
-                        name="revision"
-                        value={result.revision}
-                    />
-                    <Button
-                        type="submit"
-                        variant="ghost"
-                        size="xs"
-                        aria-label={`Undo marking ${actionName} as applied by hand`}
-                    >
-                        Undo
-                    </Button>
-                </form>
+                <UndoApplied
+                    controls={controls}
+                    name={actionName}
+                    result={result}
+                />
             ) : (
                 result.detail && (
                     <Text variant="muted" className="mt-0.5">
@@ -397,10 +391,10 @@ function ActionHistoryRow({
 
 export function FighterHistory({
     activity,
-    csrfToken,
+    controls,
 }: {
     activity: FighterActivityData;
-    csrfToken: string;
+    controls: ActivityControls;
 }) {
     return (
         <>
@@ -427,8 +421,7 @@ export function FighterHistory({
                                                 key={result.id}
                                                 result={result}
                                                 actionName={panel.name}
-                                                gangId={activity.gangId}
-                                                csrfToken={csrfToken}
+                                                controls={controls}
                                             />
                                         ))}
                                     </Text>

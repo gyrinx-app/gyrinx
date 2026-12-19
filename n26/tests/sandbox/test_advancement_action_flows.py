@@ -2553,3 +2553,113 @@ class TestSharedRandomAdvancementModifiers:
         with operation(advancement.gang, actor=advancement.owner) as op:
             op.remove(surviving)
         assert client.get(url).context["skill_random"] is False
+
+
+def _mark_fields(page):
+    [mark] = page["marks"]
+    return {
+        "surface": "fighter-edit",
+        "request_key": mark["requestKey"],
+        "gang_id": page["gangId"],
+        **mark["target"],
+    }
+
+
+def _undo_fields(page):
+    [entry] = page["actionHistory"]
+    [applied] = entry["results"]
+    return {
+        "surface": "fighter-edit",
+        "request_key": applied["commandKey"],
+        "gang_id": page["gangId"],
+        "target_kind": "flow",
+        "target_step": "reopen",
+        "target_id": applied["id"],
+        "revision": str(applied["revision"]),
+    }
+
+
+def test_editor_reopens_the_original_advancement_once(
+    client, advancement, endpoint_result
+):
+    client.force_login(advancement.owner)
+    offered = _edit_page(client, advancement)
+    command = offered["commandHref"]
+    original = _mark_fields(offered)
+    assert original["target_allowance"] == str(advancement.allowance.pk)
+    assert offered["marks"][0]["threshold"] == "4 XP"
+    response = client.post(command, original, HTTP_ACCEPT="application/json")
+    assert endpoint_result(response)["outcome"] == "completed"
+    assert response.json()["requestKey"] == original["request_key"]
+    assert response.json()["recordId"] == str(
+        ActionRecord.objects.get(fighter=advancement.fighter).pk
+    )
+    marked = _edit_page(client, advancement)
+    assert not marked["marks"]
+    assert marked["rankHistory"][0]["state"] == "Applied by hand"
+    undo = _undo_fields(marked)
+    assert client.post(command, undo).json()["outcome"] == "completed"
+    assert client.post(command, undo).json()["replayed"]
+    assert client.post(command, original).json()["replayed"]
+    assert _waiting(advancement) == ("Advance",)
+    assert list(
+        ActionAllowance.objects.filter(fighter=advancement.fighter).unused()
+    ) == [advancement.allowance]
+    assert (
+        ActionRecord.objects.get(fighter=advancement.fighter).state
+        == ActionRecord.State.CANCELLED
+    )
+    assert (
+        LedgerEvent.objects.filter(
+            kind=LedgerEvent.Kind.ACTION_USE_APPLIED_BY_HAND
+        ).count()
+        == 1
+    )
+    advancement.gang.refresh_from_db()
+    assert_reconciled(advancement.gang)
+
+
+def test_editor_checks_the_reviewed_draft_before_marking_or_undoing(
+    client, advancement
+):
+    record = _start(client, advancement)
+    offered = _edit_page(client, advancement)
+    command = offered["commandHref"]
+    mark = _mark_fields(offered)
+    assert mark["target_id"] == str(record.pk)
+    assert mark["revision"] == str(record.revision)
+    earlier = {**mark, "revision": str(record.revision + 1)}
+    assert client.post(command, earlier).status_code == 409
+    missing = {**mark}
+    del missing["revision"]
+    assert client.post(command, missing).status_code == 422
+    assert client.post(command, mark).status_code == 200
+    undo = _undo_fields(_edit_page(client, advancement))
+    assert client.post(command, undo).status_code == 200
+    record.refresh_from_db()
+    assert record.state == ActionRecord.State.STARTED
+    assert record.outcome == advancement.outcome
+    assert client.post(command, mark).json()["replayed"]
+    assert (
+        client.post(command, {**mark, "request_key": str(uuid4())}).status_code == 409
+    )
+    record.refresh_from_db()
+    assert record.state == ActionRecord.State.STARTED
+    assert _mark_fields(_edit_page(client, advancement))["revision"] == str(
+        record.revision
+    )
+
+
+def test_editor_never_substitutes_an_unused_advancement(client, advancement):
+    client.force_login(advancement.owner)
+    offered = _edit_page(client, advancement)
+    command = offered["commandHref"]
+    mark = _mark_fields(offered)
+    stale = {**mark, "target_allowance": str(advancement.fighter.pk)}
+    assert client.post(command, stale).status_code == 422
+    assert not ActionRecord.objects.filter(fighter=advancement.fighter).exists()
+    client.force_login(User.objects.create_user("other-owner"))
+    assert client.post(command, mark).status_code == 404
+    client.logout()
+    assert client.post(command, mark).status_code == 401
+    assert _waiting(advancement) == ("Advance",)

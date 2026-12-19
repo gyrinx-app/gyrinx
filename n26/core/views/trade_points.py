@@ -6,7 +6,6 @@ from uuid import UUID, uuid4
 
 from django import forms
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.http import Http404, HttpResponseRedirect, JsonResponse
 from django.middleware.csrf import get_token
@@ -18,9 +17,10 @@ from django.views.decorators.vary import vary_on_headers
 
 from n26.analytics import EventVerb, N26Noun, record
 from n26.core.built_in_actions import trading_post_visit_relevant
-from n26.core.operations import Refusal, operation
+from n26.core.operations import Refusal
 from n26.core.trade_points_workflow import (
     FOUNDING,
+    HIRE_TIME,
     VISIT,
     TradeConflict,
     TradePoints,
@@ -38,90 +38,98 @@ from n26.core.views.permissions import (
 from n26.flags import post_cycle_enabled
 
 
-@login_required
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "POST"])
 def fighter_hire_time_action(request, pk):
-    from n26.core.models import Activity
+    from n26.core.fighter_edit_commands import completed, refused
 
+    if not request.user.is_authenticated:
+        return _login(request)
     miniature = _own_miniature_or_404(request, pk)
     gang = miniature.membership.gang
-    if not may_see_founding(gang, request.user):
-        raise Http404
     at = reverse("n26-edit-fighter", args=[miniature.pk]) + "#actions"
     if request.method != "POST":
         return redirect(at)
-    act = request.POST.get("act")
-    changed = None
+
+    as_json = _json(request)
+    data = request.POST
+    key = None
+    if as_json or "request_key" in data:
+        try:
+            key = UUID(data.get("request_key", ""))
+        except ValueError:
+            return (
+                refused("Check the current hire-time action.")
+                if as_json
+                else redirect(at)
+            )
+        if not data.get("revision") or data.get("act") not in (
+            "start",
+            "reopen",
+            "finish",
+        ):
+            return (
+                refused("Check the current hire-time action.")
+                if as_json
+                else redirect(at)
+            )
     try:
-        with operation(gang, actor=request.user) as op:
-            if act in ("start", "reopen"):
-                if act == "reopen":
-                    previous = gang.hire_time_activities().get(miniature.pk)
-                    if previous is None or str(previous.pk) != request.POST.get(
-                        "activity"
-                    ):
-                        raise Refusal(
-                            "This action has changed. Reload the page before reopening it."
-                        )
-                changed = op.start_hire_time_tp(miniature, reopen=act == "reopen")
-            elif act == "finish":
-                active = gang.open_activity(Activity.Kind.HIRE_TIME, miniature)
-                if active is not None:
-                    if str(active.pk) != request.POST.get("activity"):
-                        raise Refusal(
-                            "This action has changed. Reload the page before completing it."
-                        )
-                    changed = op.close_activity(active)
-    except Refusal as refusal:
-        messages.error(request, str(refusal))
+        result = change(
+            gang, request.user, HIRE_TIME, data, key=key, model_id=miniature.pk
+        )
+    except Unavailable:
+        raise Http404 from None
+    except Refusal as error:
+        if as_json:
+            return JsonResponse(
+                {
+                    "requestKey": str(key),
+                    "code": "activity_changed",
+                    "errors": {"__all__": [error.public_message]},
+                },
+                status=409,
+            )
+        messages.error(request, error.public_message)
         return redirect(at)
-    if changed is not None:
+    if not result.replay:
         record(
             request,
             N26Noun.MODEL,
             EventVerb.UPDATE,
             miniature,
-            action=Activity.Kind.HIRE_TIME,
-            act=act,
+            action=HIRE_TIME,
+            act=data.get("act"),
         )
-        messages.success(
+        if not as_json:
+            messages.success(request, result.message)
+    elif as_json:
+        messages.info(
             request,
-            "Hire-time Trade Points action completed."
-            if act == "finish"
-            else "Hire-time Trade Points action opened.",
+            "This change was already saved. Check the current hire-time action.",
         )
+    if as_json:
+        return completed(request, requestKey=str(key), replayed=result.replay)
     return redirect(at)
 
 
 def hire_time_context(gang, miniature, computed):
-    """Prepare the Edit page's personal controls without reading another card."""
-    from n26.core.activities import ActivityCard
-    from n26.core.founding import budget_for, hire_time_states
-    from n26.core.models import Activity
+    """Keep the reviewed allowance and the displayed spending on the same read."""
+    from n26.core.founding import hire_time_review
 
-    state = hire_time_states(gang, [miniature], {str(miniature.pk): computed}).get(
-        str(miniature.pk)
-    )
-    at = reverse("n26-fighter-hire-time-action", args=[miniature.pk])
-    card = None
+    review = hire_time_review(gang, miniature, computed)
+    if not review:
+        return {}
     equip_at = ""
-    if state is not None and state.act == "finish":
+    if review.state.act == "finish":
         post = _the_trading_post()
         if post is not None:
             equip_at = reverse("n26-equip", args=[miniature.pk]) + f"?list={post.pk}"
-        budget = budget_for(gang, miniature, computed)
-        card = ActivityCard(
-            title=str(Activity.Kind.HIRE_TIME.label),
-            action=at,
-            about="Spend these Trade Points at the Trading Post.",
-            help="Complete when you have finished equipping. Unspent Trade Points become unavailable.",
-            facts=budget.facts if budget is not None else (),
-            marked=True,
-            activity_id=state.activity_id,
-        )
     return {
-        "hire_time_state": state,
-        "hire_time_card": card,
-        "hire_time_action_url": at,
+        "hire_time_review": review,
+        "hire_time_action_url": reverse(
+            "n26-fighter-hire-time-action", args=[miniature.pk]
+        ),
         "hire_time_equip_url": equip_at,
     }
 

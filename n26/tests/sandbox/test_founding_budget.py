@@ -1302,7 +1302,8 @@ class TestHireTimeTradePoints:
         recruit = hire_into(gang, ("Outcast", "Champion"), "Kel")
         edit = client.get(reverse("n26-edit-fighter", args=[recruit.pk]))
         hire_time = fighter_edit_props(edit)["activity"]["hireTime"]
-        assert hire_time["title"] == "Spend hire-time TP"
+        assert hire_time["title"] == "Hire-time Trade Points"
+        assert hire_time["remaining"] == 3
         assert hire_time["act"] == "start"
         assert hire_time["url"] == self.action_url(recruit)
         self.open_personal(recruit)
@@ -1332,6 +1333,102 @@ class TestHireTimeTradePoints:
         from django.urls import reverse
 
         return reverse("n26-fighter-hire-time-action", args=[model.pk])
+
+    def _current(self, client, recruit):
+        from django.urls import reverse
+
+        edit = reverse("n26-edit-fighter", args=[recruit.pk])
+        return fighter_edit_props(client.get(edit))["activity"]["hireTime"]
+
+    def _send(self, client, state, **overrides):
+        return client.post(
+            state["url"],
+            {
+                "request_key": state["requestKey"],
+                "act": state["act"],
+                "activity": state["activityId"],
+                "revision": state["revision"],
+                **overrides,
+            },
+            HTTP_ACCEPT="application/json",
+        )
+
+    def test_editor_replays_the_reviewed_personal_activity(
+        self, client, gang, recruit, post, player, endpoint_result
+    ):
+        from uuid import uuid4
+
+        from n26.core.models import LedgerEvent
+
+        client.force_login(player)
+        opening = self._current(client, recruit)
+        assert opening["remaining"] == 4
+        result = endpoint_result(self._send(client, opening))
+        assert result["outcome"] == "completed"
+        assert result["requestKey"] == opening["requestKey"]
+        assert self._send(client, opening).json()["replayed"]
+        assert self._send(client, opening, act="finish").status_code == 409
+        assert self._send(client, opening, request_key=str(uuid4())).status_code == 409
+        active = gang.open_activity(Activity.Kind.HIRE_TIME, recruit)
+        before = self._current(client, recruit)
+        assert before["act"] == "finish"
+        assert before["equipHref"]
+        buy(recruit, line_for(browse(post), "Flak plate"), activity=active)
+        stale = self._send(client, before)
+        assert stale.status_code == 409
+        assert stale.json()["code"] == "activity_changed"
+        close = self._current(client, recruit)
+        assert close["remaining"] == 1
+        assert self._send(client, close).json()["outcome"] == "completed"
+        reopen = self._current(client, recruit)
+        assert reopen["act"] == "reopen"
+        assert reopen["remaining"] == 1
+        assert self._send(client, reopen).status_code == 200
+        assert self._send(client, reopen).json()["replayed"]
+        assert self._send(client, close).json()["replayed"]
+        assert self._send(client, close, request_key=str(uuid4())).status_code == 409
+        current = self._current(client, recruit)
+        assert current["activityId"] != before["activityId"]
+        assert current["remaining"] == 1
+        assert current["act"] == "finish"
+        assert (
+            LedgerEvent.objects.filter(
+                gang=gang,
+                request_key__in=[
+                    opening["requestKey"],
+                    close["requestKey"],
+                    reopen["requestKey"],
+                ],
+            ).count()
+            == 3
+        )
+        gang.refresh_from_db()
+        assert_reconciled(gang)
+
+    def test_personal_requests_are_bound_to_the_owner_and_recruit(
+        self, client, gang, recruit, player, hire_into
+    ):
+        other = hire_into(gang, ("Venators", "Hunt Champion"), "Vale")
+        client.force_login(player)
+        opening = self._current(client, recruit)
+        second = self._current(client, other)
+        assert self._send(client, opening, revision="").status_code == 422
+        assert self._send(client, opening, request_key="invalid").status_code == 422
+        assert self._send(client, opening, act="remove").status_code == 422
+        assert (
+            self._send(client, second, revision=opening["revision"]).status_code == 409
+        )
+        assert self._send(client, opening).status_code == 200
+        assert (
+            self._send(client, second, request_key=opening["requestKey"]).status_code
+            == 409
+        )
+        client.force_login(User.objects.create_user("different-player"))
+        assert self._send(client, opening).status_code == 404
+        client.logout()
+        assert self._send(client, opening).status_code == 401
+        gang.forget_open_activities()
+        assert gang.open_activity(Activity.Kind.HIRE_TIME, other) is None
 
     def test_a_later_recruit_cannot_spend_a_reopened_founding_action(
         self, gang, leader, recruit
@@ -1766,6 +1863,28 @@ class TestHireTimeTradePoints:
             self.open_personal(hire_into(gang, ("Venators", "Hunt Champion"), name))
         assert measure() == few
 
+    def test_reviewing_the_allowance_adds_no_query_per_correction(
+        self, client, gang, recruit, player
+    ):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        client.force_login(player)
+        self.open_personal(recruit)
+        self._current(client, recruit)
+
+        def measure():
+            with CaptureQueriesContext(connection) as captured:
+                card = self._current(client, recruit)
+            assert card["act"] == "finish" and card["remaining"] == 4
+            return len(captured)
+
+        first = measure()
+        for _ in range(3):
+            self.finish_personal(recruit)
+            self.open_personal(recruit, reopen=True)
+        assert measure() == first
+
     def test_the_founding_control_adds_no_query_per_recruit(
         self, client, player, gang, recruit, hire_into
     ):
@@ -2094,3 +2213,65 @@ class TestHireTimeTradePoints:
         present, wanted = STANDARD_CONTENT["founding-budgets"].check()
         assert present < wanted
         assert_reconciled(gang)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_simultaneous_personal_commands_open_and_close_one_activity(client, player):
+    """Each thread needs its own connection and committed copies of the catalogue."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from uuid import uuid4
+
+    from django.db import close_old_connections, connections
+    from django.test import Client
+    from django.urls import reverse
+
+    from n26.core.models import LedgerEvent
+
+    _seed_budget_catalogue()
+    venators = GangType.objects.get(name="Venators")
+    gang = open_founding(found_gang("Night Hunt", venators, owner=player, budget=1000))
+    hire_with_option(gang, Profile.objects.get(name="Venators Hunt Leader"), "Rasp")
+    complete_action(gang, FOUNDING_KIND)
+    recruit = hire_with_option(
+        gang, Profile.objects.get(name="Venators Hunt Champion"), "Vale"
+    )
+    client.force_login(player)
+    edit = reverse("n26-edit-fighter", args=[recruit.pk])
+
+    def race(act, same_key):
+        card = fighter_edit_props(client.get(edit))["activity"]["hireTime"]
+        assert card["act"] == act
+        gate = Barrier(2, timeout=30)
+
+        def send(key):
+            close_old_connections()
+            try:
+                browser = Client()
+                browser.cookies.update(client.cookies)
+                gate.wait()
+                response = browser.post(
+                    card["url"],
+                    {
+                        "request_key": key,
+                        "act": act,
+                        "activity": card["activityId"],
+                        "revision": card["revision"],
+                    },
+                    HTTP_ACCEPT="application/json",
+                )
+                return response.status_code, response.json().get("replayed", False)
+            finally:
+                connections.close_all()
+
+        keys = [card["requestKey"], card["requestKey"] if same_key else str(uuid4())]
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = sorted(pool.map(send, keys))
+        assert LedgerEvent.objects.filter(gang=gang, request_key__in=keys).count() == 1
+        return results
+
+    assert race("start", True) == [(200, False), (200, True)]
+    assert race("finish", False) == [(200, False), (409, False)]
+    assert not Activity.objects.get(gang=gang, miniature=recruit).is_open
+    gang.refresh_from_db()
+    assert_reconciled(gang)

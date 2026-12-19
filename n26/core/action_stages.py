@@ -145,6 +145,13 @@ def link_action_panels(fighter, panels):
                 panel.menu = [
                     {
                         "label": "Mark as applied",
+                        "threshold": panel.allowance_threshold,
+                        "target": {
+                            "target_kind": "by-hand",
+                            "target_id": panel.action_id,
+                            "target_allowance": panel.allowance_id,
+                            "target_allowance_present": "1",
+                        },
                         "href": reverse(
                             "n26-action-by-hand", args=[fighter.pk, panel.action_id]
                         )
@@ -157,6 +164,13 @@ def link_action_panels(fighter, panels):
                 if len(panel.drafts) == 1
                 else f"Mark flow {number} as applied",
                 "href": flow_url_for(fighter, draft.key, "by-hand"),
+                "threshold": draft.earned_threshold,
+                "target": {
+                    "target_kind": "flow",
+                    "target_id": draft.key,
+                    "target_step": "by-hand",
+                    "revision": str(draft.revision),
+                },
             }
             for number, draft in enumerate(panel.drafts, start=1)
             if draft.earned and not draft.problem
@@ -1306,6 +1320,11 @@ def action_by_hand(command, fighter, action_id):
         allowance = None
     form = ApplyByHandForm(command.data or None, initial={"request_key": uuid4()})
     if command.submitted and form.is_valid():
+        # Unlike a direct visit, an editor confirmation names one specific use.
+        if command.data.get("surface") == "fighter-edit" and allowance is None:
+            raise Refusal(
+                "This earned use is no longer available. Check the current action."
+            )
         try:
             with nullcontext(command.op) as op:
                 record = op.apply_allowance_by_hand(
