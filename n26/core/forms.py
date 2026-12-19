@@ -1595,6 +1595,9 @@ class TableEntryForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.fields["asset"].queryset = offered  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
         self.table = table
+        if table is not None:
+            label = table.asset_type.label_singular.lower()
+            self.fields["asset"].error_messages["required"] = f"Choose a {label}."
 
     def clean(self):
         """Validate roll-band bounds against the selected table's die."""
@@ -1610,6 +1613,15 @@ class TableEntryForm(forms.Form):
             roll = cleaned.get(name)
             if roll is not None and roll not in faces:
                 self.add_error(name, f"You cannot roll {roll} on a {dice.label}.")
+        low, high = cleaned.get("roll_low"), cleaned.get("roll_high")
+        if high is not None and "roll_low" not in self.errors:
+            if low is None:
+                self.add_error("roll_low", "Enter the lowest roll for this result.")
+            elif high < low:
+                self.add_error(
+                    "roll_high",
+                    f"Enter {low} or more, or leave this blank for one roll.",
+                )
         return cleaned
 
 

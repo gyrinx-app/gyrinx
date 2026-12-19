@@ -2709,6 +2709,9 @@ def new_table(request, pk):
     return new_table_page(request, pk)
 
 
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "POST"])
 @_campaign_form_login
 def campaign_table(request, pk, table_pk):
     """Edit a campaign table and display its die coverage.
@@ -2719,6 +2722,9 @@ def campaign_table(request, pk, table_pk):
     return campaign_table_page(request, pk, table_pk)
 
 
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "POST"])
 @_campaign_form_login
 def remove_table_entry(request, pk, table_pk, entry_pk):
     """Remove a campaign table entry on POST; redirect GET without changing it."""

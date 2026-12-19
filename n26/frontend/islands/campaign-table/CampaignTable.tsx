@@ -1,24 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import {
-    CommandError,
-    fieldErrors,
-    postForm,
-    type FormErrors,
-} from "../../http/command";
+import { fieldErrors, type FormErrors } from "../../http/command";
+import { CommandActions } from "../../ui/CommandFormPage";
 import {
     Alert,
     Breadcrumbs,
     Button,
-    ButtonLink,
+    Dialog,
     Field,
-    FieldErrorSummary,
-    FieldErrors,
-    FormActions,
     FormSection,
     Icon,
     Input,
-    RadioCard,
-    RadioCards,
+    NativeSelect,
+    SplitRow,
     Table,
     Text,
     UserLink,
@@ -49,8 +42,6 @@ type Row = {
     removeHref: string;
 };
 
-type PendingRemove = { href: string; requestKey: string; entry: string };
-
 export type CampaignTableProps = {
     title: string;
     lead: string;
@@ -65,6 +56,7 @@ export type CampaignTableProps = {
     errors: FormErrors;
     values: {
         request_key: string;
+        revision: string;
         asset: string;
         roll_low?: string;
         roll_high?: string;
@@ -78,411 +70,611 @@ export type CampaignTableProps = {
         tone: "success" | "warning";
         summary: string;
         lines: string[];
+        nextRoll: number | null;
     } | null;
     addTitle: string;
     assetLegend: string;
-    assetDescription: string;
+    assetPlaceholder: string;
     assets: { value: string; label: string }[];
     nothingTitle: string;
     nothingBody: string;
     lowLabel: string;
-    lowDescription: string;
     highLabel: string;
     highDescription: string;
 };
 
-const UNCONFIRMED =
-    "An earlier save has not been confirmed. Retry it before making another change.";
+type Values = CampaignTableProps["values"];
+type Removal = { row: Row; requestKey?: string };
+
+function isPage(
+    value: unknown,
+    initial: CampaignTableProps,
+): value is CampaignTableProps {
+    const page = value as CampaignTableProps | undefined;
+    return (
+        !!page &&
+        page.action === initial.action &&
+        page.recoveryKey === initial.recoveryKey &&
+        !!page.values?.request_key &&
+        !!page.values.revision &&
+        Array.isArray(page.assets) &&
+        Array.isArray(page.rows) &&
+        typeof page.csrfToken === "string"
+    );
+}
 
 function interpret(
     status: number,
     data: Record<string, unknown>,
+    initial: CampaignTableProps,
+    requestKey: string,
+    uncertain: boolean,
+    onSaved: (page: CampaignTableProps) => void,
+    onConflict: (page: CampaignTableProps) => void,
+    onRejected?: (nextKey: string) => void,
 ): WorkflowResult | null {
-    if (status === 200 && typeof data.nextUrl === "string")
-        return { kind: "saved", nextUrl: data.nextUrl };
-    if ((status === 422 || status === 409) && fieldErrors(data.errors))
+    if ((status === 409 || status === 422) && fieldErrors(data.errors)) {
+        if (data.recorded !== true) {
+            return status === 422
+                ? { kind: "invalid", errors: data.errors }
+                : null;
+        }
+        if (data.requestKey !== requestKey || !isPage(data.page, initial))
+            return null;
+        if (status === 409 || uncertain) {
+            onConflict(
+                status === 409
+                    ? data.page
+                    : { ...data.page, errors: data.errors },
+            );
+            return { kind: "conflict", errors: data.errors };
+        }
+        onRejected?.(data.page.values.request_key);
         return { kind: "invalid", errors: data.errors };
-    return null;
+    }
+    if (!isPage(data.page, initial)) return null;
+    if (
+        status !== 200 ||
+        data.requestKey !== requestKey ||
+        typeof data.notice !== "string"
+    )
+        return null;
+    onSaved(data.page);
+    window.dispatchEvent(
+        new CustomEvent("toast", {
+            detail: {
+                message: data.notice,
+                variant: "success",
+                duration: 4000,
+            },
+        }),
+    );
+    return { kind: "updated" };
 }
 
-function readPending(key: string): PendingRemove | null {
+function removalKey(page: CampaignTableProps) {
+    return page.recoveryKey + ":remove";
+}
+
+function recoverRemoval(page: CampaignTableProps): Removal | undefined {
     try {
-        const raw = sessionStorage.getItem(key);
-        if (!raw) return null;
-        const data = JSON.parse(raw) as PendingRemove;
-        if (!data.href || !data.requestKey || !data.entry) return null;
-        return data;
+        const saved = sessionStorage.getItem(removalKey(page));
+        if (!saved) return;
+        // Match the pending submission to a server-provided row and command URL.
+        // Older editors stored JSON and only sent the request key.
+        const legacy = saved.startsWith("{") ? JSON.parse(saved) : null;
+        const entry = legacy?.entry ?? new URLSearchParams(saved).get("entry");
+        const row = page.rows.find((item) => item.entry === entry);
+        if (row) return { row, requestKey: legacy?.requestKey };
     } catch {
-        return null;
+        // The shared form reports blocked storage before making a new request.
     }
 }
 
-export function CampaignTable({
-    onNavigate,
+function RemoveEntry({
+    page,
+    removal,
+    onCancel,
+    onSaved,
+    onReview,
     onReload,
-    ...props
-}: CampaignTableProps & {
-    onNavigate?: (url: string) => void;
+}: {
+    page: CampaignTableProps;
+    removal: Removal;
+    onCancel: () => void;
+    onSaved: (page: CampaignTableProps) => void;
+    onReview: (page: CampaignTableProps) => void;
     onReload?: () => void;
 }) {
+    const { row } = removal;
+    const [minimised, setMinimised] = useState(false);
+    const latest = useRef<CampaignTableProps>(undefined);
     const form = useWorkflowForm({
-        values: props.values,
-        errors: props.errors,
-        commandHref: props.action,
-        csrfToken: props.csrfToken,
-        recoveryKey: props.recoveryKey,
-        onNavigate,
-        interpret,
+        values: {
+            request_key: removal.requestKey ?? row.requestKey,
+            revision: page.values.revision,
+            entry: row.entry,
+        },
+        errors: {},
+        commandHref: row.removeHref,
+        recoveryKey: removalKey(page),
+        csrfToken: page.csrfToken,
+        onReload,
+        interpret: (status, data): WorkflowResult | null =>
+            interpret(
+                status,
+                data,
+                page,
+                form.values.request_key,
+                form.uncertain,
+                onSaved,
+                (updated) => {
+                    latest.current = updated;
+                },
+            ),
     });
-    const {
-        values,
-        setValues,
-        errors,
-        pending,
-        uncertain,
-        notice,
-        summary,
-        hasErrors,
-        save,
-    } = form;
-    const removeStore = `${props.recoveryKey}:remove`;
-    const [pendingRemove, setPendingRemove] = useState<PendingRemove | null>(
-        () => readPending(removeStore),
-    );
-    const warnOnUnload = useRef(pendingRemove !== null);
-    const [removeNotice, setRemoveNotice] = useState(
-        pendingRemove ? UNCONFIRMED : "",
-    );
-    const [removeBusy, setRemoveBusy] = useState(false);
-
-    useEffect(() => {
-        if (
-            pendingRemove &&
-            !props.rows.some((row) => row.entry === pendingRemove.entry)
-        ) {
-            sessionStorage.removeItem(removeStore);
-            warnOnUnload.current = false;
-            setPendingRemove(null);
-            setRemoveNotice("");
-        }
-    }, [pendingRemove, props.rows, removeStore]);
-
-    useEffect(() => {
-        const restore = (event: PageTransitionEvent) => {
-            if (!event.persisted) return;
-            if (readPending(removeStore) || warnOnUnload.current)
-                (onReload ?? (() => window.location.reload()))();
-        };
-        window.addEventListener("pageshow", restore);
-        return () => window.removeEventListener("pageshow", restore);
-    }, [onReload, removeStore]);
-
-    useEffect(() => {
-        const warn = (event: BeforeUnloadEvent) => {
-            if (!warnOnUnload.current) return;
-            event.preventDefault();
-            event.returnValue = true;
-        };
-        window.addEventListener("beforeunload", warn);
-        return () => window.removeEventListener("beforeunload", warn);
-    }, []);
-
-    async function removeEntry(row: Row) {
-        if (removeBusy || form.frozen) return;
-        const command =
-            pendingRemove?.entry === row.entry
-                ? pendingRemove
-                : {
-                      href: row.removeHref,
-                      requestKey: row.requestKey,
-                      entry: row.entry,
-                  };
-        const retrying = pendingRemove !== null;
-        warnOnUnload.current = true;
-        setRemoveBusy(true);
-        setRemoveNotice("");
-        try {
-            try {
-                sessionStorage.setItem(removeStore, JSON.stringify(command));
-            } catch {
-                throw new CommandError(
-                    "Your browser could not keep this save for recovery. Allow this site to store data, then try again.",
-                    "rejected",
-                );
-            }
-            setPendingRemove(command);
-            const body = new URLSearchParams({
-                request_key: command.requestKey,
-            });
-            const { status, data } = await postForm(
-                command.href,
-                body,
-                props.csrfToken,
-            );
-            const result = interpret(status, data);
-            if (result?.kind === "saved") {
-                sessionStorage.removeItem(removeStore);
-                warnOnUnload.current = false;
-                setPendingRemove(null);
-                setRemoveNotice("");
-                setRemoveBusy(false);
-                (onNavigate ?? ((url: string) => window.location.assign(url)))(
-                    result.nextUrl,
-                );
-                return;
-            }
-            if (result?.kind === "invalid") {
-                if (!retrying) {
-                    sessionStorage.removeItem(removeStore);
-                    warnOnUnload.current = false;
-                    setPendingRemove(null);
-                }
-                setRemoveNotice(
-                    result.errors.__all__?.[0] ??
-                        result.errors.request_key?.[0] ??
-                        "Check the form and try again.",
-                );
-                return;
-            }
-            throw new CommandError(UNCONFIRMED, "unknown");
-        } catch (error) {
-            const problem =
-                error instanceof CommandError
-                    ? error
-                    : new CommandError(UNCONFIRMED, "unknown");
-            if (problem.outcome === "rejected" && !retrying) {
-                try {
-                    sessionStorage.removeItem(removeStore);
-                } catch (failure) {
-                    if (!(failure instanceof DOMException)) throw failure;
-                }
-                warnOnUnload.current = false;
-                setPendingRemove(null);
-            }
-            setRemoveNotice(problem.message);
-        } finally {
-            setRemoveBusy(false);
-        }
+    function cancel() {
+        if (form.pending) return;
+        if (form.uncertain && !form.conflicted) setMinimised(true);
+        else if (form.conflicted) form.review(() => onReview(latest.current!));
+        else onCancel();
     }
-
-    const rolls = props.rolled
-        ? {
-              low: values.roll_low ?? "",
-              high: values.roll_high ?? "",
-          }
-        : null;
-
+    if (minimised)
+        return (
+            <Alert dismissible={false} tone="warning">
+                <SplitRow>
+                    The removal of {row.label} is still unconfirmed.
+                    <Button
+                        autoFocus
+                        size="sm"
+                        onClick={() => setMinimised(false)}
+                    >
+                        Check removal
+                    </Button>
+                </SplitRow>
+            </Alert>
+        );
     return (
-        <WorkflowPage
-            method="post"
-            action={props.action}
-            onSubmit={save}
-            aria-busy={pending || removeBusy}
-            title={props.title}
-            lead={props.lead}
-            breadcrumb={
-                <Breadcrumbs
-                    items={props.breadcrumbs.map((crumb) =>
-                        crumb.person
-                            ? { label: <UserLink {...crumb.person} /> }
-                            : { label: crumb.label, href: crumb.href },
-                    )}
-                />
-            }
-            footer={
-                <FormActions>
-                    <ButtonLink href={props.cancelUrl} variant="ghost">
-                        {props.cancelLabel}
-                    </ButtonLink>
-                    {(props.assets.length > 0 || uncertain) && (
-                        <Button
-                            type="submit"
-                            variant={props.submitVariant}
-                            busy={pending}
-                            disabled={pending || pendingRemove !== null}
-                        >
-                            {uncertain ? "Retry save" : props.submitLabel}
-                        </Button>
-                    )}
-                </FormActions>
-            }
+        <Dialog
+            title={"Remove " + row.label + "?"}
+            lead={page.title}
+            pending={form.pending}
+            onDismiss={cancel}
+            onSubmit={form.save}
+            formProps={{ action: row.removeHref, method: "post" }}
         >
             <input
                 type="hidden"
                 name="csrfmiddlewaretoken"
-                value={props.csrfToken}
+                value={page.csrfToken}
             />
+            <input type="hidden" name="entry" value={row.entry} />
             <input
                 type="hidden"
                 name="request_key"
-                value={values.request_key}
+                value={form.values.request_key}
             />
-            {values.asset === "" && (
-                <input type="hidden" name="asset" value="" />
-            )}
-            {(hasErrors || removeNotice) && (
-                <FieldErrorSummary ref={summary} aria-label="Save errors">
-                    <FieldErrors
-                        errors={[
-                            ...(errors.__all__ ?? []),
-                            ...(errors.request_key ?? []),
-                            ...(notice ? [notice] : []),
-                            ...(removeNotice ? [removeNotice] : []),
-                        ]}
-                    />
-                    {!notice &&
-                        !removeNotice &&
-                        !errors.__all__?.length &&
-                        !errors.request_key?.length && (
-                            <p>Check the highlighted fields.</p>
+            <input type="hidden" name="revision" value={form.values.revision} />
+            <Text variant="body">
+                {row.band
+                    ? "This removes the result for " + row.band + "."
+                    : "This removes " + row.label + " from the list."}{" "}
+                The campaign keeps any copies already rolled.
+            </Text>
+            <CommandActions
+                workflow={form}
+                cancelUrl={page.action}
+                onDismiss={cancel}
+                submitLabel={
+                    form.conflicted
+                        ? "Review changes"
+                        : form.uncertain
+                          ? "Retry save"
+                          : "Remove"
+                }
+                variant={form.conflicted ? "primary" : "danger"}
+                onReview={
+                    form.conflicted
+                        ? () => form.review(() => onReview(latest.current!))
+                        : undefined
+                }
+            />
+        </Dialog>
+    );
+}
+
+function draftFor(page: CampaignTableProps, values: Values): Values {
+    return {
+        ...page.values,
+        asset: values.asset,
+        ...(page.rolled
+            ? {
+                  roll_low: values.roll_low ?? "",
+                  roll_high: values.roll_high ?? "",
+              }
+            : {}),
+    };
+}
+
+type Props = CampaignTableProps & { onReload?: () => void };
+
+export function CampaignTable(initial: Props) {
+    const [review, setReview] = useState<CampaignTableProps>();
+    return (
+        <TableEditor
+            key={review?.values.request_key ?? initial.values.request_key}
+            initial={review ?? initial}
+            reviewed={!!review}
+            onReview={setReview}
+            onReload={initial.onReload}
+        />
+    );
+}
+
+function TableEditor({
+    initial,
+    reviewed,
+    onReview,
+    onReload,
+}: {
+    initial: CampaignTableProps;
+    reviewed: boolean;
+    onReview: (page: CampaignTableProps) => void;
+    onReload?: () => void;
+}) {
+    const [page, setPage] = useState(initial);
+    const [removal, setRemoval] = useState(() => recoverRemoval(initial));
+    const [reviewMessage, setReviewMessage] = useState(
+        reviewed && !Object.keys(initial.errors).length
+            ? "Check the updated table and your selection before saving."
+            : "",
+    );
+    const latest = useRef<CampaignTableProps>(undefined);
+    const focus = useRef(reviewed ? "entry-asset" : "");
+    const form = useWorkflowForm({
+        values: page.values,
+        optionalRecoveryFields: ["revision"],
+        errors: page.errors,
+        commandHref: page.action,
+        csrfToken: page.csrfToken,
+        recoveryKey: page.recoveryKey,
+        onReload,
+        interpret: (status, data): WorkflowResult | null =>
+            interpret(
+                status,
+                data,
+                page,
+                form.values.request_key,
+                form.uncertain,
+                (saved) => {
+                    form.setValues(saved.values);
+                    setReviewMessage("");
+                    focus.current = "entry-asset";
+                    setPage(saved);
+                },
+                (updated) => {
+                    latest.current = updated;
+                },
+                (nextKey) =>
+                    form.setValues({ ...form.values, request_key: nextKey }),
+            ),
+    });
+    const { values, errors } = form;
+    const selectedGone =
+        !!values.asset &&
+        !page.assets.some((item) => item.value === values.asset);
+    useEffect(() => {
+        if (!focus.current) return;
+        const target =
+            document.getElementById(focus.current) ??
+            document.getElementById("entry-asset") ??
+            document.getElementById("table-results");
+        focus.current = "";
+        target?.focus();
+    }, [page]);
+    useEffect(() => {
+        if (removal) return;
+        // A fresh GET without that row confirms it is no longer on the table.
+        try {
+            sessionStorage.removeItem(removalKey(initial));
+        } catch {
+            /* Storage can be unavailable. */
+        }
+    }, [removal, initial]);
+
+    function refreshed(next: CampaignTableProps, message = "") {
+        const index = page.rows.findIndex(
+            (row) => row.entry === removal?.row.entry,
+        );
+        const neighbour = next.rows[index] ?? next.rows[index - 1];
+        focus.current = neighbour
+            ? "remove-" + neighbour.entry
+            : "table-results";
+        form.setValues(draftFor(next, values));
+        setReviewMessage(message);
+        setRemoval(undefined);
+        setPage(next);
+    }
+    function change(field: "asset" | "roll_low" | "roll_high", value: string) {
+        form.setValues({ ...values, [field]: value });
+        form.clearFieldError(field);
+        setReviewMessage("");
+    }
+    const nextRoll = page.coverage?.nextRoll;
+    const { save } = form;
+    return (
+        <>
+            <WorkflowPage
+                method="post"
+                action={page.action}
+                onSubmit={save}
+                noValidate
+                aria-busy={form.pending}
+                title={page.title}
+                lead={page.lead}
+                breadcrumb={
+                    <Breadcrumbs
+                        items={page.breadcrumbs.map((crumb) =>
+                            crumb.person
+                                ? { label: <UserLink {...crumb.person} /> }
+                                : { label: crumb.label, href: crumb.href },
                         )}
-                </FieldErrorSummary>
-            )}
-            <FormSection boxed title={props.listTitle}>
-                {props.coverage && (
-                    <Alert tone={props.coverage.tone} dismissible={false}>
-                        {props.coverage.summary}
-                        {props.coverage.lines.map((line) => (
-                            <span key={line} className="block">
-                                {line}
-                            </span>
-                        ))}
+                    />
+                }
+                footer={
+                    <CommandActions
+                        workflow={form}
+                        variant={
+                            form.conflicted ? "primary" : page.submitVariant
+                        }
+                        cancelLabel={page.cancelLabel}
+                        cancelUrl={page.cancelUrl}
+                        inlineFields={["asset", "roll_low", "roll_high"]}
+                        submitLabel={
+                            removal
+                                ? ""
+                                : form.conflicted
+                                  ? "Review changes"
+                                  : form.uncertain
+                                    ? "Retry save"
+                                    : page.assets.length
+                                      ? page.submitLabel
+                                      : ""
+                        }
+                        onReview={
+                            form.conflicted
+                                ? () =>
+                                      form.review(() => {
+                                          const current = latest.current!;
+                                          onReview({
+                                              ...current,
+                                              values: draftFor(current, values),
+                                          });
+                                      })
+                                : undefined
+                        }
+                    />
+                }
+            >
+                <input
+                    type="hidden"
+                    name="csrfmiddlewaretoken"
+                    value={page.csrfToken}
+                />
+                <input
+                    type="hidden"
+                    name="request_key"
+                    value={values.request_key}
+                />
+                <input type="hidden" name="revision" value={values.revision} />
+                <div tabIndex={-1} id="table-results">
+                    <FormSection boxed title={page.listTitle}>
+                        {page.coverage && (
+                            <Alert
+                                tone={page.coverage.tone}
+                                dismissible={false}
+                            >
+                                {page.coverage.summary}
+                                {page.coverage.lines.map((line, index) => (
+                                    <span key={index} className="block">
+                                        {line}
+                                    </span>
+                                ))}
+                            </Alert>
+                        )}
+                        {page.rows.length ? (
+                            <Table>
+                                <tbody>
+                                    {page.rows.map((row) => (
+                                        <tr key={row.entry}>
+                                            {page.rolled && (
+                                                <td className="w-16 text-right tabular-nums">
+                                                    <Text
+                                                        as="span"
+                                                        variant="muted"
+                                                    >
+                                                        {row.band || "—"}
+                                                    </Text>
+                                                </td>
+                                            )}
+                                            <td className="whitespace-normal! [overflow-wrap:anywhere]">
+                                                {row.label}
+                                            </td>
+                                            <td className="text-right">
+                                                <Button
+                                                    type="button"
+                                                    id={"remove-" + row.entry}
+                                                    size="xs"
+                                                    variant="ghost"
+                                                    aria-label={row.removeLabel}
+                                                    title={page.removeTitle}
+                                                    disabled={
+                                                        form.frozen || !!removal
+                                                    }
+                                                    onClick={() => {
+                                                        setReviewMessage("");
+                                                        setRemoval({ row });
+                                                    }}
+                                                >
+                                                    <span className="n26-icon-only">
+                                                        <Icon
+                                                            name="x"
+                                                            className="size-4"
+                                                        />
+                                                    </span>
+                                                </Button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </Table>
+                        ) : (
+                            <Text variant="supporting">{page.emptyList}</Text>
+                        )}
+                    </FormSection>
+                </div>
+                {reviewMessage && (
+                    <Alert tone="info" key={page.values.request_key}>
+                        {reviewMessage}
                     </Alert>
                 )}
-                {props.rows.length > 0 ? (
-                    <Table>
-                        <tbody>
-                            {props.rows.map((row) => {
-                                const retrying =
-                                    pendingRemove?.entry === row.entry;
-                                return (
-                                    <tr key={row.entry}>
-                                        <td className="w-16 text-right tabular-nums">
-                                            <Text as="span" variant="muted">
-                                                {row.band}
-                                            </Text>
-                                        </td>
-                                        <td>{row.label}</td>
-                                        <td className="text-right">
-                                            <Button
-                                                type="button"
-                                                size="xs"
-                                                variant="ghost"
-                                                aria-label={
-                                                    retrying
-                                                        ? "Retry save"
-                                                        : row.removeLabel
-                                                }
-                                                title={props.removeTitle}
-                                                busy={retrying && removeBusy}
-                                                disabled={
-                                                    pending ||
-                                                    removeBusy ||
-                                                    (pendingRemove !== null &&
-                                                        !retrying)
-                                                }
-                                                onClick={() => removeEntry(row)}
+                <fieldset
+                    disabled={form.frozen || !!removal}
+                    className="contents"
+                >
+                    <FormSection boxed title={page.addTitle}>
+                        {page.assets.length || form.uncertain ? (
+                            <>
+                                <Field
+                                    label={page.assetLegend + " *"}
+                                    htmlFor="entry-asset"
+                                    errors={errors.asset}
+                                >
+                                    <NativeSelect
+                                        name="asset"
+                                        value={values.asset}
+                                        onChange={(event) =>
+                                            change("asset", event.target.value)
+                                        }
+                                    >
+                                        <option value="">
+                                            {page.assetPlaceholder}
+                                        </option>
+                                        {selectedGone && (
+                                            <option
+                                                value={values.asset}
+                                                disabled
                                             >
-                                                <span className="n26-icon-only">
-                                                    <Icon
-                                                        name="x"
-                                                        className="size-4"
-                                                    />
-                                                </span>
-                                            </Button>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </Table>
-                ) : (
-                    <Text variant="supporting">{props.emptyList}</Text>
-                )}
-            </FormSection>
-            <fieldset
-                disabled={form.frozen || pendingRemove !== null}
-                className="contents"
-            >
-                <FormSection boxed title={props.addTitle}>
-                    {props.assets.length > 0 ? (
-                        <RadioCards
-                            legend={props.assetLegend}
-                            description={props.assetDescription}
-                            min="12rem"
-                            errors={errors.asset}
-                        >
-                            {props.assets.map((asset) => (
-                                <RadioCard
-                                    key={asset.value}
-                                    name="asset"
-                                    value={asset.value}
-                                    label={asset.label}
-                                    checked={values.asset === asset.value}
-                                    onChange={() =>
-                                        setValues({
-                                            ...values,
-                                            asset: asset.value,
-                                        })
-                                    }
-                                />
-                            ))}
-                        </RadioCards>
-                    ) : (
-                        <Alert
-                            tone="info"
-                            title={props.nothingTitle}
-                            dismissible={false}
-                        >
-                            {props.nothingBody}
-                        </Alert>
-                    )}
-                    {rolls && (
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <Field
-                                label={props.lowLabel}
-                                htmlFor="entry-roll-low"
-                                description={props.lowDescription}
-                                errors={errors.roll_low}
+                                                Unavailable
+                                            </option>
+                                        )}
+                                        {page.assets.map((item) => (
+                                            <option
+                                                key={item.value}
+                                                value={item.value}
+                                            >
+                                                {item.label}
+                                            </option>
+                                        ))}
+                                    </NativeSelect>
+                                </Field>
+                                {page.rolled && (
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <Field
+                                            label={page.lowLabel}
+                                            htmlFor="entry-roll-low"
+                                            errors={errors.roll_low}
+                                            description={
+                                                nextRoll != null &&
+                                                values.roll_low !==
+                                                    String(nextRoll) ? (
+                                                    <Button
+                                                        size="xs"
+                                                        variant="text"
+                                                        className="px-0!"
+                                                        onClick={() => {
+                                                            change(
+                                                                "roll_low",
+                                                                String(
+                                                                    nextRoll,
+                                                                ),
+                                                            );
+                                                            document
+                                                                .getElementById(
+                                                                    "entry-roll-low",
+                                                                )
+                                                                ?.focus();
+                                                        }}
+                                                    >
+                                                        Use roll {nextRoll}
+                                                    </Button>
+                                                ) : undefined
+                                            }
+                                        >
+                                            <Input
+                                                name="roll_low"
+                                                type="number"
+                                                min={1}
+                                                inputMode="numeric"
+                                                value={values.roll_low ?? ""}
+                                                onChange={(event) =>
+                                                    change(
+                                                        "roll_low",
+                                                        event.target.value,
+                                                    )
+                                                }
+                                            />
+                                        </Field>
+                                        <Field
+                                            label={page.highLabel}
+                                            htmlFor="entry-roll-high"
+                                            description={page.highDescription}
+                                            errors={errors.roll_high}
+                                        >
+                                            <Input
+                                                name="roll_high"
+                                                type="number"
+                                                min={1}
+                                                inputMode="numeric"
+                                                value={values.roll_high ?? ""}
+                                                onChange={(event) =>
+                                                    change(
+                                                        "roll_high",
+                                                        event.target.value,
+                                                    )
+                                                }
+                                            />
+                                        </Field>
+                                    </div>
+                                )}
+                            </>
+                        ) : (
+                            <Alert
+                                tone="info"
+                                title={page.nothingTitle}
+                                dismissible={false}
                             >
-                                <Input
-                                    name="roll_low"
-                                    type="number"
-                                    min={1}
-                                    inputMode="numeric"
-                                    value={rolls.low}
-                                    onChange={(event) =>
-                                        setValues({
-                                            ...values,
-                                            roll_low: event.target.value,
-                                        })
-                                    }
-                                />
-                            </Field>
-                            <Field
-                                label={props.highLabel}
-                                htmlFor="entry-roll-high"
-                                description={props.highDescription}
-                                errors={errors.roll_high}
-                            >
-                                <Input
-                                    name="roll_high"
-                                    type="number"
-                                    min={1}
-                                    inputMode="numeric"
-                                    value={rolls.high}
-                                    onChange={(event) =>
-                                        setValues({
-                                            ...values,
-                                            roll_high: event.target.value,
-                                        })
-                                    }
-                                />
-                            </Field>
-                        </div>
-                    )}
-                </FormSection>
-            </fieldset>
-        </WorkflowPage>
+                                {page.nothingBody}
+                            </Alert>
+                        )}
+                    </FormSection>
+                </fieldset>
+            </WorkflowPage>
+            {removal && (
+                <RemoveEntry
+                    page={page}
+                    removal={removal}
+                    onReload={onReload}
+                    onCancel={() => setRemoval(undefined)}
+                    onSaved={refreshed}
+                    onReview={(current) =>
+                        refreshed(
+                            current,
+                            "Check the updated table before removing a result.",
+                        )
+                    }
+                />
+            )}
+        </>
     );
 }
