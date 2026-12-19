@@ -31,7 +31,7 @@ def render_in_react(demo, cotton_demo):
 
 
 @register.simple_tag
-def source_controls(component, demo, react, source):
+def source_controls(component, demo, cotton_demo, source):
     """The same links work before the React controls mount and after a load failure."""
     opened = source == demo.slug
     props = {"panelId": f"{demo.dom_id}-source", "title": demo.title}
@@ -39,14 +39,18 @@ def source_controls(component, demo, react, source):
         "props": props,
         "open": opened,
         "toggle_href": demo.detail_url(
-            component.slug, cotton=not react, code=not opened
+            component.slug, cotton_demo=cotton_demo, code=not opened
         ),
     }
     if demo.react_example:
+        switch_to_cotton = demo.slug != cotton_demo
+        target = demo.slug if switch_to_cotton else None
         alternate = {
-            "label": "Cotton" if react else "React",
-            "href": demo.detail_url(component.slug, cotton=react),
-            "sourceHref": demo.detail_url(component.slug, cotton=react, code=True),
+            "label": "Cotton" if switch_to_cotton else "React",
+            "href": demo.detail_url(component.slug, cotton_demo=target),
+            "sourceHref": demo.detail_url(
+                component.slug, cotton_demo=target, code=True
+            ),
         }
         props["alternate"] = alternate
         tools["alternate_href"] = alternate["sourceHref" if opened else "href"]

@@ -955,6 +955,24 @@ class TestVisualGallery:
         # The switch applies to this example only.
         assert cotton.select_one('#demo-icons [data-react-name="gallery-examples"]')
 
+    def test_fallback_code_links_keep_the_other_examples_renderer(self, reader):
+        url = "/n26/design/c/button/?cotton=variants"
+        for action in ("Code", "Hide code"):
+            page = BeautifulSoup(reader.get(url).content, "html.parser")
+            assert "<c-ui.button" in page.select_one("#demo-variants code").get_text()
+            controls = page.select_one('#demo-icons [data-react-name="gallery-code"]')
+            toggle = controls.find_all("a")[-1]
+            assert toggle.get_text(strip=True) == action
+            url = toggle["href"]
+        assert url == "/n26/design/c/button/?cotton=variants#demo-icons"
+
+    def test_level_and_component_use_the_same_comparison_label(self, reader):
+        page = BeautifulSoup(
+            reader.get("/n26/design/gallery/?level=primitives").content, "html.parser"
+        )
+        link = page.select_one('a[href="?level=primitives&compare=1"]')
+        assert link.get_text(strip=True) == "Compare React and Cotton"
+
     def test_all_react_examples_have_a_matching_demo_and_an_adjacent_preview(
         self, reader
     ):

@@ -30,6 +30,7 @@ ICON_PAGE_SIZE = 120
 def _base_context(page=None):
     return {
         "gallery_page": pages.PAGES[page] if page else None,
+        "comparison_title": pages.COMPARISON.title,
         "component_count": len(catalog.COMPONENTS),
         "kit_version": introspect.kit_version(),
     }
@@ -134,9 +135,9 @@ def _gallery_entry(request, samples, component, example=None, implementation="")
     if not examples:
         return {"name": component.slug, "href": href, "examples": []}
     first = examples[0]
-    cotton = implementation == "Cotton"
+    cotton_demo = first.slug if implementation == "Cotton" else None
     if implementation:
-        href = first.detail_url(component.slug, cotton=cotton)
+        href = first.detail_url(component.slug, cotton_demo=cotton_demo)
     document = None
     if component.slug not in {
         "campaign-gangs",
@@ -149,7 +150,7 @@ def _gallery_entry(request, samples, component, example=None, implementation="")
             | {
                 "component": component,
                 "preview_demo": first,
-                "cotton_demo": first.slug if cotton else None,
+                "cotton_demo": cotton_demo,
             },
         )
     return {
@@ -167,9 +168,13 @@ def _gallery_entry(request, samples, component, example=None, implementation="")
                 "preview": reverse(
                     "designsystem:example",
                     args=[component.slug, demo.slug],
-                    query={"react": "1"} if demo.react_example and not cotton else None,
+                    query={"react": "1"}
+                    if demo.react_example and not cotton_demo
+                    else None,
                 ),
-                "source": demo.detail_url(component.slug, cotton=cotton, code=True),
+                "source": demo.detail_url(
+                    component.slug, cotton_demo=cotton_demo, code=True
+                ),
             }
             for demo in examples
         ],
@@ -253,7 +258,7 @@ def gallery(request):
                 }
                 for paired_mode, name in (
                     (False, "All examples"),
-                    (True, "Compare React and Cotton"),
+                    (True, pages.COMPARISON.title),
                 )
             ]
             if paired

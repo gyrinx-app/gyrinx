@@ -47,7 +47,7 @@
             {% if component.react_demos %}
                 <p class="mt-2 text-sm">
                     <c-n26.link href="{% url 'designsystem:gallery' %}?component={{ component.slug }}&amp;compare=1"
-                                class="inline-flex py-1">Compare React and Cotton</c-n26.link>
+                                class="inline-flex py-1">{{ comparison_title }}</c-n26.link>
                 </p>
             {% endif %}
             {% if component.needs %}
