@@ -239,9 +239,8 @@ it("Enter saves income in the gang sheet form without requesting a reset", async
                 event.preventDefault();
                 const { submitter } = event.nativeEvent as SubmitEvent;
                 submit(
-                    Object.fromEntries(
-                        new FormData(event.currentTarget, submitter),
-                    ),
+                    submitter,
+                    Object.fromEntries(new FormData(event.currentTarget)),
                 );
             }}
         >
@@ -269,17 +268,18 @@ it("Enter saves income in the gang sheet form without requesting a reset", async
 
     await user.keyboard("{Enter}");
     expect(clicked).toHaveBeenCalledOnce();
-    expect(submit).toHaveBeenCalledExactlyOnceWith({ value: "30" });
+    expect(submit).toHaveBeenCalledExactlyOnceWith(save, { value: "30" });
 
     save.remove();
     await user.keyboard("{Enter}");
     expect(submit).toHaveBeenCalledTimes(1);
     await user.tab();
-    expect(document.activeElement).toBe(
-        screen.getByRole("button", { name: "Reset adjustment" }),
-    );
+    const reset = screen.getByRole("button", { name: "Reset adjustment" });
+    expect(document.activeElement).toBe(reset);
+    expect(reset.getAttribute("name")).toBe("reset");
+    expect(reset.getAttribute("value")).toBe("1");
     await user.keyboard("{Enter}");
-    expect(submit).toHaveBeenLastCalledWith({ value: "30", reset: "1" });
+    expect(submit).toHaveBeenLastCalledWith(reset, { value: "30" });
 });
 
 it.each([0, 5])(

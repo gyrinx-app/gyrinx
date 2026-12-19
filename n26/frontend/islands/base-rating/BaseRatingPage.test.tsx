@@ -66,9 +66,8 @@ test("Enter saves the entered rating and only Remove Override clears it", async 
                 event.preventDefault();
                 const { submitter } = event.nativeEvent as SubmitEvent;
                 submit(
-                    Object.fromEntries(
-                        new FormData(event.currentTarget, submitter),
-                    ),
+                    submitter,
+                    Object.fromEntries(new FormData(event.currentTarget)),
                 );
             }}
         >
@@ -79,27 +78,21 @@ test("Enter saves the entered rating and only Remove Override clears it", async 
     const input = screen.getByRole("spinbutton");
     await user.clear(input);
     await user.type(input, "150{Enter}");
-    expect(submit).toHaveBeenCalledExactlyOnceWith({
-        csrfmiddlewaretoken: "token",
-        rating: "150",
-    });
+    const save = screen.getByRole("button", { name: "Save" });
+    const remove = screen.getByRole("button", { name: "Remove Override" });
+    const fields = { csrfmiddlewaretoken: "token", rating: "150" };
+    expect(submit).toHaveBeenCalledExactlyOnceWith(save, fields);
 
     await user.tab();
     expect(document.activeElement).toBe(
         screen.getByRole("link", { name: "Cancel" }),
     );
     await user.tab();
-    expect(document.activeElement).toBe(
-        screen.getByRole("button", { name: "Remove Override" }),
-    );
+    expect(document.activeElement).toBe(remove);
     await user.keyboard("{Enter}");
-    expect(submit).toHaveBeenLastCalledWith(
-        expect.objectContaining({ act: "remove-override" }),
-    );
+    expect(submit).toHaveBeenLastCalledWith(remove, fields);
     await user.tab();
-    expect(document.activeElement).toBe(
-        screen.getByRole("button", { name: "Save" }),
-    );
+    expect(document.activeElement).toBe(save);
 });
 
 test("shows a refused rating beside the field", () => {
