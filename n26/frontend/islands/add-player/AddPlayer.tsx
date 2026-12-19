@@ -247,11 +247,11 @@ export function AddPlayer({
     const search = useRef<HTMLDivElement>(null);
     const returnToSearch = useRef(false);
     useEffect(() => {
-        if (notice || returnToSearch.current) {
+        if (returnToSearch.current) {
             returnToSearch.current = false;
             search.current?.querySelector("input")?.focus();
         }
-    }, [notice, page]);
+    }, [page]);
 
     const generation = useRef(0);
     type Read = { href: string; push: boolean; generation: number };
@@ -289,6 +289,7 @@ export function AddPlayer({
                         .searchParams;
                     const missing = params.has("remove") && !result.removing;
                     const gone = params.has("invite") && !result.asking;
+                    returnToSearch.current = missing || gone;
                     setNotice(
                         missing
                             ? "This player is no longer in the campaign."

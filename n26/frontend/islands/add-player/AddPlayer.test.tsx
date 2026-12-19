@@ -449,6 +449,37 @@ const success = {
     notice: "Invited vex_ordo.",
 };
 
+it("returns to search once when the invitation disappears", async () => {
+    let finish!: (response: Response) => void;
+    const search = new Promise<Response>((resolve) => {
+        finish = resolve;
+    });
+    vi.stubGlobal(
+        "fetch",
+        vi
+            .fn()
+            .mockResolvedValueOnce(Response.json(initial))
+            .mockReturnValueOnce(search),
+    );
+    render(<AddPlayer {...initial} />);
+    const field = screen.getByRole("searchbox");
+    const link = screen.getByRole("link", { name: "Invite" });
+    fireEvent.click(link);
+    await screen.findByText("That account is no longer available.");
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    link.focus();
+    history.replaceState(null, "", searchHref(initial.action, initial.query));
+    act(() => {
+        window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(document.activeElement).toBe(link);
+    await act(async () => finish(Response.json(initial)));
+    expect(
+        screen.queryByText("That account is no longer available."),
+    ).toBeNull();
+    expect(document.activeElement).toBe(link);
+});
+
 it("updates the roster without losing the filtered results", async () => {
     const toasts = captureSuccessToasts();
     const fetchMock = vi
