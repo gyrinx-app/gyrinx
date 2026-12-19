@@ -18,6 +18,7 @@ Django render coverage from a sample of 23 entries to every registered entry.
 | Entries with a resolved Cotton source and props block | 136/136 | 136/136 | All |
 | Entries with a source documentation comment | 121/136 | 121/136 | Explain the remaining 15 kit defaults |
 | Entries exercised in both themes at all three widths | 136/136 | 136/136 | All |
+| Catalogue examples | 368 | 369 | Demonstrate distinct states |
 | React design findings | 152 | 135 | Reduce, no new findings |
 | Repeated field error summaries in islands | 7 | 7 | Consolidate equivalent behaviour |
 | Detail pages with horizontal overflow at 375 / 768 / 1440px | 13 / 1 / 0 | 13 / 1 / 0 | None |
@@ -29,8 +30,9 @@ Django render coverage from a sample of 23 entries to every registered entry.
 A working demo here means that the example renders, the code matches and the
 browser can capture it. The deliberately absent empty post-cycle summary has
 its own assertion. Only the interactions exercised by tests have been checked.
-The 368 examples include multiple states. They do not exercise every possible
-prop combination. Two full runs in [the browser checks PR](https://github.com/gyrinx-app/gyrinx/pull/3747)
+The original 368 examples covered selected states and prop combinations.
+The new [empty table](/n26/design/c/sortable-table/#demo-empty) demonstrates
+when sorting and grouping first appear. Two full runs in [the browser checks PR](https://github.com/gyrinx-app/gyrinx/pull/3747)
 matched exactly. The next comparison found two changes. The first mobile
 breadcrumb gained the staff badge when the fixture began supplying a profile.
 Seven pixels on the editor's redo icon varied with antialiasing. Both were
