@@ -3424,6 +3424,7 @@ def test_train_cannot_undo_only_the_xp_from_a_mixed_reward(
     _migrate_train_entry()
     draft.refresh_from_db()
     assert draft.source["requires_ended_cycle"] and draft.source["name"] == "Train"
+    authoring.revise(train, name="Practice", requires_ended_cycle=False)
     destroy_campaign(campaign)
     assert client.post(stale["commandHref"], stale["values"]).status_code == 422
     assert gang.recompute_credits() == balance + 15
@@ -4182,7 +4183,10 @@ def test_fit_bionics_warns_in_both_orders_and_undo_restores_only_treatment(
     for row in [*hands, critical]:
         row.refresh_from_db()
         assert not row.archived
-    assert not start(train, patient)["facts"]["post_cycle_warning"]
+    # Undo releases participation. The injury still warrants its own warning.
+    fresh = start(train, patient)["facts"]
+    assert fresh["post_cycle_warning"] == "Mae is critically injured."
+    assert fresh["submit_label"] == "Continue anyway"
 
 
 def test_fit_bionics_restores_dependants_and_refuses_reused_injury_roll(
