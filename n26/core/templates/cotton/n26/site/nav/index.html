@@ -38,7 +38,7 @@ The drawer's root is display:contents, so the burger sits in this row. The panel
                            z-40 w-full border-b border-ink-200 dark:border-ink-800 {{ class }}">
     <div class="flex h-14 items-center gap-2 px-4">
 
-        <a href="{{ href }}" class="n26-site-brand shrink-0 focus-ring">
+        <a href="{{ href }}" class="n26-site-brand shrink-0 focus-ring"{% if title %} aria-label="{{ title }}"{% endif %}>
             {% if logo %}{{ logo }}{% endif %}
             {% if title %}<span class="hidden sm:inline">{{ title }}</span>{% endif %}
         </a>

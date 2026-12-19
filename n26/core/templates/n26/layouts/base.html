@@ -139,7 +139,7 @@ impersonation state, gtm_container_id, messages and user.
             {% endcomment %}
             {% account_menu as account_menu_ %}
             <c-n26.site.nav title="Gyrinx"
-                            href="{% url 'n26-dashboard' %}"
+                            href="{% n26_home user %}"
                             sticky="1"
                             :unread="unread_notification_count"
                             :account="account_menu_"

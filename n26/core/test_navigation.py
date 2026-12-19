@@ -132,6 +132,37 @@ class TestThePlaces:
     """The default bar switcher on a page that is not one of anything lists
     the app itself, so the keyboard way into the bar lands everywhere."""
 
+    @pytest.mark.parametrize("signed_in", [False, True])
+    def test_home_in_the_header_drawer_and_pages(self, client, tester, signed_in):
+        import json
+
+        from bs4 import BeautifulSoup
+        from django.contrib.auth.models import AnonymousUser
+        from django.template.loader import render_to_string
+
+        if signed_in:
+            client.force_login(tester)
+        home = reverse("n26-dashboard") if signed_in else "/"
+        # The shell also renders in isolation, without a request.
+        for page in (
+            client.get(reverse("changelog")).content,
+            render_to_string(
+                "n26/layouts/base.html",
+                {"user": tester if signed_in else AnonymousUser()},
+            ),
+        ):
+            soup = BeautifulSoup(page, "html.parser")
+            header = soup.select_one("header.n26-site-nav")
+            brand = header.select_one(".n26-site-brand")
+            assert brand["href"] == home
+            assert brand["aria-label"] == "Gyrinx"
+            drawer = header.select_one('template[x-teleport="body"]')
+            for menu in (drawer, header.find_all("noscript")[-1]):
+                assert menu.find("a", string="Home")["href"] == home
+            host = header.select_one('[data-react-name="quick-switcher"]')
+            props = json.loads(soup.find(id=host["data-react-props"]).string)
+            assert {"label": "Home", "href": home} in props["items"]
+
     def test_it_lists_the_apps_places(self, author):
         switcher = places_switcher(request_for(author))
         assert [item.label for item in switcher.items] == [

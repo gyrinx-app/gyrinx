@@ -2,7 +2,10 @@
 
 from django import template
 
+from n26.core.navigation import home_url
+
 register = template.Library()
+register.simple_tag(home_url, name="n26_home")
 
 
 @register.simple_tag(takes_context=True)
@@ -28,7 +31,7 @@ def places_switcher(context, here=""):
     """
     from n26.core.navigation import places_switcher as build
 
-    return build(context.get("request"), here=here)
+    return build(context.get("request"), here=here, fallback_user=context.get("user"))
 
 
 @register.simple_tag
