@@ -1,12 +1,15 @@
 """Run the responsive section check with GYRINX_BROWSER_TESTS=1 and built N26 CSS."""
 
 import os
+from pathlib import Path
 
 import pytest
 from django.contrib.staticfiles import finders
 from django.template import Context, Template
 from django_cotton.compiler_regex import CottonCompiler
 from playwright.sync_api import sync_playwright
+
+from n26.core.render import CampaignAssetTable
 
 
 @pytest.mark.skipif(
@@ -26,18 +29,29 @@ def test_boxed_section_actions_wrap_before_they_squeeze_the_heading():
                 <c-ui.button size="sm" href="#add">Add gang</c-ui.button>
             </c-slot>
         </c-n26.section>
-        <c-n26.section :boxed="True" :subsection="True"
-                       title="LowerAshWasteWaterDistillationFacilitiesAndMarketPlaces" />
+        <c-n26.campaign-assets :subsection="True" :table="asset" />
     """
-    markup = Template(CottonCompiler().process(source)).render(Context())
+    asset = CampaignAssetTable(
+        asset_type_id="zone",
+        label="Zone",
+        plural="LowerAshWasteWaterDistillationFacilitiesAndMarketPlaces",
+        add_href="#add-zones",
+        roll_href="#roll-zones",
+    )
+    markup = Template(CottonCompiler().process(source)).render(
+        Context({"asset": asset})
+    )
     css = finders.find("designsystem/app.css")
     assert css, "Build the N26 stylesheet with npm run css-n26"
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        page = browser.new_page(viewport={"width": 320, "height": 600})
-        page.set_content(f"<!doctype html>{markup}")
-        page.add_style_tag(path=css)
+        page = browser.new_page(
+            viewport={"width": 320, "height": 600}, java_script_enabled=False
+        )
+        page.set_content(
+            f"<!doctype html><style>{Path(css).read_text()}</style>{markup}"
+        )
         activity = page.get_by_role(
             "heading", name="Latest activity 2 earlier acts not shown"
         )
@@ -58,6 +72,18 @@ def test_boxed_section_actions_wrap_before_they_squeeze_the_heading():
             """heading => heading.getBoundingClientRect().right
                 <= heading.closest("section").getBoundingClientRect().right"""
         )
+
+        # Keep both scriptless controls inside the card without shortening their names.
+        for verb in ("Add", "Roll"):
+            link = page.get_by_role(
+                "link", name=f"{verb} {asset.plural.lower()}", exact=True
+            )
+            bounds = link.bounding_box()
+            assert bounds and bounds["height"] == add["height"]
+            assert link.evaluate(
+                """link => link.getBoundingClientRect().right
+                    <= link.closest("section").getBoundingClientRect().right"""
+            )
 
         page.set_viewport_size({"width": 768, "height": 600})
         title = activity.bounding_box()

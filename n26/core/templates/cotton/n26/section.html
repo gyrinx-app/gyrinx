@@ -30,7 +30,7 @@ flush removes card body padding when its contents supply their own, such as tabl
                         </div>
                         {% if description %}<p class="mt-1 text-sm font-normal text-muted">{{ description }}</p>{% endif %}
                     </div>
-                    {% if actions.strip %}<div class="flex flex-wrap items-center gap-2">{{ actions }}</div>{% endif %}
+                    {% if actions.strip %}<div class="flex max-w-full flex-wrap items-center gap-2">{{ actions }}</div>{% endif %}
                 </div>
             </c-slot>
             <div class="min-w-0 {% if not flush %}p-4{% endif %}">{{ slot }}</div>
