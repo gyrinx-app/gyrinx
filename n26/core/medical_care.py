@@ -1,5 +1,6 @@
 """Quote critical care before rolling, then journal the patient's result once."""
 
+from n26.core import equipment_disposal
 from n26.core.action_payments import Balance, Quote, QuotedLine, Resource
 from n26.core.models import ActionRecord, Assignment, LedgerEvent, Miniature
 from n26.core.operations import Refusal
@@ -127,26 +128,6 @@ def quote(record, care, terms, base):
     )
 
 
-def equipment(record, patient):
-    from n26.core.card import build_card
-    from n26.core.post_battle import _equipment_disposal
-
-    card = build_card(patient)
-    assignments = {
-        str(row.pk): row
-        for row in Assignment.objects.filter(
-            gang_root_id=record.gang_id, archived=False
-        ).only("id", "caused_by_id", "parent_id", "miniature_root_id", "gang_id")
-    }
-    roots, affected, names, exclusions = _equipment_disposal(card, assignments)
-    return {
-        "roots": sorted(str(row.pk) for row in roots),
-        "affected": sorted(affected),
-        "names": sorted(names),
-        "exclusions": sorted(exclusions),
-    }
-
-
 def injury_table(care):
     slot = care.injury_slot
     members = list(slot.picklist.available_members().select_related("pickable"))
@@ -186,7 +167,9 @@ def preview(record, config, patient, terms):
         "status_revision": patient.status_revision,
         "plan": terms["plan"],
         "kit": kit,
-        "equipment": equipment(record, patient) if kit != "keep" else {},
+        "equipment": equipment_disposal.preview(record, patient)
+        if kit != "keep"
+        else {},
         "threshold": config.threshold,
         "stabilised": care.stabilised_from,
         "tens": care.injury_tens,
@@ -224,18 +207,9 @@ def apply(op, record, config, target):
         )
     if adjusted is None or adjusted < care.stabilised_from:
         status = Status.DEAD
-        for root in Assignment.objects.filter(
-            gang_root_id=record.gang_id, pk__in=target["equipment"].get("roots", [])
-        ):
-            if target["kit"] == "stash":
-                op.move(
-                    root,
-                    record.gang.stash,
-                    note=str(record.action),
-                    action_record=record,
-                )
-            else:
-                op.remove(root, note=str(record.action), action_record=record)
+        equipment_disposal.apply(
+            op, record, patient, target["equipment"], target["kit"]
+        )
     else:
         status = Status.RECOVERY
         for row in Assignment.objects.filter(

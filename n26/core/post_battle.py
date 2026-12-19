@@ -34,11 +34,12 @@ from n26.core.counter_changes import (
 )
 from n26.core.counter_tracking import is_active
 from n26.core.effects import compute, compute_gang, counter_readings
+from n26.core.equipment_disposal import plan as equipment_plan
 from n26.core.models import Assignment, Battle, Campaign, Gang, LedgerEvent, Miniature
 from n26.core.models.assignment import ASSIGNABLE_FIELDS
 from n26.core.models.post_battle import PostBattleReport, PostBattleRevision
 from n26.core.operations import Refusal, operation, subtree
-from n26.core.owned import is_detachable, is_possession
+from n26.core.owned import is_possession
 from n26.core.render import build_choice_offer
 from n26.core.status import Status, label_for
 from n26.library.models import Counter, Pickable, Slot
@@ -959,74 +960,6 @@ def note_paragraph(report, note):
     return f"<p><strong>{escape(heading)}:</strong> {body}</p>"
 
 
-def _equipment_disposal(card, assignments):
-    """Find complete equipment packages without crossing another holder's kit.
-
-    Removal and movement follow both parent and cause links. The review uses
-    those same links, including attached parts, before any package is moved.
-    Computed equipment has no assignment to move or archive.
-    """
-    gear = {
-        str(node.assignment.pk): node.assignment
-        for node in card.all_nodes()
-        if node.assignment is not None
-        and not node.broadcast
-        and is_possession(node.assignable)
-    }
-    children = defaultdict(set)
-    for key, assignment in assignments.items():
-        for parent in (assignment.parent_id, assignment.caused_by_id):
-            if parent is not None:
-                children[str(parent)].add(key)
-
-    def descendants(key):
-        found = set()
-        pending = list(children[key])
-        while pending:
-            current = pending.pop()
-            if current not in found:
-                found.add(current)
-                pending.extend(children[current])
-        return found
-
-    packages = {key: descendants(key) for key in gear}
-    nested_gear = set().union(*packages.values()) if packages else set()
-    roots = [key for key in gear if key not in nested_gear]
-    exclusions = [
-        f"{node.name} (provided by a rule)"
-        for node in card.all_nodes()
-        if node.assignment is None
-        and not node.broadcast
-        and not node.suppressed
-        and is_possession(node.assignable)
-    ]
-    movable = []
-    affected = set()
-    for key in roots:
-        assignment = gear[key]
-        package = {key, *packages[key]}
-        if not is_detachable(assignment.assignable):
-            exclusions.append(f"{assignment.assignable} (part of another item)")
-            continue
-        if any(
-            assignments[part].miniature_root_id != card.miniature.pk
-            or assignments[part].gang_id is not None
-            for part in package
-        ):
-            exclusions.append(
-                f"{assignment.assignable} (also affects another model or the gang's equipment)"
-            )
-            continue
-        movable.append(assignment)
-        affected.update(package)
-    names = [
-        str(assignments[key].assignable)
-        for key in sorted(affected)
-        if is_possession(assignments[key].assignable)
-    ]
-    return movable, sorted(affected), names, exclusions
-
-
 def _manual_xp_sources(report, old_models):
     """Keep an award's original counter, including receipts without a saved pin.
 
@@ -1720,9 +1653,7 @@ def preview_report(report, *, actor, payload=None):
         result.equipment_names = [str(a.assignable) for a in gear]
         result.equipment_disposition = disposition
         if disposition != "keep" and disposition != before.get("equipment", "keep"):
-            movable, affected, names, exclusions = _equipment_disposal(
-                card, assignments
-            )
+            movable, affected, names, exclusions = equipment_plan(card, assignments)
             result.equipment_changed = True
             result.equipment_affected_names = names
             result.equipment_exclusions = exclusions
