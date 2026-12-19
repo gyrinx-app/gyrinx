@@ -26,3 +26,19 @@ def referer(request):
 
 def fallback_or(request):
     return redirect(request.GET.get("next") or "/")
+
+
+def keyword_to(request):
+    return redirect(to=request.GET.get("next"))
+
+
+def keyword_redirect_to(request):
+    return HttpResponseRedirect(redirect_to=request.POST.get("next"))
+
+
+class View:
+    def get(self):
+        return redirect(self.request.GET.get("next"))
+
+    def post(self):
+        return HttpResponseRedirect(self.request.POST["return_url"])

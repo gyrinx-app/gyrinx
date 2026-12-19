@@ -30,3 +30,14 @@ def stored_return(request):
 def stored_name(request):
     url = request.GET.get("next")
     return redirect(url)
+
+
+def keyword_named():
+    return redirect(to="core:lists")
+
+
+class View:
+    def get(self):
+        return safe_redirect(
+            self.request, self.request.GET.get("next"), fallback_url="/"
+        )

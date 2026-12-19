@@ -142,11 +142,12 @@ imports stay with Reactor.
   another name is outside the pattern. The rule ignores test modules,
   migrations, and the named conversion and maintenance writers.
 - `redirect()` or `HttpResponseRedirect()` whose destination is a raw
-  `request.GET`, `request.POST`, or `request.META` lookup, including
-  `or` / `and` around that lookup. `no-unsafe-redirect`. Pass the
-  value through `safe_redirect` or `get_return_url`. A URL stored on
-  another name is outside the pattern. An f-string that interpolates a
-  lookup into a trusted path stays allowed.
+  `request` or `self.request` lookup on `GET`, `POST`, or `META`,
+  including `or` / `and` around that lookup and a `to=` or
+  `redirect_to=` keyword. `no-unsafe-redirect`. Pass the value through
+  `safe_redirect` or `get_return_url`. A URL stored on another name is
+  outside the pattern. An f-string that interpolates a lookup into a
+  trusted path stays allowed.
 
 ### Template and markup patterns
 
@@ -1076,10 +1077,10 @@ scripts it deletes. Do not combine them.
     stays on `no-assignment-queryset-update`. `npm run lint:ast` proves
     `scripts/rule_checks/examples/no-ledger-queryset-mutate-outside-operation/`.
 30. **Unvalidated request redirects.** Done. `no-unsafe-redirect`
-    matches `redirect` or `HttpResponseRedirect` when an argument is
-    `request.GET.get(...)`, `request.POST.get(...)`, `request.GET[...]`,
-    `request.POST[...]`, or `request.META.get(...)`, including `or` /
-    `and` around that lookup. Pass the value through `safe_redirect` or
+    matches `redirect` or `HttpResponseRedirect` when an argument is a
+    raw `request` or `self.request` lookup on `GET`, `POST`, or `META`,
+    including `or` / `and` around that lookup and a `to=` or
+    `redirect_to=` keyword. Pass the value through `safe_redirect` or
     `get_return_url`. A URL stored on another name is outside the
     pattern. An f-string that interpolates a lookup into a trusted path
     stays allowed. `npm run lint:ast` proves

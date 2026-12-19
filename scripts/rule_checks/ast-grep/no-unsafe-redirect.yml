@@ -24,7 +24,12 @@ utils:
       - pattern: request.GET[$KEY]
       - pattern: request.POST[$KEY]
       - pattern: request.META.get($$$ARGS)
-  unsafeTarget:
+      - pattern: self.request.GET.get($$$ARGS)
+      - pattern: self.request.POST.get($$$ARGS)
+      - pattern: self.request.GET[$KEY]
+      - pattern: self.request.POST[$KEY]
+      - pattern: self.request.META.get($$$ARGS)
+  unsafeValue:
     any:
       - matches: requestLookup
       - all:
@@ -32,6 +37,14 @@ utils:
           - has:
               stopBy: end
               matches: requestLookup
+  unsafeTarget:
+    any:
+      - matches: unsafeValue
+      - all:
+          - kind: keyword_argument
+          - has:
+              field: value
+              matches: unsafeValue
 rule:
   all:
     - matches: redirectCall
