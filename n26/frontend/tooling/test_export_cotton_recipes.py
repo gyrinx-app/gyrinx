@@ -87,7 +87,7 @@ def test_radio_card_recipes_keep_the_cotton_layout_and_states():
     radio = form["radioCards"]
 
     assert radio["group"]["gridTemplateColumns"] == (
-        "repeat(auto-fill, minmax(var(--radio-card-min), 1fr))"
+        "repeat(auto-fill, minmax(min(100%, var(--radio-card-min)), 1fr))"
     )
     assert "cursor-pointer" in radio["card"]["enabled"]
     assert "cursor-not-allowed" in radio["card"]["disabled"]
