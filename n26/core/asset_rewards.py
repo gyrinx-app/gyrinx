@@ -1,15 +1,14 @@
 """One-off campaign holding benefits. Ownership and standing choices stay put."""
 
 import secrets
-from collections import defaultdict
 
-from django.db.models import F, Prefetch
+from django.db.models import Prefetch
 
 from n26.core.card import build_gang_card, build_modifier_index, carriers
 from n26.core.effects import compute_gang
-from n26.core.income import holding_income_sources, unclaimed_income_source
-from n26.core.models import ActionRecord, Assignment, Battle, CampaignAsset
-from n26.core.operations import Refusal
+from n26.core.income import holding_boon_sources, unclaimed_income_source
+from n26.core.models import ActionRecord, Battle, CampaignAsset
+from n26.core.operations import LibraryError, Refusal
 from n26.library.income import with_income
 from n26.library.models import Asset, RollResult
 
@@ -28,20 +27,7 @@ def _snapshot(holding, credits, manual=()):
 def _held(record, holdings):
     card = build_gang_card(record.gang, with_statlines=False)
     computed = compute_gang(card, build_modifier_index(carriers(card)))
-    sources = holding_income_sources(computed)
-    policies = defaultdict(list)
-    for key, name, summary in (
-        Assignment.objects.filter(
-            gang_root=record.gang,
-            archived=False,
-            chosen_for_holding__in=holdings,
-            chosen_for_holding_revision=F("chosen_for_holding__ownership_revision"),
-            pickable__isnull=False,
-        )
-        .order_by("pk")
-        .values_list("chosen_for_holding_id", "pickable__name", "pickable__summary")
-    ):
-        policies[key].append(summary or name)
+    sources = holding_boon_sources(computed)
     previous = (
         ActionRecord.objects.filter(
             gang=record.gang,
@@ -56,12 +42,11 @@ def _held(record, holdings):
         .first()
     )
     for holding in holdings:
-        source = sources.get((holding.pk, holding.ownership_revision))
-        if source is None:
+        key = (holding.pk, holding.ownership_revision)
+        if key not in sources:
             continue
-        asset = _snapshot(
-            holding, source.value, [] if source.value else policies[holding.pk]
-        )
+        source, notes = sources[key]
+        asset = _snapshot(holding, source.value, notes)
         yield {
             "value": asset["id"],
             "label": asset["name"],
@@ -116,25 +101,46 @@ def preview(record, rule):
         holder__gang__archived=False,
         asset__asset_type_id=rule["type"],
     ).order_by("asset__name", "name", "pk")
-    random = rule["source"] == RollResult.BoonSource.OPPONENT
-    if random:
+    if rule["source"] == RollResult.BoonSource.OPPONENT:
         options = _opponents(record, holdings.exclude(holder__gang=record.gang))
-    else:
+    elif rule["source"] == RollResult.BoonSource.OWN:
         options = list(
             _held(
                 record,
                 holdings.filter(holder__gang=record.gang).select_related("asset"),
             )
         )
+    else:
+        raise LibraryError("Unknown source for an asset boon.")
     return {**rule, "options": options}
 
 
-def collect(op, record, option, receipt, *, opponent):
-    asset = (
-        secrets.choice(option["assets"])
-        if len(option["assets"]) > 1
-        else option["assets"][0]
-    )
+def description(rule):
+    if rule["source"] == RollResult.BoonSource.OPPONENT:
+        return f"Gain the boons of one random {rule['label'].lower()}."
+    return "Gain the selected boon."
+
+
+def resolve(op, record, rule, option, receipt, *, awarded):
+    """Record the chosen opponent even on a miss. Draw only after success."""
+    opponent = rule["source"] == RollResult.BoonSource.OPPONENT
+    if opponent:
+        receipt["details"].append(f"Opponent: {option['label']}")
+        if option.get("unrecorded"):
+            receipt["details"].append("Confirmed without a recorded battle.")
+    if not awarded:
+        return
+    assets = option["assets"]
+    if opponent:
+        asset = secrets.choice(assets) if len(assets) > 1 else assets[0]
+        holder_id = option["value"]
+    else:
+        (asset,) = assets
+        holder_id = record.gang_id
+    _collect(op, record, asset, holder_id, receipt)
+
+
+def _collect(op, record, asset, holder_id, receipt):
     # Recheck the drawn holding under lock before paying. A transfer away
     # and back also changes the revision.
     if (
@@ -143,7 +149,7 @@ def collect(op, record, option, receipt, *, opponent):
             pk=asset["id"],
             campaign_id=record.cycle.campaign_id,
             ownership_revision=asset["revision"],
-            holder__gang_id=option["value"] if opponent else record.gang_id,
+            holder__gang_id=holder_id,
             holder__left__isnull=True,
         )
         .exists()
@@ -168,5 +174,5 @@ def collect(op, record, option, receipt, *, opponent):
         details.append("No credits paid.")
     if asset["manual"]:
         details.extend(asset["manual"])
-    elif not amount or opponent:
+    elif not amount or str(holder_id) != str(record.gang_id):
         details.append("Resolve any other boons manually.")

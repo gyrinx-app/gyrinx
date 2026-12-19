@@ -150,6 +150,27 @@ def test_boon_table_uses_its_own_pack_for_fixed_and_rolled_results(
         assert result.staged and result.effects.staged
 
 
+def test_a_second_boon_cannot_silently_switch_the_chosen_holder(campaign_type):
+    from n26.core import rolled_results
+    from n26.library.roll_tables import compile_boon
+
+    kind = authoring.add_asset_type(campaign_type, "Wharf", "pooled")
+    table = compile_boon(
+        {
+            "boonType": str(kind.pk),
+            "boonSource": "own",
+            "boonDice": "d6",
+            "threshold": 4,
+        },
+        lambda model, key, label: model.objects.get(pk=key),
+    )
+    authoring.revise(
+        table.results.get(boon_type=None), boon_type=kind, boon_source="opponent"
+    )
+    with pytest.raises(LibraryError, match="one shared holding choice"):
+        rolled_results.preview(None, table)
+
+
 def test_refused_table_leaves_no_partial_changes(homebrew):
     from n26.library.models import GiveGangCredits
     from n26.library.roll_tables import compile_table

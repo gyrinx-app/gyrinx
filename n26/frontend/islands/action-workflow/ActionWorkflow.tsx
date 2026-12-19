@@ -1214,7 +1214,9 @@ function rollFacts(f: Facts, values: Values): Facts {
                 title: boon?.label || "Extra boon",
                 details: !boon
                     ? [
-                          `Choose a ${review.boon.label.toLowerCase()} to preview its boon.`,
+                          own
+                              ? "Choose a holding to preview its boon."
+                              : "Choose an opponent to see their holdings.",
                       ]
                     : !own
                       ? ["Gain the boons of one random holding."]
@@ -1328,7 +1330,7 @@ function RollChoices({
             title={
                 review.boon
                     ? review.boon.source === "own"
-                        ? `Choose a ${review.boon.label.toLowerCase()}`
+                        ? `Choose your ${review.boon.label.toLowerCase()}`
                         : "Choose an opponent"
                     : "Before rolling"
             }
@@ -1389,6 +1391,14 @@ function RollChoices({
                                                         : a.manual.length
                                                           ? a.manual.join(" ")
                                                           : "Resolve manually"}
+                                                    {a.credits > 0 &&
+                                                        a.manual.length > 0 && (
+                                                            <span className="block">
+                                                                {a.manual.join(
+                                                                    " ",
+                                                                )}
+                                                            </span>
+                                                        )}
                                                 </Text>
                                             ))}
                                         </Stack>

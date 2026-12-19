@@ -1964,6 +1964,55 @@ test("the current gang pick determines the adjustment without a checkbox", async
     ).toBe("b");
 });
 
+test("a standing credit reward keeps the selected boon visible", async () => {
+    const message =
+        "Resolve one recruitment discount manually after the cycle.";
+    render(
+        <ActionWorkflow
+            {...props}
+            fields={["roll_boon"]}
+            facts={{
+                ...props.facts,
+                stage: "review",
+                roll: null,
+                reviewChoice: {
+                    title: "Extra boon",
+                    label: "",
+                    description: "",
+                    meta: "",
+                    modifiers: [],
+                    boon: {
+                        source: "own",
+                        label: "Outpost",
+                        guidance: "",
+                        options: ["Market", "Old Foundry"].map((name, i) => ({
+                            value: name,
+                            label: name,
+                            assets: [
+                                {
+                                    id: name,
+                                    name,
+                                    catalogue: "Workshop",
+                                    credits: i ? 11 : 32,
+                                    manual: i ? [message] : [],
+                                },
+                            ],
+                        })),
+                    },
+                },
+            }}
+        />,
+    );
+    expect(screen.getByText("Choose your outpost")).toBeTruthy();
+    expect(screen.getAllByText(message)).toHaveLength(1);
+    await userEvent.click(screen.getByText("Old Foundry"));
+    expect(screen.getAllByText(message)).toHaveLength(2);
+    expect(screen.getByText("+11¢")).toBeTruthy();
+    await userEvent.click(screen.getByText("Market"));
+    expect(screen.getAllByText(message)).toHaveLength(1);
+    expect(screen.getByText("+32¢")).toBeTruthy();
+});
+
 test("an unrecorded opponent needs confirmation tied to that gang", async () => {
     const { container } = render(
         <ActionWorkflow

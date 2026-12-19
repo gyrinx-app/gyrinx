@@ -158,6 +158,7 @@ export type ActionBuilderProps = {
     gangPicks?: Option[];
     postCycleActions?: Option[];
     boonTypes?: Option[];
+    boonSources?: Option[];
     profiles?: (Option & { shape?: string })[];
     profileStats?: Record<string, string[]>;
     stats?: Option[];
@@ -942,11 +943,13 @@ function readTable(value: unknown): RollTable | undefined {
 function BoonEditor({
     value,
     types,
+    sources,
     index,
     edit,
 }: {
     value: Outcome;
     types: Option[];
+    sources: Option[];
     index: number;
     edit: (patch: Partial<Outcome>) => void;
 }) {
@@ -966,13 +969,7 @@ function BoonEditor({
                 <Select
                     id={id + "-source"}
                     labelText="Source"
-                    options={[
-                        { value: "own", label: "Choose one held by your gang" },
-                        {
-                            value: "opponent",
-                            label: "Draw one at random from an opponent this cycle",
-                        },
-                    ]}
+                    options={sources}
                     value={value.boonSource || ""}
                     onChange={(boonSource) => edit({ boonSource })}
                 />
@@ -4074,6 +4071,9 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                     value={outcome}
                                                     types={
                                                         props.boonTypes || []
+                                                    }
+                                                    sources={
+                                                        props.boonSources || []
                                                     }
                                                     index={index}
                                                     edit={(patch) =>

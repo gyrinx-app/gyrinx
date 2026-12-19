@@ -25,6 +25,25 @@ actions. Do not add action-specific access rules. Rank progression also uses the
 same access calculation to find the fighter's current `RankTable` for the XP
 counter.
 
+### One-off campaign boons
+
+The two source presets on `RollResult` are also the choices shown in the
+builder. Multiple results on the same table must agree on the holding choice
+the player reviews before rolling.
+
+- **Own holding.** The player chooses a single holding. Read its current income
+  and the selected reward from the same gang card. An alternative to base
+  Income can coexist with independent standing income.
+- **Opponent this cycle.** The player chooses a gang. An unrecorded battle
+  requires confirmation. Draw a holding only on success. Use its catalogue
+  income and any campaign override. The holder's private choices stay private.
+
+[Campaign asset rewards](../core/asset_rewards.py) resolves the selection.
+Both routes check ownership and revision under lock before paying the acting
+gang. Neither transfers the holding nor settles ordinary cycle income.
+Recruitment and equipment rewards remain manual. A new source needs tests for
+the eligible owners, the draw or choice and the benefits visible to each gang.
+
 ### Roll results
 
 Use [`compile_table` or `compile_boon`](../library/roll_tables.py) with the
