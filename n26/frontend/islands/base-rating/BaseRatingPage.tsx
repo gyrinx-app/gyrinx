@@ -9,9 +9,9 @@ import {
     Input,
     PageFrame,
     RatingBaseline,
+    SaveOnEnter,
     Text,
 } from "../../ui";
-import { SaveOnEnter } from "../../ui/Button";
 
 type Crumb = { label: string; href?: string };
 

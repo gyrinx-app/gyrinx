@@ -122,6 +122,7 @@ export function Dialog({
 export {
     Button,
     ButtonLink,
+    SaveOnEnter,
     type ButtonLinkVariant,
     type ButtonLinkSize,
 } from "./Button";
