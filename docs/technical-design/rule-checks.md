@@ -58,8 +58,9 @@ is still custom code; it is one program instead of a new script per rule.
 
 Ruff (`E4`, `E7`, `E9`, `F`, `I`, `UP`, `B`, `DJ`), djlint, prettier, and the
 stock pre-commit hooks are already configuration. Stylelint is an npm script
-and is not a ci-checks step. `ty` (`uv run ty check`) is a ci-checks step for
-the paths in `[tool.ty.src]`. Enrolment stays in that table; this design does
+and is not a ci-checks step. `ty` runs in pre-commit
+(`.venv/bin/ty check --python .venv`) and in `ci-checks` (`uv run ty check`)
+for the paths in `[tool.ty.src]`. Enrolment stays in that table; this design does
 not add ty rules.
 
 `AppConfig.ready()` imports the check modules, which registers them. Pytest

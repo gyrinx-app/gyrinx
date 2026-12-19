@@ -396,7 +396,9 @@ Tests are automatically run in GitHub Actions on every pull request and push to 
 `uv run ty check` type-checks first-party Python by default. `[tool.ty.src]
 include` in `pyproject.toml` is the package roots `n26`, `n23`, `gyrinx`, and
 `analytics`. A new module under those roots is checked with no edit to that
-list. The `ci-checks` job runs the same command on every pull request, with no
+list. Pre-commit runs `.venv/bin/ty check --python .venv` with
+`pass_filenames: false` and `always_run: true`. The `ci-checks` job runs
+`uv run ty check` on every pull request. Both check `[tool.ty.src]` with no
 changed-file filter.
 
 `exclude` wins over `include`. `respect-ignore-files` stays at ty's default

@@ -150,7 +150,7 @@ All buttons should use the small size for consistency:
 
 ```html
 <p class="text-secondary">No fighters in this list yet.</p>
-<div class="text-muted">Optional helper text</div>
+<div class="text-secondary">Optional helper text</div>
 ```
 
 **DON'T**: Use Bootstrap alerts for simple messages
