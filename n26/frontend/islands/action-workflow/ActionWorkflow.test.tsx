@@ -1715,12 +1715,27 @@ test("medical decisions update the receipt before choosing what happens to equip
     );
     const due = () =>
         screen.getByText("Total due").nextElementSibling?.textContent;
+    const radio = screen.getByRole<HTMLInputElement>("radio", {
+        name: /Rook.*Leader.*Critical Injury/,
+    });
+    expect(radio.checked).toBe(true);
+    expect(new FormData(radio.form!).getAll("selection")).toEqual(["rook"]);
     expect(due()).toBe("30¢");
-    fireEvent.change(
-        screen.getByRole("spinbutton", { name: "Extra supplies" }),
-        { target: { value: "1" } },
-    );
+    expect(screen.getAllByText("30¢")).toHaveLength(1);
+    const more = screen.getByRole("button", {
+        name: "Spend 50¢ more on supplies",
+    });
+    const less = screen.getByRole<HTMLButtonElement>("button", {
+        name: "Spend 50¢ less on supplies",
+    });
+    expect(less.disabled).toBe(true);
+    await userEvent.click(more);
+    await userEvent.click(more);
+    expect(due()).toBe("130¢");
+    expect(new FormData(radio.form!).get("units")).toBe("2");
+    await userEvent.click(less);
     expect(due()).toBe("80¢");
+    expect(new FormData(radio.form!).get("units")).toBe("1");
     expect(screen.getByText(/stash holds 60¢/)).toBeTruthy();
     await userEvent.click(screen.getByRole("checkbox", { name: "Nyx" }));
     expect(due()).toBe("50¢");
@@ -1732,6 +1747,15 @@ test("medical decisions update the receipt before choosing what happens to equip
     );
     expect(due()).toBe("0¢");
     expect(screen.getByLabelText("Equipment")).toBeTruthy();
+    expect(
+        screen.queryByRole("button", { name: /more on supplies/ }),
+    ).toBeNull();
+    expect(new FormData(radio.form!).has("units")).toBe(false);
+    await userEvent.selectOptions(
+        screen.getByLabelText("Equipment"),
+        "Lose eligible items permanently",
+    );
+    expect(new FormData(radio.form!).get("kit")).toBe("lost");
 });
 
 test.each([

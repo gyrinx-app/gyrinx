@@ -72,8 +72,8 @@ class MedicalSelectionForm(ActionSelectionForm):
     kit = forms.ChoiceField(
         choices=[
             ("keep", "Keep equipment on the card"),
-            ("stash", "Move eligible equipment to stash"),
-            ("lost", "Remove eligible equipment"),
+            ("stash", "Move eligible items to the stash"),
+            ("lost", "Lose eligible items permanently"),
         ]
     )
 

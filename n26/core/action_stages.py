@@ -423,10 +423,13 @@ def _review_payments(record):
             0,
         )
         charges = treatment_charges(target)
+        extra = cost - target["price"]
+        if extra > 0:
+            charges.append(Fact("Action price", f"{extra}¢"))
+        # A single charge repeats the total without explaining it.
+        if len(charges) == 1:
+            charges = []
         if cost:
-            extra = cost - target["price"]
-            if extra > 0:
-                charges.append(Fact("Action price", f"{extra}¢"))
             breakdowns[Balance(Resource.CREDITS, str(record.gang_id))] = charges
         else:
             free_payment = (
@@ -2215,25 +2218,33 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
     )
     if cycle_review.limit == 1:
         usage = f"Fighters this cycle: {cycle_review.count} of 1."
-    roll_label = (
-        f"Roll {record.outcome.operation.dice.upper()}"
-        if rolls_result and record.outcome.operation.dice
-        else "Collect boon"
-        if rolls_result
-        else "Confirm"
-    )
     target = review_record.review.get("target")
-    if generates_tactic and isinstance(target, dict) and target.get("dice_label"):
-        roll_label = f"Roll {target['dice_label']}"
-    if checks_model and isinstance(target, dict) and not target.get("automatic"):
-        price = record.review.get("price", [])
-        roll_label = (
-            f"Pay {price[0]['amount']}¢ and roll"
+    dice = ""
+    if rolls_result:
+        dice = record.outcome.operation.dice.upper()
+    elif generates_tactic and isinstance(target, dict):
+        dice = target.get("dice_label", "")
+    elif checks_model and isinstance(target, dict) and not target.get("automatic"):
+        dice = "D6" if target.get("treatment") else "2D6"
+    price = review_record.review.get("price", [])
+    if correction:
+        submit_label = "Save correction"
+    elif record.terms.get("plan") == "decline":
+        submit_label = "Confirm death anyway" if warning else "Confirm death"
+    elif dice:
+        submit_label = (
+            f"Pay {price[0]['amount']}¢ and roll {dice}"
             if len(price) == 1 and price[0]["resource"] == "credits"
-            else "Roll D6"
-            if target.get("treatment")
-            else "Roll 2D6"
+            else f"Roll {dice}"
         )
+        if warning:
+            submit_label += " anyway"
+    elif warning:
+        submit_label = "Record as an exception" if credit_rewards else "Continue anyway"
+    elif record_only:
+        submit_label = f"Record {record.action}"
+    else:
+        submit_label = "Collect boon" if rolls_result else "Confirm"
     return _page(
         command,
         fighter,
@@ -2270,19 +2281,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
             )
         ),
         change_href=change_href,
-        submit_label=(
-            "Save correction"
-            if correction
-            else ("Confirm death anyway" if warning else "Confirm death")
-            if record.terms.get("plan") == "decline"
-            else "Record as an exception"
-            if warning and credit_rewards
-            else "Continue anyway"
-            if warning
-            else f"Record {record.action}"
-            if record_only
-            else roll_label
-        ),
+        submit_label=submit_label,
         submit_variant="danger" if record.terms.get("plan") == "decline" else "success",
     )
 

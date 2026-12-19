@@ -17,6 +17,35 @@ const base = {
     changes: [],
     receipt: [{ label: "Rating", value: "+20¢" }],
 };
+test.each([true, false])(
+    "a check receipt labels the actual verdict, passed=%s",
+    (passed) => {
+        render(
+            <ActionFacts
+                facts={{
+                    ...base,
+                    stage: "done",
+                    show_outcome: false,
+                    reviewChoice: {
+                        ...base.reviewChoice,
+                        passed,
+                        title: "Mara’s Willpower check",
+                    },
+                }}
+                modelName="Mara"
+                frozen={false}
+                onNavigate={vi.fn()}
+            />,
+        );
+        const verdict = passed ? "Passed" : "Failed";
+        expect(
+            screen.getByRole("heading", {
+                name: `${verdict} Mara’s Willpower check`,
+            }),
+        ).toBeTruthy();
+    },
+);
+
 test("review shows the outcome, selection and a small change control", () => {
     render(
         <ActionFacts

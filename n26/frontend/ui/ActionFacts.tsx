@@ -4,6 +4,7 @@ import { choiceRecipes } from "./ChoiceRecipes";
 import { Die, RollResult } from "./RollResult";
 import {
     Alert,
+    Badge,
     ButtonLink,
     FormSection,
     LiveRegion,
@@ -101,6 +102,7 @@ export type ActionFactsData = {
     reviewChoice: {
         label: string;
         title: string;
+        passed?: boolean;
         description: string;
         meta: string;
         details?: string[];
@@ -290,6 +292,21 @@ function ActionSummary({ facts: f }: { facts: ActionFactsData }) {
                                     </LiveRegion>
                                 ) : (
                                     <h3 className={recipe.title}>
+                                        {typeof selected.passed ===
+                                            "boolean" && (
+                                            <Badge
+                                                color={
+                                                    selected.passed
+                                                        ? "green"
+                                                        : "red"
+                                                }
+                                                className="mr-1"
+                                            >
+                                                {selected.passed
+                                                    ? "Passed"
+                                                    : "Failed"}
+                                            </Badge>
+                                        )}{" "}
                                         {selected.title}
                                     </h3>
                                 )}
@@ -524,12 +541,12 @@ export function ActionFacts({
                         {f.post_cycle_warning}
                     </Alert>
                 )}
+                <ActionSummary facts={f} />
                 {f.stage === "done" && f.post_cycle_warning && (
                     <ActionText tone="note">
                         Recorded as an exception. {f.post_cycle_warning}
                     </ActionText>
                 )}
-                <ActionSummary facts={f} />
                 {reviewing && f.post_cycle_usage && (
                     <ActionText tone="note">{f.post_cycle_usage}</ActionText>
                 )}

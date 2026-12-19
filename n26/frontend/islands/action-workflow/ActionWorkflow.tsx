@@ -632,25 +632,6 @@ function FighterChoices({
     errors?: string[];
     onChange: (value: string) => void;
 }) {
-    if (choices.length === 1) {
-        const choice = choices[0];
-        return (
-            <>
-                <Stack spacing="tight">
-                    <ActionText tone="strong">{choice.label}</ActionText>
-                    {choice.profile && (
-                        <ActionText tone="note">{choice.profile}</ActionText>
-                    )}
-                    {choice.details.map((line, index) => (
-                        <Text key={index} variant="body">
-                            {line}
-                        </Text>
-                    ))}
-                </Stack>
-                <input type="hidden" name={name} value={choice.value} />
-            </>
-        );
-    }
     return (
         <RadioCards legend={legend} errors={errors}>
             {choices.map((choice) => (
@@ -669,7 +650,7 @@ function FighterChoices({
                               ))
                             : undefined
                     }
-                    checked={value === choice.value}
+                    checked={choices.length === 1 || value === choice.value}
                     disabled={frozen}
                     onChange={() => onChange(choice.value)}
                 />
@@ -693,12 +674,12 @@ function MedicalOptions({
     errors: Record<string, string[]>;
     frozen: boolean;
 }) {
-    const units = Number(values.units || 0);
+    const quantity = Number(values.units || 0);
+    const units = Number.isSafeInteger(quantity) && quantity > 0 ? quantity : 0;
     const suppliers = new Set(
         (values.suppliers || "").split(",").filter(Boolean),
     );
-    const extras =
-        Number.isFinite(units) && units >= 0 ? units * settings.supplyPrice : 0;
+    const extras = units * settings.supplyPrice;
     const saving = Math.min(extras, suppliers.size * settings.supplyDiscount);
     const discount = Math.min(
         settings.discount,
@@ -722,9 +703,11 @@ function MedicalOptions({
               ...(units > 0
                   ? [
                         priceLine(
-                            "Extra supplies",
+                            `+${units} to the roll`,
                             `${extras}¢`,
-                            `${units} × ${settings.supplyPrice}¢`,
+                            units > 1
+                                ? `${units} × ${settings.supplyPrice}¢`
+                                : "",
                         ),
                     ]
                   : []),
@@ -786,23 +769,43 @@ function MedicalOptions({
                     ) : (
                         <>
                             <Field
-                                label="Extra supplies"
-                                htmlFor="care-units"
+                                label="I’ll Use the Good Stuff!"
+                                htmlFor="care-bonus"
                                 errors={errors.units}
-                                description={`Each ${settings.supplyPrice}¢ adds +1 to the treatment roll.`}
+                                description={`Each extra ${settings.supplyPrice}¢ adds +1 to the treatment roll.`}
                             >
-                                <Input
-                                    id="care-units"
+                                <input
+                                    type="hidden"
                                     name="units"
-                                    disabled={frozen}
-                                    type="number"
-                                    min="0"
-                                    step="1"
-                                    value={values.units || "0"}
-                                    onChange={(e) =>
-                                        change("units", e.target.value)
-                                    }
+                                    value={units}
                                 />
+                                <div className="flex max-w-88 items-center justify-between gap-2">
+                                    <Button
+                                        disabled={frozen || !units}
+                                        aria-label={`Spend ${settings.supplyPrice}¢ less on supplies`}
+                                        onClick={() =>
+                                            change("units", String(units - 1))
+                                        }
+                                    >
+                                        −{settings.supplyPrice}¢
+                                    </Button>
+                                    <output id="care-bonus">
+                                        <Text as="span" variant="strong">
+                                            {units
+                                                ? `+${units} to the roll`
+                                                : "No bonus"}
+                                        </Text>
+                                    </output>
+                                    <Button
+                                        disabled={frozen}
+                                        aria-label={`Spend ${settings.supplyPrice}¢ more on supplies`}
+                                        onClick={() =>
+                                            change("units", String(units + 1))
+                                        }
+                                    >
+                                        +{settings.supplyPrice}¢
+                                    </Button>
+                                </div>
                             </Field>
                             {settings.suppliers.length > 0 && (
                                 <>
@@ -846,10 +849,10 @@ function MedicalOptions({
                 <LiveRegion>
                     <Tally
                         facts={[
-                            ...prices,
+                            ...(prices.length > 1 ? prices : []),
                             {
                                 ...priceLine("Total due", `${total}¢`),
-                                ruled: prices.length > 0,
+                                ruled: prices.length > 1,
                                 strong: true,
                             },
                         ]}
@@ -864,7 +867,12 @@ function MedicalOptions({
                 )}
             </FormSection>
             <FormSection title="If the fighter dies" boxed>
-                <Field label="Equipment" htmlFor="care-kit" errors={errors.kit}>
+                <Field
+                    label="Equipment"
+                    htmlFor="care-kit"
+                    errors={errors.kit}
+                    description="The gang can reuse stashed items. Lost items leave the gang permanently."
+                >
                     <NativeSelect
                         id="care-kit"
                         name="kit"
@@ -874,9 +882,11 @@ function MedicalOptions({
                     >
                         <option value="keep">Keep equipment on the card</option>
                         <option value="stash">
-                            Move eligible equipment to stash
+                            Move eligible items to the stash
                         </option>
-                        <option value="lost">Remove eligible equipment</option>
+                        <option value="lost">
+                            Lose eligible items permanently
+                        </option>
                     </NativeSelect>
                 </Field>
             </FormSection>
@@ -2328,7 +2338,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                         !f.modelChoices.length) && (
                                         <FormSection
                                             title={
-                                                f.modelChoices.length > 1
+                                                f.modelChoices.length
                                                     ? undefined
                                                     : "Choose fighter"
                                             }
