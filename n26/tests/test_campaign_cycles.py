@@ -1996,6 +1996,53 @@ def test_a_current_cycle_without_a_phase_block_still_names_itself(
     assert summary.phase == "Takeover"
 
 
+def test_post_cycle_dashboard_collapses_only_multiple_visible_gangs(
+    post_cycle_flag, configured, campaign, owner, player, gang_type, client
+):
+    from bs4 import BeautifulSoup
+    from django.urls import reverse
+
+    from n26.core.cycle_display import editor_url
+
+    for name, leader in (("Ash Lanterns", player), ("Iron Choir", owner)):
+        gang = found_gang(name, gang_type, owner=leader, budget=1000)
+        join_campaign(gang, campaign)
+    url = reverse("n26-campaign", args=[campaign.pk])
+
+    def dashboard(user, path=url):
+        client.force_login(user)
+        page = client.get(path)
+        assert page.status_code == 200
+        return BeautifulSoup(page.content, "html.parser").select_one(
+            "#campaign-cycle-summary #post-cycle"
+        )
+
+    start_campaign(campaign, owner)
+    assert dashboard(owner) is None
+    end = editor_url(campaign, "advance")
+    editor = client.get(end, headers={"Accept": "application/json"}).json()["schedule"][
+        "editor"
+    ]
+    response = client.post(end, editor["values"])
+    assert response.status_code == 302
+    assert response.url.endswith("#post-cycle")
+    handoff = dashboard(owner, response.url)
+    assert handoff is not None and handoff.find_parent("details").has_attr("open")
+
+    overview = dashboard(owner)
+    assert overview is not None
+    disclosure = overview.find_parent("details")
+    assert disclosure is not None and not disclosure.has_attr("open")
+    assert "Show 2 gangs" in disclosure.summary.get_text(" ", strip=True)
+    assert len(overview.select("tbody tr")) == 2
+
+    own = dashboard(player, response.url)
+    assert own is not None and own.find_parent("details") is None
+    assert len(own.select("tbody tr")) == 1
+    assert "Ash Lanterns" in own.get_text()
+    assert "Iron Choir" not in own.get_text()
+
+
 def test_post_cycle_handoff(
     endpoint_result,
     post_cycle_flag,

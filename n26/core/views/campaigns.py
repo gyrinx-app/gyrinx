@@ -315,6 +315,7 @@ def campaign(request, pk):
             "campaign": found,
             "sheet": sheet,
             "post_cycle_links": post_cycle_links(request.user, campaign=found),
+            "post_cycle_open": request.GET.get("post_cycle") == "open",
             "cycle_summary": cycle_summary,
             "campaign_setup": setup_checklist(
                 found, sheet, players, cycle_summary, actor=request.user

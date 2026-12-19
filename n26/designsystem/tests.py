@@ -1295,6 +1295,8 @@ def test_post_cycle_gallery_distinguishes_unknown_empty_and_paid(reader):
         and heading.find_parent("section")
     ]
     assert len(groups) == 2
+    assert groups[0].select_one("details:not([open]) > summary") is not None
+    assert groups[1].select_one("details[open] table") is not None
     mixed, known = (group.get_text(" ", strip=True) for group in groups)
     assert "Check sequence" in mixed
     assert "2 actions in progress" in mixed
