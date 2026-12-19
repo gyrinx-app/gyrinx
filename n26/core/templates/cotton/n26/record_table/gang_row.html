@@ -26,7 +26,7 @@ In the menu layout, a type with no artwork still holds its slot on the wide layo
 <div data-record-row data-record-type="{{ type }}" data-record-search="{{ name|add:' '|add:type|lower }}"
      class="n26-gang-row {% if layout == 'menu' %}@2xl:grid-cols-[minmax(0,1fr)_20rem_auto]{% else %}@2xl:grid-cols-[minmax(0,1fr)_17rem_minmax(9rem,max-content)]{% endif %} {{ class }}">
 
-    <div class="min-w-0 [grid-area:name]">
+    <div class="n26-gang-name">
 
         <a href="{{ href }}"
            class="n26-row-link rounded-control text-base font-semibold text-ink-900 focus-ring dark:text-ink-100">
@@ -35,7 +35,7 @@ In the menu layout, a type with no artwork still holds its slot on the wide layo
 
         <p class="text-sm text-muted">
             {% if layout == "menu" %}
-                <c-n26.flair-link text="{{ type }}" tone="current" />
+                <c-n26.flair-link text="{{ type }}" tone="current" :wrap="True" />
             {% else %}
                 <c-n26.flair-link text="{{ type }}" tone="current" class="max-w-full whitespace-normal!">
                     <c-n26.flair.gang-type :icon="type_icon" />

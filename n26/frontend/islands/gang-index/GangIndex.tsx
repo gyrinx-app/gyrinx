@@ -138,7 +138,7 @@ function Figures({ gang }: { gang: GangRow }) {
 function GangRowView({ gang }: { gang: GangRow }) {
     return (
         <div className="n26-gang-row @2xl:grid-cols-[minmax(0,1fr)_17rem_9rem]">
-            <div className="min-w-0 [grid-area:name]">
+            <div className="n26-gang-name">
                 <Text as="div" variant="name">
                     <a
                         href={gang.href}

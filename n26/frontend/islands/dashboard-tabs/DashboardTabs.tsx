@@ -198,7 +198,7 @@ function GangRow({ gang }: { gang: Gang }) {
     ];
     return (
         <div className="n26-gang-row @2xl:grid-cols-[minmax(0,1fr)_20rem_auto]">
-            <div className="min-w-0 [grid-area:name]">
+            <div className="n26-gang-name">
                 <RowName
                     row={gang}
                     leading={<ColorSwatch color={gang.colour} />}

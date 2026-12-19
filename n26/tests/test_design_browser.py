@@ -115,6 +115,18 @@ def check_gang_rows(page):
         return [...el.getClientRects()].every(line => line.right <= edge + 1)
     }""")
 
+    # An unbroken gang type or campaign name must stay clear of the artwork
+    # and action, even when the row's own width looks correct.
+    for label in (
+        menu.first.locator("p > span").first,
+        page.locator("#demo-table").get_by_role("link", name="Dust Falls"),
+    ):
+        label.evaluate("el => el.append('Steel'.repeat(40))")
+        assert label.evaluate("""el => {
+            const cell = el.closest("[data-record-row]").firstElementChild
+            return cell.scrollWidth <= cell.clientWidth
+        }""")
+
 
 def button_states(page, directory):
     sizes = page.locator("#demo-sizes .demo-canvas button")
