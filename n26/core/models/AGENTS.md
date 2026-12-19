@@ -16,6 +16,9 @@ explanations.
   outside the check. `Operation.move` re-saves each assignment in a subtree
   so those roots stay correct. `n26/library/merging.py` may update an
   assignable column or weapon profile when hosts and roots do not change.
+- Create `Assignment`, `LedgerEntry`, and `LedgerEvent` rows through
+  `operation(...)` (`no-ledger-create-outside-operation`). A queryset
+  stored on another name is outside that check too.
 - `Operation.hire` sets a membership assignment's `miniature_root` by hand.
   Any other membership creator must do the same.
 - Deleting a membership assignment also deletes its `Miniature`. Removing a

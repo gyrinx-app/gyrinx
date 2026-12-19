@@ -1,0 +1,64 @@
+id: no-ledger-create-outside-operation
+language: Python
+severity: error
+message: >-
+  Do not create Assignment, LedgerEntry, or LedgerEvent rows outside
+  operation(). A bare objects.create() skips the ledger, event, and repin.
+note: A queryset stored on another name is outside this rule.
+# Tests build ledger rows the operation API would write. operations.py is
+# the writer. merging.py is a library conversion. campaign_packs.py writes
+# historical rows in a migration. counter_activation.py and its rehearsal
+# script bulk-create checkpoint events.
+ignores:
+  - "**/test_*.py"
+  - "**/tests/**"
+  - "**/*_tests.py"
+  - "**/tests.py"
+  - n26/core/operations.py
+  - n26/library/merging.py
+  - n26/core/campaign_packs.py
+  - n26/core/counter_activation.py
+  - scripts/rehearse_counter_activation.py
+utils:
+  ledgerModel:
+    any:
+      - kind: identifier
+        regex: ^(Assignment|LedgerEntry|LedgerEvent)$
+      - kind: attribute
+        has:
+          field: attribute
+          regex: ^(Assignment|LedgerEntry|LedgerEvent)$
+  ledgerManager:
+    kind: attribute
+    all:
+      - has:
+          field: attribute
+          regex: ^objects$
+      - has:
+          field: object
+          matches: ledgerModel
+  # Follow only the receiver: the object of each call, never its arguments.
+  querysetReceiver:
+    any:
+      - matches: ledgerManager
+      - all:
+          - kind: call
+          - has:
+              field: function
+              all:
+                - kind: attribute
+                - has:
+                    field: object
+                    matches: querysetReceiver
+rule:
+  kind: call
+  has:
+    field: function
+    all:
+      - kind: attribute
+      - has:
+          field: attribute
+          regex: ^(create|get_or_create|update_or_create|bulk_create)$
+      - has:
+          field: object
+          matches: querysetReceiver
