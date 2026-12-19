@@ -241,6 +241,13 @@ def check_button_feedback(page: Page):
 
 
 def credit_states(page, directory, command):
+    # Two choices fill the row on desktop and stack within it on phones.
+    group = page.get_by_role("group", name="Add or remove *")
+    remove = group.locator("label").filter(has_text="Remove credits")
+    edge = remove.bounding_box()
+    bounds = group.bounding_box()
+    assert edge and bounds
+    assert abs(edge["x"] + edge["width"] - bounds["x"] - bounds["width"]) <= 1
     page.get_by_text("Remove credits", exact=True).click()
     page.locator("#credits-amount").fill("101")
     save = page.get_by_role("button", name="Save", exact=True)

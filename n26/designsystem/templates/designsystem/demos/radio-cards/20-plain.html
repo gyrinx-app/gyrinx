@@ -1,14 +1,16 @@
-{# title: No badges, no detail, and a wider card #}
-{# note: A card is a label and nothing else is required, so a set of plain choices reads as buttons that stay selected. `min` raises the narrowest a card may get, which is how sentence-long labels end up fewer per row without a column count being named. #}
+{# title: Two choices with descriptions #}
+{# note: Set min to give longer descriptions more room. When the group is narrower than that, each card takes its own row. #}
 {# layout: col #}
 <c-n26.radio-cards label="What this list is for" min="20rem">
     <c-n26.radio-cards.card name="demo-purpose"
                             value="campaign"
+                            :wrap="True"
                             label="A campaign gang"
                             description="Spends credits, keeps a ledger, carries its wounds between games."
                             :checked="True" />
     <c-n26.radio-cards.card name="demo-purpose"
                             value="oneoff"
+                            :wrap="True"
                             label="A one-off list"
                             description="Built to a budget for a single game and then forgotten." />
 </c-n26.radio-cards>
