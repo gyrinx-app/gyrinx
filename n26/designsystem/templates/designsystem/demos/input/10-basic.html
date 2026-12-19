@@ -1,14 +1,24 @@
 {# title: Label, description and error #}
-{# note: The wrapper props are the same on every form component. Everything it doesn't recognise — type, placeholder, autocomplete — falls through to the <input>. #}
+{# note: Match the label to the input ID. Use aria-describedby to connect the instructions or error to that input. #}
 {# layout: col #}
-<c-ui.input label="Email"
-            name="email"
-            type="email"
-            placeholder="you@example.com"
-            description="We'll only use this for account recovery." />
-<c-ui.input label="Password"
-            name="password"
-            type="password"
-            value="hunter2"
-            error="x"
-            :form="signup_form" />
+<c-ui.field for="account-email" label="Email">
+    <c-ui.description id="account-email-help">
+        We'll only use this for account recovery.
+    </c-ui.description>
+    <c-ui.input id="account-email"
+                name="email"
+                type="email"
+                placeholder="you@example.com"
+                aria-describedby="account-email-help" />
+</c-ui.field>
+<c-ui.field for="account-password" label="Password">
+    <c-ui.input id="account-password"
+                name="password"
+                type="password"
+                value="short"
+                aria-invalid="true"
+                aria-describedby="account-password-errors" />
+    <div id="account-password-errors">
+        <c-ui.error :form="signup_form" name="password" />
+    </div>
+</c-ui.field>

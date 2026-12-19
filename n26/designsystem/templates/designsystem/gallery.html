@@ -1,28 +1,68 @@
 {% extends "designsystem/page.html" %}
 {% load react %}
+{% block page_breadcrumb %}
+    {% if selected %}
+        <c-n26.link href="?level={{ level.anchor }}{% if compare and can_compare %}&amp;compare=1{% endif %}"
+                    tone="muted"
+                    class="inline-flex items-center gap-1 py-1 text-sm">
+            <c-slot name="leading">
+                <c-n26.icon name="chevron-left" class="size-4" />
+            </c-slot>
+            {{ level.name }}
+        </c-n26.link>
+    {% endif %}
+{% endblock %}
+{% block page_breadcrumb_actions %}
+    {% if selected %}
+        <c-n26.link href="{% url 'designsystem:component' selected.slug %}"
+                    class="inline-flex py-1 text-sm font-medium">Documentation</c-n26.link>
+    {% endif %}
+{% endblock %}
+{% block page_actions %}
+    {% if not selected and compare %}
+        <c-ui.button variant="default" size="sm" href="?level={{ level.anchor }}">
+            All examples
+        </c-ui.button>
+    {% elif not selected and can_compare %}
+        <c-ui.button variant="default"
+                     size="sm"
+                     href="?level={{ level.anchor }}&amp;compare=1">
+            Compare Cotton and React
+        </c-ui.button>
+    {% endif %}
+{% endblock %}
 {% block page_content %}
     <div class="space-y-6">
-        <nav aria-label="Gallery level"
-             class="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-box-border pb-3 text-sm">
-            {% for item in levels %}
-                {% if level == item %}
-                    <c-n26.link href="?level={{ item.anchor }}"
-                                class="inline-flex border-b-2 border-accent py-2 font-semibold"
-                                aria-current="page"
-                                tone="current">
-                        {{ item.name }}
-                    </c-n26.link>
-                {% else %}
-                    <c-n26.link href="?level={{ item.anchor }}" tone="muted" class="inline-flex py-2">
-                        {{ item.name }}
-                    </c-n26.link>
-                {% endif %}
-            {% endfor %}
-        </nav>
-        {% react_host "gallery" gallery_props %}
+        {% if destinations %}
+            <nav aria-label="{% if selected %}Examples for {{ selected.slug }}{% else %}Gallery level{% endif %}"
+                 class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-box-border text-sm sm:gap-x-5">
+                {% for item in destinations %}
+                    {% if item.current %}
+                        <c-n26.link href="{{ item.href }}"
+                                    class="inline-flex border-b-2 border-accent py-2 font-semibold"
+                                    aria-current="page"
+                                    tone="current">
+                            {{ item.name }}
+                        </c-n26.link>
+                    {% else %}
+                        <c-n26.link href="{{ item.href }}"
+                                    tone="muted"
+                                    class="inline-flex border-b-2 border-transparent py-2">
+                            {{ item.name }}
+                        </c-n26.link>
+                    {% endif %}
+                {% endfor %}
+            </nav>
+        {% endif %}
+        {% if gallery_props.groups %}
+            {% react_island "gallery" gallery_props %}
+        {% else %}
             <c-n26.typography>
-                Loading examples…
+                No paired examples here yet.
+                <c-n26.link href="?{% if selected %}component={{ selected.slug }}{% else %}level={{ level.anchor }}{% endif %}">
+                    All examples
+                </c-n26.link>
             </c-n26.typography>
-        {% endreact_host %}
+        {% endif %}
     </div>
 {% endblock %}

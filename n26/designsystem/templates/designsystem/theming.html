@@ -5,10 +5,9 @@
         <section class="space-y-3">
             <h2 class="text-lg font-semibold">Presets</h2>
             <p class="mb-5 mt-1 text-sm text-muted">
-                These drive the kit's own theme builder — the paintbrush in the bottom-right corner —
-                rather than being a second, competing set of controls. So a preset is a starting
-                point: apply one, then open the widget to adjust any single dial, and use its
-                <em>Copy CSS</em> button to take the result away. Your choice persists as you browse.
+                Choose a preset, then select the paintbrush to adjust the theme.
+                Use <em>Copy CSS</em> to take your changes with you.
+                This browser remembers the theme as you browse.
             </p>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {% for preset in presets %}
@@ -199,10 +198,9 @@
             </div>
         </section>
         <section class="space-y-3">
-            <h2 class="text-lg font-semibold">The four buckets</h2>
+            <h2 class="text-lg font-semibold">Theme tokens</h2>
             <p class="mb-6 mt-1 text-sm text-muted">
-                Everything themeable falls into one of four groups. Values below are read live from
-                this page, so they reflect the theme you have applied and the mode you are in.
+                These values update as you change the theme or switch between light and dark mode.
             </p>
             <div class="space-y-8" x-data="tokenValues()">
                 {% for bucket in buckets %}

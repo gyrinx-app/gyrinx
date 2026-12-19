@@ -52,6 +52,11 @@ def component(request, slug):
 
     ordered = catalog.COMPONENTS
     position = ordered.index(found)
+    react_demo = request.GET.get("react")
+    if react_demo is not None and not any(
+        d.slug == react_demo for d in found.react_demos
+    ):
+        raise Http404("Unknown React example")
 
     return render(
         request,
@@ -59,6 +64,7 @@ def component(request, slug):
         _base_context()
         | {
             "component": found,
+            "react_demo": react_demo,
             "previous": ordered[position - 1] if position else None,
             "next": ordered[position + 1] if position + 1 < len(ordered) else None,
         }
@@ -122,12 +128,15 @@ def _samples():
     }
 
 
-def _gallery_entry(request, samples, component, example=None):
+def _gallery_entry(request, samples, component, example=None, implementation=""):
     examples = (example,) if example else component.demos
     href = reverse("designsystem:component", args=[component.slug])
     if not examples:
         return {"name": component.slug, "href": href, "examples": []}
     first = examples[0]
+    react = implementation == "React"
+    if implementation:
+        href = first.detail_url(component.slug, react=react)
     document = None
     if component.slug not in {
         "campaign-gangs",
@@ -137,10 +146,15 @@ def _gallery_entry(request, samples, component, example=None):
         document = render_to_string(
             "designsystem/view_preview.html",
             _demo_context(request, component, [first], samples)
-            | {"component": component, "preview_demo": first},
+            | {
+                "component": component,
+                "preview_demo": first,
+                "react_demo": first.slug if react else None,
+            },
         )
     return {
         "document": document,
+        "implementation": implementation,
         "showTitle": bool(example),
         "name": component.slug,
         "href": href,
@@ -151,16 +165,29 @@ def _gallery_entry(request, samples, component, example=None):
             {
                 "title": demo.title,
                 "preview": reverse(
-                    "designsystem:example", args=[component.slug, demo.slug]
+                    "designsystem:example",
+                    args=[component.slug, demo.slug],
+                    query={"react": "1"} if react else None,
                 ),
-                "source": reverse(
-                    "designsystem:component",
-                    args=[component.slug],
-                    query={"source": demo.slug},
-                    fragment=demo.dom_id,
-                ),
+                "source": demo.detail_url(component.slug, react=react, code=True),
             }
             for demo in examples
+        ],
+    }
+
+
+def _comparison(request, samples, component):
+    return {
+        "heading": component.slug.capitalize(),
+        "anchor": component.slug,
+        "href": reverse("designsystem:component", args=[component.slug]),
+        "total": len(component.demos),
+        "pairs": [
+            [
+                _gallery_entry(request, samples, component, demo, implementation)
+                for implementation in ("Cotton", "React")
+            ]
+            for demo in component.react_demos
         ],
     }
 
@@ -169,11 +196,26 @@ def _gallery_entry(request, samples, component, example=None):
 def gallery(request):
     samples = _samples() | {"request": request} | csrf(request)
     selected = request.GET.get("component")
-    if selected is not None:
-        found = catalog.get(selected)
-        if found is None:
-            raise Http404("Unknown component")
+    compare = request.GET.get("compare") == "1"
+    found = catalog.get(selected) if selected is not None else None
+    if selected is not None and found is None:
+        raise Http404("Unknown component")
+    if found:
         level = found.family.level
+    else:
+        key = request.GET.get("level", catalog.PRIMITIVES.anchor)
+        level = next((item for item in catalog.LEVELS if item.anchor == key), None)
+        if level is None:
+            raise Http404("Unknown level")
+
+    paired = level.paired_components
+    if found:
+        paired = [found] if found in paired else []
+    levels = catalog.LEVELS
+    if compare:
+        groups = [_comparison(request, samples, item) for item in paired]
+        levels = [item for item in catalog.LEVELS if item.paired_components]
+    elif found:
         groups = [
             {
                 "heading": found.slug.capitalize(),
@@ -185,10 +227,6 @@ def gallery(request):
             }
         ]
     else:
-        key = request.GET.get("level", catalog.PRIMITIVES.anchor)
-        level = next((item for item in catalog.LEVELS if item.anchor == key), None)
-        if level is None:
-            raise Http404("Unknown level")
         groups = [
             {
                 "heading": " · ".join(filter(None, [family.scope, family.name])),
@@ -199,14 +237,50 @@ def gallery(request):
             }
             for family in level.families
         ]
+    context = _base_context("gallery")
+    if found:
+        title = found.slug.replace("-", " ").capitalize()
+        context["gallery_page"] = pages.GalleryPage(
+            f"{level.name} / {title}", title, ""
+        )
+        destinations = (
+            [
+                {
+                    "name": name,
+                    "href": f"?component={found.slug}"
+                    + ("&compare=1" if paired_mode else ""),
+                    "current": compare == paired_mode,
+                }
+                for paired_mode, name in (
+                    (False, "All examples"),
+                    (True, "Compare Cotton and React"),
+                )
+            ]
+            if paired
+            else []
+        )
+    else:
+        if compare:
+            context["gallery_page"] = pages.COMPARISON
+        destinations = [
+            {
+                "name": item.name,
+                "href": f"?level={item.anchor}" + ("&compare=1" if compare else ""),
+                "current": item == level,
+            }
+            for item in levels
+        ]
     return render(
         request,
         "designsystem/gallery.html",
-        _base_context("gallery")
+        context
         | {
-            "levels": catalog.LEVELS,
+            "destinations": destinations,
             "level": level,
-            "gallery_props": {"groups": groups},
+            "selected": found,
+            "compare": compare,
+            "can_compare": bool(paired),
+            "gallery_props": {"groups": groups, "single": bool(found)},
         },
     )
 
@@ -218,13 +292,18 @@ def example(request, slug, variant):
     if found is None:
         raise Http404("Unknown component")
     demo = next((item for item in found.demos if item.slug == variant), None)
-    if demo is None:
+    react = request.GET.get("react") == "1"
+    if demo is None or (react and not demo.react_example):
         raise Http404("Unknown example")
     return render(
         request,
         "designsystem/view_preview.html",
         _demo_context(request, found, [demo])
-        | {"component": found, "preview_demo": demo},
+        | {
+            "component": found,
+            "preview_demo": demo,
+            "react_demo": demo.slug if react else None,
+        },
     )
 
 

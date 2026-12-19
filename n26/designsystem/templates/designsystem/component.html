@@ -44,6 +44,12 @@
                 </p>
             {% endif %}
             <p class="mt-2 text-lg text-muted">{{ component.summary }}</p>
+            {% if component.react_demos %}
+                <p class="mt-2 text-sm">
+                    <c-n26.link href="{% url 'designsystem:gallery' %}?component={{ component.slug }}&amp;compare=1"
+                                class="inline-flex py-1">Compare Cotton and React</c-n26.link>
+                </p>
+            {% endif %}
             {% if component.needs %}
                 <div class="mt-4 flex flex-wrap items-center gap-2 text-xs">
                     <span class="text-muted">Needs at runtime:</span>

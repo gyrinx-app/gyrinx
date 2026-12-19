@@ -6,8 +6,12 @@ from functools import cache
 from pathlib import Path
 
 from django.conf import settings
+from django.urls import reverse
 
 DEMO_ROOT = Path(__file__).resolve().parent / "templates" / "designsystem" / "demos"
+REACT_ROOT = (
+    Path(__file__).resolve().parents[1] / "frontend" / "islands" / "gallery-examples"
+)
 
 _META = re.compile(r"^\{#\s*(title|note|layout)\s*:\s*(.*?)\s*#\}\s*$")
 _ORDER = re.compile(r"^(\d+)[-_]")
@@ -23,6 +27,30 @@ class Demo:
 
     template_name: str
     source: str
+    react_example: str = ""
+
+    @property
+    def react_source(self) -> str:
+        if not self.react_example:
+            return ""
+        return (REACT_ROOT / f"{self.react_example}.tsx").read_text().strip()
+
+    @property
+    def react_props(self) -> dict[str, str]:
+        return {"example": self.react_example}
+
+    def detail_url(self, component_slug: str, *, react=False, code=False) -> str:
+        query = {}
+        if code:
+            query["source"] = self.slug
+        if react:
+            query["react"] = self.slug
+        return reverse(
+            "designsystem:component",
+            args=[component_slug],
+            query=query,
+            fragment=self.dom_id,
+        )
 
     @property
     def dom_id(self) -> str:
@@ -47,6 +75,7 @@ def _parse(path: Path, component_slug: str) -> Demo:
         body_start = i + 1
 
     slug = _ORDER.sub("", path.stem)
+    example = f"{component_slug}/{slug}"
     return Demo(
         slug=slug,
         title=meta.get("title") or slug.replace("-", " ").capitalize(),
@@ -54,6 +83,7 @@ def _parse(path: Path, component_slug: str) -> Demo:
         layout=meta.get("layout", "row"),
         template_name=f"designsystem/demos/{component_slug}/{path.name}",
         source="\n".join(lines[body_start:]).strip(),
+        react_example=example if (REACT_ROOT / f"{example}.tsx").is_file() else "",
     )
 
 

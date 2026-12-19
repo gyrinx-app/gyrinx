@@ -16,6 +16,7 @@ type Example = {
 
 type Entry = {
     name: string;
+    implementation?: "Cotton" | "React" | "";
     href: string;
     variants?: string;
     document?: string | null;
@@ -23,12 +24,17 @@ type Entry = {
     examples: Example[];
 };
 
+type Group = {
+    heading: string;
+    anchor: string;
+} & (
+    | { entries: Entry[] }
+    | { pairs: [Entry, Entry][]; href: string; total: number }
+);
+
 export type GalleryProps = {
-    groups: {
-        heading: string;
-        anchor: string;
-        entries: Entry[];
-    }[];
+    groups: Group[];
+    single?: boolean;
 };
 
 // Each example has its own IDs, form, viewport and island lifecycle. Measure
@@ -127,32 +133,44 @@ function Preview({
     );
 }
 
-function ExampleCard({ entry }: { entry: Entry }) {
+function ExampleCard({ entry, level }: { entry: Entry; level: 2 | 3 | 4 }) {
     const [selected, setSelected] = useState(0);
     const example = entry.examples[selected];
     if (!example) {
         return (
             <article className="min-w-0 space-y-2 rounded-box border border-box-border p-4">
-                <SectionHeading level={3} variant="compact">
+                <SectionHeading level={level} variant="compact">
                     <Link href={entry.href}>{entry.name}</Link>
                 </SectionHeading>
                 <Text variant="small">No examples yet.</Text>
             </article>
         );
     }
-    const title = `${entry.name} · ${example.title}`;
+    const title = [entry.name, example.title, entry.implementation]
+        .filter(Boolean)
+        .join(" · ");
     const multiple = entry.examples.length > 1;
     return (
-        <article className="min-w-0 rounded-box border border-box-border">
+        <article
+            data-paired={entry.implementation || undefined}
+            className="min-w-0 rounded-box border border-box-border md:data-paired:row-span-2 md:data-paired:grid md:data-paired:grid-rows-subgrid"
+        >
             <div className="space-y-1.5 rounded-t-box border-b border-box-border bg-surface px-4 py-2">
                 <div className="flex items-center gap-3">
                     <SectionHeading
-                        level={3}
+                        level={level}
                         variant="compact"
                         className="min-w-0 break-words py-1"
                     >
-                        <Link tone="current" href={entry.href}>
-                            {entry.showTitle ? example.title : entry.name}
+                        <Link
+                            tone="current"
+                            href={entry.href}
+                            aria-label={
+                                entry.implementation ? title : undefined
+                            }
+                        >
+                            {entry.implementation ||
+                                (entry.showTitle ? example.title : entry.name)}
                         </Link>
                     </SectionHeading>
                     <Text
@@ -171,6 +189,7 @@ function ExampleCard({ entry }: { entry: Entry }) {
                             </Link>
                         )}
                         <Link
+                            tone="muted"
                             href={example.source}
                             aria-label={`Code for ${title}`}
                             className="py-1"
@@ -205,6 +224,7 @@ function ExampleCard({ entry }: { entry: Entry }) {
                         ))}
                     </NativeSelect>
                 ) : (
+                    !entry.implementation &&
                     !entry.showTitle && (
                         <Text
                             variant="small"
@@ -227,7 +247,7 @@ function ExampleCard({ entry }: { entry: Entry }) {
     );
 }
 
-export function Gallery({ groups }: GalleryProps) {
+export function Gallery({ groups, single }: GalleryProps) {
     return (
         <Stack spacing="page">
             {groups.map((group) => (
@@ -236,15 +256,69 @@ export function Gallery({ groups }: GalleryProps) {
                     id={group.anchor}
                     className="scroll-mt-20 space-y-3"
                 >
-                    <SectionHeading level={2}>{group.heading}</SectionHeading>
-                    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-4">
-                        {group.entries.map((entry) => (
-                            <ExampleCard
-                                key={entry.examples[0]?.preview ?? entry.href}
-                                entry={entry}
-                            />
-                        ))}
-                    </div>
+                    {"pairs" in group ? (
+                        <>
+                            {!single && (
+                                <div className="flex flex-wrap items-baseline gap-x-3">
+                                    <SectionHeading level={2}>
+                                        <Link href={group.href} tone="current">
+                                            {group.heading}
+                                        </Link>
+                                    </SectionHeading>
+                                    <Text as="span" variant="supporting">
+                                        {group.pairs.length} of {group.total}{" "}
+                                        paired
+                                    </Text>
+                                </div>
+                            )}
+                            <Stack spacing="generous">
+                                {group.pairs.map(([cotton, react]) => (
+                                    <div
+                                        key={cotton.examples[0].preview}
+                                        role="group"
+                                        aria-label={cotton.examples[0].title}
+                                        className="grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-x-4 md:gap-y-0"
+                                    >
+                                        <SectionHeading
+                                            level={single ? 2 : 3}
+                                            variant="compact"
+                                            className="md:col-span-2 md:pb-2"
+                                        >
+                                            {cotton.examples[0].title}
+                                        </SectionHeading>
+                                        <ExampleCard
+                                            entry={cotton}
+                                            level={single ? 3 : 4}
+                                        />
+                                        <ExampleCard
+                                            entry={react}
+                                            level={single ? 3 : 4}
+                                        />
+                                    </div>
+                                ))}
+                            </Stack>
+                        </>
+                    ) : (
+                        <>
+                            {!single && (
+                                <SectionHeading level={2}>
+                                    {group.heading}
+                                </SectionHeading>
+                            )}
+                            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-4">
+                                {group.entries.map((entry) => (
+                                    <ExampleCard
+                                        key={
+                                            entry.examples[0]?.preview ??
+                                            entry.href
+                                        }
+                                        level={single ? 2 : 3}
+                                        entry={entry}
+                                    />
+                                ))}
+                            </div>
+                        </>
+                    )}
                 </section>
             ))}
         </Stack>
