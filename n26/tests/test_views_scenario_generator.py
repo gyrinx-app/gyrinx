@@ -393,7 +393,22 @@ def test_the_campaign_page_keeps_the_generator_in_shared_navigation(
     body = client.get(reverse("n26-campaign", args=[campaign.pk])).content.decode()
     assert generator_url(campaign) not in body
     assert reverse("n26-generate-scenario") in body
-    assert "Record battle" not in body
+    record = reverse("n26-campaign-add-battle", args=[campaign.pk])
+    assert f'href="{record}"' not in body
+
+
+def test_a_player_can_record_a_battle_from_the_header_or_the_battles_section(
+    client, campaign, player
+):
+    response = client.get(reverse("n26-campaign", args=[campaign.pk]))
+    page = BeautifulSoup(response.content, "html.parser")
+    record = reverse("n26-campaign-add-battle", args=[campaign.pk])
+    header, section = page.select(f'main a[href="{record}"]')
+    assert (
+        header.get_text(strip=True) == section.get_text(strip=True) == "Record a battle"
+    )
+    assert page.select("main a.bg-accent") == [header]
+    assert section == page.select_one(f'#battles a[href="{record}"]')
 
 
 class TestRecordingTheResult:
