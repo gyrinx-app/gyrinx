@@ -859,6 +859,8 @@ def campaign_log(request, pk):
     )
 
 
+@never_cache
+@vary_on_headers("Accept")
 @login_required
 def edit_campaign(request, pk):
     """Edit campaign settings, custom asset types, counters and labels."""

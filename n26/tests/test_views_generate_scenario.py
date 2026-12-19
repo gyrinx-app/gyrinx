@@ -75,6 +75,23 @@ def generated(client, campaign, **picks):
     return location, parse_qs(urlparse(location).query)
 
 
+@pytest.mark.parametrize("scoped", [False, True])
+@pytest.mark.parametrize("command", ["generate", "add_side_job"])
+def test_generator_redirects_use_the_named_route(rf, campaign, scoped, command):
+    from n26.core.views.scenarios import generate_scenario, scenario_generator
+
+    request = rf.get("/alias/", {command: "1"})
+    request.user = campaign.owner
+    if scoped:
+        response = scenario_generator(request, campaign.pk)
+        expected = reverse("n26-scenario-generator", args=[campaign.pk])
+    else:
+        response = generate_scenario(request)
+        expected = generator_url()
+    assert response.status_code == 302
+    assert response["Location"].startswith(expected + "?")
+
+
 def test_the_page_opens_with_three_components_to_roll_and_a_side_job_to_choose(
     client, campaign
 ):

@@ -18,6 +18,14 @@ RECORD = "record"
 DIALOGS = (SAVE, RECORD)
 
 
+def _generator_url(campaign):
+    return (
+        reverse("n26-scenario-generator", args=[campaign.pk])
+        if campaign
+        else reverse("n26-generate-scenario")
+    )
+
+
 def _url(here, query):
     return f"{here}?{urlencode(query)}#scenario" if query else here
 
@@ -226,11 +234,7 @@ def _render_generator(
     from n26.core.views.scenario_props import scenario_entry, scenario_picks_props
 
     data = request.GET if data is None else data
-    here = (
-        reverse("n26-scenario-generator", args=[campaign.pk])
-        if campaign
-        else reverse("n26-generate-scenario")
-    )
+    here = _generator_url(campaign)
     catalogue = request_catalogue(request)
     form = ScenarioGeneratorForm(
         data if request.method == "GET" else request.GET, catalogue=catalogue
@@ -377,7 +381,8 @@ def _generate(request, campaign=None):
         if rolls is None:
             return JsonResponse({"errors": [REROLL_REFUSED]}, status=400)
         return JsonResponse({"rolls": rolls})
-    changed = side_job_changes(request, form, request.path, connection, campaign)
+    here = _generator_url(campaign)
+    changed = side_job_changes(request, form, here, connection, campaign)
     if changed:
         return changed
     if "generate" in request.GET:
@@ -389,9 +394,7 @@ def _generate(request, campaign=None):
                 return _render_generator(
                     request, campaign=campaign, data={**form.chosen_picks(), **rolls}
                 )
-            return redirect(
-                _url(request.path, {**form.chosen_picks(), **rolls, **connection})
-            )
+            return redirect(_url(here, {**form.chosen_picks(), **rolls, **connection}))
         if legacy:
             return JsonResponse(
                 {

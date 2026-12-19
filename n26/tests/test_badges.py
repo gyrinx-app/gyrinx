@@ -722,17 +722,33 @@ class TestTheNamesOnACampaign:
         grants on requests that only write and redirect.
         """
         import ast
-        from pathlib import Path as _Path
+        import inspect
 
         from n26.core import views as n26_views
 
-        # Find the source through the package path because campaigns also names an
-        # exported view function.
-        source = (_Path(n26_views.__file__).parent / "campaigns.py").read_text()
-        tree = ast.parse(source)
-        guards = {"_any_campaign_or_404", "_own_campaign_or_404"}
+        # Follow the exported views when a workflow moves to its own module.
+        modules = {
+            inspect.getmodule(view)
+            for view in (
+                n26_views.campaign,
+                n26_views.edit_campaign,
+                n26_views.scenario_generator,
+                n26_views.save_scenario,
+            )
+        }
+        functions = (
+            node
+            for module in modules
+            for node in ast.walk(ast.parse(inspect.getsource(module)))
+            if isinstance(node, ast.FunctionDef)
+        )
+        guards = {
+            "_any_campaign_or_404",
+            "_own_campaign_or_404",
+            "_recording_campaign_or_404",
+        }
         checked, silent = [], []
-        for fn in [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]:
+        for fn in functions:
             found = [
                 call
                 for call in ast.walk(fn)
@@ -759,6 +775,7 @@ class TestTheNamesOnACampaign:
             if takes_a_post and not asks_the_method and "with_owner_badge" not in said:
                 silent.append(fn.name)
         assert len(checked) > 20, checked
+        assert {"edit_campaign", "scenario_generator", "save_scenario"} <= set(checked)
         assert not silent, (
             "These views act on a POST and leave, but fetch the campaign with "
             "the default that reads the arbitrator's badge grants for a page "
