@@ -841,7 +841,9 @@ class Operation:
             self._campaign = membership.campaign if membership else None
         return self._campaign
 
-    def join_campaign(self, campaign: Campaign) -> CampaignMembership:
+    def join_campaign(
+        self, campaign: Campaign, *, request_key: UUID | None = None
+    ) -> CampaignMembership:
         """Join a campaign and record its types as granted gang assignments.
 
         A second active campaign raises ``AlreadyInACampaign``. Rejoining the
@@ -872,7 +874,7 @@ class Operation:
         membership = CampaignMembership.objects.create(campaign=campaign, gang=gang)
         # The join and subsequent grant events must name this campaign.
         self._campaign = campaign
-        self.event(None, LedgerEvent.Kind.JOINED_CAMPAIGN)
+        self.event(None, LedgerEvent.Kind.JOINED_CAMPAIGN, request_key=request_key)
         membership.type_carrier = self._carry(campaign.campaign_type)
         membership.additions_carrier = self._carry(campaign.additions)
         membership.save(update_fields=["type_carrier", "additions_carrier", "modified"])
@@ -893,7 +895,9 @@ class Operation:
         self.reconcile_defaults(carrier, gang=self.gang)
         return carrier
 
-    def leave_campaign(self) -> CampaignMembership | None:
+    def leave_campaign(
+        self, *, request_key: UUID | None = None
+    ) -> CampaignMembership | None:
         """Close the membership and remove the campaign's grants and holdings.
 
         Release each asset with a LOST event, then remove both campaign type
@@ -931,7 +935,7 @@ class Operation:
                 self.remove(carrier)
         membership.left = _now()
         membership.save(update_fields=["left", "modified"])
-        self.event(None, LedgerEvent.Kind.LEFT_CAMPAIGN)
+        self.event(None, LedgerEvent.Kind.LEFT_CAMPAIGN, request_key=request_key)
         self._campaign = None
         return membership
 

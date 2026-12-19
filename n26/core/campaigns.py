@@ -277,7 +277,7 @@ class CampaignOperation:
         )
         return player
 
-    def answer_invitation(self, user, accepted):
+    def answer_invitation(self, user, accepted, *, command_digest=None):
         """Record the invitation's first answer and notify the arbitrator.
 
         Repeated submissions for an answered invitation make no change.
@@ -302,6 +302,7 @@ class CampaignOperation:
             if accepted
             else CampaignEvent.Kind.INVITE_DECLINED,
             about_user=user,
+            command_digest=command_digest,
         )
         word = "accepted" if accepted else "declined"
         deliver(
@@ -338,7 +339,7 @@ class CampaignOperation:
         )
         return gangs
 
-    def leave(self):
+    def leave(self, *, command_digest=None):
         """Remove the actor's accepted player membership and all their gangs.
 
         Return removed gangs, or None when the actor is absent or is the arbitrator.
@@ -354,7 +355,11 @@ class CampaignOperation:
             return None
         gangs = self._remove_gangs_of(self.actor)
         player.delete()
-        self.event(CampaignEvent.Kind.PLAYER_LEFT, about_user=self.actor)
+        self.event(
+            CampaignEvent.Kind.PLAYER_LEFT,
+            about_user=self.actor,
+            command_digest=command_digest,
+        )
         return gangs
 
     def _remove_gangs_of(self, user):
@@ -2149,7 +2154,7 @@ class CampaignOperation:
         _own_table(self.campaign, entry.table)
         remove_asset_table_entry(entry)
 
-    def add_gang(self, gang):
+    def add_gang(self, gang, *, request_key=None):
         """Join this non-archived campaign through Operation.join_campaign.
 
         The campaign lock prevents archival between validation and membership creation.
@@ -2159,13 +2164,13 @@ class CampaignOperation:
         if self.campaign.archived:
             raise Refusal(f"{self.campaign.name} is archived, so no gang can join it.")
         with operation(gang, actor=self.actor) as op:
-            membership = op.join_campaign(self.campaign)
+            membership = op.join_campaign(self.campaign, request_key=request_key)
         from n26.core.phase_credits import pay_current_phase_on_join
 
         pay_current_phase_on_join(self.campaign, gang)
         return membership
 
-    def remove_gang(self, membership):
+    def remove_gang(self, membership, *, request_key=None):
         """End a gang's membership through Operation.leave_campaign.
 
         Acquire the gang lock inside the campaign lock. Return None if the
@@ -2184,7 +2189,7 @@ class CampaignOperation:
         if membership is None:
             return None
         with operation(membership.gang, actor=self.actor) as op:
-            return op.leave_campaign()
+            return op.leave_campaign(request_key=request_key)
 
     def archive(self):
         """Remove every gang, archive the campaign and pack, and record the change.

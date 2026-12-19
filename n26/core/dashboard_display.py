@@ -4,6 +4,7 @@ from django.middleware.csrf import get_token
 from django.urls import reverse
 
 from n26.badges import svg_tree
+from n26.core.invite_pages import invitation_rows
 from n26.core.people import person_link
 from n26.core.templatetags.artwork import safe_artwork
 from n26.core.templatetags.record_tables import record_table_controls
@@ -64,21 +65,7 @@ def dashboard_panels(request, table, campaigns, invitations, tabs, selected):
             }
             for row in campaigns
         ],
-        "invitations": [
-            {
-                "id": str(invitation.pk),
-                "name": invitation.campaign.name,
-                "href": reverse("n26-campaign", args=[invitation.campaign_id]),
-                "answerHref": reverse(
-                    "n26-campaign-answer-invitation", args=[invitation.campaign_id]
-                ),
-                "owner": person_link(invitation.campaign.owner, badges)
-                if invitation.campaign.owner
-                else None,
-                "message": invitation.message,
-            }
-            for invitation in invitations
-        ],
+        "invitations": invitation_rows(invitations, badges),
         "badges": badges,
         "csrfToken": get_token(request) if invitations else "",
         "returnHref": request.get_full_path(),

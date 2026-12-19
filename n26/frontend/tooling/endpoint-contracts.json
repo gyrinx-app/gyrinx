@@ -432,5 +432,88 @@
     "django_test": "n26/tests/test_campaign_players.py::test_profile_invite_accepts_both_addresses_once",
     "react_test": "n26/frontend/islands/invite-user/InviteUser.test.tsx::keeps the message through validation and navigates after confirmation",
     "native_routes": ["users/<str:username>/invite/#write"]
+  },
+  "Campaign enrolment / reply on Home": {
+    "page": "n26-dashboard",
+    "mount": "n26/core/templates/n26/dashboard.html#dashboard-tabs",
+    "endpoint": "n26-campaign-answer-invitation#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/ui/CampaignInvitations.tsx#InvitationCard useWorkflowForm",
+      "n26/frontend/ui/CampaignInvitations.tsx#InvitationCard form form submit"
+    ],
+    "django_test": "n26/tests/test_campaign_enrolment.py::test_reply_to_invitation",
+    "react_test": "n26/frontend/islands/dashboard-tabs/DashboardTabs.test.tsx::declines an invitation on Home without losing the selected tab"
+  },
+  "Campaign enrolment / reply on Campaigns": {
+    "page": "n26-campaigns",
+    "mount": "n26/core/templates/n26/campaigns.html#campaign-invitations",
+    "endpoint": "n26-campaign-answer-invitation#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/ui/CampaignInvitations.tsx#InvitationCard useWorkflowForm",
+      "n26/frontend/ui/CampaignInvitations.tsx#InvitationCard form form submit"
+    ],
+    "django_test": "n26/tests/test_campaign_enrolment.py::test_reply_to_invitation",
+    "react_test": "n26/frontend/islands/campaign-invitations/CampaignInvitations.test.tsx::declines just the selected invitation on the campaign index"
+  },
+  "Campaign enrolment / reply on the campaign": {
+    "page": "n26-campaign",
+    "mount": "n26/core/templates/n26/campaign.html#campaign-invitations",
+    "endpoint": "n26-campaign-answer-invitation#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/ui/CampaignInvitations.tsx#InvitationCard useWorkflowForm",
+      "n26/frontend/ui/CampaignInvitations.tsx#InvitationCard form form submit"
+    ],
+    "django_test": "n26/tests/test_campaign_enrolment.py::test_reply_to_invitation",
+    "react_test": "n26/frontend/islands/campaign-invitations/CampaignInvitations.test.tsx::opens the campaign with the new permissions after replying on its page"
+  },
+  "Campaign enrolment / add a gang": {
+    "page": "n26-campaign-add-gang",
+    "mount": "n26/core/templates/n26/add_gang_to_campaign.html#campaign-gang-picker",
+    "endpoint": "n26-campaign-add-gang#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/campaign-gang-picker/CampaignGangPicker.tsx#Picker useWorkflowForm"
+    ],
+    "django_test": "n26/tests/test_campaign_enrolment.py::test_add_gang_updates_picker_once",
+    "react_test": "n26/frontend/islands/campaign-gang-picker/CampaignGangPicker.test.tsx::keeps the search and warnings after adding a gang and uses the next key"
+  },
+  "Campaign enrolment / remove from picker": {
+    "page": "n26-campaign-add-gang",
+    "mount": "n26/core/templates/n26/add_gang_to_campaign.html#campaign-gang-picker",
+    "endpoint": "n26-campaign-remove-gang#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation useWorkflowForm",
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation form Dialog save"
+    ],
+    "django_test": "n26/tests/test_campaign_enrolment.py::test_remove_gang_once",
+    "react_test": "n26/frontend/islands/campaign-gang-picker/CampaignGangPicker.test.tsx::previews losses and returns the removed gang to the filtered picker"
+  },
+  "Campaign enrolment / remove from campaign": {
+    "page": "n26-campaign-remove-gang",
+    "mount": "n26/core/templates/n26/confirm_action.html#confirm-action",
+    "endpoint": "n26-campaign-remove-gang#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation useWorkflowForm",
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation form WorkflowPage save"
+    ],
+    "django_test": "n26/tests/test_campaign_enrolment.py::test_remove_gang_once",
+    "react_test": "n26/frontend/islands/confirm-action/ConfirmAction.test.tsx::requests a new preview if gang removal would now cost more"
+  },
+  "Campaign enrolment / leave campaign": {
+    "page": "n26-leave-campaign",
+    "mount": "n26/core/templates/n26/confirm_action.html#confirm-action",
+    "endpoint": "n26-leave-campaign#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation useWorkflowForm",
+      "n26/frontend/ui/Confirmation.tsx#CommandConfirmation form WorkflowPage save"
+    ],
+    "django_test": "n26/tests/test_campaign_enrolment.py::test_leave_once",
+    "react_test": "n26/frontend/islands/confirm-action/ConfirmAction.test.tsx::leaves the campaign after reviewing the departing gangs"
   }
 }
