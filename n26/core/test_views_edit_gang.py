@@ -826,7 +826,37 @@ def test_general_returns_current_credits_and_retries_once(
     assert_reconciled(gang)
 
 
-@pytest.mark.parametrize("amount", ["-1", "79", "2147483648"])
+def test_retry_after_a_lost_settlement_refusal_can_correct_the_budget(
+    client, tester, gang
+):
+    # Credits spent without acquiring assets can exceed the current gang value.
+    with operation(gang, actor=tester) as op:
+        op.set_budget(1000)
+        op.adjust_credits(-800)
+    client.force_login(tester)
+    at = edit_url(gang)
+    page = client.get(at, **JSON).json()
+    assert page["wealth"] == page["credits"] == 200
+    data = general_data(page, name="The Locks", starting_credits="300")
+    for _ in range(2):
+        refusal = client.post(at, data, **JSON)
+        assert refusal.status_code == 422
+        assert refusal.json()["terminal"] is True
+        assert refusal.json()["previousRevision"] == page["revision"]
+        assert set(refusal.json()["errors"]) == {"starting_credits"}
+    gang.refresh_from_db()
+    assert gang.name == page["name"] and gang.starting_credits == 1000
+    assert client.get(at, **JSON).json()["revision"] == page["revision"]
+    fixed = client.post(at, {**data, "starting_credits": "950"}, **JSON)
+    assert fixed.status_code == 200
+    assert fixed.json()["form"]["credits"] == 150
+    assert client.post(at, data, **JSON).status_code == 409
+    gang.refresh_from_db()
+    assert gang.starting_credits == 950
+    assert_reconciled(gang)
+
+
+@pytest.mark.parametrize("amount", ["-", "12e", "-1", "79", "2147483648"])
 def test_rejected_general_values_do_not_touch_the_gang(
     client, tester, worth_eighty, amount
 ):

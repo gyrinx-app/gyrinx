@@ -201,8 +201,9 @@ export function General({
                         <Input
                             name="starting_credits"
                             value={form.values.starting_credits}
-                            type="number"
-                            min={0}
+                            // A number input turns incomplete amounts into an
+                            // empty string, which would grant unlimited credits.
+                            type="text"
                             inputMode="numeric"
                             placeholder="No limit"
                             rightAddon="¢"

@@ -133,9 +133,12 @@ def _save_general(request, gang, form, *, as_json):
         else:
             terminal = True
     except Refusal as error:
+        # Settlement rolled back. This shortfall cannot change without
+        # changing the budget or credits covered by the submitted revision.
+        terminal = isinstance(error, NotEnoughCredits)
         gang.refresh_from_db()
         form.add_error(
-            "starting_credits" if isinstance(error, NotEnoughCredits) else None,
+            "starting_credits" if terminal else None,
             error.public_message,
         )
     else:
@@ -203,11 +206,12 @@ def dismissed_panel(request, gang):
         "choices": [
             {
                 "key": line.key,
+                "dismissal": str(dismissal),
                 "label": line.kind_label,
                 "restoreHref": reverse("n26-restore-offer", args=[gang.pk, line.key]),
                 "requestKey": str(uuid4()),
             }
-            for line in _dismissed_gang_choices(gang)
+            for line, dismissal in _dismissed_gang_choices(gang)
         ],
     }
 
@@ -453,8 +457,9 @@ def _dismissed_gang_choices(gang):
     computed = compute(card, build_modifier_index(carriers(card)))
     choices = choice_lines(computed, host=GANG_SLOT_HOST)
     dismissed = []
-    hide_dismissed_choices(DismissedOffer.keys_for(gang), choices, removed=dismissed)
-    return dismissed
+    ids = dict(DismissedOffer.objects.filter(gang=gang).values_list("slot_key", "pk"))
+    hide_dismissed_choices(ids, choices, removed=dismissed)
+    return [(line, ids[line.key]) for line in dismissed]
 
 
 def edit_tabs(gang, current):

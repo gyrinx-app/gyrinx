@@ -1449,6 +1449,7 @@ class TestShowingDismissedOffers:
             "request_key": choice["requestKey"],
             "back": dismissed_tab(gang),
             "panel": "dismissed",
+            "dismissal": choice["dismissal"],
         }
         with patch("n26.analytics.record") as analytics:
             for _ in range(2):
@@ -1459,6 +1460,46 @@ class TestShowingDismissedOffers:
                 assert result["requestKey"] == choice["requestKey"]
                 assert result["panel"]["choices"] == []
             analytics.assert_called_once()
+        assert line.key not in dismissed_keys(gang)
+        assert_reconciled(gang)
+
+    def test_restore_is_bound_to_the_dismissal_the_owner_saw(
+        self, client, owner, gang, crew
+    ):
+        client.force_login(owner)
+        line = sheet_slots(gang)["Affiliation"]
+        headers = {"Accept": "application/json"}
+
+        def read():
+            (choice,) = client.get(dismissed_tab(gang), headers=headers).json()[
+                "choices"
+            ]
+            return {
+                "request_key": choice["requestKey"],
+                "back": dismissed_tab(gang),
+                "panel": "dismissed",
+                "dismissal": choice["dismissal"],
+            }
+
+        def restore(data):
+            return client.post(restore_url(gang, line), data, headers=headers)
+
+        client.post(dismiss_url(gang, line), {"request_key": str(uuid4())})
+        original, old_tab = read(), read()
+        assert original["dismissal"] == old_tab["dismissal"]
+        assert restore(original).json()["panel"]["choices"] == []
+        client.post(dismiss_url(gang, line), {"request_key": str(uuid4())})
+        fresh = read()
+        assert fresh["dismissal"] != original["dismissal"]
+        # A replay can acknowledge the first removal, never remove the second.
+        (current,) = restore(original).json()["panel"]["choices"]
+        assert current["dismissal"] == fresh["dismissal"]
+        for _ in range(2):
+            stale = restore(old_tab)
+            assert stale.status_code == 409 and stale.json()["terminal"] is True
+            assert stale.json()["requestKey"] == old_tab["request_key"]
+        assert read()["dismissal"] == fresh["dismissal"]
+        assert restore(fresh).json()["panel"]["choices"] == []
         assert line.key not in dismissed_keys(gang)
         assert_reconciled(gang)
 

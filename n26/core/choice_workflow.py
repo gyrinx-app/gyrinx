@@ -236,6 +236,7 @@ def change(
     back,
     campaign_dialog=False,
     table_revision=None,
+    dismissal=None,
 ):
     """Apply one actor-bound command, retaining its canonical result atomically.
 
@@ -263,6 +264,8 @@ def change(
         "back": back,
         "campaign_dialog": campaign_dialog,
     }
+    if dismissal is not None:
+        payload["dismissal"] = dismissal
     if table_revision is not None:
         payload["table_revision"] = table_revision
         if (
@@ -316,6 +319,20 @@ def change(
                         _campaign_label_or_404(gang, found, active_only=True)
                 except Http404:
                     found = None
+                if dismissal is not None:
+                    # A stale tab cannot restore a later dismissal of this slot.
+                    current = (
+                        DismissedOffer.objects.filter(gang=gang, slot_key=slot_key)
+                        .values_list("pk", flat=True)
+                        .first()
+                    )
+                    if current is None or str(current) != dismissal:
+                        result.terminal = True
+                        form.add_error(
+                            None,
+                            "This choice has changed. Review the dismissed choices.",
+                        )
+                        return result
                 if (
                     found is not None
                     and table_revision is not None

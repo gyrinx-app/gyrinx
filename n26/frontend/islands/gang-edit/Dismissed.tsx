@@ -14,6 +14,7 @@ import {
 
 type Choice = {
     key: string;
+    dismissal: string;
     label: string;
     restoreHref: string;
     requestKey: string;
@@ -40,6 +41,7 @@ export function isDismissed(
         panel.choices.every(
             (item) =>
                 !!item?.key &&
+                !!item.dismissal &&
                 !!item.label &&
                 !!item.restoreHref &&
                 !!item.requestKey,
@@ -133,12 +135,14 @@ function Restore({
     const form = useWorkflowForm({
         values: {
             request_key: choice.requestKey,
+            dismissal: choice.dismissal,
             panel: "dismissed",
             back: action + "?tab=dismissed",
         },
         csrfToken,
         commandHref: choice.restoreHref,
-        recoveryKey: "gang-restore:" + viewer + ":" + choice.restoreHref,
+        // The same slot can be dismissed again after a successful restore.
+        recoveryKey: "gang-restore:" + viewer + ":" + choice.dismissal,
         errors: {},
         onPending,
         interpret(status, data): WorkflowResult | null {
@@ -185,6 +189,7 @@ function Restore({
                 name="request_key"
                 value={form.values.request_key}
             />
+            <input type="hidden" name="dismissal" value={choice.dismissal} />
             <input type="hidden" name="panel" value="dismissed" />
             <input type="hidden" name="back" value={form.values.back} />
             <SplitRow>

@@ -14,16 +14,11 @@ import {
 import {
     Button,
     ButtonLink,
-    Field,
-    FieldErrors,
     FormActions,
     FormSection,
-    Input,
     StatusText,
-    Text,
     Stack,
 } from "../../ui";
-import { ColourPicker } from "../../ui/ColourPicker";
 import {
     PictureEditor,
     type PictureChange,

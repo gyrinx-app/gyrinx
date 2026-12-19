@@ -443,12 +443,14 @@ const general: GangEditProps = {
 const firstChoice = {
     key: "one",
     label: "Hideout",
+    dismissal: "first-hideout",
     restoreHref: "/restore/one/",
     requestKey: "key1",
 };
 const lastChoice = {
     key: "two",
     label: "Rival",
+    dismissal: "first-rival",
     restoreHref: "/restore/two/",
     requestKey: "key2",
 };
@@ -466,7 +468,7 @@ function nameInput() {
     });
 }
 function budgetInput() {
-    return screen.getByRole<HTMLInputElement>("spinbutton", {
+    return screen.getByRole<HTMLInputElement>("textbox", {
         name: "Credits budget",
     });
 }
@@ -540,6 +542,69 @@ it("saves the name, budget and colour and updates the editor", async () => {
     expect(nameInput().value).toBe("Locks");
 });
 
+it("sends incomplete credit amounts for validation without clearing the budget", async () => {
+    const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+            response(
+                { errors: { starting_credits: ["Enter a whole number."] } },
+                422,
+            ),
+        );
+    vi.stubGlobal("fetch", fetch);
+    render(<GangEdit {...general} />);
+    edit(budgetInput(), "-");
+    fireEvent.click(button("Save changes"));
+    await screen.findByText("Please fix 1 issue in the form.");
+    expect(fetch.mock.calls[0][1].body.get("starting_credits")).toBe("-");
+    expect(budgetInput().value).toBe("-");
+    expect(budgetInput().getAttribute("aria-invalid")).toBe("true");
+});
+
+it("recovers a lost restore only for the same dismissal", async () => {
+    const fetch = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("Lost reply"))
+        .mockResolvedValueOnce(
+            response({
+                outcome: "completed",
+                requestKey: "fresh",
+                panel: { ...dismissed, choices: [] },
+            }),
+        );
+    vi.stubGlobal("fetch", fetch);
+    const original = render(<GangEdit {...dismissed} />);
+    fireEvent.click(button("Restore Hideout"));
+    await screen.findByRole("button", { name: "Retry restore Hideout" });
+    original.unmount();
+    const again = render(
+        <GangEdit
+            {...dismissed}
+            choices={[{ ...firstChoice, requestKey: "second-page" }]}
+        />,
+    );
+    expect(button("Retry restore Hideout")).toBeTruthy();
+    again.unmount();
+    render(
+        <GangEdit
+            {...dismissed}
+            choices={[
+                {
+                    ...firstChoice,
+                    requestKey: "fresh",
+                    dismissal: "second-hideout",
+                },
+            ]}
+        />,
+    );
+    fireEvent.click(button("Restore Hideout"));
+    await screen.findByText("No dismissed gang choices.");
+    expect(Object.fromEntries(fetch.mock.calls[1][1].body)).toMatchObject({
+        request_key: "fresh",
+        dismissal: "second-hideout",
+    });
+});
+
 it("restores a choice and focuses the next available action", async () => {
     const fetch = vi
         .fn()
@@ -568,6 +633,7 @@ it("restores a choice and focuses the next available action", async () => {
     expect(Object.fromEntries(fetch.mock.calls[0][1].body)).toMatchObject({
         panel: "dismissed",
         request_key: "key1",
+        dismissal: "first-hideout",
         back: action + "?tab=dismissed",
     });
     fireEvent.click(button("Restore Rival"));
