@@ -1825,7 +1825,11 @@ class Operation:
     # --- composites ------------------------------------------------------
 
     def clone_miniature(
-        self, source: Miniature, *, name: str | None = None
+        self,
+        source: Miniature,
+        *,
+        name: str | None = None,
+        reviewed: dict | None = None,
     ) -> Miniature:
         """Copy a model's current state into this operation's gang.
 
@@ -1877,6 +1881,17 @@ class Operation:
                 else "Clone the gang to include this model."
             )
             raise Refusal(f"{source.name} cannot be cloned on its own. {next_step}")
+        if reviewed is not None:
+            current = plan.quote()
+            for field, label in (
+                ("count", "number of models"),
+                ("price", "price of the copy"),
+                ("available", "gang’s balance"),
+            ):
+                if reviewed.get(field) != current[field]:
+                    raise Refusal(
+                        f"The {label} has changed. Check the new figures before cloning."
+                    )
         result = self._materialise_clone_plan(
             plan,
             primary_name=name or clone_name(source.name),

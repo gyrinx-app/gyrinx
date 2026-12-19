@@ -43,6 +43,7 @@ from n26.tests.sandbox.actions import (
     op_adds_model,
     targets_gang,
 )
+from n26.tests.test_react_helpers import founding_key
 
 pytestmark = pytest.mark.django_db
 
@@ -135,7 +136,10 @@ def found_through_the_page(client, owner, gang_type):
     from n26.core.models import Gang
 
     client.force_login(owner)
-    response = client.post(reverse("n26-create-gang"), founding_post(gang_type))
+    response = client.post(
+        reverse("n26-create-gang"),
+        {"request_key": founding_key(client), **founding_post(gang_type)},
+    )
     assert response.status_code == 302
     return response, Gang.objects.get(name="The Forgotten")
 

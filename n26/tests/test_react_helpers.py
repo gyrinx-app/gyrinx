@@ -3,6 +3,7 @@
 import json
 
 from bs4 import BeautifulSoup
+from django.urls import reverse
 
 
 def island_props(response, name):
@@ -12,6 +13,12 @@ def island_props(response, name):
     assert host is not None
     assert not host.select("[data-react-name], [x-data], [hx-target]")
     return json.loads(soup.find(id=host["data-react-props"]).string)
+
+
+def founding_key(client):
+    """Use the same server-issued key as a player opening Create gang."""
+    response = client.get(reverse("n26-create-gang"))
+    return island_props(response, "create-gang")["requestKey"]
 
 
 def equip_props(response):

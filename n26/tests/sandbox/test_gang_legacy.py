@@ -29,6 +29,7 @@ from n26.library.models import (
     SlotType,
     Wargear,
 )
+from n26.tests.test_react_helpers import founding_key
 
 pytestmark = pytest.mark.django_db
 
@@ -272,6 +273,7 @@ def gang(client, owner, gang_type):
     response = client.post(
         reverse("n26-create-gang"),
         {
+            "request_key": founding_key(client),
             "name": "The Long Hunt",
             "gang_type": str(gang_type.pk),
             "starting_credits": "1000",

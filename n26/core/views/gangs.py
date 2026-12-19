@@ -23,6 +23,7 @@ from n26.core.post_cycle import links as post_cycle_links
 from n26.core.status import Status
 from n26.core.status import explains as status_explains
 from n26.core.views.changelog import CHANGELOG_TAG, changelog_entries
+from n26.core.views.creation import attempt, complete, creation_page, render_creation
 from n26.core.views.permissions import (
     _any_gang_or_404,
     _own_gang_or_404,
@@ -1229,7 +1230,12 @@ def _create_gang_form_props(request, form):
     from django.middleware.csrf import get_token
 
     from n26.badges import svg_tree
+    from n26.core.people import person_link
     from n26.core.templatetags.artwork import safe_artwork
+
+    badges = {}
+    owner = person_link(request.user, badges)
+    owner["badge"] = badges.get(owner["badge"])
 
     def field_props(name):
         field = form[name]
@@ -1244,6 +1250,8 @@ def _create_gang_form_props(request, form):
         return {**field_props(name), "value": "" if value is None else str(value)}
 
     return {
+        "owner": owner,
+        "cancelUrl": reverse("n26-gangs"),
         "action": reverse("n26-create-gang"),
         "submitLabel": "Create gang",
         "csrfToken": get_token(request),
@@ -1266,75 +1274,54 @@ def _create_gang_form_props(request, form):
     }
 
 
-@login_required
+@creation_page
 def create_gang(request):
-    """Create a gang and its founding assignment in one transaction.
-
-    Validate gang-type staging access and the starting budget. After founding,
-    show only gang-hosted arrival questions before opening the new sheet.
-    """
+    """Found a gang once and open only its unresolved gang-level questions."""
     from n26.analytics import EventVerb, N26Noun, record
     from n26.core.arrivals import onward
+    from n26.core.creation import found_gang
     from n26.core.forms import CreateGangForm
-    from n26.core.models import Gang
-    from n26.core.operations import operation
     from n26.core.render import GANG_SLOT_HOST
     from n26.library.staged import sees_staged
 
-    # Use the same staged-type access in initial choices and submitted form validation.
-    shown = sees_staged(request.user)
-    if request.method == "POST":
-        form = CreateGangForm(request.POST, include_staged=shown)
-        if form.is_valid():
-            from django.db import transaction
-
-            from n26.write_pause import write_guard
-
-            budget = form.cleaned_data["starting_credits"]
-            gang_type = form.cleaned_data["gang_type"]
-            if budget is None:
-                budget = gang_type.starting_credits
-            with transaction.atomic(), write_guard():
-                gang = Gang.objects.create(
-                    name=form.cleaned_data["name"],
-                    gang_type=gang_type,
-                    owner=request.user,
-                    starting_credits=budget,
-                    credits=budget or 0,
-                    colour=form.cleaned_data["colour"],
-                )
-                with operation(gang, actor=request.user) as op:
-                    op.found(gang_type)
-            # Record analytics after the founding transaction succeeds.
+    form = CreateGangForm(
+        request.POST if request.method == "POST" else None,
+        include_staged=sees_staged(request.user),
+    )
+    submission = attempt(
+        request, form, lambda _reviewed: found_gang(request.user, form)
+    )
+    if submission.response is not None:
+        return submission.response
+    if created := submission.created:
+        gang = created.gang
+        if submission.applied:
             record(
                 request,
                 N26Noun.GANG,
                 EventVerb.CREATE,
                 gang,
-                gang_type=gang_type.name,
-                starting_credits=budget,
+                gang_type=gang.gang_type.name,
+                starting_credits=gang.starting_credits,
             )
-            messages.success(request, f"Founded {gang.name}.")
-            # Route founding through gang-hosted interstitials only.
-            # Model questions belong to the acquisition that introduces each model.
-            return redirect(
-                onward(
-                    request,
-                    gang,
-                    op,
-                    reverse("n26-gang", args=[gang.pk]),
-                    hosts={GANG_SLOT_HOST},
-                )
-            )
-    else:
-        form = CreateGangForm(include_staged=shown)
+        target = onward(
+            request,
+            gang,
+            created,
+            reverse("n26-gang", args=[gang.pk]),
+            hosts={GANG_SLOT_HOST},
+        )
+        return complete(request, submission, target, f"Founded {gang.name}.")
 
-    return render(
+    return render_creation(
         request,
         "n26/create_gang.html",
         {
             "form": form,
-            "create_gang": _create_gang_form_props(request, form),
+            "create_gang": {
+                **_create_gang_form_props(request, form),
+                **submission.props,
+            },
         },
     )
 

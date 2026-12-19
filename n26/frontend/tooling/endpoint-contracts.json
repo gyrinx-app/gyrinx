@@ -1117,5 +1117,47 @@
     ],
     "django_test": "n26/core/test_print_setups.py::test_save_and_print_share_one_selection",
     "react_test": "n26/frontend/islands/print-picker/PrintSetup.test.tsx::saves a named setup in place with only the selected weapons"
+  },
+  "Gangs / Create a gang": {
+    "page": "n26-create-gang",
+    "mount": "n26/core/templates/n26/create_gang.html#create-gang",
+    "endpoint": "n26-create-gang-command#write",
+    "success": "navigate",
+    "native_routes": ["n26-create-gang#write"],
+    "client_sites": [
+      "n26/frontend/creation/useCreation.ts#useCreation useWorkflowForm",
+      "n26/frontend/islands/create-gang/CreateGang.tsx#CreateGang form CommandFormPage command",
+      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage save"
+    ],
+    "django_test": "n26/core/test_creation.py::test_found_once",
+    "react_test": "n26/frontend/islands/create-gang/CreateGang.test.tsx::submits a chosen type and opens the founding questions"
+  },
+  "Gangs / Clone a gang": {
+    "page": "n26-clone-gang",
+    "mount": "n26/core/templates/n26/clone_gang.html#clone-form",
+    "endpoint": "n26-clone-gang-command#write",
+    "success": "navigate",
+    "native_routes": ["n26-clone-gang#write"],
+    "client_sites": [
+      "n26/frontend/creation/useCreation.ts#useCreation useWorkflowForm",
+      "n26/frontend/islands/clone-form/CloneForm.tsx#CloneForm form CommandFormPage command",
+      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage save"
+    ],
+    "django_test": "n26/core/test_creation.py::test_shared_gang_copy",
+    "react_test": "n26/frontend/islands/clone-form/CloneForm.test.tsx::saves a gang copy and opens its sheet once"
+  },
+  "Gangs / Clone a model": {
+    "page": "n26-clone-fighter",
+    "mount": "n26/core/templates/n26/clone_fighter.html#clone-form",
+    "endpoint": "n26-clone-fighter-command#write",
+    "success": "navigate",
+    "native_routes": ["n26-clone-fighter#write"],
+    "client_sites": [
+      "n26/frontend/creation/useCreation.ts#useCreation useWorkflowForm",
+      "n26/frontend/islands/clone-form/CloneForm.tsx#CloneForm form CommandFormPage command",
+      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage save"
+    ],
+    "django_test": "n26/core/test_creation.py::test_model_copy",
+    "react_test": "n26/frontend/islands/clone-form/CloneForm.test.tsx::accepts a revised price before opening the copied model"
   }
 }

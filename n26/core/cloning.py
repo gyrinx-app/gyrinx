@@ -36,6 +36,16 @@ class ClonePlan:
         """Credits represented by the entries in this snapshot."""
         return sum(entry.paid for entry in self._standing_entries())
 
+    def quote(self):
+        """The charge, balance and number of models the player can review."""
+        return {
+            "price": self.copied_spend,
+            "available": None
+            if self.source_gang.credits_unlimited
+            else self.source_gang.credits,
+            "count": len(self.miniatures),
+        }
+
     @property
     def copied_rating(self):
         """Rating represented by the entries in this snapshot."""

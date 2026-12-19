@@ -1,13 +1,14 @@
 {% extends "n26/layouts/base.html" %}
 {% load navigation react %}
 {% comment %}
-Clone the gang's standing state under a new name. The island posts this view's
-form. Cancel returns to the source without writing.
+Clone a gang or check a previous save after its source disappears.
 {% endcomment %}
-{% block head_title %}Clone {{ source.name }}{% endblock head_title %}
+{% block head_title %}{{ clone_form.title }}{% endblock head_title %}
 {% block nav_switcher %}
-    {% gang_switcher source as gang_switcher_ %}
-    <c-n26.quick-switcher.of :switcher="gang_switcher_" hotkey="f" />
+    {% if source %}
+        {% gang_switcher source as gang_switcher_ %}
+        <c-n26.quick-switcher.of :switcher="gang_switcher_" hotkey="f" />
+    {% endif %}
 {% endblock nav_switcher %}
 {% block nav_items %}
     {% include "n26/_nav.html" with here="gangs" %}

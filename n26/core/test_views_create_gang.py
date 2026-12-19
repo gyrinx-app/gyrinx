@@ -11,7 +11,7 @@ from django.urls import reverse
 
 from n26.core.models import Gang
 from n26.library.models import GangType
-from n26.tests.test_react_helpers import island_props
+from n26.tests.test_react_helpers import founding_key, island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -136,6 +136,7 @@ class TestPickingATypeFromTheGrid:
         response = client.post(
             reverse("n26-create-gang"),
             {
+                "request_key": founding_key(client),
                 "name": "Rust in Peace",
                 "gang_type": str(undrawn.pk),
                 "starting_credits": "",
@@ -154,6 +155,7 @@ class TestPickingATypeFromTheGrid:
         response = client.post(
             reverse("n26-create-gang"),
             {
+                "request_key": founding_key(client),
                 "name": "Nowhere Gang",
                 "gang_type": "01JQZ0000000000000000000000",
                 "starting_credits": "",
@@ -171,6 +173,7 @@ class TestPickingATypeFromTheGrid:
         response = client.post(
             reverse("n26-create-gang"),
             {
+                "request_key": founding_key(client),
                 "name": "Poisoned Paint",
                 "gang_type": str(drawn.pk),
                 "starting_credits": "",
@@ -194,6 +197,7 @@ class TestPickingATypeFromTheGrid:
         response = client.post(
             reverse("n26-create-gang"),
             {
+                "request_key": founding_key(client),
                 "name": "",
                 "gang_type": str(drawn.pk),
                 "starting_credits": "425",
@@ -242,6 +246,7 @@ class TestPickingATypeFromTheGrid:
         response = client.post(
             reverse("n26-create-gang"),
             {
+                "request_key": founding_key(client),
                 "name": "Rust in Peace",
                 "gang_type": str(gang_type.pk),
                 "starting_credits": submitted,
@@ -297,6 +302,7 @@ class TestATypeAnAuthorHasTurnedOff:
         response = client.post(
             reverse("n26-create-gang"),
             {
+                "request_key": founding_key(client),
                 "name": "Meat Market",
                 "gang_type": str(gone.pk),
                 "starting_credits": "",
@@ -314,6 +320,7 @@ class TestATypeAnAuthorHasTurnedOff:
         response = client.post(
             reverse("n26-create-gang"),
             {
+                "request_key": founding_key(client),
                 "name": "Meat Market",
                 "gang_type": str(shut.pk),
                 "starting_credits": "",

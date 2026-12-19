@@ -52,6 +52,7 @@ class CreateGangForm(forms.Form):
     starting_credits = forms.IntegerField(
         required=False,
         min_value=0,
+        max_value=2**31 - 1,
         label="Starting credits",
         help_text="Choose a gang type to see its budget.",
     )
