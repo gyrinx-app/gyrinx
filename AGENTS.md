@@ -197,6 +197,10 @@ pytest `FAILURES` excerpt.
   for mobile screens first, then add layouts for wider screens.
 - Validate any user-provided return target with `safe_redirect`,
   `get_return_url`, or the helpers in [`gyrinx/http.py`](gyrinx/http.py).
+  `no-unsafe-redirect` rejects `redirect()` or `HttpResponseRedirect()`
+  when the destination is a raw `request.GET`, `request.POST`, or
+  `request.META` lookup. A URL stored on another name is outside that
+  check.
 - A new `|safe` in a template fails the `safe` rule
   (`python scripts/rule_checks.py`). Use `safe_rich_text`, which returns a
   safe string, or leave the value auto-escaped.

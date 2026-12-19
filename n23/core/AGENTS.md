@@ -41,7 +41,9 @@ into N+1 territory silently in dev and shows up only under load.
   `build_safe_url` and `get_return_url`; the model-agnostic queryset helpers
   (`search_queryset`, `toggle_membership`) live in
   [gyrinx/querysets.py](../../gyrinx/querysets.py). What stays in [utils.py](utils.py)
-  is the edition's own list query helpers.
+  is the edition's own list query helpers. `no-unsafe-redirect` rejects
+  `redirect()` or `HttpResponseRedirect()` when the destination is a raw
+  request lookup. A URL stored on another name is outside that check.
 
 ## Tests
 

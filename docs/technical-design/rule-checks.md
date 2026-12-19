@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 27 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 30 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -130,6 +130,23 @@ imports stay with Reactor.
   `n26/library/merging.py`, where an update changes an assignable column
   or weapon profile and leaves hosts and roots alone. Other models do
   use `bulk_update`.
+- `Assignment`, `LedgerEntry`, and `LedgerEvent` queryset creates.
+  `no-ledger-create-outside-operation`. A queryset stored on another
+  name is outside the pattern. The rule ignores test modules,
+  `n26/core/operations.py`, `n26/library/merging.py`,
+  `n26/core/campaign_packs.py`, `n26/core/counter_activation.py`, and
+  `scripts/rehearse_counter_activation.py`.
+- `Assignment` queryset `delete`, and `LedgerEntry` or `LedgerEvent`
+  queryset `update`, `bulk_update`, and `delete`.
+  `no-ledger-queryset-mutate-outside-operation`. A queryset stored on
+  another name is outside the pattern. The rule ignores test modules,
+  migrations, and the named conversion and maintenance writers.
+- `redirect()` or `HttpResponseRedirect()` whose destination is a raw
+  `request.GET`, `request.POST`, or `request.META` lookup, including
+  `or` / `and` around that lookup. `no-unsafe-redirect`. Pass the
+  value through `safe_redirect` or `get_return_url`. A URL stored on
+  another name is outside the pattern. An f-string that interpolates a
+  lookup into a trusted path stays allowed.
 
 ### Template and markup patterns
 
@@ -469,7 +486,15 @@ second toolchain.
 receiver only, so an `Assignment` lookup inside another model's
 arguments is not a match. A queryset stored on another name is outside
 that pattern. The assignment rule ignores test
-modules and `n26/library/merging.py`. Ruff `TID251` still fails a local
+modules and `n26/library/merging.py`.
+`no-ledger-create-outside-operation` matches `create`, `get_or_create`,
+`update_or_create`, and `bulk_create` on those three models.
+`no-ledger-queryset-mutate-outside-operation` matches `Assignment`
+queryset `delete`, and `LedgerEntry` or `LedgerEvent` queryset `update`,
+`bulk_update`, and `delete`. `no-unsafe-redirect` matches `redirect` or
+`HttpResponseRedirect` when an argument is a raw request lookup, or
+`or` / `and` around one. A URL stored on another name is outside that
+pattern. Ruff `TID251` still fails a local
 `ModelForm` alias, because the import or the `forms.ModelForm` assignment
 is itself a banned reference. The queryset gap is the one this rule
 leaves, and it is not worth a custom walker.
@@ -1031,6 +1056,34 @@ scripts it deletes. Do not combine them.
     `--self-test` uses `scripts/rule_checks/examples/inline-colour/`.
     The same `rule-checks` hook and ci-checks step run it. The hook's
     `files` pattern already includes `*.html`.
+28. **Ledger queryset creates.** Done.
+    `no-ledger-create-outside-operation` matches `create`,
+    `get_or_create`, `update_or_create`, and `bulk_create` on
+    `Assignment`, `LedgerEntry`, and `LedgerEvent`, including a filter
+    chain. A queryset stored on another name is outside the pattern.
+    The rule ignores test modules, `n26/core/operations.py`,
+    `n26/library/merging.py`, `n26/core/campaign_packs.py`,
+    `n26/core/counter_activation.py`, and
+    `scripts/rehearse_counter_activation.py`. `npm run lint:ast` proves
+    `scripts/rule_checks/examples/no-ledger-create-outside-operation/`.
+29. **Ledger queryset writes.** Done.
+    `no-ledger-queryset-mutate-outside-operation` matches `delete` on
+    an `Assignment` queryset, and `update`, `bulk_update`, and `delete`
+    on a `LedgerEntry` or `LedgerEvent` queryset. A queryset stored on
+    another name is outside the pattern. The rule ignores test modules,
+    migrations, `n26/library/merging.py`, `n26/library/deletion.py`,
+    and the named maintenance writers. `Assignment` queryset `update`
+    stays on `no-assignment-queryset-update`. `npm run lint:ast` proves
+    `scripts/rule_checks/examples/no-ledger-queryset-mutate-outside-operation/`.
+30. **Unvalidated request redirects.** Done. `no-unsafe-redirect`
+    matches `redirect` or `HttpResponseRedirect` when an argument is
+    `request.GET.get(...)`, `request.POST.get(...)`, `request.GET[...]`,
+    `request.POST[...]`, or `request.META.get(...)`, including `or` /
+    `and` around that lookup. Pass the value through `safe_redirect` or
+    `get_return_url`. A URL stored on another name is outside the
+    pattern. An f-string that interpolates a lookup into a trusted path
+    stays allowed. `npm run lint:ast` proves
+    `scripts/rule_checks/examples/no-unsafe-redirect/`.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.

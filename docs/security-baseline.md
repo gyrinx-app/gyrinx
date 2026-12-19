@@ -55,7 +55,7 @@ Bandit is configured in `pyproject.toml`:
 
 ### Input Validation
 
-- Use `safe_redirect()` helper for all redirect URLs to prevent open redirect vulnerabilities
+- Use `safe_redirect()` helper for all redirect URLs to prevent open redirect vulnerabilities. `no-unsafe-redirect` fails `redirect()` or `HttpResponseRedirect()` when the destination is a raw request lookup.
 - Validate user input at form level using Django forms
 - Sanitise HTML content with appropriate filters
 

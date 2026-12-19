@@ -52,5 +52,7 @@ prove fail no-ledger-create-outside-operation "${EXAMPLES}/no-ledger-create-outs
 prove pass no-ledger-create-outside-operation "${EXAMPLES}/no-ledger-create-outside-operation/ok.py" 0
 prove fail no-ledger-queryset-mutate-outside-operation "${EXAMPLES}/no-ledger-queryset-mutate-outside-operation/fail.py" 9
 prove pass no-ledger-queryset-mutate-outside-operation "${EXAMPLES}/no-ledger-queryset-mutate-outside-operation/ok.py" 0
+prove fail no-unsafe-redirect "${EXAMPLES}/no-unsafe-redirect/fail.py" 6
+prove pass no-unsafe-redirect "${EXAMPLES}/no-unsafe-redirect/ok.py" 0
 
 "$SG" scan --color=never --globs '!scripts/rule_checks/examples/**' .

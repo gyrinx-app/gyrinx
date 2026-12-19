@@ -39,6 +39,9 @@ for the specifics.
 (`safe`). Use `safe_rich_text`, which returns a safe string, or leave the value
 auto-escaped. Always validate redirect targets from user input with
 `safe_redirect` / `get_return_url` (`gyrinx/http.py`).
+`no-unsafe-redirect` fails `redirect()` or `HttpResponseRedirect()` when
+the destination is a raw `request.GET`, `request.POST`, or `request.META`
+lookup.
 
 **Microcopy is plain, explicit, and invisible.** The canonical rules are in
 `.agents/skills/microcopy/SKILL.md`. The human-written marketing sections
