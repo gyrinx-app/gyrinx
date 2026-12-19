@@ -4,10 +4,11 @@
 The default slot is drawn twice: once in the drawer and once in the noscript strip.
 The switcher hides nested noscript so it does not stack with this bar's fallback nav.
 Print CSS in app.css hides the whole header.
-The bar background is set outside the utility layer in app.css, so kit background utilities do not replace it.
+The bar has a fixed dark background in app.css. Keep its controls in dark mode even on light pages.
 unread fills the badge and the trigger's accessible name together.
 heading must be a slot. A Django block inside a Cotton attribute never runs.
 Reserve space for the trigger when both a heading and a switcher are present.
+On phones the edition links and the account icon share space with the page name.
 Use n26-nav-pair to leave room for two targets and the page scrollbar on narrow screens.
 Pass :unread so it arrives a number. Written without the colon, the string 0 is true and draws a badge for an empty inbox.
 aria-label replaces the trigger's inner text, so a screen reader never reads the badge inside.
@@ -35,9 +36,9 @@ The drawer's root is display:contents, so the burger sits in this row. The panel
     class=""
 />
 
-<header {{ attrs }} class="n26-site-nav {% if sticky %}sticky top-0{% else %}relative{% endif %}
+<header {{ attrs }} class="n26-site-nav dark {% if sticky %}sticky top-0{% else %}relative{% endif %}
                            z-40 w-full border-b border-ink-200 dark:border-ink-800 {{ class }}">
-    <div class="flex h-14 items-center gap-2 px-4 max-[21rem]:has-[.n26-nav-pair]:px-2">
+    <div class="flex h-14 items-center gap-2 px-4{% if account %} max-sm:gap-1 max-[21rem]:px-2{% else %} max-[21rem]:has-[.n26-nav-pair]:px-2{% endif %}">
 
         <a href="{{ href }}" class="n26-site-brand shrink-0 focus-ring"{% if title %} aria-label="{{ title }}"{% endif %}>
             {% if logo %}{{ logo }}{% endif %}
@@ -57,7 +58,7 @@ The drawer's root is display:contents, so the burger sits in this row. The panel
             </span>
         {% endif %}
 
-        <div class="ml-auto flex shrink-0 items-center gap-2 max-[21rem]:peer-has-[.n26-nav-pair]:gap-1{% if heading.strip and switcher.strip and not account %} max-[21rem]:gap-1{% endif %}">
+        <div class="ml-auto flex shrink-0 items-center gap-2{% if account %} max-sm:gap-1{% elif heading.strip and switcher.strip %} max-[21rem]:gap-1{% else %} max-[21rem]:peer-has-[.n26-nav-pair]:gap-1{% endif %}">
             {{ actions }}
 
             {% if account %}
@@ -66,17 +67,18 @@ The drawer's root is display:contents, so the burger sits in this row. The panel
                         <button type="button"
                                 aria-label="{{ menu_label }}{% if unread %} — {{ unread }} unread notification{{ unread|pluralize }}{% endif %}"
                                 title="{{ menu_label }}"
-                                class="relative inline-flex cursor-pointer items-center gap-1.5 rounded-control px-2.5 py-1.5
+                                class="relative inline-flex cursor-pointer items-center gap-1.5 rounded-control p-2 sm:px-2.5 sm:py-1.5
                                        text-sm font-medium text-ink-600 hover:bg-ink-100 focus-ring
                                        dark:text-ink-300 dark:hover:bg-ink-800">
 
                             <span class="hidden max-w-40 truncate sm:inline">{{ user_label }}</span>
-                            <span class="n26-icon-only gap-0.5">
+                            <span class="n26-icon-only gap-0.5 max-sm:hidden">
                                 <c-n26.icon name="ellipsis-vertical" class="size-4" />
                                 <c-n26.icon name="chevron-down" class="size-3" stroke_width="2.5" />
                             </span>
 
-                            <c-n26.count-badge :count="unread" class="absolute -top-0.5 -right-0.5" />
+                            <c-n26.icon name="user-round" class="size-5 sm:hidden" />
+                            <c-n26.count-badge :count="unread" class="absolute -top-2 -right-0.5" />
                         </button>
                     </span>
                 {% endreact_host %}

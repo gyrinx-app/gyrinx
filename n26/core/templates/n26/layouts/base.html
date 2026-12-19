@@ -124,9 +124,7 @@ impersonation state, gtm_container_id, messages and user.
                                      id="site-banner-{{ banner.id }}" />
         {% endif %}
         {% comment %}
-        Keep the header dark independently of the page theme; the teleported drawer
-        inherits the page theme. Put nav_heading inside c-slot because Cotton parses
-        attributes before Django blocks.
+        Put nav_heading inside c-slot because Cotton parses attributes before Django blocks.
         {% endcomment %}
         {% comment %}
         Bind the shared inbox count as a number: the string "0" is truthy and would
@@ -142,8 +140,7 @@ impersonation state, gtm_container_id, messages and user.
                             href="{% n26_home user %}"
                             sticky="1"
                             :unread="unread_notification_count"
-                            :account="account_menu_"
-                            class="dark">
+                            :account="account_menu_">
                 {% comment %}
                 Use a slot for the badge markup so it is not escaped as an attribute.
                 Set :linked="False" to avoid nesting a link inside the account button.

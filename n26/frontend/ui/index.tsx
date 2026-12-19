@@ -1444,6 +1444,11 @@ export function SiteNavAccount({
                     strokeWidth={2.5}
                 />
             </span>
+            <Icon
+                name="user-round"
+                className={recipe.mobileIcon}
+                strokeWidth={1.7}
+            />
             <CountBadge count={unread} className={recipe.badge} />
         </>
     );
