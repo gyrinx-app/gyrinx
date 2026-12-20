@@ -114,6 +114,12 @@
     }
 }
 
+/* Keep the fighter card on the same grid across Edit, Equip and Options,
+   including when there is no companion panel. */
+@utility n26-model-overview {
+    @apply grid items-start gap-4 lg:grid-cols-2;
+}
+
 @utility n26-form-section-card {
     @apply rounded-box border border-box-border bg-white p-4 sm:p-6 dark:bg-surface;
 }

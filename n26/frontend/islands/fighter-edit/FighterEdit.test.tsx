@@ -180,7 +180,7 @@ test.each([
             name: "This model's screens",
         });
         expect(
-            modelCard.compareDocumentPosition(tabs) &
+            tabs.compareDocumentPosition(modelCard) &
                 Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy();
         const field = screen.getByRole("textbox", { name: title });

@@ -13,7 +13,7 @@ import {
     FieldErrors,
     GangFigures,
     ModelCard,
-    ModelScreenTabs,
+    type ModelScreenTab,
     QuickSwitcher,
     UserLink,
     ModelHeader,
@@ -38,7 +38,7 @@ export type ModelOptionsProps = {
     gangHref: string;
     figures: ComponentProps<typeof GangFigures>["data"] | null;
     card: ModelCardData | null;
-    tabs: ComponentProps<typeof ModelScreenTabs>["tabs"];
+    tabs: ModelScreenTab[];
     switcher: ComponentProps<typeof QuickSwitcher> | null;
     groups: Group[];
     values: {
@@ -253,6 +253,7 @@ export function ModelOptions(
         <div data-busy="off">
             <ModelHeader
                 title={props.name}
+                tabs={props.tabs}
                 lead={props.role || undefined}
                 trailing={
                     props.switcher ? (
@@ -274,16 +275,15 @@ export function ModelOptions(
                     ) : undefined
                 }
             >
-                <div className="lg:max-w-1/2">
-                    {props.card && (
+                {props.card && (
+                    <div className="n26-model-overview">
                         <ModelCard
                             card={props.card}
                             csrfToken={props.csrfToken}
                             frozen={workflow.frozen}
                         />
-                    )}
-                </div>
-                <ModelScreenTabs tabs={props.tabs} className="" />
+                    </div>
+                )}
             </ModelHeader>
             {props.messages.map((message, index) => (
                 <Alert key={index} tone={message.tone}>

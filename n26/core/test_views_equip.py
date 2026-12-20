@@ -2370,12 +2370,9 @@ class TestTheLibraryTabsQueryBudget:
 
 
 class TestTheCardAboveTheListing:
-    """The Equip screen draws the model's card above its tabs — the same
-    card the Edit face draws, its controls out — so what the model holds
-    and what it makes of them are in view while buying.
-    """
+    """Fighter equipment includes the editable card above the listing."""
 
-    def test_the_card_sits_between_the_header_and_the_tabs(
+    def test_the_page_supplies_the_fighter_card_and_current_tab(
         self, client, tester, fighter, house_list
     ):
         client.force_login(tester)

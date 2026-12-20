@@ -18,7 +18,6 @@ import {
 import { ActionMenu } from "../../ui/ActionMenu";
 import { ModelCard } from "../../ui/ModelCard";
 import type { CardChoiceControl } from "../../ui/ModelPreview";
-import { ModelScreenTabs } from "../../ui/ModelScreenTabs";
 import { PictureEditor, type PictureEditorProps } from "../../ui/PictureEditor";
 import { FighterActivity, FighterHistory } from "./Activity";
 import {
@@ -425,8 +424,16 @@ export function FighterEdit(initial: FighterEditProps) {
                         />
                     }
                     actions={<GangFigures data={page.figures} />}
+                    tabs={page.tabs}
+                    tabActions={
+                        <ActionMenu
+                            items={page.menu}
+                            label="More actions"
+                            align="end"
+                        />
+                    }
                 >
-                    <div className="grid items-start gap-4 lg:grid-cols-2">
+                    <div className="n26-model-overview">
                         <div className="min-w-0" id="n26-model-card-host">
                             <ModelCard
                                 card={page.card}
@@ -443,18 +450,6 @@ export function FighterEdit(initial: FighterEditProps) {
                                 actionUrl={page.here}
                                 pendingCounter={pendingCounter}
                                 onTrackProgression={(id) => void track(id)}
-                            />
-                        </div>
-                    </div>
-                    <div className="flex items-stretch">
-                        <div className="min-w-0 flex-1">
-                            <ModelScreenTabs tabs={page.tabs} className="" />
-                        </div>
-                        <div className="flex shrink-0 items-end pl-2">
-                            <ActionMenu
-                                items={page.menu}
-                                label="More actions"
-                                align="end"
                             />
                         </div>
                     </div>

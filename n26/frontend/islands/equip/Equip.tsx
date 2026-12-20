@@ -21,6 +21,7 @@ import {
     GangFigures,
     UserLink,
     WorkflowLayout,
+    ModelHeader,
     EquipmentModel,
     EquipmentBudget,
     QuickSwitcher,
@@ -325,6 +326,7 @@ export function Equip(initial: EquipProps & { sheetHref?: string }) {
         />
     );
     if (initial.sheetHref) return command;
+    const Layout = page.model ? ModelHeader : WorkflowLayout;
     const content = (
         <div
             ref={root}
@@ -349,8 +351,8 @@ export function Equip(initial: EquipProps & { sheetHref?: string }) {
                     event.preventDefault();
             }}
         >
-            <WorkflowLayout
-                fullWidth={!!page.model}
+            <Layout
+                tabs={page.model?.tabs}
                 title={page.model?.name || "Equip"}
                 trailing={
                     page.model ? (
@@ -596,7 +598,7 @@ export function Equip(initial: EquipProps & { sheetHref?: string }) {
                         )}
                     />
                 </div>
-            </WorkflowLayout>
+            </Layout>
             {command}
         </div>
     );
