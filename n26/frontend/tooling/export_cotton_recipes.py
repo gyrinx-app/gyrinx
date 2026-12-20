@@ -2760,6 +2760,7 @@ def recipes():
                 "layers",
                 "flag",
                 "circle-fading-arrow-up",
+                "cat",
                 "trash-2",
                 "printer",
                 "dices",

@@ -281,6 +281,7 @@ def _json(request):
 def _command(request, gang, kind, links, *, back):
     as_json = _json(request)
     data = request.POST
+    sheet = as_json and kind == FOUNDING and data.get("source") == "sheet"
     key = None
     if as_json or "request_key" in data:
         try:
@@ -329,6 +330,15 @@ def _command(request, gang, kind, links, *, back):
     except Refusal as error:
         if as_json:
             if isinstance(error, TradeConflict):
+                if sheet:
+                    return JsonResponse(
+                        {
+                            "requestKey": str(key),
+                            "code": "sheet_changed",
+                            "error": error.public_message,
+                        },
+                        status=409,
+                    )
                 gang = _own_gang_or_404(request, gang.pk)
                 if links.ended(gang):
                     return JsonResponse(
@@ -368,6 +378,10 @@ def _command(request, gang, kind, links, *, back):
             else {"action": kind, "act": data.get("act")}
         )
         record(request, N26Noun.GANG, EventVerb.UPDATE, gang, **detail)
+    if sheet:
+        return JsonResponse(
+            {"requestKey": str(key), "message": result.message, "replay": result.replay}
+        )
     finishing = kind == VISIT and data.get("act") == "finish"
     resume = links.resume if finishing and (links.expected or not as_json) else ""
     if not as_json or resume:
@@ -434,5 +448,19 @@ def gang_founding_action(request, pk):
         request, request.POST.get("return_url") or request.GET.get("return_url")
     ) or reverse("n26-gang", args=[gang.pk])
     if request.method == "GET":
+        if _json(request):
+            state = TradePoints(gang)
+            latest = gang.latest_founding_activity()
+            return JsonResponse(
+                {
+                    "act": state.founding_action,
+                    "activity": str(latest.pk) if latest else "",
+                    "revision": state.founding_revision,
+                    "allowances": [
+                        {"name": row.model.name, "remaining": row.remaining}
+                        for row in state.allowances
+                    ],
+                }
+            )
         return HttpResponseRedirect(back)
     return _command(request, gang, FOUNDING, _links(request, gang), back=back)

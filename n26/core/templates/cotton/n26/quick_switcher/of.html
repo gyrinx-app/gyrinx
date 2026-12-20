@@ -38,6 +38,7 @@ The body is what shows until the island mounts, and all that shows without JavaS
                 </c-ui.button>
             </c-n26.button-group>
             <noscript>
+                <style>[data-quick-switcher] button[aria-haspopup="menu"] { display: none !important; }</style>
                 <div class="mt-2 w-72 max-w-full overflow-hidden rounded-box border border-box-border">
                     {% for item in switcher.items %}
                         <a href="{{ item.href }}"

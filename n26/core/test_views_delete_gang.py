@@ -8,6 +8,7 @@ left alone.
 """
 
 import pytest
+from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 from django.urls import reverse
 
@@ -107,18 +108,14 @@ class TestBeingAsked:
     def test_the_heading_offers_nowhere_else_to_go(
         self, client, tester, gang, delete_url
     ):
-        """A confirmation is a considered stop. The form wrapper can put a
-        switcher beside its heading, and this page does not take it up: a
-        control offering somewhere else to be, on the screen asking whether
-        you meant it, is an answer to a question nobody asked. The bar's
-        own switcher is the one on the page, and it is the chrome's rather
-        than this screen's.
-        """
+        """Only the navigation bar offers a gang switcher during deletion."""
         client.force_login(tester)
-        body = client.get(delete_url).content.decode()
+        page = BeautifulSoup(client.get(delete_url).content, "html.parser")
 
-        assert body.count('aria-haspopup="menu"') == 1
-        assert "Switch to another gang" in body
+        (switcher,) = page.select('[aria-haspopup="menu"]')
+        assert switcher.name == "button"
+        assert switcher["aria-label"] == "Switch to another gang"
+        assert switcher.find_parent("main") is None
 
     def test_the_way_out_is_on_the_page(self, client, tester, gang, delete_url):
         """Cancel goes back to the sheet the click came from — a

@@ -246,7 +246,7 @@ def test_the_prompt_covers_unlimited_and_above_budget_gangs(
                 == "Use campaign budget — 1000¢"
             )
             assert (
-                "This gang currently has unlimited credits. Set a budget using the options below:"
+                "After paying for the roster and stash, the gang would have 1000¢ left."
                 in soup.get_text()
             )
         else:
@@ -387,7 +387,9 @@ def test_a_budget_that_cannot_cover_the_gang_keeps_the_prompt_and_budget(
     )
     assert response.redirect_chain == [(reverse("n26-gang", args=[gang.pk]), 302)]
     assert "200¢ short" in response.content.decode()
-    assert "Use campaign budget — 1000¢" in response.content.decode()
+    assert "200¢ over the 1000¢ campaign budget." in response.content.decode()
+    assert "Use campaign budget" not in response.content.decode()
+    assert "Use a custom budget" in response.content.decode()
     gang.refresh_from_db()
     assert (gang.starting_credits, gang.credits) == before
     assert (

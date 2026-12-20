@@ -91,12 +91,14 @@ class TestTheModelsOwnPage:
     def test_the_sheet_leads_here_and_offers_no_cards_item(
         self, client, tester, gang, vex
     ):
-        """Each card carries Edit beside its overflow; the dropdown holds
-        the destructive acts and nothing that goes nowhere."""
+        """Each model links to Edit. The gang menu has no redundant Cards entry."""
         client.force_login(tester)
-        body = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
-        assert edit_url(vex) in body
-        assert "Cards" not in body
+        props = island_props(
+            client.get(reverse("n26-gang", args=[gang.pk])), "gang-sheet"
+        )
+        (member,) = props["members"]
+        assert member["editHref"] == edit_url(vex)
+        assert "Cards" not in [item["label"] for item in props["menu"]["items"]]
 
     def test_a_stranger_gets_a_404(self, client, gang, vex):
         client.force_login(User.objects.create_user("someone-else"))

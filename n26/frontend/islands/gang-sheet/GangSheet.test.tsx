@@ -1,0 +1,907 @@
+import {
+    act,
+    cleanup,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+    within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { card } from "../../test/modelCard";
+import { GangSheet } from "./GangSheet";
+import type {
+    Sheet,
+    Member,
+    Campaign,
+    SheetCounter,
+    SheetChoice,
+} from "./sheet";
+
+const here = "/n26/gangs/ash/";
+const statusUrl = here + "?status=vex";
+const ransomUrl = here + "?ransom=vex";
+const name = "Ash Street";
+const button = (name: string) => screen.getByRole("button", { name });
+const link = (name: string) => screen.getByRole("link", { name });
+const dialogButton = (name: string) =>
+    within(screen.getByRole("dialog")).getByRole("button", { name });
+const member = (name: string) =>
+    within(screen.getByRole("region", { name: name + " model card" }));
+const people = (
+    status: string,
+    label: string,
+    id = "vex",
+    name = "Vex",
+): Member => ({
+    card: {
+        ...card,
+        name,
+        details: [],
+        stored: {
+            ...card.stored,
+            id,
+            renameHref: "",
+            personalAction: "",
+            status,
+            statusLabel: label,
+            statusHref:
+                here +
+                "?" +
+                (status === "ransomed" ? "ransom" : "status") +
+                "=" +
+                id,
+        },
+    },
+    ownerHref: "",
+    ownedBy: "",
+    editHref: "/edit/",
+    equipHref: "/equip/",
+    actions: [],
+    lore: { written: true, content: ["Born in the Reach"] },
+    notes: { written: false, content: [] },
+});
+function sheet(...members: Member[]): Sheet {
+    return {
+        gangId: "ash",
+        href: here,
+        readHref: here + "sheet/",
+        viewer: "owner",
+        csrfToken: "sheet-token",
+        name,
+        colour: "",
+        gangType: "Venators",
+        artwork: null,
+        owner: null,
+        switcher: null,
+        links: {
+            edit: "/settings/",
+            hire: "/hire/",
+            equip: "/equip/",
+            print: "/print/",
+            notes: "/notes/",
+            lore: "/lore/",
+            tactics: "",
+            credits: "",
+            trade: "/trade/",
+        },
+        menu: null,
+        details: [],
+        budget: null,
+        tactics: "",
+        campaign: null,
+        activities: {
+            historyHref: "/history/",
+            visit: null,
+            founding: null,
+            startFounding: "",
+            steps: [],
+            recovery: null,
+        },
+        foundingBlocksVisit: false,
+        credits: null,
+        stashRating: 0,
+        stash: [],
+        members: members.length ? members : [people("active", "")],
+        figures: {
+            items: [],
+            roster: { count: 1, rating: 35, groups: [], models: [] },
+        },
+        commands: {
+            budget: "/budget/",
+            clean: "/clean/",
+            founding: "/founding/",
+        },
+        confirmation: null,
+    };
+}
+function recovery() {
+    const state = sheet(
+        people("recovery", "In Recovery"),
+        people("recovery", "In Recovery", "ash", "Ash"),
+    );
+    state.activities!.steps = [
+        {
+            verb: "Clean House",
+            told: "Two models In Recovery",
+            href: "",
+            post: "/clean/",
+        },
+    ];
+    state.activities!.recovery = { names: ["Vex", "Ash"], revision: "before" };
+    return state;
+}
+function withBudget() {
+    const state = sheet();
+    state.budget = {
+        title: "Unlimited credits",
+        lead: "Use a budget.",
+        amount: 400,
+        remaining: 365,
+        variant: "info",
+        revision: "old-budget",
+        signature: "budget-v1",
+        useHref: "/budget/",
+        customHref: "/custom/",
+        dismissHref: "/hide/",
+    };
+    return state;
+}
+function withCampaign(part: SheetCounter | SheetChoice): Sheet {
+    const campaign: Campaign = {
+        name: "Embers",
+        href: "/campaign/",
+        cycle: null,
+        rows: [
+            {
+                label: part.kind === "choice" ? part.control.label : part.name,
+                grouped: false,
+                parts: [part],
+            },
+        ],
+        boons: [],
+        sequence: null,
+    };
+    return { ...sheet(), campaign };
+}
+const counter = (value: number): SheetCounter => ({
+    kind: "counter",
+    value,
+    tallied: value,
+    name: "Reputation",
+    assignment: "rep",
+    back: here,
+    href: "/counter/",
+    adjustHref: "/counter/?back=/n26/gangs/ash/",
+    income: null,
+});
+const mark = {
+    data: {
+        kind: "status" as const,
+        title: "Mark Vex",
+        lead: "Choose a status.",
+        action: "/mark/",
+        revision: "reviewed",
+        current: "active",
+        kitDefault: "stash",
+        statuses: [
+            { value: "active", label: "Active" },
+            { value: "dead", label: "Dead" },
+        ],
+    },
+    csrfToken: "fresh-token",
+};
+const ransom = {
+    data: {
+        kind: "ransom" as const,
+        title: "Pay the ransom",
+        lead: "Choose an amount.",
+        action: "/pay/",
+        revision: "price",
+        amounts: [10, 20],
+        payees: [{ label: "Hounds", value: "rival" }],
+    },
+    csrfToken: "fresh-token",
+};
+const message = "Saved changes.";
+const request = vi.fn<typeof fetch>();
+function respond(data: unknown, status = 200) {
+    return Response.json(data, { status });
+}
+function payload(i: number) {
+    return request.mock.calls[i][1]!.body as URLSearchParams;
+}
+async function saved(_url: RequestInfo | URL, options?: RequestInit) {
+    const body = options?.body as URLSearchParams;
+    return respond({
+        requestKey: body.get("request_key"),
+        message,
+        notice: message,
+    });
+}
+const toast = vi.fn();
+beforeEach(() => {
+    vi.stubGlobal("fetch", request);
+    vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+    HTMLDialogElement.prototype.showModal = function () {
+        this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+        this.open = false;
+    };
+    window.addEventListener("toast", toast);
+    history.replaceState({}, "", here);
+});
+afterEach(() => {
+    cleanup();
+    window.removeEventListener("toast", toast);
+    history.replaceState({}, "", "/");
+    sessionStorage.clear();
+    request.mockReset();
+    toast.mockClear();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+});
+
+it("keeps the selected panel when a model moves to the dead group", async () => {
+    const user = userEvent.setup();
+    const next = sheet(
+        people("active", "", "ash", "Ash"),
+        people("dead", "Dead"),
+    );
+    request
+        .mockResolvedValueOnce(respond(mark))
+        .mockImplementationOnce(saved)
+        .mockResolvedValueOnce(respond(next));
+    render(
+        <GangSheet
+            initial={sheet(
+                people("active", ""),
+                people("active", "", "ash", "Ash"),
+            )}
+        />,
+    );
+    await user.click(member("Vex").getByRole("tab", { name: "Lore" }));
+    await user.click(member("Vex").getByRole("link", { name: "Active" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(location.search).toBe("?status=vex");
+    expect(dialog.queryByRole("radio", { name: /Stays with/ })).toBeNull();
+    await user.click(dialog.getByRole("radio", { name: "Dead" }));
+    await user.click(dialog.getByRole("radio", { name: /Stays with/ }));
+    await user.click(dialogButton("Save"));
+    await screen.findByRole("heading", { name: "Dead/Destroyed" });
+    expect(request.mock.calls.map((call) => call[0])).toEqual([
+        statusUrl,
+        "/mark/",
+        next.readHref,
+    ]);
+    expect(Object.fromEntries(payload(1))).toMatchObject({
+        status: "dead",
+        sheet: "ash",
+        kit: "",
+        revision: "reviewed",
+        csrfmiddlewaretoken: "fresh-token",
+    });
+    expect(
+        member("Vex").getByRole("tabpanel", { name: "Lore" }).textContent,
+    ).toContain("Born in the Reach");
+    expect(member("Vex").getByRole("link", { name: "Dead" })).toBe(
+        document.activeElement,
+    );
+    expect(location.search).toBe("");
+    expect(toast).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the payee after a rejected amount and refreshes credits in place", async () => {
+    const user = userEvent.setup();
+    const next = sheet(people("recovery", "In Recovery"));
+    next.credits = 80;
+    request
+        .mockResolvedValueOnce(respond(ransom))
+        .mockResolvedValueOnce(
+            respond({ error: "Choose the ransom.", field: "credits" }, 422),
+        )
+        .mockImplementationOnce(saved)
+        .mockResolvedValueOnce(respond(next));
+    render(<GangSheet initial={sheet(people("ransomed", "Ransomed"))} />);
+    await user.click(link("Ransomed"));
+    await user.click(await screen.findByRole("radio", { name: "Hounds" }));
+    await user.click(dialogButton("Pay"));
+    expect(
+        await screen.findByText("Please fix 1 issue in the form."),
+    ).toBeTruthy();
+    expect(screen.getByText("Choose the ransom.")).toBeTruthy();
+    expect(
+        (screen.getByRole("radio", { name: "Hounds" }) as HTMLInputElement)
+            .checked,
+    ).toBe(true);
+    await user.click(screen.getByRole("radio", { name: "20¢" }));
+    expect(screen.queryByText("Choose the ransom.")).toBeNull();
+    await user.click(dialogButton("Pay"));
+    expect(await screen.findByText("80¢")).toBeTruthy();
+    expect(Object.fromEntries(payload(2))).toMatchObject({
+        outcome: "paid",
+        credits: "20",
+        to: "rival",
+        sheet: "ash",
+        revision: "price",
+    });
+    expect(link("In Recovery")).toBeTruthy();
+    expect(request.mock.calls.map((call) => call[0])).toEqual([
+        ransomUrl,
+        "/pay/",
+        "/pay/",
+        next.readHref,
+    ]);
+});
+
+it("confirms the affected models and refreshes all their cards once", async () => {
+    const user = userEvent.setup();
+    const next = sheet(
+        people("active", ""),
+        people("active", "", "ash", "Ash"),
+    );
+    request.mockImplementationOnce(saved).mockResolvedValueOnce(respond(next));
+    render(<GangSheet initial={recovery()} />);
+    await user.click(button("Clean House"));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText("Vex")).toBeTruthy();
+    expect(dialog.getByText("Ash")).toBeTruthy();
+    const go = dialogButton("Clean House");
+    await user.dblClick(go);
+    await waitFor(() =>
+        expect(screen.getAllByRole("link", { name: "Active" })).toHaveLength(2),
+    );
+    expect(screen.queryByText("Clean House")).toBeNull();
+    expect(request.mock.calls.map((call) => call[0])).toEqual([
+        "/clean/",
+        next.readHref,
+    ]);
+    expect(payload(0).get("revision")).toBe("before");
+    expect(toast).toHaveBeenCalledTimes(1);
+});
+
+it("explains when a model can spend their own Trade Points", async () => {
+    const user = userEvent.setup();
+    const vex = people("active", "");
+    Object.assign(vex.card.stored!, {
+        foundingBudget: 5,
+        tradePointsLeft: 2,
+        personalAction: "Spend founding TP",
+    });
+    render(<GangSheet initial={sheet(vex)} />);
+    await user.hover(button("2 TP"));
+    expect(
+        await screen.findByText(
+            "This model can spend these Trade Points at the Trading Post while the Spend founding TP action is open.",
+        ),
+    ).toBeTruthy();
+});
+
+it("reviews the remaining credits and removes the saved budget prompt", async () => {
+    const user = userEvent.setup();
+    const next = { ...sheet(), credits: 365 };
+    request.mockImplementationOnce(saved).mockResolvedValueOnce(respond(next));
+    render(<GangSheet initial={withBudget()} />);
+    await user.click(button("Use campaign budget — 400¢"));
+    expect(screen.getByText("Available credits 365¢")).toBeTruthy();
+    await user.click(dialogButton("Use campaign budget"));
+    expect(await screen.findByText("365¢")).toBeTruthy();
+    expect(screen.queryByText("Unlimited credits")).toBeNull();
+    expect(payload(0).get("revision")).toBe("old-budget");
+    expect(request.mock.calls.map((call) => call[0])).toEqual([
+        "/budget/",
+        next.readHref,
+    ]);
+});
+
+it("dismisses only the reviewed notice after the session confirms it", async () => {
+    const user = userEvent.setup();
+    request
+        .mockRejectedValueOnce(new Error("Offline"))
+        .mockResolvedValueOnce(respond({ message: "Dismissed." }));
+    render(<GangSheet initial={withBudget()} />);
+    await user.click(button("Dismiss budget notice"));
+    expect(await screen.findByText(/The save may have completed/)).toBeTruthy();
+    expect(screen.getByText("Unlimited credits")).toBeTruthy();
+    await user.click(button("Dismiss budget notice"));
+    await waitFor(() =>
+        expect(screen.queryByText("Unlimited credits")).toBeNull(),
+    );
+    expect(payload(1).get("notice_signature")).toBe("budget-v1");
+    expect(request.mock.calls.map((call) => call[0])).toEqual([
+        "/hide/",
+        "/hide/",
+    ]);
+});
+
+it("reviews current allowances before starting and completing founding", async () => {
+    const user = userEvent.setup();
+    const start = sheet(),
+        open = sheet(),
+        done = sheet();
+    start.activities!.startFounding = "/founding/";
+    open.activities!.founding = {
+        title: "Spend founding TP",
+        action: "",
+        about: "Use your Trade Points.",
+        help: "",
+        button_label: "Complete",
+        activity_id: "first",
+    };
+    open.foundingBlocksVisit = true;
+    const allowances = [{ name: "Vex", remaining: 4 }];
+    request
+        .mockResolvedValueOnce(
+            respond({
+                act: "start",
+                activity: "",
+                revision: "offer",
+                allowances,
+            }),
+        )
+        .mockImplementationOnce(saved)
+        .mockResolvedValueOnce(respond(open))
+        .mockResolvedValueOnce(
+            respond({
+                act: "finish",
+                activity: "first",
+                revision: "active",
+                allowances,
+            }),
+        )
+        .mockImplementationOnce(saved)
+        .mockResolvedValueOnce(respond(done));
+    render(<GangSheet initial={start} />);
+    await user.click(button("Spend founding TP"));
+    expect(await screen.findByText("Vex · 4 TP left")).toBeTruthy();
+    await user.click(dialogButton("Start action"));
+    await screen.findByRole("button", { name: "Complete" });
+    expect(
+        (button("Set up Trading Post visit →") as HTMLButtonElement).disabled,
+    ).toBe(true);
+    await user.click(button("Complete"));
+    await screen.findByRole("dialog");
+    await user.click(dialogButton("Complete action"));
+    await screen.findByRole("link", { name: "Set up Trading Post visit →" });
+    expect(Object.fromEntries(payload(1))).toMatchObject({
+        act: "start",
+        source: "sheet",
+        revision: "offer",
+    });
+    expect(Object.fromEntries(payload(4))).toMatchObject({
+        act: "finish",
+        activity: "first",
+        source: "sheet",
+        revision: "active",
+    });
+    expect(payload(1).get("request_key")).not.toBe(
+        payload(4).get("request_key"),
+    );
+});
+
+it("edits a campaign label over the roster and keeps the selected tab", async () => {
+    const user = userEvent.setup();
+    const choice: SheetChoice = {
+        kind: "choice",
+        value: "",
+        holding: "",
+        dismissed: false,
+        control: {
+            key: "side",
+            label: "Allegiance",
+            href: "/choose/?dialog=campaign",
+            dismissHref: "",
+            restoreHref: "",
+            back: here,
+            resolved: false,
+            full: false,
+            several: false,
+            followsStatus: false,
+        },
+    };
+    const page = {
+        title: "Allegiance",
+        gangName: name,
+        back: here,
+        requestKey: "abc",
+        csrfToken: "new",
+        revision: "label",
+        action: "/label/",
+        commandHref: "/save-label/",
+        recoveryKey: "owner:side",
+        offer: {
+            takesSeveral: false,
+            groups: [
+                {
+                    options: [
+                        {
+                            key: "guild",
+                            name: "Guild",
+                            current: false,
+                            control: "choose",
+                            remark: "",
+                            summary: "",
+                        },
+                    ],
+                },
+            ],
+        },
+    };
+    request
+        .mockResolvedValueOnce(respond(page))
+        .mockImplementationOnce(saved)
+        .mockResolvedValueOnce(
+            respond(withCampaign({ ...choice, value: "Guild" })),
+        );
+    render(<GangSheet initial={withCampaign(choice)} />);
+    await user.click(screen.getByRole("tab", { name: "Lore" }));
+    await user.click(link("Edit Allegiance"));
+    await user.click(await screen.findByRole("radio", { name: "Guild" }));
+    expect(location.search).toBe("?label=side");
+    await user.click(dialogButton("Save"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByText("Guild")).toBeTruthy();
+    expect(screen.getByText("Born in the Reach")).toBeTruthy();
+    expect(location.search).toBe("");
+    expect(payload(1).get("thing")).toBe("guild");
+    expect(request.mock.calls[0][0]).toBe(
+        "/choose/?dialog=campaign&display=sheet",
+    );
+    expect(link("Edit Allegiance")).toBe(document.activeElement);
+});
+
+it("dismisses a choice on the card without submitting a native form", async () => {
+    const user = userEvent.setup();
+    const before = sheet();
+    before.members[0].card.details = card.details.filter(
+        (row) => row.key === "skill",
+    );
+    request
+        .mockImplementationOnce(saved)
+        .mockResolvedValueOnce(respond(sheet()));
+    render(<GangSheet initial={before} />);
+    await user.click(button("Dismiss Skills"));
+    await waitFor(() =>
+        expect(
+            screen.queryByRole("button", { name: "Dismiss Skills" }),
+        ).toBeNull(),
+    );
+    expect(request.mock.calls.map((call) => call[0])).toEqual([
+        "/dismiss/",
+        before.readHref,
+    ]);
+    expect(payload(0).get("source")).toBe("sheet");
+});
+
+it("adjusts the campaign counter from its current reading", async () => {
+    const user = userEvent.setup();
+    const data = {
+        value: 2,
+        recorded: 2,
+        change: "",
+        errors: [],
+        maximum: 1000,
+        minimum: 0,
+        isIncome: false,
+        page: {
+            requestKey: "adjust",
+            action: "/counter/",
+            title: "Edit Reputation",
+            back: here,
+            cancelUrl: here,
+            csrfToken: "adjust",
+            submitLabel: "Save",
+            recoveryKey: "rep",
+            breadcrumbs: [],
+        },
+    };
+    request
+        .mockResolvedValueOnce(respond(data))
+        .mockResolvedValueOnce(
+            respond({
+                value: 5,
+                recorded: 5,
+                notice: message,
+                requestKey: "adjust",
+            }),
+        )
+        .mockResolvedValueOnce(respond(withCampaign(counter(5))));
+    render(<GangSheet initial={withCampaign(counter(2))} />);
+    await user.click(link("Edit Reputation"));
+    const dialog = await screen.findByRole("dialog");
+    const input = dialog.querySelector<HTMLInputElement>("input[name=change]")!;
+    fireEvent.change(input, { target: { value: "3" } });
+    await user.click(dialogButton("Save"));
+    await waitFor(() =>
+        expect(
+            document.querySelector("[data-counter-value]")?.textContent,
+        ).toBe("5"),
+    );
+    expect(Object.fromEntries(payload(1))).toMatchObject({
+        change: "3",
+        baseline: "2:2",
+        adjust: "1",
+        back: here,
+    });
+    expect(payload(1).has("table")).toBe(false);
+    expect(toast).toHaveBeenCalledTimes(1);
+});
+
+it("serialises rapid counter steps and reads the sheet once", async () => {
+    const user = userEvent.setup();
+    let accept!: () => void;
+    const before = withCampaign(counter(2));
+    let recorded = 2;
+    request.mockImplementation(async (url, options) => {
+        if (url === before.readHref)
+            return respond(withCampaign(counter(recorded)));
+        if (recorded === 2)
+            await new Promise<void>((resolve) => {
+                accept = resolve;
+            });
+        const body = options?.body as URLSearchParams;
+        recorded += Number(body.get("change"));
+        return respond({
+            requestKey: body.get("request_key"),
+            notice: message,
+            value: recorded,
+            recorded,
+        });
+    });
+    render(<GangSheet initial={before} />);
+    await user.dblClick(button("Add one to Reputation"));
+    await user.click(button("Take one off Reputation"));
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(
+        screen.getByRole("status", { name: "Saving 3 changes to Reputation" }),
+    ).toBeTruthy();
+    await act(async () => accept());
+    await waitFor(() =>
+        expect(
+            document.querySelector("[data-counter-value]")?.textContent,
+        ).toBe("3"),
+    );
+    expect(request.mock.calls.map((call) => call[0])).toEqual([
+        "/counter/",
+        "/counter/",
+        "/counter/",
+        before.readHref,
+    ]);
+    expect([0, 1, 2].map((i) => payload(i).get("baseline"))).toEqual([
+        "2:2",
+        "3:3",
+        "4:4",
+    ]);
+    expect(
+        new Set([0, 1, 2].map((i) => payload(i).get("request_key"))).size,
+    ).toBe(3);
+    expect(toast).toHaveBeenCalledTimes(1);
+});
+
+it("after a lost reply resends the exact reviewed model and key with fresh credentials", async () => {
+    const user = userEvent.setup();
+    const first = { ...sheet(), confirmation: { ...mark, cancelUrl: here } };
+    history.replaceState({}, "", statusUrl);
+    request
+        .mockRejectedValueOnce(new Error("Offline"))
+        .mockImplementationOnce(saved)
+        .mockResolvedValueOnce(respond(sheet(people("dead", "Dead"))));
+    const initial = render(<GangSheet initial={first} />);
+    await user.click(screen.getByRole("radio", { name: "Dead" }));
+    await user.click(dialogButton("Save"));
+    await screen.findByRole("button", { name: "Retry save" });
+    const prior = Object.fromEntries(payload(0));
+    const stored = sessionStorage.getItem("n26:gang-sheet:owner:ash")!;
+    expect(stored).not.toContain("fresh-token");
+    initial.unmount();
+    history.replaceState({}, "", here);
+    render(<GangSheet initial={{ ...sheet(), csrfToken: "rotated" }} />);
+    const radio = screen.getByRole("radio", {
+        name: "Dead",
+    }) as HTMLInputElement;
+    expect(radio.checked).toBe(true);
+    expect(radio.disabled).toBe(true);
+    expect((dialogButton("Cancel") as HTMLButtonElement).disabled).toBe(true);
+    await user.click(dialogButton("Retry save"));
+    await screen.findByRole("heading", { name: "Dead/Destroyed" });
+    expect(Object.fromEntries(payload(1))).toEqual({
+        ...prior,
+        csrfmiddlewaretoken: "rotated",
+    });
+    expect(request.mock.calls[1][0]).toBe("/mark/");
+    expect(sessionStorage.getItem("n26:gang-sheet:owner:ash")).toBeNull();
+});
+it("leaves the sheet usable when the bookmarked ransom has already been settled", async () => {
+    const user = userEvent.setup();
+    history.replaceState({}, "", ransomUrl);
+    render(
+        <GangSheet
+            initial={{
+                ...recovery(),
+                confirmation: {
+                    ...ransom,
+                    cancelUrl: here,
+                    data: { ...ransom.data, recoveryOnly: true },
+                },
+            }}
+        />,
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(button("Clean House"));
+    expect(
+        await screen.findByRole("dialog", { name: "Clean House?" }),
+    ).toBeTruthy();
+    expect(location.search).toBe("?sheet=clean");
+    expect(request).not.toHaveBeenCalled();
+});
+
+it("keeps the original interrupted standalone confirmation during the rollout", async () => {
+    const user = userEvent.setup();
+    history.replaceState({}, "", ransomUrl);
+    sessionStorage.setItem(
+        "n26:status-command:/pay/",
+        "request_key=original&credits=20&to=rival&outcome=paid",
+    );
+    request.mockRejectedValueOnce(new Error("Offline"));
+    render(
+        <GangSheet
+            initial={{
+                ...sheet(),
+                confirmation: {
+                    ...ransom,
+                    cancelUrl: here,
+                    data: { ...ransom.data, recoveryOnly: true },
+                },
+            }}
+        />,
+    );
+    await user.click(dialogButton("Retry save"));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    expect(Object.fromEntries(payload(0))).toEqual({
+        request_key: "original",
+        credits: "20",
+        to: "rival",
+        outcome: "paid",
+        csrfmiddlewaretoken: "fresh-token",
+    });
+});
+
+it("does not reuse an unreadable interrupted confirmation for another command", async () => {
+    const user = userEvent.setup();
+    const key = "n26:gang-sheet:owner:ash";
+    sessionStorage.setItem(
+        key,
+        "request_key=broken&__workflow_labels=status%3Dcorrupt",
+    );
+    request
+        .mockResolvedValueOnce(respond(recovery()))
+        .mockImplementationOnce(saved)
+        .mockResolvedValueOnce(respond(sheet()));
+    render(<GangSheet initial={recovery()} />);
+    expect(screen.getByText(/could not be read/)).toBeTruthy();
+    await user.click(dialogButton("Clear and review"));
+    await waitFor(() => expect(sessionStorage.getItem(key)).toBeNull());
+    await user.click(button("Clean House"));
+    await user.click(dialogButton("Clean House"));
+    await screen.findByRole("link", { name: "Active" });
+    expect(payload(1).get("request_key")).not.toBe("broken");
+    expect(request.mock.calls.map((call) => call[0])).toEqual([
+        here + "sheet/",
+        "/clean/",
+        here + "sheet/",
+    ]);
+});
+
+it("offers only a custom budget when the gang exceeds the limit, even with a saved link", async () => {
+    const before = withBudget();
+    before.budget = { ...before.budget!, useHref: "", remaining: -20 };
+    history.replaceState({}, "", here + "?sheet=budget");
+    render(<GangSheet initial={before} />);
+    await screen.findByText(/This action has changed/);
+    expect(
+        screen.queryByRole("button", { name: /Use campaign budget/ }),
+    ).toBeNull();
+    expect(link("Use a custom budget").getAttribute("href")).toBe("/custom/");
+    expect(request).not.toHaveBeenCalled();
+});
+
+it.each([
+    ["a different person", { ...sheet(), viewer: "someone-else" }],
+    ["a missing command", { ...sheet(), commands: null }],
+    [
+        "an unexpected action",
+        { ...sheet(), commands: { ...sheet().commands, clean: "/different/" } },
+    ],
+    ["a damaged model", { ...sheet(), members: [{ card: null }] }],
+    [
+        "a broken campaign row",
+        {
+            ...withCampaign(counter(3)),
+            campaign: {
+                ...withCampaign(counter(3)).campaign,
+                rows: [{ label: "Reputation", parts: [null] }],
+            },
+        },
+    ],
+    [
+        "a damaged menu",
+        {
+            ...sheet(),
+            menu: {
+                items: [{ label: "Delete", href: "https://invalid.example/" }],
+            },
+        },
+    ],
+])(
+    "retries only the read if a saved change returns a roster with %s",
+    async (_case, broken) => {
+        const user = userEvent.setup();
+        request
+            .mockImplementationOnce(saved)
+            .mockResolvedValueOnce(respond(broken))
+            .mockResolvedValueOnce(respond(sheet()));
+        render(<GangSheet initial={recovery()} />);
+        await user.click(button("Clean House"));
+        await user.click(dialogButton("Clean House"));
+        await screen.findByRole("button", { name: "Retry loading" });
+        expect(screen.getByText("Saved. Roster unavailable")).toBeTruthy();
+        await user.click(dialogButton("Retry loading"));
+        await screen.findByRole("link", { name: "Active" });
+        expect(request.mock.calls.map(([url]) => url)).toEqual([
+            "/clean/",
+            here + "sheet/",
+            here + "sheet/",
+        ]);
+        expect(toast).toHaveBeenCalledTimes(1);
+    },
+);
+it("requires a fresh review after another player changes the campaign budget", async () => {
+    const user = userEvent.setup();
+    request
+        .mockResolvedValueOnce(
+            respond(
+                { code: "sheet_changed", error: "Review the current budget." },
+                409,
+            ),
+        )
+        .mockResolvedValueOnce(respond(sheet()));
+    render(<GangSheet initial={withBudget()} />);
+    await user.click(button("Use campaign budget — 400¢"));
+    await user.click(dialogButton("Use campaign budget"));
+    expect(await screen.findByText("Review the current budget.")).toBeTruthy();
+    await user.click(dialogButton("Review roster"));
+    await waitFor(() =>
+        expect(screen.queryByText("Unlimited credits")).toBeNull(),
+    );
+    expect(request.mock.calls.map(([url]) => url)).toEqual([
+        "/budget/",
+        here + "sheet/",
+    ]);
+    expect(toast).not.toHaveBeenCalled();
+});
+it("reloads a restored owner sheet after browser back navigation", () => {
+    const onReload = vi.fn();
+    render(<GangSheet initial={sheet()} onReload={onReload} />);
+    fireEvent(
+        window,
+        new PageTransitionEvent("pageshow", { persisted: false }),
+    );
+    expect(onReload).not.toHaveBeenCalled();
+    fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(onReload).toHaveBeenCalledTimes(1);
+});
+it("leaves a rejected command cancellable when the browser cannot retain its key", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new Error("Unavailable");
+    });
+    render(<GangSheet initial={recovery()} />);
+    await user.click(button("Clean House"));
+    await user.click(dialogButton("Clean House"));
+    await screen.findByText(/could not keep this save/);
+    await user.click(dialogButton("Cancel"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(request).not.toHaveBeenCalled();
+});

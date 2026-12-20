@@ -6,6 +6,7 @@ authored through library verbs and choices are submitted through player pages.
 from uuid import uuid4
 
 import pytest
+from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 from django.urls import reverse
 
@@ -33,6 +34,7 @@ from n26.library.authoring import (
     targets_every_model,
     targets_gang,
 )
+from n26.tests.fixtures import island_props
 from n26.tests.sandbox.actions import found_gang
 
 pytestmark = pytest.mark.django_db
@@ -252,7 +254,31 @@ class TestTheGangIsTheOneAsked:
     def test_the_page_offers_it_once_however_many_members(self, reader, gang, crew):
         body = reader.get(reverse("n26-gang", args=[gang.pk])).content.decode()
 
-        assert body.count(picker_url(gang, "Affiliation")) == 1
+        picker = picker_url(gang, "Affiliation")
+        soup = BeautifulSoup(body, "html.parser")
+        assert (
+            len(
+                [
+                    a
+                    for a in soup.find_all("a", href=True)
+                    if a["href"].startswith(picker)
+                ]
+            )
+            == 1
+        )
+        props = island_props(body, "gang-sheet")
+        assert (
+            len(
+                [
+                    part
+                    for row in props["details"]
+                    for part in row["parts"]
+                    if part["kind"] == "choice"
+                    and part["control"]["href"].startswith(picker)
+                ]
+            )
+            == 1
+        )
 
     def test_the_shortfall_is_the_gangs_news(self, reader, gang, crew):
         """The gang sheet owns the note for its unanswered required slot."""

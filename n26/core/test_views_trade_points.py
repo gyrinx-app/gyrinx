@@ -1091,3 +1091,45 @@ class TestLiveTradePoints:
         assert LedgerEvent.objects.filter(gang=gang, request_key=key).count() == 1
         gang.refresh_from_db()
         assert gang.trade_points_left == 3
+
+
+def test_sheet_starts_and_completes_founding_once(
+    client, tester, gang, make_profile, make_statline, endpoint_result
+):
+    from uuid import uuid4
+
+    from n26.library.authoring import (
+        create_counter,
+        ef_contributes_to_counter,
+        modifier,
+        targets_model,
+    )
+    from n26.library.standard_content import FOUNDING_BUDGET_COUNTER
+
+    profile = make_profile("Hunter", price=0)
+    make_statline(profile)
+    modifier(
+        "Personal Trade Points",
+        targets_model(),
+        ef_contributes_to_counter(create_counter(FOUNDING_BUDGET_COUNTER), 3),
+        attach_to=profile,
+    )
+    with operation(gang, actor=tester) as op:
+        op.hire(profile, "Vex")
+    client.force_login(tester)
+    sheet = reverse("n26-gang-sheet-data", args=[gang.pk])
+    url = client.get(sheet, **_JSON).json()["commands"]["founding"]
+    for act in ("start", "finish"):
+        review = client.get(url, **_JSON).json()
+        assert review["act"] == act
+        assert review["allowances"] == [{"name": "Vex", "remaining": 3}]
+        data = {k: review[k] for k in ("act", "activity", "revision")}
+        data.update(source="sheet", request_key=str(uuid4()))
+        for replay in (False, True):
+            result = endpoint_result(client.post(url, data, **_JSON))
+            assert result["requestKey"] == data["request_key"]
+            assert result["replay"] == replay
+            assert result["message"] and "panel" not in result
+        page = client.get(sheet, **_JSON).json()
+        assert bool(page["activities"]["founding"]) == (act == "start")
+        assert page["foundingBlocksVisit"] == (act == "start")

@@ -422,7 +422,7 @@ class TestThePage:
         assert Miniature.objects.get(pk=krago.pk).status == Status.RECOVERY
 
     def test_the_owner_marks_a_model_from_the_dialog(
-        self, client, owner, gang, krago, sheet, endpoint_result
+        self, client, owner, gang, krago, sheet
     ):
         client.force_login(owner)
         page = client.get(f"{sheet}?status={krago.pk}").content.decode()
@@ -432,7 +432,8 @@ class TestThePage:
             {"status": "recovery"},
             HTTP_ACCEPT="application/json",
         )
-        assert endpoint_result(reply)["destination"] == sheet
+        assert reply.status_code == 200
+        assert reply.json()["destination"] == sheet
         assert fresh(krago).status == Status.RECOVERY
 
     def test_a_death_may_stash_the_kit(self, client, owner, gang, krago, sheet):
@@ -483,9 +484,13 @@ class TestThePage:
         assert "Clean House" not in client.get(sheet).content.decode()
         with operation(gang, actor=owner) as op:
             op.set_status(krago, Status.RECOVERY)
-        page = client.get(sheet).content.decode()
-        assert page.count("Clean House") == 1
-        assert "In Recovery until the cycle ends" in page
+        from n26.tests.fixtures import island_props
+
+        page = island_props(client.get(sheet).content, "gang-sheet")
+        (step,) = (s for s in page["activities"]["steps"] if s["verb"] == "Clean House")
+        assert step["post"] == reverse("n26-clean-house", args=[gang.pk])
+        assert "In Recovery until the cycle ends" in step["told"]
+        assert page["activities"]["recovery"]["names"] == [krago.name]
 
     def test_clean_house_from_the_sheet(self, client, owner, gang, krago, sheet):
         with operation(gang, actor=owner) as op:

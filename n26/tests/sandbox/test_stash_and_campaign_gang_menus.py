@@ -1,7 +1,7 @@
 """Verify stash action-menu props and campaign-gang removal controls. The server supplies
 stash action order and separators; see n26/core/test_stash_menu.py. Campaign removal
-permissions are carried in the campaign-gangs island data. htmx sheet redraws must
-include fresh stash menu hosts.
+permissions are carried in the campaign-gangs island data. The sheet must keep its
+stash menus after a campaign change.
 """
 
 import json
@@ -33,6 +33,14 @@ def menus(html, within=None):
     for host in root.select('[data-react-name="action-menu"]'):
         props = json.loads(soup.find(id=host["data-react-props"]).string)
         found[props["label"]] = props
+    sheet = root.select_one('[data-react-name="gang-sheet"]')
+    if sheet:
+        props = json.loads(soup.find(id=sheet["data-react-props"]).string)
+        assert sheet.select_one("[data-react-name]") is None
+        for group in props["stash"]:
+            for line in group["lines"]:
+                if menu := line["menu"]:
+                    found[menu["label"]] = menu
     return found
 
 
@@ -73,9 +81,7 @@ def stashed(gang, default_pack):
 class TestTheGangSheetStash:
     """Only the gang owner receives stash menus."""
 
-    def test_the_owner_gets_one_host_per_line_with_the_menu_in_order(
-        self, client, gang, stashed
-    ):
+    def test_the_owner_gets_one_menu_per_line_in_order(self, client, gang, stashed):
         client.force_login(gang.owner)
         body = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
 
@@ -159,7 +165,7 @@ def rivals(campaign, gang_type, arbitrator):
 class TestTheGangSheetAfterChoice:
     """A saved campaign label returns to a complete sheet with its stash menus."""
 
-    def test_saving_a_campaign_label_returns_to_the_sheet_with_its_stash_hosts(
+    def test_saving_a_campaign_label_returns_to_the_sheet_with_its_stash_menus(
         self, client, campaign, gang, stashed
     ):
         from n26.tests.fixtures import island_props

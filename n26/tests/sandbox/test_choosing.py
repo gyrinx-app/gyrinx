@@ -2059,6 +2059,15 @@ class TestShowingDismissedOffers:
                 for item in part.get("lines", [])
                 for action in item.get("actions", [])
             ]
+        else:
+            props = island_props(str(page), "gang-sheet")
+            hrefs.extend(
+                item["href"]
+                for group in props["stash"]
+                for line in group["lines"]
+                if line["menu"]
+                for item in line["menu"]["items"]
+            )
         sell = next(
             href
             for href in hrefs

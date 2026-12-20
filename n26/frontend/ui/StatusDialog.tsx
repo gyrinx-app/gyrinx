@@ -1,5 +1,5 @@
 import { useWorkflowForm } from "./useWorkflowForm";
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
     Button,
     Dialog,
@@ -12,6 +12,7 @@ import {
 type Option = { value: string; label: string; description?: string };
 export type StatusDialogData = {
     action: string;
+    revision?: string;
     title: string;
     recoveryOnly?: boolean;
     lead: string;
@@ -67,17 +68,31 @@ function OptionCards({
     ));
 }
 
+export function statusRecoveryKey(data: StatusDialogData) {
+    return `n26:status-command:${data.action.split("?")[0]}`;
+}
+
 export function StatusDialog({
     data,
     csrfToken,
     onDismiss,
     returnFocusId,
+    sheet,
 }: {
     data: StatusDialogData;
     csrfToken: string;
     onDismiss: () => void;
     returnFocusId?: string;
+    sheet?: {
+        id: string;
+        recoveryKey: string;
+        onSaved: (message: string) => void;
+        onFrozen: (frozen: boolean) => void;
+        review: () => void;
+    };
 }) {
+    const message = useRef("");
+    const key = useRef("");
     const [action, setAction] = useState("");
     const form = useWorkflowForm({
         values: {
@@ -91,8 +106,42 @@ export function StatusDialog({
         errors: {},
         commandHref: data.action,
         csrfToken,
-        recoveryKey: `n26:status-command:${data.action.split("?")[0]}`,
+        recoveryKey: sheet?.recoveryKey ?? statusRecoveryKey(data),
+        onComplete: () => sheet?.onSaved(message.current),
         interpret(code, response) {
+            if (sheet) {
+                if (
+                    code === 200 &&
+                    typeof response.message === "string" &&
+                    response.requestKey === key.current
+                ) {
+                    message.current = response.message;
+                    return { kind: "completed" };
+                }
+                if (
+                    code === 409 &&
+                    response.code === "sheet_changed" &&
+                    typeof response.error === "string"
+                ) {
+                    return {
+                        kind: "conflict",
+                        errors: { form: [response.error] },
+                    };
+                }
+                if (
+                    code === 422 &&
+                    typeof response.error === "string" &&
+                    (response.field === "status" ||
+                        response.field === "credits" ||
+                        response.field === "to" ||
+                        response.field === "kit")
+                )
+                    return {
+                        kind: "invalid",
+                        errors: { [response.field]: [response.error] },
+                    };
+                if (code !== 422) return null;
+            }
             if (code === 200 && typeof response.destination === "string")
                 return { kind: "saved", nextUrl: response.destination };
             if (code === 422 && typeof response.error === "string")
@@ -101,10 +150,33 @@ export function StatusDialog({
         },
     });
     function select(field: "status" | "kit" | "credits" | "to", value: string) {
+        form.clearFieldError(field);
         form.setValues((fields) => ({ ...fields, [field]: value }));
     }
+    const formRef = useRef<HTMLFormElement>(null);
+    const wasDead = useRef(form.values.status === "dead");
+    useLayoutEffect(() => {
+        // The fixed footer can leave a newly revealed kit decision below the fold.
+        const dead = form.values.status === "dead";
+        const focus =
+            formRef.current?.querySelector('[aria-invalid="true"]') ??
+            (dead && !wasDead.current
+                ? formRef.current
+                      ?.querySelector('input[name="kit"]')
+                      ?.closest("fieldset")
+                : null);
+        focus?.scrollIntoView?.({ block: "nearest" });
+        wasDead.current = dead;
+    }, [form.values.status, form.errors]);
+    const onFrozen = sheet?.onFrozen;
+    useEffect(() => {
+        onFrozen?.(form.frozen);
+    }, [onFrozen, form.frozen]);
     const pending = form.pending ? action : "";
     const error = form.notice || form.errors.form?.[0];
+    const issues = ["status", "kit", "credits", "to"].filter(
+        (field) => form.errors[field]?.length,
+    ).length;
 
     if (data.recoveryOnly && !form.uncertain) return null;
     return (
@@ -112,6 +184,7 @@ export function StatusDialog({
             title={data.title}
             lead={data.lead}
             formProps={{
+                ref: formRef,
                 method: "post",
                 action: data.action,
                 onKeyDown: (event) => {
@@ -127,10 +200,65 @@ export function StatusDialog({
             pending={form.frozen}
             onDismiss={onDismiss}
             returnFocusId={returnFocusId}
+            footer={
+                <>
+                    {error && <InlineError>{error}</InlineError>}
+                    <FormActions issueCount={issues}>
+                        <Button
+                            variant="ghost"
+                            onClick={onDismiss}
+                            disabled={form.frozen}
+                        >
+                            Cancel
+                        </Button>
+                        {form.conflicted && sheet ? (
+                            <Button type="submit">Review roster</Button>
+                        ) : form.uncertain ? (
+                            <Button type="submit" busy={form.pending}>
+                                Retry save
+                            </Button>
+                        ) : data.kind === "status" ? (
+                            <Button
+                                type="submit"
+                                variant="success"
+                                busy={pending === "save"}
+                            >
+                                Save
+                            </Button>
+                        ) : (
+                            <>
+                                <Button
+                                    type="submit"
+                                    name="outcome"
+                                    value="unpaid"
+                                    variant="danger"
+                                    busy={pending === "unpaid"}
+                                >
+                                    Could not pay — they die
+                                </Button>
+                                <Button
+                                    type="submit"
+                                    name="outcome"
+                                    value="paid"
+                                    variant="success"
+                                    busy={pending === "paid"}
+                                >
+                                    Pay
+                                </Button>
+                            </>
+                        )}
+                    </FormActions>
+                </>
+            }
             onSubmit={(event) => {
                 event.preventDefault();
                 if (form.pending) return;
+                if (form.conflicted && sheet) {
+                    form.review(sheet.review);
+                    return;
+                }
                 if (form.uncertain) {
+                    key.current = form.values.request_key || key.current;
                     void form.submit(new URLSearchParams());
                     return;
                 }
@@ -142,16 +270,24 @@ export function StatusDialog({
                     body.set(key, String(value)),
                 );
                 if (data.kind === "ransom") body.set("outcome", button!.value);
-                body.set("request_key", crypto.randomUUID());
+                key.current = crypto.randomUUID();
+                body.set("request_key", key.current);
+                let labels;
+                if (sheet) {
+                    body.set("sheet", sheet.id);
+                    body.set("revision", data.revision ?? "");
+                    labels = new URLSearchParams({
+                        status: JSON.stringify(data),
+                    });
+                }
                 setAction(button?.value || "save");
-                void form.submit(body);
+                void form.submit(body, labels);
             }}
         >
-            {error && <InlineError>{error}</InlineError>}
             <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />
             {data.kind === "status" ? (
                 <>
-                    <RadioCards legend="Status">
+                    <RadioCards legend="Status" errors={form.errors.status}>
                         <OptionCards
                             name="status"
                             options={data.statuses}
@@ -160,24 +296,30 @@ export function StatusDialog({
                             onSelect={(value) => select("status", value)}
                         />
                     </RadioCards>
-                    {data.kitDefault !== null && (
-                        <RadioCards
-                            legend="If they died, their kit"
-                            description="Applies only when the status is Dead. Covers the kit you paid for; built-in kit stays with the model."
-                        >
-                            <OptionCards
-                                name="kit"
-                                options={kitOptions}
-                                disabled={form.frozen}
-                                selected={form.values.kit}
-                                onSelect={(value) => select("kit", value)}
-                            />
-                        </RadioCards>
-                    )}
+                    {data.kitDefault !== null &&
+                        form.values.status === "dead" && (
+                            <RadioCards
+                                legend="What happens to their kit?"
+                                errors={form.errors.kit}
+                                description="This applies to the kit you paid for. Built-in kit stays with the model."
+                            >
+                                <OptionCards
+                                    name="kit"
+                                    options={kitOptions}
+                                    disabled={form.frozen}
+                                    selected={form.values.kit}
+                                    onSelect={(value) => select("kit", value)}
+                                />
+                            </RadioCards>
+                        )}
                 </>
             ) : (
                 <>
-                    <RadioCards legend="The ransom" min="6rem">
+                    <RadioCards
+                        legend="The ransom"
+                        min="6rem"
+                        errors={form.errors.credits}
+                    >
                         <OptionCards
                             name="credits"
                             options={data.amounts.map((amount) => ({
@@ -189,7 +331,7 @@ export function StatusDialog({
                             onSelect={(value) => select("credits", value)}
                         />
                     </RadioCards>
-                    <RadioCards legend="Paid to">
+                    <RadioCards legend="Paid to" errors={form.errors.to}>
                         <OptionCards
                             name="to"
                             options={data.payees}
@@ -201,7 +343,7 @@ export function StatusDialog({
                             name="to"
                             value=""
                             label="A gang not on Gyrinx"
-                            description="The credits leave; nobody here receives them."
+                            description="The credits leave your gang without going to another gang here."
                             disabled={form.frozen}
                             checked={!form.values.to}
                             onChange={() => select("to", "")}
@@ -210,49 +352,6 @@ export function StatusDialog({
                     </RadioCards>
                 </>
             )}
-            <FormActions>
-                <Button
-                    variant="ghost"
-                    onClick={onDismiss}
-                    disabled={form.frozen}
-                >
-                    Cancel
-                </Button>
-                {form.uncertain ? (
-                    <Button type="submit" busy={form.pending}>
-                        Retry save
-                    </Button>
-                ) : data.kind === "status" ? (
-                    <Button
-                        type="submit"
-                        variant="success"
-                        busy={pending === "save"}
-                    >
-                        Save
-                    </Button>
-                ) : (
-                    <>
-                        <Button
-                            type="submit"
-                            name="outcome"
-                            value="unpaid"
-                            variant="danger"
-                            busy={pending === "unpaid"}
-                        >
-                            Could not pay — they die
-                        </Button>
-                        <Button
-                            type="submit"
-                            name="outcome"
-                            value="paid"
-                            variant="success"
-                            busy={pending === "paid"}
-                        >
-                            Pay
-                        </Button>
-                    </>
-                )}
-            </FormActions>
         </Dialog>
     );
 }

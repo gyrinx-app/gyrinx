@@ -13,13 +13,21 @@ from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_POST, require_safe
 from django.views.decorators.vary import vary_on_headers
 
+from n26.core import gang_sheet_changes as sheet_changes
 from n26.core.cycle_display import current_cycle_summary
 from n26.core.listing import DANGER, LINK, SECONDARY, Action
 from n26.core.listing_display import gang_index
 from n26.core.post_cycle import links as post_cycle_links
+from n26.core.roster_status import (
+    ReviewedKit,
+    confirmation_receipt,
+    recalled_after_removal,
+    reviewed_kit,
+    status_revision,
+)
 from n26.core.status import Status
 from n26.core.status import explains as status_explains
 from n26.core.views.changelog import CHANGELOG_TAG, changelog_entries
@@ -53,39 +61,31 @@ class CampaignBudgetNotice:
     dismiss_signature: str
 
 
-def _active_campaign_membership(gang):
-    from n26.core.models import CampaignMembership
-
-    return (
-        CampaignMembership.objects.filter(
-            gang=gang, left__isnull=True, campaign__archived=False
-        )
-        .select_related("campaign")
-        .first()
-    )
-
-
-def _budget_notice_signature(gang, membership):
-    # Invalidate the dismissed notice when membership or either budget changes.
-    return [str(membership.pk), membership.campaign.budget, gang.starting_credits]
-
-
 def _campaign_budget_notice(request, gang):
     from n26.core.campaigns import over_budget
 
-    membership = _active_campaign_membership(gang)
+    membership = sheet_changes.active_campaign_membership(gang)
     if membership is None:
         return None
     if request.session.get(
         f"n26-budget-dismissed-{gang.pk}"
-    ) == _budget_notice_signature(gang, membership):
+    ) == sheet_changes.budget_signature(gang, membership):
         return None
-    dismiss_signature = json.dumps(_budget_notice_signature(gang, membership))
+    dismiss_signature = json.dumps(sheet_changes.budget_signature(gang, membership))
     if gang.credits_unlimited:
+        budget = membership.campaign.budget
+        lead = "Set a budget to track the gang’s credits."
+        if budget is not None:
+            remaining = budget - gang.rating - gang.stash_rating
+            lead = (
+                f"After paying for the roster and stash, the gang would have {remaining}¢ left."
+                if remaining >= 0
+                else f"The roster and stash are {-remaining}¢ over the {budget}¢ campaign budget."
+            )
         return CampaignBudgetNotice(
             "Unlimited credits",
-            "This gang currently has unlimited credits. Set a budget using the options below:",
-            membership.campaign.budget,
+            lead,
+            budget,
             "info",
             True,
             dismiss_signature,
@@ -110,7 +110,7 @@ def _campaign_tactics_notice(gang):
     it (``n26.core.tactics.too_many_for``)."""
     from n26.core.tactics import too_many_for, too_many_tactics_sentence
 
-    membership = _active_campaign_membership(gang)
+    membership = sheet_changes.active_campaign_membership(gang)
     if membership is None or not too_many_for(membership.campaign, gang):
         return ""
     return too_many_tactics_sentence(gang)
@@ -295,7 +295,8 @@ def _equipment_target(request):
 
 @never_cache
 @vary_on_headers("Accept")
-def gang_sheet(request, pk):
+@require_safe
+def gang_sheet(request, pk, *, read=False):
     """Render a public live-gang sheet with management controls for its owner.
 
     Derive the gang and link displayed facts to permitted actions. Hide dismissed
@@ -310,7 +311,7 @@ def gang_sheet(request, pk):
 
     from n26.core.activities import activities_square, founding_blocks_visit
     from n26.core.card import build_gang_card
-    from n26.core.fighter_edit_status import confirmation_props, ransom_recovery_props
+    from n26.core.fighter_edit_status import ransom_recovery_props
     from n26.core.owned import EquipHost, with_query
     from n26.core.render import render_gang
     from n26.core.views.choose import link_slots, settle_dismissed
@@ -324,22 +325,16 @@ def gang_sheet(request, pk):
     # Use the fixed back=edit destination rather than accepting a submitted status URL.
     status_back = "edit" if request.GET.get("back") == "edit" else ""
     may_mark = may_mark_status(gang, request.user)
-    if (
-        request.method == "GET"
-        and request.get_preferred_type(["text/html", "application/json"])
-        == "application/json"
-    ):
+    if not read and request.method == "GET" and _sheet_json(request):
         if not may_mark:
             raise Http404
         marking = _marking(request, gang)
         ransoming = None if marking else _ransoming(request, gang)
-        data = confirmation_props(
-            marking=marking, ransoming=ransoming, back=status_back
-        )
+        data = _sheet_status(gang, marking, ransoming, status_back)
         if data is None:
             raise Http404
         return JsonResponse({"data": data, "csrfToken": get_token(request)})
-    if may_mark and request.method == "GET" and is_htmx(request):
+    if not read and may_mark and request.method == "GET" and is_htmx(request):
         marking = _marking(request, gang)
         ransoming = None if marking else _ransoming(request, gang)
         if marking or ransoming:
@@ -419,19 +414,20 @@ def gang_sheet(request, pk):
                 if choice.href and not choice.holding_name:
                     choice.href = with_query(choice.href, dialog="campaign")
     # Give departure confirmation priority so only one modal opens.
-    leaving = _leaving(request, gang) if yours else None
-    renaming = None if leaving or not yours else _renaming(request, gang)
-    marking = None if leaving or renaming or not may_mark else _marking(request, gang)
+    leaving = _leaving(request, gang) if yours and not read else None
+    renaming = None if read or leaving or not yours else _renaming(request, gang)
+    marking = (
+        None if read or leaving or renaming or not may_mark else _marking(request, gang)
+    )
     ransoming = (
         None
-        if leaving or renaming or marking or not may_mark
+        if read or leaving or renaming or marking or not may_mark
         else _ransoming(request, gang)
     )
-    status_confirmation = confirmation_props(
-        marking=marking, ransoming=ransoming, back=status_back
-    )
+    status_confirmation = _sheet_status(gang, marking, ransoming, status_back)
     if (
         may_mark
+        and not read
         and not (leaving or renaming or status_confirmation)
         and request.GET.get("ransom")
     ):
@@ -445,6 +441,7 @@ def gang_sheet(request, pk):
         and not leaving
         and not renaming
         and not status_confirmation
+        and not read
         and _equipment_target(request)
     ):
         from n26.core.views.equip_react import equipment_read
@@ -454,76 +451,80 @@ def gang_sheet(request, pk):
             **equipment_read(request, gang, default_scope="stash", sheet=True),
             "sheetHref": at,
         }
-    return TemplateResponse(
-        request,
-        "n26/gang_sheet.html",
-        {
-            "gang": gang,
-            "sheet": sheet,
-            "yours": yours,
-            "trade_points_href": trade_points_href(gang, request.user),
-            "credits_href": credits_href(gang, request.user),
-            "founding_blocks_visit": founding_blocks_visit(gang, signed_in_owner),
-            "post_cycle_links": post_cycle_links(request.user, gang=gang, card=card),
-            "campaign_current_cycle": (
-                current_cycle_summary(sheet.campaign.campaign_id, request.user)
-                if sheet.campaign
-                else None
-            ),
-            "activities_square": (
-                activities_square(
-                    gang,
-                    sheet,
-                    founding_at=reverse("n26-gang-founding-action", args=[gang.pk]),
-                    visit_at=reverse("n26-gang-trade-points", args=[gang.pk]),
-                    history_at=reverse("n26-gang-history", args=[gang.pk]),
-                    clean_house_at=reverse("n26-clean-house", args=[gang.pk])
-                    if may_mark
-                    else "",
-                    ransoms=tuple(
-                        (model.name, f"{at}?ransom={model.id}")
-                        for model in sheet.models
-                        if may_mark and model.status == Status.RANSOMED
-                    ),
-                    post_battle_at=reverse("n26-gang-post-battle", args=[gang.pk]),
-                )
-                if signed_in_owner
-                else None
-            ),
-            "may_print": request.user.is_authenticated,
-            "more_actions": more_actions(
-                gang, yours=yours, signed_in=request.user.is_authenticated
-            ),
-            "card_mode": "gang" if yours else "view",
-            "renaming": renaming,
-            "leaving": leaving,
-            **departure_messages(request, leaving),
-            "sheet_confirmation": {
-                "data": status_confirmation,
-                "csrfToken": get_token(request),
-                "cancelUrl": _status_cancel_url(
-                    gang, marking or ransoming, status_back
+    from n26.core.gang_sheet_display import sheet_props
+
+    context = {
+        "gang": gang,
+        "sheet": sheet,
+        "yours": yours,
+        "trade_points_href": trade_points_href(gang, request.user),
+        "credits_href": credits_href(gang, request.user),
+        "founding_blocks_visit": founding_blocks_visit(gang, signed_in_owner),
+        "post_cycle_links": post_cycle_links(request.user, gang=gang, card=card),
+        "campaign_current_cycle": (
+            current_cycle_summary(sheet.campaign.campaign_id, request.user)
+            if sheet.campaign
+            else None
+        ),
+        "activities_square": (
+            activities_square(
+                gang,
+                sheet,
+                founding_at=reverse("n26-gang-founding-action", args=[gang.pk]),
+                visit_at=reverse("n26-gang-trade-points", args=[gang.pk]),
+                history_at=reverse("n26-gang-history", args=[gang.pk]),
+                clean_house_at=reverse("n26-clean-house", args=[gang.pk])
+                if may_mark
+                else "",
+                ransoms=tuple(
+                    (model.name, f"{at}?ransom={model.id}")
+                    for model in sheet.models
+                    if may_mark and model.status == Status.RANSOMED
                 ),
-            }
-            if status_confirmation
-            else None,
-            "marking": marking,
-            "ransoming": ransoming,
-            "may_mark": may_mark,
-            "status_back": status_back,
-            "status_cancel_url": _status_cancel_url(
-                gang, marking or ransoming, status_back
-            ),
-            "dialog": dialog,
-            "equipment_panel": equipment_panel,
-            "budget_notice": budget_notice,
-            "tactics_notice": (
-                _campaign_tactics_notice(gang)
-                if signed_in_owner and sheet.campaign is not None
-                else ""
-            ),
-        },
-    )
+                post_battle_at=reverse("n26-gang-post-battle", args=[gang.pk]),
+            )
+            if signed_in_owner
+            else None
+        ),
+        "may_print": request.user.is_authenticated,
+        "more_actions": more_actions(
+            gang, yours=yours, signed_in=request.user.is_authenticated
+        ),
+        "card_mode": "gang" if yours else "view",
+        "renaming": renaming,
+        "leaving": leaving,
+        **departure_messages(request, leaving),
+        "sheet_confirmation": {
+            "data": status_confirmation,
+            "csrfToken": get_token(request),
+            "cancelUrl": _status_cancel_url(gang, marking or ransoming, status_back),
+        }
+        if status_confirmation
+        else None,
+        "marking": marking,
+        "ransoming": ransoming,
+        "may_mark": may_mark,
+        "status_back": status_back,
+        "status_cancel_url": _status_cancel_url(
+            gang, marking or ransoming, status_back
+        ),
+        "dialog": dialog,
+        "equipment_panel": equipment_panel,
+        "budget_notice": budget_notice,
+        "tactics_notice": (
+            _campaign_tactics_notice(gang)
+            if signed_in_owner and sheet.campaign is not None
+            else ""
+        ),
+    }
+    props = sheet_props(request, context)
+    if read:
+        return JsonResponse(props)
+    from uuid import uuid4
+
+    context["gang_sheet"] = props
+    context["native_key"] = uuid4()
+    return TemplateResponse(request, "n26/gang_sheet.html", context)
 
 
 def more_actions(gang, *, yours, signed_in):
@@ -559,9 +560,13 @@ class Marking:
     miniature: object
     current: str
     choices: tuple
-    stashable: bool
+    kit: ReviewedKit
     kit_lost_by_default: bool
     kit_stashed: bool
+
+    @property
+    def stashable(self):
+        return self.kit.stashable
 
 
 def _marking(request, gang):
@@ -571,7 +576,6 @@ def _marking(request, gang):
 
 
 def _marking_for(miniature):
-    from n26.core.operations import refund_of
     from n26.core.status import label_for
 
     profile = miniature.membership.profile
@@ -589,7 +593,7 @@ def _marking_for(miniature):
             )
             for value in Status.values
         ),
-        stashable=any(refund_of(root)[1] > 0 for root in _kit_roots(miniature)),
+        kit=reviewed_kit(miniature),
         kit_lost_by_default=lost,
         kit_stashed=not lost,
     )
@@ -626,7 +630,7 @@ def _payees(gang):
         )
         .exclude(gang=gang)
         .select_related("gang")
-        .order_by("gang__name")
+        .order_by("gang__name", "gang_id")
     )
 
 
@@ -753,53 +757,51 @@ def refund_fighter(request, pk):
     return dismiss(request, pk, "refund")
 
 
-def _confirmation_receipt(request, gang, miniature, kind):
-    """Check the exact actor and inputs while the caller holds the gang lock."""
-    from uuid import UUID
-
-    from n26.core.models import EquipReceipt
-    from n26.core.operations import Refusal
-
-    payload = {
-        "format": kind,
-        "model": str(miniature.pk),
-        "values": {
-            field: request.POST.get(field, "")
-            for field in (
-                ("status", "kit")
-                if kind == "mark-status"
-                else ("outcome", "credits", "to")
-            )
-        },
-    }
-    raw = request.POST.get("request_key")
-    if raw is None:
-        return None, payload, False
-    try:
-        key = UUID(raw)
-    except ValueError:
-        raise Refusal("Open the confirmation again to save this change.") from None
-    receipt = EquipReceipt.objects.filter(gang=gang, request_key=key).first()
-    if receipt and (receipt.actor_id != request.user.pk or receipt.payload != payload):
-        raise Refusal("This confirmation has already been used for a different change.")
-    return key, payload, bool(receipt)
-
-
-def _confirmation_error(request, message, destination):
-    if (
+def _sheet_json(request):
+    return (
         request.get_preferred_type(["text/html", "application/json"])
         == "application/json"
-    ):
-        return JsonResponse({"error": message}, status=422)
+    )
+
+
+def _sheet_status(gang, marking, ransoming, back):
+    from n26.core.fighter_edit_status import confirmation_props
+
+    data = confirmation_props(marking=marking, ransoming=ransoming, back=back)
+    if data and not back:
+        data["revision"] = status_revision(
+            gang,
+            (marking or ransoming).miniature,
+            ransoming.payees if ransoming else None,
+            kit=marking.kit if marking else None,
+        )
+    return data
+
+
+def _confirmation_error(request, message, destination, *, field="", stale=False):
+    if _sheet_json(request):
+        if stale and "sheet" in request.POST:
+            return JsonResponse({"code": "sheet_changed", "error": message}, status=409)
+        data = {"error": message}
+        if field and "sheet" in request.POST:
+            data["field"] = field
+        return JsonResponse(data, status=422)
     messages.error(request, message)
     return redirect(destination)
 
 
-def _confirmation_saved(request, destination):
-    if (
-        request.get_preferred_type(["text/html", "application/json"])
-        == "application/json"
-    ):
+def _confirmation_saved(request, destination, message=""):
+    if _sheet_json(request) and "sheet" in request.POST:
+        return JsonResponse(
+            {
+                "requestKey": request.POST["request_key"],
+                "message": message or "This model change was already saved.",
+                "replay": not message,
+            }
+        )
+    if message:
+        messages.success(request, message)
+    if _sheet_json(request):
         return JsonResponse({"destination": destination})
     return redirect(destination)
 
@@ -821,6 +823,8 @@ def _confirmation_login(view):
     return authenticated
 
 
+@never_cache
+@vary_on_headers("Accept")
 @_confirmation_login
 def mark_fighter(request, pk):
     """Set an owned model's status through an operation.
@@ -829,11 +833,16 @@ def mark_fighter(request, pk):
     to the stash or remove it. Validate status against the declared values.
     """
     from n26.analytics import EventVerb, N26Noun, record
-    from n26.core.operations import Refusal, operation, refund_of
+    from n26.core.operations import FieldRefusal, Refusal, operation, refund_of
     from n26.core.status import Status
     from n26.core.views.permissions import _own_miniature_or_404
 
-    miniature = _own_miniature_or_404(request, pk)
+    try:
+        miniature = _own_miniature_or_404(request, pk)
+    except Http404:
+        if _sheet_json(request) and recalled_after_removal(request, pk, "mark-status"):
+            return _confirmation_saved(request, "")
+        raise
     gang = miniature.membership.gang
     if not may_mark_status(gang, request.user):
         raise Http404("Setting a status by hand is not open here.")
@@ -848,15 +857,19 @@ def mark_fighter(request, pk):
             request,
             "Select a status from the list.",
             f"{sheet_url}?status={miniature.pk}",
+            field="status",
         )
     kit = request.POST.get("kit", "")
     try:
         with operation(gang, actor=request.user) as op:
-            key, payload, replay = _confirmation_receipt(
-                request, gang, miniature, "mark-status"
-            )
-            if replay:
-                return _confirmation_saved(request, back_url)
+            key, payload = confirmation_receipt(request, gang, miniature, "mark-status")
+            if (
+                "sheet" in request.POST
+                and status == Status.DEAD
+                and request.POST.get("kit") not in {"stash", "lost", ""}
+                and reviewed_kit(miniature).stashable
+            ):
+                raise FieldRefusal("kit", "Choose what happens to the model’s kit.")
             if status == Status.DEAD and kit in {"stash", "lost"}:
                 for root in _kit_roots(miniature):
                     if refund_of(root)[1] <= 0:
@@ -868,11 +881,20 @@ def mark_fighter(request, pk):
             op.set_status(miniature, status)
             if key:
                 op.record_equip_receipt(key, payload, {"saved": True})
+    except sheet_changes.Replayed:
+        return _confirmation_saved(request, back_url)
     except Refusal as refusal:
-        return _confirmation_error(request, refusal.public_message, back_url)
+        return _confirmation_error(
+            request,
+            refusal.public_message,
+            back_url,
+            field=getattr(refusal, "field", ""),
+            stale=isinstance(refusal, sheet_changes.SheetChanged),
+        )
     record(request, N26Noun.MODEL, EventVerb.UPDATE, miniature, status=status, kit=kit)
-    messages.success(request, f"{miniature.name} is now {status_label_for(miniature)}.")
-    return _confirmation_saved(request, back_url)
+    return _confirmation_saved(
+        request, back_url, f"{miniature.name} is now {status_label_for(miniature)}."
+    )
 
 
 def _back_url(request, miniature, sheet_url):
@@ -889,6 +911,8 @@ def status_label_for(miniature):
     return label_for(miniature.status, profile.profile_type.name == "Vehicle")
 
 
+@never_cache
+@vary_on_headers("Accept")
 @_confirmation_login
 def pay_ransom(request, pk):
     """Pay a validated ransom and mark Recovery, or mark an unpaid model Dead.
@@ -899,11 +923,16 @@ def pay_ransom(request, pk):
     """
     from n26.analytics import EventVerb, N26Noun, record
     from n26.core.models import Gang
-    from n26.core.operations import Refusal, operation, refund_of
+    from n26.core.operations import FieldRefusal, Refusal, operation, refund_of
     from n26.core.status import Status
     from n26.core.views.permissions import _own_miniature_or_404
 
-    miniature = _own_miniature_or_404(request, pk)
+    try:
+        miniature = _own_miniature_or_404(request, pk)
+    except Http404:
+        if _sheet_json(request) and recalled_after_removal(request, pk, "ransom"):
+            return _confirmation_saved(request, "")
+        raise
     gang = miniature.membership.gang
     if not may_mark_status(gang, request.user):
         raise Http404("Paying a ransom is not open here.")
@@ -922,26 +951,23 @@ def pay_ransom(request, pk):
             except ValueError:
                 credits = None
             if credits not in Ransoming.amounts:
-                raise Refusal("Select what the ransom came to.")
+                raise FieldRefusal("credits", "Select what the ransom came to.")
             if payee and payee in {pk for pk, _ in _payees(gang)}:
                 to = Gang.objects.filter(pk=payee).first()
         # Lock payer and payee together, then recheck ransom status to prevent duplicate payment.
         with operation(gang, actor=request.user, also=[to]) as op:
-            key, payload, replay = _confirmation_receipt(
-                request, gang, miniature, "ransom"
+            key, payload = confirmation_receipt(
+                request, gang, miniature, "ransom", payees=_payees
             )
-            if replay:
-                return _confirmation_saved(request, back_url)
-            miniature.refresh_from_db(fields=["status"])
             if miniature.status != Status.RANSOMED:
                 raise Refusal(f"{miniature.name} is not held for ransom.")
             if outcome == "paid":
                 if payee and (
                     to is None or payee not in {pk for pk, _ in _payees(gang)}
                 ):
-                    raise Refusal("Select who was paid from the list.")
+                    raise FieldRefusal("to", "Select who was paid from the list.")
                 if not isinstance(credits, int):
-                    raise Refusal("Select what the ransom came to.")
+                    raise FieldRefusal("credits", "Select what the ransom came to.")
                 op.transfer(
                     to, credits, note=f"ransom for {miniature.name}", about=miniature
                 )
@@ -956,45 +982,36 @@ def pay_ransom(request, pk):
                 raise Refusal("Say whether the ransom was paid.")
             if key:
                 op.record_equip_receipt(key, payload, {"saved": True})
+    except sheet_changes.Replayed:
+        return _confirmation_saved(request, back_url)
     except Refusal as refusal:
         return _confirmation_error(
-            request, refusal.public_message, f"{sheet_url}?ransom={miniature.pk}"
+            request,
+            refusal.public_message,
+            f"{sheet_url}?ransom={miniature.pk}",
+            field=getattr(refusal, "field", ""),
+            stale=isinstance(refusal, sheet_changes.SheetChanged),
         )
     record(request, N26Noun.MODEL, EventVerb.UPDATE, miniature, ransom=outcome)
-    if outcome == "paid":
-        messages.success(
-            request, f"Ransom paid. {miniature.name} is back, In Recovery."
-        )
-    else:
-        messages.success(request, f"{miniature.name} is now Dead.")
-    return _confirmation_saved(request, back_url)
+    message = (
+        f"Ransom paid. {miniature.name} is back, In Recovery."
+        if outcome == "paid"
+        else f"{miniature.name} is now Dead."
+    )
+    return _confirmation_saved(request, back_url, message)
 
 
-@login_required
+@never_cache
+@vary_on_headers("Accept")
+@_confirmation_login
 def clean_house(request, pk):
-    """Clear Recovery statuses through an owner-authorised operation and report affected models."""
-    from n26.analytics import EventVerb, N26Noun, record
-    from n26.core.operations import operation
-
+    """Clear Recovery for the reviewed models in one gang operation."""
     gang = _own_gang_or_404(request, pk)
     if not may_mark_status(gang, request.user):
-        raise Http404("Clean House is not open here.")
-    sheet_url = reverse("n26-gang", args=[gang.pk])
+        raise Http404
     if request.method != "POST":
-        return redirect(sheet_url)
-    with operation(gang, actor=request.user) as op:
-        cleared = op.clean_house()
-    record(request, N26Noun.GANG, EventVerb.UPDATE, gang, cleaned_house=len(cleared))
-    if cleared:
-        messages.success(
-            request,
-            f"Cleaned house: {len(cleared)} models are back from Recovery."
-            if len(cleared) > 1
-            else f"Cleaned house: {cleared[0].name} is back from Recovery.",
-        )
-    else:
-        messages.info(request, "No models were In Recovery.")
-    return redirect(sheet_url)
+        return redirect("n26-gang", pk=gang.pk)
+    return _sheet_response(request, gang, clean=True)
 
 
 @login_required
@@ -1253,60 +1270,82 @@ def gang_notes(request, pk):
     return _written_page(request, pk, field="notes")
 
 
-@login_required
-@require_POST
-def use_campaign_budget(request, pk):
-    """Start tracking this owner's unlimited gang against its campaign budget."""
+def _sheet_response(request, gang, *, clean=False):
     from n26.analytics import EventVerb, N26Noun, record
-    from n26.core.campaigns import campaign_operation
-    from n26.core.operations import NotEnoughCredits, operation
+    from n26.core.operations import Refusal
 
-    gang = _own_gang_or_404(request, pk)
-    membership = _active_campaign_membership(gang)
-    if membership is None or membership.campaign.budget is None:
-        raise Http404("No campaign budget")
-    if not gang.credits_unlimited:
-        return redirect("n26-gang", pk=gang.pk)
+    as_json = _sheet_json(request)
+    change = sheet_changes.clean_house if clean else sheet_changes.use_campaign_budget
     try:
-        # Acquire campaign locks before the gang lock.
-        with campaign_operation(membership.campaign, actor=request.user):
-            with operation(gang, actor=request.user) as op:
-                current = _active_campaign_membership(gang)
-                if (
-                    current is None
-                    or current.pk != membership.pk
-                    or current.campaign.budget is None
-                ):
-                    raise Http404("No campaign budget")
-                # Recheck unlimited status and campaign budget under lock to avoid resetting established credits.
-                if not gang.credits_unlimited:
-                    return redirect("n26-gang", pk=gang.pk)
-                op.set_budget(current.campaign.budget)
-    except NotEnoughCredits as refusal:
-        messages.error(request, str(refusal))
+        review = (
+            sheet_changes.Review.submitted(request.POST)
+            if as_json or "request_key" in request.POST
+            else None
+        )
+        saved = change(gang, request.user, review)
+    except Refusal as error:
+        if as_json:
+            if isinstance(error, sheet_changes.SheetChanged):
+                return JsonResponse(
+                    {"code": "sheet_changed", "error": error.public_message}, status=409
+                )
+            return JsonResponse({"error": error.public_message}, status=422)
+        messages.error(request, error.public_message)
         return redirect("n26-gang", pk=gang.pk)
-    record(
-        request,
-        N26Noun.GANG,
-        EventVerb.UPDATE,
-        gang,
-        starting_credits=gang.starting_credits,
-    )
-    messages.success(request, f"Credits budget set to {gang.starting_credits}¢.")
+    if not saved.replay:
+        detail = (
+            {"cleaned_house": saved.cleared}
+            if clean
+            else {"starting_credits": gang.starting_credits}
+        )
+        record(request, N26Noun.GANG, EventVerb.UPDATE, gang, **detail)
+    if as_json:
+        return JsonResponse(
+            {
+                "requestKey": request.POST["request_key"],
+                "message": saved.message,
+                "replay": saved.replay,
+            }
+        )
+    if not saved.replay:
+        announce = messages.info if saved.cleared == 0 else messages.success
+        announce(request, saved.message)
     return redirect("n26-gang", pk=gang.pk)
 
 
-@login_required
+@never_cache
+@vary_on_headers("Accept")
+@_confirmation_login
+@require_POST
+def use_campaign_budget(request, pk):
+    """Use the campaign budget only while the gang still has unlimited credits."""
+    return _sheet_response(request, _own_gang_or_404(request, pk))
+
+
+@never_cache
+@vary_on_headers("Accept")
+@_confirmation_login
 @require_POST
 def dismiss_campaign_budget(request, pk):
-    """Hide this owner's budget prompt for this session and these budgets."""
+    """Hide only this membership and budget combination in the current session."""
     gang = _own_gang_or_404(request, pk)
-    membership = _active_campaign_membership(gang)
+    membership = sheet_changes.active_campaign_membership(gang)
     if membership is None:
+        if _sheet_json(request):
+            return JsonResponse(
+                {"error": "This gang has left the campaign."}, status=409
+            )
         raise Http404("No active campaign")
-    signature = _budget_notice_signature(gang, membership)
+    signature = sheet_changes.budget_signature(gang, membership)
     if request.POST.get("notice_signature") == json.dumps(signature):
         request.session[f"n26-budget-dismissed-{gang.pk}"] = signature
+        if _sheet_json(request):
+            return JsonResponse({"message": "Budget notice dismissed."})
+    elif _sheet_json(request):
+        return JsonResponse(
+            {"error": "The campaign budget has changed. Review the figures again."},
+            status=409,
+        )
     return redirect("n26-gang", pk=gang.pk)
 
 

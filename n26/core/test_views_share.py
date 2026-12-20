@@ -35,20 +35,6 @@ def gang(gang_type, owner):
     )
 
 
-def share_host(body, url):
-    """Return the host, props and fallback link sharing url, or None."""
-    soup = BeautifulSoup(body, "html.parser")
-    for host in soup.select("[data-react-fallback]"):
-        props_tag = soup.find(id=host.get("data-react-props"))
-        if props_tag is None or not props_tag.string:
-            continue
-        props = json.loads(props_tag.string)
-        link = host.find("a", href=url)
-        if props.get("url") == url and link is not None:
-            return host, props, link
-    return None
-
-
 def render_share(source: str, **context) -> str:
     return Template(CottonCompiler().process(source)).render(Context(context))
 
@@ -108,11 +94,11 @@ def test_a_visitor_gets_a_share_link_to_the_sheet(client, gang):
     url = reverse("n26-gang", args=[gang.pk])
 
     body = client.get(url).content.decode()
-    found = share_host(body, url)
-
-    assert found is not None
-    _, _, link = found
-    assert link["aria-label"] == "Share"
+    soup = BeautifulSoup(body, "html.parser")
+    host = soup.select_one('[data-react-name="gang-sheet"]')
+    props = json.loads(soup.find(id=host["data-react-props"]).string)
+    assert props["href"] == url
+    assert host.find("a", href=url, attrs={"aria-label": "Share"})
 
 
 def test_the_edit_page_has_no_share_button(client, owner, gang):

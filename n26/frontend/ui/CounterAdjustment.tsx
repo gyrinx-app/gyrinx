@@ -2,6 +2,7 @@ import {
     createContext,
     useContext,
     useId,
+    useEffect,
     useState,
     type FormEvent,
 } from "react";
@@ -66,6 +67,7 @@ export function CounterAdjustment(
     props: CounterAdjustmentProps & {
         dismiss?: () => void;
         onSaved?: (table: unknown) => void;
+        sheet?: { onFrozen: (value: boolean) => void; review: () => void };
     },
 ) {
     if (!props.page)
@@ -82,6 +84,7 @@ function AdjustmentPage(
         page: CounterPage;
         dismiss?: () => void;
         onSaved?: (table: unknown) => void;
+        sheet?: { onFrozen: (value: boolean) => void; review: () => void };
     },
 ) {
     const { page, dismiss, onSaved } = props;
@@ -125,6 +128,10 @@ function AdjustmentPage(
             return null;
         },
     });
+    const onFrozen = props.sheet?.onFrozen;
+    useEffect(() => {
+        onFrozen?.(workflow.frozen);
+    }, [onFrozen, workflow.frozen]);
     const restored = workflow.recoveredSubmission?.body;
     const input = {
         ...props,
@@ -148,7 +155,7 @@ function AdjustmentPage(
             back: page.back,
             ...workflow.values,
         });
-        if (dismiss) body.set("table", "1");
+        if (dismiss && !props.sheet) body.set("table", "1");
         if (resetting) body.set("reset", "1");
         body.set(
             field,
@@ -216,7 +223,10 @@ function AdjustmentPage(
             {dismiss ? (
                 <Button
                     variant="ghost"
-                    disabled={workflow.pending}
+                    disabled={
+                        workflow.pending ||
+                        !!(props.sheet && workflow.uncertain)
+                    }
                     onClick={dismiss}
                 >
                     Cancel
@@ -228,7 +238,11 @@ function AdjustmentPage(
             )}
             {workflow.conflicted ? (
                 <Button
-                    onClick={() => workflow.review(dismiss ?? location.href)}
+                    onClick={() =>
+                        workflow.review(
+                            props.sheet?.review ?? dismiss ?? location.href,
+                        )
+                    }
                 >
                     Review current counter
                 </Button>
@@ -248,7 +262,9 @@ function AdjustmentPage(
         return (
             <Dialog
                 title={page.title}
-                pending={workflow.pending}
+                pending={
+                    workflow.pending || !!(props.sheet && workflow.uncertain)
+                }
                 onDismiss={dismiss}
                 onSubmit={submit}
                 formProps={{ noValidate: true }}

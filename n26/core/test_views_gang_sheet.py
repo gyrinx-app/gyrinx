@@ -72,7 +72,7 @@ def test_the_figures_carry_the_roster_count_and_its_breakdown(
 
     client.force_login(tester)
     response = client.get(reverse("n26-gang", args=[gang.pk]))
-    roster = island_props(response, "roster-summary")["roster"]
+    roster = island_props(response, "gang-sheet")["figures"]["roster"]
     assert roster["count"] == 2
     assert roster["rating"] == 110
     assert [(group["profile"], group["count"]) for group in roster["groups"]] == [
@@ -97,9 +97,9 @@ def test_model_panels_keep_rich_text_and_owner_links(
     path = reverse("n26-gang", args=[gang.pk])
     client.force_login(tester)
     response = client.get(path)
-    props = island_props(response, "model-card-tabs")
+    (props,) = island_props(response, "gang-sheet")["members"]
     assert props["card"]["name"] == "Vex"
-    assert props["lore"]["editHref"] == reverse("n26-edit-fighter", args=[model.pk])
+    assert props["editHref"] == reverse("n26-edit-fighter", args=[model.pk])
     (paragraph,) = props["lore"]["content"]
     assert paragraph["children"][1] == {
         "tag": "strong",
@@ -111,10 +111,11 @@ def test_model_panels_keep_rich_text_and_owner_links(
     }
 
     client.logout()
-    read_only = island_props(client.get(path), "model-card-tabs")
+    public = island_props(client.get(path), "gang-sheet")
+    (read_only,) = public["members"]
     assert read_only["lore"]["content"] == props["lore"]["content"]
-    assert read_only["lore"]["editHref"] == ""
-    assert read_only["csrfToken"] == ""
+    assert read_only["editHref"] == ""
+    assert public["csrfToken"] == ""
 
 
 def test_draws_the_gangs_standing_facts(client, tester, gang):

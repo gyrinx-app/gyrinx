@@ -244,7 +244,7 @@ class TestTheRansom:
         assert "The Sump Dogs" in page
 
     def test_paying_brings_the_model_back_in_recovery(
-        self, client, owner, gang, captors, krago, tables, sheet, endpoint_result
+        self, client, owner, gang, captors, krago, tables, sheet
     ):
         hold_for_ransom(krago, tables)
         client.force_login(owner)
@@ -260,7 +260,8 @@ class TestTheRansom:
                 data,
                 HTTP_ACCEPT="application/json",
             )
-            assert endpoint_result(reply)["destination"] == sheet
+            assert reply.status_code == 200
+            assert reply.json()["destination"] == sheet
         recovery = client.get(sheet, {"ransom": str(krago.pk)})
         assert (
             recovery.context_data["sheet_confirmation"]["data"]["recoveryOnly"] is True

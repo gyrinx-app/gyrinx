@@ -586,7 +586,14 @@ def test_more_distinct_selectable_holdings_do_not_add_roster_or_campaign_page_qu
             assert all(entry.income == 17 for entry in entries)
             assert all(entry.boon == "Income" for entry in entries)
         if path == paths[0]:
-            assert len(soup.select('[data-react-name="income-tooltip"]')) >= 1
+            props = island_props(response.content, "gang-sheet")
+            incomes = [
+                part["income"]
+                for row in props["campaign"]["rows"]
+                for part in row["parts"]
+                if part["kind"] == "counter" and part["income"]
+            ]
+            assert any(income["sources"] for income in incomes)
         else:
             props = island_props(response.content, "campaign-assets")
             assert all(entry["income"]["value"] >= 0 for entry in props["entries"])

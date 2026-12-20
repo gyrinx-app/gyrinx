@@ -1,6 +1,7 @@
 """An owner edits their own campaign label from the live, sorted table."""
 
 from urllib.parse import urlencode
+from uuid import uuid4
 
 import pytest
 from django.contrib.auth.models import User
@@ -299,3 +300,51 @@ def test_a_new_label_becomes_editable_only_when_delivered_to_the_gang(
     saved = client.post(page["commandHref"], label_data(page, "Docks"), **JSON)
     assert saved.status_code == 200
     assert "Docks" in saved.json()["table"]["gangs"][0]["labels"]
+
+
+def test_sheet_choice_is_returned_once_without_a_table(client, setup, endpoint_result):
+    _, player, _, gang, _ = setup
+    client.force_login(player)
+    sheet = reverse("n26-gang-sheet-data", args=[gang.pk])
+
+    def choice():
+        rows = client.get(sheet, **JSON).json()["campaign"]["rows"]
+        return next(row["parts"][0] for row in rows if row["label"] == "Allegiance")
+
+    before = choice()
+    page = client.get(before["control"]["href"] + "&display=sheet", **JSON).json()
+    data = label_data(page, "Loyal")
+    for _ in range(2):
+        saved = endpoint_result(client.post(page["commandHref"], data, **JSON))
+        assert saved["requestKey"] == page["requestKey"]
+        assert saved["notice"] and "table" not in saved and "nextUrl" not in saved
+    assert choice()["value"] == "Loyal"
+    stale = label_data(page, "Rebel")
+    stale["request_key"] = str(uuid4())
+    assert client.post(page["commandHref"], stale, **JSON).status_code == 409
+    assert choice()["value"] == "Loyal"
+
+
+def test_sheet_dismissal_removes_only_the_selected_offer(
+    client, setup, endpoint_result
+):
+    _, player, _, gang, _ = setup
+    client.force_login(player)
+    at = reverse("n26-gang", args=[gang.pk])
+
+    def remaining():
+        return client.get(
+            reverse("n26-gang-sheet-data", args=[gang.pk]), **JSON
+        ).json()["campaign"]["rows"]
+
+    choice = next(
+        row["parts"][0] for row in remaining() if row["label"] == "Allegiance"
+    )
+    data = {"back": at, "source": "sheet", "request_key": str(uuid4())}
+    for _ in range(2):
+        saved = endpoint_result(
+            client.post(choice["control"]["dismissHref"], data, **JSON)
+        )
+        assert saved["requestKey"] == data["request_key"]
+        assert saved["notice"]
+    assert all(row["label"] != "Allegiance" for row in remaining())

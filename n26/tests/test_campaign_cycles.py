@@ -4131,7 +4131,12 @@ def test_owner_can_finish_manual_visit_and_resume_the_same_cycle_action(
     with operation(gang, actor=player) as op:
         op.assign(action, miniature=fighter)
     sheet = reverse("n26-gang", args=[gang.pk])
-    assert f"?action={action.pk}" in client.get(sheet).content.decode()
+    sheet_page = client.get(sheet)
+    assert f"?action={action.pk}" in sheet_page.content.decode()
+    initial = island_props(sheet_page.content, "gang-sheet")
+    refreshed = client.get(reverse("n26-gang-sheet-data", args=[gang.pk])).json()
+    for page in (initial, refreshed):
+        assert page["campaign"]["sequence"]["visit_action"] == str(action.pk)
     review = start(action)
     with operation(gang, actor=player) as op:
         op.visit_trading_post([], brought=4)

@@ -5,6 +5,7 @@ own rating.
 """
 
 import pytest
+from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 from django.urls import reverse
 
@@ -19,6 +20,7 @@ from n26.core.status import Status
 from n26.library.authoring import create_subtype, has_subtypes, targets_gang
 from n26.library.authoring import targets_model as targets_model_where
 from n26.library.models import Profile
+from n26.tests.fixtures import island_props
 from n26.tests.sandbox.actions import (
     assign,
     attach,
@@ -681,7 +683,15 @@ class TestThePetCardNamesItsOwner:
         assert f'href="#model-{yolanda.pk}"' in body
         # The owner link has an accessible name alongside its icon.
         assert 'aria-label="Owned by Yolanda"' in body
-        assert str(icons.resolve("cat").body) in body
+        soup = BeautifulSoup(body, "html.parser")
+        link = soup.find("a", attrs={"aria-label": "Owned by Yolanda"})
+        icon = BeautifulSoup(str(icons.resolve("cat").body), "html.parser")
+        assert [path["d"] for path in link.find_all("path")] == [
+            path["d"] for path in icon.find_all("path")
+        ]
+        members = island_props(body, "gang-sheet")["members"]
+        pet = next(member for member in members if member["ownedBy"] == "Yolanda")
+        assert pet["ownerHref"] == f"#model-{yolanda.pk}"
 
     def test_a_reader_who_does_not_own_the_gang_gets_the_link_too(
         self, client, gang, bought, yolanda

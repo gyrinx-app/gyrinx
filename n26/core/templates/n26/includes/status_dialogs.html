@@ -1,16 +1,3 @@
-{% load react %}
-{% comment %}
-Render URL-selected status and ransom dialogs in a stable partial-update host.
-status_back is a named destination, edit or empty for the sheet, rather than a return
-URL.
-{% endcomment %}
+{% comment %}Keep the native partial for older status links that request an out-of-band update.{% endcomment %}
 <div id="n26-status-dialog-host"
-     {% if redrawn %}hx-swap-oob="true"{% endif %}>
-    {% if sheet_confirmation %}
-        {% react_host "sheet-status" sheet_confirmation %}
-            {% include "n26/includes/status_form.html" %}
-        {% endreact_host %}
-    {% else %}
-        {% include "n26/includes/status_form.html" %}
-    {% endif %}
-</div>
+     {% if redrawn %}hx-swap-oob="true"{% endif %}>{% include "n26/includes/status_form.html" %}</div>

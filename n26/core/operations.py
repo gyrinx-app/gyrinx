@@ -1016,6 +1016,7 @@ class Operation:
         note: str = "",
         *,
         action_record: ActionRecord | None = None,
+        request_key: UUID | None = None,
     ) -> Miniature:
         """Change a model's status and journal the old and new statuses.
 
@@ -1038,6 +1039,7 @@ class Operation:
             miniature,
             LedgerEvent.Kind.STATUS_SET,
             action_record=action_record,
+            request_key=request_key,
             note=_movement_note(f"{was} → {status}", note),
         )
         return miniature
@@ -1117,7 +1119,7 @@ class Operation:
             request_key=request_key,
         )
 
-    def clean_house(self) -> list[Miniature]:
+    def clean_house(self, *, request_key: UUID | None = None) -> list[Miniature]:
         """Return every model In Recovery to Active and return the changed models.
 
         Their events share this operation's batch and form one history entry.
@@ -1131,8 +1133,13 @@ class Operation:
                 status=Status.RECOVERY,
             )
         )
-        for miniature in cleared:
-            self.set_status(miniature, Status.ACTIVE, note=CLEAN_HOUSE)
+        for index, miniature in enumerate(cleared):
+            self.set_status(
+                miniature,
+                Status.ACTIVE,
+                note=CLEAN_HOUSE,
+                request_key=request_key if index == 0 else None,
+            )
         return cleared
 
     def rename_gang(self, name: str) -> Gang:
@@ -1146,7 +1153,9 @@ class Operation:
         self.event(None, LedgerEvent.Kind.RENAMED, note=f"{was} → {name}"[:255])
         return gang
 
-    def set_budget(self, credits: int | None) -> Gang:
+    def set_budget(
+        self, credits: int | None, *, request_key: UUID | None = None
+    ) -> Gang:
         """Change the gang's credit budget and journal both values.
 
         ``credits=None`` means unlimited. Settlement recomputes the remaining
@@ -1176,6 +1185,7 @@ class Operation:
             LedgerEvent.Kind.BUDGET_SET,
             note=f"{_budget_word(was)} → {_budget_word(credits)}"[:255],
             credits_delta=opening,
+            request_key=request_key,
         )
         return gang
 

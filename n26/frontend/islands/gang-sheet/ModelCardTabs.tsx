@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import {
     CardControlsContext,
     Link,
@@ -62,6 +62,7 @@ export function ModelCardTabs({
     csrfToken,
     initialPanel = "card",
 }: ModelCardTabsProps) {
+    const controls = useContext(CardControlsContext);
     const [selected, setSelected] = useState<string>(initialPanel);
 
     return (
@@ -79,7 +80,7 @@ export function ModelCardTabs({
                         label: "Card",
                         content: (
                             <CardControlsContext.Provider
-                                value={{ csrfToken, frozen: false }}
+                                value={controls ?? { csrfToken, frozen: false }}
                             >
                                 <ModelCardBody {...card} />
                             </CardControlsContext.Provider>
