@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
+    InlineGroup,
     SplitRow,
     Stack,
     Button,
@@ -32,31 +33,74 @@ export function CampaignSetup({
             return false;
         }
     });
-    if (dismissed) return null;
+    const listId = useId();
+    const [showAll, setShowAll] = useState(false);
+    const remaining = items.filter((item) => !item.complete);
+    const completed = items.length - remaining.length;
+    const partlyDone = completed > 0 && remaining.length > 0;
+
+    function dismiss(next: boolean) {
+        setDismissed(next);
+        try {
+            if (next) localStorage.setItem(storageKey, "dismissed");
+            else localStorage.removeItem(storageKey);
+        } catch {
+            // This visit still works when the browser blocks storage.
+        }
+    }
+
+    if (dismissed) {
+        return (
+            <Button size="sm" variant="text" onClick={() => dismiss(false)}>
+                Show campaign setup
+            </Button>
+        );
+    }
+    const visible = partlyDone && !showAll ? remaining : items;
     return (
         <Card>
             <Stack as="section" aria-label="Campaign setup">
                 <SplitRow>
                     <SectionHeading level={2}>Campaign setup</SectionHeading>
-                    <Button
-                        size="xs"
-                        variant="ghost"
-                        className="inline-flex! size-6! items-center justify-center p-0!"
-                        aria-label="Dismiss setup checklist"
-                        onClick={() => {
-                            try {
-                                localStorage.setItem(storageKey, "dismissed");
-                            } catch {
-                                /* Dismissal still works for this visit. */
-                            }
-                            setDismissed(true);
-                        }}
-                    >
-                        <Icon name="x" className="size-4" />
-                    </Button>
+                    <InlineGroup>
+                        {partlyDone && (
+                            <Button
+                                size="sm"
+                                variant="text"
+                                aria-expanded={showAll}
+                                aria-controls={listId}
+                                aria-label={
+                                    showAll
+                                        ? "Hide completed setup steps"
+                                        : "Show completed setup steps"
+                                }
+                                onClick={() => setShowAll(!showAll)}
+                            >
+                                {completed} done
+                                <Icon
+                                    name="chevron-down"
+                                    className={
+                                        showAll ? "size-4 rotate-180" : "size-4"
+                                    }
+                                />
+                            </Button>
+                        )}
+                        <Button
+                            size="xs"
+                            variant="ghost"
+                            className="inline-flex! size-6! items-center justify-center p-0!"
+                            aria-label="Dismiss setup checklist"
+                            onClick={() => dismiss(true)}
+                        >
+                            <Icon name="x" className="size-4" />
+                        </Button>
+                    </InlineGroup>
                 </SplitRow>
-                <ul className="flex flex-col gap-y-2 md:flex-row md:flex-wrap md:gap-x-6">
-                    {items.map((item) => (
+                <ul
+                    id={listId}
+                    className="flex flex-col gap-y-2 md:flex-row md:flex-wrap md:gap-x-6"
+                >
+                    {visible.map((item) => (
                         <li
                             key={item.label}
                             className="flex items-center gap-2"

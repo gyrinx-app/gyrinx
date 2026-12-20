@@ -506,7 +506,29 @@ class TestCampaignDashboardLayout:
     reader.
     """
 
-    def test_header_has_only_gangs_and_battles(self, client, campaign):
+    @pytest.mark.parametrize("owner", [True, False])
+    def test_navigation_reaches_every_section_even_without_gangs_or_battles(
+        self, client, campaign, owner
+    ):
+        if not owner:
+            client.force_login(User.objects.create_user("campaign-reader"))
+        page = BeautifulSoup(
+            client.get(reverse("n26-campaign", args=[campaign.pk])).content,
+            "html.parser",
+        )
+        nav = page.select_one('nav[aria-label="Campaign sections"]')
+        anchors = nav.select("a[href]")
+        assert [anchor["href"] for anchor in anchors] == [
+            "#gangs",
+            "#battles",
+            "#assets",
+            "#log",
+            "#players",
+        ]
+        for anchor in anchors:
+            assert len(page.select(anchor["href"])) == 1
+
+    def test_campaign_figures_count_only_gangs_and_battles(self, client, campaign):
         drawn = client.get(f"/n26/campaigns/{campaign.pk}/").content.decode()
         figures = re.search(
             r'<div id="n26-campaign-figures".*?</dl>', drawn, re.S
@@ -1059,6 +1081,9 @@ class TestBattlesOnTheCampaignsPage:
 
         drawn = self.page(client, campaign)
         assert "3 Aug 2026" in drawn
+        battles = BeautifulSoup(drawn, "html.parser").find(id="battles")
+        assert "1 battle" in battles.find("h2").get_text()
+        assert "No outcome yet" in battles.get_text()
         battle = Battle.objects.get(campaign=campaign)
         assert battle.gangs.count() == 1
         (log,) = BeautifulSoup(drawn, "html.parser").select("#n26-campaign-log")

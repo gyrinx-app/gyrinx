@@ -1,19 +1,19 @@
-{% load static react %}
+{% load static react richtext platform_tags %}
 {% comment %}
 <c-n26.view.campaign-sheet> — Draws campaign metadata and headed cards for gangs, battles, assets, log and players.
 
 Players, battles, and log are markup slots, not fields on the sheet.
 Declare those slots. An undeclared name resolves to the caller's variable of that name.
 assets_actions never appears in this file. The assets include reads it from the same context.
-The share slot fills the header's breadcrumb_actions. Figures sit beside the title on wide screens.
+The share slot fills the header's breadcrumb_actions. Section headings show counts.
 Player-management controls in players_actions appear beside the page actions.
-Gangs span the grid. Battles and assets share a wide-screen row; activity and players share the next.
+Gangs and battles share the first wide-screen row. The remaining sections follow in reading order.
 An empty edit_href draws the budget without an edit control. A None budget prints None set, which is distinct from zero.
 Extra gang controls go in gangs_actions. Counter and label management lives on Edit campaign.
 Figures, gangs, and assets live in n26/includes/campaign_*.html hosts. Only a page that holds every host may set htmx on its dialogs.
-The cycle_summary slot holds a full-width phase and cycle card above campaign metadata.
-The setup slot is a full-width grid item with campaign setup guidance.
-Keep the header actions slot filled. Left empty, Cotton would draw this page's own actions beside the title.
+cycle_summary shows the current phase and cycle actions. cycle_details holds schedule information.
+Keep incomplete setup above play and fold completed steps into details.
+section_nav supplies the live page's five destinations. The gallery can omit navigation.
 log_count may be markup: the campaign page passes a host that a roll update redraws.
 
     <c-n26.view.campaign-sheet :sheet="sheet">
@@ -33,7 +33,10 @@ log_count may be markup: the campaign page passes a host that a roll update redr
     invitation=""
     actions=""
     cycle_summary=""
+    cycle_details=""
     setup=""
+    :setup_complete="False"
+    :section_nav="None"
     gangs_actions=""
     assets_actions=""
     players_actions=""
@@ -48,87 +51,108 @@ log_count may be markup: the campaign page passes a host that a roll update redr
     class=""
 />
 
-<div class="flex flex-col gap-4 {{ class }}">
+<div class="flex min-w-0 flex-col gap-4 {% if section_nav %}n26-section-page{% endif %} {{ class }}">
     <div class="flex flex-col gap-4">
         <c-n26.page-header title="{{ sheet.name }}">
             {% if breadcrumb.strip %}<c-slot name="breadcrumb">{{ breadcrumb }}</c-slot>{% endif %}
             {% if share.strip %}<c-slot name="breadcrumb_actions">{{ share }}</c-slot>{% endif %}
             {% if trailing.strip %}<c-slot name="trailing">{{ trailing }}</c-slot>{% endif %}
 
-            <c-slot name="actions">
-                {% include "n26/includes/campaign_figures.html" %}
-            </c-slot>
+            <c-slot name="actions">{{ players_actions }}{{ actions }}</c-slot>
+            <c-slot name="lead"><span class="text-sm wrap-anywhere">{{ sheet.campaign_type }}</span></c-slot>
         </c-n26.page-header>
-
-        {% if actions.strip or players_actions.strip %}
-            <div class="flex flex-wrap items-center justify-end gap-2">{{ players_actions }}{{ actions }}</div>
-        {% endif %}
         {% if invitation.strip %}{{ invitation }}{% endif %}
     </div>
 
-    <div class="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2" id="campaign-overview">
-        {% if cycle_summary.strip %}{{ cycle_summary }}{% endif %}
-        {% if setup.strip %}{{ setup }}{% endif %}
-        <c-ui.card padding="none" class="min-w-0 h-full {% if not sheet.summary %}md:col-span-2{% endif %}" role="group" aria-label="Campaign info">
-            {% with fact_class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 py-2.5 md:grid-cols-1 md:justify-items-start md:gap-1" %}
-                <dl class="divide-y divide-box-border px-4 text-sm md:grid md:grid-cols-2 md:items-start md:gap-x-6 md:divide-y-0 md:leading-6 {% if not sheet.summary %}lg:grid-cols-4{% endif %}">
-                    <div class="{{ fact_class }}">
-                        <dt class="text-muted">Type</dt>
-                        <dd class="min-w-0 wrap-anywhere text-right md:text-left">
-                            {% if sheet.campaign_type_description %}
-                                <c-ui.tooltip size="sm">
-                                    <span class="cursor-help underline decoration-dotted underline-offset-2">{{ sheet.campaign_type }}</span>
-                                    <c-slot name="content">{{ sheet.campaign_type_description }}</c-slot>
-                                </c-ui.tooltip>
-                            {% else %}{{ sheet.campaign_type }}{% endif %}
-                        </dd>
+    <div class="grid min-w-0 gap-4 md:grid-cols-2" id="campaign-overview">
+        {% if setup.strip and not setup_complete %}{{ setup }}{% endif %}
+        <c-ui.card padding="none" class="min-w-0 md:col-span-2 xl:flex xl:flex-wrap xl:items-center">
+            {% if cycle_summary.strip %}{{ cycle_summary }}{% endif %}
+            <details class="group/campaign min-w-0 open:basis-full {% if cycle_summary.strip %}border-t border-box-border xl:[&:not([open])]:border-t-0{% else %}basis-full{% endif %}">
+                <summary class="grid min-h-11 cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3 text-sm focus-ring {% if cycle_summary.strip %}xl:group-[:not([open])]/campaign:border-l xl:group-[:not([open])]/campaign:border-box-border{% endif %}">
+                    <span class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                        <span class="font-medium">Campaign details</span>
+                        <span class="text-muted tabular-nums group-open/campaign:hidden">
+                            {{ sheet.status }}{% if sheet.budget is not None %} · {{ sheet.budget }}¢{% endif %}
+                        </span>
+                    </span>
+                    <c-n26.icon name="chevron-down" class="size-4 motion-safe:transition-transform group-open/campaign:rotate-180" />
+                    {% if sheet.summary and not cycle_summary.strip %}
+                        <span class="col-span-2 mt-1 line-clamp-2 wrap-anywhere text-muted group-open/campaign:hidden">{{ sheet.summary|plain_text_truncate:160 }}</span>
+                    {% endif %}
+                </summary>
+                <div class="grid min-w-0 gap-4 border-t border-box-border p-4 md:grid-cols-2">
+                    <div role="group" aria-label="Campaign info" class="min-w-0 {% if not sheet.summary %}md:col-span-2{% endif %}">
+                        <dl class="grid min-w-0 grid-cols-2 gap-4 text-sm {% if not sheet.summary %}lg:grid-cols-4{% endif %}">
+                            <div class="min-w-0 space-y-1">
+                                <dt class="text-muted">Type</dt>
+                                <dd class="wrap-anywhere">
+                                    {% if sheet.campaign_type_description %}
+                                        <c-ui.tooltip size="sm">
+                                            <span class="cursor-help underline decoration-dotted underline-offset-2">{{ sheet.campaign_type }}</span>
+                                            <c-slot name="content">{{ sheet.campaign_type_description }}</c-slot>
+                                        </c-ui.tooltip>
+                                    {% else %}{{ sheet.campaign_type }}{% endif %}
+                                </dd>
+                            </div>
+                            <div class="min-w-0 space-y-1">
+                                <dt class="flex items-center gap-2 text-muted"><img src="{% static 'n26/arbitrator.svg' %}" width="20" height="20" alt="" class="size-5 shrink-0" />Arbitrator</dt>
+                                <dd class="wrap-anywhere">{% if arbitrator.strip %}{{ arbitrator }}{% else %}{{ sheet.arbitrator }}{% endif %}</dd>
+                            </div>
+                            <div class="min-w-0 space-y-1">
+                                <dt class="text-muted">Status</dt>
+                                <dd class="flex flex-wrap items-center gap-2">
+                                    {{ sheet.status }}
+                                    {% if edit_href %}<c-ui.button href="{{ edit_href }}#campaign-status" size="xs" variant="text" aria-label="Edit campaign status" class="n26-edit-link"><c-n26.icon name="pencil" /></c-ui.button>{% endif %}
+                                </dd>
+                            </div>
+                            <div class="min-w-0 space-y-1">
+                                <dt class="text-muted">Gang budget</dt>
+                                <dd class="flex flex-wrap items-center gap-2 tabular-nums wrap-anywhere">
+                                    {% if sheet.budget is None %}None set{% else %}{{ sheet.budget }}¢{% endif %}
+                                    {% if edit_href %}<c-ui.button href="{{ edit_href }}" size="xs" variant="text" aria-label="Edit gang budget" class="n26-edit-link"><c-n26.icon name="pencil" /></c-ui.button>{% endif %}
+                                </dd>
+                            </div>
+                        </dl>
                     </div>
-                    <div class="{{ fact_class }}">
-                        <dt class="flex items-center gap-2 text-muted"><img src="{% static 'n26/arbitrator.svg' %}" width="24" height="24" alt="" class="size-6 shrink-0" />Arbitrator</dt>
-                        <dd class="min-w-0 wrap-anywhere text-right md:text-left">{% if arbitrator.strip %}{{ arbitrator }}{% else %}{{ sheet.arbitrator }}{% endif %}</dd>
+                    {% if sheet.summary %}
+                        <div class="min-w-0 wrap-anywhere">
+                            <h2 class="mb-1 text-sm font-medium">Description</h2>
+                            <c-n26.prose>{{ sheet.summary|safe_rich_text }}</c-n26.prose>
+                        </div>
+                    {% endif %}
+                    <div class="flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-box-border pt-3 md:col-span-2">
+                        {% if cycle_details.strip %}{{ cycle_details }}{% endif %}
+                        {% include "n26/includes/campaign_figures.html" %}
                     </div>
-                    <div class="{{ fact_class }}">
-                        <dt class="text-muted">Status</dt>
-                        <dd class="flex items-center justify-end gap-2">
-                            {{ sheet.status }}
-                            {% if edit_href %}<c-ui.button href="{{ edit_href }}#campaign-status" size="xs" variant="text" aria-label="Edit campaign status" class="inline-flex! size-6! items-center justify-center p-0!"><span class="n26-icon-inline"><c-n26.icon name="pencil" /></span></c-ui.button>{% endif %}
-                        </dd>
-                    </div>
-                    <div class="{{ fact_class }}">
-                        <dt class="text-muted">Gang budget</dt>
-                        <dd class="flex items-center justify-end gap-2 tabular-nums">
-                            {% if sheet.budget is None %}None set{% else %}{{ sheet.budget }}¢{% endif %}
-                            {% if edit_href %}<c-ui.button href="{{ edit_href }}" size="xs" variant="text" aria-label="Edit gang budget" class="inline-flex! size-6! items-center justify-center p-0!"><span class="n26-icon-inline"><c-n26.icon name="pencil" /></span></c-ui.button>{% endif %}
-                        </dd>
-                    </div>
-                </dl>
-            {% endwith %}
+                    {% if setup_complete %}{{ setup }}{% endif %}
+                </div>
+            </details>
         </c-ui.card>
-        {% if sheet.summary %}
-            <c-n26.campaign-description :summary="sheet.summary" />
-        {% endif %}
     </div>
 
+    {% if section_nav %}<c-n26.section-nav :nav="section_nav" />{% endif %}
     <div class="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-3" id="campaign-sections">
-        <c-n26.section :boxed="True" :flush="True" class="xl:col-span-3" id="gangs" title="Gangs" count="{{ sheet.gang_count }} gang{{ sheet.gang_count|pluralize }}">
+        <c-n26.section :boxed="True" :flush="True" class="xl:col-span-2 [&:not(:target)]:[overflow-anchor:none]" id="gangs" title="Gangs" count="{{ sheet.gang_count }} gang{{ sheet.gang_count|pluralize }}">
             {% if gangs_actions.strip %}<c-slot name="actions">{{ gangs_actions }}</c-slot>{% endif %}
             {% include "n26/includes/campaign_gangs.html" %}
         </c-n26.section>
 
-        <c-n26.section :boxed="True" :flush="True" id="battles" title="Battles" count="{% if sheet.battles_fought %}{{ sheet.battles_fought }} recorded{% endif %}">
+        <c-n26.section :boxed="True" :flush="True" id="battles" title="Battles" count="{% if sheet.battles_fought %}{{ sheet.battles_fought }} battle{{ sheet.battles_fought|pluralize }}{% endif %}">
             {% if battles_actions.strip %}<c-slot name="actions">{{ battles_actions }}</c-slot>{% endif %}
             {{ battles }}
         </c-n26.section>
 
-        {% include "n26/includes/campaign_assets_section.html" %}
-
-        {% if activity %}
-            {% react_host "campaign-log" activity class="contents" %}
+        <div class="flex min-w-0 flex-col gap-4 xl:col-span-2">
+            {% include "n26/includes/campaign_assets_section.html" %}
+            {% if activity %}
+                {% react_host "campaign-log" activity class="contents" %}
+                    {% include "n26/includes/campaign_activity.html" %}
+                {% endreact_host %}
+            {% else %}
                 {% include "n26/includes/campaign_activity.html" %}
-            {% endreact_host %}
-        {% else %}
-            {% include "n26/includes/campaign_activity.html" %}
-        {% endif %}
+            {% endif %}
+        </div>
 
         <c-n26.section :boxed="True" id="players" title="Players">
             {{ players }}

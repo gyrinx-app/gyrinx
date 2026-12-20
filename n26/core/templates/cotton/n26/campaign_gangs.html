@@ -7,4 +7,4 @@ Counter and starting-roll dialogs use the page's separate dialog hosts and exist
 <c-vars :sheet="None" class="" />
 {% load react campaign_table %}
 {% gang_table_props sheet as props %}
-<div class="{{ class }}">{% react_island "campaign-gangs" props %}</div>
+<div class="min-h-[var(--campaign-gangs-height,0px)] {{ class }}">{% react_island "campaign-gangs" props %}</div>

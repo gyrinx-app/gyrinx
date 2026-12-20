@@ -5,12 +5,17 @@
     {% react_host "campaign-setup" campaign_setup class="md:col-span-2 empty:hidden" %}
         <c-ui.card>
             <c-n26.layout element="section" aria-label="Campaign setup">
-                <c-n26.typography element="h2" variant="section">
-                    Campaign setup
-                </c-n26.typography>
+                <c-n26.layout variant="split">
+                    <c-n26.typography element="h2" variant="section">
+                        Campaign setup
+                    </c-n26.typography>
+                    {% if campaign_setup.completed and campaign_setup.completed < campaign_setup.items|length %}
+                        <span class="text-sm text-muted">{{ campaign_setup.completed }} done</span>
+                    {% endif %}
+                </c-n26.layout>
                 <ul class="flex flex-col gap-y-2 md:flex-row md:flex-wrap md:gap-x-6">
                     {% for item in campaign_setup.items %}
-                        <li class="flex items-center gap-2">
+                        <li class="{% if item.complete and campaign_setup.completed < campaign_setup.items|length %}hidden{% else %}flex items-center gap-2{% endif %}">
                             {% if item.complete %}
                                 <c-n26.icon name="circle-check"
                                             class="size-4 shrink-0 text-accent"

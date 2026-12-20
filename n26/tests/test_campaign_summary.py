@@ -163,9 +163,7 @@ def test_uploaded_image_url_survives_summary_save_edit_and_render(
     )
 
 
-def test_compact_description_keeps_full_rich_text_in_disclosure_and_popover(
-    client, campaign
-):
+def test_campaign_details_show_the_full_description_at_every_width(client, campaign):
     client.post(
         reverse("n26-edit-campaign", args=[campaign.pk]),
         {"name": campaign.name, "budget": "1000", "summary": CONTENT},
@@ -181,23 +179,23 @@ def test_compact_description_keeps_full_rich_text_in_disclosure_and_popover(
     )
     assert arbitrator.find("img", src="/static/n26/arbitrator.svg", alt="")
     assert overview.find("dt", string="Gang budget")
-    popover = overview.find(attrs={"popover": "auto"})
-    assert overview.find("button", attrs={"popovertarget": popover["id"]})
-    disclosure = overview.find("details")
-    assert disclosure.find("summary")
+    (disclosure,) = overview.find_all("details")
+    assert "Campaign details" in disclosure.find("summary").get_text()
     assert not disclosure.has_attr("open")
-    for full in [disclosure, popover]:
-        assert full.find("a", href="https://example.com/campaign-pack")
-        assert full.find("img", src="https://example.com/map.png")
-        assert full.find("td", string="Border dispute")
+    assert disclosure.find("h2", string="Description")
+    assert disclosure.find("a", href="https://example.com/campaign-pack")
+    assert disclosure.find("img", src="https://example.com/map.png")
+    assert disclosure.find("td", string="Border dispute")
+    assert not overview.find(attrs={"popover": True})
 
 
-def test_empty_description_does_not_offer_an_empty_popover(client, campaign):
+def test_campaign_details_omit_the_description_when_empty(client, campaign):
     response = client.get(reverse("n26-campaign", args=[campaign.pk]))
     overview = BeautifulSoup(response.content, "html.parser").find(
         id="campaign-overview"
     )
     assert "No description yet." not in overview.get_text()
     assert overview.find("dt", string="Gang budget")
-    assert not overview.find("details")
+    assert overview.find("details").find("summary")
+    assert not overview.find("h2", string="Description")
     assert not overview.find(attrs={"popover": True})
