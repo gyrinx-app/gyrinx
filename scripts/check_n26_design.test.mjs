@@ -799,6 +799,17 @@ test("examines known JSX spreads in order and inventories unresolved spreads", (
     );
 });
 
+test("shared equipment screens retain the same feedback checks as their mounts", () => {
+    const { findings } = scan(
+        "n26/frontend/equipment/Command.tsx",
+        'const Message = () => <p role="alert">Could not save.</p>',
+    );
+    assert.deepEqual(
+        findings.map(({ rule }) => rule),
+        ["feedback"],
+    );
+});
+
 test("finds controls, overlays and feedback with shared replacements", () => {
     const { findings } = scan(
         path,

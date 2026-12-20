@@ -340,7 +340,13 @@ class TestFoundationSetup:
         assert new.modifiers.exists()
 
     def test_only_the_elevated_leader_gets_the_outcast_exception(
-        self, client, progression, make_profile, make_statline, monkeypatch
+        self,
+        client,
+        progression,
+        make_profile,
+        make_statline,
+        monkeypatch,
+        endpoint_result,
     ):
         from n26.core.access import actions_for
 
@@ -372,7 +378,7 @@ class TestFoundationSetup:
             HTTP_ACCEPT="application/json",
         )
         assert started.status_code == 200
-        assert started.json()["outcome"] == "completed"
+        assert endpoint_result(started)["outcome"] == "completed"
         refreshed = client.get(address, HTTP_ACCEPT="application/json").json()["page"]
         assert not refreshed["activity"]["missingCounters"]
         counter = Assignment.objects.get(miniature_root=leader, counter=xp)

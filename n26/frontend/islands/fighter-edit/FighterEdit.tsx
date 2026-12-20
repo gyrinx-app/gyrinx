@@ -1,4 +1,14 @@
-import { useEffect, useState, type FormEvent, type MouseEvent } from "react";
+import {
+    useEffect,
+    useEffectEvent,
+    useLayoutEffect,
+    useRef,
+    useState,
+    type FormEvent,
+    type MouseEvent,
+} from "react";
+import type { ModelNavigation } from "../../equipment/types";
+import { emptyDraft, type EditorDraft } from "./drafts";
 import {
     Alert,
     Breadcrumbs,
@@ -94,8 +104,27 @@ function withoutDialog(href: string) {
     return url.pathname + url.search + url.hash;
 }
 
-export function FighterEdit(initial: FighterEditProps) {
-    const editor = useFighterEdit(initial);
+export function FighterEdit({
+    navigation,
+    drafts,
+    ...initial
+}: FighterEditProps & {
+    navigation: ModelNavigation;
+    drafts: Map<string, EditorDraft>;
+}) {
+    const [held] = useState(
+        () => drafts.get(initial.recoveryKey) ?? emptyDraft(),
+    );
+    const editor = useFighterEdit(initial, held.revisions);
+    const text = useRef<EditorDraft["text"]>({
+        notes: editor.restoredText.notes?.value ?? held.text.notes,
+        lore: editor.restoredText.lore?.value ?? held.text.lore,
+    });
+    const [stats, setStats] = useState(held.stats);
+    const [picks, setPicks] = useState(held.picks);
+    const address = useRef(location.href);
+    const heading = useRef<HTMLHeadingElement>(null);
+    const [pictureBusy, setPictureBusy] = useState(false);
     const { page, pending, recovery, loading, errors, failed } = editor;
     const [versions, setVersions] = useState<Record<string, number>>({});
     const [returnFocusId, setReturnFocusId] = useState<string>();
@@ -103,6 +132,70 @@ export function FighterEdit(initial: FighterEditProps) {
     const blocked =
         !!pending || !!loading || !!recovery || editor.refreshFailed;
     const actions = useActivityChanges(editor, blocked);
+    const locked = blocked || pictureBusy;
+    useLayoutEffect(() => {
+        if (!navigation.pending) address.current = location.href;
+    });
+
+    function openScreen(href: string, previous?: string) {
+        if (locked) return;
+        // Keep the version the user edited. A return visit reads fresh facts,
+        // but cannot silently authorise overwriting someone else's edit.
+        const draft: EditorDraft = {
+            text: { ...text.current },
+            stats,
+            picks,
+            revisions: {},
+        };
+        for (const field of ["notes", "lore"] as const) {
+            if (draft.text[field] === page[field].initialValue)
+                delete draft.text[field];
+            if (draft.text[field] !== undefined)
+                draft.revisions[field] = editor.revisions.current[field];
+        }
+        if (
+            Object.keys(stats).length ||
+            Object.values(picks).some((changes) => changes.size)
+        )
+            draft.revisions.details = editor.revisions.current.details;
+        if (Object.keys(draft.revisions).length)
+            drafts.set(page.recoveryKey, draft);
+        else drafts.delete(page.recoveryKey);
+        navigation.open(href, previous);
+    }
+    const restore = useEffectEvent(() => {
+        if (locked || document.querySelector("dialog[open]")) {
+            history.pushState(
+                { ...history.state, htmx: false },
+                "",
+                address.current,
+            );
+            return;
+        }
+        if (
+            navigation.pending ||
+            location.pathname !== new URL(page.here, location.href).pathname
+        ) {
+            openScreen(location.href, address.current);
+            return;
+        }
+        if (location.href.split("#")[0] !== address.current.split("#")[0])
+            void editor.readCurrent();
+        address.current = location.href;
+    });
+    useEffect(() => {
+        window.addEventListener("popstate", restore);
+        return () => window.removeEventListener("popstate", restore);
+    }, []);
+    useEffect(() => {
+        if (!pictureBusy) return;
+        function warn(event: BeforeUnloadEvent) {
+            event.preventDefault();
+            event.returnValue = true;
+        }
+        window.addEventListener("beforeunload", warn);
+        return () => window.removeEventListener("beforeunload", warn);
+    }, [pictureBusy]);
 
     useEffect(() => {
         document.title = `${page.name} | Gyrinx`;
@@ -180,6 +273,7 @@ export function FighterEdit(initial: FighterEditProps) {
         const here = new URL(page.here, location.href);
         const ownHref = (candidate: string | undefined) =>
             !!candidate && new URL(candidate, location.href).href === url.href;
+
         let href = "";
         const mark = page.activity.marks.find((item) => ownHref(item.href));
         if (mark) {
@@ -275,6 +369,28 @@ export function FighterEdit(initial: FighterEditProps) {
         });
         if (result.kind === "saved") {
             if (close) dismiss();
+            if (act === "statline") setStats({});
+            if (
+                act === "skills" ||
+                act === "subtypes" ||
+                act === "rules" ||
+                act === "reset-edits"
+            ) {
+                setPicks((previous) =>
+                    Object.fromEntries(
+                        Object.entries(previous).filter(
+                            ([name]) =>
+                                name !== version &&
+                                !name.startsWith(version + ":"),
+                        ),
+                    ),
+                );
+            }
+            if (
+                (act === "notes" || act === "lore") &&
+                text.current[act] === body.get(act)
+            )
+                delete text.current[act];
             const refreshed = await editor.readCurrent();
             if (refreshed) {
                 setVersions((previous) => ({
@@ -293,8 +409,10 @@ export function FighterEdit(initial: FighterEditProps) {
         if (blocked) return;
         const data = plainParams(event.currentTarget, event);
         const act = data.get("act") ?? "";
+        const version = act === "reset-edits" ? `${data.get("kind")}s` : act;
         void apply(act, data, {
-            version: act === "reset-edits" ? `${data.get("kind")}s` : act,
+            version,
+            pendingAs: act === "reset-edits" ? "reset:" + version : act,
         });
     }
 
@@ -386,7 +504,8 @@ export function FighterEdit(initial: FighterEditProps) {
         csrfToken: page.csrfToken,
         pending,
         blocked,
-        errors: failed === name ? errors : {},
+        errors: failed === name || failed === "reset:" + name ? errors : {},
+        clearError: editor.clearError,
         onSave: save,
     });
     function textField(name: "notes" | "lore") {
@@ -394,14 +513,37 @@ export function FighterEdit(initial: FighterEditProps) {
         return (
             <FighterTextField
                 {...field(name)}
+                conflict={editor.conflicts[name]}
+                onUseSaved={() => {
+                    delete text.current[name];
+                    editor.takeSavedText(name);
+                }}
                 key={`${name}:${restored?.version ?? 0}`}
-                field={
-                    restored
-                        ? { ...page[name], initialValue: restored.value }
-                        : page[name]
-                }
+                field={{
+                    ...page[name],
+                    initialValue:
+                        restored?.value ??
+                        held.text[name] ??
+                        page[name].initialValue,
+                    onChange: (value) => {
+                        text.current[name] = value;
+                        if (failed === name && errors[name])
+                            editor.clearError(name);
+                    },
+                }}
             />
         );
+    }
+    function choices(name: string) {
+        return {
+            initialEdits: picks[name],
+            onEditsChange: (edits: Map<string, boolean>) =>
+                setPicks((previous) =>
+                    previous[name] === edits
+                        ? previous
+                        : { ...previous, [name]: edits },
+                ),
+        };
     }
     const modal = {
         blocked: blocked || !!loading,
@@ -416,9 +558,17 @@ export function FighterEdit(initial: FighterEditProps) {
         <BusyControlScope value={loading || null}>
             <div data-busy="off" onClickCapture={open}>
                 <ModelHeader
+                    headingRef={heading}
                     title={page.name}
                     lead={page.role}
-                    trailing={<QuickSwitcher {...page.switcher} />}
+                    trailing={
+                        <QuickSwitcher
+                            {...page.switcher}
+                            onFollow={openScreen}
+                            busy={navigation.switching}
+                            disabled={locked || navigation.pending}
+                        />
+                    }
                     breadcrumb={
                         <Breadcrumbs
                             items={[
@@ -437,7 +587,7 @@ export function FighterEdit(initial: FighterEditProps) {
                         />
                     }
                     actions={<GangFigures data={page.figures} />}
-                    tabs={page.tabs}
+                    tabs={navigation.tabs(page.tabs, openScreen)}
                     tabActions={
                         <ActionMenu
                             items={page.menu}
@@ -468,8 +618,18 @@ export function FighterEdit(initial: FighterEditProps) {
                     </div>
                 </ModelHeader>
 
+                {navigation.feedback(locked, openScreen, page.signInHref)}
                 {failed &&
+                    ![
+                        "notes",
+                        "lore",
+                        "statline",
+                        "rules",
+                        "subtypes",
+                        "skills",
+                    ].includes(failed) &&
                     !failed.startsWith("activity:") &&
+                    !failed.startsWith("reset:") &&
                     !recovery &&
                     !page.renameDialog &&
                     !page.ratingDialog &&
@@ -566,6 +726,7 @@ export function FighterEdit(initial: FighterEditProps) {
                             description="Shown on the model’s card and printed in its corner."
                             onSave={savePicture}
                             onCheck={editor.checkPicture}
+                            onUnsettled={setPictureBusy}
                         />
                     </Card>
                     {textField("notes")}
@@ -573,6 +734,7 @@ export function FighterEdit(initial: FighterEditProps) {
                         <SkillPicker
                             {...field("skills")}
                             skills={page.skills}
+                            {...choices("skills:" + page.skills.tab)}
                             key={`${page.skills.tab}:${versions.skills ?? 0}`}
                         />
                     )}
@@ -582,6 +744,8 @@ export function FighterEdit(initial: FighterEditProps) {
                                 <Characteristics
                                     {...field("statline")}
                                     stats={page.stats}
+                                    initialDraft={stats}
+                                    onDraft={setStats}
                                     key={versions.statline ?? 0}
                                 />
                             )}
@@ -601,6 +765,7 @@ export function FighterEdit(initial: FighterEditProps) {
                                             <RulePicker
                                                 {...field("subtypes")}
                                                 list={page.subtypes}
+                                                {...choices("subtypes")}
                                                 title="Subtypes"
                                                 kind="subtype"
                                                 key={`subtypes:${versions.subtypes ?? 0}`}
@@ -610,6 +775,7 @@ export function FighterEdit(initial: FighterEditProps) {
                                             <RulePicker
                                                 {...field("rules")}
                                                 list={page.rules}
+                                                {...choices("rules")}
                                                 title="Special rules"
                                                 kind="rule"
                                                 key={`rules:${versions.rules ?? 0}`}

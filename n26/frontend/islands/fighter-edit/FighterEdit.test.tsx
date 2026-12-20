@@ -11,11 +11,9 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { departure } from "../../test/departure";
 import { card } from "../../test/modelCard";
 import { Characteristics } from "./Fields";
-import { FighterEdit } from "./FighterEdit";
-import type { FighterEditProps } from "./types";
+import { ModelScreens } from "./ModelScreens";
+import { props, here, recoveryKey, json } from "./fixtures";
 
-const here = "/n26/fighters/vex/edit/";
-const recoveryKey = "fighter-edit:player:vex";
 const onToast = vi.fn();
 
 function expectToast(message: string) {
@@ -26,98 +24,6 @@ function expectToast(message: string) {
             }),
         ),
     );
-}
-
-function props(): FighterEditProps {
-    return {
-        id: "vex",
-        gangId: "gang",
-        name: "Vex",
-        gangName: "The Ashen Choir",
-        gangHref: "/n26/gangs/gang/",
-        role: "Ganger",
-        owner: { name: "Player", href: "/users/player/" },
-        card,
-        tabs: [
-            { label: "Edit", href: here, current: true },
-            {
-                label: "Equip",
-                href: "/n26/fighters/vex/equip/",
-                current: false,
-            },
-        ],
-        switcher: {
-            heading: "Other models",
-            menuLabel: "Other models",
-            placeholder: "Search models",
-            items: [],
-        },
-        menu: [],
-        figures: {
-            items: [],
-            roster: { count: 1, rating: 35, groups: [], models: [] },
-        },
-        notes: {
-            id: "notes",
-            name: "notes",
-            label: "Notes",
-            initialValue: "",
-            config: {},
-        },
-        lore: {
-            id: "lore",
-            name: "lore",
-            label: "Lore",
-            initialValue: "",
-            config: {},
-        },
-        editRevisions: { notes: "0", lore: "0", picture: "0", details: "0" },
-        picture: { imageUrl: "", ratio: "4:5", maxPx: 1600 },
-        stats: [
-            {
-                name: "statline-movement",
-                label: "M",
-                description: "Movement",
-                value: "",
-                placeholder: '5"',
-                highlighted: false,
-                firstOfGroup: true,
-                error: "",
-            },
-        ],
-        skills: null,
-        subtypes: null,
-        rules: null,
-        dismissed: [],
-        activity: {
-            gangId: "gang",
-            commandHref: "/n26/fighters/vex/actions/command/",
-            marks: [],
-            hireTime: null,
-            panels: [],
-            missingCounters: [],
-            rankSummaries: [],
-            rankHistory: [],
-            actionHistory: [],
-            results: [],
-        },
-        renameDialog: null,
-        ratingDialog: null,
-        equipmentDialog: null,
-        statusDialog: null,
-        counterDialog: null,
-        csrfToken: "fresh",
-        here,
-        recoveryKey,
-        signInHref: "/accounts/login/",
-    };
-}
-
-function json(value: unknown, status = 200) {
-    return new Response(JSON.stringify(value), {
-        status,
-        headers: { "Content-Type": "application/json" },
-    });
 }
 
 beforeEach(() => {
@@ -172,7 +78,7 @@ test.each([
             );
         });
         vi.stubGlobal("fetch", submit);
-        render(<FighterEdit {...initial} />);
+        render(<ModelScreens {...initial} />);
         const user = userEvent.setup();
         const modelCard = screen.getByRole("region", {
             name: "Vex model card",
@@ -197,6 +103,7 @@ test.each([
         const sent = submit.mock.calls[0][1]?.body as URLSearchParams;
         expect(Object.fromEntries(sent)).toEqual({
             act: section,
+            recovery_key: recoveryKey,
             [section]: savedText,
             revision: "0",
         });
@@ -227,7 +134,7 @@ test("a lost counter response retains the exact request for retry after remount"
         return Promise.reject(new TypeError("disconnected"));
     });
     vi.stubGlobal("fetch", first);
-    const mounted = render(<FighterEdit {...initial} />);
+    const mounted = render(<ModelScreens {...initial} />);
     const user = userEvent.setup();
     await user.type(screen.getByRole("spinbutton", { name: "Change *" }), "1");
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -264,7 +171,7 @@ test("a lost counter response retains the exact request for retry after remount"
         ),
     );
     vi.stubGlobal("fetch", replay);
-    render(<FighterEdit {...initial} csrfToken="rotated" />);
+    render(<ModelScreens {...initial} csrfToken="rotated" />);
     await userEvent.click(
         screen.getByRole("button", { name: "Retry the same change" }),
     );
@@ -307,7 +214,7 @@ test("a conflicting Notes save keeps the draft and requires another click", asyn
         );
     });
     vi.stubGlobal("fetch", fetcher);
-    render(<FighterEdit {...initial} />);
+    render(<ModelScreens {...initial} />);
     const user = userEvent.setup();
     const notes = screen.getByRole<HTMLTextAreaElement>("textbox", {
         name: "Notes",
@@ -316,10 +223,22 @@ test("a conflicting Notes save keeps the draft and requires another click", asyn
     await user.click(screen.getByRole("button", { name: "Save notes" }));
     await screen.findByText("The saved notes changed.");
     expect(notes.value).toBe("My draft");
-    expect(sent).toEqual([{ act: "notes", notes: "My draft", revision: "0" }]);
+    expect(sent).toEqual([
+        {
+            act: "notes",
+            notes: "My draft",
+            revision: "0",
+            recovery_key: recoveryKey,
+        },
+    ]);
     await user.click(screen.getByRole("button", { name: "Save notes" }));
     await expectToast("Notes saved.");
-    expect(sent[1]).toEqual({ act: "notes", notes: "My draft", revision: "2" });
+    expect(sent[1]).toEqual({
+        act: "notes",
+        notes: "My draft",
+        revision: "2",
+        recovery_key: recoveryKey,
+    });
 });
 
 test("a terminal dismissal receipt can be checked without resubmitting it", async () => {
@@ -353,7 +272,7 @@ test("a terminal dismissal receipt can be checked without resubmitting it", asyn
         ),
     );
     vi.stubGlobal("fetch", fetcher);
-    render(<FighterEdit {...initial} />);
+    render(<ModelScreens {...initial} />);
     const user = userEvent.setup();
     const retry = screen.getByRole("button", { name: "Retry the same change" });
     await user.click(retry);
@@ -405,7 +324,7 @@ test("a restored history entry takes recovery from the newer visit", async () =>
         ),
     );
     vi.stubGlobal("fetch", fetcher);
-    render(<FighterEdit {...initial} />);
+    render(<ModelScreens {...initial} />);
     expect(
         screen.getByRole<HTMLButtonElement>("button", { name: "Save notes" })
             .disabled,
@@ -471,7 +390,7 @@ test.each([
             return Promise.reject(new TypeError("disconnected"));
         });
         vi.stubGlobal("fetch", first);
-        const mounted = render(<FighterEdit {...initial} />);
+        const mounted = render(<ModelScreens {...initial} />);
         const user = userEvent.setup();
         await user.type(
             screen.getByRole("textbox", { name: label }),
@@ -519,7 +438,7 @@ test.each([
             ),
         );
         vi.stubGlobal("fetch", fetcher);
-        render(<FighterEdit {...current} />);
+        render(<ModelScreens {...current} />);
         const draft = screen.getByRole<HTMLTextAreaElement>("textbox", {
             name: label,
         });
@@ -539,6 +458,7 @@ test.each([
             ),
         ).toEqual({
             act: "check-edit",
+            recovery_key: recoveryKey,
             field: section,
             revision: "7",
         });
@@ -560,6 +480,7 @@ test.each([
         ).toEqual({
             act: section,
             [section]: "<p>My submitted draft</p>",
+            recovery_key: recoveryKey,
             revision,
         });
         expect(fetcher.mock.calls[2][1]?.headers).toMatchObject({
@@ -575,7 +496,7 @@ test("shows the owner's model cards link", () => {
         ...initial.card,
         stored: { ...initial.card.stored, modelCardsHref: href },
     };
-    render(<FighterEdit {...initial} />);
+    render(<ModelScreens {...initial} />);
     expect(
         screen.getByRole("link", { name: "Model cards" }).getAttribute("href"),
     ).toBe(href);
@@ -588,7 +509,7 @@ test("an expired session does not erase submitted Notes", async () => {
         "fetch",
         vi.fn().mockResolvedValue(new Response(null, { status: 401 })),
     );
-    const mounted = render(<FighterEdit {...initial} />);
+    const mounted = render(<ModelScreens {...initial} />);
     const user = userEvent.setup();
     await user.type(
         screen.getByRole("textbox", { name: "Notes" }),
@@ -598,7 +519,7 @@ test("an expired session does not erase submitted Notes", async () => {
     await screen.findByText("Sign in again to save this change.");
     mounted.unmount();
 
-    render(<FighterEdit {...initial} csrfToken="after-sign-in" />);
+    render(<ModelScreens {...initial} csrfToken="after-sign-in" />);
     expect(
         screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Notes" })
             .value,
@@ -652,7 +573,7 @@ test("a stale characteristics save refreshes untouched fields before retry", asy
         }),
     );
     const user = userEvent.setup();
-    render(<FighterEdit {...initial} />);
+    render(<ModelScreens {...initial} />);
     const movement = screen.getByRole<HTMLInputElement>("textbox", {
         name: "Movement",
     });
@@ -679,12 +600,14 @@ test("a stale characteristics save refreshes untouched fields before retry", asy
         expect(sent).toEqual([
             {
                 act: "statline",
+                recovery_key: recoveryKey,
                 revision: "0",
                 "statline-movement": "3",
                 "statline-wounds": "5",
             },
             {
                 act: "statline",
+                recovery_key: recoveryKey,
                 revision: "2",
                 "statline-movement": "4",
                 "statline-wounds": "5",
@@ -826,7 +749,7 @@ test("marks an earned use and undoes it without resetting a draft", async () => 
         .mockResolvedValueOnce(activitySaved("undo-key"))
         .mockResolvedValueOnce(json({ page: initial }));
     vi.stubGlobal("fetch", submit);
-    render(<FighterEdit {...initial} />);
+    render(<ModelScreens {...initial} />);
     const draft = screen.getByRole("textbox", { name: "Notes" });
     fireEvent.change(draft, {
         target: { value: "Waiting for our next battle" },
@@ -879,7 +802,7 @@ test("checks an uncertain Undo with the original revision after a reload", async
         .mockResolvedValueOnce(activitySaved("undo-key"))
         .mockResolvedValueOnce(json({ page: earned() }));
     vi.stubGlobal("fetch", submit);
-    const first = render(<FighterEdit {...applied()} />);
+    const first = render(<ModelScreens {...applied()} />);
     fireEvent.click(
         screen.getByRole("button", {
             name: "Undo marking Advance as applied by hand",
@@ -887,7 +810,7 @@ test("checks an uncertain Undo with the original revision after a reload", async
     );
     await screen.findByRole("button", { name: "Retry the same change" });
     first.unmount();
-    render(<FighterEdit {...earned()} />);
+    render(<ModelScreens {...earned()} />);
     fireEvent.click(
         screen.getByRole("button", { name: "Retry the same change" }),
     );
@@ -914,7 +837,7 @@ test("shows a changed use at the confirmation and refreshes without marking anot
         )
         .mockResolvedValueOnce(json({ page: applied() }));
     vi.stubGlobal("fetch", submit);
-    render(<FighterEdit {...earned()} />);
+    render(<ModelScreens {...earned()} />);
     fireEvent.click(await openMark());
     await screen.findByText("The use has already been taken.");
     fireEvent.click(screen.getByRole("button", { name: "Refresh actions" }));
@@ -968,7 +891,7 @@ test("finishes the reviewed personal allowance without replacing a notes draft",
         .mockResolvedValueOnce(activitySaved("reopen-key"))
         .mockResolvedValueOnce(json({ page: personal("finish") }));
     vi.stubGlobal("fetch", submit);
-    render(<FighterEdit {...initial} />);
+    render(<ModelScreens {...initial} />);
     const notes = screen.getByRole("textbox", { name: "Notes" });
     fireEvent.change(notes, { target: { value: "New draft" } });
     fireEvent.click(screen.getByRole("button", { name: "Spend hire-time TP" }));
@@ -1012,7 +935,7 @@ test("checks the current personal balance before a new completion", async () => 
         )
         .mockResolvedValueOnce(json({ page: personal("finish", 0) }));
     vi.stubGlobal("fetch", submit);
-    render(<FighterEdit {...personal("finish")} />);
+    render(<ModelScreens {...personal("finish")} />);
     fireEvent.click(screen.getByRole("button", { name: "Complete action" }));
     fireEvent.submit(document.querySelector("dialog form")!);
     await waitFor(() =>
@@ -1049,7 +972,7 @@ test.each(["account", "actions"])(
             .mockResolvedValueOnce(json({ page: unreadable }))
             .mockResolvedValueOnce(json({ page: after }));
         vi.stubGlobal("fetch", submit);
-        render(<FighterEdit {...earned()} />);
+        render(<ModelScreens {...earned()} />);
         fireEvent.click(await openMark());
         const refresh = await screen.findByRole("button", {
             name: "Refresh details",
@@ -1099,7 +1022,7 @@ test("opens a fresh refund without leaving the editor or losing a notes draft", 
             ),
         );
     vi.stubGlobal("fetch", request);
-    render(<FighterEdit {...initial} />);
+    render(<ModelScreens {...initial} />);
     const notes = screen.getByRole<HTMLTextAreaElement>("textbox", {
         name: "Notes",
     });

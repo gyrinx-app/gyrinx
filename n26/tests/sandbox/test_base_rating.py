@@ -27,6 +27,7 @@ from n26.tests.sandbox.actions import (
     hire_with_option,
     offer_option,
 )
+from n26.tests.test_react_helpers import equip_props
 
 pytestmark = pytest.mark.django_db
 
@@ -525,20 +526,15 @@ class TestRatingOverrideMarker:
             reverse(route, args=[gang.pk if route == "n26-gang" else vex.pk])
         )
         assert response.status_code == 200
-        soup = BeautifulSoup(response.content, "html.parser")
-        name = {
-            "n26-equip": "equip",
-            "n26-fighter-options": "model-options",
-            "n26-gang": "gang-sheet",
-        }[route]
-        host = soup.select_one(f'[data-react-name="{name}"]')
-        props = json.loads(soup.find(id=host["data-react-props"]).string)
         if route == "n26-gang":
+            soup = BeautifulSoup(response.content, "html.parser")
             rating = soup.find(id=f"n26-model-rating-{vex.pk}")
             assert rating.find(class_="decoration-dashed")
-            card = props["members"][0]["card"]
+            card = island_props(response.content, "gang-sheet")["members"][0]["card"]
+        elif route == "n26-equip":
+            card = equip_props(response)["model"]["card"]
         else:
-            card = props["model"]["card"] if route == "n26-equip" else props["card"]
+            card = island_props(response.content, "model-options")["card"]
         assert card["name"] == "Vex" and card["rating"] == 170
         assert card["stored"]["ratingOverride"] == {
             "name": "Vex",

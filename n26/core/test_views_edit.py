@@ -270,6 +270,124 @@ class TestSavingWithoutRebuildingThePage:
         assert vex.notes == "<p>Owes Kaine a favour.</p>"
         assert vex.lore == "<p>Third dome, third life.</p>"
 
+    def test_the_two_tabs_identify_the_same_owner_and_fighter(
+        self, client, tester, vex
+    ):
+        client.force_login(tester)
+        edit = client.get(edit_url(vex), headers=JSON).json()["page"]
+        equip_url = reverse("n26-equip", args=[vex.pk])
+        direct = client.get(equip_url)
+        shown = edit_props(direct)
+        fresh = client.get(shown["displayHref"], headers=JSON).json()["page"]
+        assert edit["navigationKey"] == shown["navigationKey"] == fresh["navigationKey"]
+        assert edit["id"] == fresh["model"]["card"]["stored"]["id"] == str(vex.pk)
+        assert edit["recoveryKey"] != fresh["recoveryKey"]
+        assert b"tinymce.min.js" in direct.content
+        assert b"cropper.min.js" in direct.content
+        assert {tab["href"] for tab in fresh["model"]["tabs"]} >= {
+            edit_url(vex),
+            equip_url,
+        }
+
+        client.force_login(User.objects.create_user("other"))
+        for href in [edit_url(vex), fresh["displayHref"]]:
+            assert client.get(href, headers=JSON).status_code == 404
+        client.logout()
+        for href in [edit_url(vex), fresh["displayHref"]]:
+            assert client.get(href, headers=JSON).status_code == 401
+
+    def test_a_different_models_draft_cannot_save_against_a_matching_revision(
+        self, client, tester, vex, gang
+    ):
+        with operation(gang, actor=tester) as op:
+            rook = op.hire(vex.membership.profile, "Rook")
+        client.force_login(tester)
+        first = client.get(edit_url(vex), headers=JSON).json()["page"]
+        second = client.get(edit_url(rook), headers=JSON).json()["page"]
+        assert first["editRevisions"]["notes"] == second["editRevisions"]["notes"]
+        for key in (first["recoveryKey"], f"fighter-edit:someone-else:{rook.pk}"):
+            refused = client.post(
+                edit_url(rook),
+                {
+                    "act": "notes",
+                    "notes": "Vex only",
+                    "revision": first["editRevisions"]["notes"],
+                    "recovery_key": key,
+                },
+                headers=JSON,
+            )
+            assert refused.status_code == 409
+            assert refused.json()["errors"]["__all__"]
+        rook.refresh_from_db()
+        assert not rook.notes
+
+    def test_the_editor_saves_text_and_checks_the_displayed_revision(
+        self, client, tester, vex, endpoint_result
+    ):
+        client.force_login(tester)
+        url = edit_url(vex)
+        page = client.get(url, headers=JSON).json()["page"]
+        for name in ("notes", "lore"):
+            value = f"<p>Vex’s {name}.</p>"
+            identity = {"recovery_key": page["recoveryKey"]}
+            check = endpoint_result(
+                client.post(
+                    url,
+                    {
+                        **identity,
+                        "act": "check-edit",
+                        "field": name,
+                        "revision": page["editRevisions"][name],
+                    },
+                    headers=JSON,
+                )
+            )
+            assert check["unchanged"]
+            saved = endpoint_result(
+                client.post(
+                    url,
+                    {
+                        **identity,
+                        "act": name,
+                        name: value,
+                        "revision": check["revision"],
+                    },
+                    headers=JSON,
+                )
+            )
+            assert saved["outcome"] == "completed"
+            page = client.get(url, headers=JSON).json()["page"]
+            assert page["editRevisions"][name] == saved["revision"] != check["revision"]
+            assert page[name]["initialValue"] == value
+        vex.refresh_from_db()
+        assert (vex.notes, vex.lore) == ("<p>Vex’s notes.</p>", "<p>Vex’s lore.</p>")
+
+    def test_characteristics_use_the_displayed_model_and_reject_a_late_save(
+        self, client, tester, vex, endpoint_result
+    ):
+        client.force_login(tester)
+        url = edit_url(vex)
+        page = client.get(url, headers=JSON).json()["page"]
+        body = {
+            "act": "statline",
+            "revision": page["editRevisions"]["details"],
+            "recovery_key": page["recoveryKey"],
+            "statline-weapon_skill": "2+",
+        }
+        saved = endpoint_result(client.post(url, body, headers=JSON))
+        assert saved["outcome"] == "completed"
+        late = client.post(url, {**body, "statline-weapon_skill": "4+"}, headers=JSON)
+        assert late.status_code == 409
+        fresh = client.get(url, headers=JSON).json()["page"]
+        assert (
+            fresh["editRevisions"]["details"]
+            == saved["revision"]
+            == late.json()["revision"]
+        )
+        assert {cell["name"]: cell["value"] for cell in fresh["stats"]}[
+            "statline-weapon_skill"
+        ] == "2+"
+
     def test_json_save_updates_one_editor_and_repeats_without_a_second_event(
         self, client, tester, vex
     ):
@@ -320,8 +438,33 @@ class TestSavingWithoutRebuildingThePage:
         )
         assert late.status_code == 409
         assert late.json()["revision"] != delayed
+        assert late.json()["savedText"]["value"] == confirmed_text
+        assert bool(late.json()["savedText"]["content"]) == bool(confirmed_text)
         vex.refresh_from_db()
         assert vex.notes == new_notes["notes"]
+
+    def test_the_conflict_comparison_uses_the_safe_rendering_of_saved_lore(
+        self, client, tester, vex
+    ):
+        client.force_login(tester)
+        url = edit_url(vex)
+        page = client.get(url, headers=JSON).json()["page"]
+        value = '<p onclick="bad()">The <b>Hive</b>.</p>'
+        client.post(url, {"act": "lore", "lore": value})
+        conflict = client.post(
+            url,
+            {
+                "act": "lore",
+                "lore": "My draft",
+                "revision": page["editRevisions"]["lore"],
+            },
+            headers=JSON,
+        )
+        assert conflict.status_code == 409
+        saved = conflict.json()["savedText"]
+        assert saved["value"] == value
+        assert "Hive" in str(saved["content"])
+        assert "onclick" not in str(saved["content"])
 
     def test_the_editor_copies_live_content_before_htmx_reads_the_form(self):
         """TinyMCE keeps what you type in an iframe. htmx serialises the
@@ -437,7 +580,7 @@ class TestThePicture:
         assert "Picture saved." in body
 
     def test_json_carries_refusal_and_authoritative_picture(
-        self, client, tester, vex, own_storage
+        self, client, tester, vex, own_storage, endpoint_result
     ):
         from django.core.files.uploadedfile import SimpleUploadedFile
 
@@ -463,7 +606,7 @@ class TestThePicture:
             headers=JSON,
         )
         assert saved.status_code == 200
-        url = saved.json()["imageUrl"]
+        url = endpoint_result(saved)["imageUrl"]
         assert url
         refresh = client.get(edit_url(vex), headers=JSON).json()["page"]
         assert (
@@ -1073,13 +1216,13 @@ class TestTheQueryBudget:
     machinery alongside the page.
     """
 
-    def measure(self, client, url):
+    def measure(self, client, url, *, headers=None):
         from django.db import connection
         from django.test.utils import CaptureQueriesContext
 
-        assert client.get(url).status_code == 200
+        assert client.get(url, headers=headers).status_code == 200
         with CaptureQueriesContext(connection) as captured:
-            assert client.get(url).status_code == 200
+            assert client.get(url, headers=headers).status_code == 200
         return len(captured.captured_queries)
 
     def crowd(self, gang, tester, make_profile, make_statline, how_many):
@@ -1114,8 +1257,12 @@ class TestTheQueryBudget:
     ):
         client.force_login(tester)
         alone = self.measure(client, edit_url(vex))
+        display = reverse("n26-equip-fighter-display", args=[vex.pk])
+        reads = [edit_url(vex), display]
+        counts = [self.measure(client, href, headers=JSON) for href in reads]
         self.crowd(gang, tester, make_profile, make_statline, 12)
         assert self.measure(client, edit_url(vex)) == alone
+        assert [self.measure(client, href, headers=JSON) for href in reads] == counts
 
     def test_the_kit_costs_nothing_per_copy(self, client, tester, gang, vex):
         """Each piece of kit now carries Sell and the rest, and saying

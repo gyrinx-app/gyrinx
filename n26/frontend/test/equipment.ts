@@ -1,5 +1,5 @@
-import type { EquipDialog, EquipProps } from "./types";
-import type { EquipmentEntry } from "../../ui";
+import type { EquipDialog, EquipProps } from "../equipment/types";
+import type { EquipmentEntry } from "../ui";
 export const harness: EquipmentEntry = {
     key: "harness",
     name: "Harness",
@@ -180,4 +180,20 @@ export function response(data: unknown, status = 200) {
         status,
         headers: { "Content-Type": "application/json" },
     });
+}
+
+export function confirmFor(holder: EquipProps) {
+    return (_href: unknown, { body }: { body: URLSearchParams }) =>
+        Promise.resolve(
+            response({
+                outcome: "completed",
+                confirmation: null,
+                requestKey: body.get("request_key"),
+                page: {
+                    ...holder,
+                    dialog: null,
+                    messages: [{ tone: "success", text: "Updated equipment." }],
+                },
+            }),
+        );
 }

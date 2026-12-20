@@ -5,9 +5,15 @@ import {
     postForm,
     type FormErrors,
 } from "../../http/command";
+import { SignInRequired } from "../../equipment/equipmentRead";
 import { isModelCard } from "../../ui/ModelCard";
 import type { PictureCheckResult } from "../../ui/PictureEditor";
-import type { EditSection, FighterEditProps, Notice } from "./types";
+import type {
+    EditSection,
+    FighterEditProps,
+    Notice,
+    TextConflict,
+} from "./types";
 
 type Request = {
     url: string;
@@ -173,12 +179,69 @@ function withoutDialogs(page: FighterEditProps): FighterEditProps {
     };
 }
 
-export function useFighterEdit(initial: FighterEditProps) {
+export async function readEditor(
+    href: string,
+    signal: AbortSignal,
+): Promise<FighterEditProps> {
+    const target = new URL(href, location.href);
+    if (target.origin !== location.origin) throw new Error();
+    const response = await fetch(href, {
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+        redirect: "error",
+        cache: "no-store",
+        signal,
+    });
+    if (response.status === 401) throw new SignInRequired();
+    if (
+        !response.ok ||
+        !response.headers.get("Content-Type")?.includes("application/json")
+    )
+        throw new Error();
+    const payload: unknown = await response.json();
+    if (!object(payload) || !object(payload.page)) throw new Error();
+    const data = payload.page;
+    if (
+        !isModelCard(data.card) ||
+        !data.id ||
+        data.id !== data.card.stored.id ||
+        typeof data.here !== "string" ||
+        typeof data.recoveryKey !== "string" ||
+        !data.recoveryKey ||
+        typeof data.navigationKey !== "string" ||
+        !data.navigationKey ||
+        typeof data.csrfToken !== "string" ||
+        !data.csrfToken ||
+        typeof data.gangId !== "string" ||
+        !hasActivityControls(data.activity, data.gangId) ||
+        !object(data.picture) ||
+        !object(data.notes) ||
+        !object(data.lore) ||
+        !Array.isArray(data.stats) ||
+        !Array.isArray(data.tabs) ||
+        !object(data.switcher) ||
+        !object(data.editRevisions) ||
+        (target.searchParams.has("departure") && !object(data.departureDialog))
+    )
+        throw new Error();
+    for (const section of ["notes", "lore", "picture", "details"]) {
+        if (typeof data.editRevisions[section] !== "string") throw new Error();
+    }
+    return data as FighterEditProps;
+}
+
+export function useFighterEdit(
+    initial: FighterEditProps,
+    held?: Partial<FighterEditProps["editRevisions"]>,
+) {
     const [page, setPage] = useState(initial);
     const [pending, setPending] = useState("");
     const [loading, setLoading] = useState("");
     const [errors, setErrors] = useState<FormErrors>({});
     const [failed, setFailed] = useState("");
+    const [conflicts, setConflicts] = useState<
+        Partial<Record<TextSection, TextConflict>>
+    >({});
     const [refreshFailed, setRefreshFailed] = useState(false);
     const [recovery, setRecovery] = useState<Recovery | null>(
         () => readRecovery(initial.recoveryKey) ?? null,
@@ -190,7 +253,7 @@ export function useFighterEdit(initial: FighterEditProps) {
             ? { [draft.section]: { value: draft.value, version: 0 } }
             : {};
     });
-    const initialRevisions = { ...initial.editRevisions };
+    const initialRevisions = { ...initial.editRevisions, ...held };
     if (recovery?.draft)
         initialRevisions[recovery.draft.section] = recovery.draft.revision;
     const revisions = useRef(initialRevisions);
@@ -227,43 +290,15 @@ export function useFighterEdit(initial: FighterEditProps) {
             reading.current = controller;
             setLoading(busyId);
             try {
-                const response = await fetch(href, {
-                    credentials: "same-origin",
-                    headers: { Accept: "application/json" },
-                    signal: controller.signal,
-                });
-                if (
-                    !response.ok ||
-                    !response.headers
-                        .get("Content-Type")
-                        ?.includes("application/json")
-                )
-                    throw new Error();
-                const payload: unknown = await response.json();
-                if (
-                    !object(payload) ||
-                    !object(payload.page) ||
-                    payload.page.id !== initial.id ||
-                    (new URL(href, location.href).searchParams.has(
-                        "departure",
-                    ) &&
-                        !object(payload.page.departureDialog)) ||
-                    !isModelCard(payload.page.card) ||
-                    payload.page.recoveryKey !== initial.recoveryKey ||
-                    payload.page.gangId !== initial.gangId ||
-                    !hasActivityControls(
-                        payload.page.activity,
-                        initial.gangId,
-                    ) ||
-                    !object(payload.page.picture) ||
-                    !object(payload.page.editRevisions) ||
-                    (revisionSection &&
-                        typeof payload.page.editRevisions[revisionSection] !==
-                            "string")
-                )
-                    throw new Error();
+                const next = await readEditor(href, controller.signal);
                 if (controller.signal.aborted) return false;
-                const next = payload.page as FighterEditProps;
+                if (
+                    next.id !== initial.id ||
+                    next.recoveryKey !== initial.recoveryKey ||
+                    next.navigationKey !== initial.navigationKey ||
+                    next.gangId !== initial.gangId
+                )
+                    throw new Error();
                 if (revisionSection) {
                     revisions.current[revisionSection] =
                         next.editRevisions[revisionSection];
@@ -283,7 +318,12 @@ export function useFighterEdit(initial: FighterEditProps) {
                 }
             }
         },
-        [initial.id, initial.gangId, initial.recoveryKey],
+        [
+            initial.id,
+            initial.gangId,
+            initial.recoveryKey,
+            initial.navigationKey,
+        ],
     );
 
     const readCurrent = (section?: EditSection) =>
@@ -333,12 +373,10 @@ export function useFighterEdit(initial: FighterEditProps) {
             restore();
         }
         window.addEventListener("beforeunload", warn);
-        window.addEventListener("popstate", restore);
         window.addEventListener("pageshow", restored);
         return () => {
             reading.current?.abort();
             window.removeEventListener("beforeunload", warn);
-            window.removeEventListener("popstate", restore);
             window.removeEventListener("pageshow", restored);
         };
     }, [initial.here, initial.recoveryKey, readPage]);
@@ -354,9 +392,20 @@ export function useFighterEdit(initial: FighterEditProps) {
                 message: "Check the earlier save before making another change.",
             };
         }
+        if (!retry && request.url === page.here)
+            request.body.set("recovery_key", page.recoveryKey);
         const section = request.section;
         const picture = section === "picture";
-        if (section) request.body.set("revision", revisions.current[section]);
+        if (section) {
+            const replacing =
+                section === "notes" || section === "lore"
+                    ? conflicts[section]
+                    : undefined;
+            request.body.set(
+                "revision",
+                replacing?.revision ?? revisions.current[section],
+            );
+        }
         const draft =
             section === "notes" || section === "lore"
                 ? {
@@ -418,6 +467,30 @@ export function useFighterEdit(initial: FighterEditProps) {
                         // An absolute edit carries untouched fields as well as the draft.
                         refreshDetails.current = true;
                         await readCurrent();
+                    } else if (
+                        section !== "picture" &&
+                        object(data.savedText) &&
+                        typeof data.savedText.value === "string" &&
+                        Array.isArray(data.savedText.content)
+                    ) {
+                        // Keep the original revision with a draft that leaves this screen.
+                        // Only the explicit Replace action can use this comparison.
+                        const saved: TextConflict = {
+                            revision: data.revision,
+                            value: data.savedText.value,
+                            content: data.savedText.content,
+                        };
+                        setConflicts((previous) => ({
+                            ...previous,
+                            [section]: saved,
+                        }));
+                        remember(null);
+                        return {
+                            kind: "rejected",
+                            message:
+                                data.errors.__all__?.[0] ??
+                                "Check the saved text.",
+                        };
                     } else {
                         revisions.current[section] = data.revision;
                         if (picture && typeof data.imageUrl === "string")
@@ -465,6 +538,7 @@ export function useFighterEdit(initial: FighterEditProps) {
             }
             if (section && typeof data.revision === "string")
                 revisions.current[section] = data.revision;
+            if (draft) clearConflict(draft.section);
             setRetained(null);
             const reviewHref = gangReviewHref(data.reviewHref);
             if (!reviewHref) {
@@ -551,6 +625,7 @@ export function useFighterEdit(initial: FighterEditProps) {
                 page.here,
                 new URLSearchParams({
                     act: "check-edit",
+                    recovery_key: page.recoveryKey,
                     field: section,
                     revision,
                 }),
@@ -632,7 +707,42 @@ export function useFighterEdit(initial: FighterEditProps) {
         }));
     }
 
+    function clearConflict(section: TextSection) {
+        setConflicts((previous) => ({ ...previous, [section]: undefined }));
+    }
+
+    function takeSavedText(section: TextSection) {
+        const saved = conflicts[section];
+        if (!saved) return;
+        revisions.current[section] = saved.revision;
+        setRestoredText((previous) => ({
+            ...previous,
+            [section]: {
+                value: saved.value,
+                version: (previous[section]?.version ?? 0) + 1,
+            },
+        }));
+        clearConflict(section);
+        if (failed === section) {
+            setFailed("");
+            setErrors({});
+        }
+    }
+
+    function clearError(name: string) {
+        setErrors((previous) => {
+            if (!previous[name]) return previous;
+            const next = { ...previous };
+            delete next[name];
+            return next;
+        });
+    }
+
     return {
+        conflicts,
+        takeSavedText,
+        clearError,
+        revisions,
         updatePicture,
         checkPicture,
         discardDialogs,

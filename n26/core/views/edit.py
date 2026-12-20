@@ -728,6 +728,12 @@ def edit_fighter(request, pk):
     statline_edit = None
     here = reverse("n26-edit-fighter", args=[miniature.pk])
     if as_json and request.method == "POST":
+        identity = request.POST.get("recovery_key")
+        if (
+            identity is not None
+            and identity != f"fighter-edit:{request.user.pk}:{miniature.pk}"
+        ):
+            return refused("Reload the model before saving changes.", status=409)
         if act in CARD_ACTIONS:
             return card_command(request, miniature, act)
         if act == "check-edit":

@@ -1,8 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
+    Alert,
     Button,
     Card,
+    RichText,
     FieldErrors,
+    FormActions,
     Input,
     SectionHeading,
     TabLinks,
@@ -11,7 +14,7 @@ import {
 import { PickList, type PickListProps } from "../../ui/PickList";
 import { RichTextField, type RichTextFieldProps } from "../../ui/RichTextField";
 import type { FormErrors } from "../../http/command";
-import type { FighterEditProps, StatInput } from "./types";
+import type { FighterEditProps, StatInput, TextConflict } from "./types";
 
 type EditFormProps = {
     here: string;
@@ -19,14 +22,28 @@ type EditFormProps = {
     pending: string;
     blocked: boolean;
     errors: FormErrors;
+    clearError?: (key: string) => void;
     onSave: (event: FormEvent<HTMLFormElement>) => void;
 };
 
+type ChoiceDraft = Pick<PickListProps, "initialEdits" | "onEditsChange">;
+
 export function FighterTextField({
     field,
+    conflict,
+    onUseSaved,
     ...form
-}: EditFormProps & { field: RichTextFieldProps }) {
+}: EditFormProps & {
+    field: RichTextFieldProps;
+    conflict?: TextConflict;
+    onUseSaved: () => void;
+}) {
+    const label = field.label.toLowerCase();
     const editing = form.pending === field.name;
+    const errors = [
+        ...(field.errors ?? []),
+        ...(form.errors[field.name] ?? []),
+    ];
     return (
         <Card
             header={
@@ -42,14 +59,36 @@ export function FighterTextField({
                     value={form.csrfToken}
                 />
                 <input type="hidden" name="act" value={field.name} />
-                <RichTextField
-                    {...field}
-                    errors={[
-                        ...(field.errors ?? []),
-                        ...(form.errors[field.name] ?? []),
-                    ]}
-                />
-                <div className="mt-3 flex justify-end">
+                <RichTextField {...field} errors={errors} announceErrors />
+                {conflict && (
+                    <Alert tone="warning" dismissible={false} className="mt-3">
+                        <p>
+                            The saved {label} changed while you were editing.
+                            Check this version before replacing it with your
+                            draft.
+                        </p>
+                        {conflict.content.length ? (
+                            <RichText content={conflict.content} />
+                        ) : (
+                            <p>The saved version is empty.</p>
+                        )}
+                    </Alert>
+                )}
+                <FormActions
+                    className="mt-3 border-t border-box-border pt-3"
+                    issueCount={errors.length}
+                >
+                    <FieldErrors errors={form.errors.__all__ ?? []} />
+                    {conflict && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={form.blocked}
+                            onClick={onUseSaved}
+                        >
+                            Use saved {label}
+                        </Button>
+                    )}
                     <Button
                         type="submit"
                         variant="success"
@@ -57,9 +96,10 @@ export function FighterTextField({
                         disabled={form.blocked}
                         busy={editing}
                     >
-                        Save {field.label.toLowerCase()}
+                        {conflict ? "Replace saved " : "Save "}
+                        {label}
                     </Button>
-                </div>
+                </FormActions>
             </form>
         </Card>
     );
@@ -67,9 +107,27 @@ export function FighterTextField({
 
 export function Characteristics({
     stats,
+    initialDraft,
+    onDraft,
     ...form
-}: EditFormProps & { stats: StatInput[] }) {
-    const [draft, setDraft] = useState<Record<string, string>>({});
+}: EditFormProps & {
+    stats: StatInput[];
+    initialDraft?: Record<string, string>;
+    onDraft?: (draft: Record<string, string>) => void;
+}) {
+    const [draft, setDraft] = useState<Record<string, string>>(
+        initialDraft ?? {},
+    );
+    useEffect(() => {
+        onDraft?.(draft);
+    }, [draft, onDraft]);
+    const issueCount = stats.reduce(
+        (count, cell) =>
+            count +
+            (cell.error ? 1 : 0) +
+            (form.errors[cell.name.replace(/^statline-/, "")]?.length ?? 0),
+        0,
+    );
     const values = Object.fromEntries(
         stats.flatMap(({ name, value }) =>
             draft[name] !== undefined && draft[name] !== value
@@ -126,12 +184,15 @@ export function Characteristics({
                                     name={cell.name}
                                     value={values[cell.name] ?? cell.value}
                                     readOnly={form.blocked}
-                                    onChange={(event) =>
+                                    onChange={(event) => {
+                                        form.clearError?.(
+                                            cell.name.replace(/^statline-/, ""),
+                                        );
                                         setDraft({
                                             ...values,
                                             [cell.name]: event.target.value,
-                                        })
-                                    }
+                                        });
+                                    }}
                                     aria-label={cell.description}
                                     aria-invalid={
                                         errors.length ? true : undefined
@@ -144,23 +205,23 @@ export function Characteristics({
                                     placeholder={cell.placeholder}
                                     className="w-12! px-1! py-1.5! text-center tabular-nums aria-invalid:border-red-500 aria-invalid:ring-2 aria-invalid:ring-red-500 dark:aria-invalid:border-red-500"
                                 />
+                                {errors.length > 0 && (
+                                    <div className="max-w-48">
+                                        <FieldErrors
+                                            id={`${id}-errors`}
+                                            errors={errors}
+                                        />
+                                    </div>
+                                )}
                             </div>
                         );
                     })}
                 </div>
-                {stats.map((cell) => (
-                    <FieldErrors
-                        key={cell.name}
-                        id={`id_${cell.name}-errors`}
-                        errors={[
-                            ...(cell.error ? [cell.error] : []),
-                            ...(form.errors[
-                                cell.name.replace(/^statline-/, "")
-                            ] ?? []),
-                        ]}
-                    />
-                ))}
-                <div className="mt-3 flex justify-end">
+                <FormActions
+                    className="mt-3 border-t border-box-border pt-3"
+                    issueCount={issueCount}
+                >
+                    <FieldErrors errors={form.errors.__all__ ?? []} />
                     <Button
                         type="submit"
                         variant="success"
@@ -170,16 +231,19 @@ export function Characteristics({
                     >
                         Save characteristics
                     </Button>
-                </div>
+                </FormActions>
             </form>
         </Card>
     );
 }
 
 export function SkillPicker({
+    initialEdits,
+    onEditsChange,
     skills,
     ...form
-}: EditFormProps & { skills: NonNullable<FighterEditProps["skills"]> }) {
+}: EditFormProps &
+    ChoiceDraft & { skills: NonNullable<FighterEditProps["skills"]> }) {
     return (
         <Card
             header={
@@ -210,6 +274,9 @@ export function SkillPicker({
                     )}
                     <PickList
                         {...skills}
+                        initialEdits={initialEdits}
+                        onEditsChange={onEditsChange}
+                        errors={Object.values(form.errors).flat()}
                         busy={form.pending === "skills"}
                         disabled={form.blocked}
                     />
@@ -220,11 +287,14 @@ export function SkillPicker({
 }
 
 export function RulePicker({
+    initialEdits,
+    onEditsChange,
     list,
     title,
     kind,
     ...form
-}: EditFormProps & { list: PickListProps; title: string; kind: string }) {
+}: EditFormProps &
+    ChoiceDraft & { list: PickListProps; title: string; kind: string }) {
     return (
         <div>
             <SectionHeading level={3} variant="card" className="mb-1">
@@ -239,26 +309,39 @@ export function RulePicker({
                 <input type="hidden" name="act" value={list.name} />
                 <PickList
                     {...list}
+                    initialEdits={initialEdits}
+                    onEditsChange={onEditsChange}
+                    errors={Object.values(form.errors).flat()}
                     busy={form.pending === list.name}
+                    resetting={form.pending === "reset:" + list.name}
                     disabled={form.blocked}
                 />
             </form>
             {list.resetForm && (
-                <form
-                    id={list.resetForm}
-                    method="post"
-                    action={form.here}
-                    onSubmit={form.onSave}
-                >
-                    <input
-                        type="hidden"
-                        name="csrfmiddlewaretoken"
-                        value={form.csrfToken}
-                    />
-                    <input type="hidden" name="act" value="reset-edits" />
-                    <input type="hidden" name="kind" value={kind} />
-                </form>
+                <ResetEdits id={list.resetForm} kind={kind} form={form} />
             )}
         </div>
+    );
+}
+
+function ResetEdits({
+    id,
+    kind,
+    form,
+}: {
+    id: string;
+    kind: string;
+    form: EditFormProps;
+}) {
+    return (
+        <form id={id} method="post" action={form.here} onSubmit={form.onSave}>
+            <input
+                type="hidden"
+                name="csrfmiddlewaretoken"
+                value={form.csrfToken}
+            />
+            <input type="hidden" name="act" value="reset-edits" />
+            <input type="hidden" name="kind" value={kind} />
+        </form>
     );
 }

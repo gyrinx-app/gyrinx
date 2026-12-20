@@ -8,9 +8,9 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { Equip } from "./Equip";
-import { gun, harness, page, response, sell } from "./fixtures";
-import type { EquipQuestion } from "./types";
+import { Equip } from "../../equipment/Equip";
+import { gun, harness, page, response, sell } from "../../test/equipment";
+import type { EquipQuestion } from "../../equipment/types";
 import { model } from "../../test/modelCard";
 
 beforeEach(() => {
@@ -143,59 +143,6 @@ test("fighter categories start collapsed while unnamed equipment remains reachab
             .getAttribute("aria-current"),
     ).toBe("page");
     expect(document.querySelector("form form")).toBeNull();
-});
-
-test("in-place counter changes use fresh keys and preserve an edited purchase through refresh", async () => {
-    const changed = {
-        ...model,
-        card: {
-            ...model.card,
-            details: [
-                {
-                    ...model.card.details[0],
-                    parts: [{ ...model.card.details[0].parts[0], value: 4 }],
-                },
-                model.card.details[1],
-            ],
-        },
-    };
-    const fetcher = vi.fn().mockImplementation((_href, options) =>
-        Promise.resolve(
-            response({
-                requestKey: options.body.get("request_key"),
-                outcome: "completed",
-                confirmation: null,
-                page: { ...page, model: changed },
-            }),
-        ),
-    );
-    vi.stubGlobal("fetch", fetcher);
-    render(<Equip {...page} model={model} />);
-    await userEvent.click(screen.getByRole("button", { name: "Expand all" }));
-    await userEvent.click(screen.getByRole("radio", { name: /Armed/ }));
-    await userEvent.click(
-        screen.getByRole("button", { name: "Add one to Ammo" }),
-    );
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(fetcher).toHaveBeenCalledTimes(1);
-    const first = new URLSearchParams(fetcher.mock.calls[0][1].body);
-    expect(Object.fromEntries(first)).toMatchObject({
-        action: "tally",
-        assignment: "ammo-counter",
-        change: "1",
-        personal_activity: "hire-action",
-    });
-    expect(
-        (screen.getByRole("radio", { name: /Armed/ }) as HTMLInputElement)
-            .checked,
-    ).toBe(true);
-    await userEvent.click(
-        screen.getByRole("button", { name: "Add one to Ammo" }),
-    );
-    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
-    expect(fetcher.mock.calls[1][1].body.get("request_key")).not.toBe(
-        first.get("request_key"),
-    );
 });
 
 test("an uncertain counter step survives reload with its original identity and fresh CSRF", async () => {
@@ -774,45 +721,6 @@ test("cancelling a card possession panel restores focus to its menu trigger", as
     await waitFor(() => expect(document.activeElement).toBe(trigger));
 });
 
-test("fighter equipment can move directly to the stash when another model is offered", async () => {
-    const fetcher = vi.fn().mockImplementation(completeFetch);
-    vi.stubGlobal("fetch", fetcher);
-    render(
-        <Equip
-            {...page}
-            model={model}
-            dialog={{
-                ...sell,
-                kind: "reassign",
-                title: "Move Autogun",
-                submit_label: "Move",
-                submit_variant: "primary",
-                models: [{ key: "rook", name: "Rook" }],
-            }}
-        />,
-    );
-    expect(
-        (screen.getByRole("combobox", { name: "To" }) as HTMLSelectElement)
-            .value,
-    ).toBe("rook");
-    const actions = within(screen.getByRole("dialog"));
-    expect(
-        actions.getAllByRole("button").map((button) => button.textContent),
-    ).toEqual(["Cancel", "To the stash", "Move"]);
-    expect(actions.getByRole("button", { name: "Move" }).className).toContain(
-        "n26-button-primary",
-    );
-    await userEvent.click(
-        actions.getByRole("button", { name: "To the stash" }),
-    );
-    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
-    expect(Object.fromEntries(fetcher.mock.calls[0][1].body)).toMatchObject({
-        action: "reassign",
-        to: "stash",
-        assignment: "gun-copy",
-    });
-});
-
 test.each([
     { selected: false, keyboard: false },
     { selected: true, keyboard: false },
@@ -1141,7 +1049,7 @@ test("a broken confirmation cannot replace the retained purchase with a new comm
 
 for (const rejected of [false, true]) {
     test(`${rejected ? "a rejected" : "an uncertain"} earlier action never uses a different item's confirmation`, async () => {
-        const { blankValues } = await import("./types");
+        const { blankValues } = await import("../../equipment/types");
         const retained = {
             ...blankValues(page),
             action: "sell",
@@ -1191,7 +1099,7 @@ for (const rejected of [false, true]) {
 }
 
 test("new presentation metadata does not discard an older retained command", async () => {
-    const { blankValues } = await import("./types");
+    const { blankValues } = await import("../../equipment/types");
     const retained = new URLSearchParams({
         ...blankValues(page),
         action: "buy",

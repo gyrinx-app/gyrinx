@@ -1,13 +1,14 @@
-import type { EquipmentReplacementPreview } from "../../ui/equipmentPrice";
-import type { ComponentProps } from "react";
+import type { EquipmentReplacementPreview } from "../ui/equipmentPrice";
+import type { ComponentProps, ReactNode } from "react";
 import type {
     EquipmentModelData,
     EquipmentChoice,
     EquipmentEntry,
     GangFiguresData,
+    ModelScreenTab,
     UserLink,
     AlertTone,
-} from "../../ui";
+} from "../ui";
 export type EquipDialog = {
     assignment: string;
     kind: string;
@@ -55,6 +56,21 @@ export type EquipQuestion = {
         checked: boolean;
     } | null;
 };
+export type ModelNavigation = {
+    pending: boolean;
+    switching: boolean;
+    tabs: (
+        tabs: ModelScreenTab[],
+        follow: (href: string) => void,
+    ) => ModelScreenTab[];
+    open: (href: string, previous?: string) => void;
+    feedback: (
+        disabled: boolean,
+        retry: (href: string) => void,
+        signInHref: string,
+    ) => ReactNode;
+};
+
 export type EquipProps = {
     model?: EquipmentModelData | null;
     gangName: string;

@@ -74,7 +74,7 @@ def page_of(response):
     from bs4 import BeautifulSoup
 
     soup = BeautifulSoup(response.content, "html.parser")
-    host = soup.select_one('[data-react-name="equip"]')
+    host = soup.select_one('[data-react-name="fighter-edit"]')
     assert host is not None
     assert not host.select("[data-react-name], [x-data], [hx-post], [hx-get]")
     page = json.loads(soup.find(id=host["data-react-props"]).string)

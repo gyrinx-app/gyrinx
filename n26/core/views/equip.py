@@ -423,6 +423,7 @@ def equip(request, pk):
     GET renders one React workflow. Retained native POSTs use the same purchase
     behaviour and support cached htmx forms.
     """
+    from n26.core.forms import FighterNotesForm
     from n26.core.views.choose import SHOW_DISMISSED, SHOWING, showing_dismissed
     from n26.core.views.equip_react import equipment_read
 
@@ -440,6 +441,7 @@ def equip(request, pk):
                 "miniature": miniature,
                 "gang": gang,
                 "equip_props": equipment_read(request, gang, miniature),
+                "form": FighterNotesForm(),
             },
         )
 

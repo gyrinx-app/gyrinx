@@ -214,7 +214,9 @@ export function scan(path, content) {
     const parents = new WeakMap();
     const scopes = new Map();
     const absent = { type: "Literal", value: undefined };
-    const inIsland = path.startsWith(`${islands}/`);
+    const inIsland =
+        path.startsWith(`${islands}/`) ||
+        path.startsWith(`${frontend}/equipment/`);
     const location = (node) => content.slice(0, node.start).split("\n").length;
 
     function walk(node, fn) {
