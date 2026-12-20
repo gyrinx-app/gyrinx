@@ -179,6 +179,193 @@ class TestReactDraftCommands:
         assert not report.revisions.exists()
 
 
+class TestLiveReport:
+    def read(self, client, href):
+        response = client.get(href, HTTP_ACCEPT="application/json")
+        assert response.status_code == 200, response.content[:500]
+        assert "no-store" in response["Cache-Control"]
+        assert "Accept" in response["Vary"]
+        return response.json()
+
+    def applied(self, client, table):
+        from n26.tests.test_views_post_battle import awards
+
+        report, _ = command_page(client, table)
+        data = awards(client.get(editor_url(report)), table)
+        data["command_key"] = str(uuid4())
+        result = client.post(command_url(report), data)
+        assert result.status_code == 200, result.content[:500]
+        return report, self.read(client, result.json()["nextUrl"])
+
+    def correction(self, receipt):
+        return {
+            "sequence": receipt["sequence"],
+            "generation": receipt["correction"]["generation"],
+            "recovery_key": receipt["recoveryKey"],
+        }
+
+    def test_apply_opens_its_exact_revision(self, client, table, endpoint_result):
+        from n26.tests.test_views_post_battle import assert_books, awards, xp_value
+
+        report, _ = command_page(client, table)
+        editor = self.read(client, editor_url(report))
+        assert editor["csrfToken"]
+        request = awards(client.get(editor_url(report)), table)
+        request["command_key"] = str(uuid4())
+        result = endpoint_result(client.post(editor["commandHref"], request))
+        assert result["commandKey"] == request["command_key"]
+        assert result["recoveryKey"] == editor["recoveryKey"]
+        assert result["acknowledged"]["sequence"] == 1
+        saved = self.read(client, result["nextUrl"])
+        assert saved["sequence"] == saved["latestSequence"] == 1
+        assert saved["recoveryKey"] == editor["recoveryKey"]
+        assert saved["reportId"] == str(report.pk)
+        assert saved["mission"]["totalText"] == "+20¢"
+        assert self.read(client, editor_url(report))["sequence"] == 1
+        assert client.get(editor_url(report)).url == saved["receiptHref"]
+        assert client.post(editor["commandHref"], request).json() == result
+        assert xp_value(table.models[0]) == 2
+        assert report.revisions.count() == 1
+        assert_books(table)
+        assert table.gang.credits == 1020
+
+    def test_correction_retries_cannot_reopen_applied_results(
+        self, client, table, endpoint_result
+    ):
+        from n26.tests.test_views_post_battle import assert_books, xp_value
+
+        report, saved = self.applied(client, table)
+        data = self.correction(saved)
+        url = saved["correction"]["href"]
+        headers = {"HTTP_ACCEPT": "application/json"}
+        opened = endpoint_result(client.post(url, data, **headers))
+        assert opened["sequence"] == 1
+        assert opened["generation"] != data["generation"]
+        assert opened["recoveryKey"] == saved["recoveryKey"]
+        assert opened["nextUrl"] == saved["editorHref"]
+        editor = self.read(client, opened["nextUrl"])
+        assert editor["correcting"] and editor["generation"] == opened["generation"]
+        # Applied inputs store integers. The editor's fields, even zero, use strings.
+        assert {model["name"]: model["xp"] for model in editor["models"]} == {
+            "Cinder": "2",
+            "Ember": "0",
+        }
+        assert self.read(client, saved["receiptHref"])["correction"] == {
+            "kind": "continue",
+            "generation": opened["generation"],
+            "href": opened["nextUrl"],
+        }
+        correction = html_fields(
+            client.get(opened["nextUrl"]), intent="save", credits="10"
+        )
+        correction["command_key"] = str(uuid4())
+        assert client.post(command_url(report), correction).status_code == 200
+        assert client.post(url, data, **headers).json() == opened
+        assert self.read(client, opened["nextUrl"])["revision"] == 1
+        apply = html_fields(client.get(opened["nextUrl"]), intent="apply")
+        apply["command_key"] = str(uuid4())
+        result = client.post(command_url(report), apply)
+        assert result.status_code == 200, result.content[:500]
+        next_receipt = self.read(client, result.json()["nextUrl"])
+        assert next_receipt["sequence"] == 2
+        assert next_receipt["mission"]["totalText"] == "+10¢"
+        previous = self.read(
+            client,
+            next(r["href"] for r in next_receipt["revisions"] if r["sequence"] == 1),
+        )
+        assert previous["sequence"] == 1 and previous["latestSequence"] == 2
+        assert previous["mission"] == saved["mission"]
+        assert previous["correction"] is None
+        assert client.post(url, data, **headers).status_code == 409
+        report.refresh_from_db()
+        assert report.state == report.State.APPLIED
+        assert report.revisions.count() == 2
+        assert xp_value(table.models[0]) == 2
+        assert_books(table)
+        assert table.gang.credits == 1010
+
+    def test_reading_older_receipts_adds_no_queries_per_revision(self, client, table):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        report, saved = self.applied(client, table)
+        href = reverse("n26-post-battle-revision", args=[report.pk, 1])
+        with CaptureQueriesContext(connection) as few:
+            first = self.read(client, href)
+        for _ in range(3):
+            opened = client.post(
+                saved["correction"]["href"],
+                self.correction(saved),
+                HTTP_ACCEPT="application/json",
+            )
+            editor = client.get(opened.json()["nextUrl"])
+            data = html_fields(editor, intent="apply")
+            data["command_key"] = str(uuid4())
+            applied = client.post(command_url(report), data)
+            assert applied.status_code == 200
+            saved = self.read(client, applied.json()["nextUrl"])
+        with CaptureQueriesContext(connection) as many:
+            older = self.read(client, href)
+        assert len(many) <= len(few)
+        assert older["mission"] == first["mission"]
+        assert len(older["revisions"]) == 4
+        assert (
+            client.get(
+                saved["receiptHref"] + "0/", HTTP_ACCEPT="application/json"
+            ).status_code
+            == 404
+        )
+
+    def test_correction_rechecks_user_and_version(self, client, table):
+        report, saved = self.applied(client, table)
+        data = self.correction(saved)
+        url = saved["correction"]["href"]
+        headers = {"HTTP_ACCEPT": "application/json"}
+        for sequence, status in [("bad", 422), ("", 422), (0, 409), (2, 409)]:
+            assert (
+                client.post(url, {**data, "sequence": sequence}, **headers).status_code
+                == status
+            )
+        assert (
+            client.post(
+                url, {**data, "generation": str(uuid4())}, **headers
+            ).status_code
+            == 409
+        )
+        client.force_login(table.arbitrator)
+        assert client.post(url, data, **headers).status_code == 404
+        client.force_login(User.objects.create_user("visitor"))
+        assert client.get(saved["editorHref"], **headers).status_code == 404
+        assert client.post(url, data, **headers).status_code == 404
+        report.refresh_from_db()
+        assert report.state == report.State.APPLIED
+        assert str(report.generation) == data["generation"]
+
+    def test_archived_battle_allows_only_receipt_reads(self, client, table):
+        report, saved = self.applied(client, table)
+        from n26.core.campaigns import campaign_operation
+
+        with campaign_operation(table.campaign, actor=table.arbitrator) as act:
+            act.remove_battle(table.battle, revision=table.battle.revision)
+        current = self.read(client, saved["receiptHref"])
+        assert not current["editorHref"] and not current["csrfToken"]
+        assert current["correction"] is None
+        assert (
+            client.post(
+                saved["correction"]["href"],
+                self.correction(saved),
+                HTTP_ACCEPT="application/json",
+            ).status_code
+            == 404
+        )
+        assert (
+            client.get(saved["editorHref"], HTTP_ACCEPT="application/json").status_code
+            == 404
+        )
+        report.refresh_from_db()
+        assert report.state == report.State.APPLIED
+
+
 class TestReactApplicationRecovery:
     def test_apply_replay_returns_its_receipt_without_reapplying_credits(
         self, client, table
@@ -266,6 +453,22 @@ class TestReactApplicationRecovery:
         report.refresh_from_db()
         assert report.generation == generation
         assert report.draft_revision == 0
+
+    def test_apply_counts_participation_and_invalid_xp_once_each(self, client, table):
+        report, data = command_page(client, table)
+        data.update(intent="apply")
+        model_id = str(table.models[0].pk)
+        data[f"model-{model_id}-xp"] = "-2"
+        response = client.post(command_url(report), data)
+        assert response.status_code == 409
+        shown = response.json()["display"]
+        assert len(shown["errors"]) == 2
+        assert shown["participationError"] in shown["errors"]
+        model = next(item for item in shown["models"] if item["id"] == model_id)
+        [error] = model["fieldErrors"]["xp"]
+        assert "XP" in error and error in model["errors"]
+        assert f"{model['name']}: {error}" in shown["errors"]
+        assert not report.revisions.exists()
 
     def test_Apply_without_checked_participation_writes_no_results_or_receipt(
         self, client, table

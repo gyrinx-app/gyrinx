@@ -6,6 +6,14 @@ import {
 } from "./PostBattleReceipt";
 
 const props: PostBattleReceiptProps = {
+    reportId: "report-1",
+    pageTitle: "Recorded results · Ashen Choir",
+    receiptHref: "/receipt/",
+    recoveryKey: "post-battle:user:report-1",
+    editorHref: "/editor/",
+    csrfToken: "token",
+    sequence: 1,
+    latestSequence: 2,
     title: "Recorded results",
     lead: "Stand-off · 20 Sep 2026",
     gangHref: "/n26/gangs/ash/",
@@ -59,10 +67,10 @@ const props: PostBattleReceiptProps = {
         { sequence: 2, href: "/receipt/2/", current: false },
         { sequence: 1, href: "", current: true },
     ],
-    correction: { kind: "correct", formId: "n26-correct-results" },
+    correction: null,
 };
 
-test("shows the recorded figures and keeps the success notice full width", () => {
+test("shows the original figures and identifies earlier revisions", () => {
     render(<PostBattleReceipt {...props} />);
     expect(
         screen.getByRole("heading", { level: 1, name: "Recorded results" }),
@@ -71,11 +79,10 @@ test("shows the recorded figures and keeps the success notice full width", () =>
     expect(notice.textContent).toContain("Recorded by player");
     expect(notice.textContent).not.toContain("Recorded results");
     expect(notice.className).toContain("rounded-box");
-    expect(notice.className).toContain("bg-green-50");
+    expect(notice.textContent).toContain("Viewing revision 1 of 2.");
     expect(notice.className).not.toContain("rounded-xl");
     expect(notice.className).not.toContain("emerald");
     expect(notice.querySelector(".font-medium")).toBeNull();
-    expect(notice.parentElement?.className).toContain("w-full");
     expect(notice.parentElement?.className).not.toContain("max-w-4xl");
     const text = document.body.textContent ?? "";
     expect(text).toContain("Credits from this battle");
@@ -93,17 +100,25 @@ test("shows the recorded figures and keeps the success notice full width", () =>
     expect(screen.getByText("Revision 1").closest("a")).toBeNull();
     expect(screen.getByRole("link", { name: "Revision 2" })).toBeTruthy();
     expect(
+        screen.queryByRole("button", { name: "Correct results" }),
+    ).toBeNull();
+    expect(
         screen
-            .getByRole("button", { name: "Correct results" })
-            .getAttribute("form"),
-    ).toBe("n26-correct-results");
+            .getByRole("link", { name: "View latest results" })
+            .getAttribute("href"),
+    ).toBe("/receipt/");
 });
 
 test("a draft offers continue, and a closed report has no correction control", () => {
     const { rerender } = render(
         <PostBattleReceipt
             {...props}
-            correction={{ kind: "continue", href: "/editor/" }}
+            latestSequence={1}
+            correction={{
+                kind: "continue",
+                href: "/editor/",
+                generation: "draft",
+            }}
             models={[]}
             mission={{ ...props.mission, creditLines: [], gangCounters: [] }}
         />,
@@ -114,7 +129,9 @@ test("a draft offers continue, and a closed report has no correction control", (
             .getAttribute("href"),
     ).toBe("/editor/");
     expect(screen.getByText("No model updates.")).toBeTruthy();
-    rerender(<PostBattleReceipt {...props} correction={null} />);
+    rerender(
+        <PostBattleReceipt {...props} latestSequence={1} correction={null} />,
+    );
     expect(
         screen.queryByRole("button", { name: "Correct results" }),
     ).toBeNull();

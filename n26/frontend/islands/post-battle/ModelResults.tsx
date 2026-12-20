@@ -8,7 +8,6 @@ import {
     Field,
     HelpPopover,
     Input,
-    Link,
     NativeSelect,
     Textarea,
 } from "../../ui";
@@ -23,6 +22,9 @@ export function ModelResults({
     form: Draft;
 }) {
     const p = model.prefix;
+    const { messages } = form.issues;
+    const inline = new Set(Object.values(model.fieldErrors).flat());
+    const otherErrors = model.errors.filter((message) => !inline.has(message));
     return (
         <fieldset
             id={`result-${model.id}`}
@@ -79,14 +81,14 @@ export function ModelResults({
                     Took part
                 </Text>
             </div>
-            {form.showErrors && model.errors.length > 0 && (
+            {form.showErrors && otherErrors.length > 0 && (
                 <Text
                     as="ul"
                     variant="small-error"
                     id={`${p}-errors`}
                     className="mt-3 list-disc space-y-1 pl-5"
                 >
-                    {model.errors.map((error) => (
+                    {otherErrors.map((error) => (
                         <li key={error}>{error}</li>
                     ))}
                 </Text>
@@ -95,6 +97,7 @@ export function ModelResults({
                 <Stack spacing="roomy">
                     <Field
                         label="XP gained"
+                        errors={messages.get(`${p}-xp`)}
                         htmlFor={`${p}-xp`}
                         description={
                             model.xpAvailable
@@ -126,23 +129,7 @@ export function ModelResults({
                             </HelpPopover>
                         )}
                     </Field>
-                    <div id={`${p}-xp-help`}>
-                        {form.showErrors && model.errors.length > 0 && (
-                            <Link
-                                tone="danger"
-                                href={`#${p}-errors`}
-                                className="block"
-                            >
-                                <Text
-                                    as="span"
-                                    variant="fine"
-                                    className="underline"
-                                >
-                                    Check this model's results
-                                </Text>
-                            </Link>
-                        )}
-                    </div>
+
                     {model.counters.length > 0 && (
                         <div className="space-y-1.5">
                             <SectionHeading level={4} variant="step">
@@ -316,7 +303,10 @@ export function ModelResults({
                         label="Final status"
                         htmlFor={`${p}-status`}
                         errors={
-                            model.statusConflict ? [model.statusConflict] : []
+                            model.statusConflict &&
+                            value(form, `${p}-status`) === model.status
+                                ? [model.statusConflict]
+                                : messages.get(`${p}-status`)
                         }
                     >
                         <NativeSelect
@@ -361,6 +351,7 @@ export function ModelResults({
                         <>
                             <Field
                                 label={model.equipmentLabel}
+                                errors={messages.get(`${p}-equipment`)}
                                 htmlFor={`${p}-equipment`}
                             >
                                 <NativeSelect
@@ -424,6 +415,7 @@ export function ModelResults({
             <div className="mt-5 space-y-1.5">
                 <Field
                     label={model.noteLabel}
+                    errors={messages.get(`${p}-note`)}
                     htmlFor={`${p}-note`}
                     description={model.noteHelp}
                 >

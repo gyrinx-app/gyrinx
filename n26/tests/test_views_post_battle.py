@@ -223,10 +223,9 @@ def editor_props(response):
 
 
 def receipt_props(response):
-    document = BeautifulSoup(response.content, "html.parser")
-    host = document.select_one('[data-react-name="post-battle-receipt"]')
-    assert host is not None, response.content.decode()[:500]
-    return json.loads(document.find(id=host["data-react-props"]).string)
+    props = editor_props(response)
+    assert "revisions" in props
+    return props
 
 
 def model_props(response, model):
@@ -1090,11 +1089,14 @@ class TestApplyingAndCorrecting:
         assert props["recorded"].startswith("Recorded by ")
         assert "Recorded results" not in props["recorded"]
         assert "Results applied" not in props["recorded"]
-        assert props["correction"]["formId"] == "n26-correct-results"
-        form = BeautifulSoup(receipt.content, "html.parser").find(
+        assert props["correction"] == {
+            "kind": "correct",
+            "href": reverse("n26-post-battle-correct", args=[report.pk]),
+            "generation": str(report.generation),
+        }
+        assert not BeautifulSoup(receipt.content, "html.parser").find(
             "form", id="n26-correct-results"
         )
-        assert form["method"] == "post"
 
     def test_participation_confirmation_is_mandatory_and_entries_survive_refusal(
         self, client, table
@@ -1436,15 +1438,22 @@ class TestReportPermissions:
         else:
             client.logout()
         refused = 404 if who == "stranger" else 302
-        for url in (editor_url(report), receipt_url(report), start_url(table)):
+        for url in (editor_url(report), start_url(table)):
             assert client.get(url).status_code == refused
             assert client.post(url, {}).status_code == refused
+        for url in (receipt_url(report), receipt_url(report, 1)):
+            assert client.get(url).status_code == refused
+            assert (
+                client.get(url, HTTP_ACCEPT="application/json").status_code == refused
+            )
+            assert client.post(url, {}).status_code == (
+                405 if who == "stranger" else 302
+            )
 
     @pytest.mark.parametrize(
         "route",
         [
             "n26-post-battle-editor",
-            "n26-post-battle-receipt",
             "n26-post-battle-correct",
             "n26-gang-post-battle",
         ],
@@ -1452,6 +1461,20 @@ class TestReportPermissions:
     def test_malformed_route_ids_are_404(self, client, table, route):
         url = reverse(route, args=["bad-id"])
         assert client.post(url).status_code == 404
+
+    @pytest.mark.parametrize("sequence", [None, 1])
+    def test_receipts_are_read_only_and_reject_malformed_ids(
+        self, client, table, sequence
+    ):
+        report = start_through_page(client, table)
+        assert client.post(receipt_url(report, sequence), {}).status_code == 405
+        url = (
+            reverse("n26-post-battle-revision", args=["bad-id", sequence])
+            if sequence
+            else reverse("n26-post-battle-receipt", args=["bad-id"])
+        )
+        assert client.get(url).status_code == 404
+        assert client.get(url, HTTP_ACCEPT="application/json").status_code == 404
 
     def test_nonparticipant_cannot_start_a_battle_report(
         self, client, table, gang_type
@@ -1467,14 +1490,17 @@ class TestReportPermissions:
 class TestReportQueryGrowth:
     """More roster models reuse the same equipment and effect fetches."""
 
-    def test_more_models_do_not_add_editor_queries(self, client, table):
+    @pytest.mark.parametrize(
+        "headers", [{}, {"HTTP_ACCEPT": "application/json"}], ids=["html", "json"]
+    )
+    def test_more_models_do_not_add_editor_queries(self, client, table, headers):
         report = start(client, table)
         with_effect(client, table, report, table.wound)
 
         def count():
-            client.get(editor_url(report))
+            client.get(editor_url(report), **headers)
             with CaptureQueriesContext(connection) as captured:
-                response = client.get(editor_url(report))
+                response = client.get(editor_url(report), **headers)
                 assert response.status_code == 200
             return len(captured)
 

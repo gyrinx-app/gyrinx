@@ -8,11 +8,13 @@ from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.http import Http404, HttpResponse, JsonResponse
+from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
+from django.views.decorators.vary import vary_on_headers
 
 from n26.core.campaigns import battle_stake
 from n26.core.models import (
@@ -24,7 +26,6 @@ from n26.core.models import (
 from n26.core.models.post_battle import PostBattleDraft
 from n26.core.operations import Refusal
 from n26.core.post_battle_forms import (
-    RECEIPT_CORRECT_FORM,
     StartReportForm,
     editor_models,
     preview_display,
@@ -274,9 +275,11 @@ def battle_report(request, pk, battle_pk, gang_pk):
     return _report_destination(report)
 
 
-def _editor_props(request, report, payload, plan, *, errors=(), show_errors=False):
-    from django.middleware.csrf import get_token
+def _report_key(request, report):
+    return f"post-battle:{request.user.pk}:{report.pk}"
 
+
+def _editor_props(request, report, payload, plan, *, errors=(), show_errors=False):
     from n26.core.post_battle_display import editor_display
 
     return {
@@ -286,7 +289,8 @@ def _editor_props(request, report, payload, plan, *, errors=(), show_errors=Fals
         "action": reverse("n26-post-battle-editor", args=[report.pk]),
         "commandHref": reverse("n26-post-battle-command", args=[report.pk]),
         "csrfToken": get_token(request),
-        "recoveryKey": f"post-battle:{request.user.pk}:{report.pk}",
+        "recoveryKey": _report_key(request, report),
+        "pageTitle": f"Post-battle · {report.gang.name}",
         "submissionKey": request.POST.get("submission_key", str(uuid4())),
         "messages": [
             {"text": str(message), "level": message.level}
@@ -297,13 +301,17 @@ def _editor_props(request, report, payload, plan, *, errors=(), show_errors=Fals
 
 @login_required
 @never_cache
+@vary_on_headers("Accept")
 @require_http_methods(["GET", "POST"])
 def post_battle_editor(request, pk):
     from n26.core.post_battle_workflow import command, prepared
 
     report = _report_or_404(pk)
     _editable_or_404(report, request.user)
+    read = request.method == "GET" and _wants_json(request)
     if report.state == PostBattleReport.State.APPLIED:
+        if read:
+            return _receipt_response(request, report)
         return _report_destination(report, request)
     errors = []
     status = 200
@@ -357,6 +365,10 @@ def post_battle_editor(request, pk):
             },
             status=status,
         )
+    if read:
+        return JsonResponse(
+            _editor_props(request, report, payload, plan, show_errors=show_errors)
+        )
     if is_htmx(request):
         if errors:
             return HttpResponse(
@@ -402,12 +414,18 @@ def post_battle_command(request, pk):
         return JsonResponse({"error": "Sign in again to save this change."}, status=401)
     report = _report_or_404(pk)
     _editable_or_404(report, request.user)
+    if "recovery_key" in request.POST and request.POST["recovery_key"] != _report_key(
+        request, report
+    ):
+        raise Http404("No such report")
     result = command(report, request.user, request.POST)
     _editable_or_404(result.report, request.user)
     if result.sequence:
         return JsonResponse(
             {
                 "acknowledged": result.acknowledged,
+                "commandKey": request.POST.get("command_key"),
+                "recoveryKey": _report_key(request, report),
                 "nextUrl": reverse(
                     "n26-post-battle-revision", args=[report.pk, result.sequence]
                 ),
@@ -441,10 +459,16 @@ def post_battle_command(request, pk):
 
 
 @login_required
+@never_cache
+@vary_on_headers("Accept")
+@require_GET
 def post_battle_receipt(request, pk, sequence=None):
+    return _receipt_response(request, _report_or_404(pk), sequence)
+
+
+def _receipt_response(request, report, sequence=None):
     from n26.core.post_battle import can_edit_report
 
-    report = _report_or_404(pk)
     _any_gang_or_404(request, report.gang_id)
     if report.battle_id:
         _any_campaign_or_404(request, report.battle.campaign_id)
@@ -453,9 +477,25 @@ def post_battle_receipt(request, pk, sequence=None):
         return _report_destination(report)
     revision = get_object_or_404(
         report.revisions.select_related("actor"),
-        sequence=sequence or report.latest_sequence,
+        sequence=report.latest_sequence if sequence is None else sequence,
     )
     may_edit = can_edit_report(report, request.user)
+    page = {
+        **receipt_page(
+            report,
+            revision,
+            stake=battle_stake(report.battle, request.user),
+            may_edit=may_edit,
+        ),
+        "recoveryKey": _report_key(request, report),
+        "csrfToken": get_token(request) if may_edit else "",
+        "pageTitle": f"Recorded results · {revision.receipt.get('gang') or report.gang.name}",
+        "editorHref": reverse("n26-post-battle-editor", args=[report.pk])
+        if may_edit
+        else "",
+    }
+    if _wants_json(request):
+        return JsonResponse(page)
     return render(
         request,
         "n26/post_battle_receipt.html",
@@ -466,27 +506,48 @@ def post_battle_receipt(request, pk, sequence=None):
             "revision": revision,
             "receipt": revision.receipt,
             "may_edit": may_edit,
-            "correct_form_id": RECEIPT_CORRECT_FORM,
-            "receipt_page": receipt_page(
-                report,
-                revision,
-                stake=battle_stake(report.battle, request.user),
-                may_edit=may_edit,
-            ),
+            "receipt_page": page,
         },
     )
 
 
 @login_required
+@never_cache
+@vary_on_headers("Accept")
 @require_POST
 def correct_post_battle(request, pk):
     from n26.core.post_battle import start_correction
 
     report = _report_or_404(pk)
     _editable_or_404(report, request.user)
+    inline = _wants_json(request)
+    if inline and request.POST.get("recovery_key") != _report_key(request, report):
+        raise Http404("No such report")
     try:
-        report = start_correction(report, actor=request.user)
+        sequence = int(request.POST["sequence"]) if inline else None
+    except KeyError, ValueError:
+        return JsonResponse(
+            {"error": "Reload the results before correcting them."}, status=422
+        )
+    try:
+        report = start_correction(
+            report,
+            actor=request.user,
+            expected_sequence=sequence,
+            expected_generation=request.POST.get("generation"),
+        )
     except Refusal as exc:
+        if inline:
+            return JsonResponse({"error": exc.public_message}, status=409)
         messages.error(request, exc.public_message)
         return redirect("n26-post-battle-receipt", pk=report.pk)
+    if inline:
+        return JsonResponse(
+            {
+                "recoveryKey": _report_key(request, report),
+                "sequence": report.latest_sequence,
+                "generation": str(report.generation),
+                "nextUrl": reverse("n26-post-battle-editor", args=[report.pk]),
+            }
+        )
     return redirect("n26-post-battle-editor", pk=report.pk)

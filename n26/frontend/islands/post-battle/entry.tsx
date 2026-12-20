@@ -1,5 +1,7 @@
 import { mount as mountRoot } from "../../runtime/mount";
-import { PostBattle, type PostBattleProps } from "./PostBattle";
-export function mount(element: HTMLElement, props: PostBattleProps) {
-    return mountRoot(element, PostBattle, props);
+import { ReportScreens } from "./ReportScreens";
+import type { ReportPage } from "./readReport";
+
+export function mount(element: HTMLElement, props: ReportPage) {
+    return mountRoot(element, ReportScreens, props);
 }

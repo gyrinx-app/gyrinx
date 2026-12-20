@@ -5,13 +5,5 @@
     {% include "n26/_nav.html" with here="campaigns" %}
 {% endblock %}
 {% block content %}
-    {% if may_edit and report.state != "draft" %}
-        <form id="{{ correct_form_id }}"
-              method="post"
-              action="{% url 'n26-post-battle-correct' report.pk %}"
-              class="hidden">
-            {% csrf_token %}
-        </form>
-    {% endif %}
-    {% react_island "post-battle-receipt" receipt_page %}
+    {% react_island "post-battle" receipt_page %}
 {% endblock %}

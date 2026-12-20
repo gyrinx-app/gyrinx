@@ -35,6 +35,15 @@ const saved = (revision: number, xp = "2") => ({
     models: [{ ...cinder, xp }, page.models[1]],
 });
 
+function applied(body: URLSearchParams) {
+    return response(saved(2), {
+        acknowledged: { generation: page.generation, revision: 2, sequence: 2 },
+        recoveryKey: page.recoveryKey,
+        commandKey: body.get("command_key"),
+        nextUrl: "/receipt/2/",
+    });
+}
+
 test("one root draws model sections, required participation and ordinary breadcrumbs", () => {
     render(<PostBattle {...page} />);
     expect(
@@ -266,9 +275,7 @@ test("Apply waits for the current draft acknowledgement and then uses its review
     const fetch = vi
         .fn()
         .mockResolvedValueOnce(response(saved(2, "4")))
-        .mockResolvedValueOnce(
-            response(saved(3, "4"), { nextUrl: "/receipt/2/" }),
-        );
+        .mockImplementationOnce(async (_, { body }) => applied(body));
     vi.stubGlobal("fetch", fetch);
     render(<PostBattle {...page} onNavigate={navigate} />);
     fireEvent.change(screen.getAllByLabelText("XP gained")[0], {
@@ -455,9 +462,7 @@ test("a completed form restored from history reloads instead of reusing a consum
     const navigate = vi.fn();
     vi.stubGlobal(
         "fetch",
-        vi
-            .fn()
-            .mockResolvedValue(response(saved(2), { nextUrl: "/receipt/2/" })),
+        vi.fn().mockImplementation(async (_, { body }) => applied(body)),
     );
     render(<PostBattle {...page} onNavigate={navigate} onReload={reload} />);
     fireEvent.click(screen.getByRole("button", { name: "Apply results" }));
@@ -865,9 +870,7 @@ test("only the final Apply request freezes inputs so later typing cannot be disc
             JSON.parse(sessionStorage.getItem(page.recoveryKey)!).draft,
         ).get("model-cinder-note"),
     ).toBe("");
-    await act(async () =>
-        resolve!(response(saved(2), { nextUrl: "/receipt/2/" })),
-    );
+    await act(async () => resolve!(applied(bodyAt(fetch))));
     expect(navigate).toHaveBeenCalledWith("/receipt/2/");
     expect(sessionStorage.getItem(page.recoveryKey)).toBeNull();
 });

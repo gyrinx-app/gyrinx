@@ -70,7 +70,9 @@ export function MissionResults({ form }: { form: Draft }) {
                                 <Field
                                     label="Amount"
                                     htmlFor={`credit-${line.id}-amount`}
-                                    errors={line.amountErrors}
+                                    errors={form.issues.messages.get(
+                                        `credit-${line.id}-amount`,
+                                    )}
                                 >
                                     <Input
                                         id={`credit-${line.id}-amount`}
@@ -100,7 +102,9 @@ export function MissionResults({ form }: { form: Draft }) {
                                 <Field
                                     label="Reason"
                                     htmlFor={`credit-${line.id}-reason`}
-                                    errors={line.reasonErrors}
+                                    errors={form.issues.messages.get(
+                                        `credit-${line.id}-reason`,
+                                    )}
                                 >
                                     <Input
                                         id={`credit-${line.id}-reason`}

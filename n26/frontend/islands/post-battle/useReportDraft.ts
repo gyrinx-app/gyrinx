@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { CommandError, postForm } from "../../http/command";
 import { fields, type PostBattleProps, type ReportDisplay } from "./types";
 import { displayResponse } from "./displayResponse";
+import { reportIssues } from "./reportIssues";
 
 type Retained = {
     draft: string;
@@ -78,6 +79,7 @@ export function useReportDraft(props: PostBattleProps) {
     const [uncertain, setUncertain] = useState(
         !!restored?.command && !restored.rejected,
     );
+    const [offerRecovery, setOfferRecovery] = useState(!!restored?.command);
     const [notice, setNotice] = useState(
         restored?.command
             ? "An earlier save has not been confirmed. Retry it before continuing."
@@ -139,13 +141,15 @@ export function useReportDraft(props: PostBattleProps) {
             );
             return;
         }
+        // An Apply queued behind autosave covers only the entries the player
+        // submitted. Later edits must wait for another explicit Apply.
+        queued.current = null;
         current.current = next;
         setDraft(next);
         setDirty(next.toString() !== saved.current.toString());
         if (editableRefusal.current) {
             editableRefusal.current = false;
             setNotice("");
-            setDisplay((previous) => ({ ...previous, errors: [] }));
         }
     }
     function change(name: string, value: string | string[]) {
@@ -156,7 +160,13 @@ export function useReportDraft(props: PostBattleProps) {
         update(next);
     }
     async function send(intent: string) {
-        if (inFlight.current || conflict || info.current.applied) return;
+        if (
+            leaving.current ||
+            inFlight.current ||
+            conflict ||
+            info.current.applied
+        )
+            return;
         const initiating = intent;
         if (
             intent === "apply" &&
@@ -191,18 +201,47 @@ export function useReportDraft(props: PostBattleProps) {
         inFlight.current = true;
         setPending(intent);
         setBusyIntent(initiating);
+        editableRefusal.current = false;
+        setOfferRecovery(false);
         setNotice("");
         try {
+            const request = new URLSearchParams(body);
+            request.set("recovery_key", props.recoveryKey);
             const { status, data } = await postForm(
                 props.commandHref,
-                body,
+                request,
                 props.csrfToken,
             );
+            const applied = typeof data.nextUrl === "string";
+            if (applied || (status === 200 && intent === "apply")) {
+                const ack = data.acknowledged;
+                if (
+                    intent !== "apply" ||
+                    status !== 200 ||
+                    !acknowledgedVersion(ack) ||
+                    !("sequence" in ack) ||
+                    typeof ack.sequence !== "number" ||
+                    !Number.isInteger(ack.sequence) ||
+                    ack.sequence < 1 ||
+                    data.commandKey !== body.get("command_key") ||
+                    data.recoveryKey !== props.recoveryKey ||
+                    data.nextUrl !== props.receiptHref + ack.sequence + "/"
+                )
+                    throw new CommandError(
+                        "The results could not be confirmed. Retry the save to check them.",
+                        "unknown",
+                    );
+            }
             if (
+                status === 200 &&
                 acknowledgedVersion(data.acknowledged) &&
                 (typeof data.nextUrl === "string" ||
                     (displayResponse(data.display) &&
-                        (!data.newer || displayResponse(data.currentDisplay))))
+                        data.display.reportId === props.reportId &&
+                        (!data.newer ||
+                            (displayResponse(data.currentDisplay) &&
+                                data.currentDisplay.reportId ===
+                                    props.reportId))))
             ) {
                 const canonical =
                     typeof data.nextUrl === "string"
@@ -291,6 +330,7 @@ export function useReportDraft(props: PostBattleProps) {
                 Array.isArray(data.errors)
             ) {
                 queued.current = null;
+                setOfferRecovery(retrying);
                 setNotice((data.errors as string[]).join(" "));
                 if (!retrying) {
                     command.current = null;
@@ -325,6 +365,7 @@ export function useReportDraft(props: PostBattleProps) {
             const unresolved = retrying || problem.outcome === "unknown";
             unknown.current = unresolved;
             setUncertain(unresolved);
+            setOfferRecovery(true);
             setNotice(problem.message);
             if (!unresolved) {
                 command.current = null;
@@ -338,6 +379,7 @@ export function useReportDraft(props: PostBattleProps) {
     }
     useEffect(() => {
         if (
+            leaving.current ||
             !dirty ||
             pending ||
             uncertain ||
@@ -442,12 +484,14 @@ export function useReportDraft(props: PostBattleProps) {
         })) ?? [];
     return {
         unconfirmedModels,
+        issues: reportIssues(display, draft),
         draft,
         display,
         pending,
         busyIntent,
         uncertain,
         notice,
+        offerRecovery,
         conflict,
         dirty,
         showErrors,

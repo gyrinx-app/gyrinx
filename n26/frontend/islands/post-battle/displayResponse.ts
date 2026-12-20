@@ -1,4 +1,5 @@
 import type { ReportDisplay } from "./types";
+import type { PostBattleReceiptProps } from "./PostBattleReceipt";
 
 type Check = (value: unknown) => boolean;
 const text: Check = (value) => typeof value === "string";
@@ -89,6 +90,11 @@ const model = record({
     effectGroups: list(record({ label: text, options: list(option) })),
     effects: list(effect),
     counters: list(counter),
+    fieldErrors: (value) =>
+        !!value &&
+        typeof value === "object" &&
+        !Array.isArray(value) &&
+        Object.values(value).every(list(text)),
     errors: list(text),
 });
 const display = record({
@@ -155,4 +161,64 @@ const display = record({
 /** Validate the complete renderer input before releasing a retained command. */
 export function displayResponse(value: unknown): value is ReportDisplay {
     return display(value);
+}
+
+const counterLine = record({ name: text, ...numbers("before", "after") });
+const reading: Check = (value) => value === null || number(value);
+const receipt = record({
+    ...strings(
+        "title",
+        "lead",
+        "gangHref",
+        "recorded",
+        "pageTitle",
+        "editorHref",
+        "csrfToken",
+    ),
+    ...numbers("sequence", "latestSequence"),
+    breadcrumbs: list(record({ label: text })),
+    mission: record({
+        ...strings("totalText", "changeText", "balanceText", "reason"),
+        creditLines: list(record(strings("reason", "amountText"))),
+        gangCounters: list(counterLine),
+    }),
+    stake: (value) =>
+        value === null ||
+        record(strings("label", "name", "outcome", "note"))(value),
+    models: list(
+        record({
+            ...strings(
+                "name",
+                "statusBefore",
+                "statusAfter",
+                "statusBeforeColour",
+                "statusAfterColour",
+                "equipmentDisposition",
+                "note",
+            ),
+            ...booleans(
+                "participated",
+                "xpChanged",
+                "statusChanged",
+                "equipmentChanged",
+            ),
+            xpChange: number,
+            xpBefore: reading,
+            xpAfter: reading,
+            awards: list(text),
+            effects: list(text),
+            equipmentNames: list(text),
+            equipmentExclusions: list(text),
+            counters: list(counterLine),
+        }),
+    ),
+    revisions: list(record({ sequence: number, href: text, current: boolean })),
+    correction: (value) =>
+        value === null || record({ kind: text, href: text })(value),
+});
+
+export function receiptResponse(
+    value: unknown,
+): value is PostBattleReceiptProps {
+    return receipt(value);
 }
