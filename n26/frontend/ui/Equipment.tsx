@@ -377,6 +377,7 @@ export function EquipmentRow({
         <Button
             size="sm"
             variant="success"
+            className="@max-3xs:col-span-full @max-3xs:mt-1"
             disabled={disabled || invalid.size > 0}
             aria-label={`Buy ${entry.name}`}
             aria-describedby={showTotal ? `${id}-total` : undefined}
@@ -398,19 +399,17 @@ export function EquipmentRow({
     const buy = purchase && (
         <div className="@container grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
             <div
-                className={
-                    showTotal
-                        ? `${recipe.rowHeader} @max-xs:col-span-full`
-                        : recipe.rowHeader
-                }
+                className={`${recipe.rowHeader} @max-3xs:col-span-full @max-3xs:flex-wrap @max-3xs:justify-end ${showTotal ? "@max-xs:col-span-full" : ""}`}
             >
-                <span className={recipe.nameBlock}>
+                <span className={`${recipe.nameBlock} @max-3xs:basis-full`}>
                     {entry.count ? (
                         "Buy another"
                     ) : (
                         <>
                             <span className={recipe.rail} aria-hidden="true" />
-                            <span className={`${recipe.name} wrap-anywhere`}>
+                            <span
+                                className={`${recipe.name} wrap-anywhere @max-3xs:whitespace-normal`}
+                            >
                                 {entry.name}
                             </span>
                         </>

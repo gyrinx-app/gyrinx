@@ -20,6 +20,10 @@ import {
     equipmentDraft,
     type EquipmentDraft,
     EquipmentRail,
+    Icon,
+    MenuButton,
+    MenuLink,
+    Spinner,
     GangFigures,
     UserLink,
     WorkflowLayout,
@@ -168,6 +172,15 @@ export function Equip({
     const cardId = page.model?.card.stored.id
         ? `model-${page.model.card.stored.id}`
         : undefined;
+    const source = page.scopeTabs.find((tab) => tab.current);
+    const [phone] = useState(() => window.matchMedia?.("(width < 48rem)"));
+    const [listMenu, setListMenu] = useState(!!phone?.matches);
+    useEffect(() => {
+        if (!phone) return;
+        const change = () => setListMenu(phone.matches);
+        phone.addEventListener("change", change);
+        return () => phone.removeEventListener("change", change);
+    }, [phone]);
     const [smallScreen] = useState(
         () => initial.model && window.matchMedia?.("(width < 64rem)"),
     );
@@ -250,9 +263,10 @@ export function Equip({
             rememberCatalogue();
             const remembered = catalogue.get(keyFor(next));
             const nextFilters =
-                next.scope === "stash"
+                remembered?.filters ??
+                (next.scope === "stash"
                     ? undefined
-                    : (remembered?.filters ?? { query: lastSearch.current });
+                    : { query: lastSearch.current });
             filters.current = nextFilters;
             setInitialFilters(nextFilters);
             setPurchaseDrafts(remembered?.drafts ?? {});
@@ -352,7 +366,7 @@ export function Equip({
         if (mode === "list")
             root.current
                 ?.querySelector<HTMLElement>(
-                    "[data-equip-lists] [aria-current=page]",
+                    "[data-equip-lists] :is(button, [aria-current=page])",
                 )
                 ?.focus();
         else {
@@ -465,6 +479,14 @@ export function Equip({
         );
         if (!anchor || anchor.target || anchor.hasAttribute("download")) return;
         const url = new URL(anchor.href, window.location.href);
+        const lists = anchor.closest("[data-equip-lists]");
+        if (lists && url.origin === location.origin) {
+            event.preventDefault();
+            if (source && url.href === new URL(source.href, location.href).href)
+                lists.querySelector("button")?.focus();
+            else navigate(url.href, "list");
+            return;
+        }
 
         if (
             url.origin !== window.location.origin ||
@@ -600,6 +622,345 @@ export function Equip({
         />
     );
     const Layout = page.model ? ModelHeader : WorkflowLayout;
+    const workspace = (
+        <div
+            className={
+                page.model
+                    ? "grid min-w-0 grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:gap-6 xl:[&>.n26-model-overview]:grid-cols-1"
+                    : undefined
+            }
+        >
+            {page.model && (
+                <EquipmentModel
+                    model={page.model}
+                    cardHidden={cardHidden}
+                    csrfToken={page.csrfToken}
+                    frozen={frozen || loading}
+                    countersFrozen={loading || (frozen && !tallyMode)}
+                    pendingTally={
+                        tallyMode && inlinePending
+                            ? draft?.values.assignment
+                            : undefined
+                    }
+                    pendingChoice={changes.job?.href}
+                    onChoiceVisibility={changes.dismiss}
+                    onTally={(assignment, change, name) => {
+                        if ((frozen && !tallyActive.current) || loading) return;
+                        trigger.current = document.activeElement as HTMLElement;
+                        const step: EquipDraft = {
+                            auto: true,
+                            question: null,
+                            dialog: null,
+                            values: {
+                                ...navigationValues(),
+                                action: "tally",
+                                assignment,
+                                change: String(change),
+                                display_name: name,
+                                display_details: JSON.stringify([
+                                    `Recorded counter change: ${change > 0 ? "+" : ""}${change}.`,
+                                ]),
+                            },
+                        };
+                        if (tallyActive.current) {
+                            tallyQueue.current.push(step);
+                            return;
+                        }
+                        tallyActive.current = true;
+                        setTallyMode(true);
+                        setQueueNotice("");
+                        setDraft(step);
+                        setGeneration((value) => value + 1);
+                    }}
+                />
+            )}
+            <div className="flex min-w-0 flex-col gap-3">
+                {navigation?.feedback(
+                    loading || frozen || tallyMode || !!draft,
+                    openScreen,
+                    page.signInHref,
+                )}
+                {page.messages.map((message, index) => (
+                    <Alert key={`${generation}:${index}`} tone={message.tone}>
+                        {message.text}
+                    </Alert>
+                ))}
+                {queueNotice && !draft && (
+                    <Alert tone="warning">{queueNotice}</Alert>
+                )}
+                {failure && (
+                    <Alert
+                        tone="error"
+                        dismissible={false}
+                        ref={feedback}
+                        tabIndex={-1}
+                    >
+                        {failure.visit.notice && failure.visit.notice + " "}
+                        {failure.signIn
+                            ? "Sign in again to view this equipment."
+                            : "The equipment details could not be loaded. Try again."}{" "}
+                        <Button
+                            size="sm"
+                            disabled={loading}
+                            onClick={(event) => {
+                                if (failure.visit.mode === "card")
+                                    setVisit(failure.visit);
+                                else
+                                    navigate(
+                                        failure.visit.href,
+                                        failure.visit.mode,
+                                        event.currentTarget.dataset.busyId ||
+                                            null,
+                                    );
+                            }}
+                        >
+                            {failure.visit.mode === "card"
+                                ? "Retry load"
+                                : "Try again"}
+                        </Button>{" "}
+                        {failure.signIn && (
+                            <ButtonLink
+                                href={page.signInHref}
+                                size="sm"
+                                target="_blank"
+                                rel="noopener"
+                            >
+                                Sign in
+                            </ButtonLink>
+                        )}
+                    </Alert>
+                )}
+                <StatusText as="span" variant="inherit" className="sr-only">
+                    {loading ? "Loading equipment details…" : ""}
+                </StatusText>
+                <div className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-2 md:grid-cols-[10rem_minmax(0,1fr)]">
+                    <aside className="flex w-full min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 self-start md:flex-col md:items-stretch md:gap-3">
+                        {listMenu && source ? (
+                            <nav
+                                aria-label="Which list"
+                                data-equip-lists=""
+                                className="min-w-0 max-w-full [&>div]:max-w-full [&_button]:max-w-full"
+                            >
+                                <MenuButton
+                                    label={`${source.label}, change equipment list`}
+                                    title={source.title}
+                                    align="start"
+                                    disabled={
+                                        frozen ||
+                                        loading ||
+                                        tallyMode ||
+                                        !!draft
+                                    }
+                                    trigger={
+                                        <>
+                                            <span className="min-w-0 text-left whitespace-normal wrap-anywhere">
+                                                {source.label}
+                                            </span>
+                                            {visit?.mode === "list" ? (
+                                                <Spinner label="Loading equipment list" />
+                                            ) : (
+                                                <Icon name="chevron-down" />
+                                            )}
+                                        </>
+                                    }
+                                >
+                                    {page.scopeTabs.map((tab) => (
+                                        <MenuLink key={tab.key} href={tab.href}>
+                                            <span
+                                                title={tab.title}
+                                                className="flex items-center justify-between gap-2 wrap-anywhere"
+                                            >
+                                                {tab.label}
+                                                {tab.current && (
+                                                    <Icon
+                                                        name="check"
+                                                        label="Current list"
+                                                    />
+                                                )}
+                                            </span>
+                                        </MenuLink>
+                                    ))}
+                                </MenuButton>
+                            </nav>
+                        ) : (
+                            <EquipmentRail
+                                tabs={page.scopeTabs}
+                                disabled={
+                                    frozen || loading || tallyMode || !!draft
+                                }
+                                pending={
+                                    visit?.mode === "list"
+                                        ? visit.href
+                                        : undefined
+                                }
+                                onFollow={(href) => navigate(href, "list")}
+                            />
+                        )}
+                        {page.model && (
+                            <EquipmentBudget
+                                model={page.model}
+                                tradePointsHref={page.tradePointsHref}
+                            />
+                        )}
+                        {page.scope === "all" && (
+                            <div className="w-full min-w-0 rounded-box border border-box-border p-3">
+                                <Text variant="small-label">
+                                    Every item in the library
+                                </Text>
+                                <Text variant="caption" className="mt-0.5">
+                                    Includes equipment outside the gang's lists.
+                                    Equipment on those lists uses their prices.
+                                    Other equipment uses the Trading Post price,
+                                    or its standard price if it is absent from
+                                    the Trading Post.
+                                </Text>
+                            </div>
+                        )}
+                        {page.postIsShut && page.tradePointsHref && (
+                            <div className="w-full min-w-0 rounded-box border border-box-border p-3">
+                                <Text variant="small-label">
+                                    Not tracking trade points
+                                </Text>
+                                <Text variant="caption" className="mt-0.5">
+                                    Start a Trading Post visit to track trade
+                                    points.
+                                </Text>
+                                {page.foundingBlocksVisit ? (
+                                    <>
+                                        <Button
+                                            size="xs"
+                                            disabled
+                                            aria-describedby="equip-visit-reason"
+                                            className="w-full min-w-0 whitespace-normal! text-left"
+                                        >
+                                            Set up Trading Post visit →
+                                        </Button>
+                                        <Text
+                                            variant="caption"
+                                            id="equip-visit-reason"
+                                            className="mt-1"
+                                        >
+                                            Complete Spend founding TP first.
+                                            You can have only one of these
+                                            actions open at a time.
+                                        </Text>
+                                    </>
+                                ) : (
+                                    <ButtonLink
+                                        href={page.tradePointsHref}
+                                        size="xs"
+                                        variant="primary"
+                                        className="w-full min-w-0 whitespace-normal! text-left"
+                                    >
+                                        Set up Trading Post visit →
+                                    </ButtonLink>
+                                )}
+                            </div>
+                        )}
+                        {!page.postIsShut &&
+                            !page.visitingTradingPost &&
+                            !page.model?.budget &&
+                            page.tradePointsHref && (
+                                <ButtonLink
+                                    href={page.tradePointsHref}
+                                    size="sm"
+                                    variant="text"
+                                    className="min-w-0 whitespace-normal! text-left"
+                                >
+                                    Track trade points →
+                                </ButtonLink>
+                            )}
+                    </aside>
+                    <CatalogueFrame
+                        {...page}
+                        key={keyFor(page)}
+                        scopeLabel="equipment"
+                        section={section}
+                        onSectionChange={setSection}
+                        initialFilters={initialFilters}
+                        onFiltersChange={(view) => {
+                            filters.current = view;
+                            if (page.scope !== "stash")
+                                lastSearch.current = view.query;
+                        }}
+                        noun="item"
+                        plural="items"
+                        sectionLabel="Equipment sections"
+                        filters={page.scope !== "stash"}
+                        categoriesOpen={!page.model}
+                        listedPrice={({ purchase, key }) =>
+                            purchase &&
+                            !purchase.tradePoints &&
+                            !purchase.exclusive &&
+                            !purchase.choices.length &&
+                            !purchase.parts.length &&
+                            (purchaseDrafts[key]?.paid ??
+                                String(purchase.price)) ===
+                                String(purchase.price)
+                                ? purchase.price
+                                : undefined
+                        }
+                        empty={
+                            page.scope === "stash"
+                                ? "Nothing in the stash yet."
+                                : page.model
+                                  ? "No equipment lists yet. Choose Unrestricted to browse the library."
+                                  : "No equipment lists yet. Choose Unrestricted to browse the library, or In stash to manage what the gang holds."
+                        }
+                        renderEntry={(entry) => (
+                            <EquipmentRow
+                                entry={entry}
+                                expanded={openRows.has(entry.key)}
+                                disabled={frozen || loading}
+                                onExpand={() => {
+                                    if (loading) return;
+                                    const opening = !openRows.has(entry.key);
+                                    setOpenRows((previous) => {
+                                        const next = new Set(previous);
+                                        if (opening) next.add(entry.key);
+                                        else next.delete(entry.key);
+                                        return next;
+                                    });
+                                    const next = opening
+                                        ? entry.key
+                                        : expanded === entry.key
+                                          ? ""
+                                          : expanded;
+                                    setExpanded(next);
+                                    const url = new URL(window.location.href);
+                                    if (next)
+                                        url.searchParams.set("owned", next);
+                                    else url.searchParams.delete("owned");
+                                    window.history.replaceState(
+                                        window.history.state,
+                                        "",
+                                        url,
+                                    );
+                                }}
+                                draft={
+                                    purchaseDrafts[entry.key] ??
+                                    equipmentDraft(entry)
+                                }
+                                onDraftChange={(update) =>
+                                    setPurchaseDrafts((previous) => ({
+                                        ...previous,
+                                        [entry.key]: update(
+                                            previous[entry.key] ??
+                                                equipmentDraft(entry),
+                                        ),
+                                    }))
+                                }
+                                ownedLabel={
+                                    page.model ? "equipped" : "in stash"
+                                }
+                                onBuy={buy}
+                            />
+                        )}
+                    />
+                </div>
+            </div>
+        </div>
+    );
     const content = (
         <div
             ref={root}
@@ -680,269 +1041,7 @@ export function Equip({
                 actions={<GangFigures data={page.figures} />}
                 footer={null}
             >
-                {page.model && (
-                    <EquipmentModel
-                        model={page.model}
-                        cardHidden={cardHidden}
-                        csrfToken={page.csrfToken}
-                        frozen={frozen || loading}
-                        countersFrozen={loading || (frozen && !tallyMode)}
-                        pendingTally={
-                            tallyMode && inlinePending
-                                ? draft?.values.assignment
-                                : undefined
-                        }
-                        pendingChoice={changes.job?.href}
-                        onChoiceVisibility={changes.dismiss}
-                        onTally={(assignment, change, name) => {
-                            if ((frozen && !tallyActive.current) || loading)
-                                return;
-                            trigger.current =
-                                document.activeElement as HTMLElement;
-                            const step: EquipDraft = {
-                                auto: true,
-                                question: null,
-                                dialog: null,
-                                values: {
-                                    ...navigationValues(),
-                                    action: "tally",
-                                    assignment,
-                                    change: String(change),
-                                    display_name: name,
-                                    display_details: JSON.stringify([
-                                        `Recorded counter change: ${change > 0 ? "+" : ""}${change}.`,
-                                    ]),
-                                },
-                            };
-                            if (tallyActive.current) {
-                                tallyQueue.current.push(step);
-                                return;
-                            }
-                            tallyActive.current = true;
-                            setTallyMode(true);
-                            setQueueNotice("");
-                            setDraft(step);
-                            setGeneration((value) => value + 1);
-                        }}
-                    />
-                )}
-                {navigation?.feedback(
-                    loading || frozen || tallyMode || !!draft,
-                    openScreen,
-                    page.signInHref,
-                )}
-                {page.messages.map((message, index) => (
-                    <Alert key={`${generation}:${index}`} tone={message.tone}>
-                        {message.text}
-                    </Alert>
-                ))}
-                {queueNotice && !draft && (
-                    <Alert tone="warning">{queueNotice}</Alert>
-                )}
-                {failure && (
-                    <Alert
-                        tone="error"
-                        dismissible={false}
-                        ref={feedback}
-                        tabIndex={-1}
-                    >
-                        {failure.visit.notice && failure.visit.notice + " "}
-                        {failure.signIn
-                            ? "Sign in again to view this equipment."
-                            : "The equipment details could not be loaded. Try again."}{" "}
-                        <Button
-                            size="sm"
-                            disabled={loading}
-                            onClick={(event) => {
-                                if (failure.visit.mode === "card")
-                                    setVisit(failure.visit);
-                                else
-                                    navigate(
-                                        failure.visit.href,
-                                        failure.visit.mode,
-                                        event.currentTarget.dataset.busyId ||
-                                            null,
-                                    );
-                            }}
-                        >
-                            {failure.visit.mode === "card"
-                                ? "Retry load"
-                                : "Try again"}
-                        </Button>{" "}
-                        {failure.signIn && (
-                            <ButtonLink
-                                href={page.signInHref}
-                                size="sm"
-                                target="_blank"
-                                rel="noopener"
-                            >
-                                Sign in
-                            </ButtonLink>
-                        )}
-                    </Alert>
-                )}
-                <StatusText as="span" variant="inherit" className="sr-only">
-                    {loading ? "Loading equipment details…" : ""}
-                </StatusText>
-                <div className="mt-6 grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-[11rem_minmax(0,1fr)]">
-                    <aside className="flex min-w-0 w-full flex-col gap-4 self-start">
-                        <EquipmentRail
-                            tabs={page.scopeTabs}
-                            disabled={frozen || loading || tallyMode || !!draft}
-                            pending={
-                                visit?.mode === "list" ? visit.href : undefined
-                            }
-                            onFollow={(href) => navigate(href, "list")}
-                        />
-                        {page.model && (
-                            <EquipmentBudget
-                                model={page.model}
-                                tradePointsHref={page.tradePointsHref}
-                            />
-                        )}
-                        {page.scope === "all" && (
-                            <div className="w-full min-w-0 rounded-box border border-box-border p-3">
-                                <Text variant="small-label">
-                                    Every item in the library
-                                </Text>
-                                <Text variant="caption" className="mt-0.5">
-                                    Includes equipment outside the gang's lists.
-                                    Equipment on those lists uses their prices.
-                                    Other equipment uses the Trading Post price,
-                                    or its standard price if it is absent from
-                                    the Trading Post.
-                                </Text>
-                            </div>
-                        )}
-                        {page.postIsShut && page.tradePointsHref && (
-                            <div className="w-full min-w-0 rounded-box border border-box-border p-3">
-                                <Text variant="small-label">
-                                    Not tracking trade points
-                                </Text>
-                                <Text variant="caption" className="mt-0.5">
-                                    Start a Trading Post visit to track trade
-                                    points.
-                                </Text>
-                                {page.foundingBlocksVisit ? (
-                                    <>
-                                        <Button
-                                            size="xs"
-                                            disabled
-                                            aria-describedby="equip-visit-reason"
-                                            className="w-full min-w-0 whitespace-normal! text-left"
-                                        >
-                                            Set up Trading Post visit →
-                                        </Button>
-                                        <Text
-                                            variant="caption"
-                                            id="equip-visit-reason"
-                                            className="mt-1"
-                                        >
-                                            Complete Spend founding TP first.
-                                            You can have only one of these
-                                            actions open at a time.
-                                        </Text>
-                                    </>
-                                ) : (
-                                    <ButtonLink
-                                        href={page.tradePointsHref}
-                                        size="xs"
-                                        variant="primary"
-                                        className="w-full min-w-0 whitespace-normal! text-left"
-                                    >
-                                        Set up Trading Post visit →
-                                    </ButtonLink>
-                                )}
-                            </div>
-                        )}
-                        {!page.postIsShut &&
-                            !page.visitingTradingPost &&
-                            !page.model?.budget &&
-                            page.tradePointsHref && (
-                                <ButtonLink
-                                    href={page.tradePointsHref}
-                                    size="sm"
-                                    variant="text"
-                                    className="min-w-0 whitespace-normal! text-left"
-                                >
-                                    Track TP spend by starting an action →
-                                </ButtonLink>
-                            )}
-                    </aside>
-                    <CatalogueFrame
-                        {...page}
-                        key={keyFor(page)}
-                        section={section}
-                        onSectionChange={setSection}
-                        initialFilters={initialFilters}
-                        onFiltersChange={(view) => {
-                            filters.current = view;
-                            if (page.scope !== "stash")
-                                lastSearch.current = view.query;
-                        }}
-                        noun="item"
-                        plural="items"
-                        sectionLabel="Equipment sections"
-                        filters={page.scope !== "stash"}
-                        categoriesOpen={!page.model}
-                        empty={
-                            page.scope === "stash"
-                                ? "Nothing in the stash yet."
-                                : page.model
-                                  ? "No equipment lists yet. Choose Unrestricted to browse the library."
-                                  : "No equipment lists yet. Choose Unrestricted to browse the library, or In stash to manage what the gang holds."
-                        }
-                        renderEntry={(entry) => (
-                            <EquipmentRow
-                                entry={entry}
-                                expanded={openRows.has(entry.key)}
-                                disabled={frozen || loading}
-                                onExpand={() => {
-                                    if (loading) return;
-                                    const opening = !openRows.has(entry.key);
-                                    setOpenRows((previous) => {
-                                        const next = new Set(previous);
-                                        if (opening) next.add(entry.key);
-                                        else next.delete(entry.key);
-                                        return next;
-                                    });
-                                    const next = opening
-                                        ? entry.key
-                                        : expanded === entry.key
-                                          ? ""
-                                          : expanded;
-                                    setExpanded(next);
-                                    const url = new URL(window.location.href);
-                                    if (next)
-                                        url.searchParams.set("owned", next);
-                                    else url.searchParams.delete("owned");
-                                    window.history.replaceState(
-                                        window.history.state,
-                                        "",
-                                        url,
-                                    );
-                                }}
-                                draft={
-                                    purchaseDrafts[entry.key] ??
-                                    equipmentDraft(entry)
-                                }
-                                onDraftChange={(update) =>
-                                    setPurchaseDrafts((previous) => ({
-                                        ...previous,
-                                        [entry.key]: update(
-                                            previous[entry.key] ??
-                                                equipmentDraft(entry),
-                                        ),
-                                    }))
-                                }
-                                ownedLabel={
-                                    page.model ? "equipped" : "in stash"
-                                }
-                                onBuy={buy}
-                            />
-                        )}
-                    />
-                </div>
+                {workspace}
             </Layout>
             {command}
         </div>

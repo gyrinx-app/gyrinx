@@ -196,10 +196,13 @@ export function FilterMenu({
                     id={panelId}
                     role="group"
                     aria-label={`Filter: ${label}`}
-                    className={`${cotton.filterMenu.panel} fixed`}
+                    className={`${cotton.filterMenu.panel} fixed flex flex-col`}
                     style={panelStyle}
                 >
-                    <div className={cotton.filterMenu.body}>
+                    {/* Shrink the choices before moving Apply below the visible panel. */}
+                    <div
+                        className={`${cotton.filterMenu.body} flex min-h-0 flex-col [@media(height<24rem)]:py-2`}
+                    >
                         <SelectionLinks
                             className={cotton.filterMenu.quickActions}
                             onAll={() =>
@@ -207,7 +210,9 @@ export function FilterMenu({
                             }
                             onNone={() => setValues([])}
                         />
-                        <div className={cotton.filterMenu.options}>
+                        <div
+                            className={`${cotton.filterMenu.options} relative min-h-8`}
+                        >
                             {options.map((option) => (
                                 <div
                                     key={option.value}
@@ -328,7 +333,9 @@ export function FilterMenu({
                                 </div>
                             ))}
                         </div>
-                        <FormActions className={cotton.filterMenu.actions}>
+                        <FormActions
+                            className={`${cotton.filterMenu.actions} [@media(height<24rem)]:mt-1 [@media(height<24rem)]:pt-1`}
+                        >
                             <Button
                                 size="sm"
                                 variant="ghost"

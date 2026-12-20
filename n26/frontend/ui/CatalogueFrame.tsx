@@ -2,6 +2,7 @@ import {
     Fragment,
     useEffect,
     useEffectEvent,
+    useId,
     useMemo,
     useState,
     type ReactNode,
@@ -14,6 +15,7 @@ import {
     SearchBar,
     SectionHeading,
     Tabs,
+    Text,
 } from "./index";
 
 export type CatalogueEntry = {
@@ -33,6 +35,8 @@ export type CatalogueFilters = {
     categories?: string[];
     range?: [number, number];
     maxPoints?: number;
+    openCategories?: Record<string, boolean>;
+    searchCategories?: Record<string, boolean>;
 };
 export type CatalogueFrameProps<T extends CatalogueEntry> = {
     initialFilters?: CatalogueFilters;
@@ -53,14 +57,53 @@ export type CatalogueFrameProps<T extends CatalogueEntry> = {
     sectionLabel: string;
     empty: string;
     categoriesOpen?: boolean;
+    /** Omit when credits alone do not describe the purchase. */
+    listedPrice?: (entry: T) => number | undefined;
     navigation?: ReactNode;
     renderEntry: (entry: T) => ReactNode;
 };
 const recipe = cotton.hireCatalogue;
+const categoryKey = (section: string, category: string) =>
+    JSON.stringify([section, category]);
+
+// At large text sizes or in landscape the controls can hide the results.
+function fitControls(bar: HTMLDivElement | null) {
+    if (!bar) return;
+    const resize = () => {
+        bar.style.top =
+            bar.offsetHeight > window.innerHeight / 3
+                ? "auto"
+                : "var(--n26-sticky-top, 0px)";
+    };
+    resize();
+    const observer =
+        typeof ResizeObserver === "undefined"
+            ? null
+            : new ResizeObserver(resize);
+    observer?.observe(bar);
+    window.addEventListener("resize", resize);
+    return () => {
+        observer?.disconnect();
+        window.removeEventListener("resize", resize);
+    };
+}
+
+function priceRange<T>(entries: T[], price: (entry: T) => number | undefined) {
+    let low = Infinity;
+    let high = -Infinity;
+    for (const entry of entries) {
+        const value = price(entry);
+        if (value === undefined) return null;
+        low = Math.min(low, value);
+        high = Math.max(high, value);
+    }
+    return low === high ? `${low}¢` : `${low}–${high}¢`;
+}
 
 export function CatalogueFrame<T extends CatalogueEntry>(
     props: CatalogueFrameProps<T>,
 ) {
+    const catalogueId = useId();
     const previous = props.initialFilters;
     const [query, setQuery] = useState(previous?.query ?? "");
     const [categories, setCategories] = useState(
@@ -84,9 +127,18 @@ export function CatalogueFrame<T extends CatalogueEntry>(
             props.tradePointsCeiling ?? 0,
         ),
     );
+    const [openCategories, setOpenCategories] = useState<
+        Record<string, boolean>
+    >(previous?.openCategories ?? {});
+    // Search disclosure belongs to one query, separate from the unfiltered list.
+    const [searchCategories, setSearchCategories] = useState<
+        Record<string, boolean>
+    >(previous?.searchCategories ?? {});
     const reportFilters = useEffectEvent(() => {
         props.onFiltersChange?.({
             query,
+            openCategories,
+            searchCategories,
             categories:
                 categories.length === props.categories.length
                     ? undefined
@@ -99,16 +151,12 @@ export function CatalogueFrame<T extends CatalogueEntry>(
                 maxPoints === props.tradePointsCeiling ? undefined : maxPoints,
         });
     });
-    useEffect(() => reportFilters(), [query, categories, range, maxPoints]);
+    useEffect(
+        () => reportFilters(),
+        [query, categories, range, maxPoints, openCategories, searchCategories],
+    );
     const [chosen, setChosen] = useState(props.section);
     const [reset, setReset] = useState(0);
-    const [openCategories, setOpenCategories] = useState<
-        Record<string, boolean>
-    >({});
-    // A search reveals its matches without changing how the player left the catalogue.
-    const [searchCategories, setSearchCategories] = useState<
-        Record<string, boolean>
-    >({});
     const term = query.trim().toLowerCase();
     const setDisclosure = term ? setSearchCategories : setOpenCategories;
     const allSections = useMemo(
@@ -197,9 +245,9 @@ export function CatalogueFrame<T extends CatalogueEntry>(
     function toggleAll(open: boolean) {
         setDisclosure(
             Object.fromEntries(
-                props.sections.flatMap((section, sectionIndex) =>
-                    section.categories.map((_, categoryIndex) => [
-                        `${sectionIndex}:${categoryIndex}`,
+                props.sections.flatMap((section) =>
+                    section.categories.map((category) => [
+                        categoryKey(section.name, category.name),
                         open,
                     ]),
                 ),
@@ -226,12 +274,9 @@ export function CatalogueFrame<T extends CatalogueEntry>(
     }, [props.section, props.onSectionChange]);
     function stickyControls(strip: ReactNode) {
         return (
-            <div
-                className={recipe.sticky}
-                style={{ top: "var(--n26-sticky-top, 0px)" }}
-            >
+            <div className={recipe.sticky} ref={fitControls}>
                 {props.filters !== false && (
-                    <>
+                    <div className="flex flex-wrap items-center gap-2 [&>[role=search]]:min-w-0 [&>[role=search]]:flex-[1_1_17rem]">
                         <SearchBar
                             value={query}
                             onChange={changeQuery}
@@ -291,12 +336,13 @@ export function CatalogueFrame<T extends CatalogueEntry>(
                                 )}
                             </div>
                         )}
-                    </>
+                    </div>
                 )}
                 <div className={recipe.summary}>
                     {onlySection &&
                         onlySection.name !== "Uncategorised" &&
-                        onlySection.name !== props.scopeLabel && (
+                        onlySection.name.toLowerCase() !==
+                            props.scopeLabel.toLowerCase() && (
                             <SectionHeading
                                 level={2}
                                 variant="compact"
@@ -350,17 +396,30 @@ export function CatalogueFrame<T extends CatalogueEntry>(
     const activePanel = active && (
         <>
             {visibleCategories.map((category) => {
-                const key = `${active.sectionIndex}:${category.categoryIndex}`;
+                const key = categoryKey(active.name, category.name);
                 const open = term
                     ? (searchCategories[key] ?? true)
                     : (openCategories[key] ?? props.categoriesOpen !== false);
+                const id = `${catalogueId}-${active.sectionIndex}-${category.categoryIndex}`;
+                const count = category.matches.length;
+                const preview = open
+                    ? ""
+                    : category.matches
+                          .slice(0, 2)
+                          .map((entry) => entry.name)
+                          .join(", ");
+                const price =
+                    !open && props.listedPrice
+                        ? priceRange(category.matches, props.listedPrice)
+                        : null;
                 return (
                     <div key={key}>
                         {category.name && (
                             <button
                                 type="button"
-                                className={recipe.category}
+                                className={`${recipe.category} border-t border-box-border py-2 aria-expanded:bg-ink-500/5`}
                                 aria-expanded={open}
+                                aria-describedby={id}
                                 onClick={() =>
                                     setDisclosure((previous) => ({
                                         ...previous,
@@ -373,14 +432,44 @@ export function CatalogueFrame<T extends CatalogueEntry>(
                                 >
                                     <Icon name="chevron-down" strokeWidth={2} />
                                 </span>
-                                <span className={recipe.categoryName}>
-                                    {category.name}
+                                <span className="min-w-0 flex-1">
+                                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                        <Text
+                                            as="span"
+                                            variant="compact"
+                                            className="min-w-0 wrap-anywhere"
+                                        >
+                                            {category.name}
+                                        </Text>
+                                        <span
+                                            aria-hidden="true"
+                                            className={`${recipe.tabCount} shrink-0`}
+                                        >
+                                            {count}
+                                        </span>
+                                    </span>
+                                    {!open && (
+                                        <Text
+                                            as="span"
+                                            variant="fine"
+                                            aria-hidden="true"
+                                            className="mt-0.5 flex items-baseline gap-2 text-ink-600 dark:text-ink-300"
+                                        >
+                                            <span className="min-w-0 flex-1 truncate">
+                                                {preview}
+                                            </span>
+                                            {price && (
+                                                <span className="max-w-1/2 text-right tabular-nums wrap-anywhere">
+                                                    {price}
+                                                </span>
+                                            )}
+                                        </Text>
+                                    )}
                                 </span>
-                                <span
-                                    className={recipe.categoryCount}
-                                    aria-hidden="true"
-                                >
-                                    {category.matches.length}
+                                <span id={id} hidden>
+                                    {`${count} ${count === 1 ? props.noun : props.plural}.`}
+                                    {preview && ` ${preview}.`}
+                                    {price && ` Listed price ${price}.`}
                                 </span>
                             </button>
                         )}
@@ -427,7 +516,7 @@ export function CatalogueFrame<T extends CatalogueEntry>(
     );
 
     return (
-        <div>
+        <div className="min-w-0">
             {props.navigation}
             {results}
             {!active && (
