@@ -22,6 +22,7 @@ from gyrinx.accounts.models import UserProfile
 from n26.core.models import Campaign
 from n26.core.reconcile import assert_reconciled
 from n26.designsystem import catalog, pages
+from n26.library.authoring import create_category
 from n26.tests.sandbox.actions import (
     found_campaign,
     found_gang,
@@ -717,6 +718,19 @@ def check_workflow(name, theme, result):
     assert not findings - allowed, (name, findings - allowed)
 
 
+def check_short_category_menu(page):
+    # The menu can be inside the viewport but behind the site header after rotation.
+    trigger = page.get_by_role("button", name="Category", exact=True)
+    trigger.press("Enter")
+    panel = page.get_by_role("group", name="Filter: Category")
+    expect(panel).to_be_visible()
+    page.set_viewport_size({"width": 568, "height": 210})
+    panel.get_by_role("button", name="None", exact=True).click()
+    panel.get_by_role("button", name="All", exact=True).click()
+    page.keyboard.press("Escape")
+    expect(trigger).to_be_focused()
+
+
 def check_live_search(page):
     field = page.get_by_role("searchbox")
     clear = page.get_by_role("button", name="Clear search")
@@ -961,6 +975,7 @@ def capture(context, server, directory, theme, gang, campaign):
                     check_long_gang_names(page)
             if name == "hire":
                 check_live_search(page)
+                check_short_category_menu(page)
             if name == "credits":
                 command = reverse("n26-gang-credits-command", args=[gang.pk])
                 results["credits/invalid"] = credit_states(
@@ -1143,8 +1158,11 @@ def test_n26_examples_and_player_workflows_render_in_both_themes(
     with patch("django.utils.timezone.now", return_value=INSTANT):
         campaign = found_campaign("Dust Falls", campaign_type, owner=owner)
         gang = found_gang("Ashen Choir", gang_type, owner=owner, budget=235)
-        hire_with_option(gang, make_profile("Gang Queen", price=135), "Yolanda")
-        make_profile("Sister", price=50)
+        leader = create_category("Fighters", "Leader")
+        ganger = create_category("Fighters", "Ganger")
+        queen = make_profile("Gang Queen", price=135, category=leader)
+        hire_with_option(gang, queen, "Yolanda")
+        make_profile("Sister", price=50, category=ganger)
         join_campaign(gang, campaign)
     client.force_login(owner)
     cookie = settings.SESSION_COOKIE_NAME
