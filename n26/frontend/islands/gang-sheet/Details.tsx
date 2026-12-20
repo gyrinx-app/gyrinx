@@ -260,27 +260,49 @@ export function Details({
 }) {
     if (!rows.length) return null;
     return (
-        <dl className="flex min-w-0 max-w-full flex-wrap items-center gap-x-4 gap-y-1">
-            {rows.map((row, i) => (
-                <Text
-                    as="div"
-                    variant="fine"
-                    key={i}
-                    className="flex min-w-0 max-w-full items-baseline gap-1.5"
-                >
-                    <Text
-                        as="dt"
-                        variant="muted"
-                        className="min-w-0 break-words"
+        <section
+            id="gang-details"
+            tabIndex={-1}
+            role="region"
+            aria-label="Gang details"
+        >
+            <Card
+                flush
+                header={
+                    <SectionHeading
+                        level={2}
+                        variant="compact"
+                        className="n26-sheet-heading"
                     >
-                        {row.label}
-                    </Text>
-                    <dd className="min-w-0 max-w-full break-words px-2 py-1">
-                        <Parts row={row} controls={controls} gang />
-                    </dd>
+                        Gang details
+                    </SectionHeading>
+                }
+            >
+                <Text
+                    as="dl"
+                    variant="small"
+                    className="divide-y divide-box-border px-4"
+                >
+                    {rows.map((row, i) => (
+                        <div
+                            key={i}
+                            className="grid grid-cols-2 items-baseline gap-3 py-2.5"
+                        >
+                            <Text
+                                as="dt"
+                                variant="muted"
+                                className="min-w-0 wrap-anywhere"
+                            >
+                                {row.label}
+                            </Text>
+                            <dd className="min-w-0 text-right wrap-anywhere">
+                                <Parts row={row} controls={controls} gang />
+                            </dd>
+                        </div>
+                    ))}
                 </Text>
-            ))}
-        </dl>
+            </Card>
+        </section>
     );
 }
 
@@ -289,6 +311,7 @@ function PostCycle({ sequence: s }: { sequence: Sequence }) {
     return (
         <section
             id="post-cycle"
+            tabIndex={-1}
             className="mx-4 mb-4 mt-1 rounded-box bg-ink-500/5 p-3"
         >
             <Text as="div" variant="small" className="space-y-2">
@@ -407,7 +430,7 @@ export function CampaignBlock({
                     <SectionHeading
                         level={2}
                         variant="compact"
-                        className="-mx-2 break-words"
+                        className="n26-sheet-heading break-words"
                     >
                         Campaign{" "}
                         <Text as="span" variant="muted" aria-hidden="true">

@@ -1,4 +1,12 @@
-import { Fragment, createContext, useContext, type ReactNode } from "react";
+import {
+    Fragment,
+    createContext,
+    useContext,
+    useState,
+    useRef,
+    useEffect,
+    type ReactNode,
+} from "react";
 import { Button, ButtonLink, Icon, Spinner } from "./index";
 import { ActionMenu } from "./ActionMenu";
 import cotton from "../generated/cotton.json";
@@ -635,12 +643,48 @@ function StatValues({ stats }: { stats: Stat[] }) {
     ));
 }
 
+// WebKit skips horizontal scroll areas during keyboard navigation. Give
+// each table a stop only while some columns are outside the card.
+function CardTableScroll({
+    label,
+    className,
+    children,
+}: {
+    label: string;
+    className: string;
+    children: ReactNode;
+}) {
+    const root = useRef<HTMLDivElement>(null);
+    const [overflow, setOverflow] = useState(false);
+    useEffect(() => {
+        const node = root.current;
+        if (!node || typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(() =>
+            setOverflow(node.scrollWidth > node.clientWidth),
+        );
+        observer.observe(node);
+        if (node.firstElementChild) observer.observe(node.firstElementChild);
+        return () => observer.disconnect();
+    }, []);
+    return (
+        <div
+            ref={root}
+            className={`${className} focus-ring`}
+            role={overflow ? "group" : undefined}
+            aria-label={overflow ? label : undefined}
+            tabIndex={overflow ? 0 : undefined}
+        >
+            {children}
+        </div>
+    );
+}
+
 function Weapons({ weapons, columns }: { weapons: Weapon[]; columns: Stat[] }) {
     if (!weapons.length) return null;
     // Full-width Cotton rows span implicit columns as well as the headings.
     const tableSpan = 99;
     return (
-        <div className={recipe.weaponRoot}>
+        <CardTableScroll label="Weapons" className={recipe.weaponRoot}>
             <table className={recipe.table} aria-label="Weapons">
                 <thead className={recipe.weaponHeaderRow}>
                     <tr>
@@ -812,7 +856,7 @@ function Weapons({ weapons, columns }: { weapons: Weapon[]; columns: Stat[] }) {
                     ))}
                 </tbody>
             </table>
-        </div>
+        </CardTableScroll>
     );
 }
 
@@ -882,7 +926,10 @@ export function ModelPreview(
 export function ModelCardBody(props: ModelPreviewProps) {
     return (
         <>
-            <div className={recipe.statRoot}>
+            <CardTableScroll
+                label="Characteristics"
+                className={recipe.statRoot}
+            >
                 <table className={recipe.table} aria-label="Characteristics">
                     <tbody>
                         {props.statGroups.map((group, index) => {
@@ -977,7 +1024,7 @@ export function ModelCardBody(props: ModelPreviewProps) {
                         })}
                     </tbody>
                 </table>
-            </div>
+            </CardTableScroll>
             <dl className={recipe.details}>
                 {props.details.map((row, index) => (
                     <Fragment key={row.key || index}>

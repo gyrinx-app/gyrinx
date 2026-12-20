@@ -906,7 +906,12 @@ def check_long_gang_names(page):
         }"""), label
 
     trail = page.get_by_role("navigation", name="Breadcrumb")
-    check(trail.locator('[aria-current="page"]'))
+    current = trail.locator('[aria-current="page"]')
+    check(current)
+    # The name is repeated in full directly below this breadcrumb.
+    assert current.evaluate(
+        "el => el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) + 1"
+    )
     check(page.get_by_role("heading", level=1))
     page.get_by_role("link", name="Active", exact=True).click()
     dialog = page.get_by_role("dialog")
@@ -1207,6 +1212,137 @@ def check_public_headers(context, server, directory, theme, gang):
                 page.keyboard.press("Escape")
                 expect(header.get_by_label("Go to another page")).to_be_focused()
     page.close()
+
+
+@pytest.mark.skipif(not CAPTURE, reason="requires the design browser and stylesheet")
+@pytest.mark.django_db(transaction=True)
+def test_roster_precedes_management_and_keeps_models_comparable(
+    live_server,
+    client,
+    gang_type,
+    campaign_type,
+    counter_tracking,
+    make_profile,
+    make_statline,
+):
+    owner = User.objects.create_user("roster-owner")
+    campaign = found_campaign("Dust Falls", campaign_type, owner=owner)
+    gang = found_gang("Ashen Choir", gang_type, owner=owner, budget=1000)
+    profile = make_profile("Sister", price=50)
+    make_statline(profile)
+    for name in ("Aster", "Briar of the Northern Industrial District Exchange", "Cleo"):
+        hire_with_option(gang, profile, name)
+    join_campaign(gang, campaign)
+    client.force_login(owner)
+    cookie = settings.SESSION_COOKIE_NAME
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 375, "height": 812})
+        page.route("**/*", lambda route: local_asset(route, live_server.url))
+        page.context.add_cookies(
+            [
+                {
+                    "url": live_server.url,
+                    "name": cookie,
+                    "value": client.cookies[cookie].value,
+                }
+            ]
+        )
+        page.goto(live_server.url + reverse("n26-gang", args=[gang.pk]))
+        nav = page.get_by_role("navigation", name="Gang sections")
+        models = page.locator("#roster > [id^='model-']")
+        expect(models).to_have_count(3)
+        page.evaluate("document.fonts.ready")
+        first = models.first
+        for width in (320, 375):
+            page.set_viewport_size({"width": width, "height": 812})
+            page.evaluate("scrollTo(0, 0)")
+            expect(first.get_by_role("tab", name="Card", exact=True)).to_be_in_viewport(
+                ratio=1
+            )
+            assert first.bounding_box()["x"] == page.locator("h1").bounding_box()["x"]
+            assert (
+                first.bounding_box()["y"]
+                < page.locator("#roster-activities").bounding_box()["y"]
+            )
+            for label in ("Stash", "Campaign", "Actions", "Roster"):
+                link = nav.get_by_role("link", name=label, exact=True)
+                link.press("Enter")
+                expect(link).to_have_attribute("aria-current", "location")
+                target = page.locator(link.get_attribute("href"))
+                expect(target).to_be_focused()
+                assert target.evaluate("""el => {
+                    const heading = el.getBoundingClientRect();
+                    const bars = document.querySelectorAll(".n26-site-nav, .n26-section-nav");
+                    return heading.top < innerHeight && Array.from(bars).every(bar => {
+                        const box = bar.getBoundingClientRect();
+                        return heading.top >= box.bottom || heading.bottom <= box.top;
+                    });
+                }"""), label
+            expect(page.get_by_role("link", name="Hire Fighters")).to_be_in_viewport(
+                ratio=1
+            )
+
+            # Reverse keyboard travel from the last section must not put the
+            # previous control under either sticky bar.
+            nav.get_by_role("link", name="Campaign").press("Enter")
+            expect(page.locator("#n26-campaign-state")).to_be_focused()
+            for _ in range(12):
+                page.keyboard.press("Shift+Tab")
+                assert page.evaluate("""() => {
+                    const active = document.activeElement;
+                    const bounds = active.getBoundingClientRect();
+                    const nav = document.querySelector(".n26-section-nav");
+                    return nav.contains(active) || (bounds.top >= nav.getBoundingClientRect().bottom
+                        && bounds.bottom <= innerHeight);
+                }"""), page.evaluate("document.activeElement.outerHTML.slice(0, 200)")
+
+        page.evaluate("scrollTo(0, 0)")
+        for width in (768, 1024, 1440):
+            page.set_viewport_size({"width": width, "height": 900})
+            # Allow for a reserved scrollbar on a 768px tablet.
+            if width == 768:
+                gutter = page.add_style_tag(content="body { max-width: 753px }")
+            other = models.nth(1)
+            assert first.bounding_box()["x"] < other.bounding_box()["x"]
+            assert first.bounding_box()["y"] == other.bounding_box()["y"]
+            tabs = first.get_by_role("tab", name="Card", exact=True)
+            assert (
+                tabs.bounding_box()["y"]
+                == other.get_by_role("tab", name="Card", exact=True).bounding_box()["y"]
+            )
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            if width == 768:
+                gutter.evaluate("style => style.remove()")
+            if width <= 1024:
+                expect(nav).to_be_visible()
+                assert (
+                    page.locator("#gang-management").bounding_box()["y"]
+                    >= models.last.bounding_box()["y"]
+                )
+        # An enlarged characteristics table must be keyboard-scrollable.
+        stats = first.get_by_role("table", name="Characteristics")
+        area = stats.locator("..")
+        expect(area).not_to_have_attribute("tabindex", "0")
+        wide = page.add_style_tag(
+            content='table[aria-label="Characteristics"] { min-width: 60rem }'
+        )
+        expect(area).to_have_attribute("tabindex", "0")
+        area.press("ArrowRight")
+        page.wait_for_function("el => el.scrollLeft > 0", arg=area.element_handle())
+        wide.evaluate("style => style.remove()")
+        expect(area).not_to_have_attribute("tabindex", "0")
+        # A tall stash must never determine the height of the first pair.
+        expect(nav).to_be_hidden()
+        skip = page.get_by_role("link", name="Skip to gang management")
+        skip.focus()
+        expect(skip).to_be_in_viewport(ratio=1)
+        skip.press("Enter")
+        expect(page.locator("#gang-management")).to_be_focused()
+        row = models.nth(2).bounding_box()
+        page.locator("#roster-stash").evaluate("el => el.style.minHeight = '1200px'")
+        assert models.nth(2).bounding_box() == row
+        browser.close()
 
 
 @pytest.mark.skipif(not CAPTURE, reason="requires the design browser and stylesheet")

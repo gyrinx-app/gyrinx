@@ -208,6 +208,64 @@ dialog:modal {
 }
 
 @layer components {
+    /* One bar for short, visible destinations within a page. Allow a second
+       line at high text zoom and reserve the measured height above targets. */
+    .n26-section-nav {
+        @apply sticky z-10 flex min-w-0 flex-wrap;
+        container: sections / inline-size;
+        background: var(--color-bg);
+        top: var(--n26-sticky-top, 0px);
+    }
+
+    .n26-section-nav a {
+        min-height: max(44px, 1.5rem);
+        @apply flex max-w-full flex-auto items-center justify-center border-b-2 border-box-border px-1 text-sm font-medium text-ink-600 no-underline transition-colors motion-reduce:transition-none dark:text-ink-300;
+        overflow-wrap: anywhere;
+    }
+
+    .n26-section-nav a:hover {
+        @apply border-ink-400 text-ink-900 dark:text-ink-50;
+    }
+
+    .n26-section-nav a[aria-current] {
+        @apply border-accent font-semibold text-ink-900 dark:text-ink-50;
+    }
+
+    @container sections (width < 21rem) {
+        .n26-section-nav a {
+            @apply px-0.5 text-xs;
+        }
+    }
+
+    @container sections (width >= 38rem) {
+        .n26-section-nav a {
+            @apply flex-none px-3;
+        }
+        .n26-section-nav::after {
+            content: "";
+            @apply flex-1 border-b-2 border-box-border;
+        }
+    }
+
+    .n26-section-page :is(section[id], [id][tabindex="-1"]):focus-visible {
+        @apply outline-2 outline-offset-2 outline-accent;
+    }
+
+    .n26-section-page :is(section[id], #n26-campaign-state):target {
+        @apply motion-safe:animate-[n26-destination_1s_ease-out];
+    }
+
+    @keyframes n26-destination {
+        from {
+            outline: 2px solid var(--color-accent);
+            outline-offset: 2px;
+        }
+        to {
+            outline: 2px solid transparent;
+            outline-offset: 2px;
+        }
+    }
+
     .flatpage-layout {
         display: grid;
         gap: 2rem;
@@ -1299,15 +1357,195 @@ dialog:modal {
     @apply outline-2 outline-offset-2 outline-accent;
 }
 
-@media (min-width: 48rem) {
-    .n26-roster-grid > :nth-child(-n + 2) {
-        height: 100%;
+/* Override the standalone section offset only inside a page with a
+   section bar. Its height can change with text zoom and orientation. */
+.n26-section-page
+    :is(section[id], [id][tabindex="-1"], #n26-campaign-state, [id^="model-"]),
+.n26-section-page
+    :is(
+        a[href],
+        button,
+        input,
+        textarea,
+        select,
+        summary,
+        [tabindex="0"],
+        .overflow-x-auto,
+        .overflow-auto
+    ):not(.n26-section-nav *) {
+    scroll-margin-top: calc(
+        var(--n26-sticky-top, 0px) + var(--n26-section-height, 2.75rem) + 1rem
+    );
+}
+
+/* The full gang name is in the heading. Let the repeated trail name
+   shorten without displacing the owner or the Share control. */
+.n26-gang-sheet li:has(> [aria-current="page"]) {
+    @apply min-w-0 max-w-full;
+}
+
+.n26-gang-sheet li > [aria-current="page"] {
+    @apply truncate;
+}
+
+.n26-gang-sheet div:has(> h1) {
+    @apply items-start;
+}
+
+.n26-gang-sheet h1 {
+    @apply flex min-w-0 items-start;
+}
+
+/* The colour swatch is 0.8em. Centre it on the first line, including
+   when the name has no spaces to wrap at. */
+.n26-gang-sheet h1 > [aria-hidden] {
+    margin-top: calc(0.5lh - 0.4em);
+}
+
+.n26-roster-heading,
+.n26-skip-management {
+    @apply hidden;
+}
+
+/* Let the heading use the full card width before it shrinks to one
+   character per line. Status, cost and controls keep their reading order. */
+@container sheet (width < 16rem) {
+    .n26-roster-grid .n26-model-header-grid {
+        @apply flex flex-col items-stretch gap-1;
+    }
+
+    .n26-roster-grid .n26-model-header-grid .col-start-1 {
+        @apply self-stretch;
+    }
+
+    .n26-roster-grid .n26-model-header-grid .col-start-2 {
+        @apply flex-wrap justify-start;
+    }
+
+    .n26-roster-grid dl,
+    .n26-sheet-management dl > div:has(> dt) {
+        @apply grid grid-cols-1 gap-1;
+    }
+
+    .n26-sheet-management dd {
+        @apply text-left;
+    }
+
+    .n26-roster-grid dd + dt {
+        @apply mt-2;
+    }
+
+    .n26-activity-row :is(a, button) {
+        @apply max-w-full wrap-anywhere whitespace-normal;
+    }
+
+    .n26-roster-grid .n26-model-header-grid .col-start-2 :is(button, a) {
+        padding-inline: min(0.25rem, 2cqw);
+    }
+
+    .n26-roster-actions .n26-button-group :is(a, button) {
+        padding-inline: min(0.5rem, 3cqw);
     }
 }
 
-@media (min-width: 80rem) {
-    .n26-roster-grid > :nth-child(-n + 3) {
-        height: 100%;
+.n26-roster-actions {
+    @apply flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2;
+}
+.n26-roster-actions:has(> :nth-child(2)) {
+    @apply justify-between;
+}
+
+.n26-sheet-management > * {
+    @apply min-w-0;
+}
+
+.n26-sheet-heading {
+    @apply -mx-2;
+}
+
+.n26-sheet-management .n26-sheet-heading {
+    @apply -my-1;
+}
+
+.n26-sheet-layout,
+.n26-roster-grid,
+.n26-sheet-management {
+    @apply grid min-w-0 auto-rows-min grid-cols-1 items-start gap-4;
+}
+
+/* Keep models adjacent, in reading order. The management column never
+   determines the height of a model, even with a full stash. */
+@container sheet (width >= 44rem) {
+    .n26-roster-grid:has(> :nth-child(2)),
+    .n26-sheet-management {
+        @apply grid-cols-2;
+    }
+
+    @supports (grid-template-rows: subgrid) {
+        /* The empty action track must collapse to zero, so the gutter goes
+           between complete cards instead of between their shared tracks. */
+        .n26-roster-grid {
+            @apply -mb-4 gap-y-0;
+        }
+
+        .n26-roster-grid > * {
+            @apply mb-4;
+        }
+
+        /* Give each pair a shared heading, available-action row and card body.
+           A name can wrap without shifting its stats out of line with its neighbour. */
+        .n26-roster-grid
+            > :has(
+                > :is(.n26-model-card-panel-tabs, .n26-model-card-fallback)
+            ) {
+            @apply row-span-3 grid grid-cols-1 grid-rows-subgrid gap-y-0;
+        }
+
+        .n26-roster-grid
+            :is(.n26-model-card-panel-tabs, .n26-model-card-fallback) {
+            @apply row-start-3;
+        }
+
+        .n26-roster-grid > [id^="model-"] > :first-child > div,
+        .n26-roster-grid > * > [id^="model-"] > div {
+            @apply h-full grid-rows-[1fr_auto];
+        }
+    }
+}
+
+/* Two 23rem cards, the management column and both gutters fit together.
+   Below that width keep the section links within reach. */
+@container sheet (width >= 68rem) {
+    .n26-roster-shortcuts {
+        @apply hidden;
+    }
+
+    .n26-roster-heading {
+        @apply block;
+    }
+
+    .n26-skip-management {
+        @apply sr-only block;
+    }
+
+    .n26-skip-management:focus {
+        @apply not-sr-only fixed top-3 left-3 z-50 rounded-control bg-accent px-3 py-2 text-accent-foreground;
+    }
+
+    .n26-roster-actions {
+        @apply flex-none;
+    }
+
+    .n26-sheet-layout {
+        grid-template-columns: minmax(0, 1fr) max(19.5rem, 28%);
+    }
+
+    .n26-sheet-layout:has(.n26-roster-grid > :only-child) {
+        @apply grid-cols-2;
+    }
+
+    .n26-sheet-management {
+        @apply grid-cols-1;
     }
 }
 

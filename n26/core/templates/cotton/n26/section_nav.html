@@ -1,0 +1,25 @@
+{% comment %}
+<c-n26.section-nav :nav="sections" />
+
+Give a long page up to five short links. nav supplies a label and items, each
+with an id and a label. Give the sections matching ids. Put the nav and its
+sections in one n26-section-page container so anchors clear the sticky bar.
+For a static fallback, pass a label and put fragment links in the slot.
+class controls spacing and visibility in that layout.
+{% endcomment %}
+{% load react %}
+<c-vars :nav="None" label="" class="" />
+
+{% if nav %}
+    <div class="contents {{ class }}">
+        {% react_host "section-nav" nav class="contents" %}
+            <nav aria-label="{{ nav.label }}" class="n26-section-nav">
+                {% for item in nav.items %}
+                    <a class="focus-ring" href="#{{ item.id }}">{{ item.label }}</a>
+                {% endfor %}
+            </nav>
+        {% endreact_host %}
+    </div>
+{% elif slot.strip %}
+    <nav aria-label="{{ label }}" class="n26-section-nav {{ class }}">{{ slot }}</nav>
+{% endif %}

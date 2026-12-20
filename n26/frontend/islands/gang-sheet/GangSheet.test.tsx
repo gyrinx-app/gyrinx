@@ -120,6 +120,76 @@ function sheet(...members: Member[]): Sheet {
         stashConfirmation: null,
     };
 }
+
+it("puts the roster first and links only to the sections available to this player", () => {
+    const initial = sheet();
+    const { rerender } = render(<GangSheet initial={initial} />);
+    const links = () =>
+        within(
+            screen.getByRole("navigation", { name: "Gang sections" }),
+        ).getAllByRole("link");
+    expect(links().map((el) => el.textContent)).toEqual([
+        "Roster",
+        "Actions",
+        "Stash",
+    ]);
+    for (const link of links()) {
+        const id = link.getAttribute("href")!.slice(1);
+        expect(document.getElementById(id)?.tabIndex).toBe(-1);
+    }
+    const roster = screen.getByRole("region", { name: "Roster" });
+    expect(
+        roster.contains(screen.getByRole("region", { name: "Vex model card" })),
+    ).toBe(true);
+    expect(
+        roster.compareDocumentPosition(
+            screen.getByRole("region", { name: "Actions" }),
+        ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    rerender(
+        <GangSheet
+            key="reader"
+            initial={{
+                ...initial,
+                activities: null,
+                links: { ...initial.links, hire: "", edit: "" },
+            }}
+        />,
+    );
+    expect(links().map((el) => el.textContent)).toEqual(["Roster", "Stash"]);
+    expect(screen.queryByRole("link", { name: "Hire Fighters" })).toBeNull();
+});
+
+it("keeps the first hire inside the empty roster and respects a reader’s permissions", () => {
+    const initial = { ...sheet(), members: [] };
+    const { rerender } = render(<GangSheet initial={initial} />);
+    const roster = screen.getByRole("region", { name: "Roster" });
+    expect(roster.textContent).toContain("No models yet");
+    expect(roster.contains(link("Hire Fighters"))).toBe(true);
+    rerender(
+        <GangSheet
+            key="reader"
+            initial={{
+                ...initial,
+                activities: null,
+                links: { ...initial.links, hire: "", edit: "" },
+            }}
+        />,
+    );
+    expect(screen.getByText("No models yet")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Hire Fighters" })).toBeNull();
+});
+
+it("links straight to an open visit above the roster and in Actions", () => {
+    const initial = sheet();
+    initial.activities!.visit = { trade_points_left: 3, href: "/visit/" };
+    render(<GangSheet initial={initial} />);
+    expect(link("Manage Trading Post visit").getAttribute("href")).toBe(
+        "/visit/",
+    );
+    expect(link("Manage visit").getAttribute("href")).toBe("/visit/");
+});
+
 function recovery() {
     const state = sheet(
         people("recovery", "In Recovery"),
@@ -462,6 +532,9 @@ it("reviews current allowances before starting and completing founding", async (
     expect(await screen.findByText("Vex · 4 TP left")).toBeTruthy();
     await user.click(dialogButton("Start action"));
     await screen.findByRole("button", { name: "Complete" });
+    expect(link("Spend founding TP").getAttribute("href")).toBe(
+        "#roster-activities",
+    );
     expect(
         (button("Set up Trading Post visit →") as HTMLButtonElement).disabled,
     ).toBe(true);

@@ -584,6 +584,26 @@ def nav_context():
             empty="No gangs match",
             items=gangs,
         ),
+        "sample_sections": {
+            "label": "Campaign sections",
+            "items": [
+                {
+                    "id": "example-gangs",
+                    "label": "Gangs",
+                    "summary": "Ash Street and Iron Dogs",
+                },
+                {
+                    "id": "example-battles",
+                    "label": "Battles",
+                    "summary": "Stand-off at Dust Falls",
+                },
+                {
+                    "id": "example-players",
+                    "label": "Players",
+                    "summary": "Mara and Alex",
+                },
+            ],
+        },
         "sample_heading_switcher": Switcher(
             heading="Your gangs",
             menu_label="Your other gangs",

@@ -15,6 +15,30 @@
                                owner_href="{{ gang_sheet.owner.href }}"
                                owner_flair_label="{{ owner_badge.description }}"
                                gangs_href="{% url 'n26-dashboard' %}">
+            {% if gang_sheet.activities.founding or gang_sheet.activities.visit or gang_sheet.campaign.sequence %}
+                <c-slot name="current_work">
+                    <c-n26.action-links class="text-sm{% if not gang_sheet.campaign.sequence %} n26-roster-shortcuts{% endif %}">
+                        {% if gang_sheet.activities.founding %}
+                            <c-n26.action-link href="#roster-activities">
+                                <c-slot name="icon">
+                                    <c-n26.founding-mark />
+                                </c-slot>
+                                {{ gang_sheet.activities.founding.title }}
+                            </c-n26.action-link>
+                        {% endif %}
+                        {% if gang_sheet.activities.visit %}
+                            <c-n26.action-link href="{{ gang_sheet.activities.visit.href }}">
+                                Manage Trading Post visit
+                            </c-n26.action-link>
+                        {% endif %}
+                        {% if gang_sheet.campaign.sequence %}
+                            <c-n26.action-link href="#post-cycle">
+                                Post-cycle sequence
+                            </c-n26.action-link>
+                        {% endif %}
+                    </c-n26.action-links>
+                </c-slot>
+            {% endif %}
             {% if budget_notice or tactics_notice %}
                 <c-slot name="budget_notice">
                     {% if tactics_notice %}
@@ -93,22 +117,20 @@
                 <c-n26.flair.gang-type :icon="gang.gang_type.artwork" />
             </c-slot>
             {% comment %}
-        Create the detail-list slot only when it has content, avoiding empty elements
-        that add layout gaps.
+        Only link to gang details when there are facts to show.
             {% endcomment %}
             {% if sheet.rules or sheet.choices or sheet.counters %}
                 <c-slot name="details">
-                    <c-n26.detail-list>
+                    <dl class="divide-y divide-box-border px-4 text-sm">
                         {% for row in sheet.detail_rows %}
-                            <c-n26.detail-list.row label="{{ row.label }}" :editable="False">
-                                {% include "n26/includes/row_parts.html" with parts=row.parts campaign_style=False slot_style=True %}
-                            </c-n26.detail-list.row>
+                            <div class="grid grid-cols-2 items-baseline gap-3 py-2.5">
+                                <dt class="min-w-0 wrap-anywhere text-muted">{{ row.label }}</dt>
+                                <dd class="min-w-0 text-right wrap-anywhere">
+                                    {% include "n26/includes/row_parts.html" with parts=row.parts campaign_style=False slot_style=True %}
+                                </dd>
+                            </div>
                         {% endfor %}
-                        {% comment %}
-                    Keep campaign-granted assets and counters under the campaign name to
-                    identify their source.
-                        {% endcomment %}
-                    </c-n26.detail-list>
+                    </dl>
                 </c-slot>
             {% endif %}
             {% comment %}

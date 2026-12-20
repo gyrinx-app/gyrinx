@@ -365,16 +365,17 @@ def label_control(client, gang):
     return state, state.find("a", {"aria-label": "Edit Allegiance"})
 
 
-def test_campaign_state_is_the_first_roster_card_and_every_label_has_a_pencil(
+def test_campaign_state_has_its_own_management_card_and_every_label_has_a_pencil(
     client, setup, campaign_label
 ):
     _, player, _, gang, _ = setup
     client.force_login(player)
     state, pencil = label_control(client, gang)
     assert state.find("h2").get_text(" ", strip=True) == "Campaign · Dust Falls"
-    grid = state.find_parent(class_="n26-roster-grid")
-    assert state.parent == grid
-    assert grid.find_all(recursive=False)[0] == state
+    management = state.find_parent("aside", class_="n26-sheet-management")
+    assert state.parent == management
+    assert management.find_previous_sibling("section", id="roster")
+    assert management.find(id="roster-stash")
     assert not state.find(id="n26-activities")
     props = island_props(str(state.find_parent("html")), "gang-sheet")
     label = next(

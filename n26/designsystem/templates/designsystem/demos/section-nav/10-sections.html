@@ -1,0 +1,14 @@
+{# title: In-page sections #}
+{# note: Jump between sections without hiding the other cards. Each link can be bookmarked. Use short labels and include only sections the current player can read. #}
+{# layout: full #}
+<div class="n26-section-page flex flex-col gap-4">
+    <c-n26.section-nav :nav="sample_sections" />
+    {% for item in sample_sections.items %}
+        <section id="{{ item.id }}" tabindex="-1">
+            <c-ui.card>
+                <h2 class="text-lg font-semibold">{{ item.label }}</h2>
+                <p class="text-sm text-muted">{{ item.summary }}</p>
+            </c-ui.card>
+        </section>
+    {% endfor %}
+</div>

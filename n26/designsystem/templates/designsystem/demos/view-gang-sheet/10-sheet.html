@@ -1,7 +1,8 @@
 {# title: A gang, whole #}
-{# note: The whole screen: who owns it, what it is called and what kind, what it is worth, its standing facts, what you can do to it, the stash, then the fighters. Everything above the cards is a header, since every line of it is a line of fighters you cannot see. Narrow the window: the cards go from three columns to one, and Clone and Delete stay in the overflow at every width. #}
+{# note: The roster comes first. Compare two models side by side at tablet width. A wider screen adds a separate column for the stash, campaign and gang details. The section links keep these destinations in reach on a phone. #}
 {# layout: full #}
 <c-n26.view.gang-sheet :sheet="gang"
+                       id_prefix="example-"
                        owner="{{ gang_owner }}"
                        owner_href="#"
                        owner_flair_label="Gyrinx staff"
@@ -45,9 +46,6 @@
     <c-slot name="actions">
         <c-ui.button size="sm" variant="primary" href="#">
             Hire Fighters
-        </c-ui.button>
-        <c-ui.button size="sm" variant="primary" href="#">
-            Hire vehicle
         </c-ui.button>
     </c-slot>
     <c-slot name="secondary_actions">
