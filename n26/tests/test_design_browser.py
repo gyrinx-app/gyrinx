@@ -19,6 +19,7 @@ from django.urls import reverse
 from playwright.sync_api import Page, expect, sync_playwright
 
 from gyrinx.accounts.models import UserProfile
+from n26.core.models import Campaign
 from n26.core.reconcile import assert_reconciled
 from n26.designsystem import catalog, pages
 from n26.tests.sandbox.actions import (
@@ -977,6 +978,53 @@ def check_public_headers(context, server, directory, theme, gang):
                 page.keyboard.press("Escape")
                 expect(header.get_by_label("Go to another page")).to_be_focused()
     page.close()
+
+
+@pytest.mark.skipif(not CAPTURE, reason="requires the design browser and stylesheet")
+@pytest.mark.django_db(transaction=True)
+def test_campaign_names_fit_and_different_statuses_keep_the_counts_aligned(
+    live_server, client, campaign_type
+):
+    owner = User.objects.create_user("OverseerOfTheNorthernPromethiumExchange")
+    UserProfile.objects.create(user=owner, timezone="UTC")
+    long_name = "NorthernIndustrialDistrictFerrymenChampionship"
+    found_campaign(long_name, campaign_type, owner=owner)
+    found_campaign(
+        "Sump Wars", campaign_type, owner=owner, status=Campaign.Status.IN_PROGRESS
+    )
+    client.force_login(owner)
+    cookie = settings.SESSION_COOKIE_NAME
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        page.route("**/*", lambda route: local_asset(route, live_server.url))
+        page.context.add_cookies(
+            [
+                {
+                    "url": live_server.url,
+                    "name": cookie,
+                    "value": client.cookies[cookie].value,
+                }
+            ]
+        )
+        for path in (
+            reverse("n26-dashboard", query={"tab": "Campaigns"}),
+            reverse("n26-campaigns"),
+        ):
+            page.goto(live_server.url + path)
+            expect(page.get_by_role("link", name=long_name)).to_be_visible()
+            page.evaluate("document.fonts.ready")
+            for width in (320, 1032, 1440):
+                page.set_viewport_size({"width": width, "height": 900})
+                for label in ("0 gangs", "0 battles"):
+                    counts = page.get_by_text(label, exact=True).filter(visible=True)
+                    expect(counts).to_have_count(2)
+                    first, second = [item.bounding_box() for item in counts.all()]
+                    assert abs(first["x"] - second["x"]) <= 1, (path, width, label)
+                assert page.evaluate(
+                    "document.documentElement.scrollWidth <= innerWidth"
+                ), (path, width)
+        browser.close()
 
 
 @pytest.mark.skipif(not CAPTURE, reason="set N26_DESIGN_CAPTURE to capture the gallery")

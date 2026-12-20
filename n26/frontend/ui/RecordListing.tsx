@@ -313,8 +313,8 @@ export function CampaignListRow({
 }) {
     const { owner } = row;
     return (
-        <div className="relative grid grid-cols-1 items-center gap-x-4 gap-y-2 px-1 py-3 hover:bg-ink-500/5 @2xl:grid-cols-[minmax(0,1fr)_20rem]">
-            <div className="min-w-0">
+        <div className="n26-campaign-row">
+            <div className="min-w-0 wrap-anywhere">
                 <RowName row={row} />
                 <Text variant="supporting">
                     {row.type}
@@ -323,6 +323,7 @@ export function CampaignListRow({
                             {" · "}
                             <span className="relative">
                                 <UserLink
+                                    wrap
                                     name={owner.name}
                                     href={owner.href}
                                     badge={
@@ -334,11 +335,7 @@ export function CampaignListRow({
                     )}
                 </Text>
             </div>
-            <Text
-                as="div"
-                variant="small"
-                className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums"
-            >
+            <Text as="div" variant="small" className="n26-campaign-counts">
                 <Text as="span" variant="supporting">
                     {row.status}
                 </Text>

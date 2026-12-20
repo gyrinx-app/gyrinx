@@ -1,15 +1,15 @@
 {% comment %}
 <c-n26.record-table.campaign-row> — A campaign's name, type, arbitrator, status and participation counts.
-The whole row opens the campaign. The statistics align with the gang table's strip.
+The row opens the campaign. The arbitrator link opens their profile.
 {% endcomment %}
 <c-vars name="" href="" owner="" type="" status="" gangs="0" battles="0" class="" />
 <div data-record-row data-record-type="{{ type }}" data-record-search="{{ name|add:' '|add:type|lower }}"
-     class="relative grid grid-cols-1 items-center gap-x-4 gap-y-2 px-1 py-3 hover:bg-ink-500/5 @2xl:grid-cols-[minmax(0,1fr)_20rem] {{ class }}">
-    <div class="min-w-0">
+     class="n26-campaign-row {{ class }}">
+    <div class="min-w-0 wrap-anywhere">
         <a href="{{ href }}" class="n26-row-link rounded-control text-base font-semibold text-ink-900 focus-ring dark:text-ink-100">{{ name }}</a>
-        <p class="text-sm text-muted">{{ type }}{% if owner %} · <span class="relative"><c-n26.user-link :user="owner" tone="current" /></span>{% endif %}</p>
+        <p class="text-sm text-muted">{{ type }}{% if owner %} · <span class="relative"><c-n26.user-link :user="owner" tone="current" :wrap="True" /></span>{% endif %}</p>
     </div>
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm tabular-nums">
+    <div class="n26-campaign-counts text-sm">
         <span class="text-muted">{{ status }}</span>
         <span>{{ gangs }} <span class="text-muted">gang{{ gangs|pluralize }}</span></span>
         <span>{{ battles }} <span class="text-muted">battle{{ battles|pluralize }}</span></span>
