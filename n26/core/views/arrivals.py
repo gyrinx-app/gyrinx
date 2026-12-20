@@ -6,6 +6,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.vary import vary_on_headers
 
 from n26.core import choice_display, choice_workflow
 from n26.core.arrivals import MAX_ASKS
@@ -32,11 +33,17 @@ def _back(request, gang):
 
 @login_required
 @never_cache
+@vary_on_headers("Accept")
 @require_http_methods(["GET", "POST"])
 def gang_next(request, pk):
     """Show authored follow-up questions to the current gang owner."""
     gang = _own_gang_or_404(request, pk)
     back = _back(request, gang)
+    as_json = (
+        request.method == "GET"
+        and request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    )
     keys = _asks(request.GET)
     result = None
     if request.method == "POST":
@@ -57,7 +64,7 @@ def gang_next(request, pk):
             )
     read = choice_workflow.prepare_arrivals(gang, request.user, keys, back)
     if not read.screen.blocks and not result and request.GET.get("recover") != "1":
-        return redirect(back)
+        return JsonResponse({"nextUrl": back}) if as_json else redirect(back)
     form = result.form if result else choice_workflow.arrival_initial(keys, back)
     props = choice_display.arrivals(
         request,
@@ -68,6 +75,8 @@ def gang_next(request, pk):
         back=back,
         terminal=bool(result and result.terminal),
     )
+    if as_json:
+        return JsonResponse({"page": props})
     return render(
         request,
         "n26/next.html",
@@ -95,4 +104,7 @@ def arrivals_command(request, pk):
             {"code": "choice_unavailable", "errors": dict(result.form.errors)},
             status=409,
         )
-    return JsonResponse({"errors": dict(result.form.errors)}, status=422)
+    errors = dict(result.form.errors)
+    if result.invalid_question and "selection" in errors:
+        errors[f"selection:{result.invalid_question}"] = errors.pop("selection")
+    return JsonResponse({"errors": errors}, status=422)

@@ -1,5 +1,6 @@
 """JSON-safe display facts for computed choices and their recorded rolls."""
 
+import json
 from dataclasses import replace
 from urllib.parse import urlencode
 from uuid import uuid4
@@ -85,7 +86,12 @@ def picker(
     dialog=None,
     roll_key=None,
 ):
-    from n26.core.choice_workflow import _roll_at, _roll_result, _roll_table
+    from n26.core.choice_workflow import (
+        _roll_at,
+        _roll_result,
+        _roll_table,
+        label_revision,
+    )
     from n26.core.navigation import fighter_switcher, switcher_props
     from n26.core.people import person_link
     from n26.core.render import build_choice_offer, lift_landing
@@ -169,6 +175,7 @@ def picker(
         else reverse("n26-choice-command", args=[gang.pk, slot_key])
     )
     values["__choice_command"] = command_href
+    values.update(_guard(request, gang, form, label_revision(found) if found else ""))
     props = {
         "title": offer.label if offer else "Recover choice",
         "lead": found.slot.slot.introduction if found and found.slot.slot else "",
@@ -219,8 +226,23 @@ def picker(
     return props
 
 
+def _guard(request, gang, form, revision):
+    # A rejected form still describes the choices the player originally saw.
+    if form.is_bound:
+        return {
+            key: request.POST[key]
+            for key in ("__choice_scope", "__choice_revision")
+            if key in request.POST
+        }
+    return {
+        "__choice_scope": f"{request.user.pk}:{gang.pk}",
+        "__choice_revision": revision,
+    }
+
+
 def arrivals(request, gang, read, form, *, keys, back, terminal=False):
     from n26.core.arrivals import next_url
+    from n26.core.choice_workflow import label_revision
     from n26.core.people import person_link
 
     badges = {}
@@ -230,6 +252,16 @@ def arrivals(request, gang, read, form, *, keys, back, terminal=False):
     if not form.is_bound:
         values["selection"] = "{}"
     values["summary"] = str(request.POST.get("summary", ""))[:2000]
+    values.update(
+        _guard(
+            request,
+            gang,
+            form,
+            json.dumps(
+                {key: label_revision(found) for key, found in read.found.items()}
+            ),
+        )
+    )
     recovery_href = with_query(next_url(gang, keys, back), recover="1")
     return {
         "title": f"Choices for {gang.name}",

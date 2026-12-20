@@ -2,6 +2,7 @@ import {
     Fragment,
     type ComponentProps,
     type FormEvent,
+    type MouseEvent,
     useId,
     useEffect,
     useCallback,
@@ -10,6 +11,14 @@ import {
     useState,
 } from "react";
 import { fieldErrors } from "../../http/command";
+import {
+    holdAnswers,
+    keepSiblings,
+    prepareArrivalRecovery,
+    retainArrivalReturn,
+} from "./arrivalDrafts";
+import { isDialogPage, localUrl } from "./choicePage";
+import type { ChoiceNavigation } from "./ChoiceScreens";
 import {
     Alert,
     BusyControlScope,
@@ -20,12 +29,16 @@ import {
     FieldErrors,
     FormActions,
     FormSection,
+    InlineGroup,
     Input,
     Link,
     QuickSwitcher,
     RadioCard,
     RadioCards,
     RollResult,
+    SectionHeading,
+    Stack,
+    Text,
     UserLink,
     WorkflowPage,
     choiceRecipes as recipes,
@@ -54,7 +67,7 @@ export type ChoiceOffer = {
         options: ChoiceOption[];
     }[];
 };
-type ChoiceQuestion = {
+export type ChoiceQuestion = {
     key: string;
     headingId?: string;
     label: string;
@@ -120,6 +133,7 @@ function Offer({
     change,
     question = "",
     labelledBy,
+    errors = [],
 }: {
     offer: ChoiceOffer;
     name: string;
@@ -128,7 +142,9 @@ function Offer({
     change: (value: string) => void;
     question?: string;
     labelledBy?: string;
+    errors?: string[];
 }) {
+    const errorId = useId();
     if (offer.empty)
         return (
             <p className={recipes.picks.empty}>
@@ -138,7 +154,13 @@ function Offer({
             </p>
         );
     return (
-        <fieldset className={recipes.picks.root} aria-labelledby={labelledBy}>
+        <fieldset
+            className={recipes.picks.root}
+            aria-labelledby={labelledBy}
+            aria-invalid={errors.length ? true : undefined}
+            aria-describedby={errors.length ? errorId : undefined}
+        >
+            {errors.length > 0 && <FieldErrors errors={errors} id={errorId} />}
             {offer.groups.map((group, index) =>
                 offer.takesSeveral ? (
                     <fieldset key={index}>
@@ -278,18 +300,24 @@ function Offer({
                                 wrap={false}
                                 onChange={() => change(option.key)}
                                 details={
-                                    <>
-                                        {option.summary && (
-                                            <span className="block">
-                                                {option.summary}
-                                            </span>
-                                        )}
-                                        {!!option.rating && (
-                                            <span className="block text-muted">
-                                                Rating {option.rating}¢
-                                            </span>
-                                        )}
-                                    </>
+                                    option.summary || option.rating ? (
+                                        <>
+                                            {option.summary && (
+                                                <span className="block">
+                                                    {option.summary}
+                                                </span>
+                                            )}
+                                            {!!option.rating && (
+                                                <Text
+                                                    as="span"
+                                                    variant="muted"
+                                                    className="block"
+                                                >
+                                                    Rating {option.rating}¢
+                                                </Text>
+                                            )}
+                                        </>
+                                    ) : undefined
                                 }
                             />
                         ))}
@@ -298,193 +326,6 @@ function Offer({
             )}
         </fieldset>
     );
-}
-
-type ArrivalRecovery = {
-    values: Record<string, string>;
-    draftKey: string | null;
-    blocked: boolean;
-};
-
-function arrivalDraftKey(
-    base: string,
-    values: URLSearchParams | Record<string, string>,
-) {
-    const value = (name: string) =>
-        values instanceof URLSearchParams
-            ? (values.get(name) ?? "")
-            : (values[name] ?? "");
-    let asks: unknown = value("asks");
-    try {
-        asks = JSON.parse(String(asks));
-    } catch {
-        /* Keep unsupported drafts separate for server validation. */
-    }
-    return `${base}:draft:${JSON.stringify([asks, value("next")])}`;
-}
-
-function stringMap(value: string | null): Record<string, string> | null {
-    try {
-        const parsed: unknown = JSON.parse(value ?? "null");
-        return parsed &&
-            typeof parsed === "object" &&
-            !Array.isArray(parsed) &&
-            Object.values(parsed).every((value) => typeof value === "string")
-            ? (parsed as Record<string, string>)
-            : null;
-    } catch {
-        return null;
-    }
-}
-
-function questionState(question: ChoiceQuestion) {
-    return JSON.stringify([
-        question.chosen,
-        question.settled,
-        question.offer.groups
-            .flatMap((group) => group.options)
-            .filter((option) => option.current)
-            .map((option) => option.key)
-            .sort(),
-    ]);
-}
-
-function retainArrivalReturn(
-    props: ChoiceWorkflowProps,
-    nextUrl: string,
-    intent: string,
-) {
-    const namespace = props.arrivalRecoveryKey;
-    if (
-        !namespace ||
-        props.blocks !== undefined ||
-        !["choose", "remove"].includes(intent)
-    )
-        return;
-    try {
-        const global = sessionStorage.getItem(namespace);
-        if (
-            global &&
-            new URLSearchParams(global).get("__workflow_rejected") !== "1"
-        )
-            return;
-        const marker = JSON.parse(
-            sessionStorage.getItem(`${namespace}:nested`) ?? "null",
-        ) as {
-            draftKey?: unknown;
-            picker?: unknown;
-            question?: unknown;
-        } | null;
-        if (
-            !marker ||
-            typeof marker.draftKey !== "string" ||
-            typeof marker.question !== "string" ||
-            !marker.draftKey.startsWith(`${namespace}:draft:`) ||
-            marker.picker !==
-                new URL(props.action, window.location.href).pathname
-        )
-            return;
-        const stored = sessionStorage.getItem(marker.draftKey);
-        if (!stored) return;
-        const retained = new URLSearchParams(stored);
-        const target = new URL(nextUrl, window.location.href);
-        const asks: unknown = JSON.parse(retained.get("asks") ?? "null");
-        const returned = target.searchParams.getAll("ask");
-        if (!Array.isArray(asks) || !asks.includes(marker.question)) return;
-        // A confirmed nested answer wins even when it matches the starting state.
-        const selected = stringMap(retained.get("selection")) ?? {};
-        delete selected[marker.question];
-        retained.set("selection", JSON.stringify(selected));
-        sessionStorage.setItem(marker.draftKey, retained.toString());
-        if (
-            target.origin !== window.location.origin ||
-            target.pathname !== retained.get("__arrival_path") ||
-            target.searchParams.get("next") !== retained.get("next") ||
-            !asks.every(
-                (key) => typeof key === "string" && returned.includes(key),
-            )
-        )
-            return;
-        retained.set("asks", JSON.stringify(returned));
-        const targetKey = arrivalDraftKey(namespace, retained);
-        const existing = new URLSearchParams(
-            sessionStorage.getItem(targetKey) ?? "",
-        );
-        for (const field of ["selection", "__arrival_baseline"])
-            retained.set(
-                field,
-                JSON.stringify({
-                    ...stringMap(existing.get(field)),
-                    ...stringMap(retained.get(field)),
-                }),
-            );
-        const merged = stringMap(retained.get("selection")) ?? {};
-        delete merged[marker.question];
-        retained.set("selection", JSON.stringify(merged));
-        sessionStorage.setItem(targetKey, retained.toString());
-        sessionStorage.removeItem(`${namespace}:nested`);
-    } catch {
-        // A confirmed save remains confirmed if passive storage is unavailable.
-    }
-}
-
-function prepareArrivalRecovery(props: ChoiceWorkflowProps): ArrivalRecovery {
-    if (props.blocks === undefined)
-        return { values: props.values, draftKey: null, blocked: false };
-    const draftKey = arrivalDraftKey(props.recoveryKey, props.values);
-    try {
-        const global = sessionStorage.getItem(props.recoveryKey);
-        if (global) {
-            const retained = new URLSearchParams(global);
-            if (retained.get("__workflow_rejected") !== "1")
-                return { values: props.values, draftKey, blocked: false };
-            // Unsent navigation drafts are stored separately from submitted commands.
-            sessionStorage.setItem(
-                arrivalDraftKey(props.recoveryKey, retained),
-                global,
-            );
-            sessionStorage.removeItem(props.recoveryKey);
-        }
-        const stored = sessionStorage.getItem(draftKey);
-        const retained = stored ? new URLSearchParams(stored) : null;
-        const complete =
-            retained &&
-            Object.keys(props.values)
-                .filter((name) => name !== "summary")
-                .every((name) => retained.has(name));
-        const values = { ...props.values };
-        if (complete) {
-            const selected = stringMap(retained.get("selection")) ?? {};
-            const baseline = stringMap(retained.get("__arrival_baseline"));
-            values.selection = JSON.stringify(
-                Object.fromEntries(
-                    props.blocks
-                        .flatMap((block) => block.questions)
-                        .filter(
-                            (question) =>
-                                question.key in selected &&
-                                (baseline
-                                    ? baseline[question.key] ===
-                                      questionState(question)
-                                    : !question.chosen &&
-                                      !question.settled &&
-                                      !question.offer.groups.some((group) =>
-                                          group.options.some(
-                                              (option) => option.current,
-                                          ),
-                                      )),
-                        )
-                        .map((question) => [
-                            question.key,
-                            selected[question.key],
-                        ]),
-                ),
-            );
-        }
-        return { values, draftKey, blocked: false };
-    } catch {
-        return { values: props.values, draftKey, blocked: true };
-    }
 }
 
 function recoveryCommand(props: ChoiceWorkflowProps): {
@@ -526,98 +367,34 @@ function recoveryCommand(props: ChoiceWorkflowProps): {
     }
 }
 
-function isDialogPage(
-    value: unknown,
-    current: ChoiceWorkflowProps,
-    requestKey: string,
-): value is ChoiceWorkflowProps {
-    if (!value || typeof value !== "object" || Array.isArray(value))
-        return false;
-    const page = value as ChoiceWorkflowProps;
-    const strings = (row: unknown): row is Record<string, string> =>
-        !!row &&
-        typeof row === "object" &&
-        !Array.isArray(row) &&
-        Object.values(row).every((item) => typeof item === "string");
-    const roll = page.roll;
-    const validRoll =
-        roll === null ||
-        (!!roll &&
-            typeof roll.key === "string" &&
-            typeof roll.total === "number" &&
-            typeof roll.dice === "string" &&
-            Array.isArray(roll.faces) &&
-            roll.faces.every((face) => typeof face === "number") &&
-            Array.isArray(roll.landed) &&
-            roll.landed.every((name) => typeof name === "string") &&
-            typeof roll.entered === "boolean" &&
-            typeof roll.applied === "string" &&
-            typeof roll.threshold === "boolean" &&
-            (roll.add === null ||
-                (!!roll.add &&
-                    typeof roll.add.key === "string" &&
-                    typeof roll.add.name === "string")));
-    const table = page.rollTable;
-    const validTable =
-        table === null ||
-        (!!table &&
-            typeof table.dice === "string" &&
-            typeof table.lowest === "number" &&
-            typeof table.highest === "number");
+function ordinaryClick(event: MouseEvent<HTMLAnchorElement>) {
     return (
-        validRoll &&
-        validTable &&
-        page.blocks === undefined &&
-        page.terminal === false &&
-        page.recoveryOnly === false &&
-        page.dialog === true &&
-        page.action === current.action &&
-        page.commandHref === current.commandHref &&
-        page.recoveryKey === current.recoveryKey &&
-        [page.title, page.lead, page.gangName, page.gangHref, page.back].every(
-            (item) => typeof item === "string",
-        ) &&
-        strings(page.values) &&
-        !!page.values.request_key &&
-        page.values.request_key !== requestKey &&
-        Object.keys(current.values).every((key) => key in page.values) &&
-        typeof page.csrfToken === "string" &&
-        !!page.csrfToken &&
-        typeof page.recoveryHref === "string" &&
-        typeof page.signInHref === "string" &&
-        !!page.offer &&
-        typeof page.offer.label === "string" &&
-        typeof page.offer.takesSeveral === "boolean" &&
-        typeof page.offer.empty === "boolean" &&
-        Array.isArray(page.offer.groups) &&
-        page.offer.groups.every(
-            (group) =>
-                typeof group.name === "string" &&
-                typeof group.caption === "string" &&
-                Array.isArray(group.options) &&
-                group.options.every(
-                    (option) =>
-                        [
-                            option.key,
-                            option.name,
-                            option.band,
-                            option.remark,
-                            option.summary,
-                            option.control,
-                        ].every((item) => typeof item === "string") &&
-                        typeof option.current === "boolean" &&
-                        typeof option.rating === "number" &&
-                        (option.removalRating === null ||
-                            typeof option.removalRating === "number"),
-                ),
-        ) &&
-        fieldErrors(page.errors) &&
-        Array.isArray(page.messages) &&
-        page.messages.every(
-            (message) =>
-                typeof message.text === "string" &&
-                ["success", "error", "warning", "info"].includes(message.tone),
-        )
+        !event.defaultPrevented &&
+        event.button === 0 &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.shiftKey &&
+        !event.altKey
+    );
+}
+
+function outstanding(
+    blocks: ChoiceWorkflowProps["blocks"],
+    selected: Record<string, string>,
+) {
+    const required = new Map<string, ChoiceQuestion>();
+    for (const block of blocks ?? []) {
+        if (block.skippable) continue;
+        for (const q of block.questions)
+            if (!q.settled && !selected[q.key]) required.set(q.key, q);
+    }
+    const open = Array.from(required.values());
+    return new Intl.ListFormat("en-GB").format(
+        open.map((q) =>
+            open.some((other) => other.key !== q.key && other.label === q.label)
+                ? q.label + " for " + q.bearer
+                : q.label,
+        ),
     );
 }
 
@@ -625,8 +402,10 @@ export function ChoiceWorkflow(
     initial: ChoiceWorkflowProps & {
         onNavigate?: (url: string) => void;
         onReload?: () => void;
+        navigation?: ChoiceNavigation;
     },
 ) {
+    const { navigation } = initial;
     const [refreshed, setRefreshed] = useState<ChoiceWorkflowProps | null>(
         null,
     );
@@ -641,15 +420,17 @@ export function ChoiceWorkflow(
     const formRef = useRef<HTMLFormElement>(null);
     useLayoutEffect(() => {
         const form = formRef.current;
-        if (refreshed && form && !form.contains(document.activeElement))
+        if (refreshed?.dialog && form && !form.contains(document.activeElement))
             form.querySelector<HTMLElement>(
                 "button:not([disabled]), input:not([type=hidden]):not([disabled])",
             )?.focus();
     }, [refreshed]);
     const ownRollId = useId();
     const [busyControl, setBusyControl] = useState<string | null>(null);
-    const [arrivalRecovery] = useState(() => prepareArrivalRecovery(props));
-    const [command] = useState(() => recoveryCommand(props));
+    const [arrivalRecovery, setArrivalRecovery] = useState(() =>
+        prepareArrivalRecovery(props),
+    );
+    const [command, setCommand] = useState(() => recoveryCommand(props));
     const [restoring, setRestoring] = useState(false);
     const restoreRequested = useRef(false);
     const reload = useCallback(() => {
@@ -667,6 +448,16 @@ export function ChoiceWorkflow(
         return () => window.removeEventListener("pageshow", restore);
     }, [props.blocks, reload]);
     const submittedIntent = useRef("");
+    const control = useRef<HTMLElement | null>(null);
+    const savedTarget = useRef("");
+    function adopt(page: ChoiceWorkflowProps) {
+        const recovery = prepareArrivalRecovery(page);
+        setCommand(recoveryCommand(page));
+        setArrivalRecovery(recovery);
+        setRefreshed(page);
+        workflow.setValues(recovery.values);
+        setShowFieldErrors(false);
+    }
     const workflow = useWorkflowForm({
         ...props,
         commandHref: command.href,
@@ -678,7 +469,12 @@ export function ChoiceWorkflow(
                       __choice_command: props.commandHref,
                   }
                 : arrivalRecovery.values,
-        optionalRecoveryFields: ["summary", "__choice_command"],
+        optionalRecoveryFields: [
+            "summary",
+            "__choice_command",
+            "__choice_scope",
+            "__choice_revision",
+        ],
         initialConflict: props.terminal,
         interpret(status, data) {
             if (status === 200 && props.dialog && data.page !== undefined) {
@@ -690,11 +486,22 @@ export function ChoiceWorkflow(
                 return { kind: "completed" };
             }
             if (status === 200 && typeof data.nextUrl === "string") {
+                localUrl(data.nextUrl);
+                if (
+                    props.blocks &&
+                    ["choose", "remove"].includes(submittedIntent.current)
+                ) {
+                    keepSiblings(props, workflow.values, data.nextUrl);
+                }
                 retainArrivalReturn(
                     props,
                     data.nextUrl,
                     submittedIntent.current,
                 );
+                if (navigation) {
+                    savedTarget.current = data.nextUrl;
+                    return { kind: "completed" };
+                }
                 return { kind: "saved", nextUrl: data.nextUrl };
             }
             if (
@@ -712,12 +519,14 @@ export function ChoiceWorkflow(
             return null;
         },
         onComplete() {
+            if (navigation) {
+                navigation.saved(savedTarget.current, adopt, control.current);
+                return;
+            }
             const page = completedPage.current;
             if (!page) return;
             // Keep the mounted dialog while adopting fresh issued form values.
-            setRefreshed(page);
-            workflow.setValues(page.values);
-            setShowFieldErrors(false);
+            adopt(page);
             window.history.replaceState(
                 window.history.state,
                 "",
@@ -740,13 +549,26 @@ export function ChoiceWorkflow(
         arrivalRecovery.blocked ||
         command.blocked ||
         restoring;
+    function remember() {
+        try {
+            holdAnswers(props, values);
+        } catch {
+            // The confirmed choices remain available from Django.
+        }
+    }
+    useLayoutEffect(() => {
+        navigation?.lock(frozen, props.blocks ? remember : undefined);
+    });
     function update(name: string, value: string) {
+        workflow.clearFieldError(name);
         workflow.setValues((current) => ({ ...current, [name]: value }));
     }
     function save(event: FormEvent<HTMLFormElement>) {
         if (
             arrivalRecovery.blocked ||
             command.blocked ||
+            navigation?.loading ||
+            workflow.pending ||
             restoreRequested.current
         ) {
             event.preventDefault();
@@ -760,6 +582,7 @@ export function ChoiceWorkflow(
             }
         }
         const submitter = (event.nativeEvent as SubmitEvent).submitter;
+        control.current = submitter;
         setBusyControl(
             submitter instanceof HTMLElement
                 ? (submitter.dataset.busyId ?? null)
@@ -822,55 +645,27 @@ export function ChoiceWorkflow(
             }
             workflow.setValues(next);
         }
-        window.history.replaceState(
-            window.history.state,
-            "",
-            props.recoveryHref,
-        );
+        if (navigation) navigation.stamp(props.recoveryHref);
+        else
+            window.history.replaceState(
+                window.history.state,
+                "",
+                props.recoveryHref,
+            );
         return workflow.save(event);
     }
     function leave(url: string) {
         if (frozen) return;
-        (props.onNavigate ?? ((href) => window.location.assign(href)))(url);
+        (
+            navigation?.follow ??
+            props.onNavigate ??
+            ((href) => window.location.assign(href))
+        )(url);
     }
     function openArrivalRoll(url: string, question: string) {
         if (frozen || !formRef.current || !arrivalRecovery.draftKey) return;
         try {
-            const retained = new URLSearchParams();
-            new FormData(formRef.current).forEach((value, name) =>
-                retained.append(name, String(value)),
-            );
-            retained.delete("csrfmiddlewaretoken");
-            retained.set("__workflow_rejected", "1");
-            retained.set(
-                "__arrival_baseline",
-                JSON.stringify(
-                    Object.fromEntries(
-                        props
-                            .blocks!.flatMap((block) => block.questions)
-                            .map((question) => [
-                                question.key,
-                                questionState(question),
-                            ]),
-                    ),
-                ),
-            );
-            retained.set(
-                "__arrival_path",
-                new URL(props.action, window.location.href).pathname,
-            );
-            sessionStorage.setItem(
-                arrivalRecovery.draftKey,
-                retained.toString(),
-            );
-            sessionStorage.setItem(
-                `${props.recoveryKey}:nested`,
-                JSON.stringify({
-                    draftKey: arrivalRecovery.draftKey,
-                    question,
-                    picker: new URL(url, window.location.href).pathname,
-                }),
-            );
+            holdAnswers(props, values, { url, question });
         } catch {
             workflow.recoverAt(url, formRef.current);
             return;
@@ -878,57 +673,110 @@ export function ChoiceWorkflow(
         leave(url);
     }
     const visibleErrors = showFieldErrors ? workflow.errors : {};
+    const rollErrors = props.rollTable ? visibleErrors.rolled : undefined;
+    const manual = useRef<HTMLInputElement>(null);
+    useEffect(() => {
+        if (!frozen && rollErrors?.length) manual.current?.focus();
+    }, [rollErrors, frozen]);
+    const unplaced = Object.entries(visibleErrors).filter(
+        ([key, messages]) =>
+            messages !== rollErrors &&
+            !(key === "thing" && props.offer && !props.offer.empty) &&
+            !props.blocks?.some((block) =>
+                block.questions.some(
+                    (q) => key === "selection:" + q.key && !q.offer.empty,
+                ),
+            ),
+    );
+    const issues =
+        Object.values(visibleErrors).filter((messages) => messages.length)
+            .length - unplaced.filter(([, messages]) => messages.length).length;
     const hasErrors =
         !!workflow.notice ||
-        Object.values(visibleErrors).some((messages) => messages.length > 0);
+        unplaced.some(([, messages]) => messages.length) ||
+        workflow.uncertain;
     const errors = hasErrors ? (
-        <div ref={workflow.summary} tabIndex={-1} role="alert">
-            {workflow.notice && <Alert tone="error">{workflow.notice}</Alert>}
-            {Object.entries(visibleErrors).map(([name, messages]) => (
-                <FieldErrors key={name} errors={messages} />
-            ))}
-            {workflow.uncertain && !workflow.conflicted && (
-                <p>
-                    Submitted choice:{" "}
-                    {values.summary || "Original selected choices"}
-                </p>
-            )}
-            {workflow.uncertain && !workflow.conflicted && (
-                <Button
-                    type="submit"
-                    variant="success"
-                    disabled={workflow.pending || restoring || command.blocked}
-                >
-                    Retry save
-                </Button>
-            )}
-            {workflow.conflicted && (
-                <Button
-                    type="button"
-                    variant="primary"
-                    disabled={restoring || command.blocked}
-                    onClick={() => workflow.review(props.back)}
-                >
-                    Return to gang
-                </Button>
-            )}
-            {!!workflow.notice && !workflow.conflicted && !workflow.pending && (
-                <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={restoring || command.blocked}
-                    onClick={() => {
-                        if (formRef.current)
-                            workflow.recoverAt(
-                                props.signInHref,
-                                formRef.current,
-                            );
-                    }}
-                >
-                    Sign in again
-                </Button>
-            )}
-        </div>
+        <Alert
+            ref={workflow.summary}
+            tabIndex={-1}
+            dismissible={false}
+            tone="error"
+        >
+            <Stack spacing="compact">
+                {workflow.notice && <p>{workflow.notice}</p>}
+                {unplaced.map(([name, messages]) => (
+                    <div key={name}>
+                        {messages.map((message, index) => (
+                            <p key={index}>{message}</p>
+                        ))}
+                    </div>
+                ))}
+                {workflow.uncertain && !workflow.conflicted && (
+                    <p>
+                        Submitted choice:{" "}
+                        {values.summary || "Original selected choices"}
+                    </p>
+                )}
+                {(workflow.uncertain || workflow.notice) && (
+                    <InlineGroup>
+                        {workflow.uncertain && !workflow.conflicted && (
+                            <Button
+                                type="submit"
+                                variant="success"
+                                disabled={
+                                    workflow.pending ||
+                                    restoring ||
+                                    command.blocked
+                                }
+                            >
+                                Retry save
+                            </Button>
+                        )}
+                        {workflow.conflicted && (
+                            <Button
+                                type="button"
+                                variant="primary"
+                                disabled={restoring || command.blocked}
+                                onClick={() =>
+                                    workflow.review(
+                                        navigation
+                                            ? () => {
+                                                  remember();
+                                                  navigation.follow(
+                                                      props.recoveryHref,
+                                                  );
+                                              }
+                                            : props.back,
+                                    )
+                                }
+                            >
+                                {navigation
+                                    ? "Review choices"
+                                    : "Return to gang"}
+                            </Button>
+                        )}
+                        {!!workflow.notice &&
+                            !workflow.conflicted &&
+                            !workflow.pending && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    disabled={restoring || command.blocked}
+                                    onClick={() => {
+                                        if (formRef.current)
+                                            workflow.recoverAt(
+                                                props.signInHref,
+                                                formRef.current,
+                                            );
+                                    }}
+                                >
+                                    Sign in again
+                                </Button>
+                            )}
+                    </InlineGroup>
+                )}
+            </Stack>
+        </Alert>
     ) : null;
     const hidden = (
         <>
@@ -942,19 +790,39 @@ export function ChoiceWorkflow(
             ))}
         </>
     );
-    const canContinue =
-        isArrivals &&
-        props.blocks!.every(
-            (block) =>
-                block.skippable ||
-                block.questions.every(
-                    (question) => question.settled || !!selected[question.key],
-                ),
-        );
+    const remaining = outstanding(props.blocks, selected);
+    const canContinue = isArrivals && !remaining;
+    function follow(event: MouseEvent<HTMLAnchorElement>) {
+        if (frozen) {
+            event.preventDefault();
+            return;
+        }
+        if (navigation && ordinaryClick(event)) {
+            event.preventDefault();
+            leave(event.currentTarget.href);
+        }
+    }
     const actions = (
-        <FormActions>
-            {isArrivals ? (
+        <FormActions
+            issueCount={workflow.uncertain ? 0 : issues}
+            issueRef={
+                hasErrors || rollErrors?.length ? undefined : workflow.summary
+            }
+        >
+            <ButtonLink href={props.back} variant="ghost" onClick={follow}>
+                Cancel
+            </ButtonLink>
+            {props.recoveryOnly ? null : isArrivals ? (
                 <>
+                    {props.skipHref && (
+                        <ButtonLink
+                            href={props.skipHref}
+                            variant="ghost"
+                            onClick={follow}
+                        >
+                            Skip
+                        </ButtonLink>
+                    )}
                     <Button
                         type="submit"
                         variant="success"
@@ -963,32 +831,12 @@ export function ChoiceWorkflow(
                     >
                         Continue
                     </Button>
-                    {props.skipHref && (
-                        <ButtonLink
-                            href={props.skipHref}
-                            variant="ghost"
-                            onClick={(event) => {
-                                if (frozen) event.preventDefault();
-                            }}
-                        >
-                            Skip
-                        </ButtonLink>
-                    )}
                 </>
             ) : props.offer && !props.offer.takesSeveral ? (
                 <Button type="submit" variant="success" disabled={frozen}>
                     Save
                 </Button>
             ) : null}
-            <ButtonLink
-                href={props.back}
-                variant="ghost"
-                onClick={(event) => {
-                    if (frozen) event.preventDefault();
-                }}
-            >
-                Cancel
-            </ButtonLink>
         </FormActions>
     );
     const content = (
@@ -1025,9 +873,9 @@ export function ChoiceWorkflow(
                             className={recipes.arrivalBlock.root}
                         >
                             <div className={recipes.arrivalBlock.header}>
-                                <h2 className={recipes.arrivalBlock.heading}>
+                                <SectionHeading level={2} variant="prominent">
                                     {block.heading}
-                                </h2>
+                                </SectionHeading>
                                 {block.description && (
                                     <div
                                         className={
@@ -1076,12 +924,9 @@ export function ChoiceWorkflow(
                                                 recipes.arrivalQuestion.header
                                             }
                                         >
-                                            <h3
+                                            <SectionHeading
+                                                level={3}
                                                 id={question.headingId}
-                                                className={
-                                                    recipes.arrivalQuestion
-                                                        .heading
-                                                }
                                             >
                                                 {question.label}{" "}
                                                 <span
@@ -1092,8 +937,18 @@ export function ChoiceWorkflow(
                                                 >
                                                     for {question.bearer}
                                                 </span>
-                                            </h3>
-                                            {question.chosen ? (
+                                            </SectionHeading>
+                                            {selected[question.key] ? (
+                                                <p
+                                                    className={
+                                                        recipes.arrivalQuestion
+                                                            .status
+                                                    }
+                                                >
+                                                    Continue to save this
+                                                    choice.
+                                                </p>
+                                            ) : question.chosen ? (
                                                 <p
                                                     className={
                                                         recipes.arrivalQuestion
@@ -1122,11 +977,17 @@ export function ChoiceWorkflow(
                                                             .status
                                                     }
                                                 >
-                                                    You can roll for this
-                                                    choice.{" "}
                                                     <Link
                                                         href={question.rollHref}
                                                         onClick={(event) => {
+                                                            if (frozen)
+                                                                return event.preventDefault();
+                                                            if (
+                                                                !ordinaryClick(
+                                                                    event,
+                                                                )
+                                                            )
+                                                                return;
                                                             event.preventDefault();
                                                             openArrivalRoll(
                                                                 question.rollHref,
@@ -1134,14 +995,18 @@ export function ChoiceWorkflow(
                                                             );
                                                         }}
                                                     >
-                                                        Roll on its own page
-                                                    </Link>{" "}
-                                                    and come back here.
+                                                        Roll for this choice
+                                                    </Link>
                                                 </p>
                                             )}
                                         </div>
                                         <Offer
                                             offer={question.offer}
+                                            errors={
+                                                visibleErrors[
+                                                    "selection:" + question.key
+                                                ]
+                                            }
                                             name={`display-${index}-${question.key}`}
                                             question={question.key}
                                             labelledBy={question.headingId}
@@ -1159,15 +1024,18 @@ export function ChoiceWorkflow(
                                                 ""
                                             }
                                             frozen={frozen}
-                                            change={(value) =>
+                                            change={(value) => {
+                                                workflow.clearFieldError(
+                                                    "selection:" + question.key,
+                                                );
                                                 update(
                                                     "selection",
                                                     JSON.stringify({
                                                         ...selected,
                                                         [question.key]: value,
                                                     }),
-                                                )
-                                            }
+                                                );
+                                            }}
                                         />
                                     </div>
                                 </FormSection>
@@ -1176,7 +1044,7 @@ export function ChoiceWorkflow(
                     ))}
                     {!canContinue && (
                         <p className={recipes.nextPage.hint}>
-                            Choose {props.outstanding} to continue.
+                            Choose {remaining} to continue.
                         </p>
                     )}
                 </div>
@@ -1289,12 +1157,23 @@ export function ChoiceWorkflow(
                                         }
                                     >
                                         <Input
+                                            ref={manual}
                                             type="number"
                                             inputMode="numeric"
                                             value={values.rolled || ""}
                                             disabled={frozen}
                                             placeholder={`Your own roll (${props.rollTable.lowest}–${props.rollTable.highest})`}
                                             aria-label="The roll you made yourself"
+                                            aria-invalid={
+                                                rollErrors?.length
+                                                    ? true
+                                                    : undefined
+                                            }
+                                            aria-describedby={
+                                                rollErrors?.length
+                                                    ? ownRollId + "-errors"
+                                                    : undefined
+                                            }
                                             onChange={(event) =>
                                                 update(
                                                     "rolled",
@@ -1331,6 +1210,12 @@ export function ChoiceWorkflow(
                                     </Button>
                                 </div>
                             </div>
+                            {rollErrors?.length ? (
+                                <FieldErrors
+                                    id={ownRollId + "-errors"}
+                                    errors={rollErrors}
+                                />
+                            ) : null}
                         </FormSection>
                     )}
                     {(props.roll || props.rollTable) && (
@@ -1350,6 +1235,7 @@ export function ChoiceWorkflow(
                             <Offer
                                 offer={props.offer}
                                 name="display-choice"
+                                errors={visibleErrors.thing}
                                 value={values.thing || ""}
                                 frozen={frozen}
                                 change={(value) => {
@@ -1394,9 +1280,12 @@ export function ChoiceWorkflow(
             </BusyControlScope>
         );
     return (
-        <BusyControlScope value={workflow.pending ? busyControl : null}>
+        <BusyControlScope
+            value={workflow.pending || navigation?.loading ? busyControl : null}
+        >
             <WorkflowPage
                 ref={formRef}
+                headingRef={navigation?.heading}
                 title={props.title}
                 lead={props.lead}
                 action={props.action}
@@ -1407,7 +1296,11 @@ export function ChoiceWorkflow(
                     <Breadcrumbs
                         items={[
                             { label: <UserLink {...props.owner} /> },
-                            { label: props.gangName, href: props.back },
+                            {
+                                label: props.gangName,
+                                href: props.back,
+                                onClick: follow,
+                            },
                             { label: props.title },
                         ]}
                     />

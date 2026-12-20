@@ -234,7 +234,7 @@ def _choice_feedback(request, gang, result, *, inline=False):
 
 @login_required
 @never_cache
-@vary_on_headers("Accept")
+@vary_on_headers("Accept", "HX-Request")
 @require_http_methods(["GET", "POST"])
 def choose(request, pk, slot):
     """Only the current gang owner may inspect or resolve a computed choice."""
@@ -243,6 +243,11 @@ def choose(request, pk, slot):
 
     gang = _own_gang_or_404(request, pk)
     here, back, returning = _choice_addresses(request, gang, slot)
+    as_json = (
+        request.method == "GET"
+        and request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    )
     result = None
     if request.method == "POST":
         result = choice_workflow.change(
@@ -273,21 +278,23 @@ def choose(request, pk, slot):
     if found:
         battle_action = battle_action_for_slot(found.anchor)
         if battle_action is not None:
-            return redirect(
+            destination = reverse(
                 "n26-action-flow",
-                pk=battle_action.fighter_id,
-                record_id=battle_action.pk,
-                step="resume",
+                kwargs={
+                    "pk": battle_action.fighter_id,
+                    "record_id": battle_action.pk,
+                    "step": "resume",
+                },
+            )
+            return (
+                JsonResponse({"nextUrl": destination})
+                if as_json
+                else redirect(destination)
             )
         if request.GET.get("dialog") == "campaign":
             table = request.GET.get("display") in {"table", "sheet"}
             _campaign_label_or_404(gang, found, active_only=table)
-            if (
-                request.method == "GET"
-                and table
-                and request.get_preferred_type(["text/html", "application/json"])
-                == "application/json"
-            ):
+            if table and as_json:
                 return JsonResponse(
                     choice_display.table_label(
                         request,
@@ -313,6 +320,8 @@ def choose(request, pk, slot):
         terminal=bool(result and result.terminal),
         context=context,
     )
+    if as_json and not props["dialog"]:
+        return JsonResponse({"page": props})
     template = (
         "n26/includes/campaign_label_dialog.html"
         if props["dialog"]

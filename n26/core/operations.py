@@ -3369,7 +3369,7 @@ class Operation:
         if rolled is None:
             rolled = Dice.roll(dice, rng)
         elif rolled not in Dice.rolls(dice):
-            raise Refusal(f"You cannot roll {rolled} on a {dice.label}.")
+            raise FieldRefusal("rolled", f"You cannot roll {rolled} on a {dice.label}.")
         else:
             note = note or ROLL_ENTERED
         status_revision = None
