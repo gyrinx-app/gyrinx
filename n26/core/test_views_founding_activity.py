@@ -9,6 +9,7 @@ is checked by.
 """
 
 import pytest
+from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 from django.db import IntegrityError, transaction
 from django.urls import reverse
@@ -287,10 +288,12 @@ class TestTheSquareOnTheGangPage:
 
     def test_the_action_is_marked(self, client, gang):
         """Use the same founding symbol on the activity, cards and allowance block."""
-        body = client.get(sheet(gang)).content.decode()
-        title = body.index("Spend founding TP")
-
-        assert MARK in body[body.rindex("<h3", 0, title) : title]
+        page = BeautifulSoup(client.get(sheet(gang)).content, "html.parser")
+        shortcut = page.select_one('a[href="#roster-activities"]')
+        title = page.select_one('[role="region"][aria-label="Actions"] h3')
+        for label in (shortcut, title):
+            assert label.get_text(strip=True) == "Spend founding TP"
+            assert label.find(class_=MARK)
 
     def test_the_title_is_followed_by_what_the_action_allows(self, client, gang):
         body = client.get(sheet(gang)).content.decode()
@@ -458,8 +461,6 @@ class TestTheStoryUnderIt:
         client.force_login(tester)
 
     def panel(self, client, gang):
-        from bs4 import BeautifulSoup
-
         document = BeautifulSoup(client.get(sheet(gang)).content, "html.parser")
         return document.select_one('[role="region"][aria-label="Actions"]')
 

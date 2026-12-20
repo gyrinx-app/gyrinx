@@ -20,6 +20,9 @@
                     <c-n26.action-links class="text-sm{% if not gang_sheet.campaign.sequence %} n26-roster-shortcuts{% endif %}">
                         {% if gang_sheet.activities.founding %}
                             <c-n26.action-link href="#roster-activities">
+                                <c-slot name="icon">
+                                    <c-n26.founding-mark />
+                                </c-slot>
                                 {{ gang_sheet.activities.founding.title }}
                             </c-n26.action-link>
                         {% endif %}

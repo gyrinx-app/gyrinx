@@ -532,6 +532,9 @@ it("reviews current allowances before starting and completing founding", async (
     expect(await screen.findByText("Vex · 4 TP left")).toBeTruthy();
     await user.click(dialogButton("Start action"));
     await screen.findByRole("button", { name: "Complete" });
+    expect(link("Spend founding TP").getAttribute("href")).toBe(
+        "#roster-activities",
+    );
     expect(
         (button("Set up Trading Post visit →") as HTMLButtonElement).disabled,
     ).toBe(true);

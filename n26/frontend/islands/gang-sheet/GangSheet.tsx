@@ -25,6 +25,7 @@ import {
     QuickSwitcher,
     UserLink,
 } from "../../ui";
+import { FoundingMark } from "../../ui/ModelCard";
 import { Share } from "../../ui/Share";
 import { StatusDialog } from "../../ui/StatusDialog";
 import { Sidebar } from "./Sidebar";
@@ -99,7 +100,10 @@ function OpenWork({ sheet }: { sheet: Sheet }) {
             <ActionLinks>
                 {activities?.founding && (
                     <Link href="#roster-activities">
-                        {activities.founding.title}
+                        <span className="inline-flex items-center gap-1">
+                            <FoundingMark />
+                            {activities.founding.title}
+                        </span>
                     </Link>
                 )}
                 {activities?.visit && (

@@ -785,9 +785,9 @@ class TestTheShellStillDraws:
     def test_the_gang_shell_draws_the_activities_square(self, reader):
         response = reader.get("/n26/design/shell/gang/")
         page = BeautifulSoup(response.content, "html.parser")
-        # The header also names the stash balance. Compare the cards in the roster.
-        roster = page.select_one(".n26-roster-grid")
-        labels = list(roster.stripped_strings)
+        # The header and the section links also name the stash.
+        management = page.select_one('aside[aria-label="Gang management"]')
+        labels = list(management.stripped_strings)
         assert "Complete action" in labels
         assert labels.index("Spend founding TP") < labels.index("Stash")
 
