@@ -21,7 +21,7 @@ status_hx needs the host in n26/includes/status_dialogs.html.
     mode="gang"
     :htmx="False"
     :tabs="True"
-    :react_panels="False"
+    :sheet_panels="False"
     notes_href=""
     lore_href=""
     status_href=""
@@ -163,10 +163,8 @@ status_hx needs the host in n26/includes/status_dialogs.html.
         </a>
     {% endif %}
 
-    {% if card.id and tabs and react_panels %}
-        {% model_card_panel_props card mode notes_href lore_href as panels %}
-        {% react_host "model-card-tabs" panels %}
-            <div class="n26-model-card-fallback">
+    {% if card.id and tabs and sheet_panels %}
+            <div class="n26-model-card-fallback" data-member="{{ card.id }}">
                 <div class="grid grid-cols-3 gap-0 border-b border-box-border bg-ink-100 p-1 dark:bg-ink-800">
                     {% model_card_fallback_labels card as fallback_labels %}
                     {% for panel in fallback_labels %}
@@ -184,9 +182,7 @@ status_hx needs the host in n26/includes/status_dialogs.html.
                     {% endfor %}
                 </div>
                 <div data-panel="card">
-                    {% static_fallback %}
                         <c-n26.model-card.body :card="card" mode="{{ mode }}" :htmx="htmx" />
-                    {% endstatic_fallback %}
                 </div>
                 <div data-panel="lore">
                     <c-n26.model-card.prose href="{{ lore_href }}" empty="Nothing written yet.">
@@ -199,7 +195,6 @@ status_hx needs the host in n26/includes/status_dialogs.html.
                     </c-n26.model-card.prose>
                 </div>
             </div>
-        {% endreact_host %}
     {% elif card.id and tabs %}
         <div class="n26-card-tabs">
             <c-ui.tabs variant="segmented" size="sm" :fill="True">

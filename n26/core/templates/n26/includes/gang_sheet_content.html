@@ -9,240 +9,221 @@
             {% endif %}
         {% endreact_host %}
     {% endif %}
-    {% badge_for gang.owner as owner_badge %}
-    <c-n26.view.gang-sheet :sheet="sheet"
-                           trade_points_href="{{ trade_points_href }}"
-                           credits_href="{{ credits_href }}"
-                           owner="{{ gang.owner.username }}"
-                           owner_href="{% url 'user-profile' gang.owner.username %}"
-                           owner_flair_label="{{ owner_badge.description }}"
-                           gangs_href="{% url 'n26-dashboard' %}">
-        {% if budget_notice or tactics_notice %}
-            <c-slot name="budget_notice">
-                {% if tactics_notice %}
-                    <c-ui.alert variant="warning"
-                                title="Too many Gang Tactics"
-                                class="{% if budget_notice %}mb-3{% endif %}">
-                        <p>
-                            {{ tactics_notice }}
-                            <c-n26.link href="{% url 'n26-gang-tactics' gang.pk %}">See Gang Tactics</c-n26.link>
-                        </p>
-                    </c-ui.alert>
-                {% endif %}
-                {% if budget_notice %}
-                    <c-ui.alert variant="{{ budget_notice.variant }}"
-                                title="{{ budget_notice.title }}"
-                                class="relative pr-12">
-                        <form method="post"
-                              action="{% url 'n26-dismiss-campaign-budget' gang.pk %}"
-                              class="absolute right-3 top-3">
-                            {% csrf_token %}
-                            <input type="hidden"
-                                   name="notice_signature"
-                                   value="{{ budget_notice.dismiss_signature }}">
-                            <button type="submit"
-                                    aria-label="Dismiss budget notice"
-                                    class="inline-flex cursor-pointer p-1 opacity-70 transition-opacity hover:opacity-100 focus-ring">
-                                <c-n26.icon name="x" class="size-4" />
-                            </button>
-                        </form>
-                        <p>{{ budget_notice.lead }}</p>
-                        {% if budget_notice.show_budget_options %}
-                            <div class="mt-3 flex flex-wrap items-center gap-2">
-                                {% if budget_notice.budget is not None %}
-                                    <form method="post" action="{% url 'n26-use-campaign-budget' gang.pk %}">
-                                        {% csrf_token %}
-                                        <c-ui.button type="submit" variant="success">
-                                            Use campaign budget — {{ budget_notice.budget }}¢
-                                        </c-ui.button>
-                                    </form>
-                                {% endif %}
-                                <c-ui.button variant="ghost"
-                                             href="{% url 'n26-edit-gang' gang.pk %}#starting-credits">Use a custom budget</c-ui.button>
-                            </div>
-                        {% endif %}
-                    </c-ui.alert>
-                {% endif %}
-            </c-slot>
-        {% endif %}
-        {% comment %}
+    {% react_host "gang-sheet" gang_sheet %}
+        {% static_fallback %}
+        {% badge_for gang.owner as owner_badge %}
+        <c-n26.view.gang-sheet :sheet="sheet"
+                               trade_points_href="{{ trade_points_href }}"
+                               credits_href="{{ credits_href }}"
+                               owner="{{ gang.owner.username }}"
+                               owner_href="{{ gang_sheet.owner.href }}"
+                               owner_flair_label="{{ owner_badge.description }}"
+                               gangs_href="{% url 'n26-dashboard' %}">
+            {% if budget_notice or tactics_notice %}
+                <c-slot name="budget_notice">
+                    {% if tactics_notice %}
+                        <c-ui.alert variant="warning"
+                                    title="Too many Gang Tactics"
+                                    class="{% if budget_notice %}mb-3{% endif %}">
+                            <p>
+                                {{ tactics_notice }}
+                                <c-n26.link href="{% url 'n26-gang-tactics' gang.pk %}">See Gang Tactics</c-n26.link>
+                            </p>
+                        </c-ui.alert>
+                    {% endif %}
+                    {% if budget_notice %}
+                        <c-ui.alert variant="{{ budget_notice.variant }}"
+                                    title="{{ budget_notice.title }}"
+                                    class="relative pr-12">
+                            <form method="post"
+                                  action="{% url 'n26-dismiss-campaign-budget' gang.pk %}"
+                                  class="absolute right-3 top-3">
+                                {% csrf_token %}
+                                <input type="hidden"
+                                       name="notice_signature"
+                                       value="{{ budget_notice.dismiss_signature }}">
+                                <button type="submit"
+                                        aria-label="Dismiss budget notice"
+                                        class="inline-flex cursor-pointer p-1 opacity-70 transition-opacity hover:opacity-100 focus-ring">
+                                    <c-n26.icon name="x" class="size-4" />
+                                </button>
+                            </form>
+                            <p>{{ budget_notice.lead }}</p>
+                            {% if budget_notice.show_budget_options %}
+                                <div class="mt-3 flex flex-wrap items-center gap-2">
+                                    {% if gang_sheet.budget.useHref %}
+                                        <form method="post" action="{% url 'n26-use-campaign-budget' gang.pk %}">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="request_key" value="{{ native_key }}">
+                                            <input type="hidden"
+                                                   name="revision"
+                                                   value="{{ gang_sheet.budget.revision }}">
+                                            <c-ui.button type="submit" variant="success">
+                                                Use campaign budget — {{ budget_notice.budget }}¢
+                                            </c-ui.button>
+                                        </form>
+                                    {% endif %}
+                                    <c-ui.button variant="ghost"
+                                                 href="{% url 'n26-edit-gang' gang.pk %}#starting-credits">Use a custom budget</c-ui.button>
+                                </div>
+                            {% endif %}
+                        </c-ui.alert>
+                    {% endif %}
+                </c-slot>
+            {% endif %}
+            {% comment %}
         Reuse the memoised gang-switcher results for both controls, with distinct
         accessible names.
-        {% endcomment %}
-        {% if yours %}
-            <c-slot name="switcher">
-                {% gang_switcher gang named=False menu_label="Your other gangs" as heading_gangs_ %}
-                <c-n26.quick-switcher.of :switcher="heading_gangs_" hotkey="r" />
-            </c-slot>
-        {% endif %}
-        {% comment %}
+            {% endcomment %}
+            {% if yours %}
+                <c-slot name="switcher">
+                    {% gang_switcher gang named=False menu_label="Your other gangs" as heading_gangs_ %}
+                    <c-n26.quick-switcher.of :switcher="heading_gangs_" hotkey="r" />
+                </c-slot>
+            {% endif %}
+            {% comment %}
         Resolve account badges through the platform registry and gang-type artwork
         through the library sanitiser.
-        {% endcomment %}
-        {% if owner_badge %}
-            <c-slot name="owner_flair">
-                {% badge_svg owner_badge %}
+            {% endcomment %}
+            {% if owner_badge %}
+                <c-slot name="owner_flair">
+                    {% badge_svg owner_badge %}
+                </c-slot>
+            {% endif %}
+            <c-slot name="share">
+                <c-n26.share url="{% url 'n26-gang' gang.pk %}" />
             </c-slot>
-        {% endif %}
-        <c-slot name="share">
-            <c-n26.share url="{% url 'n26-gang' gang.pk %}" />
-        </c-slot>
-        <c-slot name="type_flair">
-            <c-n26.flair.gang-type :icon="gang.gang_type.artwork" />
-        </c-slot>
-        {% comment %}
+            <c-slot name="type_flair">
+                <c-n26.flair.gang-type :icon="gang.gang_type.artwork" />
+            </c-slot>
+            {% comment %}
         Create the detail-list slot only when it has content, avoiding empty elements
         that add layout gaps.
-        {% endcomment %}
-        {% if sheet.rules or sheet.choices or sheet.counters %}
-            <c-slot name="details">
-                <c-n26.detail-list>
-                    {% for row in sheet.detail_rows %}
-                        <c-n26.detail-list.row label="{{ row.label }}" :editable="False">
-                            {% include "n26/includes/row_parts.html" with parts=row.parts campaign_style=False slot_style=True %}
-                        </c-n26.detail-list.row>
-                    {% endfor %}
-                    {% comment %}
+            {% endcomment %}
+            {% if sheet.rules or sheet.choices or sheet.counters %}
+                <c-slot name="details">
+                    <c-n26.detail-list>
+                        {% for row in sheet.detail_rows %}
+                            <c-n26.detail-list.row label="{{ row.label }}" :editable="False">
+                                {% include "n26/includes/row_parts.html" with parts=row.parts campaign_style=False slot_style=True %}
+                            </c-n26.detail-list.row>
+                        {% endfor %}
+                        {% comment %}
                     Keep campaign-granted assets and counters under the campaign name to
                     identify their source.
-                    {% endcomment %}
-                </c-n26.detail-list>
-            </c-slot>
-        {% endif %}
-        {% comment %}
+                        {% endcomment %}
+                    </c-n26.detail-list>
+                </c-slot>
+            {% endif %}
+            {% comment %}
         Gang-level equipment purchases go to the stash. Model Equip controls purchase
         for that model instead.
-        {% endcomment %}
-        {% comment %}
+            {% endcomment %}
+            {% comment %}
         Hide owner actions from other readers. Signed-in readers may print or clone
         without changing the displayed gang.
-        {% endcomment %}
-        <c-slot name="campaign_state">
-            <c-n26.campaign-block :campaign="sheet.campaign"
-                                  :post_cycle="post_cycle_links.0"
-                                  :current_cycle="campaign_current_cycle" />
-        </c-slot>
-        {% if yours %}
-            <c-slot name="actions">
-                <c-ui.button size="sm"
-                             variant="primary"
-                             href="{% url 'n26-hire-fighter' gang.pk %}">
-                    Hire Fighters
-                </c-ui.button>
-            </c-slot>
-            <c-slot name="secondary_actions">
-                <c-n26.button-group>
-                    <c-ui.button size="sm" variant="default" href="{% url 'n26-edit-gang' gang.pk %}">
-                        Edit
-                    </c-ui.button>
-                    <c-ui.button size="sm"
-                                 variant="default"
-                                 href="{% url 'n26-print-setup' gang.pk %}">
-                        Print
-                    </c-ui.button>
-                    <c-n26.action-menu :items="more_actions"
-                                       label="More actions"
-                                       align="end"
-                                       :scriptless="True" />
-                </c-n26.button-group>
-            </c-slot>
-        {% elif may_print %}
-            <c-slot name="secondary_actions">
-                <c-n26.button-group>
-                    <c-ui.button size="sm"
-                                 variant="default"
-                                 href="{% url 'n26-print-setup' gang.pk %}">
-                        Print
-                    </c-ui.button>
-                    <c-n26.action-menu :items="more_actions"
-                                       label="More actions"
-                                       align="end"
-                                       :scriptless="True" />
-                </c-n26.button-group>
-            </c-slot>
-        {% else %}
-            {% comment %}
-            Keep public notes and lore links available to signed-out readers.
             {% endcomment %}
-            <c-slot name="secondary_actions">
-                <c-ui.button size="sm" variant="default" href="{% url 'n26-gang-notes' gang.pk %}">
-                    Notes
-                </c-ui.button>
-                <c-ui.button size="sm" variant="default" href="{% url 'n26-gang-lore' gang.pk %}">
-                    Lore
-                </c-ui.button>
+            <c-slot name="campaign_state">
+                <c-n26.campaign-block :campaign="sheet.campaign"
+                                      :post_cycle="post_cycle_links.0"
+                                      :current_cycle="campaign_current_cycle" />
             </c-slot>
-        {% endif %}
-        {% comment %}
-        Render the actions square only for the gang owner.
-        {% endcomment %}
-        {% if activities_square %}
-            <c-slot name="activities_square">
-                <c-n26.activities-square :square="activities_square" />
-            </c-slot>
-        {% endif %}
-        {% if yours %}
-            <c-slot name="stash_actions">
-                <c-n26.action-link href="{% url 'n26-equip-gang' gang.pk %}">Equip</c-n26.action-link>
-            </c-slot>
-            {% if credits_href %}
-                <c-slot name="stash_controls">
-                    <c-n26.action-link href="{{ credits_href }}">
-                        Manage credits
-                    </c-n26.action-link>
+            {% if yours %}
+                <c-slot name="actions">
+                    <c-ui.button size="sm"
+                                 variant="primary"
+                                 href="{% url 'n26-hire-fighter' gang.pk %}">
+                        Hire Fighters
+                    </c-ui.button>
+                </c-slot>
+                <c-slot name="secondary_actions">
+                    <c-n26.button-group>
+                        <c-ui.button size="sm" variant="default" href="{% url 'n26-edit-gang' gang.pk %}">
+                            Edit
+                        </c-ui.button>
+                        <c-ui.button size="sm"
+                                     variant="default"
+                                     href="{% url 'n26-print-setup' gang.pk %}">
+                            Print
+                        </c-ui.button>
+                        <c-n26.action-menu :items="more_actions"
+                                           label="More actions"
+                                           align="end"
+                                           :scriptless="True" />
+                    </c-n26.button-group>
+                </c-slot>
+            {% elif may_print %}
+                <c-slot name="secondary_actions">
+                    <c-n26.button-group>
+                        <c-ui.button size="sm"
+                                     variant="default"
+                                     href="{% url 'n26-print-setup' gang.pk %}">
+                            Print
+                        </c-ui.button>
+                        <c-n26.action-menu :items="more_actions"
+                                           label="More actions"
+                                           align="end"
+                                           :scriptless="True" />
+                    </c-n26.button-group>
+                </c-slot>
+            {% else %}
+                {% comment %}
+            Keep public notes and lore links available to signed-out readers.
+                {% endcomment %}
+                <c-slot name="secondary_actions">
+                    <c-ui.button size="sm" variant="default" href="{% url 'n26-gang-notes' gang.pk %}">
+                        Notes
+                    </c-ui.button>
+                    <c-ui.button size="sm" variant="default" href="{% url 'n26-gang-lore' gang.pk %}">
+                        Lore
+                    </c-ui.button>
                 </c-slot>
             {% endif %}
             {% comment %}
+        Render the actions square only for the gang owner.
+            {% endcomment %}
+            {% if activities_square %}
+                <c-slot name="activities_square">
+                    <c-n26.activities-square :square="activities_square"
+                                             :recovery="gang_sheet.activities.recovery"
+                                             :request_key="native_key" />
+                </c-slot>
+            {% endif %}
+            {% if yours %}
+                <c-slot name="stash_actions">
+                    <c-n26.action-link href="{% url 'n26-equip-gang' gang.pk %}">Equip</c-n26.action-link>
+                </c-slot>
+                {% if credits_href %}
+                    <c-slot name="stash_controls">
+                        <c-n26.action-link href="{{ credits_href }}">
+                            Manage credits
+                        </c-n26.action-link>
+                    </c-slot>
+                {% endif %}
+                {% comment %}
             Avoid repeating the open visit when the actions square displays it; keep
             starting a visit available from the stash.
-            {% endcomment %}
-            {% if not activities_square or not sheet.visiting_trading_post %}
-                <c-slot name="stash_notice">
-                    {% include "n26/includes/stash_trading_post.html" %}
-                </c-slot>
+                {% endcomment %}
+                {% if not activities_square or not sheet.visiting_trading_post %}
+                    <c-slot name="stash_notice">
+                        {% include "n26/includes/stash_trading_post.html" %}
+                    </c-slot>
+                {% endif %}
             {% endif %}
-        {% endif %}
-        <c-slot name="stash_empty">
-            Nothing in the stash yet.
-        </c-slot>
-        <c-slot name="members">
-            {% for member in sheet.models %}
-                <c-n26.model-card :card="member" :react_panels="True" mode="{{ card_mode }}" notes_href="{% if yours %}{% url 'n26-edit-fighter' member.id %}{% endif %}" lore_href="{% if yours %}{% url 'n26-edit-fighter' member.id %}{% endif %}" status_href="{% if may_mark %}{% if member.status == 'ransomed' %}?ransom={{ member.id }}{% else %}?status={{ member.id }}{% endif %}{% endif %}" :status_hx="True" owner_href="{{ member.owner_href }}">
-                    {% if yours %}
-                        <c-slot name="actions">
-                            <c-ui.button size="xs"
-                                         variant="ghost"
-                                         :compact="True"
-                                         href="{% url 'n26-equip' member.id %}">
-                                Equip
-                            </c-ui.button>
-                            <c-ui.button size="xs"
-                                         variant="ghost"
-                                         :compact="True"
-                                         href="{% url 'n26-edit-fighter' member.id %}">
-                                Edit
-                            </c-ui.button>
-                        </c-slot>
-                    {% endif %}
-                </c-n26.model-card>
-            {% endfor %}
-            {% comment %}
-            Dead models remain visible in a final roster group with no rating
-            contribution. Their controls still allow status correction and editing.
-            {% endcomment %}
-            {% if sheet.dead %}
-                <c-n26.divider label="Dead/Destroyed" class="col-span-full py-2" />
-                {% for member in sheet.dead %}
-                    <c-n26.model-card :card="member"
-                                      :react_panels="True"
-                                      mode="view"
-                                      notes_href="{% if yours %}{% url 'n26-edit-fighter' member.id %}{% endif %}"
-                                      lore_href="{% if yours %}{% url 'n26-edit-fighter' member.id %}{% endif %}"
-                                      status_href="{% if may_mark %}?status={{ member.id }}{% endif %}"
-                                      :status_hx="True"
-                                      owner_href="{{ member.owner_href }}">
+            <c-slot name="stash_empty">
+                Nothing in the stash yet.
+            </c-slot>
+            <c-slot name="members">
+                {% for member in sheet.models %}
+                    <c-n26.model-card :card="member" :sheet_panels="True" mode="{{ card_mode }}" notes_href="{% if yours %}{% url 'n26-edit-fighter' member.id %}{% endif %}" lore_href="{% if yours %}{% url 'n26-edit-fighter' member.id %}{% endif %}" status_href="{% if may_mark %}{% if member.status == 'ransomed' %}?ransom={{ member.id }}{% else %}?status={{ member.id }}{% endif %}{% endif %}" :status_hx="True" owner_href="{{ member.owner_href }}">
                         {% if yours %}
                             <c-slot name="actions">
+                                <c-ui.button size="xs"
+                                             variant="ghost"
+                                             :compact="True"
+                                             href="{% url 'n26-equip' member.id %}">
+                                    Equip
+                                </c-ui.button>
                                 <c-ui.button size="xs"
                                              variant="ghost"
                                              :compact="True"
@@ -253,83 +234,114 @@
                         {% endif %}
                     </c-n26.model-card>
                 {% endfor %}
-            {% endif %}
-        </c-slot>
-    </c-n26.view.gang-sheet>
-    {% if leaving %}
-        {% react_host "model-departure" leaving.workflow %}
-            {% if leaving.miniature %}
-                {% if leaving.kind == "delete" %}
-                    <c-n26.dialog :modal="False"
-                                  title="Delete {{ leaving.miniature.name }}?"
-                                  action="{% url 'n26-delete-fighter' leaving.miniature.pk %}"
-                                  cancel_url="{% url 'n26-gang' gang.pk %}"
-                                  submit_label="Delete everything"
-                                  submit_variant="danger">
-                        {% csrf_token %}
-                        <input type="hidden"
-                               name="request_key"
-                               value="{{ leaving.workflow.offer.requestKey }}">
-                        {% if leaving.purchase %}
-                            <p class="text-sm text-muted">
-                                This also deletes {{ leaving.purchase }}.
-                                Models leaving the roster: {{ leaving.models }}.
-                            </p>
-                        {% endif %}
-                        {% if leaving.stashable %}
-                            <c-slot name="actions">
-                                <c-ui.button type="submit" name="kit" value="stash" size="md">
-                                    {{ leaving.stash_label }}
-                                </c-ui.button>
-                            </c-slot>
-                        {% endif %}
-                    </c-n26.dialog>
-                {% else %}
-                    <c-n26.dialog :modal="False"
-                                  title="Refund {{ leaving.miniature.name }}?"
-                                  action="{% url 'n26-refund-fighter' leaving.miniature.pk %}"
-                                  cancel_url="{% url 'n26-gang' gang.pk %}"
-                                  submit_label="Refund {{ leaving.full_returned }}">
-                        {% csrf_token %}
-                        <input type="hidden"
-                               name="request_key"
-                               value="{{ leaving.workflow.offer.requestKey }}">
-                        {% if leaving.purchase %}
-                            <p class="text-sm text-muted">
-                                This also refunds {{ leaving.purchase }}.
-                                Models leaving the roster: {{ leaving.models }}.
-                            </p>
-                        {% endif %}
-                        {% if leaving.stashable %}
-                            <c-slot name="actions">
-                                <c-ui.button type="submit" name="kit" value="stash" size="md">
-                                    {{ leaving.stash_label }}
-                                </c-ui.button>
-                            </c-slot>
-                        {% endif %}
-                    </c-n26.dialog>
+                {% comment %}
+            Dead models remain visible in a final roster group with no rating
+            contribution. Their controls still allow status correction and editing.
+                {% endcomment %}
+                {% if sheet.dead %}
+                    <c-n26.divider label="Dead/Destroyed" class="col-span-full py-2" />
+                    {% for member in sheet.dead %}
+                        <c-n26.model-card :card="member"
+                                          :sheet_panels="True"
+                                          mode="view"
+                                          notes_href="{% if yours %}{% url 'n26-edit-fighter' member.id %}{% endif %}"
+                                          lore_href="{% if yours %}{% url 'n26-edit-fighter' member.id %}{% endif %}"
+                                          status_href="{% if may_mark %}?status={{ member.id }}{% endif %}"
+                                          :status_hx="True"
+                                          owner_href="{{ member.owner_href }}">
+                            {% if yours %}
+                                <c-slot name="actions">
+                                    <c-ui.button size="xs"
+                                                 variant="ghost"
+                                                 :compact="True"
+                                                 href="{% url 'n26-edit-fighter' member.id %}">
+                                        Edit
+                                    </c-ui.button>
+                                </c-slot>
+                            {% endif %}
+                        </c-n26.model-card>
+                    {% endfor %}
                 {% endif %}
-            {% elif leaving.workflow.reason %}
-                <p role="alert">{{ leaving.workflow.reason }}</p>
+            </c-slot>
+        </c-n26.view.gang-sheet>
+        {% if marking or ransoming %}
+            {% include "n26/includes/status_form.html" %}
+        {% endif %}
+    {% endstatic_fallback %}
+{% endreact_host %}
+{% if leaving %}
+    {% react_host "model-departure" leaving.workflow %}
+        {% if leaving.miniature %}
+            {% if leaving.kind == "delete" %}
+                <c-n26.dialog :modal="False"
+                              title="Delete {{ leaving.miniature.name }}?"
+                              action="{% url 'n26-delete-fighter' leaving.miniature.pk %}"
+                              cancel_url="{% url 'n26-gang' gang.pk %}"
+                              submit_label="Delete everything"
+                              submit_variant="danger">
+                    {% csrf_token %}
+                    <input type="hidden"
+                           name="request_key"
+                           value="{{ leaving.workflow.offer.requestKey }}">
+                    {% if leaving.purchase %}
+                        <p class="text-sm text-muted">
+                            This also deletes {{ leaving.purchase }}.
+                            Models leaving the roster: {{ leaving.models }}.
+                        </p>
+                    {% endif %}
+                    {% if leaving.stashable %}
+                        <c-slot name="actions">
+                            <c-ui.button type="submit" name="kit" value="stash" size="md">
+                                {{ leaving.stash_label }}
+                            </c-ui.button>
+                        </c-slot>
+                    {% endif %}
+                </c-n26.dialog>
+            {% else %}
+                <c-n26.dialog :modal="False"
+                              title="Refund {{ leaving.miniature.name }}?"
+                              action="{% url 'n26-refund-fighter' leaving.miniature.pk %}"
+                              cancel_url="{% url 'n26-gang' gang.pk %}"
+                              submit_label="Refund {{ leaving.full_returned }}">
+                    {% csrf_token %}
+                    <input type="hidden"
+                           name="request_key"
+                           value="{{ leaving.workflow.offer.requestKey }}">
+                    {% if leaving.purchase %}
+                        <p class="text-sm text-muted">
+                            This also refunds {{ leaving.purchase }}.
+                            Models leaving the roster: {{ leaving.models }}.
+                        </p>
+                    {% endif %}
+                    {% if leaving.stashable %}
+                        <c-slot name="actions">
+                            <c-ui.button type="submit" name="kit" value="stash" size="md">
+                                {{ leaving.stash_label }}
+                            </c-ui.button>
+                        </c-slot>
+                    {% endif %}
+                </c-n26.dialog>
             {% endif %}
-        {% endreact_host %}
-    {% endif %}
-    {% include "n26/includes/status_dialogs.html" with redrawn=False %}
-    {% if renaming %}
-        <c-n26.dialog title="Rename {{ renaming.name }}"
-                      action="{% url 'n26-rename-fighter' renaming.pk %}"
-                      cancel_url="{% url 'n26-gang' gang.pk %}"
-                      submit_label="Rename">
-            {% csrf_token %}
-            <c-ui.field label="Name" for="model-name">
-                <c-ui.input id="model-name"
-                            name="name"
-                            required
-                            maxlength="200"
-                            autocomplete="off"
-                            autofocus="autofocus"
-                            value="{{ renaming.name }}" />
-            </c-ui.field>
-        </c-n26.dialog>
-    {% endif %}
+        {% elif leaving.workflow.reason %}
+            <p role="alert">{{ leaving.workflow.reason }}</p>
+        {% endif %}
+    {% endreact_host %}
+{% endif %}
+{% if renaming %}
+    <c-n26.dialog title="Rename {{ renaming.name }}"
+                  action="{% url 'n26-rename-fighter' renaming.pk %}"
+                  cancel_url="{% url 'n26-gang' gang.pk %}"
+                  submit_label="Rename">
+        {% csrf_token %}
+        <c-ui.field label="Name" for="model-name">
+            <c-ui.input id="model-name"
+                        name="name"
+                        required
+                        maxlength="200"
+                        autocomplete="off"
+                        autofocus="autofocus"
+                        value="{{ renaming.name }}" />
+        </c-ui.field>
+    </c-n26.dialog>
+{% endif %}
 </div>

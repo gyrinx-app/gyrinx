@@ -1,0 +1,133 @@
+import { useContext, type MouseEvent } from "react";
+import {
+    ButtonLink,
+    CardControlsContext,
+    Icon,
+    Link,
+    ModelCard,
+    Text,
+    Tooltip,
+} from "../../ui";
+import { StatusTrigger } from "../../ui/ModelCard";
+import { ModelCardTabs, type ModelCardTabsProps } from "./ModelCardTabs";
+import type { Member } from "./sheet";
+
+export type OpenLink = (event: MouseEvent<HTMLAnchorElement>) => void;
+
+export function SheetMember({
+    member,
+    initialPanel,
+    csrfToken,
+    pending,
+    openStatus,
+    frozen,
+}: {
+    member: Member;
+    initialPanel?: ModelCardTabsProps["initialPanel"];
+    csrfToken: string;
+    pending: string;
+    openStatus: OpenLink;
+    frozen: boolean;
+}) {
+    const { card, editHref, equipHref, actions, ownerHref, ownedBy } = member;
+    const controls = useContext(CardControlsContext);
+    const { statusHref, statusLabel, statusColour } = card.stored;
+    return (
+        <ModelCard
+            card={card}
+            csrfToken={csrfToken}
+            frozen={frozen}
+            onChoiceVisibility={controls?.onChoiceVisibility}
+            ownerAction={
+                ownerHref &&
+                ownedBy && (
+                    <Tooltip size="sm" label={`Owned by ${ownedBy}`}>
+                        <ButtonLink
+                            size="xs"
+                            variant="ghost"
+                            compact
+                            href={ownerHref}
+                            aria-label={`Owned by ${ownedBy}`}
+                        >
+                            <span className="n26-icon-only">
+                                <Icon name="cat" className="size-3.5" />
+                            </span>
+                        </ButtonLink>
+                    </Tooltip>
+                )
+            }
+            statusAction={
+                statusHref ? (
+                    <StatusTrigger
+                        href={statusHref}
+                        label={statusLabel}
+                        colour={statusColour}
+                        pending={pending === statusHref}
+                        open={openStatus}
+                    />
+                ) : null
+            }
+            actions={
+                <>
+                    {equipHref && (
+                        <ButtonLink
+                            size="xs"
+                            variant="ghost"
+                            compact
+                            href={equipHref}
+                        >
+                            Equip
+                        </ButtonLink>
+                    )}
+                    {editHref && (
+                        <ButtonLink
+                            size="xs"
+                            variant="ghost"
+                            compact
+                            href={editHref}
+                        >
+                            Edit
+                        </ButtonLink>
+                    )}
+                </>
+            }
+        >
+            {actions.length > 0 && (
+                <Link
+                    href={editHref + "#actions"}
+                    tone="current"
+                    underline="none"
+                    className="flex items-center gap-2 border-b border-box-border bg-blue-50 px-4 py-2 hover:bg-blue-100/70 dark:bg-blue-950/20 dark:hover:bg-blue-950/35 [&>span]:flex [&>span]:min-w-0 [&>span]:flex-1 [&>span]:items-center [&>span]:gap-2"
+                    aria-label={`Actions available for ${card.name}: ${actions.join(", ")}`}
+                >
+                    <Icon
+                        name="circle-fading-arrow-up"
+                        className="size-4 shrink-0"
+                    />
+                    <Text
+                        as="span"
+                        variant="small-label"
+                        className="min-w-0 flex-1"
+                    >
+                        {actions.length > 1
+                            ? "Multiple actions available"
+                            : actions[0]}
+                    </Text>
+                    {actions.length === 1 && (
+                        <Text as="span" variant="caption">
+                            Available
+                        </Text>
+                    )}
+                    <Icon name="arrow-right" className="size-3.5 shrink-0" />
+                </Link>
+            )}
+            <ModelCardTabs
+                card={card}
+                notes={{ ...member.notes, editHref }}
+                lore={{ ...member.lore, editHref }}
+                csrfToken={csrfToken}
+                initialPanel={initialPanel}
+            />
+        </ModelCard>
+    );
+}

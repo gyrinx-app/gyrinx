@@ -252,13 +252,23 @@ def test_the_owner_sheets_use_async_counter_controls(client, setup):
             )
             assert not soup.find(id=f"n26-counter-{held.pk}")
             continue
+        props = island_props(str(soup), "gang-sheet")
+        counter = next(
+            part
+            for row in props["campaign"]["rows"]
+            for part in row["parts"]
+            if part["kind"] == "counter" and part["assignment"] == str(held.pk)
+        )
+        assert counter["href"] == address(held)
         host = soup.find(id=f"n26-counter-{held.pk}")
-        assert host
-        assert host.find("a", {"aria-label": "Edit Meat"})["hx-swap"] == "none"
-        assert len(host.find_all("form")) == (2 if route == "n26-gang" else 0)
+        pencil = host.find("a", {"aria-label": "Edit Meat"})
+        assert pencil["href"] == counter["adjustHref"]
+        assert "hx-swap" not in pencil
+        assert len(host.find_all("form")) == 2
         for form in host.find_all("form"):
-            assert form["hx-post"] == address(held)
-            assert form["hx-swap"] == "none"
+            assert form["method"] == "post"
+            assert form["action"] == address(held)
+            assert "hx-post" not in form
 
 
 @pytest.mark.parametrize("json_command", [True, False])
@@ -366,7 +376,15 @@ def test_campaign_state_is_the_first_roster_card_and_every_label_has_a_pencil(
     assert state.parent == grid
     assert grid.find_all(recursive=False)[0] == state
     assert not state.find(id="n26-activities")
-    assert pencil["hx-get"] == pencil["href"]
+    props = island_props(str(state.find_parent("html")), "gang-sheet")
+    label = next(
+        part["control"]
+        for row in props["campaign"]["rows"]
+        for part in row["parts"]
+        if part["kind"] == "choice" and part["control"]["label"] == "Allegiance"
+    )
+    assert pencil["href"] == label["href"]
+    assert "hx-get" not in pencil
     assert "dialog=campaign" in pencil["href"]
     assert state.find("button", {"aria-label": "Add one to Meat"})
     assert state.find("button", {"aria-label": "Take one off Meat"})
@@ -792,3 +810,43 @@ def test_create_counter_retries_and_reports_duplicate_names(
     assert (
         refused.status_code == 422 and "already" in refused.json()["errors"]["name"][0]
     )
+
+
+def test_sheet_counter_steps_and_adjustments_share_receipts(
+    client, setup, endpoint_result
+):
+    from uuid import uuid4
+
+    _, player, _, gang, held = setup
+    client.force_login(player)
+
+    def part():
+        sheet = client.get(reverse("n26-gang-sheet-data", args=[gang.pk])).json()
+        return next(
+            row["parts"][0]
+            for row in sheet["campaign"]["rows"]
+            if row["label"] == "Meat"
+        )
+
+    line = part()
+    assert (line["value"], line["tallied"]) == (5, 2)
+    before = events(held).count()
+    for delta in (1, 1, -1, 5):
+        data = {
+            "request_key": str(uuid4()),
+            "back": line["back"],
+            "adjust": "1",
+            "change": str(delta),
+            "baseline": f"{line['value']}:{line['tallied']}",
+        }
+        for _ in range(2):
+            saved = endpoint_result(
+                client.post(line["href"], data, HTTP_ACCEPT="application/json")
+            )
+            assert saved["requestKey"] == data["request_key"]
+            assert saved["value"] == line["value"] + delta
+            assert saved["recorded"] == line["tallied"] + delta
+            assert "table" not in saved
+        line = part()
+    assert (line["value"], line["tallied"]) == (11, 8)
+    assert events(held).count() == before + 4

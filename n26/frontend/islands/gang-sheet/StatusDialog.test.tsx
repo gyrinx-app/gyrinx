@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
-import { SheetStatus } from "./entry";
+import { StatusDialog } from "../../ui/StatusDialog";
 
 async function checkRejection(kind: "status" | "ransom") {
     HTMLDialogElement.prototype.showModal = function () {
@@ -26,7 +26,7 @@ async function checkRejection(kind: "status" | "ransom") {
                   kitDefault: null,
               }
             : { ...common, kind, amounts: [10], payees: [] };
-    render(<SheetStatus data={data} csrfToken="csrf" cancelUrl="/gang/" />);
+    render(<StatusDialog data={data} csrfToken="csrf" onDismiss={vi.fn()} />);
     await userEvent.click(
         screen.getByRole("button", {
             name: kind === "status" ? "Save" : /Could not pay/,
@@ -56,17 +56,17 @@ it("recovers a ransom with its original choices and key after losing the respons
         payees: [],
     };
     const first = render(
-        <SheetStatus data={data} csrfToken="csrf" cancelUrl="/gang/" />,
+        <StatusDialog data={data} csrfToken="csrf" onDismiss={vi.fn()} />,
     );
     await userEvent.click(screen.getByRole("radio", { name: "30¢" }));
     await userEvent.click(screen.getByRole("button", { name: "Pay" }));
     await screen.findByRole("button", { name: "Retry save" });
     first.unmount();
     render(
-        <SheetStatus
+        <StatusDialog
             data={{ ...data, recoveryOnly: true }}
             csrfToken="fresh"
-            cancelUrl="/gang/"
+            onDismiss={vi.fn()}
         />,
     );
     const choice = screen.getByRole("radio", {

@@ -1,8 +1,8 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { ModelCardTabs, type ModelCardTabsProps } from "./ModelCardTabs";
-import { mount } from "./entry";
+import { initialPanels } from "./entry";
 
 const props: ModelCardTabsProps = {
     card: {
@@ -64,22 +64,17 @@ it("keeps each card's selection local and shows formatted lore and editor links"
     expect(within(reader).queryByText("No notes yet.")).toBeNull();
 });
 
-it("retains the panel chosen in the native fallback when React mounts", () => {
+it("retains each panel chosen in the native fallback when the sheet mounts", () => {
     const host = document.createElement("div");
     host.innerHTML =
-        '<div class="n26-model-card-fallback"><input type="radio" value="lore" checked></div>';
-    document.body.append(host);
-    let dispose: ReturnType<typeof mount> | undefined;
-    act(() => {
-        dispose = mount(host, props);
-    });
+        '<div data-member="vex" class="n26-model-card-fallback"><input type="radio" value="lore" checked></div>' +
+        '<div data-member="sull" class="n26-model-card-fallback"><input type="radio" value="notes" checked></div>';
+    const panels = initialPanels(host);
+    expect(panels).toEqual({ vex: "lore", sull: "notes" });
+    render(<ModelCardTabs {...props} initialPanel={panels.vex} />);
     expect(
-        within(host)
-            .getByRole("tab", { name: "Lore" })
-            .getAttribute("aria-selected"),
+        screen.getByRole("tab", { name: "Lore" }).getAttribute("aria-selected"),
     ).toBe("true");
-    act(() => dispose?.());
-    host.remove();
 });
 
 it("names compact choice sources and keeps eligible dismissal controls", () => {

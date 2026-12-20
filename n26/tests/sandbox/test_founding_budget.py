@@ -1221,8 +1221,12 @@ class TestTheFigureOnTheGangPage:
     see no allowance.
     """
 
-    #: Compare the complete tooltip text to catch incomplete rendering.
-    HOVER = "This model can spend these Trade Points at the Trading Post while the Spend founding TP action is open."
+    def allowances(self, body):
+        return [
+            (stored["tradePointsLeft"], stored["personalAction"])
+            for member in island_props(body, "gang-sheet")["members"]
+            if (stored := member["card"]["stored"])["foundingBudget"]
+        ]
 
     def page(self, gang):
         from django.urls import reverse
@@ -1238,7 +1242,7 @@ class TestTheFigureOnTheGangPage:
     ):
         body = self.body(client, gang)
         assert ">5 TP<span" in body
-        assert self.HOVER in body
+        assert self.allowances(body) == [(5, "Spend founding TP")]
         figure = body.index(">5 TP<span")
         assert (
             "text-violet-600" in body[body.rindex("<span class=", 0, figure) : figure]
@@ -1246,24 +1250,26 @@ class TestTheFigureOnTheGangPage:
 
         buy_at_founding(leader, line_for(browse(post), "Flak plate"))
 
-        assert ">2 TP<span" in self.body(client, gang)
+        body = self.body(client, gang)
+        assert ">2 TP<span" in body
+        assert self.allowances(body) == [(2, "Spend founding TP")]
         assert_reconciled(gang)
 
         complete_action(gang, FOUNDING_KIND, actor=player)
 
-        assert self.HOVER not in self.body(client, gang)
+        assert not self.allowances(self.body(client, gang))
         assert_reconciled(gang)
 
     def test_a_model_with_no_allowance_shows_nothing(self, client, gang, hire_into):
         """The allied Champion has no profile-specific founding grant."""
         hire_into(gang, ("Allies", "Bone Scrivener"), "Wren")
 
-        assert self.HOVER not in self.body(client, gang)
+        assert not self.allowances(self.body(client, gang))
 
     def test_a_reader_who_does_not_own_it_is_not_shown_it(self, client, gang, leader):
         stranger = User.objects.create_user("a-stranger")
 
-        assert self.HOVER not in self.body(client, gang, reader=stranger)
+        assert not self.allowances(self.body(client, gang, reader=stranger))
 
 
 class TestHireTimeTradePoints:

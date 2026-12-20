@@ -280,7 +280,7 @@ def choose(request, pk, slot):
                 step="resume",
             )
         if request.GET.get("dialog") == "campaign":
-            table = request.GET.get("display") == "table"
+            table = request.GET.get("display") in {"table", "sheet"}
             _campaign_label_or_404(gang, found, active_only=table)
             if (
                 request.method == "GET"
@@ -290,7 +290,13 @@ def choose(request, pk, slot):
             ):
                 return JsonResponse(
                     choice_display.table_label(
-                        request, gang, slot, found, here=here, back=back
+                        request,
+                        gang,
+                        slot,
+                        found,
+                        here=here,
+                        back=back,
+                        sheet=request.GET.get("display") == "sheet",
                     )
                 )
     form = result.form if result else choice_workflow.initial(found)
@@ -354,10 +360,9 @@ def choose_command(request, pk, slot):
         return JsonResponse({"error": "Sign in again to save this choice."}, status=401)
     gang = _own_gang_or_404(request, pk)
     here, back, returning = _choice_addresses(request, gang, slot)
-    table = (
-        request.GET.get("dialog") == "campaign"
-        and request.GET.get("display") == "table"
-    )
+    campaign_dialog = request.GET.get("dialog") == "campaign"
+    table = campaign_dialog and request.GET.get("display") == "table"
+    sheet = campaign_dialog and request.GET.get("display") == "sheet"
     result = choice_workflow.change(
         gang,
         request.user,
@@ -365,10 +370,20 @@ def choose_command(request, pk, slot):
         request.POST,
         here=here,
         back=back,
-        campaign_dialog=request.GET.get("dialog") == "campaign",
-        table_revision=request.POST.get("revision", "") if table else None,
+        campaign_dialog=campaign_dialog,
+        table_revision=request.POST.get("revision", "") if table or sheet else None,
     )
     if result.saved:
+        if sheet and result.next_url in {here, back}:
+            _choice_feedback(request, gang, result, inline=True)
+            return JsonResponse(
+                {
+                    "requestKey": request.POST["request_key"],
+                    "notice": "This choice was already saved."
+                    if result.replayed
+                    else result.message,
+                }
+            )
         if table and result.next_url in {here, back}:
             snapshot = _label_table(request, gang, back)
             if snapshot:
@@ -447,6 +462,16 @@ def _dismissal(request, pk, slot, intent):
         dismissal=data.get("dismissal", "") if from_panel else None,
     )
     if result.saved:
+        if wants_fighter_json(request) and data.get("source") == "sheet":
+            _choice_feedback(request, gang, result, inline=True)
+            return JsonResponse(
+                {
+                    "requestKey": data["request_key"],
+                    "notice": "This change was already saved."
+                    if result.replayed
+                    else result.message,
+                }
+            )
         _choice_feedback(request, gang, result)
         if wants_fighter_json(request):
             if from_panel:

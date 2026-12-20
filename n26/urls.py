@@ -382,6 +382,12 @@ urlpatterns = [
     ),
     # Match the literal new route before the string primary-key route.
     path("gangs/<str:pk>/", views.gang_sheet, name="n26-gang"),
+    path(
+        "gangs/<str:pk>/sheet/",
+        views.gang_sheet,
+        {"read": True},
+        name="n26-gang-sheet-data",
+    ),
     path("gangs/<str:pk>/hire/", views.hire_fighter, name="n26-hire-fighter"),
     path("gangs/<str:pk>/hire/command/", views.hire_command, name="n26-hire-command"),
     path(

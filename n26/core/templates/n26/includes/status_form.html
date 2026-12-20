@@ -13,6 +13,13 @@
             to change it by hand.
         </c-slot>
         {% csrf_token %}
+        {% if gang_sheet.confirmation.data.revision %}
+            <input type="hidden" name="request_key" value="{{ native_key }}">
+            <input type="hidden"
+                   name="revision"
+                   value="{{ gang_sheet.confirmation.data.revision }}">
+            <input type="hidden" name="sheet" value="{{ gang_sheet.gangId }}">
+        {% endif %}
         <c-n26.radio-cards label="Status" name="status">
             {% for value, label, explains, checked in marking.choices %}
                 <c-n26.radio-cards.card name="status"
@@ -64,6 +71,13 @@
             back In Recovery.{% if ransoming.credits is not None %} The gang has {{ ransoming.credits }}¢.{% endif %}
         </c-slot>
         {% csrf_token %}
+        {% if gang_sheet.confirmation.data.revision %}
+            <input type="hidden" name="request_key" value="{{ native_key }}">
+            <input type="hidden"
+                   name="revision"
+                   value="{{ gang_sheet.confirmation.data.revision }}">
+            <input type="hidden" name="sheet" value="{{ gang_sheet.gangId }}">
+        {% endif %}
         <c-n26.radio-cards label="The ransom" name="credits" min="6rem">
             {% for amount in ransoming.amounts %}
                 <c-n26.radio-cards.card name="credits" value="{{ amount }}" label="{{ amount }}¢" />

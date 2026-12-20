@@ -859,6 +859,7 @@ function Weapons({ weapons, columns }: { weapons: Weapon[]; columns: Stat[] }) {
 /** Shared card facts; stored-card controls are supplied by the workflow owner. */
 export function ModelPreview(
     props: ModelPreviewProps & {
+        children?: ReactNode;
         presentation?: {
             id?: string;
             label: string;
@@ -874,6 +875,7 @@ export function ModelPreview(
         <div
             className={`${recipe.root} ${props.presentation?.dead ? "opacity-60" : ""}`}
             id={props.presentation?.id}
+            tabIndex={props.presentation?.id ? -1 : undefined}
             role="region"
             aria-label={props.presentation?.label || `${props.name} preview`}
         >
@@ -910,7 +912,7 @@ export function ModelPreview(
                     {props.presentation?.actions}
                 </div>
             </div>
-            <ModelCardBody {...props} />
+            {props.children ?? <ModelCardBody {...props} />}
         </div>
     );
 }

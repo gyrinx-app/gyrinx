@@ -41,7 +41,7 @@ Keep one outer element. react_host puts preload links and scripts beside the hos
             </c-ui.button>
             {% if scriptless %}
                 <noscript>
-                    <style>[data-action-menu-scriptless] [data-react-name="action-menu"] > button { display: none !important; }</style>
+                    <style>[data-action-menu-scriptless] > div > button[aria-haspopup="menu"] { display: none !important; }</style>
                     <ul data-action-menu-list
                         class="rounded-control border border-[color:var(--color-box-border)] bg-white dark:bg-ink-900">
                         {% for item in props_.items %}

@@ -13,7 +13,7 @@ Only the gang's owner sees this. There is no read-only version.
 History is a header link. The square does not list past actions.
 {% endcomment %}
 
-<c-vars :square="None" class="" />
+<c-vars :square="None" :recovery="None" request_key="" class="" />
 
 <c-ui.card padding="none" class="{{ class }}" role="region" aria-label="Actions">
     <c-slot name="header">
@@ -55,6 +55,10 @@ History is a header link. The square does not list past actions.
                 {% if step.post %}
                     <form method="post" action="{{ step.post }}">
                         {% csrf_token %}
+                        {% if recovery %}
+                            <input type="hidden" name="request_key" value="{{ request_key }}">
+                            <input type="hidden" name="revision" value="{{ recovery.revision }}">
+                        {% endif %}
                         <c-ui.button type="submit" size="xs" variant="default">{{ step.verb }}</c-ui.button>
                     </form>
                 {% else %}

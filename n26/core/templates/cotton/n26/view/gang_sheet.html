@@ -59,10 +59,12 @@ The budget_notice slot holds campaign budget guidance below the header.
         <c-slot name="breadcrumb">
 
             <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item>
-                    <c-n26.flair-link text="{{ owner }}" href="{{ owner_href }}"
-                                      tone="current" label="{{ owner_flair_label }}">{{ owner_flair }}</c-n26.flair-link>
-                </c-ui.breadcrumbs.item>
+                {% if owner %}
+                    <c-ui.breadcrumbs.item>
+                        <c-n26.flair-link text="{{ owner }}" href="{{ owner_href }}"
+                                          tone="current" label="{{ owner_flair_label }}">{{ owner_flair }}</c-n26.flair-link>
+                    </c-ui.breadcrumbs.item>
+                {% endif %}
                 <c-ui.breadcrumbs.item :current="True">{{ sheet.name }}</c-ui.breadcrumbs.item>
             </c-ui.breadcrumbs>
         </c-slot>

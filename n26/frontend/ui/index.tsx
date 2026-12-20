@@ -1838,6 +1838,7 @@ type WorkflowContentsProps = {
     title: ReactNode;
     lead?: ReactNode;
     breadcrumb: ReactNode;
+    breadcrumbActions?: ReactNode;
     actions?: ReactNode;
     trailing?: ReactNode;
     progress?: ReactNode;
@@ -1849,6 +1850,7 @@ function WorkflowContents({
     title,
     lead,
     breadcrumb,
+    breadcrumbActions,
     actions,
     trailing,
     progress,
@@ -1870,6 +1872,7 @@ function WorkflowContents({
                 {breadcrumb != null && (
                     <div className={h[1]}>
                         <div className={h[2]}>{breadcrumb}</div>
+                        {breadcrumbActions}
                     </div>
                 )}
                 <div className={h[3]}>
@@ -1964,6 +1967,7 @@ export function WorkflowPage({
     title,
     lead,
     breadcrumb,
+    breadcrumbActions,
     actions,
     trailing,
     progress,
@@ -1987,6 +1991,7 @@ export function WorkflowPage({
                     title,
                     lead,
                     breadcrumb,
+                    breadcrumbActions,
                     actions,
                     trailing,
                     progress,

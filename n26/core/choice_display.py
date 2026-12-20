@@ -42,7 +42,7 @@ def offer_data(offer: ChoiceOffer):
     }
 
 
-def table_label(request, gang, slot_key, found, *, here, back):
+def table_label(request, gang, slot_key, found, *, here, back, sheet=False):
     """Show the current campaign choice with the same options as the standalone picker."""
     from n26.core.choice_workflow import label_revision
     from n26.core.render import build_choice_offer
@@ -59,12 +59,14 @@ def table_label(request, gang, slot_key, found, *, here, back):
         "commandHref": with_query(
             reverse("n26-choice-command", args=[gang.pk, slot_key]),
             dialog="campaign",
-            display="table",
+            display="sheet" if sheet else "table",
         ),
         "requestKey": str(uuid4()),
         "revision": label_revision(found),
         "csrfToken": get_token(request),
-        "recoveryKey": f"n26-table-label:{request.user.pk}:{gang.pk}:{slot_key}",
+        "recoveryKey": f"n26-sheet-label:{request.user.pk}:{gang.pk}:{slot_key}"
+        if sheet
+        else f"n26-table-label:{request.user.pk}:{gang.pk}:{slot_key}",
     }
 
 

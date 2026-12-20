@@ -40,8 +40,16 @@ def menus(html):
     in its no-JavaScript list (None when it has none)."""
     soup = BeautifulSoup(html, "html.parser")
     found = []
-    for host in soup.select('[data-react-name="action-menu"]'):
+    for host in soup.select(
+        '[data-react-name="action-menu"], [data-react-name="gang-sheet"]'
+    ):
         props = json.loads(soup.find(id=host["data-react-props"]).string)
+        if host["data-react-name"] == "gang-sheet":
+            props = props["menu"]
+            if not props:
+                continue
+            assert not host.select_one("[data-react-name]")
+            host = host.find("button", attrs={"aria-label": "More actions"}).parent
         if props["label"] != "More actions":
             continue
         noscript = host.find("noscript")

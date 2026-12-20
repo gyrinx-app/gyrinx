@@ -26,6 +26,11 @@ function recover(key: string, fields: string[]) {
         return null;
     }
 }
+/** Let a workflow reopen the exact confirmation that owns an unresolved save. */
+export function workflowRecoveryLabels(key: string) {
+    const draft = recover(key, ["request_key"]);
+    return draft && !draft.rejected ? draft.labels : null;
+}
 function clearRecovery(key: string) {
     try {
         sessionStorage.removeItem(key);

@@ -8,6 +8,7 @@ import {
     useRef,
     useState,
     type MouseEvent,
+    type ReactNode,
 } from "react";
 import { useAnchoredPlacement, useDismiss } from "./anchoredPanel";
 import {
@@ -107,6 +108,43 @@ export function ModelPicture({ href }: { href: string }) {
     );
 }
 
+export function StatusTrigger({
+    href,
+    label,
+    colour,
+    pending,
+    open,
+}: {
+    href: string;
+    label: string;
+    colour: StoredFacts["statusColour"];
+    pending: boolean;
+    open: (event: MouseEvent<HTMLAnchorElement>) => void;
+}) {
+    const busyProps = useBusyControl(pending);
+    return label ? (
+        <a
+            {...busyProps}
+            href={href}
+            onClick={open}
+            className={cotton.modelCard.status[colour]}
+        >
+            {label}
+        </a>
+    ) : (
+        <ButtonLink
+            busy={pending}
+            href={href}
+            onClick={open}
+            size="xs"
+            variant="ghost"
+            className={`${cotton.modelCard.compactLink} !text-muted !font-normal`}
+        >
+            Active
+        </ButtonLink>
+    );
+}
+
 export function ModelStatusLink({
     href,
     label,
@@ -123,7 +161,6 @@ export function ModelStatusLink({
         csrfToken: string;
     } | null>(null);
     const [pending, setPending] = useState(false);
-    const busyProps = useBusyControl(pending);
     const request = useRef<AbortController | null>(null);
     const anchor = useRef<HTMLAnchorElement | null>(null);
     const original = useRef("");
@@ -194,30 +231,15 @@ export function ModelStatusLink({
         original.current = location.href;
         void loadConfirmation();
     }
-    const link = label ? (
-        <a
-            {...busyProps}
-            href={href}
-            onClick={open}
-            className={cotton.modelCard.status[colour]}
-        >
-            {label}
-        </a>
-    ) : (
-        <ButtonLink
-            busy={pending}
-            href={href}
-            onClick={open}
-            size="xs"
-            variant="ghost"
-            className={`${cotton.modelCard.compactLink} !text-muted !font-normal`}
-        >
-            Active
-        </ButtonLink>
-    );
     return (
         <>
-            {link}
+            <StatusTrigger
+                href={href}
+                label={label}
+                colour={colour}
+                pending={pending}
+                open={open}
+            />
             {confirmation && (
                 <StatusDialog
                     {...confirmation}
@@ -239,8 +261,19 @@ export function ModelStatusLink({
 export function ModelCard({
     card,
     label,
+    ownerAction,
+    statusAction,
+    actions,
+    children,
     ...controls
-}: CardControls & { card: ModelCardData; label?: string }) {
+}: CardControls & {
+    card: ModelCardData;
+    label?: string;
+    ownerAction?: ReactNode;
+    statusAction?: ReactNode;
+    actions?: ReactNode;
+    children?: ReactNode;
+}) {
     const stored = card.stored;
     const override = stored.ratingOverride;
     return (
@@ -251,24 +284,26 @@ export function ModelCard({
                     id: stored.id ? `model-${stored.id}` : undefined,
                     label: label ?? `${card.name} model card`,
                     dead: stored.status === "dead",
-                    nameAction: stored.renameHref && (
-                        <>
-                            {" "}
-                            <ButtonLink
-                                href={stored.renameHref}
-                                id={`n26-name-pencil-${stored.id}`}
-                                size="xs"
-                                variant="text"
-                                className={cotton.modelCard.editLink}
-                                aria-label={`Rename ${card.name}`}
-                                title="Rename"
-                            >
-                                <span className="n26-icon-inline">
-                                    <Icon name="pencil" className="" />
-                                </span>
-                            </ButtonLink>
-                        </>
-                    ),
+                    nameAction:
+                        ownerAction ??
+                        (stored.renameHref && (
+                            <>
+                                {" "}
+                                <ButtonLink
+                                    href={stored.renameHref}
+                                    id={`n26-name-pencil-${stored.id}`}
+                                    size="xs"
+                                    variant="text"
+                                    className={cotton.modelCard.editLink}
+                                    aria-label={`Rename ${card.name}`}
+                                    title="Rename"
+                                >
+                                    <span className="n26-icon-inline">
+                                        <Icon name="pencil" className="" />
+                                    </span>
+                                </ButtonLink>
+                            </>
+                        )),
                     profileExtra: !!stored.rankTitles.length && (
                         <div className="mt-1 space-y-0.5 text-xs text-muted">
                             {stored.rankTitles.map((title) => (
@@ -282,24 +317,25 @@ export function ModelCard({
                     ),
                     figures: (
                         <>
-                            {!stored.id && stored.statusLabel && (
+                            {!stored.statusHref && stored.statusLabel && (
                                 <Badge color={stored.statusColour}>
                                     {stored.statusLabel}
                                 </Badge>
                             )}
-                            {stored.statusHref && (
-                                <ModelStatusLink
-                                    href={stored.statusHref}
-                                    label={stored.statusLabel}
-                                    colour={stored.statusColour}
-                                />
-                            )}
+                            {statusAction ??
+                                (stored.statusHref && (
+                                    <ModelStatusLink
+                                        href={stored.statusHref}
+                                        label={stored.statusLabel}
+                                        colour={stored.statusColour}
+                                    />
+                                ))}
                             {stored.foundingBudget && (
                                 <>
                                     <Tooltip
                                         size="sm"
                                         closeOnActivate={false}
-                                        label={`This model can spend these trade points at the Trading Post while the ${stored.personalAction} action is open.`}
+                                        label={`This model can spend these Trade Points at the Trading Post while the ${stored.personalAction} action is open.`}
                                     >
                                         <button
                                             type="button"
@@ -404,10 +440,13 @@ export function ModelCard({
                                     </span>
                                 </ButtonLink>
                             )}
+                            {actions}
                         </div>
                     ),
                 }}
-            />
+            >
+                {children}
+            </ModelPreview>
         </CardControlsContext.Provider>
     );
 }
@@ -429,7 +468,7 @@ const sameOrigin = (value: unknown) => {
         return false;
     }
 };
-function choice(value: unknown): boolean {
+export function isCardChoice(value: unknown): boolean {
     return (
         object(value) &&
         texts(value, [
@@ -461,14 +500,14 @@ function extras(value: unknown): boolean {
     return (
         object(value) &&
         (value.actions === undefined || list(value.actions, action)) &&
-        (value.tiers === undefined || list(value.tiers, choice)) &&
+        (value.tiers === undefined || list(value.tiers, isCardChoice)) &&
         (value.choices === undefined ||
             list(
                 value.choices,
                 (item) =>
                     object(item) &&
                     (item.controls === undefined ||
-                        list(item.controls, choice)),
+                        list(item.controls, isCardChoice)),
             ))
     );
 }
@@ -507,7 +546,8 @@ export function isModelCard(value: unknown): value is ModelCardData {
                 row.parts.every((part) => {
                     if (part.kind === "choice")
                         return (
-                            part.control === undefined || choice(part.control)
+                            part.control === undefined ||
+                            isCardChoice(part.control)
                         );
                     if (part.kind === "counter")
                         return (
