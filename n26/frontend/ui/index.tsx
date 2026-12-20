@@ -15,6 +15,7 @@ import {
 import { createPortal } from "react-dom";
 import cotton from "../generated/cotton.json";
 import { useBusyControl } from "./Busy";
+import { ModelScreenTabs, type ModelScreenTab } from "./ModelScreenTabs";
 import { Button, ButtonLink } from "./Button";
 export { BusyControlScope, Spinner } from "./Busy";
 export { FlowProgress, type FlowStep } from "./FlowProgress";
@@ -1901,10 +1902,31 @@ function WorkflowContents({
         </>
     );
 }
-export function ModelHeader(props: Omit<WorkflowContentsProps, "footer">) {
+export function ModelHeader({
+    tabs,
+    tabActions,
+    children,
+    ...props
+}: Omit<WorkflowContentsProps, "footer"> & {
+    tabs?: ModelScreenTab[];
+    tabActions?: ReactNode;
+}) {
     return (
         <div data-busy="off" className={cotton.modelHeader}>
-            <WorkflowContents {...props} footer={null} />
+            <WorkflowContents {...props} footer={null}>
+                {!!tabs?.length && (
+                    <div className="flex items-center gap-2">
+                        <ModelScreenTabs
+                            tabs={tabs}
+                            className="min-w-0 flex-1"
+                        />
+                        {tabActions && (
+                            <div className="shrink-0">{tabActions}</div>
+                        )}
+                    </div>
+                )}
+                {children}
+            </WorkflowContents>
         </div>
     );
 }
@@ -2082,7 +2104,7 @@ export {
 } from "./Equipment";
 
 export { ModelCard, isModelCard, type ModelCardData } from "./ModelCard";
-export { ModelScreenTabs, type ModelScreenTab } from "./ModelScreenTabs";
+export { ModelScreenTabs, type ModelScreenTab };
 
 export {
     EquipmentModel,

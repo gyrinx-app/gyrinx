@@ -325,19 +325,10 @@ FIGHTER_FALLBACK = "n26-equip"
 def model_screen_tabs(miniature, active):
     """The screens one model owns, as a strip of link-tabs.
 
-    Edit and Equip are two faces of the same model, so they are tabs of
-    one header rather than pages that happen to link to each other —
-    which is also why the list is built here once: two screens each
-    writing their own strip is two screens free to disagree about what
-    the model's screens are.
-
-    ``active`` names the tab being drawn, not the URL: the equip screen
-    stays the current tab whichever list ``?list=`` has open.
-
-    Options appears only where the model's profile offers a choice to
-    reopen — a tab whose page could only say "nothing to choose" is
-    chrome on every fighter for a feature most profiles lack. Where the
-    profile cannot be read (a gallery sample), the strip is drawn whole.
+    Keep Options visible while viewing it, including after switching to
+    a fighter with no choices. On Edit and Equip, only offer Options
+    when the profile has a choice or is unavailable in a gallery sample.
+    Equip stays current whichever equipment list the URL selects.
     """
     from django.urls import reverse
 
@@ -355,7 +346,7 @@ def model_screen_tabs(miniature, active):
     ]
     membership = getattr(miniature, "membership", None)
     profile = getattr(membership, "profile", None) if membership else None
-    if profile is None or profile.offers_a_choice:
+    if active == "options" or profile is None or profile.offers_a_choice:
         tabs.append(
             {
                 "label": "Options",

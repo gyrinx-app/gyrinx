@@ -129,6 +129,9 @@ class TestThePage:
         client.force_login(tester)
         page = props(client, fighter)
         assert not any(group["visible"] for group in page["groups"])
+        assert [tab["href"] for tab in page["tabs"] if tab["current"]] == [
+            options_url(fighter)
+        ]
         assert (
             options_url(fighter)
             not in client.get(

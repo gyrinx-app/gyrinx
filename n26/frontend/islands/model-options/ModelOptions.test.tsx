@@ -296,10 +296,14 @@ test("the card's independent counter forms do not nest inside the options form",
             .closest("form")
             ?.getAttribute("action"),
     ).toBe("/counter/");
+    const tabs = screen.getByRole("navigation", {
+        name: "This model's screens",
+    });
+    const card = screen.getByRole("region", { name: "Vex model card" });
+    expect(tabs.textContent).toContain("Options");
     expect(
-        screen.getByRole("navigation", { name: "This model's screens" })
-            .textContent,
-    ).toContain("Options");
+        tabs.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 });
 
 test("no selectable alternatives produces an informational page without save controls", () => {

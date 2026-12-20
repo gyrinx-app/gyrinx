@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { ModelScreenTabs, type ModelScreenTab } from "./ModelScreenTabs";
+import type { ModelScreenTab } from "./ModelScreenTabs";
 import { ButtonLink, Tally, type QuickSwitcherProps } from "./index";
 import { ActionPanels, type ActionPanelData } from "./ActionPanels";
 import {
@@ -40,27 +40,16 @@ export function EquipmentModel({
     onTally: (assignment: string, change: number, name: string) => void;
 }) {
     return (
-        <div>
-            <div
-                className={
-                    model.panels.length
-                        ? "mt-3 grid items-start gap-4 lg:grid-cols-2"
-                        : "mt-3 lg:max-w-1/2"
-                }
-            >
-                <ModelCard
-                    card={model.card}
-                    csrfToken={csrfToken}
-                    frozen={frozen}
-                    countersFrozen={countersFrozen}
-                    pendingTally={pendingTally}
-                    onTally={onTally}
-                />
-                {!!model.panels.length && (
-                    <ActionPanels panels={model.panels} />
-                )}
-            </div>
-            <ModelScreenTabs tabs={model.tabs} />
+        <div className="n26-model-overview">
+            <ModelCard
+                card={model.card}
+                csrfToken={csrfToken}
+                frozen={frozen}
+                countersFrozen={countersFrozen}
+                pendingTally={pendingTally}
+                onTally={onTally}
+            />
+            {!!model.panels.length && <ActionPanels panels={model.panels} />}
         </div>
     );
 }

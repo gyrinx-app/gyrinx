@@ -71,6 +71,13 @@ test("a confirmed sheet sale returns to the gang", async () => {
 
 test("fighter categories start collapsed while unnamed equipment remains reachable", async () => {
     render(<Equip {...page} model={model} />);
+    const tabs = screen.getByRole("navigation", {
+        name: "This model's screens",
+    });
+    const card = screen.getByRole("region", { name: "Vex model card" });
+    expect(
+        tabs.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Buy Harness" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Expand all" }));
     expect(screen.getByRole("button", { name: "Buy Harness" })).toBeTruthy();

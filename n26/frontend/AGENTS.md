@@ -165,10 +165,10 @@ keep the user's chosen section so it can return when filters clear.
 
 ## Model option pages
 
-ModelHeader uses the native model-header layout for a title, stored card and
-screen tabs. Keep those elements in one group; a form page's section spacing
-changes their gaps. Use Card's header prop when the Cotton source has a header
-band, rather than placing a heading inside the compact no-header card.
+Pass the fighter’s screen links to `ModelHeader` as `tabs` and the Edit menu as
+`tabActions`. The links stay above the card on Edit, Equip and Options.
+Use `n26-model-overview` for the card and any companion panel. Use the
+`header` prop on `Card` when the Cotton source has a header band.
 
 ModelCard accepts an onTally callback for an owner such as Equip that refreshes
 in place. Without it, counter steps use native CSRF-protected forms and normal

@@ -1,7 +1,8 @@
 {% comment %}
-<c-n26.model-header> — Title, optional card, and this model's Edit, Equip and Options tabs.
+<c-n26.model-header> — The fighter’s name, task links and optional card.
 
-Do not assemble the tab list at the call site. model_screen_tabs is the one list both screens share.
+Use model_screen_tabs to keep the links with the title as the card grows.
+tab_actions places a menu at the end of the row.
 active names the tab being drawn, not the URL. Equip stays current whichever list query is open.
 active defaults to edit. Pass it on Equip and Options or the wrong tab looks current.
 card_companion shares the card row at desktop width; each side is at most half the page.
@@ -36,23 +37,20 @@ Named slots use .strip because a cotton slot of newlines is not empty.
         {% endif %}
     </c-n26.page-header>
 
-    {% if card.strip %}
-        {% if card_companion.strip %}
-            <div class="grid items-start gap-4 lg:grid-cols-2">
-                <div class="min-w-0">{{ card }}</div>
-                <div class="min-w-0">{{ card_companion }}</div>
-            </div>
-        {% else %}
-            <div class="lg:max-w-1/2">{{ card }}</div>
-        {% endif %}
-    {% endif %}
     {% model_screen_tabs miniature active as screen_tabs_ %}
-    <div class="flex items-stretch">
+    <div class="flex items-center gap-2">
         <c-n26.tab-links label="This model's screens" :tabs="screen_tabs_" class="min-w-0 flex-1" />
         {% if tab_actions.strip %}
-            <div class="flex shrink-0 items-end pl-2">
+            <div class="shrink-0">
                 {{ tab_actions }}
             </div>
         {% endif %}
     </div>
+
+    {% if card.strip %}
+        <div class="n26-model-overview">
+            <div class="min-w-0">{{ card }}</div>
+            {% if card_companion.strip %}<div class="min-w-0">{{ card_companion }}</div>{% endif %}
+        </div>
+    {% endif %}
 </div>

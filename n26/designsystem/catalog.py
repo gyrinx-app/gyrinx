@@ -2787,20 +2787,16 @@ def _by_slug() -> dict[str, Component]:
                 tag="c-n26.model-header",
                 template="n26/model_header.html",
                 react_adapters=("ModelHeader", "ModelScreenTabs"),
-                summary=(
-                    "A model's name and rank, above the tab strip for that model's "
-                    "screens."
-                ),
+                summary="The fighter’s name and rank with links to Edit, Equip and Options.",
                 needs=(ALPINE, FOCUS),
                 notes=(
-                    "Every per-model screen renders it, so Edit, Equip and Options "
-                    "read as tabs of one place. The strip is built by the "
-                    "model_screen_tabs tag rather than passed in, so a screen "
-                    "cannot invent one of its own and adding a screen is one edit "
-                    "to n26.core.navigation. active names the tab being drawn "
-                    "rather than the URL and defaults to edit, so Equip and Options "
-                    "must pass it or the wrong tab looks current. The card slot "
-                    "sits between the page header and the strip."
+                    "Keep the links directly below the name and gang totals. A long "
+                    "equipment list should never move them. In React, pass the tabs "
+                    "from model_screen_tabs to ModelHeader and put the card in its "
+                    "children. Use tabActions for a menu beside the links. In Cotton, "
+                    "set active to edit, equip or options. Equip stays current when "
+                    "the equipment list changes. Options stays current after switching "
+                    "to a fighter without choices."
                 ),
             ),
             Component(
@@ -3322,15 +3318,11 @@ def _by_slug() -> dict[str, Component]:
                 ),
                 needs=(ALPINE, KIT_JS, FOCUS, "n26/imagecrop.js", "Cropper.js"),
                 notes=(
-                    "The model card fills the header's card slot in edit mode, "
-                    "above the tab strip, where the Equip and Options tabs draw it "
-                    "too. Under the strip is a grid, one column on a phone and two "
-                    "above it, with nothing spanning both. Each form arrives as a "
-                    "slot, fields and submit together, because the page handles "
-                    "saving. The editors are siblings of the card, not children, "
-                    "so replacing the card leaves them in place. Set :htmx only on "
-                    "a page that also draws the dialog hosts, since an out-of-band "
-                    "swap whose id is missing is dropped silently."
+                    "The tabs come first, followed by the editable card and any "
+                    "action panels. Each editor owns its fields and submit button. "
+                    "Keep the editors beside the card in the document so replacing "
+                    "the card preserves drafts. Set :htmx only on a page with the "
+                    "matching dialog hosts."
                 ),
             ),
             Component(
