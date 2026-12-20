@@ -795,6 +795,16 @@ def capture(context, server, directory, theme, gang, campaign):
                 check_dashboard_grid(page)
             if name == "gangs":
                 check_toggle_feedback(page)
+            if name == "gang":
+                # Wrapping the explanation must leave the action at the row's end.
+                post_battle = page.locator("#roster-activities").get_by_role(
+                    "link", name="Post-battle", exact=True
+                )
+                inset = post_battle.evaluate("""link =>
+                    link.parentElement.getBoundingClientRect().right -
+                    link.getBoundingClientRect().right
+                """)
+                assert abs(inset) <= 1, ("Post-battle", inset)
             if name == "campaign":
                 # A link to a section must leave its title below the sticky header.
                 for target in ("gangs", "battles", "assets", "log", "players"):

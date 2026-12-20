@@ -681,6 +681,15 @@ dialog:modal {
         content: none;
     }
 
+    .n26-activity-row {
+        @apply flex flex-wrap items-center justify-end gap-2;
+    }
+
+    /* Let the explanation wrap first. A button on its own line keeps the same edge. */
+    .n26-activity-row > :first-child {
+        @apply min-w-0 grow basis-32 wrap-anywhere;
+    }
+
     .n26-icon-only {
         display: flex;
         height: 1lh;

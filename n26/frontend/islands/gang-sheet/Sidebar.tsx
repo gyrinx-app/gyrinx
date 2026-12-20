@@ -22,7 +22,7 @@ function RosterActions({
     controls: Actions;
 }) {
     const { founding, visit, steps, startFounding } = square;
-    const row = "flex flex-wrap items-center justify-between gap-2 py-3";
+    const row = "n26-activity-row py-3";
     return (
         <section id="roster-activities" tabIndex={-1} aria-label="Actions">
             <Card
@@ -149,7 +149,7 @@ function Visit({ sheet }: { sheet: Sheet }) {
     const blocked =
         "Only one action can be open at a time. Complete Spend founding TP first.";
     return (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-box-border px-4 py-3">
+        <div className="n26-activity-row border-b border-box-border px-4 py-3">
             <Text as="span" variant="caption">
                 {post?.visit_action && !sheet.foundingBlocksVisit
                     ? `Record a Trading Post visit for ${post.cycle}.`
@@ -196,7 +196,7 @@ function Visit({ sheet }: { sheet: Sheet }) {
                     </ButtonLink>
                 </InlineGroup>
             ) : (
-                <ButtonLink size="xs" variant="primary" href={trade}>
+                <ButtonLink size="xs" variant="default" href={trade}>
                     Set up Trading Post visit →
                 </ButtonLink>
             )}

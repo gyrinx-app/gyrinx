@@ -33,7 +33,7 @@ History is a header link. The square does not list past actions.
         {% endif %}
 
         {% if square.visit %}
-            <div class="flex flex-wrap items-center justify-between gap-2 {% if square.founding %}border-t border-box-border pt-3{% endif %}">
+            <div class="n26-activity-row {% if square.founding %}border-t border-box-border pt-3{% endif %}">
                 <span class="text-xs text-muted">
                     Trading Post visit open —
                     <span class="font-medium text-ink-900 dark:text-ink-100">{{ square.visit.trade_points_left }} TP</span>
@@ -50,7 +50,7 @@ History is a header link. The square does not list past actions.
         {% endif %}
 
         {% for step in square.to_do %}
-            <div class="flex flex-wrap items-center justify-between gap-2 {% if not forloop.first or square.anything_open %}border-t border-box-border pt-3{% endif %}">
+            <div class="n26-activity-row {% if not forloop.first or square.anything_open %}border-t border-box-border pt-3{% endif %}">
                 <span class="text-xs text-ink-700 dark:text-ink-300">{{ step.told }}</span>
                 {% if step.post %}
                     <form method="post" action="{{ step.post }}">
@@ -68,7 +68,7 @@ History is a header link. The square does not list past actions.
         {% endfor %}
 
         {% if square.start_founding %}
-            <div class="flex flex-wrap items-center justify-between gap-2 {% if square.anything_open or square.to_do %}border-t border-box-border pt-3{% endif %}">
+            <div class="n26-activity-row {% if square.anything_open or square.to_do %}border-t border-box-border pt-3{% endif %}">
                 <span class="text-xs text-ink-700 dark:text-ink-300">Equip the gang using founding Trade Points.</span>
                 <form method="post" action="{{ square.start_founding }}">
                     {% csrf_token %}
