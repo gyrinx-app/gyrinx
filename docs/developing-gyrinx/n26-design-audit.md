@@ -7,8 +7,10 @@ A Cotton example can mount React for just one control. See
 [React workflows](react.md) for commands and recovery and
 [form hierarchy](n26-form-hierarchy.md) for editing screens.
 
-The last full [coverage run](n26-design-scorecard.md) used `c87a0d601`.
-The priorities below also reflect later releases linked in each row.
+The [scorecard](n26-design-scorecard.md) records the latest full run.
+Update the gallery when a new pattern can serve another screen. Check a
+real consumer in both themes, on phone and desktop, then run the
+[design checks](testing.md#n26-design-checks) before merging.
 Earlier reviews used synthetic data for 38 player and authoring screens
 and states at 320, 375, 768, 1024 and 1440px in both themes. They also
 covered read-only gang and campaign views at 375 and 1440px. Reproduce
@@ -67,6 +69,25 @@ make the task different.
   picks are hidden. Clear selection affects them too. A
   [large review](https://github.com/gyrinx-app/gyrinx/pull/3894) must keep
   every selected record through confirmation.
+
+### Keep the task in view
+
+- Use [Section navigation](https://gyrinx.app/n26/design/c/section-nav/)
+  when the [roster](https://github.com/gyrinx-app/gyrinx/pull/3972) or
+  [campaign](https://github.com/gyrinx-app/gyrinx/pull/3973) keeps all
+  sections on one page. Give each visible destination a focus target.
+  Return from a battle and check the selected section, scroll position and
+  focus. Use tabs when switching panels hides the previous content.
+- For [equipment and recruitment](https://github.com/gyrinx-app/gyrinx/pull/3971),
+  start with `CatalogueFrame`. Check a closed group, an open group and a
+  return from another source with a price entered. Verify that the example
+  items and range still describe the filtered results.
+- For [search](https://github.com/gyrinx-app/gyrinx/pull/3975) and
+  [payment](https://github.com/gyrinx-app/gyrinx/pull/3976), type a real
+  query or the maximum amount at 320px with doubled text. Check the first
+  and last characters with Clear or the price difference visible.
+  [Reject invalid amounts](https://github.com/gyrinx-app/gyrinx/pull/3970)
+  before purchase. Keep a blank payment distinct from a free one.
 
 ### Next changes, in order
 
