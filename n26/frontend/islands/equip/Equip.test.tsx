@@ -58,6 +58,120 @@ function narrowScreen() {
     };
 }
 
+test("a phone shows the current equipment list and can change it by keyboard", async () => {
+    const resize = narrowScreen();
+    const fetcher = vi.fn().mockResolvedValue(
+        response({
+            page: {
+                ...page,
+                scope: "stash",
+                scopeLabel: "In stash",
+                action: "/equip/?list=stash",
+                listingHref: "/equip/?list=stash",
+                scopeTabs: page.scopeTabs.map((tab) => ({
+                    ...tab,
+                    current: tab.key === "stash",
+                })),
+            },
+        }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    render(<Equip {...page} />);
+    const source = screen.getByRole("button", {
+        name: "House list, change equipment list",
+    });
+    expect(source.textContent).toContain("House list");
+    const home = location.href;
+    await userEvent.click(screen.getByRole("button", { name: "Equipment" }));
+    source.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(document.activeElement).toBe(
+        screen.getByRole("menuitem", { name: /House list/ }),
+    );
+    await userEvent.keyboard("{Escape}");
+    expect(document.activeElement).toBe(source);
+    await userEvent.keyboard("{ArrowUp}");
+    const stash = screen.getByRole("menuitem", { name: "In stash" });
+    expect(stash.getAttribute("href")).toBe("?list=stash");
+    expect(document.activeElement).toBe(stash);
+    await userEvent.keyboard("{Enter}");
+    expect(document.activeElement).toBe(
+        await screen.findByRole("button", {
+            name: "In stash, change equipment list",
+        }),
+    );
+    expect(location.search).toBe("?list=stash");
+    resize(false);
+    expect(
+        screen
+            .getByRole("link", { name: "In stash" })
+            .getAttribute("aria-current"),
+    ).toBe("page");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    fetcher.mockResolvedValueOnce(response({ page }));
+    act(() => {
+        history.replaceState({}, "", home);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await screen.findByRole("searchbox");
+    expect(
+        screen
+            .getByRole("button", { name: "Equipment" })
+            .getAttribute("aria-expanded"),
+    ).toBe("false");
+});
+
+test("closed categories preview the matches and only quote unambiguous credit prices", async () => {
+    const plain = {
+        ...harness,
+        purchase: { ...harness.purchase!, choices: [] },
+    };
+    const rifle = {
+        ...gun,
+        tradePoints: null,
+        purchase: { ...gun.purchase!, tradePoints: null, parts: [] },
+    };
+    render(
+        <Equip
+            {...page}
+            model={model}
+            sections={[
+                {
+                    name: "Gear",
+                    categories: [
+                        { name: "Equipment", entries: [plain, rifle] },
+                        { name: "Options", entries: [harness] },
+                        { name: "Trading Post", entries: [gun] },
+                        {
+                            name: "Owned",
+                            entries: [{ ...gun, purchase: null }],
+                        },
+                    ],
+                },
+            ]}
+            categories={["Equipment", "Options", "Trading Post", "Owned"]}
+        />,
+    );
+    const category = (name: string) => screen.getByRole("button", { name });
+    expect(
+        screen.getByRole("button", {
+            name: "Equipment",
+            description: /2 items.*Harness, Autogun.*30–35¢/,
+        }),
+    ).toBe(category("Equipment"));
+    expect(category("Equipment").textContent).toContain("30–35¢");
+    for (const name of ["Options", "Trading Post", "Owned"]) {
+        expect(category(name).textContent).not.toContain("¢");
+    }
+    await userEvent.type(screen.getByRole("searchbox"), "autogun");
+    expect(category("Equipment").getAttribute("aria-expanded")).toBe("true");
+    await userEvent.click(category("Equipment"));
+    expect(category("Equipment").textContent).not.toContain("Harness");
+    expect(category("Equipment").textContent).toContain("35¢");
+    await userEvent.clear(screen.getByRole("searchbox"));
+    expect(category("Equipment").textContent).toContain("30–35¢");
+});
+
 test("on small screens only the fighter card folds away from search and open actions", async () => {
     const resize = narrowScreen();
     const panel = {
@@ -312,7 +426,7 @@ test("commands preserve the dismissed-choice URL flag through an authoritative r
 test("trade point prompts in the equipment rail stay inside the sidebar", () => {
     const open = render(<Equip {...page} />);
     const track = screen.getByRole("link", {
-        name: "Track TP spend by starting an action →",
+        name: "Track trade points →",
     });
     const aside = track.closest("aside");
     expect(aside?.className).toContain("min-w-0");
@@ -357,13 +471,15 @@ test("a closed Trading Post has one visit action and an open visit has none", ()
     expect(
         screen.getByRole("link", { name: "Set up Trading Post visit →" }),
     ).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /Track TP spend/ })).toBeNull();
+    expect(
+        screen.queryByRole("link", { name: /Track trade points/ }),
+    ).toBeNull();
     first.unmount();
     render(<Equip {...page} visitingTradingPost />);
     expect(screen.queryByText("Not tracking trade points")).toBeNull();
     expect(
         screen.queryByRole("link", {
-            name: /Trading Post visit|Track TP spend/,
+            name: /Trading Post visit|Track trade points/,
         }),
     ).toBeNull();
 });

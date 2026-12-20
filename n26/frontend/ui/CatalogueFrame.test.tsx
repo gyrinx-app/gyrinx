@@ -191,6 +191,20 @@ it("uses the live counted sections for keyboard focus, panel contents, and URL s
     ).toBe("true");
 });
 
+it("lets oversized filter controls scroll away so results stay reachable", () => {
+    renderCatalogue();
+    const bar = screen.getByRole("search").closest<HTMLElement>(".sticky")!;
+    Object.defineProperty(bar, "offsetHeight", {
+        value: window.innerHeight,
+        configurable: true,
+    });
+    window.dispatchEvent(new Event("resize"));
+    expect(bar.style.top).toBe("auto");
+    Object.defineProperty(bar, "offsetHeight", { value: 100 });
+    window.dispatchEvent(new Event("resize"));
+    expect(bar.style.top).toContain("--n26-sticky-top");
+});
+
 it("allows keyboard disclosure during a search and reveals fresh matches", async () => {
     const user = userEvent.setup();
     renderCatalogue();
@@ -201,7 +215,10 @@ it("allows keyboard disclosure during a search and reveals fresh matches", async
     category.focus();
     await user.keyboard("{Enter}");
     expect(category.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.getByText("Scope jacket").closest("[hidden]")).not.toBeNull();
+    expect(within(category).getByText("Scope jacket")).toBeTruthy();
+    expect(
+        screen.getByText("Scope jacket", { selector: "p" }).closest("[hidden]"),
+    ).not.toBeNull();
     expect(document.activeElement).toBe(category);
 
     await user.type(search, " ");

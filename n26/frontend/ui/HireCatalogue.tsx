@@ -122,11 +122,15 @@ const Row = memo(function Row({
         onSelect(entry.key, next);
     }
     return (
-        <div className={recipe.row}>
-            <div className={recipe.rowHeader}>
-                <span className={recipe.nameBlock}>
+        <div className={`${recipe.row} @container`}>
+            <div
+                className={`${recipe.rowHeader} @max-3xs:flex-wrap @max-3xs:justify-end`}
+            >
+                <span className={`${recipe.nameBlock} @max-3xs:basis-full`}>
                     <span className={recipe.rail} aria-hidden="true" />
-                    <span className={`${recipe.name} break-words`}>
+                    <span
+                        className={`${recipe.name} wrap-anywhere @max-3xs:whitespace-normal`}
+                    >
                         {entry.name}
                     </span>
                     <button
@@ -285,6 +289,9 @@ export function HireCatalogue(
                     })),
                 })),
             }))}
+            listedPrice={(entry) =>
+                entry.groups.length ? undefined : entry.basePrice
+            }
             noun="profile"
             plural="profiles"
             sectionLabel="Profile sections"
@@ -293,7 +300,7 @@ export function HireCatalogue(
                 <nav
                     aria-label="Who can be hired"
                     data-speculate="who-can-be-hired"
-                    className="mb-4 flex flex-wrap"
+                    className="mb-2 flex flex-wrap wrap-anywhere"
                 >
                     {props.scopeTabs.map((tab) => (
                         <a
