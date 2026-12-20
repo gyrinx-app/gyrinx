@@ -32,15 +32,16 @@ The complete button posts act. Do not turn it into a link. Following a link must
     </c-ui.card>
 {% else %}
 
-    <div class="{{ class }}">
-        <div class="mb-1 flex flex-wrap items-center gap-2">
-            <h3 class="flex items-center gap-1.5 text-sm font-semibold text-ink-900 dark:text-ink-100">
-                {% if card.marked %}<c-n26.founding-mark class="size-4" />{% endif %}
+    <div class="n26-founding-row {{ class }}">
+        <div class="flex min-w-0 items-center">
+            <h3 class="flex items-center gap-1 text-sm font-semibold text-ink-900 dark:text-ink-100">
+                {% if card.marked %}<c-n26.founding-mark />{% endif %}
                 {{ card.title }}
             </h3>
-            <c-ui.badge color="ink" size="sm">Current action</c-ui.badge>
+            {% if card.about or card.help %}
+                <c-n26.help-popover label="About {{ card.title }}" text="{{ card.about }} {{ card.help }}" />
+            {% endif %}
         </div>
-        {% if card.about %}<p class="mb-2 text-xs text-muted">{{ card.about }}</p>{% endif %}
-        <c-n26.activity-card.body :card="card" :actions="actions" complete_variant="{{ complete_variant }}" button_size="xs" help_size="xs">{{ body }}</c-n26.activity-card.body>
+        <c-n26.activity-card.body :card="card" :actions="actions" complete_variant="{{ complete_variant }}" button_size="xs" :compact="True">{{ body }}</c-n26.activity-card.body>
     </div>
 {% endif %}

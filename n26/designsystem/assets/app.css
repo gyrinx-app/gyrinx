@@ -750,6 +750,15 @@ dialog:modal {
         content: none;
     }
 
+    .n26-founding-row {
+        @apply flex flex-wrap items-center justify-between gap-1;
+        container-type: inline-size;
+    }
+
+    .n26-founding-row :is(button[aria-expanded], summary) {
+        @apply size-6 shrink-0 items-center justify-center;
+    }
+
     .n26-activity-row {
         @apply flex flex-wrap items-center justify-end gap-2;
     }
@@ -1405,6 +1414,27 @@ dialog:modal {
    when the name has no spaces to wrap at. */
 .n26-gang-sheet h1 > [aria-hidden] {
     margin-top: calc(0.5lh - 0.4em);
+}
+
+/* Keep the founding action together on narrow cards. Let it wrap if
+   larger text needs more room than the card can provide. */
+@container (width < 18rem) {
+    .n26-founding-row h3 {
+        @apply text-xs;
+    }
+
+    .n26-founding-row > :first-child {
+        @apply -ml-2;
+    }
+
+    .n26-founding-row > :last-child {
+        @apply -mr-2;
+    }
+
+    .n26-founding-row > button,
+    .n26-founding-row button[type="submit"] {
+        @apply px-1;
+    }
 }
 
 .n26-roster-heading,

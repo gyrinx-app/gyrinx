@@ -500,7 +500,7 @@ it("reviews current allowances before starting and completing founding", async (
         title: "Spend founding TP",
         action: "",
         about: "Use your Trade Points.",
-        help: "",
+        help: "Unspent Trade Points become unavailable.",
         button_label: "Complete",
         activity_id: "first",
     };
@@ -538,6 +538,18 @@ it("reviews current allowances before starting and completing founding", async (
     expect(
         (button("Set up Trading Post visit →") as HTMLButtonElement).disabled,
     ).toBe(true);
+    expect(screen.queryByText("Use your Trade Points.")).toBeNull();
+    const help = button("About Spend founding TP");
+    await user.click(help);
+    const panel = within(
+        screen.getByRole("dialog", { name: "About Spend founding TP" }),
+    );
+    expect(panel.getByText("Use your Trade Points.")).toBeTruthy();
+    expect(
+        panel.getByText("Unspent Trade Points become unavailable."),
+    ).toBeTruthy();
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).toBe(help);
     await user.click(button("Complete"));
     await screen.findByRole("dialog");
     await user.click(dialogButton("Complete action"));
