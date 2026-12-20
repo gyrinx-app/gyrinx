@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import cotton from "../generated/cotton.json";
 import { ActionMenu, isVirtualClick, type ActionMenuItem } from "./ActionMenu";
 import { BusyControlScope } from "./Busy";
+import { MenuButton, MenuLink } from "./Menu";
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -497,9 +498,69 @@ function stubLayout(
     vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(
         panel.height,
     );
+    // The menu has a 1px border on both sides of the scrollable content.
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(
+        panel.height - 2,
+    );
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(
+        panel.height - 2,
+    );
 }
 
-describe("ActionMenu placement", () => {
+describe("Menu placement", () => {
+    it.each(["ActionMenu", "MenuButton"])(
+        "keeps %s scrollable on the roomier side in a short window",
+        async (kind) => {
+            stubLayout({ width: 320, height: 480 }, rect(246, 271, 58, 34), {
+                width: 192,
+                height: 272,
+            });
+            const user = userEvent.setup();
+            render(
+                kind === "ActionMenu" ? (
+                    <ActionMenu label="More actions" items={links} />
+                ) : (
+                    <MenuButton label="More actions" trigger="More">
+                        <MenuLink href="/gang/">View gang</MenuLink>
+                    </MenuButton>
+                ),
+            );
+            await user.click(
+                screen.getByRole("button", { name: "More actions" }),
+            );
+            const menu = screen.getByRole("menu");
+            expect(menu.style.top).toBe("8px");
+            expect(menu.style.maxHeight).toBe("259px");
+            expect(menu.classList.contains("overflow-y-auto")).toBe(true);
+
+            vi.stubGlobal("innerHeight", 800);
+            fireEvent.resize(window);
+            expect(menu.style.top).toBe("309px");
+        },
+    );
+
+    it("reveals the focused link after the menu gets shorter", async () => {
+        stubLayout({ width: 320, height: 800 }, rect(246, 271, 58, 34), {
+            width: 192,
+            height: 272,
+        });
+        const { user, trigger } = setup();
+        trigger.focus();
+        await user.keyboard("{ArrowUp}");
+        const last = item("Print");
+        expect(document.activeElement).toBe(last);
+        const reveal = vi.fn();
+        last.scrollIntoView = reveal;
+        vi.spyOn(
+            screen.getByRole("menu"),
+            "clientHeight",
+            "get",
+        ).mockReturnValue(257);
+        vi.stubGlobal("innerHeight", 480);
+        fireEvent.resize(window);
+        expect(reveal).toHaveBeenCalledWith({ block: "nearest" });
+    });
+
     it("lines up with the trigger's end below it", async () => {
         stubLayout({ width: 1280, height: 800 }, rect(1000, 100, 40, 30), {
             width: 192,

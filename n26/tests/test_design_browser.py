@@ -101,6 +101,19 @@ def check_gang_values(row):
     assert max(tops) - min(tops) <= 1, tops
 
 
+def check_short_campaign_menu(page):
+    # A fixed menu can receive keyboard focus below the bottom of the window.
+    page.set_viewport_size({"width": 568, "height": 320})
+    trigger = page.get_by_role("button", name="More actions", exact=True)
+    trigger.evaluate("el => el.scrollIntoView({block: 'center', behavior: 'instant'})")
+    trigger.press("ArrowUp")
+    last = page.get_by_role("menuitem", name="Archive campaign", exact=True)
+    expect(last).to_be_focused()
+    expect(last).to_be_in_viewport(ratio=0.99)
+    page.keyboard.press("Escape")
+    expect(trigger).to_be_focused()
+
+
 def check_gang_row_order(page, name):
     row = page.locator(".n26-gang-row").first
     check_gang_values(row)
@@ -932,6 +945,8 @@ def capture(context, server, directory, theme, gang, campaign):
                     el.textContent = "Orlock".repeat(15);
                     return el.scrollWidth <= el.clientWidth;
                 }""")
+                if page.viewport_size["width"] == 375:
+                    check_short_campaign_menu(page)
             if name.startswith("galleries/"):
                 assert results[name]["overflow"] == 0
                 check_gallery(page, name)

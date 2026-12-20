@@ -79,6 +79,39 @@ export type AnchoredPlacementOptions = {
     clampHeight?: boolean;
 };
 
+// Both link and command menus scroll inside the panel when neither side fits.
+export function useMenuPlacement(
+    options: Pick<
+        AnchoredPlacementOptions,
+        "open" | "trigger" | "panel" | "align" | "minWidth"
+    >,
+) {
+    const { panel } = options;
+    const placement = useAnchoredPlacement({
+        ...options,
+        width: "content",
+        gap: 4,
+        margin: 8,
+        clampHeight: true,
+    });
+
+    // ArrowUp can focus the last item before the height limit takes effect.
+    // Keep that item in view on opening and when the available space changes.
+    useLayoutEffect(() => {
+        const menu = panel.current;
+        const focused = document.activeElement;
+        if (
+            placement.maxHeight !== undefined &&
+            menu &&
+            focused &&
+            menu.contains(focused) &&
+            menu.scrollHeight > menu.clientHeight
+        )
+            focused.scrollIntoView?.({ block: "nearest" });
+    }, [panel, placement.maxHeight]);
+    return placement;
+}
+
 const MIN_CLAMPED_HEIGHT = 80;
 
 // max-content keeps the measured width independent of the panel's current
@@ -181,15 +214,18 @@ export function useAnchoredPlacement({
                 );
                 const below = window.innerHeight - margin - belowTop;
                 const above = aboveBottom - margin;
+                // The visible box includes the border. Add the content hidden by a previous height limit.
+                const fullHeight =
+                    box.offsetHeight + (box.scrollHeight - box.clientHeight);
                 const opensAbove =
                     preferredSide === "top"
-                        ? box.scrollHeight <= above || above >= below
-                        : box.scrollHeight > below && above > below;
+                        ? fullHeight <= above || above >= below
+                        : fullHeight > below && above > below;
                 const maxHeight = Math.max(
                     MIN_CLAMPED_HEIGHT,
                     opensAbove ? above : below,
                 );
-                const height = Math.min(box.scrollHeight, maxHeight);
+                const height = Math.min(fullHeight, maxHeight);
                 const top = opensAbove
                     ? Math.max(margin, aboveBottom - height)
                     : belowTop;
