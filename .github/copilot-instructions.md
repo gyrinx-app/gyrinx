@@ -41,7 +41,9 @@ auto-escaped. Always validate redirect targets from user input with
 `safe_redirect` / `get_return_url` (`gyrinx/http.py`).
 `no-unsafe-redirect` fails `redirect()` or `HttpResponseRedirect()` when
 the destination is a raw `request.GET`, `request.POST`, or `request.META`
-lookup.
+lookup. Browser writes keep Django's CSRF token.
+`no-csrf-exempt` fails `csrf_exempt` outside the CSRF failure view,
+signed webhooks, and the Pub/Sub push handler.
 
 **Microcopy is plain, explicit, and invisible.** The canonical rules are in
 `.agents/skills/microcopy/SKILL.md`. The human-written marketing sections

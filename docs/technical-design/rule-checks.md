@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 30 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 31 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -148,6 +148,10 @@ imports stay with Reactor.
   `safe_redirect` or `get_return_url`. A URL stored on another name is
   outside the pattern. An f-string that interpolates a lookup into a
   trusted path stays allowed.
+- `csrf_exempt` as a name or attribute. `no-csrf-exempt`. Browser
+  writes keep Django's CSRF token. The rule ignores test modules,
+  `gyrinx/views_csrf.py`, `gyrinx/tasks/views.py`, and
+  `gyrinx/api/views.py`.
 
 ### Template and markup patterns
 
@@ -495,7 +499,9 @@ queryset `delete`, and `LedgerEntry` or `LedgerEvent` queryset `update`,
 `bulk_update`, and `delete`. `no-unsafe-redirect` matches `redirect` or
 `HttpResponseRedirect` when an argument is a raw request lookup, or
 `or` / `and` around one. A URL stored on another name is outside that
-pattern. Ruff `TID251` still fails a local
+pattern. `no-csrf-exempt` matches the name or attribute `csrf_exempt`.
+The CSRF failure view, signed webhooks, and the Pub/Sub push handler
+are the named exceptions. Ruff `TID251` still fails a local
 `ModelForm` alias, because the import or the `forms.ModelForm` assignment
 is itself a banned reference. The queryset gap is the one this rule
 leaves, and it is not worth a custom walker.
@@ -1085,6 +1091,13 @@ scripts it deletes. Do not combine them.
     pattern. An f-string that interpolates a lookup into a trusted path
     stays allowed. `npm run lint:ast` proves
     `scripts/rule_checks/examples/no-unsafe-redirect/`.
+31. **Disabled CSRF.** Done. `no-csrf-exempt` matches the name or
+    attribute `csrf_exempt`. Browser writes keep Django's CSRF token.
+    The rule ignores test modules, `gyrinx/views_csrf.py` (the CSRF
+    failure view), `gyrinx/tasks/views.py` (the Pub/Sub push handler),
+    and `gyrinx/api/views.py` (signed Patreon and Discord webhooks).
+    `npm run lint:ast` proves
+    `scripts/rule_checks/examples/no-csrf-exempt/`.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.

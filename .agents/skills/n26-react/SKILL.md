@@ -181,8 +181,11 @@ For an uncertain write, keep the exact submitted payload and key and freeze
 editing until a retry confirms its outcome. A rejected retry cannot prove an
 earlier write failed. Protect navigation during pending saves as well as after
 network failure. Test the real CSRF failure handler, which runs before the view,
-and preserve success feedback without duplicating it on replay. Generic transport
-tests in `.test.ts` are included by the shared Vitest configuration.
+and preserve success feedback without duplicating it on replay. Do not
+disable CSRF to make `fetch` work. `npm run lint:ast` (`no-csrf-exempt`)
+fails `csrf_exempt` outside the CSRF failure view, signed webhooks, and
+the Pub/Sub push handler. Generic transport tests in `.test.ts` are
+included by the shared Vitest configuration.
 
 Prove reload and reauthentication recovery as well as an immediate retry. Persist
 unresolved business input and its key before sending, scoped to actor and task;

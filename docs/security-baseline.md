@@ -59,6 +59,10 @@ Bandit is configured in `pyproject.toml`:
 - Validate user input at form level using Django forms
 - Sanitise HTML content with appropriate filters
 
+### CSRF
+
+- Browser writes keep Django's CSRF token. `no-csrf-exempt` fails `csrf_exempt` outside the CSRF failure view, signed webhooks, and the Pub/Sub push handler. Do not disable CSRF to make `fetch` work.
+
 ### Authentication
 
 - Django's built-in authentication system with session management
