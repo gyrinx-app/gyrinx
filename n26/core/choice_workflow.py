@@ -18,7 +18,7 @@ from django.shortcuts import get_object_or_404
 from django.urls import reverse
 
 from n26.core.models.dismissed_offer import identity_key
-from n26.core.operations import Refusal
+from n26.core.operations import FieldRefusal, Refusal
 from n26.core.owned import with_query
 from n26.library.staged import sees_staged
 
@@ -78,6 +78,7 @@ class ChoiceResult:
     message: str = ""
     next_url: str = ""
     facts: dict = field(default_factory=dict)
+    invalid_question: str = ""
 
 
 def write_pick(op, gang, actor, slot_key, wanted, *, dropped="", roll=""):
@@ -213,6 +214,17 @@ def _legacy_picker_replay(previous, payload, gang, slot_key, data):
     return contexts[0] == contexts[1]
 
 
+def _current_owner(form, actor, gang):
+    # Older pages and other callers of the shared command omit the display scope.
+    if (
+        "__choice_scope" in form.data
+        and form.data["__choice_scope"] != f"{actor.pk}:{gang.pk}"
+    ):
+        form.add_error(None, "The player or gang has changed. Reopen these choices.")
+        return False
+    return True
+
+
 def label_revision(found):
     """Identify the carrier and its current picks, even if a gang chose the same value again."""
     from hashlib import sha256
@@ -247,7 +259,7 @@ def change(
 
     form = ChoiceForm(data)
     result = ChoiceResult(form)
-    if not form.is_valid():
+    if not form.is_valid() or not _current_owner(form, actor, gang):
         return result
     values = form.cleaned_data
     intent = values["act"] or ("remove" if values["remove"] else "choose")
@@ -342,6 +354,18 @@ def change(
                         "format": FORMAT,
                         "outcome": "unavailable",
                         "message": "This label has changed. Review the latest choice before saving.",
+                        "next_url": back,
+                        "facts": {},
+                    }
+                elif (
+                    found is not None
+                    and "__choice_revision" in data
+                    and (data["__choice_revision"] != label_revision(found))
+                ):
+                    stored = {
+                        "format": FORMAT,
+                        "outcome": "unavailable",
+                        "message": "This choice has changed. Review the latest options before saving.",
                         "next_url": back,
                         "facts": {},
                     }
@@ -528,7 +552,12 @@ def change(
         result.saved = False
         result.terminal = False
         gang.refresh_from_db()
-        form.add_error(None, error.public_message)
+        field = (
+            error.field
+            if isinstance(error, FieldRefusal) and error.field in form.fields
+            else None
+        )
+        form.add_error(field, error.public_message)
     return result
 
 
@@ -686,7 +715,7 @@ def change_arrivals(gang, actor, keys, data, *, back):
                 break
     form = ArrivalForm(prepared)
     result = ChoiceResult(form)
-    if not form.is_valid():
+    if not form.is_valid() or not _current_owner(form, actor, gang):
         return result
     values = form.cleaned_data
     if values["asks"] is not None:
@@ -700,6 +729,15 @@ def change_arrivals(gang, actor, keys, data, *, back):
             form.add_error("asks", "These choices could not be read. Reload the page.")
             return result
         keys = list(dict.fromkeys(values["asks"]))
+    revisions = None
+    if "__choice_revision" in data:
+        try:
+            revisions = json.loads(data["__choice_revision"])
+        except TypeError, ValueError:
+            pass
+        if not isinstance(revisions, dict):
+            form.add_error(None, "Reload the page to see the latest choices.")
+            return result
     selection = values["selection"] or {}
     if not isinstance(selection, dict) or not all(
         isinstance(key, str) and isinstance(value, str)
@@ -718,6 +756,7 @@ def change_arrivals(gang, actor, keys, data, *, back):
         "remove": values["remove"],
         "back": back,
     }
+    active_question = ""
     try:
         with choice_operation(gang, keys, actor=actor) as op:
             gang.refresh_from_db()
@@ -745,11 +784,18 @@ def change_arrivals(gang, actor, keys, data, *, back):
                 if wanted_key:
                     picks = {wanted_key: values["remove"] or values["thing"]}
                 missing = set(picks) - set(read.found)
-                if missing:
+                changed = revisions is not None and any(
+                    revisions.get(key) != label_revision(read.found[key])
+                    for key in picks
+                    if key in read.found
+                )
+                if missing or changed:
                     stored = {
                         "format": "computed-arrivals-v1",
                         "outcome": "unavailable",
-                        "message": "A choice was removed before these picks were saved. This save was not applied.",
+                        "message": "A choice was removed before these picks were saved. This save was not applied."
+                        if missing
+                        else "A choice has changed. Review the latest options before saving.",
                         "next_url": back,
                         "facts": {},
                     }
@@ -788,6 +834,7 @@ def change_arrivals(gang, actor, keys, data, *, back):
                         if wanted_key and wanted_key != key:
                             continue
                         individual = bool(wanted_key)
+                        active_question = key
                         found, offer, picked = write_pick(
                             op, gang, actor, key, wanted, dropped=dropped
                         )
@@ -832,6 +879,7 @@ def change_arrivals(gang, actor, keys, data, *, back):
             if result.terminal:
                 form.add_error(None, result.message)
     except NotOnTheList:
+        result.invalid_question = active_question
         form.add_error("selection", "That is not one of the things available to pick.")
     except Http404:
         form.add_error(None, "That choice is no longer available.")

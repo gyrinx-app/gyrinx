@@ -952,3 +952,195 @@ def test_current_picker_display_values_replay_at_their_original_command_endpoint
         LedgerEvent.objects.count(),
         ModelChoiceReceipt.objects.count(),
     ) == before
+
+
+def _read_choice(client, href):
+    response = client.get(href, HTTP_ACCEPT="application/json")
+    assert response.status_code == 200
+    assert "Accept" in response["Vary"]
+    assert "no-store" in response["Cache-Control"]
+    return response.json()["page"]
+
+
+@pytest.fixture
+def questions(choices):
+    from n26.core.arrivals import next_url
+    from n26.library.authoring import create_interstitial
+
+    create_interstitial("New results", slots=[choices.slot])
+    return next_url(
+        choices.gang, [choices.key], reverse("n26-gang", args=[choices.gang.pk])
+    )
+
+
+def test_roll_and_apply_from_follow_up_questions(
+    client, choices, questions, endpoint_result
+):
+    from django.test import Client
+
+    client = Client(enforce_csrf_checks=True)
+    client.force_login(choices.owner)
+    page = _read_choice(client, questions)
+    href = page["blocks"][0]["questions"][0]["rollHref"]
+    picker = _read_choice(client, href)
+    assert picker["back"] == questions
+    assert picker["arrivalRecoveryKey"] == page["recoveryKey"]
+    assert picker["values"]["__choice_scope"] == page["values"]["__choice_scope"]
+    assert not ModelChoiceReceipt.objects.exists()
+    assert not LedgerEvent.objects.filter(kind=LedgerEvent.Kind.ROLLED).exists()
+
+    def submit(screen, **fields):
+        return endpoint_result(
+            client.post(
+                screen["commandHref"],
+                {**screen["values"], **fields},
+                HTTP_X_CSRFTOKEN=screen["csrfToken"],
+            )
+        )["nextUrl"]
+
+    url = submit(picker, act="enter", rolled="4")
+    assert submit(picker, act="enter", rolled="4") == url
+    result = _read_choice(client, url)
+    event = LedgerEvent.objects.get(kind=LedgerEvent.Kind.ROLLED)
+    assert result["roll"]["total"] == 4
+    assert result["values"]["roll"] == str(event.pk)
+    assert result["values"]["request_key"] != picker["values"]["request_key"]
+    choice = result["roll"]["add"]["key"]
+    assert submit(result, act="choose", thing=choice) == href
+    assert submit(result, act="choose", thing=choice) == href
+    refreshed = _read_choice(client, href)
+    assert refreshed["offer"]["groups"][0]["options"][0]["current"]
+    assert len(refreshed["messages"]) == 1
+    assert _read_choice(client, href)["messages"] == []
+    assert _read_choice(client, url)["roll"]["applied"]
+    assert len(find_slot(choices.gang, choices.key).slot.picks) == 1
+    assert ModelChoiceReceipt.objects.count() == 2
+    assert LedgerEvent.objects.filter(kind=LedgerEvent.Kind.ROLLED).count() == 1
+
+
+def test_add_and_remove_follow_up_results(client, choices, questions, endpoint_result):
+    client.force_login(choices.owner)
+
+    def submit(screen, **fields):
+        return endpoint_result(
+            client.post(
+                screen["commandHref"],
+                {**screen["values"], "choice": choices.key, **fields},
+            )
+        )["nextUrl"]
+
+    page = _read_choice(client, questions)
+    option = option_key(choices.pick)
+    saved = submit(page, act="choose", thing=option)
+    assert submit(page, act="choose", thing=option) == saved
+    added = _read_choice(client, saved)
+    assert added["blocks"][0]["questions"][0]["chosen"] == choices.pick.name
+    assert len(find_slot(choices.gang, choices.key).slot.picks) == 1
+    removed = submit(added, act="remove", remove=option)
+    assert submit(added, act="remove", remove=option) == removed
+    assert not _read_choice(client, removed)["blocks"][0]["questions"][0]["chosen"]
+    assert not find_slot(choices.gang, choices.key).slot.picks
+    assert ModelChoiceReceipt.objects.count() == 2
+
+
+@pytest.mark.parametrize("picker", [True, False])
+def test_new_choice_pages_reject_a_stale_write_and_wrong_actor(
+    client, choices, questions, picker
+):
+    client.force_login(choices.owner)
+    here = (
+        reverse("n26-choose", args=[choices.gang.pk, choices.key])
+        if picker
+        else questions
+    )
+    page = _read_choice(client, here)
+    data = {**page["values"], "act": "choose", "thing": option_key(choices.pick)}
+    if not picker:
+        data["choice"] = choices.key
+    endpoint = page["commandHref"]
+    response = client.post(endpoint, {**data, "__choice_scope": "100:other"})
+    assert response.status_code == 422
+    assert not ModelChoiceReceipt.objects.exists()
+    assert change(choices, command(choices, thing=option_key(choices.pick))).saved
+    for _ in range(2):
+        response = client.post(endpoint, data)
+        assert response.status_code == 409
+        assert "changed" in response.json()["errors"]["__all__"][0]
+    assert len(find_slot(choices.gang, choices.key).slot.picks) == 1
+    assert ModelChoiceReceipt.objects.count() == 2
+    client.force_login(User.objects.create_user("unrelated-reader"))
+    assert client.get(here, HTTP_ACCEPT="application/json").status_code == 404
+    assert client.post(endpoint, data).status_code == 404
+
+
+def test_reading_finished_questions_is_safe_and_never_redirects_fetch(client, choices):
+    from n26.core.arrivals import next_url
+
+    client.force_login(choices.owner)
+    gang = choices.gang
+    url = next_url(gang, [choices.key], "//outside.invalid/")
+    back = reverse("n26-gang", args=[gang.pk])
+    assert client.get(url).url == back
+    assert client.get(url, HTTP_ACCEPT="application/json").json() == {"nextUrl": back}
+    assert _read_choice(client, url + "&recover=1")["recoveryOnly"]
+    assert not ModelChoiceReceipt.objects.exists()
+
+
+def test_invalid_follow_up_option_identifies_its_question(client, choices, questions):
+    import json
+
+    client.force_login(choices.owner)
+    page = _read_choice(client, questions)
+    response = client.post(
+        page["commandHref"],
+        {**page["values"], "selection": json.dumps({choices.key: "missing"})},
+    )
+    assert response.status_code == 422
+    assert response.json()["errors"][f"selection:{choices.key}"]
+    assert not ModelChoiceReceipt.objects.exists()
+
+
+def test_more_questions_for_the_same_gang_do_not_add_reads(client, choices, questions):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from n26.core.arrivals import next_url
+    from n26.library.authoring import create_interstitial
+
+    client.force_login(choices.owner)
+    _read_choice(client, questions)
+    with CaptureQueriesContext(connection) as first:
+        _read_choice(client, questions)
+    slots = [
+        create_slot(
+            f"Extra {n}",
+            choices.slot.slot_type,
+            choices.slot.picklist,
+            assigned_to="gang",
+        )
+        for n in range(8)
+    ]
+    create_interstitial("Other results", slots=slots)
+    gang = choices.gang
+    with operation(gang, actor=choices.owner) as op:
+        keys = [f"gang:{op.assign(slot, gang=gang).pk}:{slot.pk}" for slot in slots]
+    url = next_url(gang, [choices.key, *keys], reverse("n26-gang", args=[gang.pk]))
+    with CaptureQueriesContext(connection) as larger:
+        page = _read_choice(client, url)
+    assert sum(len(b["questions"]) for b in page["blocks"]) == 9
+    assert len(larger) <= len(first)
+
+
+def test_entered_roll_has_a_field_error_without_recording_a_result(client, choices):
+    client.force_login(choices.owner)
+    page = _read_choice(
+        client, reverse("n26-choose", args=[choices.gang.pk, choices.key])
+    )
+    for value in ("", "9"):
+        invalid = client.post(
+            page["commandHref"], {**page["values"], "act": "enter", "rolled": value}
+        )
+        assert invalid.status_code == 422
+        assert invalid.json()["errors"].keys() == {"rolled"}
+    assert not ModelChoiceReceipt.objects.exists()
+    assert not LedgerEvent.objects.filter(kind=LedgerEvent.Kind.ROLLED).exists()

@@ -540,7 +540,7 @@ def multi_campaign_label(setup):
 
 
 def test_multi_pick_campaign_commands_refresh_the_dialog_with_new_issued_keys(
-    client, setup, multi_campaign_label
+    client, setup, multi_campaign_label, endpoint_result
 ):
     from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
@@ -576,7 +576,7 @@ def test_multi_pick_campaign_commands_refresh_the_dialog_with_new_issued_keys(
         }
         response = client.post(props["commandHref"], payload)
         assert response.status_code == 200
-        props = response.json()["page"]
+        props = endpoint_result(response)["page"]
         assert props["dialog"] is True
         assert props["values"]["request_key"] not in issued
         issued.add(props["values"]["request_key"])
