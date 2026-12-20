@@ -4,7 +4,7 @@ trade_points_href controls action visibility, and founding_blocks_visit comes fr
 view because Cotton attributes cannot evaluate expressions.
 {% endcomment %}
 {% if trade_points_href %}
-    <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="n26-activity-row">
         {% if sheet.visiting_trading_post %}
             <span class="text-xs text-muted">
                 Trading Post visit open —
@@ -55,7 +55,7 @@ view because Cotton attributes cannot evaluate expressions.
                     </c-ui.button>
                 </div>
             {% else %}
-                <c-ui.button size="xs" variant="primary" href="{{ trade_points_href }}">
+                <c-ui.button size="xs" variant="default" href="{{ trade_points_href }}">
                     Set up Trading Post visit →
                 </c-ui.button>
             {% endif %}
