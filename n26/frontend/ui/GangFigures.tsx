@@ -49,7 +49,7 @@ export function GangFigures({ data }: { data: GangFiguresData }) {
     const recipe = cotton.gangFigures;
     // A linked value sits immediately below a help button. Extend both targets
     // into the figure's side padding and keep all five values on one baseline.
-    const labelClass = `${recipe.label} [&_button]:-mx-1 [&_button]:min-w-6 [&_button]:px-1 [&_button]:py-1 [&_button>span]:decoration-ink-400 [&_button>span]:underline-offset-3`;
+    const labelClass = `${recipe.label} [&_button]:-mx-0.5 [&_button]:min-w-6 [&_button]:px-0.5 lg:[&_button]:-mx-1 lg:[&_button]:px-1 [&_button]:py-1 [&_button>span]:decoration-ink-400 [&_button>span]:underline-offset-3`;
     return (
         <div className={recipe.root}>
             <RosterBreakdown roster={data.roster} />
@@ -84,7 +84,7 @@ export function GangFigures({ data }: { data: GangFiguresData }) {
                                     {item.href ? (
                                         <a
                                             href={item.href}
-                                            className={`${cotton.link[0]} -mx-1 inline-block min-w-6 px-1 pb-1 text-center`}
+                                            className={`${cotton.link[0]} -mx-0.5 inline-block min-w-6 px-0.5 pb-1 text-center lg:-mx-1 lg:px-1`}
                                             aria-label={
                                                 item.absent || undefined
                                             }

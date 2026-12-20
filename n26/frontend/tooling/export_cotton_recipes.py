@@ -175,12 +175,12 @@ def gang_figures_recipe():
         "scroll": find("div", "overflow-x-auto"),
         "list": find("dl"),
         "figure": find(
-            "div", "flex-col", "items-center", "sm:px-2", without=("border-r",)
+            "div", "flex-col", "items-center", "lg:px-2", without=("border-r",)
         ),
         "firstFigure": find("div", "flex-col", "items-center", "border-r"),
         "label": find("dt"),
-        "shortLabel": find("span", "@max-[21.4rem]/figures:inline"),
-        "wideLabel": find("span", "@max-[21.4rem]/figures:hidden"),
+        "shortLabel": find("span", "@max-[20.5rem]/figures:inline"),
+        "wideLabel": find("span", "@max-[20.5rem]/figures:hidden"),
         "value": find("dd", "tabular-nums"),
         "absent": find("dd", "text-muted"),
         "rosterGrid": find("span", "grid", "grid-rows-2"),

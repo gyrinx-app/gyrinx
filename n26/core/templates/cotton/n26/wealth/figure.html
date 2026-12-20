@@ -11,7 +11,7 @@ icon draws in place of short. The full name becomes its label, because an icon a
 
 <c-vars lead="" short="" icon="" full="" label="" :value="0" unit="¢" unset="" href="" class="" />
 
-<div {{ attrs }} class="flex flex-col items-center {% if lead != "trade_points" %}px-3{% else %}px-1 sm:px-2 @max-sm/figures:px-1{% endif %} {{ class }}">
+<div {{ attrs }} class="flex flex-col items-center {% if lead != "trade_points" %}px-3{% else %}px-0.5 lg:px-2{% endif %} {{ class }}">
     <dt class="text-xs {% if lead != "trade_points" %}font-semibold text-ink-900 dark:text-ink-100 {% if icon %}flex *:flex{% endif %}{% else %}flex min-h-6 items-center whitespace-nowrap font-medium text-ink-600 dark:text-ink-300{% endif %}">
         <c-ui.tooltip size="sm">
             {% if icon %}
@@ -22,8 +22,8 @@ icon draws in place of short. The full name becomes its label, because an icon a
                 <span class="cursor-help">{{ short }}</span>
             {% elif short == "TP" %}
                 <span class="cursor-help">
-                    <span class="hidden @max-[21.4rem]/figures:inline">{{ short }}</span>
-                    <span class="@max-[21.4rem]/figures:hidden">{{ full }}</span>
+                    <span class="hidden @max-[20.5rem]/figures:inline">{{ short }}</span>
+                    <span class="@max-[20.5rem]/figures:hidden">{{ full }}</span>
                 </span>
             {% else %}
                 <span class="cursor-help">{{ label|default:full }}</span>

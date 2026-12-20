@@ -764,6 +764,10 @@ def check_narrow_figures(page, name, gang):
     headings = figures.locator("dt")
     balances = ["Rating", "Credits", "Stash", "Wealth"]
     assert headings.all_inner_texts() == ["Trade points", *balances]
+    # A non-overlay scrollbar can reserve 15px on a 375px screen.
+    gutter = page.add_style_tag(content="body { max-width: 360px }")
+    assert headings.all_inner_texts() == ["Trade points", *balances]
+    gutter.evaluate("style => style.remove()")
     # Enlarging text can leave the header in its desktop layout on a narrow screen.
     page.set_viewport_size({"width": 640, "height": 900})
     scale = page.add_style_tag(content=":root { font-size: 200% }")
@@ -787,7 +791,9 @@ def check_narrow_figures(page, name, gang):
         }""")
         viewport = figures.locator("..")
         assert viewport.evaluate("el => el.scrollWidth <= el.clientWidth")
-        # The roster count and all five values belong on one line.
+        # Keep the count alongside the balances even with a scrollbar at 320px.
+        gutter = page.add_style_tag(content="body { max-width: 305px }")
+        assert viewport.evaluate("el => el.scrollWidth <= el.clientWidth")
         tops = figures.evaluate("""dl => {
             const count = document.querySelector('[aria-label^="Roster breakdown"] .tabular-nums')
             return [count, ...dl.querySelectorAll("dd")].map(el => {
@@ -797,6 +803,7 @@ def check_narrow_figures(page, name, gang):
             })
         }""")
         assert max(tops) - min(tops) <= 1, tops
+        gutter.evaluate("style => style.remove()")
         for label, route in (
             ("Trade points, TP", "n26-gang-trade-points"),
             ("Credits", "n26-gang-credits"),
