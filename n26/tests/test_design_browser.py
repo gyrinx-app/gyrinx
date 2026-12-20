@@ -1274,6 +1274,18 @@ def test_roster_precedes_management_and_keeps_models_comparable(
                     page.locator("#gang-management").bounding_box()["y"]
                     >= models.last.bounding_box()["y"]
                 )
+        # An enlarged characteristics table must be keyboard-scrollable.
+        stats = first.get_by_role("table", name="Characteristics")
+        area = stats.locator("..")
+        expect(area).not_to_have_attribute("tabindex", "0")
+        wide = page.add_style_tag(
+            content='table[aria-label="Characteristics"] { min-width: 60rem }'
+        )
+        expect(area).to_have_attribute("tabindex", "0")
+        area.press("ArrowRight")
+        page.wait_for_function("el => el.scrollLeft > 0", arg=area.element_handle())
+        wide.evaluate("style => style.remove()")
+        expect(area).not_to_have_attribute("tabindex", "0")
         # A tall stash must never determine the height of the first pair.
         expect(nav).to_be_hidden()
         skip = page.get_by_role("link", name="Skip to gang management")
