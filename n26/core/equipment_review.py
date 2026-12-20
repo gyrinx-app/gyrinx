@@ -86,7 +86,8 @@ def fighter_revision(host, item, contents, panel):
     )
 
 
-def validate_fighter_panel(panel, data):
+def validate_fighter_panel(panel, data) -> int | None:
+    """Return the quoted price for accessory purchases, including free accessories."""
     if not panel or panel.get("review") != data["equipment_review"]:
         raise SheetChanged(
             "The equipment, price or available choices changed. Review the model before trying again."
@@ -110,3 +111,4 @@ def validate_fighter_panel(panel, data):
     elif kind == "sell" and panel.get("keepable"):
         if data.get("accessories") not in {"stash", "sell"}:
             raise FieldRefusal("accessories", "Choose whether to keep the accessories.")
+    return None

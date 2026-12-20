@@ -205,6 +205,32 @@ def test_reject_a_changed_accessory_price_and_settle_the_key(
     assert_reconciled(fighter.gang)
 
 
+def test_a_free_accessory_cannot_be_charged_after_the_final_catalogue_read(
+    client, fighter, gun, monkeypatch
+):
+    from n26.core.views.owned import accessory_catalogue
+
+    sight = create_weapon_accessory("Sight", price=0, staged=False)
+    url, command = review(client, fighter, gun, "accessorise")
+    command["accessory"] = str(sight.pk)
+
+    # Library edits can land between the locked panel read and the purchase.
+    catalogue = accessory_catalogue()
+    monkeypatch.setattr(
+        "n26.core.views.owned.accessory_catalogue", lambda **kwargs: catalogue
+    )
+    sight.price = 10
+    sight.save()
+    refused = client.post(url, command, **JSON)
+    assert refused.status_code == 422
+    assert "price changed" in refused.json()["errors"]["accessory"][0]
+    assert not Assignment.objects.filter(parent=gun, weapon_accessory=sight).exists()
+    gang = fighter.gang
+    gang.refresh_from_db()
+    assert gang.credits == 475
+    assert_reconciled(gang)
+
+
 @pytest.mark.parametrize("keep, balance", [("stash", 478), ("sell", 483)])
 def test_sell_only_the_reviewed_contents(client, fighter, gun, keep, balance):
     sight = create_weapon_accessory("Sight", price=10, staged=False)
