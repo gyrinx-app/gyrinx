@@ -1,36 +1,31 @@
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useState, type ReactNode } from "react";
+import { fieldErrors } from "../../http/command";
 import {
     Button,
-    Stack,
-    Text,
     ButtonLink,
+    Text,
     FieldErrorSummary,
     FieldErrors,
     FormActions,
+    type WorkflowResult,
     useWorkflowForm,
     RadioOption,
     FormSection,
-    IncomeTooltip,
-    type IncomeTooltipProps,
-    CardControlsContext,
-    ChoiceDismiss,
-    type CardChoiceControl,
 } from "../../ui";
+import type { AssetDetails, BoonChoice } from "./CampaignAsset";
+import {
+    readTerritory,
+    territoryRead,
+    type ChoiceContext,
+    type TerritoryRead,
+} from "./territoryRead";
 
 export type TerritoryBoonChoicesProps = {
     detailUrl: string;
-    details: {
-        kind: string;
-        catalogue: string;
-        holder: string;
-        holderHref: string;
-        created: string;
-        income: IncomeTooltipProps;
-    };
-    otherChoices: {
-        label: string;
-        choices: (CardChoiceControl & { chosen: string; dismissed: boolean })[];
-    }[];
+    details: AssetDetails;
+    otherChoices: { label: string; choices: BoonChoice[] }[];
+    requestKey: string;
+    revision: string;
     groups: {
         key: string;
         label: string;
@@ -50,96 +45,108 @@ export type TerritoryBoonChoicesProps = {
     snapshot: string;
 };
 
-type EditorProps = TerritoryBoonChoicesProps & {
-    onRefresh: () => Promise<TerritoryBoonChoicesProps>;
-};
-
-function choiceValues(
-    editor: TerritoryBoonChoicesProps,
-): Record<string, string> {
-    return Object.fromEntries(
-        editor.groups.map((group) => ["choice_" + group.key, group.selected]),
-    );
+function values(editor: TerritoryBoonChoicesProps): Record<string, string> {
+    return {
+        snapshot: editor.snapshot,
+        request_key: editor.requestKey,
+        recovery_key: editor.recoveryKey,
+        ...Object.fromEntries(
+            editor.groups.map((group) => [
+                "choice_" + group.key,
+                group.selected,
+            ]),
+        ),
+    };
 }
 
-export function TerritoryBoonChoices(initial: EditorProps) {
-    // A holding edit refreshes income while an unsaved boon choice still
-    // belongs to the original selection and its signed snapshot.
-    const [saved, setSaved] = useState<{
-        source: EditorProps["details"];
-        editor: TerritoryBoonChoicesProps;
-    }>({ source: initial.details, editor: initial });
-    const props =
-        saved.source === initial.details
-            ? saved.editor
-            : { ...saved.editor, details: initial.details };
-    function setProps(editor: TerritoryBoonChoicesProps) {
-        setSaved({ source: initial.details, editor });
-    }
-    const [revision, setRevision] = useState(0);
-    return (
-        <BoonForm
-            key={revision}
-            props={props}
-            onSave={setProps}
-            onRefresh={initial.onRefresh}
-            onReview={(editor) => {
-                setProps(editor);
-                setRevision((value) => value + 1);
-            }}
-        />
-    );
-}
-
-function BoonForm({
-    props,
+export function TerritoryBoonChoices({
+    editor: props,
+    context,
     onSave,
     onReview,
-    onRefresh,
+    onStatus,
+    busy,
+    stale,
+    children,
 }: {
-    props: TerritoryBoonChoicesProps;
-    onSave: (editor: TerritoryBoonChoicesProps) => void;
-    onReview: (editor: TerritoryBoonChoicesProps) => void;
-    onRefresh: EditorProps["onRefresh"];
+    editor: TerritoryBoonChoicesProps | null;
+    context: ChoiceContext;
+    onSave: (read: TerritoryRead) => void;
+    onReview: (read: TerritoryRead) => void;
+    onStatus: (status: { dirty: boolean; frozen: boolean }) => void;
+    busy: boolean;
+    stale: boolean;
+    children?: ReactNode;
 }) {
     const id = useId();
-    const showLabels = props.showLabels ?? props.groups.length > 1;
-    const original = choiceValues(props);
+    const groups = props?.groups ?? [];
+    const effects = props?.effects ?? [];
+    const showLabels = props?.showLabels ?? groups.length > 1;
+    const original = props
+        ? values(props)
+        : {
+              snapshot: "",
+              request_key: "",
+              recovery_key: context.recoveryKey,
+          };
     const [refreshing, setRefreshing] = useState(false);
     const [refreshError, setRefreshError] = useState("");
     const form = useWorkflowForm<Record<string, string>>({
-        values: { snapshot: props.snapshot, ...original },
-        optionalRecoveryFields: Object.keys(original),
+        values: original,
+        // An interrupted submission from the old form has only the signed
+        // snapshot and changed groups. Keep its exact payload for recovery.
+        optionalRecoveryFields: Object.keys(original).filter(
+            (key) => key !== "snapshot",
+        ),
         errors: {},
-        commandHref: props.saveUrl,
-        recoveryKey: props.recoveryKey,
-        csrfToken: props.csrfToken,
-        interpret(status, data) {
-            if (typeof data.error === "string") {
-                if (status === 409)
-                    return {
-                        kind: "conflict",
-                        errors: { choices: [data.error] },
-                    };
-                if (status === 400)
-                    return {
-                        kind: "invalid",
-                        errors: { choices: [data.error] },
-                    };
-            }
-            const editor = data.editor as TerritoryBoonChoicesProps | undefined;
+        commandHref: context.saveUrl,
+        recoveryKey: context.recoveryKey,
+        csrfToken: context.csrfToken,
+        refreshSession: async () =>
+            (await readTerritory(context)).choiceContext.csrfToken,
+        interpret(status, data): WorkflowResult | null {
+            const legacy =
+                form.recoveredSubmission &&
+                !form.recoveredSubmission.body.has("request_key");
             if (
-                status !== 200 ||
-                !editor?.snapshot ||
-                !Array.isArray(editor.groups)
+                !legacy &&
+                (data.requestKey !== form.values.request_key ||
+                    data.recoveryKey !== context.recoveryKey)
             )
                 return null;
-            form.setValues({
-                snapshot: editor.snapshot,
-                ...choiceValues(editor),
-            });
-            onSave(editor);
-
+            if (
+                status === 409 &&
+                typeof data.error === "string" &&
+                (legacy || data.code === "revision_conflict")
+            )
+                return { kind: "conflict", errors: { __all__: [data.error] } };
+            if (
+                status === 422 &&
+                fieldErrors(data.errors) &&
+                Object.values(data.errors).some((errors) => errors.length)
+            ) {
+                // A keyed rejection has already checked the receipt under
+                // the gang lock. Even a lost first response is safe to edit.
+                return {
+                    kind: "invalid",
+                    errors: data.errors,
+                    terminal: !legacy,
+                };
+            }
+            if (status === 400 && typeof data.error === "string")
+                return { kind: "invalid", errors: { __all__: [data.error] } };
+            if (
+                status !== 200 ||
+                (!legacy && typeof data.replayed !== "boolean")
+            )
+                return null;
+            const next = territoryRead(data, context);
+            if (next.editor) {
+                if (next.editor.requestKey === form.values.request_key)
+                    return null;
+                form.setValues(values(next.editor));
+            }
+            onSave(next);
             window.dispatchEvent(
                 new CustomEvent("toast", {
                     detail: {
@@ -155,22 +162,39 @@ function BoonForm({
             return { kind: "updated" };
         },
     });
-    const needsRefresh = form.conflicted;
-    const pending = form.pending || refreshing;
-    const error = refreshError || form.notice || form.errors.choices?.[0];
-    const dirty = Object.keys(original).some(
-        (key) => form.values[key] !== original[key],
+    const needsRefresh = form.conflicted || stale;
+    useLayoutEffect(() => {
+        if (stale) form.summary.current?.focus();
+    }, [stale, form.summary]);
+    const pending = form.pending || refreshing || busy;
+    const frozen = form.frozen || refreshing || stale;
+    const fields = groups.map((group) => "choice_" + group.key);
+    const dirty = fields.some((key) => form.values[key] !== original[key]);
+    useLayoutEffect(
+        () => onStatus({ dirty, frozen }),
+        [dirty, frozen, onStatus],
     );
+    const issues = fields.filter((key) => form.errors[key]?.length).length;
+    const otherErrors = Object.entries(form.errors)
+        .filter(([key]) => !fields.includes(key))
+        .flatMap(([, errors]) => errors);
+    const error =
+        refreshError ||
+        form.notice ||
+        otherErrors[0] ||
+        (stale
+            ? "The saved boons changed. Load the latest choices to replace this draft."
+            : "");
     async function refresh() {
         setRefreshing(true);
+        setRefreshError("");
         try {
-            const editor = await onRefresh();
-            form.review(() => onReview(editor));
-        } catch (failure) {
+            const next = await readTerritory(context);
+            if (form.conflicted) form.review(() => onReview(next));
+            else onReview(next);
+        } catch {
             setRefreshError(
-                failure instanceof Error
-                    ? failure.message
-                    : "Could not load choices.",
+                "Could not load the latest choices. Reopen the territory to check who holds it.",
             );
         } finally {
             setRefreshing(false);
@@ -178,9 +202,13 @@ function BoonForm({
     }
     function save() {
         if (pending || needsRefresh || (!dirty && !form.uncertain)) return;
-        const body = new URLSearchParams({ snapshot: props.snapshot });
+        const body = new URLSearchParams({
+            snapshot: form.values.snapshot,
+            request_key: form.values.request_key,
+            recovery_key: form.values.recovery_key,
+        });
         const labels = new URLSearchParams();
-        for (const group of props.groups) {
+        for (const group of groups) {
             const key = "choice_" + group.key;
             if (form.values[key] === original[key]) continue;
             body.set(key, form.values[key]);
@@ -192,10 +220,11 @@ function BoonForm({
         void form.submit(body, labels);
     }
     const retained = form.recoveredSubmission;
+    if (!props && !retained) return null;
     const unavailable = retained
         ? Array.from(retained.labels).filter(
               ([key]) =>
-                  !props.groups.some(
+                  !groups.some(
                       (group) =>
                           "choice_" + group.key === key &&
                           group.options.some(
@@ -205,50 +234,25 @@ function BoonForm({
                   ),
           )
         : [];
-    const details = props.details;
+
     return (
-        <Stack spacing="page">
-            <FormSection boxed title="Details">
-                <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div>
-                        <dt>Asset type</dt>
-                        <dd>{details.kind}</dd>
-                    </div>
-                    {details.catalogue && (
-                        <div>
-                            <dt>Catalogue entry</dt>
-                            <dd>{details.catalogue}</dd>
-                        </div>
-                    )}
-                    <div>
-                        <dt>Held by</dt>
-                        <dd>
-                            <a className="underline" href={details.holderHref}>
-                                {details.holder}
-                            </a>
-                        </dd>
-                    </div>
-                    <div>
-                        <dt>Income</dt>
-                        <dd>
-                            <IncomeTooltip {...details.income} />
-                        </dd>
-                    </div>
-                </dl>
-                <Text variant="supporting">
-                    Added to the campaign {details.created}.
-                </Text>
-            </FormSection>
-            <div id="n26-territory-boons">
-                <FormSection boxed title="Boons">
-                    <form
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            void save();
-                        }}
-                    >
-                        <div className="divide-y divide-box-border">
-                            {props.groups.map((group, index) => (
+        <div id={props ? "n26-territory-boons" : undefined}>
+            <FormSection
+                boxed
+                title={props ? "Boons" : "Confirm previous save"}
+            >
+                <form
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        void save();
+                    }}
+                >
+                    <div className="divide-y divide-box-border">
+                        {groups.map((group, index) => {
+                            const name = "choice_" + group.key;
+                            const errors = form.errors[name] ?? [];
+                            const errorId = id + "-error-" + index;
+                            return (
                                 <div
                                     key={group.key}
                                     className={
@@ -271,7 +275,13 @@ function BoonForm({
                                     </Text>
                                     <fieldset
                                         aria-labelledby={`${id}-group-${index}`}
-                                        disabled={form.frozen || refreshing}
+                                        aria-invalid={
+                                            errors.length > 0 || undefined
+                                        }
+                                        aria-describedby={
+                                            errors.length ? errorId : undefined
+                                        }
+                                        disabled={frozen || busy}
                                         className="min-w-0"
                                     >
                                         {group.options.map((option) => (
@@ -282,121 +292,105 @@ function BoonForm({
                                                 label={option.label}
                                                 description={option.description}
                                                 checked={
-                                                    form.values[
-                                                        "choice_" + group.key
-                                                    ] === option.value
+                                                    form.values[name] ===
+                                                    option.value
                                                 }
                                                 disabled={option.disabled}
                                                 onChange={() => {
+                                                    form.clearFieldError(name);
                                                     form.setValues(
                                                         (previous) => ({
                                                             ...previous,
-                                                            ["choice_" +
-                                                            group.key]:
-                                                                option.value,
+                                                            [name]: option.value,
                                                         }),
                                                     );
                                                 }}
                                             />
                                         ))}
+                                        <FieldErrors
+                                            id={errorId}
+                                            errors={errors}
+                                        />
                                     </fieldset>
                                 </div>
+                            );
+                        })}
+                        {children}
+                    </div>
+                    {unavailable.map(([key, label]) => (
+                        <Text key={key} variant="supporting">
+                            Submitted {label} (no longer available).
+                        </Text>
+                    ))}
+                    {effects.length > 0 && (
+                        <div className="space-y-2 border-t border-box-border pt-3">
+                            {effects.map((effect, index) => (
+                                <Text
+                                    key={`${index}-${effect.name}`}
+                                    variant="small"
+                                >
+                                    <Text as="span" variant="muted">
+                                        {effect.name}
+                                    </Text>{" "}
+                                    {effect.text}
+                                </Text>
                             ))}
                         </div>
-                        {unavailable.map(([key, label]) => (
-                            <Text key={key} variant="supporting">
-                                Submitted {label} (no longer available).
-                            </Text>
-                        ))}
-                        {props.effects.length > 0 && (
-                            <div className="space-y-2 border-t border-box-border pt-3">
-                                {props.effects.map((effect, index) => (
-                                    <Text
-                                        key={`${index}-${effect.name}`}
-                                        variant="small"
-                                    >
-                                        <Text as="span" variant="muted">
-                                            {effect.name}
-                                        </Text>{" "}
-                                        {effect.text}
-                                    </Text>
-                                ))}
-                            </div>
-                        )}
-                        {error && (
-                            <FieldErrorSummary
-                                ref={form.summary}
-                                aria-label="Boon save errors"
-                                className="mt-3"
-                            >
-                                <FieldErrors errors={[error]} />
-                                {needsRefresh && (
-                                    <Button
-                                        type="button"
-                                        variant="default"
-                                        disabled={pending}
-                                        onClick={refresh}
-                                    >
-                                        Load latest choices
-                                    </Button>
-                                )}
-                            </FieldErrorSummary>
-                        )}
-                        <FormActions className="border-t border-box-border pt-3">
-                            <Button
-                                type="submit"
-                                variant="success"
-                                size="sm"
-                                disabled={
-                                    (!dirty && !form.uncertain) ||
-                                    pending ||
-                                    needsRefresh
-                                }
-                            >
-                                {pending
-                                    ? "Saving…"
-                                    : form.uncertain
-                                      ? "Retry save"
-                                      : "Save"}
-                            </Button>
-                        </FormActions>
-                    </form>
-                    <CardControlsContext.Provider
-                        value={{
-                            csrfToken: props.csrfToken,
-                            frozen: form.frozen || refreshing,
-                        }}
+                    )}
+                    {error && (
+                        <FieldErrorSummary
+                            ref={form.summary}
+                            aria-label="Boon save errors"
+                            className="my-3 space-y-2"
+                        >
+                            <FieldErrors errors={[error]} />
+                            {form.needsSession && (
+                                <ButtonLink
+                                    size="sm"
+                                    variant="ghost"
+                                    href={context.signInHref}
+                                    target="_blank"
+                                    rel="noopener"
+                                >
+                                    Sign in again
+                                </ButtonLink>
+                            )}
+                            {needsRefresh && (
+                                <Button
+                                    type="button"
+                                    variant="default"
+                                    disabled={pending}
+                                    onClick={refresh}
+                                >
+                                    Load latest choices
+                                </Button>
+                            )}
+                        </FieldErrorSummary>
+                    )}
+                    <FormActions
+                        issueCount={issues}
+                        issueRef={error ? undefined : form.summary}
+                        className="border-t border-box-border pt-3"
                     >
-                        {props.otherChoices.map((row) => (
-                            <div key={row.label}>
-                                <b>{row.label}</b>
-                                {row.choices.map((choice) => (
-                                    <div key={choice.key}>
-                                        {choice.dismissed ? (
-                                            "Dismissed"
-                                        ) : choice.href ? (
-                                            <ButtonLink
-                                                data-busy="off"
-                                                href={choice.href}
-                                                className="max-w-full whitespace-normal! text-left"
-                                            >
-                                                {choice.resolved
-                                                    ? choice.chosen
-                                                    : choice.followsStatus
-                                                      ? "Resolve →"
-                                                      : "Choose"}
-                                            </ButtonLink>
-                                        ) : (
-                                            choice.chosen || "—"
-                                        )}
-                                        <ChoiceDismiss choice={choice} />
-                                    </div>
-                                ))}
-                            </div>
-                        ))}
-                    </CardControlsContext.Provider>
-                </FormSection>
-            </div>
-        </Stack>
+                        <Button
+                            type="submit"
+                            variant="success"
+                            size="sm"
+                            disabled={
+                                (!dirty && !form.uncertain) ||
+                                pending ||
+                                needsRefresh
+                            }
+                        >
+                            {form.pending
+                                ? "Saving…"
+                                : form.uncertain && !needsRefresh
+                                  ? "Retry save"
+                                  : "Save"}
+                        </Button>
+                    </FormActions>
+                </form>
+            </FormSection>
+        </div>
     );
 }

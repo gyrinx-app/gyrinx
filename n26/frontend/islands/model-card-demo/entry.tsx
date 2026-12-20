@@ -1,20 +1,20 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { mount as mountRoot } from "../../runtime/mount";
 import { ModelCard, type ModelCardData } from "../../ui";
 
 function Demo({ card: initial }: { card: ModelCardData }) {
     const [card, setCard] = useState(initial);
     const [notice, setNotice] = useState("");
-    function dismiss(event: FormEvent) {
-        event.preventDefault();
+    function dismiss() {
         setNotice("This is a gallery example. No player data was changed.");
     }
     return (
-        <div onSubmit={dismiss}>
+        <div>
             <ModelCard
                 card={card}
                 csrfToken="gallery"
                 frozen={false}
+                onChoiceVisibility={dismiss}
                 onTally={(assignment, change) => {
                     setCard((previous) => ({
                         ...previous,

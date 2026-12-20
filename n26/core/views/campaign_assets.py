@@ -3,6 +3,7 @@
 import json
 from dataclasses import replace
 from hashlib import sha256
+from uuid import UUID, uuid4
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -35,7 +36,11 @@ from n26.core.render import (
 )
 from n26.core.views.campaigns import _campaign_asset_or_404, _holding_owner
 from n26.core.views.gangs import _pages
-from n26.core.views.permissions import _any_campaign_or_404, _own_campaign_or_404
+from n26.core.views.permissions import (
+    _any_campaign_or_404,
+    _campaign_form_login,
+    _own_campaign_or_404,
+)
 
 
 def _edit_context(request, pk, asset_pk):
@@ -188,7 +193,7 @@ def asset_detail(request, pk, asset_pk):
         if not _holding_owner(holding, request.user):
             raise Http404
         return JsonResponse(
-            {"editor": _territory_facts(request, campaign, holding)["boon_editor"]}
+            _territory_read(_territory_facts(request, campaign, holding))
         )
     return render(
         request, "n26/campaign_asset.html", _asset_context(request, pk, asset_pk)
@@ -216,6 +221,17 @@ def _asset_detail_update(request, pk, asset_pk):
     return response
 
 
+def _row_choices(row):
+    return [
+        {
+            **choice_control(part.value),
+            "chosen": part.value.chosen or "",
+            "dismissed": part.value.dismissed,
+        }
+        for part in row.parts
+    ]
+
+
 def _boon_rows(boons):
     rows = []
     for boon in boons:
@@ -234,18 +250,32 @@ def _boon_rows(boons):
                 {
                     "name": boon.name,
                     "label": row.label if show_label else "",
-                    "choices": [
-                        {
-                            **choice_control(part.value),
-                            "chosen": part.value.chosen or "",
-                            "dismissed": part.value.dismissed,
-                        }
-                        for part in row.parts
-                    ],
+                    "choices": _row_choices(row),
                     "effects": effects if index == 0 else [],
                 }
             )
     return rows
+
+
+def _detail_props(details):
+    return {
+        "kind": details.kind,
+        "catalogue": details.library_name,
+        "holder": details.holder,
+        "holderHref": details.holder_href,
+        "created": format_date(localtime(details.created), "j M Y, H:i"),
+        "income": details.income_explanation,
+    }
+
+
+def _territory_read(context):
+    """Return the same choices and income for initial, saved and refreshed views."""
+    return {
+        "details": _detail_props(context["details"]),
+        "editor": context["boon_editor"],
+        "boons": [] if context["boon_editor"] else _boon_rows(context["boons"]),
+        "choiceContext": context["choice_context"],
+    }
 
 
 def _asset_page(request, campaign, context):
@@ -277,16 +307,7 @@ def _asset_page(request, campaign, context):
             }
             for action in context["actions"]
         ],
-        "details": {
-            "kind": details.kind,
-            "catalogue": details.library_name,
-            "holder": details.holder,
-            "holderHref": details.holder_href,
-            "created": format_date(localtime(details.created), "j M Y, H:i"),
-            "income": details.income_explanation,
-        },
-        "editor": context["boon_editor"],
-        "boons": [] if context["boon_editor"] else _boon_rows(context["boons"]),
+        **_territory_read(context),
         "battles": [
             {
                 "title": battle.title,
@@ -398,6 +419,16 @@ def _asset_context(request, pk, asset_pk, *, back=None):
     return context
 
 
+def _territory_href(request, path):
+    """Keep the position in the ownership history alongside the table preferences."""
+    from n26.core.owned import with_query
+
+    url = table_view_href(request, path)
+    if page := request.GET.get("page"):
+        return with_query(url, page=page)
+    return url
+
+
 def _territory_facts(request, campaign, holding, *, back=None):
     held = holding.held
     choices = []
@@ -405,6 +436,7 @@ def _territory_facts(request, campaign, holding, *, back=None):
     income_modifiers = None
     boon_editor = None
     static_boons = []
+    choice_context = None
     if held:
         from n26.core.card import build_gang_card, build_modifier_index, carriers
         from n26.core.effects import compute_gang
@@ -426,19 +458,46 @@ def _territory_facts(request, campaign, holding, *, back=None):
         income = income_source.value if income_source is not None else 0
         offered = holding_choices(computed, holding)
         owning = _holding_owner(holding, request.user)
-        hide_dismissed_choices(
-            DismissedOffer.keys_for(gang), offered.questions, reveal=owning
+        dismissals = dict(
+            DismissedOffer.objects.filter(gang=gang).values_list("slot_key", "pk")
         )
+        hide_dismissed_choices(frozenset(dismissals), offered.questions, reveal=owning)
         if owning:
-            link_slots(gang, offered, back=back or request.get_full_path())
+            from n26.core.choice_workflow import territory_key
+            from n26.core.owned import with_query
+
+            detail_url = back or request.get_full_path()
+            link_slots(gang, offered, back=detail_url)
+            scope = f"{request.user.pk}:{gang.pk}"
+            choice_context = {
+                "scope": scope,
+                "key": territory_key(request.user, gang, holding),
+                "gangHref": reverse("n26-gang", args=[gang.pk]),
+                "detailUrl": detail_url,
+                # An earlier save can need confirmation after its final offer
+                # disappears. Keep recovery independent of the visible groups.
+                "saveUrl": _territory_href(
+                    request,
+                    reverse("n26-campaign-asset-boons", args=[campaign.pk, holding.pk]),
+                ),
+                "recoveryKey": _boon_key(request.user, holding),
+                "signInHref": with_query(reverse("account_login"), next=detail_url),
+                "csrfToken": get_token(request),
+                "dismissals": {
+                    line.key: str(dismissals[line.key])
+                    for line in offered.questions
+                    if line.restore_href
+                },
+            }
         choices = offered.questions
         boon = holding_boons(computed, holding, choices)
         if boon is not None and (boon.effects or boon.choices):
             boons = [boon]
-            if owning:
+            if choice_context is not None:
                 groups = _boon_groups(computed, choices, request.user)
                 if groups:
                     boon_option_adjustments(computed, holding, groups)
+                    snapshot = _boon_snapshot(holding, groups)
                     boon_editor = {
                         "groups": [group["props"] for group in groups],
                         "showLabels": len(choices) > 1,
@@ -447,18 +506,15 @@ def _territory_facts(request, campaign, holding, *, back=None):
                             for effect in boon.effects
                             if not effect.is_income
                         ],
-                        "saveUrl": table_view_href(
-                            request,
-                            reverse(
-                                "n26-campaign-asset-boons",
-                                args=[campaign.pk, holding.pk],
-                            ),
-                        ),
-                        "csrfToken": get_token(request),
-                        "recoveryKey": f"territory-boons:{request.user.pk}:{holding.pk}:{holding.ownership_revision}",
+                        "saveUrl": choice_context["saveUrl"],
+                        "csrfToken": choice_context["csrfToken"],
+                        "requestKey": str(uuid4()),
+                        "recoveryKey": choice_context["recoveryKey"],
+                        "revision": sha256(
+                            json.dumps(snapshot, sort_keys=True).encode()
+                        ).hexdigest(),
                         "snapshot": signing.dumps(
-                            _boon_snapshot(holding, groups),
-                            salt="territory-boon-choices",
+                            snapshot, salt="territory-boon-choices"
                         ),
                     }
                     inline_keys = {group["props"]["key"] for group in groups}
@@ -489,25 +545,11 @@ def _territory_facts(request, campaign, holding, *, back=None):
     if boon_editor:
         boon_editor.update(
             detailUrl=back or request.get_full_path(),
-            details={
-                "kind": details.kind,
-                "catalogue": details.library_name,
-                "holder": details.holder,
-                "holderHref": details.holder_href,
-                "created": format_date(localtime(details.created), "j M Y, H:i"),
-                "income": details.income_explanation,
-            },
+            details=_detail_props(details),
             otherChoices=[
                 {
                     "label": row.label,
-                    "choices": [
-                        {
-                            **choice_control(part.value),
-                            "chosen": part.value.chosen,
-                            "dismissed": part.value.dismissed,
-                        }
-                        for part in row.parts
-                    ],
+                    "choices": _row_choices(row),
                 }
                 for extra in static_boons
                 for row in extra.detail_rows
@@ -516,6 +558,7 @@ def _territory_facts(request, campaign, holding, *, back=None):
     return {
         "details": details,
         "boon_editor": boon_editor,
+        "choice_context": choice_context,
         "static_boons": static_boons,
         "choices": choices,
         "boons": boons,
@@ -622,107 +665,185 @@ def _boon_snapshot(holding, groups):
     }
 
 
-@login_required
+def _boon_key(user, holding):
+    return f"territory-boons:{user.pk}:{holding.pk}:{holding.ownership_revision}"
+
+
+def _boon_changes(request, gang, holding):
+    """Validate every requested option against one locked version before writing."""
+    from n26.core.card import build_gang_card, build_modifier_index, carriers
+    from n26.core.effects import compute_gang
+    from n26.core.models import DismissedOffer
+    from n26.core.operations import Refusal
+    from n26.core.render import hide_dismissed_choices, holding_choices
+
+    card = build_gang_card(gang)
+    computed = compute_gang(card, build_modifier_index(carriers(card)))
+    choices = holding_choices(computed, holding).questions
+    hide_dismissed_choices(DismissedOffer.keys_for(gang), choices, reveal=True)
+    groups = _boon_groups(computed, choices, request.user)
+    try:
+        snapshot = signing.loads(
+            request.POST.get("snapshot", ""),
+            salt="territory-boon-choices",
+            max_age=1800,
+        )
+    except signing.BadSignature:
+        snapshot = None
+    if snapshot != _boon_snapshot(holding, groups):
+        raise Refusal(
+            "The boon choices changed. Load the latest choices before saving."
+        )
+    fields = {"choice_" + group["props"]["key"]: group for group in groups}
+    errors = {}
+    if any(key.startswith("choice_") and key not in fields for key in request.POST):
+        errors["__all__"] = ["Reopen this territory to see the available choices."]
+    changes = []
+    for field, group in fields.items():
+        values = request.POST.getlist(field)
+        if not values:
+            continue
+        wanted = values[0]
+        if len(values) != 1:
+            errors[field] = ["Select one option."]
+        elif wanted == group["props"]["selected"]:
+            continue
+        elif wanted not in {
+            option.key for part in group["offer"].groups for option in part.options
+        }:
+            errors[field] = ["Choose one of the available options."]
+        else:
+            changes.append((group, wanted))
+    return changes, errors
+
+
+def _save_boons(request, op, gang, holding):
+    """Keep legacy snapshot-only posts working while new forms identify retries."""
+    from n26.core.models import ModelChoiceReceipt
+    from n26.core.operations import Refusal
+    from n26.core.views.choose import NotOnTheList, _write_pick
+
+    data = request.POST
+    key = None
+    payload = {}
+    result = {"format": "territory-boons-v1", "outcome": "saved"}
+    receipt = {}
+    if "request_key" in data or "recovery_key" in data:
+        if data.get("roll") or any(
+            len(data.getlist(field)) != 1
+            for field in ("request_key", "recovery_key", "snapshot")
+        ):
+            raise Refusal("Reopen this territory before saving.")
+        if data.get("recovery_key") != _boon_key(request.user, holding):
+            raise Http404
+        try:
+            key = UUID(data.get("request_key", ""))
+        except ValueError:
+            raise Refusal("Reopen this territory before saving.") from None
+        # Include the original quote, even on a no-op. A retry after expiry
+        # can recall a receipt but cannot authorise a different change.
+        payload = {
+            "format": result["format"],
+            "scope": data["recovery_key"],
+            "snapshot": sha256(data.get("snapshot", "").encode()).hexdigest(),
+            "choices": {
+                field: data.getlist(field)
+                for field in data
+                if field.startswith("choice_")
+            },
+        }
+        receipt = {"requestKey": str(key), "recoveryKey": data["recovery_key"]}
+        prior = ModelChoiceReceipt.objects.filter(gang=gang, request_key=key).first()
+        if prior:
+            if (
+                prior.actor_id != request.user.pk
+                or prior.payload != payload
+                or prior.result != result
+            ):
+                raise Refusal(
+                    "This save was already used for different choices. Review the current boons."
+                )
+            return [], {**receipt, "replayed": True}, {}
+
+    changes, errors = _boon_changes(request, gang, holding)
+    if errors:
+        if key is None:
+            raise NotOnTheList
+        return [], receipt, errors
+    written = []
+    for group, wanted in changes:
+        try:
+            picked = _write_pick(
+                op,
+                request,
+                gang,
+                group["props"]["key"],
+                group["found"],
+                group["offer"],
+                wanted,
+            )
+        except Http404, NotOnTheList:
+            raise Refusal(
+                "The boon choices changed. Load the latest choices before saving."
+            ) from None
+        written.append((group["offer"], picked))
+    if key is not None:
+        op.record_model_choice_receipt(key, payload, result)
+        receipt["replayed"] = False
+    return written, receipt, {}
+
+
+@_campaign_form_login
 @require_POST
 def save_asset_boons(request, pk, asset_pk):
     """Save changed territory choices together under campaign and gang locks."""
     from n26.core.campaigns import campaign_operation
-    from n26.core.card import build_gang_card, build_modifier_index, carriers
-    from n26.core.effects import compute_gang
-    from n26.core.models import DismissedOffer
     from n26.core.operations import Refusal, operation
-    from n26.core.render import hide_dismissed_choices, holding_choices
-    from n26.core.views.choose import NotOnTheList, _record_pick, _write_pick
+    from n26.core.views.choose import NotOnTheList, _record_pick
 
     campaign = _any_campaign_or_404(request, pk)
-    written = []
     try:
         with campaign_operation(campaign, actor=request.user):
             holding = _campaign_asset_or_404(campaign, asset_pk)
             if not _holding_owner(holding, request.user):
-                raise Http404("No such territory choice")
+                raise Http404
             gang = holding.holder.gang
             with operation(gang, actor=request.user) as op:
-                gang.refresh_from_db(fields=["owner"])
-                if gang.owner_id != request.user.pk:
-                    raise Http404("No such territory choice")
-                card = build_gang_card(gang)
-                computed = compute_gang(card, build_modifier_index(carriers(card)))
-                choices = holding_choices(computed, holding).questions
-                hide_dismissed_choices(
-                    DismissedOffer.keys_for(gang), choices, reveal=True
-                )
-                groups = _boon_groups(computed, choices, request.user)
-                try:
-                    snapshot = signing.loads(
-                        request.POST.get("snapshot", ""),
-                        salt="territory-boon-choices",
-                        max_age=1800,
-                    )
-                except signing.BadSignature:
-                    snapshot = None
-                if snapshot != _boon_snapshot(holding, groups):
-                    raise Refusal(
-                        "The boon choices changed. Load the latest choices before saving."
-                    )
-                fields = {"choice_" + group["props"]["key"] for group in groups}
-                if any(
-                    key.startswith("choice_") and key not in fields
-                    for key in request.POST
-                ):
-                    raise NotOnTheList
-                changes = []
-                for group in groups:
-                    field = "choice_" + group["props"]["key"]
-                    values = request.POST.getlist(field)
-                    if len(values) > 1:
-                        raise NotOnTheList
-                    if not values:
-                        continue
-                    wanted = values[0]
-                    if wanted == group["props"]["selected"]:
-                        continue
-                    if wanted not in {
-                        option.key
-                        for part in group["offer"].groups
-                        for option in part.options
-                    }:
-                        raise NotOnTheList
-                    changes.append((group, wanted))
-                for group, wanted in changes:
-                    try:
-                        picked = _write_pick(
-                            op,
-                            request,
-                            gang,
-                            group["props"]["key"],
-                            group["found"],
-                            group["offer"],
-                            wanted,
-                        )
-                    except Http404:
-                        raise Refusal(
-                            "The boon choices changed. Load the latest choices before saving."
-                        ) from None
-                    written.append((group["offer"], picked))
-            detail_url = table_view_href(
+                gang.refresh_from_db(fields=["owner", "archived"])
+                if gang.owner_id != request.user.pk or gang.archived:
+                    raise Http404
+                written, receipt, errors = _save_boons(request, op, gang, holding)
+                if errors:
+                    return JsonResponse({**receipt, "errors": errors}, status=422)
+            detail_url = _territory_href(
                 request, reverse("n26-campaign-asset", args=[pk, asset_pk])
             )
-            editor = _territory_facts(request, campaign, holding, back=detail_url)[
-                "boon_editor"
-            ]
+            facts = _territory_facts(request, campaign, holding, back=detail_url)
     except NotOnTheList:
         return JsonResponse(
             {"error": "That boon is not one of the available options."}, status=400
         )
     except Refusal as error:
-        return JsonResponse({"error": error.public_message}, status=409)
+        if "request_key" not in request.POST:
+            return JsonResponse({"error": error.public_message}, status=409)
+        return JsonResponse(
+            {
+                "error": error.public_message,
+                "code": "revision_conflict",
+                "requestKey": request.POST.get("request_key", ""),
+                "recoveryKey": request.POST.get("recovery_key", ""),
+            },
+            status=409,
+        )
     for offer, picked in written:
         _record_pick(request, gang, offer, picked, "")
     return JsonResponse(
         {
-            "editor": editor,
-            "message": "Boons saved.",
+            **_territory_read(facts),
+            **receipt,
+            "message": "These boons were already saved."
+            if receipt.get("replayed")
+            else "Boons saved.",
             "redirectUrl": detail_url + "#n26-territory-boons",
         }
     )

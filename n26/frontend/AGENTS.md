@@ -17,6 +17,7 @@ n26/frontend/
 │       ├── <Feature>.tsx      # Feature component and prop types
 │       └── <Feature>.test.tsx # Behaviour tests beside the feature
 ├── campaign-settings/         # Forms shared by settings and their direct links
+├── choices/                   # Picker screens shared by standalone and embedded flows
 ├── scenarios/                 # Scenario choices shared by the generator and battles
 ├── runtime/                   # Generic island mounting and lifecycle code
 ├── http/                      # Shared form-encoded JSON transport
@@ -178,7 +179,9 @@ commands to `ModelCard`. Without a step handler the card shows the counter
 value alone. Keep the card outside the workflow form. Use `card-actions/` for
 queued changes shared by the roster, Options and Equip. Refresh the current
 screen after the queue drains. Keep unfinished values and their original
-revisions separate from the refreshed card.
+revisions separate from the refreshed card. Pass a visibility handler through
+the card controls context wherever Dismiss and Restore are available. These
+buttons can sit inside a larger draft and must never submit its form.
 
 ## Autosaved report drafts
 

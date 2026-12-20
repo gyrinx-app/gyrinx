@@ -10,7 +10,7 @@ import {
     useRef,
     useState,
 } from "react";
-import { fieldErrors } from "../../http/command";
+import { fieldErrors } from "../http/command";
 import {
     holdAnswers,
     keepSiblings,
@@ -43,7 +43,7 @@ import {
     WorkflowPage,
     choiceRecipes as recipes,
     useWorkflowForm,
-} from "../../ui";
+} from "../ui";
 
 export type ChoiceOption = {
     key: string;
@@ -785,6 +785,13 @@ export function ChoiceWorkflow(
                 name="csrfmiddlewaretoken"
                 value={props.csrfToken}
             />
+            {navigation?.origin && (
+                <input
+                    type="hidden"
+                    name="__choice_inline_return"
+                    value={navigation.origin.href}
+                />
+            )}
             {Object.entries(values).map(([name, value]) => (
                 <input key={name} type="hidden" name={name} value={value} />
             ))}
@@ -810,7 +817,7 @@ export function ChoiceWorkflow(
             }
         >
             <ButtonLink href={props.back} variant="ghost" onClick={follow}>
-                Cancel
+                {props.offer?.takesSeveral ? "Done" : "Cancel"}
             </ButtonLink>
             {props.recoveryOnly ? null : isArrivals ? (
                 <>
@@ -1297,7 +1304,10 @@ export function ChoiceWorkflow(
                         items={[
                             { label: <UserLink {...props.owner} /> },
                             {
-                                label: props.gangName,
+                                label:
+                                    navigation?.origin?.href === props.back
+                                        ? navigation.origin.title
+                                        : props.gangName,
                                 href: props.back,
                                 onClick: follow,
                             },

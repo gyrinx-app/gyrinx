@@ -238,6 +238,27 @@ def label_revision(found):
     return sha256("|".join(facts).encode()).hexdigest()
 
 
+def territory_key(actor, gang, holding):
+    return f"territory:{actor.pk}:{gang.pk}:{holding.pk}@{holding.ownership_revision}"
+
+
+def _on_territory(found, actor, gang, territory):
+    """A pick can grant a nested choice addressed by its assignment."""
+    from n26.core.effects import asset_origins
+    from n26.core.models import CampaignAsset
+
+    if found.miniature is not None:
+        return False
+    holding = found.slot.holding
+    if holding is None:
+        origins = asset_origins(found.computed.card)
+        holding = origins.get(getattr(found.slot.anchor, "key", None))
+    return (
+        isinstance(holding, CampaignAsset)
+        and territory_key(actor, gang, holding) == territory
+    )
+
+
 def change(
     gang,
     actor,
@@ -249,6 +270,7 @@ def change(
     campaign_dialog=False,
     table_revision=None,
     dismissal=None,
+    territory=None,
 ):
     """Apply one actor-bound command, retaining its canonical result atomically.
 
@@ -278,6 +300,8 @@ def change(
     }
     if dismissal is not None:
         payload["dismissal"] = dismissal
+    if territory is not None:
+        payload["territory"] = territory
     if table_revision is not None:
         payload["table_revision"] = table_revision
         if (
@@ -327,6 +351,10 @@ def change(
             else:
                 try:
                     found = find_slot(gang, slot_key)
+                    if territory is not None and not _on_territory(
+                        found, actor, gang, territory
+                    ):
+                        raise Http404
                     if table_revision is not None:
                         _campaign_label_or_404(gang, found, active_only=True)
                 except Http404:
@@ -369,7 +397,7 @@ def change(
                         "next_url": back,
                         "facts": {},
                     }
-                elif found is None and intent != "restore":
+                elif found is None and (intent != "restore" or territory is not None):
                     stored = {
                         "format": FORMAT,
                         "outcome": "unavailable",
@@ -435,7 +463,11 @@ def change(
                             if found.miniature
                             else "the Dismissed choices tab on the gang’s Edit page"
                         )
-                        message = f"Dismissed {label}. You can restore it from {where}."
+                        message = (
+                            f"Dismissed {label}."
+                            if territory is not None
+                            else f"Dismissed {label}. You can restore it from {where}."
+                        )
                         facts["offer"] = label
                         next_url = back
                     elif intent in {"roll", "enter"}:

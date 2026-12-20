@@ -125,7 +125,7 @@ export function InlineSave({
         form.needsSession && signInHref
             ? form.uncertain
                 ? "Sign in with the same account, then retry the save to check what changed."
-                : "This change was not saved. Sign in again, then review the model."
+                : "This change was not saved. Sign in again to review it."
             : form.notice;
     return (
         <Dialog
@@ -173,9 +173,11 @@ export function InlineSave({
                 >
                     {form.uncertain
                         ? "Retry save"
-                        : job.fields.card_key
-                          ? "Review model"
-                          : "Review roster"}
+                        : job.fields.source === "territory"
+                          ? "Review territory"
+                          : job.fields.card_key
+                            ? "Review model"
+                            : "Review roster"}
                 </Button>
             </FormActions>
         </Dialog>

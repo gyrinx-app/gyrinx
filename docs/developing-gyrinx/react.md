@@ -1041,6 +1041,18 @@ Keep the original signed quote with an Options draft. If the available choices
 changed, require review before another save. Test both queue draining and
 failure, alongside draft preservation and ledger replay.
 
+Campaign asset detail uses the same queue for territory choices. The holder
+can open the shared picker in `choices/ChoiceScreens` while a boon draft
+stays mounted. Keep the picker's real URL and the link back to the territory.
+Return to the same control and refresh the territory on exit. The holding and
+its period of ownership scope both reads and commands. A transfer invalidates
+the old page, even if the gang later regains that territory.
+
+Keep recovery available when the last editable group disappears. A receipt
+can confirm a save against its original signed snapshot after the snapshot
+expires. Check the actor and command before returning the latest display.
+Show validation errors beside the group and count them by Save.
+
 Include less visible navigation flags in the migration inventory. Equip carries
 `dismissed=show` through reads, commands, confirmations and onward links even
 though it does not restore dismissed choices on the Equip card. Test the native

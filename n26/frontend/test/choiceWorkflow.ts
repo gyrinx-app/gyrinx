@@ -1,4 +1,4 @@
-import type { ChoiceWorkflowProps } from "./ChoiceWorkflow";
+import type { ChoiceWorkflowProps } from "../choices/ChoiceWorkflow";
 
 export const props: ChoiceWorkflowProps = {
     title: "Equipment results",

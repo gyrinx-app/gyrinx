@@ -1,5 +1,11 @@
 import { useHoldingDialog } from "../../ui/AssetGang";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import {
+    useContext,
+    useEffect,
+    useRef,
+    useState,
+    type MouseEvent,
+} from "react";
 import {
     Breadcrumbs,
     ButtonLink,
@@ -24,6 +30,8 @@ import {
     TerritoryBoonChoices,
     type TerritoryBoonChoicesProps,
 } from "./TerritoryBoonChoices";
+import { useTerritoryChoices } from "./useTerritoryChoices";
+import type { ChoiceContext, TerritoryRead } from "./territoryRead";
 
 type Crumb = { label: string; href?: string };
 
@@ -76,6 +84,7 @@ export type CampaignAssetProps = {
     actions: AssetAction[];
     details: AssetDetails;
     editor: TerritoryBoonChoicesProps | null;
+    choiceContext: ChoiceContext | null;
     boons: BoonRow[];
     battles: AssetBattle[];
     history: OwnershipAct[];
@@ -86,9 +95,6 @@ export type CampaignAssetProps = {
 type PageProps = CampaignAssetProps & {
     onOpenDialog?: (href: string) => Promise<void>;
     onNavigate?: (href: string) => void;
-    onRefreshEditor: (
-        editor: TerritoryBoonChoicesProps,
-    ) => Promise<TerritoryBoonChoicesProps>;
 };
 
 function choiceLabel(choice: BoonChoice) {
@@ -224,83 +230,88 @@ function Details({ details }: { details: AssetDetails }) {
     );
 }
 
-function ChoiceValue({ choice }: { choice: BoonChoice }) {
+type Choose = ReturnType<typeof useTerritoryChoices>["choose"];
+
+function ChoiceValue({
+    choice,
+    choose,
+}: {
+    choice: BoonChoice;
+    choose: Choose;
+}) {
     const label = choiceLabel(choice);
+    const controls = useContext(CardControlsContext);
     return (
-        <InlineGroup>
-            {choice.href && !choice.dismissed ? (
-                <ButtonLink
-                    href={choice.href}
-                    className="max-w-full whitespace-normal! text-left"
-                >
-                    {label}
-                </ButtonLink>
-            ) : (
-                <Text variant="small">{label}</Text>
-            )}
-            <ChoiceDismiss choice={choice} />
-        </InlineGroup>
+        <div
+            data-territory-choice={choice.key}
+            role="group"
+            aria-label={choice.label}
+        >
+            <InlineGroup>
+                {choice.href && !choice.dismissed ? (
+                    <ButtonLink
+                        href={choice.href}
+                        data-busy="off"
+                        aria-disabled={controls?.frozen || undefined}
+                        onClick={(event) => choose(event, choice)}
+                        className="max-w-full whitespace-normal! text-left"
+                    >
+                        {label}
+                    </ButtonLink>
+                ) : (
+                    <Text variant="small">{label}</Text>
+                )}
+                <ChoiceDismiss choice={choice} />
+            </InlineGroup>
+        </div>
     );
 }
 
-function Boons({ rows, csrfToken }: { rows: BoonRow[]; csrfToken: string }) {
+function Boons({ rows, choose }: { rows: BoonRow[]; choose: Choose }) {
     return (
         <div id="n26-territory-boons">
             <FormSection boxed title="Boons">
-                <CardControlsContext.Provider
-                    value={{ csrfToken, frozen: false }}
-                >
-                    <dl className="divide-y divide-box-border">
-                        {rows.map((row, index) => (
-                            <div
-                                key={`${row.name}-${row.label}-${index}`}
-                                className="grid min-w-0 grid-cols-1 items-center gap-2 py-3 first:pt-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:gap-4"
+                <dl className="divide-y divide-box-border">
+                    {rows.map((row, index) => (
+                        <div
+                            key={`${row.name}-${row.label}-${index}`}
+                            className="grid min-w-0 grid-cols-1 items-center gap-2 py-3 first:pt-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:gap-4"
+                        >
+                            <Text
+                                as="dt"
+                                variant="small"
+                                className="min-w-0 break-words"
                             >
-                                <Text
-                                    as="dt"
-                                    variant="small"
-                                    className="min-w-0 break-words"
-                                >
-                                    <Text as="span" variant="emphasis">
-                                        {row.name}
-                                    </Text>
-                                    {row.label && (
-                                        <Text
-                                            as="span"
-                                            variant="caption"
-                                            className="block"
-                                        >
-                                            {row.label}
-                                        </Text>
-                                    )}
+                                <Text as="span" variant="emphasis">
+                                    {row.label ||
+                                        row.choices[0]?.label ||
+                                        row.name}
                                 </Text>
-                                <dd className="min-w-0">
-                                    <Stack spacing="compact">
-                                        {row.choices.map((choice) => (
-                                            <ChoiceValue
-                                                key={choice.key}
-                                                choice={choice}
-                                            />
-                                        ))}
-                                        {row.effects.map((effect) => (
-                                            <Text
-                                                key={effect.name}
-                                                variant="small"
-                                            >
-                                                <Text as="span" variant="muted">
-                                                    {effect.name}
-                                                </Text>{" "}
-                                                <span className="tabular-nums">
-                                                    {effect.text}
-                                                </span>
-                                            </Text>
-                                        ))}
-                                    </Stack>
-                                </dd>
-                            </div>
-                        ))}
-                    </dl>
-                </CardControlsContext.Provider>
+                            </Text>
+                            <dd className="min-w-0">
+                                <Stack spacing="compact">
+                                    {row.choices.map((choice) => (
+                                        <ChoiceValue
+                                            key={choice.key}
+                                            choice={choice}
+                                            choose={choose}
+                                        />
+                                    ))}
+                                    {row.effects.map((effect) => (
+                                        <Text key={effect.name} variant="small">
+                                            <Text as="span" variant="muted">
+                                                {effect.name}
+                                            </Text>{" "}
+                                            <span className="tabular-nums">
+                                                {effect.text}
+                                            </span>
+                                        </Text>
+                                    ))}
+                                </Stack>
+                            </dd>
+                        </div>
+                    ))}
+                </dl>
             </FormSection>
         </div>
     );
@@ -384,11 +395,46 @@ function History({
 
 export function CampaignAsset({
     onOpenDialog,
-    onRefreshEditor,
     onNavigate,
     ...initial
 }: PageProps) {
     const [props, setProps] = useState(initial);
+    const [draft, setDraft] = useState({ dirty: false, frozen: false });
+    const [stale, setStale] = useState(false);
+    const [review, setReview] = useState(0);
+    const requests = useCampaignDialogRequests();
+    function applyRead(
+        next: TerritoryRead,
+        mode: "refresh" | "save" | "review",
+    ) {
+        if (
+            mode === "review" ||
+            (mode === "refresh" &&
+                !draft.dirty &&
+                props.editor?.revision !== next.editor?.revision)
+        )
+            setReview((value) => value + 1);
+        const changed =
+            mode === "refresh" &&
+            draft.dirty &&
+            props.editor?.revision !== next.editor?.revision;
+        if (!next.editor && !changed) setDraft({ dirty: false, frozen: false });
+        setStale(changed);
+        // Keep dirty selections on the quote the player saw. A conflicting
+        // read can update income but cannot silently rebase or discard them.
+        setProps((current) => ({
+            ...current,
+            ...next,
+            editor:
+                changed && current.editor
+                    ? {
+                          ...current.editor,
+                          effects: next.editor?.effects ?? [],
+                          otherChoices: next.editor?.otherChoices ?? [],
+                      }
+                    : next.editor,
+        }));
+    }
     function applyDetail(detail: unknown) {
         if (
             !detail ||
@@ -400,7 +446,19 @@ export function CampaignAsset({
             return;
         }
         const next = detail as CampaignAssetProps;
-        setProps(next);
+        if (
+            next.choiceContext &&
+            next.choiceContext.key === props.choiceContext?.key
+        ) {
+            applyRead(
+                { ...next, choiceContext: next.choiceContext },
+                "refresh",
+            );
+        } else {
+            setProps(next);
+            setStale(false);
+            setDraft({ dirty: false, frozen: false });
+        }
         document.title = next.title + " | Gyrinx";
     }
     const holding = useHoldingDialog(({ detail }) => applyDetail(detail), {
@@ -418,44 +476,100 @@ export function CampaignAsset({
         },
     });
     const [error, setError] = useState("");
+    const locked = draft.frozen || stale;
+    const choices = useTerritoryChoices(
+        props.choiceContext,
+        props.title,
+        locked || requests.pending || !!holding.dialog,
+        (read) => applyRead(read, "refresh"),
+    );
     return (
-        <PageFrame
-            className="min-w-0 space-y-8 [overflow-wrap:anywhere]"
-            title={props.title}
-            breadcrumb={
-                <Breadcrumbs
-                    items={props.breadcrumbs.map((crumb) => ({
-                        label: crumb.label,
-                        href: crumb.href,
-                    }))}
-                />
-            }
-            actions={
-                <AssetActions
-                    actions={props.actions}
-                    onOpenDialog={onOpenDialog ?? holding.open}
-                    onError={setError}
-                />
-            }
-        >
-            {holding.dialog}
-            {error && <InlineError>{error}</InlineError>}
-            {props.editor ? (
-                <TerritoryBoonChoices
-                    key={props.editor.recoveryKey}
-                    {...props.editor}
-                    onRefresh={() => onRefreshEditor(props.editor!)}
-                />
-            ) : (
-                <>
+        <>
+            {choices.picker}
+            <div hidden={!!choices.picker} data-busy="off">
+                <PageFrame
+                    className="min-w-0 space-y-8 [overflow-wrap:anywhere]"
+                    title={props.title}
+                    breadcrumb={
+                        <Breadcrumbs
+                            items={props.breadcrumbs.map((crumb) => ({
+                                label: crumb.label,
+                                href: crumb.href,
+                            }))}
+                        />
+                    }
+                    actions={
+                        <div
+                            className="contents"
+                            inert={choices.busy || locked}
+                        >
+                            <AssetActions
+                                actions={props.actions}
+                                onOpenDialog={onOpenDialog ?? holding.open}
+                                onError={setError}
+                            />
+                        </div>
+                    }
+                >
+                    {holding.dialog}
+                    {error && <InlineError>{error}</InlineError>}
                     <Details details={props.details} />
-                    {props.boons.length > 0 && (
-                        <Boons rows={props.boons} csrfToken={props.csrfToken} />
-                    )}
-                </>
-            )}
-            <Battles kind={props.details.kind} battles={props.battles} />
-            <History history={props.history} pages={props.pages} />
-        </PageFrame>
+                    {choices.feedback}
+                    <CardControlsContext.Provider value={choices.controls}>
+                        {props.choiceContext && (
+                            <TerritoryBoonChoices
+                                key={
+                                    props.choiceContext.recoveryKey +
+                                    ":" +
+                                    review
+                                }
+                                editor={props.editor}
+                                context={props.choiceContext}
+                                onStatus={setDraft}
+                                onSave={(next) => applyRead(next, "save")}
+                                onReview={(next) => applyRead(next, "review")}
+                                stale={stale}
+                                busy={choices.busy || requests.pending}
+                            >
+                                {props.editor?.otherChoices.map(
+                                    (row, index) => (
+                                        <div
+                                            key={row.label + index}
+                                            className="grid min-w-0 items-center gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:gap-4"
+                                        >
+                                            <Text as="div" variant="small">
+                                                <Text
+                                                    as="span"
+                                                    variant="emphasis"
+                                                >
+                                                    {row.label}
+                                                </Text>
+                                            </Text>
+                                            <Stack spacing="compact">
+                                                {row.choices.map((choice) => (
+                                                    <ChoiceValue
+                                                        key={choice.key}
+                                                        choice={choice}
+                                                        choose={choices.choose}
+                                                    />
+                                                ))}
+                                            </Stack>
+                                        </div>
+                                    ),
+                                )}
+                            </TerritoryBoonChoices>
+                        )}
+                        {!props.editor && props.boons.length > 0 && (
+                            <Boons rows={props.boons} choose={choices.choose} />
+                        )}
+                    </CardControlsContext.Provider>
+                    <Battles
+                        kind={props.details.kind}
+                        battles={props.battles}
+                    />
+                    <History history={props.history} pages={props.pages} />
+                </PageFrame>
+            </div>
+        </>
     );
 }

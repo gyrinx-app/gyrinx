@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { CardControlsContext } from "../../ui";
 import { ModelCardTabs, type ModelCardTabsProps } from "./ModelCardTabs";
 import { initialPanels } from "./entry";
 
@@ -25,7 +26,6 @@ const props: ModelCardTabsProps = {
         editHref: "/edit/",
     },
     notes: { written: false, content: [], editHref: "/edit/" },
-    csrfToken: "local-token",
 };
 
 it("keeps each card's selection local and shows formatted lore and editor links", async () => {
@@ -77,7 +77,8 @@ it("retains each panel chosen in the native fallback when the sheet mounts", () 
     ).toBe("true");
 });
 
-it("names compact choice sources and keeps eligible dismissal controls", () => {
+it("names compact choice sources and keeps eligible dismissal controls", async () => {
+    const onChoiceVisibility = vi.fn();
     const dismiss = {
         key: "gear",
         label: "Channel",
@@ -91,41 +92,53 @@ it("names compact choice sources and keeps eligible dismissal controls", () => {
         followsStatus: false,
     };
     render(
-        <ModelCardTabs
-            {...props}
-            card={{
-                ...props.card,
-                details: [
-                    {
-                        label: "Gear",
-                        parts: [
-                            {
-                                kind: "gear",
-                                lines: ["Harness", "Rebreather"].map(
-                                    (name) => ({
-                                        text: name,
-                                        sourceName: name,
-                                        explanation: "",
-                                        choices: [
-                                            {
-                                                label: "Channel",
-                                                values: ["—"],
-                                                controls: [dismiss],
-                                            },
-                                        ],
-                                    }),
-                                ),
-                            },
-                        ],
-                    },
-                ],
+        <CardControlsContext.Provider
+            value={{
+                csrfToken: "local-token",
+                frozen: false,
+                onChoiceVisibility,
             }}
-        />,
+        >
+            <ModelCardTabs
+                {...props}
+                card={{
+                    ...props.card,
+                    details: [
+                        {
+                            label: "Gear",
+                            parts: [
+                                {
+                                    kind: "gear",
+                                    lines: ["Harness", "Rebreather"].map(
+                                        (name) => ({
+                                            text: name,
+                                            sourceName: name,
+                                            explanation: "",
+                                            choices: [
+                                                {
+                                                    label: "Channel",
+                                                    values: ["—"],
+                                                    controls: [dismiss],
+                                                },
+                                            ],
+                                        }),
+                                    ),
+                                },
+                            ],
+                        },
+                    ],
+                }}
+            />
+        </CardControlsContext.Provider>,
     );
     expect(screen.getByText("Harness — Channel:")).toBeTruthy();
     expect(screen.getByText("Rebreather — Channel:")).toBeTruthy();
     expect(
         screen.getAllByRole("button", { name: "Dismiss Channel" }),
     ).toHaveLength(2);
+    await userEvent.click(
+        screen.getAllByRole("button", { name: "Dismiss Channel" })[0],
+    );
+    expect(onChoiceVisibility).toHaveBeenCalledWith(dismiss);
     expect(screen.queryByRole("link", { name: "Change" })).toBeNull();
 });

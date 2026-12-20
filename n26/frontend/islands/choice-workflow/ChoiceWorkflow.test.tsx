@@ -1,8 +1,11 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
-import { ChoiceWorkflow, type ChoiceWorkflowProps } from "./ChoiceWorkflow";
-import { props, json, arrivalFixture } from "./fixtures";
+import {
+    ChoiceWorkflow,
+    type ChoiceWorkflowProps,
+} from "../../choices/ChoiceWorkflow";
+import { props, json, arrivalFixture } from "../../test/choiceWorkflow";
 
 afterEach(() => {
     vi.unstubAllGlobals();
@@ -35,7 +38,7 @@ test("boxes the roll and the picks and leaves the page heading outside", () => {
     expect(picks?.contains(screen.getByText("or add a result by hand"))).toBe(
         false,
     );
-    expect(roll?.contains(screen.getByRole("link", { name: "Cancel" }))).toBe(
+    expect(roll?.contains(screen.getByRole("link", { name: "Done" }))).toBe(
         false,
     );
 });
