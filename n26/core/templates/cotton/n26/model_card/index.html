@@ -39,7 +39,7 @@ status_hx needs the host in n26/includes/status_dialogs.html.
         <div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3">
 
             <div class="min-w-0">
-                <div class="font-semibold">
+                <div class="font-semibold wrap-anywhere">
                     <span id="n26-model-name-{{ card.id }}">{{ card.name }}{% if name_action %}{{ name_action }}{% endif %}</span>
 
                     {% if owner_href and card.owned_by %}
@@ -58,7 +58,7 @@ status_hx needs the host in n26/includes/status_dialogs.html.
                 </div>
             </div>
 
-            <div class="col-start-1 row-start-2 min-w-0 self-center">
+            <div class="col-start-1 row-start-2 min-w-0 self-center wrap-anywhere">
 
                 <div id="n26-model-profile-name-{{ card.id }}" class="text-sm text-muted">
                     {% if card.profile_name and card.profile_name != card.name %}{{ card.profile_name }}{% endif %}
