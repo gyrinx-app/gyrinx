@@ -1,41 +1,22 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import {
-    ActionMenu,
-    Artwork,
-    ColorSwatch,
-    GangListFigures,
-    Link,
     Tabs,
     Text,
-    UserLink,
     type BadgeMark,
-    type GangListFiguresData,
     type RecordTableControlsProps,
-    type SvgNode,
 } from "../../ui";
-import { RecordIndex } from "../../ui/RecordListing";
+import {
+    CampaignListRow,
+    GangListRow,
+    RecordIndex,
+    type ListedCampaign,
+    type ManagedGang,
+} from "../../ui/RecordListing";
 import {
     CampaignInvitations,
     type Invitation,
 } from "../../ui/CampaignInvitations";
 
-type Person = { name: string; href: string; badge: string | null };
-type RecordRow = { id: string; name: string; type: string; href: string };
-type Gang = RecordRow &
-    GangListFiguresData & {
-        artwork: SvgNode | null;
-        colour: string;
-        editHref: string;
-        printHref: string;
-        campaignName: string;
-        campaignHref: string;
-    };
-type Campaign = RecordRow & {
-    owner: Person | null;
-    status: string;
-    gangs: number;
-    battles: number;
-};
 export type DashboardTabsProps = {
     selected: string;
     tabs: string[];
@@ -44,151 +25,13 @@ export type DashboardTabsProps = {
     campaignFilters: RecordTableControlsProps;
     newGangHref: string;
     newCampaignHref: string;
-    gangs: Gang[];
-    campaigns: Campaign[];
+    gangs: ManagedGang[];
+    campaigns: ListedCampaign[];
     invitations: Invitation[];
     badges: Record<string, BadgeMark>;
     csrfToken: string;
     returnHref: string;
 };
-
-function RowName({ row, leading }: { row: RecordRow; leading?: ReactNode }) {
-    return (
-        <Text as="div" variant="name">
-            <Link
-                href={row.href}
-                tone="current"
-                className="n26-row-link rounded-control focus-ring"
-            >
-                {leading}
-                {row.name}
-            </Link>
-        </Text>
-    );
-}
-
-function GangRow({ gang }: { gang: Gang }) {
-    const menu = [
-        { label: "View gang", href: gang.href },
-        { label: "Edit gang settings", href: gang.editHref },
-        { label: "Print", href: gang.printHref },
-    ];
-    return (
-        <div className="n26-gang-row" data-layout="menu">
-            <div className="n26-gang-name">
-                <RowName
-                    row={gang}
-                    leading={<ColorSwatch color={gang.colour} />}
-                />
-                <Text variant="supporting">
-                    {gang.type}
-                    {gang.campaignHref && (
-                        <>
-                            {" · "}
-                            <Link href={gang.campaignHref} className="relative">
-                                {gang.campaignName}
-                            </Link>
-                        </>
-                    )}
-                </Text>
-            </div>
-            <div className="n26-gang-totals">
-                {gang.artwork ? (
-                    <Artwork
-                        node={gang.artwork}
-                        className="n26-icon-inline"
-                        tone="ink"
-                    />
-                ) : (
-                    <span className="n26-icon-inline" aria-hidden="true" />
-                )}
-                <div className="min-w-0 flex-1 [grid-area:figures]">
-                    <GangListFigures gang={gang} />
-                </div>
-            </div>
-            <div className="relative [grid-area:actions] justify-self-end">
-                <ActionMenu
-                    label={`Actions for ${gang.name}`}
-                    align="end"
-                    variant="ghost"
-                    items={menu.map((item) => ({
-                        ...item,
-                        tone: "default",
-                        separatorBefore: false,
-                    }))}
-                />
-            </div>
-        </div>
-    );
-}
-
-function PersonName({
-    person,
-    badges,
-}: {
-    person: Person;
-    badges: DashboardTabsProps["badges"];
-}) {
-    return (
-        <UserLink
-            name={person.name}
-            href={person.href}
-            badge={person.badge ? badges[person.badge] : null}
-        />
-    );
-}
-
-function CampaignRow({
-    row,
-    badges,
-}: {
-    row: Campaign;
-    badges: DashboardTabsProps["badges"];
-}) {
-    return (
-        <div className="relative grid grid-cols-1 items-center gap-x-4 gap-y-2 px-1 py-3 hover:bg-ink-500/5 @2xl:grid-cols-[minmax(0,1fr)_20rem]">
-            <div className="min-w-0">
-                <RowName row={row} />
-                <Text variant="supporting">
-                    {row.type}
-                    {row.owner && (
-                        <>
-                            {" "}
-                            ·{" "}
-                            <span className="relative">
-                                <PersonName
-                                    person={row.owner}
-                                    badges={badges}
-                                />
-                            </span>
-                        </>
-                    )}
-                </Text>
-            </div>
-            <Text
-                as="div"
-                variant="small"
-                className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums"
-            >
-                <Text as="span" variant="supporting">
-                    {row.status}
-                </Text>
-                <span>
-                    {row.gangs}{" "}
-                    <Text as="span" variant="supporting">
-                        {row.gangs === 1 ? "gang" : "gangs"}
-                    </Text>
-                </span>
-                <span>
-                    {row.battles}{" "}
-                    <Text as="span" variant="supporting">
-                        {row.battles === 1 ? "battle" : "battles"}
-                    </Text>
-                </span>
-            </Text>
-        </div>
-    );
-}
 
 export function DashboardTabs(props: DashboardTabsProps) {
     const [invitations, setInvitations] = useState(props.invitations);
@@ -236,7 +79,9 @@ export function DashboardTabs(props: DashboardTabsProps) {
                             filters={props.gangFilters}
                             resetHref="?tab=Gangs"
                             rows={props.gangs}
-                            renderRow={(gang) => <GangRow gang={gang} />}
+                            renderRow={(gang) => (
+                                <GangListRow layout="menu" gang={gang} />
+                            )}
                             empty={{
                                 matched: props.query
                                     ? "No gangs match that. Try a shorter search."
@@ -270,7 +115,7 @@ export function DashboardTabs(props: DashboardTabsProps) {
                                 filters={props.campaignFilters}
                                 rows={props.campaigns}
                                 renderRow={(row) => (
-                                    <CampaignRow
+                                    <CampaignListRow
                                         row={row}
                                         badges={props.badges}
                                     />
