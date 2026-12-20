@@ -10,7 +10,7 @@ The React table's group presentation is extracted from this component at build t
     <tr class="{% if mobile_cards %}max-md:block{% endif %}">
         <th {% if id %}id="{{ id }}"{% endif %} colspan="{{ columns }}" scope="rowgroup"
             class="bg-ink-500/10 py-2! whitespace-normal! text-left text-sm font-semibold! text-ink-900! dark:text-ink-100! [overflow-wrap:anywhere] {% if mobile_cards %}max-md:block max-md:w-full{% endif %} {{ class }}">
-            {{ label }}{% if count %} <span class="font-normal text-muted">· {{ count }}</span>{% endif %}
+            {{ label }}{% if count %} <span class="font-normal text-ink-600 dark:text-ink-400">· {{ count }}</span>{% endif %}
         </th>
     </tr>
 </tbody>

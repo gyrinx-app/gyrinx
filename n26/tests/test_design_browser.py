@@ -690,9 +690,6 @@ def check_workflow(name, theme, result):
     # targets in both the compact and the wide campaign table.
     if name == "campaign" and sys.platform == "linux":
         allowed.update([("target-size", "Ashen Choir")])
-    # The unselected model tabs measure 4.39:1.
-    if theme == "light" and name == "gang":
-        allowed.update([("color-contrast", "Lore"), ("color-contrast", "Notes")])
     assert not findings - allowed, (name, findings - allowed)
 
 
