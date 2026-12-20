@@ -244,7 +244,11 @@ test("freezes an uncertain save and retries the identical payload before allowin
     expect(
         screen.getByRole("textbox", { name: "Note" }).matches(":disabled"),
     ).toBe(true);
-    expect(screen.getByText(/The save may have completed/)).not.toBeNull();
+    expect(
+        screen.getByText(
+            "Retry to confirm the save. This will not change the balance twice.",
+        ),
+    ).not.toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Retry save" }));
     expect(fetch.mock.calls[0][1].body.toString()).toBe(
         fetch.mock.calls[1][1].body.toString(),
@@ -364,6 +368,11 @@ test("restores an uncertain save after reauthentication with its original key an
     expect((screen.getByRole("spinbutton") as HTMLInputElement).value).toBe(
         "40",
     );
+    expect(
+        screen.getByText(
+            "Retry to confirm the save. This will not change the balance twice.",
+        ),
+    ).not.toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Retry save" }));
     const options = fetch.mock.calls[1][1];
     expect(options.body.get("request_key")).toBe(props.values.request_key);

@@ -48,6 +48,8 @@ export function ManageCredits(
     const [balance, setBalance] = useState(props.balance);
     const form = useWorkflowForm({
         ...props,
+        uncertainNotice:
+            "Retry to confirm the save. This will not change the balance twice.",
         interpret(status, data) {
             if (status === 200 && typeof data.nextUrl === "string")
                 return { kind: "saved", nextUrl: data.nextUrl };

@@ -54,6 +54,7 @@ export function useWorkflowForm<
     /** Read a fresh token only after checking the owner and target again. */
     refreshSession?: () => Promise<string>;
     recoveryKey: string;
+    uncertainNotice?: string;
     optionalRecoveryFields?: ReadonlyArray<keyof V>;
     /** Only restore an editable rejected draft to this exact review. Unknown saves still own the whole workflow. */
     rejectedDraftScope?: string;
@@ -100,7 +101,8 @@ export function useWorkflowForm<
         recovery?.rejected
             ? "Your earlier draft was not saved. Review it before saving."
             : recovery
-              ? "An earlier save has not been confirmed. Retry it before making another change."
+              ? (options.uncertainNotice ??
+                "An earlier save has not been confirmed. Retry it before making another change.")
               : "",
     );
     const inFlight = useRef(false);
@@ -266,7 +268,11 @@ export function useWorkflowForm<
                 setNeedsSession(
                     problem.status === 401 || problem.status === 403,
                 );
-            setNotice(problem.message);
+            setNotice(
+                problem.outcome === "unknown"
+                    ? (options.uncertainNotice ?? problem.message)
+                    : problem.message,
+            );
             // Rejection of this request cannot resolve an earlier uncertain write.
             unknownOutcome.current = uncertain || problem.outcome === "unknown";
             if (!unknownOutcome.current) clearRecovery(options.recoveryKey);
