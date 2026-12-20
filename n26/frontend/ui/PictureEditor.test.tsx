@@ -5,7 +5,7 @@ import {
     waitFor,
     within,
 } from "@testing-library/react";
-import { useState } from "react";
+import { Profiler, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PictureEditor, type PictureEditorProps } from "./PictureEditor";
 
@@ -107,7 +107,25 @@ it.each([
                 />
             );
         }
-        render(<Editor />);
+        let warnedOnReview: boolean | undefined;
+        render(
+            <Profiler
+                id="picture"
+                onRender={() => {
+                    // Observe the first commit showing the result, before passive effects run.
+                    if (
+                        warnedOnReview === undefined &&
+                        screen.queryByRole("button", { name: next })
+                    ) {
+                        warnedOnReview = parentOwnsWarning
+                            ? onUnsettled.mock.lastCall?.[0]
+                            : unloading();
+                    }
+                }}
+            >
+                <Editor />
+            </Profiler>,
+        );
 
         const input = screen.getByLabelText("Choose picture");
         fireEvent.change(input, {
@@ -201,6 +219,7 @@ it.each([
         if (parentOwnsWarning)
             expect(onUnsettled).toHaveBeenLastCalledWith(false);
         expect(unloading()).toBe(false);
+        expect(warnedOnReview).toBe(false);
         fireEvent.click(action);
         await waitFor(() => {
             expect(screen.queryByRole("dialog")).toBeNull();

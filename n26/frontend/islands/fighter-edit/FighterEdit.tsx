@@ -187,7 +187,7 @@ export function FighterEdit({
         window.addEventListener("popstate", restore);
         return () => window.removeEventListener("popstate", restore);
     }, []);
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!pictureBusy) return;
         function warn(event: BeforeUnloadEvent) {
             event.preventDefault();

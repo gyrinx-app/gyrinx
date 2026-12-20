@@ -157,7 +157,7 @@ export function BattleEditor(
         }
         props.onBack(values);
     });
-    useEffect(() => {
+    useLayoutEffect(() => {
         window.addEventListener("popstate", back);
         return () => window.removeEventListener("popstate", back);
     }, []);

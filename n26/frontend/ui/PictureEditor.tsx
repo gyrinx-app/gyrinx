@@ -1,4 +1,10 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import {
+    type FormEvent,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
 import { Button, Dialog, Field, FieldErrors, FormActions, Input } from ".";
 
 export type PictureChange = { image: File } | { remove: true };
@@ -99,7 +105,9 @@ export function PictureEditor({
     const unsettled = pending || uncertain;
     const locked = unsettled || reading;
 
-    useEffect(() => {
+    // The warning must track the controls visible in this commit, including
+    // when a parent owns navigation and a checked save becomes safe to leave.
+    useLayoutEffect(() => {
         if (!unsettled) return;
         if (onUnsettled) {
             onUnsettled(true);

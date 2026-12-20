@@ -1,4 +1,10 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+    useEffect,
+    useEffectEvent,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
 import { fieldErrors } from "../../http/command";
 import {
     showSuccessToast,
@@ -192,7 +198,7 @@ export function useBattle(
             setTask("");
         }
     });
-    useEffect(() => {
+    useLayoutEffect(() => {
         window.addEventListener("popstate", pop);
         return () => window.removeEventListener("popstate", pop);
     }, []);
