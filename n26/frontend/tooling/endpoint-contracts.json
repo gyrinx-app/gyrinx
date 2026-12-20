@@ -1447,5 +1447,30 @@
     ],
     "django_test": "n26/tests/test_views_crews.py::test_draw_draft_and_confirmation_share_the_saved_crew",
     "react_test": "n26/frontend/islands/crew-workflow/CrewScreens.test.tsx::edits and saves from a direct card link"
+  },
+  "Model options / change equipment": {
+    "page": "n26-fighter-options",
+    "mount": "n26/core/templates/n26/fighter_options.html#model-options",
+    "endpoint": "n26-fighter-options-command#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/model-options/ModelOptions.tsx#ModelOptions form form save",
+      "n26/frontend/islands/model-options/ModelOptions.tsx#ModelOptions useWorkflowForm"
+    ],
+    "django_test": "n26/core/test_views_options.py::test_save_and_review_current_options",
+    "react_test": "n26/frontend/islands/model-options/OptionsScreen.test.tsx::updates the card and credits after two saves without navigating",
+    "native_routes": ["n26-fighter-options#write"]
+  },
+  "Model options / recover a removed fighter": {
+    "page": "n26-fighter-options",
+    "mount": "n26/core/templates/n26/fighter_options.html#model-options",
+    "endpoint": "n26-fighter-options-command#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/islands/model-options/ModelOptions.tsx#ModelOptions form WorkflowPage save",
+      "n26/frontend/islands/model-options/ModelOptions.tsx#ModelOptions useWorkflowForm"
+    ],
+    "django_test": "n26/core/test_views_options.py::test_confirmed_retry_of_a_removed_model_returns_to_the_original_gang",
+    "react_test": "n26/frontend/islands/model-options/OptionsScreen.test.tsx::recovers a confirmed save for a removed fighter"
   }
 }

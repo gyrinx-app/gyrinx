@@ -2123,6 +2123,7 @@ export {
     EquipmentModel,
     EquipmentBudget,
     isEquipmentModel,
+    isModelScreen,
     type EquipmentModelData,
 } from "./EquipmentModel";
 

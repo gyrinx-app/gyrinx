@@ -107,31 +107,29 @@ export function EquipmentBudget({
     );
 }
 
-export function isEquipmentModel(value: unknown): value is EquipmentModelData {
-    const object = (value: unknown): value is Record<string, unknown> =>
-        !!value && typeof value === "object" && !Array.isArray(value);
-    const texts = (value: Record<string, unknown>, names: string[]) =>
-        names.every((name) => typeof value[name] === "string");
-    const list = (
-        value: unknown,
-        valid: (value: unknown) => boolean,
-    ): boolean => Array.isArray(value) && value.every(valid);
-    const href = (value: unknown) => {
-        try {
-            return (
-                typeof value === "string" &&
-                new URL(value, window.location.href).origin ===
-                    window.location.origin
-            );
-        } catch {
-            return false;
-        }
-    };
-    const fact = (value: unknown) =>
-        object(value) &&
-        texts(value, ["label", "value", "sub"]) &&
-        typeof value.ruled === "boolean" &&
-        typeof value.strong === "boolean";
+const object = (value: unknown): value is Record<string, unknown> =>
+    !!value && typeof value === "object" && !Array.isArray(value);
+const texts = (value: Record<string, unknown>, names: string[]) =>
+    names.every((name) => typeof value[name] === "string");
+const list = (value: unknown, valid: (value: unknown) => boolean): boolean =>
+    Array.isArray(value) && value.every(valid);
+const href = (value: unknown) => {
+    try {
+        return (
+            typeof value === "string" &&
+            new URL(value, window.location.href).origin ===
+                window.location.origin
+        );
+    } catch {
+        return false;
+    }
+};
+
+/** Equip and Options read the same fighter header, switcher and card. */
+export function isModelScreen(
+    value: unknown,
+): value is Record<string, unknown> &
+    Pick<EquipmentModelData, "name" | "role" | "card" | "tabs" | "switcher"> {
     if (
         !object(value) ||
         !texts(value, ["name", "role"]) ||
@@ -164,7 +162,18 @@ export function isEquipmentModel(value: unknown): value is EquipmentModelData {
                 object(item) &&
                 texts(item, ["label", "href"]) &&
                 href(item.href),
-        ) &&
+        )
+    );
+}
+
+export function isEquipmentModel(value: unknown): value is EquipmentModelData {
+    const fact = (value: unknown) =>
+        object(value) &&
+        texts(value, ["label", "value", "sub"]) &&
+        typeof value.ruled === "boolean" &&
+        typeof value.strong === "boolean";
+    return (
+        isModelScreen(value) &&
         (value.visitLeft === null || typeof value.visitLeft === "number") &&
         (value.budget === null ||
             (object(value.budget) &&

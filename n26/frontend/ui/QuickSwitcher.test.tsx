@@ -63,6 +63,39 @@ function menuRows() {
 }
 
 describe("quick switcher", () => {
+    it("keeps link destinations when a page handles ordinary visits", async () => {
+        const follow = vi.fn();
+        const user = userEvent.setup();
+        const { rerender } = render(
+            <QuickSwitcher {...base} onFollow={follow} />,
+        );
+        const trigger = screen.getByRole("button", { name: base.menuLabel });
+        const option = () =>
+            screen.getByRole("menuitem", { name: "Pit of Teeth" });
+        await user.click(trigger);
+        expect(option().getAttribute("href")).toBe("/gangs/pit/");
+        option().focus();
+        await user.keyboard("{Enter}");
+        expect(follow).toHaveBeenCalledWith("/gangs/pit/");
+        await user.click(trigger);
+        // Stop jsdom following the link after the React handler runs.
+        const native = vi.fn((event: Event) => {
+            expect(event.defaultPrevented).toBe(false);
+            event.preventDefault();
+        });
+        document.addEventListener("click", native, { once: true });
+        fireEvent.click(option(), { metaKey: true });
+        expect(native).toHaveBeenCalledOnce();
+        expect(follow).toHaveBeenCalledOnce();
+        rerender(<QuickSwitcher {...base} onFollow={follow} busy />);
+        expect(trigger.getAttribute("aria-busy")).toBe("true");
+        fireEvent.keyDown(window, {
+            code: "KeyF",
+            altKey: true,
+            shiftKey: true,
+        });
+        expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    });
     it.each(["pit", "no matching gang"])(
         "never submits an enclosing skill form when Enter has no active result: %s",
         async (query) => {
