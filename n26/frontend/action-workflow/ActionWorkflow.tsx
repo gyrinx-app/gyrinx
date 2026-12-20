@@ -1214,11 +1214,19 @@ function rollInputs(review: RollReview, values: Values) {
     const matched = choice?.matched;
     const option = pick(
         choice?.options,
-        values.roll_choice || matched?.value || "",
+        choice?.fixed && matched
+            ? matched.value
+            : values.roll_choice || matched?.value || "",
     );
     const current = choice?.options.find((o) => o.value === choice.current);
     const helper = pick(previous?.options, values.roll_participant);
     function comparison(value?: string) {
+        if (choice?.fixed && matched) {
+            const active = values.roll_status
+                ? values.roll_status === "yes"
+                : choice.current === matched.value;
+            return active ? "same" : null;
+        }
         if (!choice?.current || !value) return null;
         return value === choice.current ? "same" : "different";
     }
@@ -1346,7 +1354,7 @@ function rollFacts(f: Facts, values: Values): Facts {
                   ...applied.map((m) => ({
                       label: m.label,
                       sub:
-                          m.source && current && choice
+                          m.source && current && choice && !choice.fixed
                               ? `Current ${choice.label}: ${current.label}`
                               : "",
                       value: signed(m.amount),
@@ -1381,6 +1389,10 @@ function RollChoices({
     const { choice, previous, modifiers = [] } = review;
     const { option, matched, current, helper, selected, comparison, boon } =
         rollInputs(review, values);
+    const matchedBonus = modifiers.reduce(
+        (sum, m) => (m.source === "same" ? sum + m.amount : sum),
+        0,
+    );
     const hasManual = modifiers.some((m) => !m.source);
     const [choosing, setChoosing] = useState(false);
     const [showOthers, setShowOthers] = useState(false);
@@ -1549,7 +1561,47 @@ function RollChoices({
             {choice?.reminder && (
                 <Alert tone="warning">{choice.reminder}</Alert>
             )}
-            {choice && suggested && (
+            {choice?.fixed && matched && (
+                <Stack spacing="tight">
+                    <Tally
+                        facts={[
+                            {
+                                label: choice.slotLabel || "For this roll",
+                                value: matched.label,
+                                sub: "",
+                                strong: true,
+                                ruled: false,
+                            },
+                        ]}
+                    />
+                    <input
+                        type="hidden"
+                        name="roll_status"
+                        value={comparison(option?.value) ? "yes" : "no"}
+                    />
+                    {current && current.value !== matched.value && (
+                        <Alert tone="warning">
+                            The gang records {choice.label} for {current.label}.
+                            Check the gang before rolling.
+                        </Alert>
+                    )}
+                    <CheckboxCard
+                        wrap
+                        meta={matchedBonus ? signed(matchedBonus) : undefined}
+                        label={"Has " + choice.label}
+                        checked={!!comparison(option?.value)}
+                        disabled={frozen}
+                        onCheckedChange={(checked) =>
+                            change("roll_status", checked ? "yes" : "no")
+                        }
+                    />
+                    <Text variant="supporting">
+                        Changing this affects the roll only. The result updates
+                        the gang as usual.
+                    </Text>
+                </Stack>
+            )}
+            {choice && !choice.fixed && suggested && (
                 <Stack spacing="tight">
                     <Tally
                         facts={[

@@ -2061,6 +2061,65 @@ test("the current gang pick determines the adjustment without a checkbox", async
     ).toBe("b");
 });
 
+test("a fixed match lets the player correct the comparison for one roll", async () => {
+    const { container } = render(
+        <ActionWorkflow
+            {...props}
+            fields={["roll_choice", "roll_status"]}
+            values={{
+                ...props.values,
+                roll_choice: "north",
+                roll_status: "yes",
+            }}
+            facts={{
+                ...props.facts,
+                stage: "review",
+                roll: null,
+                reviewChoice: {
+                    label: "",
+                    title: "Roll D6",
+                    description: "",
+                    meta: "",
+                    dice: "D6",
+                    choice: {
+                        fixed: true,
+                        matched: { value: "north", label: "North" },
+                        label: "Travel pass",
+                        current: "north",
+                        options: [
+                            { value: "north", label: "North" },
+                            { value: "south", label: "South" },
+                        ],
+                    },
+                    modifiers: [
+                        { label: "Known", source: "same", amount: 3 },
+                        { label: "Unknown", source: "different", amount: -1 },
+                    ],
+                    groups: [
+                        {
+                            result: "1",
+                            label: "3+",
+                            summary: "Crossed",
+                            gangEffect: "set",
+                        },
+                    ],
+                },
+            }}
+        />,
+    );
+    expect(screen.queryByText("Change for this roll")).toBeNull();
+    expect(screen.getByText("D6 + 3")).toBeTruthy();
+    await userEvent.click(
+        screen.getByRole("checkbox", { name: /Has Travel pass/ }),
+    );
+    const data = new FormData(container.querySelector("form")!);
+    expect(data.get("roll_status")).toBe("no");
+    expect(data.get("roll_choice")).toBe("north");
+    expect(screen.queryByText("D6 + 3")).toBeNull();
+    expect(screen.queryByText("D6 − 1")).toBeNull();
+    expect(screen.getByText("Keep Travel pass (North)")).toBeTruthy();
+});
+
 test("a matched slot suggests a roll without changing the current gang pick", async () => {
     const user = userEvent.setup();
     const flow = (

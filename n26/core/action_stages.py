@@ -2112,7 +2112,14 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         if rolls_result:
             reviewed["review"]["target"]["selected"] = {
                 key: command.data.get("roll_" + key, "")
-                for key in ("modifiers", "choice", "participant", "boon", "override")
+                for key in (
+                    "modifiers",
+                    "choice",
+                    "participant",
+                    "boon",
+                    "override",
+                    "status",
+                )
             }
         review_record = copy(record)
         review_record.review = reviewed["review"]

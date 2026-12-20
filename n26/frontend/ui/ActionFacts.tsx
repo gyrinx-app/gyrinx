@@ -134,6 +134,7 @@ export type ActionFactsData = {
             label: string;
             current: string;
             slotLabel?: string;
+            fixed?: boolean;
             matched?: { label: string; value: string };
             reminder?: string;
             options: { value: string; label: string }[];

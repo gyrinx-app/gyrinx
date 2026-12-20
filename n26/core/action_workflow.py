@@ -33,6 +33,7 @@ BUSINESS_FIELDS = (
     "roll_override",
     "roll_modifiers",
     "roll_choice",
+    "roll_status",
     "roll_participant",
     "suppliers",
     "kit",

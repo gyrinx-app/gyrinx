@@ -151,6 +151,9 @@ def compile_table(spec, choice, **kwargs):
         if spec.get("matchSlot")
         else None
     )
+    fixed_match = spec.get("fixedMatch", False)
+    if not isinstance(fixed_match, bool) or (fixed_match and not match_slot):
+        raise ValidationError("Choose a gang slot before fixing the match.")
     if (match_when and not match_slot) or (match_slot and not picklist):
         raise ValidationError("Choose a gang picklist and a slot type to match.")
     modifiers = []
@@ -262,6 +265,7 @@ def compile_table(spec, choice, **kwargs):
         gang_picklist=picklist,
         participant_action=previous,
         match_slot_type=match_slot,
+        fixed_match=fixed_match,
         match_when=match_when,
         **kwargs,
     )

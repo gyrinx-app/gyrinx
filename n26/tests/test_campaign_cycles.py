@@ -6159,7 +6159,18 @@ def test_cycle_roll_context(
 
 
 @pytest.mark.parametrize(
-    "case", ["ungated", "missing", "ambiguous", "stale", "override", "matched"]
+    "case",
+    [
+        "ungated",
+        "missing",
+        "ambiguous",
+        "stale",
+        "override",
+        "matched",
+        "fixed",
+        "tamper",
+        "invalid-status",
+    ],
 )
 def test_roll_matches_another_gang_slot_without_changing_it(
     ended_sequence, player, client, homebrew, monkeypatch, case
@@ -6191,6 +6202,7 @@ def test_roll_matches_another_gang_slot_without_changing_it(
             "dice": "d6",
             "picklist": str(menu.pk),
             "matchSlot": str(route.pk),
+            "fixedMatch": case not in {"matched", "override"},
             "matchWhen": str(guild.pk),
             "modifiers": [
                 {"label": "Familiar", "source": "same", "amount": 3},
@@ -6233,7 +6245,11 @@ def test_roll_matches_another_gang_slot_without_changing_it(
     assert choice["matched"] == {"value": str(north.pk), "label": "North"}
     assert page["values"]["roll_choice"] == str(north.pk)
     body = page["values"]
-    if case == "override":
+    if case == "fixed":
+        assert body["roll_status"] == "no"
+    if case == "invalid-status":
+        body["roll_status"] = "maybe"
+    if case in {"override", "tamper"}:
         body["roll_choice"] = str(south.pk)
     if case == "stale":
         with operation(gang, actor=player) as op:
@@ -6241,7 +6257,7 @@ def test_roll_matches_another_gang_slot_without_changing_it(
     rolls = iter([5, 6])
     monkeypatch.setattr(Dice, "roll", lambda dice: next(rolls))
     result = client.post(page["commandHref"], body)
-    if case == "stale":
+    if case in {"stale", "tamper", "invalid-status"}:
         assert result.status_code in (400, 409, 422)
         assert next(rolls) == 5
         return
@@ -6256,7 +6272,9 @@ def test_roll_matches_another_gang_slot_without_changing_it(
             {"label": "Gang’s Trade route", "value": "North"},
             {"label": "Trade route for this roll", "value": "South"},
         ]
-    assert completed["rolls"][0]["modifier"] == (3 if case == "override" else -1)
+    assert completed["rolls"][0]["modifier"] == (
+        3 if case == "override" else 0 if case == "fixed" else -1
+    )
     assert completed["details"] == (
         ["Kept Travel pass (South)"]
         if case == "override"
@@ -6271,12 +6289,14 @@ def test_roll_matches_another_gang_slot_without_changing_it(
 
 
 @pytest.mark.parametrize(
-    "faces,result,linked",
+    "faces,result,linked,correct",
     [
-        ([1, 1], "Unworthy", False),
-        ([3, 4], "No answer", True),
-        ([5, 4], "Heeded", True),
-        ([1, 1], "Unworthy", True),
+        ([1, 1], "Unworthy", False, False),
+        ([3, 4], "No answer", True, False),
+        ([5, 4], "Heeded", True, False),
+        ([1, 1], "Unworthy", True, True),
+        ([3, 4], "Heeded", True, True),
+        ([2, 2], "No answer", True, True),
     ],
 )
 def test_lead_ritual_uses_focus_and_does_not_change_dedication(
@@ -6289,6 +6309,7 @@ def test_lead_ritual_uses_focus_and_does_not_change_dedication(
     faces,
     result,
     linked,
+    correct,
 ):
     from n26.core.action_records import _has_access
     from n26.core.models import Miniature
@@ -6359,6 +6380,10 @@ def test_lead_ritual_uses_focus_and_does_not_change_dedication(
     assert response.status_code == 200, response.content
     page = start(action)
     review = page["facts"]["reviewChoice"]
+    assert review["choice"]["fixed"]
+    assert page["values"]["roll_status"] == ("yes" if result == "Unworthy" else "no")
+    if correct:
+        page["values"]["roll_status"] = "no" if result == "Unworthy" else "yes"
     assert review["choice"]["slotLabel"] == "Chaos God"
     assert review["choice"]["label"] == "Chaos favour"
     assert (
@@ -6397,7 +6422,11 @@ def test_lead_ritual_uses_focus_and_does_not_change_dedication(
             "No answer": "No change to Chaos favour",
         }[result]
     )
-    assert receipt["rolls"][0]["modifier"] == (2 if result == "Unworthy" else 0)
+    assert receipt["rolls"][0]["modifier"] == (2 if body["roll_status"] == "yes" else 0)
+    assert receipt["rollContext"][2] == {
+        "label": "Chaos favour for this roll",
+        "value": body["roll_status"].title(),
+    }
     history = client.get(completed["postCycleHref"]).context["props"]
     assert history["records"][0]["participation"] == [f"{focus.name}: Rune"]
     assert not history["records"][0]["usesActionOf"]
