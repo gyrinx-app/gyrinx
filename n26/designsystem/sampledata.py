@@ -2661,42 +2661,6 @@ SAMPLE_GANG_ICON = (
 GANG_TYPE_ICONS = {"Goliath (HoC)": SAMPLE_GANG_ICON}
 
 
-def _gang_summary(
-    name, gang_type, rating, credits, stash_rating, colour="", model_count=0
-):
-    return GangSheet(
-        name=name,
-        gang_type=gang_type,
-        rating=rating,
-        credits=credits,
-        stash_rating=stash_rating,
-        wealth=rating + credits + stash_rating,
-        colour=colour,
-        model_count=model_count,
-    )
-
-
-GANGS = [
-    _gang_summary(
-        "The Ashen Choir", "Escher (HoB)", 360, 1037, 100, "violet", model_count=4
-    ),
-    _gang_summary(
-        "Rust in Peace", "Goliath (HoC)", 1240, 85, 0, "amber", model_count=11
-    ),
-    _gang_summary(
-        "The Silent Ledger and the Long Count",
-        "Delaque (HoS)",
-        980,
-        210,
-        45,
-        model_count=9,
-    ),
-    _gang_summary(
-        "Sump City Rats", "Underhive Outcasts", 1475, 12, 260, "teal", model_count=15
-    ),
-    _gang_summary("Cog and Coil", "Goliath (HoC)", 1105, 430, 75, model_count=8),
-]
-
 CHANGELOG = [
     {
         "title": "Vehicles",
@@ -2939,6 +2903,20 @@ def owned_context():
 
 
 def dashboard_context():
+    rows = json.loads((REACT_ROOT / "record-table" / "gangs.json").read_text())
+    gangs = [
+        GangSheet(
+            name=row["name"],
+            gang_type=row["type"],
+            rating=row["rating"],
+            credits=row["credits"],
+            stash_rating=row["equipment"],
+            wealth=row["rating"] + row["credits"] + row["equipment"],
+            colour=row["colour"],
+            model_count=row["models"],
+        )
+        for row in rows
+    ]
     return {
         "dashboard_gangs": [
             {
@@ -2948,11 +2926,11 @@ def dashboard_context():
                 "colour": gang.colour,
                 "type_icon": GANG_TYPE_ICONS.get(gang.gang_type, ""),
             }
-            for gang in GANGS
+            for gang in gangs
         ],
         "dashboard_types": [
             {"value": name, "label": name}
-            for name in dict.fromkeys(gang.gang_type for gang in GANGS)
+            for name in dict.fromkeys(gang.gang_type for gang in gangs)
         ],
         "dashboard_changelog": CHANGELOG,
         "dashboard_username": OWNER,

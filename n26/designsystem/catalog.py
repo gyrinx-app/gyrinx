@@ -2440,13 +2440,17 @@ def _by_slug() -> dict[str, Component]:
                 slug="record-table",
                 tag="c-n26.record-table",
                 template="n26/record_table/index.html",
-                react_adapters=("RecordTableControls",),
-                react_alternatives=("RecordIndex",),
-                react_note="RecordTableControls runs the search and filters inside Cotton. RecordIndex renders the listing inside React.",
-                summary=(
-                    "A searchable list of gangs or campaigns, each listing a link "
-                    "to one."
+                react_adapters=(
+                    "RecordTableControls",
+                    "CampaignListRow",
+                    "GangListRow",
                 ),
+                react_alternatives=("RecordIndex",),
+                react_note=(
+                    "Use RecordIndex with CampaignListRow or GangListRow for a React list. "
+                    "RecordTableControls adds search and filters to a Cotton list."
+                ),
+                summary="Search a list of gangs or campaigns and open a record.",
                 parts=(
                     Part(
                         "c-n26.record-table.gang-row",
@@ -2463,16 +2467,13 @@ def _by_slug() -> dict[str, Component]:
                     ),
                 ),
                 notes=(
-                    "Put record-table gang or campaign listings in the default "
-                    "slot. Search is bounded to max-w-xl; type and ownership "
-                    "controls sit alongside it when space allows and wrap "
-                    "beneath it in narrower containers. Typing and "
-                    "type selection filter only this table's loaded listings. "
-                    "Submitting Search uses action to query the server. Set "
-                    "mine_only to show the ownership toggle; it submits the "
-                    "current query and everyone=1 when switched off. Omit it "
-                    "on lists without an ownership filter. Gang listings use "
-                    "their container's width for their responsive layout."
+                    "Typing a name or choosing a type filters the records already on "
+                    "the page. Set action to search the full list on the server when "
+                    "the player submits Search. Leave it empty for local filtering. "
+                    "Use the menu layout for a gang the player can manage and view "
+                    "for a directory entry. In Cotton, put the rows in the default "
+                    "slot and set mine_only to offer the ownership switch. Turning "
+                    "it off keeps the search and adds everyone=1."
                 ),
             ),
             Component(

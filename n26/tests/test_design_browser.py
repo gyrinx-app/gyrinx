@@ -155,7 +155,7 @@ def check_dashboard_grid(page):
 
 def check_gang_rows(page):
     # The page can fit while wealth runs underneath an action or the Print link.
-    rows = page.locator("#demo-menu [data-record-row], #demo-table [data-record-row]")
+    rows = page.locator("#demo-menu .n26-gang-row, #demo-table .n26-gang-row")
     assert rows.count()
     for row in rows.all():
         check_gang_values(row)
@@ -171,7 +171,7 @@ def check_gang_rows(page):
         assert right <= bounds["x"] + bounds["width"]
         assert right < target["x"] or numbers["y"] >= target["y"] + target["height"]
 
-    menu = page.locator("#demo-menu [data-record-row]")
+    menu = page.locator("#demo-menu .n26-gang-row")
     if page.viewport_size["width"] == 1440:
         # On wide rows the totals line up even when a type has no artwork.
         columns = menu.locator("dl").evaluate_all("""lists => lists.map(dl =>
@@ -185,7 +185,7 @@ def check_gang_rows(page):
 
         # Print needs room beside View gang at the point where Home can
         # already fit the figures alongside its single menu.
-        listing = page.locator("#demo-table [data-record-row]")
+        listing = page.locator("#demo-table .n26-gang-row")
         group = listing.first.locator("..")
         group.evaluate("el => el.style.width = '36rem'")
         for row in listing.all():
@@ -195,7 +195,7 @@ def check_gang_rows(page):
         # A wide row fits large balances in one line. Inside a phone the
         # same amounts must remain visible without swiping the row link.
         for selector in ("#demo-menu", "#demo-table"):
-            row = page.locator(f"{selector} [data-record-row]").first
+            row = page.locator(f"{selector} .n26-gang-row").first
             row.locator("dl dd").evaluate_all("""values => {
                 const totals = ["10", "654321¢", "12275690¢", "45678¢", "12975689¢"]
                 values.forEach((value, i) => value.textContent = totals[i])
@@ -211,7 +211,7 @@ def check_gang_rows(page):
     name = menu.last.locator(".n26-row-link")
     name.evaluate("el => el.append('Steel'.repeat(20))")
     assert name.evaluate("""el => {
-        const column = el.closest("[data-record-row]").firstElementChild
+        const column = el.closest(".n26-gang-row").firstElementChild
         const edge = column.getBoundingClientRect().right
         return [...el.getClientRects()].every(line => line.right <= edge + 1)
     }""")
@@ -219,12 +219,12 @@ def check_gang_rows(page):
     # An unbroken gang type or campaign name must stay clear of the artwork
     # and action, even when the row's own width looks correct.
     for label in (
-        menu.first.locator("p > span").first,
+        menu.first.locator(".n26-gang-name p"),
         page.locator("#demo-table").get_by_role("link", name="Dust Falls"),
     ):
         label.evaluate("el => el.append('Steel'.repeat(40))")
         assert label.evaluate("""el => {
-            const cell = el.closest("[data-record-row]").firstElementChild
+            const cell = el.closest(".n26-gang-row").firstElementChild
             return cell.scrollWidth <= cell.clientWidth
         }""")
 
@@ -831,6 +831,13 @@ def capture(context, server, directory, theme, gang, campaign):
             elif component.slug == "tooltip":
                 check_pinned_tooltip(page)
             elif component.slug == "record-table":
+                check_gang_rows(page)
+                page.locator("#demo-menu").get_by_role(
+                    "link", name="Cotton", exact=True
+                ).click()
+                expect(
+                    page.locator("#demo-menu [data-record-row]").first
+                ).to_be_visible()
                 check_gang_rows(page)
             elif component.slug == "filter-form":
                 history = page.locator("#demo-search-and-filter .demo-canvas")
