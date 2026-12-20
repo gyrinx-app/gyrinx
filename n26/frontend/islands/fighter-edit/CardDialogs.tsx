@@ -105,7 +105,9 @@ function EditDialog({
                 {children}
             </fieldset>
             {errors.__all__?.map((message) => (
-                <InlineError key={message}>{message}</InlineError>
+                <InlineError className="wrap-anywhere" key={message}>
+                    {message}
+                </InlineError>
             ))}
             <FormActions
                 issueCount={

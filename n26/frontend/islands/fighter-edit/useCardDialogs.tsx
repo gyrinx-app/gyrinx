@@ -111,7 +111,7 @@ export function useCardDialogs(
             .closest('[role="menu"]')
             ?.getAttribute("aria-labelledby");
         const trigger = (menu && document.getElementById(menu)) || link;
-        setVisit({
+        const request: Visit = {
             trigger,
             top: trigger.getBoundingClientRect().top,
             from: location.href,
@@ -119,7 +119,15 @@ export function useCardDialogs(
             target,
             kind,
             refresh: screen.refresh,
-        });
+        };
+        // Back must cancel even the first read without replacing the earlier tab.
+        history.pushState(
+            { ...history.state, htmx: false, cardDialog: request.from },
+            "",
+            target,
+        );
+        entry.current = request;
+        setVisit(request);
     };
 
     useEffect(() => {
@@ -151,13 +159,6 @@ export function useCardDialogs(
                 !confirmation
             )
                 throw new Error();
-            if (location.href !== request.target.href)
-                history.pushState(
-                    { ...history.state, htmx: false, cardDialog: request.from },
-                    "",
-                    request.target,
-                );
-            entry.current = request;
             setVisit({ ...request, page });
         }
         void read(visit).catch((error) => {

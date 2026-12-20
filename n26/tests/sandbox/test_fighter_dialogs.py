@@ -81,6 +81,7 @@ def test_confirmed_name_is_replayed_only_for_the_original_fighter(
     )
     stale = client.post(url, dict(data, request_key=str(uuid4()), name="Late"), **JSON)
     assert stale.status_code == 409 and stale.json()["code"] == "detail_changed"
+    assert "“Sable”" in stale.json()["errors"]["__all__"][0]
     _, later = dialog(client, fighter, "rename")
     endpoint_result(client.post(url, dict(later, name="Flint"), **JSON))
     replay = endpoint_result(client.post(url, data, **JSON))
@@ -106,6 +107,9 @@ def test_reviewed_rating_changes_once_and_can_be_reset(
     assert (
         client.post(url, dict(data, act="remove-override"), **JSON).status_code == 409
     )
+    stale = client.post(url, dict(data, request_key=str(uuid4()), rating="100"), **JSON)
+    assert stale.status_code == 409
+    assert "125¢" in stale.json()["errors"]["__all__"][0]
     gang.refresh_from_db()
     assert (gang.rating, gang.credits) == (125, 420)
     _, current = dialog(client, fighter, "rating")
@@ -116,6 +120,24 @@ def test_reviewed_rating_changes_once_and_can_be_reset(
     assert (gang.rating, gang.credits) == (80, 420)
     assert gang.ledger_events.filter(kind=LedgerEvent.Kind.RATING_SET).count() == 1
     assert gang.ledger_events.filter(kind=LedgerEvent.Kind.RATING_RESET).count() == 1
+    assert_reconciled(gang)
+
+
+@pytest.mark.parametrize("kind", ["rename", "rating"])
+def test_replays_and_conflicts_leave_the_gang_untouched(client, fighter, kind):
+    gang = fighter.gang
+    url, data = dialog(client, fighter, kind)
+    data.update(name="Nell", rating="105")
+    assert client.post(url, data, **JSON).status_code == 200
+    gang.refresh_from_db()
+    saved = gang.modified, gang.stash.modified
+    assert client.post(url, data, **JSON).json()["replay"]
+    gang.refresh_from_db()
+    assert (gang.modified, gang.stash.modified) == saved
+    stale = client.post(url, dict(data, request_key=str(uuid4())), **JSON)
+    assert stale.status_code == 409
+    gang.refresh_from_db()
+    assert (gang.modified, gang.stash.modified) == saved
     assert_reconciled(gang)
 
 

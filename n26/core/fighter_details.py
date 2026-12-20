@@ -17,12 +17,14 @@ from n26.core.operations import operation
 from n26.core.views.permissions import _own_miniature_or_404
 
 
-def detail_review(miniature, field):
+def detail_review(miniature, field, *, default_rating=None):
     """Bind the version to the actor and the actual values shown in the dialog."""
     values = [miniature.name]
     if field == "rating":
         entry = miniature.membership.ledger_entry
-        values.extend([entry.rating_contribution, entry.rating_without_override])
+        if default_rating is None:
+            default_rating = entry.rating_without_override
+        values.extend([entry.rating_contribution, default_rating])
     return review_signature(
         miniature.gang,
         field,
@@ -89,6 +91,13 @@ def recall_removed_detail(request, pk, field):
     return _replay(request, receipt, payload)
 
 
+class _Unchanged(Exception):
+    """Skip settlement so a replay or stale request cannot touch the gang or stash."""
+
+    def __init__(self, response):
+        self.response = response
+
+
 def change_detail(request, model, *, field, value, as_json):
     """Old forms and open editors still use the same write without a receipt."""
     data = request.POST
@@ -101,34 +110,42 @@ def change_detail(request, model, *, field, value, as_json):
         except ValueError:
             return refused("Open the dialog again before saving.")
 
-    gang = model.gang
-    with operation(gang, actor=request.user) as op:
-        if key:
-            locked_owner(gang, request.user)
-            payload = _payload(data, model.pk, field)
-            receipt = EquipReceipt.objects.filter(gang=gang, request_key=key).first()
-            if receipt:
-                return _replay(request, receipt, payload)
-        miniature = _own_miniature_or_404(request, model.pk)
-        if miniature.membership.gang_id != gang.pk:
-            raise Http404
-        if key:
-            if data.get("review") != detail_review(miniature, field):
-                return _conflict(
-                    "This model has changed. Check the current model before saving again."
-                )
-        elif conflict := stale_fighter_details(request, miniature, as_json=as_json):
-            return conflict
+    try:
+        gang = model.gang
+        with operation(gang, actor=request.user) as op:
+            if key:
+                locked_owner(gang, request.user)
+                payload = _payload(data, model.pk, field)
+                receipt = EquipReceipt.objects.filter(
+                    gang=gang, request_key=key
+                ).first()
+                if receipt:
+                    raise _Unchanged(_replay(request, receipt, payload))
+            miniature = _own_miniature_or_404(request, model.pk)
+            if miniature.membership.gang_id != gang.pk:
+                raise Http404
+            if key:
+                if data.get("review") != detail_review(miniature, field):
+                    if field == "rating":
+                        current = miniature.membership.ledger_entry.rating_contribution
+                        fact = f"The current base rating is {current}¢."
+                    else:
+                        fact = f"The saved name is “{miniature.name}”."
+                    raise _Unchanged(_conflict(f"This model changed. {fact}"))
+            elif conflict := stale_fighter_details(request, miniature, as_json=as_json):
+                raise _Unchanged(conflict)
 
-        was = miniature.name
-        if field == "name":
-            op.rename(miniature, value)
-            changed = was != value
-        else:
-            changed = op.set_base_rating(miniature, value)
-        revision = save_fighter_details_version(miniature)
-        if key:
-            op.record_equip_receipt(key, payload, {"revision": revision})
-        return DetailChange(
-            miniature, changed, was, revision, data["request_key"] if key else ""
-        )
+            was = miniature.name
+            if field == "name":
+                op.rename(miniature, value)
+                changed = was != value
+            else:
+                changed = op.set_base_rating(miniature, value)
+            revision = save_fighter_details_version(miniature)
+            if key:
+                op.record_equip_receipt(key, payload, {"revision": revision})
+            return DetailChange(
+                miniature, changed, was, revision, data["request_key"] if key else ""
+            )
+    except _Unchanged as unchanged:
+        return unchanged.response

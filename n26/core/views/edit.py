@@ -644,7 +644,7 @@ def _base_rating_dialog(request, miniature, form=None):
         "formErrors": list(form.non_field_errors()),
         "description": str(field.help_text),
         "actionUrl": addresses.rating,
-        "review": detail_review(miniature, "rating"),
+        "review": detail_review(miniature, "rating", default_rating=default_rating),
         "cancelUrl": addresses.back,
         "csrfToken": get_token(request),
         "returnFocusId": f"n26-rating-pencil-{miniature.pk}",

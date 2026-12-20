@@ -148,7 +148,7 @@ function setup(
         body: URLSearchParams,
         count: number,
     ) => Response | Promise<Response>,
-    read?: (url: string, index: number) => Response,
+    read?: (url: string, index: number) => Response | Promise<Response>,
 ) {
     const address = {
         Edit: here,
@@ -401,6 +401,36 @@ async function goBack() {
     });
 }
 
+test("Back cancels a slow dialog read and ignores a late response", async () => {
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+        finish = resolve;
+    });
+    const { address, gets, bodies } = setup(
+        "Options",
+        "rename",
+        ok,
+        (_url, n) => (n === 1 ? pending : display(editor("rename"))),
+    );
+    await userEvent.click(blade());
+    await userEvent.click(link("Rename Vex"));
+    await waitFor(() => expect(gets).toHaveLength(1));
+    expect(location.search).toBe("?rename=vex");
+    await goBack();
+    await returned(address);
+    await act(async () => {
+        finish(display(editor("rename")));
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => history.forward());
+    await screen.findByRole("dialog");
+    expect(gets).toHaveLength(2);
+    await userEvent.click(button("Cancel"));
+    await returned(address);
+    expect(blade().checked).toBe(true);
+    expect(bodies).toHaveLength(0);
+});
+
 test("Back and Forward recheck the dialog without replacing the options draft", async () => {
     const { address, bodies, gets } = setup("Options", "rename");
     const choice = blade();
@@ -475,7 +505,9 @@ test("a second tab changing the fighter leaves the note and requires a fresh rev
         json(
             {
                 code: "detail_changed",
-                errors: { __all__: ["The model has changed."] },
+                errors: {
+                    __all__: ["This model changed. The saved name is “Sable”."],
+                },
             },
             409,
         ),
@@ -483,7 +515,8 @@ test("a second tab changing the fighter leaves the note and requires a fresh rev
     set(notes(), "On patrol");
     await open("rename");
     await submit("rename");
-    await screen.findByText("The model has changed.");
+    await screen.findByText(/The saved name is “Sable”/);
+    expect(name().value).toBe("Bastion");
     expect(document.activeElement).toBe(button("Review model"));
     expect(name().matches(":disabled")).toBe(true);
     await userEvent.click(button("Review model"));
