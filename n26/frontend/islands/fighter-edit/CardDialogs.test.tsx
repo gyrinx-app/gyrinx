@@ -175,12 +175,12 @@ it("explains why a counter with contributions cannot be reduced below its zero r
     });
     await user.type(input, "-1{Enter}");
     expect(
-        screen.getByText(
-            "This counter is already 0. Enter a positive amount to increase it.",
-        ),
+        screen.getByText("The recorded value is 0. Enter a positive amount."),
     ).toBeDefined();
-    expect(screen.getByRole("status").textContent).toBe("4");
-    expect(screen.getByText("—")).toBeDefined();
+    expect(screen.getByRole("status").contains(screen.getByText("4"))).toBe(
+        true,
+    );
+    expect(screen.getByText("0 recorded")).toBeDefined();
     expect(save.disabled).toBe(true);
     expect(posted).not.toHaveBeenCalled();
 
@@ -207,8 +207,11 @@ it("still submits a reduction from a positive recorded value when the minimum cl
     );
     const input = screen.getByRole("spinbutton", { name: "Change *" });
     await user.type(input, "-5");
-    expect(screen.getByRole("status").textContent).toBe("4");
+    expect(screen.getByRole("status").contains(screen.getByText("4"))).toBe(
+        true,
+    );
     expect(screen.getByText("-3")).toBeDefined();
+    expect(screen.getByText("4 from contributions")).toBeTruthy();
     await user.keyboard("{Enter}");
     expect(posted).toHaveBeenCalledExactlyOnceWith({ change: "-5" });
 });
@@ -232,6 +235,7 @@ it("keeps the preview at its minimum when the recorded balance was lower", async
     await user.type(screen.getByRole("spinbutton", { name: "Change *" }), "-1");
     expect(screen.getByText("4")).toBeTruthy();
     expect(screen.getByText("+0")).toBeTruthy();
+    expect(screen.getByText("The minimum total is 4.")).toBeTruthy();
     await user.keyboard("{Enter}");
     expect(posted).toHaveBeenCalledExactlyOnceWith({ change: "-1" });
 });

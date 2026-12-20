@@ -23,6 +23,7 @@ import {
     Stack,
     WorkflowPage,
 } from ".";
+import { CounterChangeField, useCounterChange } from "./CounterChange";
 import { SaveOnEnter } from "./Button";
 import { fieldErrors } from "../http/command";
 
@@ -114,6 +115,7 @@ function AdjustmentPage(
                     request_key: crypto.randomUUID(),
                     baseline: String(data.value) + ":" + data.recorded,
                 });
+                counter.setChange("");
                 setSaved(true);
                 showSuccessToast(data.notice);
                 onSaved?.(data.table);
@@ -142,8 +144,18 @@ function AdjustmentPage(
             (snapshot ? String(snapshot.value) : props.inputValue),
         change: restored?.get("change") ?? (snapshot ? "" : props.change),
     };
+    // After a lost reply the fresh reading may already include the submitted change.
+    const [value, recorded] = workflow.values.baseline.split(":").map(Number);
+    const counter = useCounterChange(
+        restored && Number.isInteger(value) && Number.isInteger(recorded)
+            ? { ...input, value, recorded }
+            : input,
+        input.change,
+    );
+    const blocked = !props.isIncome && !workflow.uncertain && counter.blocked;
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        if (blocked) return;
         const button = (event.nativeEvent as SubmitEvent).submitter;
         const resetting = workflow.uncertain
             ? (restored?.has("reset") ?? reset)
@@ -195,7 +207,7 @@ function AdjustmentPage(
                 {props.isIncome ? (
                     <IncomeAdjustment {...input} />
                 ) : (
-                    <AmountAdjustment {...input} />
+                    <CounterChangeField counter={counter} />
                 )}
             </fieldset>
             {current && (
@@ -250,7 +262,7 @@ function AdjustmentPage(
                 <Button
                     variant="success"
                     type="submit"
-                    disabled={workflow.pending}
+                    disabled={workflow.pending || blocked}
                     busy={pending === "save"}
                 >
                     {workflow.uncertain ? "Retry save" : page.submitLabel}
@@ -339,55 +351,6 @@ function IncomeAdjustment(props: CounterAdjustmentProps) {
 }
 
 function AmountAdjustment(props: CounterAdjustmentProps) {
-    const id = useId();
-    const [change, setChange] = useState(props.change);
-    const amount = change.trim() === "" ? 0 : Number(change);
-    const valid = Number.isInteger(amount) && Math.abs(amount) <= props.maximum;
-    const delta = valid
-        ? Math.max((props.minimum ?? 0) - props.recorded, amount)
-        : 0;
-    const contribution =
-        props.value - Math.max(props.minimum ?? 0, props.recorded);
-    const value = valid ? contribution + props.recorded + delta : props.value;
-    return (
-        <Stack spacing="generous">
-            <div
-                className="space-y-1 text-left"
-                aria-live="polite"
-                aria-atomic="true"
-            >
-                <p className="text-sm text-muted">Value</p>
-                <p
-                    className="text-4xl font-semibold tabular-nums"
-                    data-counter-preview
-                >
-                    {value}
-                </p>
-                <p
-                    className="text-sm tabular-nums text-muted"
-                    data-counter-delta
-                >
-                    {delta >= 0 ? "+" : ""}
-                    {delta}
-                </p>
-            </div>
-            <Field
-                label="Change *"
-                htmlFor={id}
-                errors={props.errors}
-                description="Use a positive number to add or a negative number to remove."
-            >
-                <Input
-                    id={id}
-                    name="change"
-                    type="number"
-                    required
-                    min={-props.maximum}
-                    max={props.maximum}
-                    value={change}
-                    onChange={(event) => setChange(event.target.value)}
-                />
-            </Field>
-        </Stack>
-    );
+    const counter = useCounterChange(props, props.change);
+    return <CounterChangeField counter={counter} />;
 }

@@ -15,6 +15,7 @@ import {
     StatusText,
     Text,
 } from "../../ui";
+import { CounterChangeField, useCounterChange } from "../../ui/CounterChange";
 import { equipmentDefaults } from "../../ui/Equipment";
 import { replacementPrice } from "../../ui/equipmentPrice";
 import type { FormErrors } from "../../http/command";
@@ -191,51 +192,16 @@ export function CounterEditor({
     data,
     ...state
 }: State & { data: CounterDialogData }) {
-    const id = useId();
-    const [change, setChange] = useState("");
-    const amount = Number(change);
-    const valid = Number.isInteger(amount) && Math.abs(amount) <= data.maximum;
-    const cannotReduce = amount < 0 && data.minimum === 0 && data.recorded <= 0;
-    const startingBalance = Math.max(data.minimum, data.recorded);
-    const delta =
-        valid && !cannotReduce
-            ? Math.max(data.minimum, data.recorded + amount) - startingBalance
-            : 0;
-    const value = data.value + delta;
-    const errors = cannotReduce
-        ? ["This counter is already 0. Enter a positive amount to increase it."]
-        : state.errors.change;
+    const counter = useCounterChange({ ...data, errors: state.errors.change });
     return (
         <EditDialog
             title={`Edit ${data.name}`}
             {...state}
             defaultButton="Save"
-            disableDefault={cannotReduce}
+            disableDefault={counter.blocked}
             actions={null}
         >
-            <Text variant="supporting">Value</Text>
-            <StatusText variant="figure">{value}</StatusText>
-            <Text variant="supporting" className="tabular-nums">
-                {cannotReduce ? "—" : `${delta >= 0 ? "+" : ""}${delta}`}
-            </Text>
-            <Field
-                label="Change *"
-                htmlFor={id}
-                errors={errors}
-                description="Use a positive number to add or a negative number to remove."
-            >
-                <Input
-                    id={id}
-                    name="change"
-                    type="number"
-                    min={-data.maximum}
-                    max={data.maximum}
-                    required
-                    value={change}
-                    onChange={(event) => setChange(event.target.value)}
-                    autoFocus
-                />
-            </Field>
+            <CounterChangeField counter={counter} autoFocus />
         </EditDialog>
     );
 }
