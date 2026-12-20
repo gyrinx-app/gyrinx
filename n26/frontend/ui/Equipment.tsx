@@ -224,6 +224,10 @@ export function equipmentDraft(entry: EquipmentEntry): EquipmentDraft {
     };
 }
 
+function blankQuote(raw: string, part: EquipmentPart) {
+    return raw.trim() === "" ? String(part.price) : undefined;
+}
+
 export function EquipmentRow({
     entry,
     expanded,
@@ -252,11 +256,11 @@ export function EquipmentRow({
 }) {
     const recipe = cotton.hireCatalogue;
     const equip = cotton.equipment;
+    const priceInput = `${equip.priceInput} placeholder:text-ink-600 dark:placeholder:text-muted`;
     const id = useId();
     const purchase = entry.purchase;
     const { paid, selection, parts, partPrices } = draft;
-    const baseQuote =
-        purchase && paid.trim() === "" ? String(purchase.price) : undefined;
+    const baseQuote = purchase && blankQuote(paid, purchase);
     const showTotal =
         purchase &&
         (purchase.choices.length > 0 ||
@@ -272,7 +276,7 @@ export function EquipmentRow({
     ) {
         const payment = linePayment(raw, part.price, kind);
         const base = kind === "base" && purchase?.choices.length;
-        const placeholder = kind === "base" ? baseQuote : undefined;
+        const placeholder = blankQuote(raw, part);
         return (
             <div className="n26-cp-price flex shrink-0 items-center justify-end gap-1.5 text-sm text-ink-900 dark:text-ink-100 @max-sm:flex-col-reverse @max-sm:items-end @max-sm:gap-0">
                 {payment !== null && payment !== part.price && (
@@ -289,8 +293,8 @@ export function EquipmentRow({
                 <input
                     className={
                         (placeholder ?? raw).length >= 5
-                            ? `${equip.priceInput} w-20!`
-                            : equip.priceInput
+                            ? `${priceInput} w-20!`
+                            : priceInput
                     }
                     type="number"
                     min={Math.min(0, part.price)}
@@ -298,7 +302,11 @@ export function EquipmentRow({
                     step={1}
                     inputMode="numeric"
                     aria-label={`${base ? "Base price" : "Price"} for ${part.name}`}
-                    aria-describedby={placeholder ? `${id}-quote` : undefined}
+                    aria-describedby={
+                        kind === "base" && placeholder
+                            ? `${id}-quote`
+                            : undefined
+                    }
                     placeholder={placeholder}
                     value={raw}
                     onChange={(event) => change(event.target.value)}
@@ -365,8 +373,8 @@ export function EquipmentRow({
             {baseQuote && (
                 <Text
                     id={`${id}-quote`}
-                    variant="caption"
-                    className="col-start-1 text-right text-balance @max-xs:col-span-full"
+                    variant="fine"
+                    className="col-start-1 text-right text-balance text-ink-600 dark:text-muted @max-xs:col-span-full"
                 >
                     Blank means {baseQuote}¢.
                     {purchase.price !== 0 && " Enter 0 for no base charge."}

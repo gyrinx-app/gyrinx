@@ -1250,10 +1250,14 @@ test("shows the whole purchase before Buy, including only selected profiles", as
     fireEvent.change(price, { target: { value: "7" } });
     expect(total.textContent).toBe("Total 42¢");
     fireEvent.change(price, { target: { value: "" } });
+    expect(price.getAttribute("placeholder")).toBe("10");
     expect(total.textContent).toBe("Total 45¢");
     fireEvent.change(price, { target: { value: "0" } });
     expect(total.textContent).toBe("Total 35¢");
     await userEvent.click(extra);
+    expect(total.textContent).toBe("Total 35¢");
+    fireEvent.change(price, { target: { value: "" } });
+    expect(price.getAttribute("placeholder")).toBe("10");
     expect(total.textContent).toBe("Total 35¢");
     fireEvent.change(price, { target: { value: "7" } });
     expect(total.textContent).toBe("Total 35¢");
@@ -1300,9 +1304,16 @@ test.each([
 );
 
 test("the total includes the option once and declines to quote invalid prices", async () => {
+    const rounds = gun.purchase!.parts[0];
     const combined = {
         ...harness,
-        purchase: { ...harness.purchase!, parts: gun.purchase!.parts },
+        purchase: {
+            ...harness.purchase!,
+            parts: [
+                rounds,
+                { ...rounds, key: "free", name: "Tracer rounds", price: 0 },
+            ],
+        },
     };
     const simple = {
         ...gun,
@@ -1349,6 +1360,15 @@ test("the total includes the option once and declines to quote invalid prices", 
     fireEvent.change(price, { target: { value: "" } });
     expect(total.textContent).toBe("Total 55¢");
     expect(price.getAttribute("placeholder")).toBe("30");
+    fireEvent.change(extra, { target: { value: "" } });
+    expect(extra.getAttribute("placeholder")).toBe("10");
+    expect(extra.hasAttribute("aria-describedby")).toBe(false);
+    const free = row.getByRole("spinbutton", {
+        name: "Price for Tracer rounds",
+    });
+    fireEvent.change(free, { target: { value: "" } });
+    expect(free.getAttribute("placeholder")).toBe("0");
+    expect(total.textContent).toBe("Total 55¢");
     expect(
         row.getByRole("spinbutton", {
             description: "Blank means 30¢. Enter 0 for no base charge.",
