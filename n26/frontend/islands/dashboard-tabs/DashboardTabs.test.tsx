@@ -68,6 +68,26 @@ afterEach(() => {
     sessionStorage.clear();
 });
 
+it("keeps the gang actions on Home tied to the chosen gang", async () => {
+    const user = userEvent.setup();
+    render(<DashboardTabs {...props} />);
+    const trigger = screen.getByRole("button", {
+        name: "Actions for Vex's Crew",
+    });
+    await user.click(trigger);
+    for (const [name, href] of [
+        ["View gang", gang.href],
+        ["Edit gang settings", gang.editHref],
+        ["Print", gang.printHref],
+    ]) {
+        expect(screen.getByText(name).closest("a")?.getAttribute("href")).toBe(
+            href,
+        );
+    }
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).toBe(trigger);
+});
+
 it("links the campaign beside the gang type only for a gang in a campaign", () => {
     const member = {
         ...gang,

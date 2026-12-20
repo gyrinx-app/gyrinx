@@ -1,5 +1,20 @@
 import { useState, type ReactNode } from "react";
-import { ActionBar, Link, Stack, StatusText, Text } from "./index";
+import {
+    ActionBar,
+    ActionMenu,
+    Artwork,
+    ButtonLink,
+    ColorSwatch,
+    GangListFigures,
+    Link,
+    Stack,
+    StatusText,
+    Text,
+    UserLink,
+    type BadgeMark,
+    type GangListFiguresData,
+    type SvgNode,
+} from "./index";
 import { Pagination, type PaginationData } from "./Pagination";
 import {
     RecordTableControls,
@@ -137,5 +152,209 @@ export function RecordIndex<Row extends Named>({
             </Stack>
             {pages && <Pagination pages={pages} />}
         </Stack>
+    );
+}
+
+type ListingItem = Named & { href: string };
+type GangItem = ListingItem &
+    GangListFiguresData & {
+        artwork: SvgNode | null;
+        colour: string;
+        campaignName: string;
+        campaignHref: string;
+    };
+
+export type DirectoryGang = GangItem & { owner: string };
+export type ManagedGang = GangItem & { editHref: string; printHref: string };
+export type ListedCampaign = ListingItem & {
+    owner: { name: string; href: string; badge: string | null } | null;
+    status: string;
+    gangs: number;
+    battles: number;
+};
+
+function RowName({
+    row,
+    children,
+}: {
+    row: ListingItem;
+    children?: ReactNode;
+}) {
+    return (
+        <Text as="div" variant="name">
+            <Link
+                href={row.href}
+                tone="current"
+                className="n26-row-link rounded-control focus-ring"
+            >
+                {children}
+                {row.name}
+            </Link>
+        </Text>
+    );
+}
+
+/** Home supplies management links. Directory rows show the owner and a single View gang action. */
+export function GangListRow({
+    layout,
+    gang,
+}:
+    | { layout: "menu"; gang: ManagedGang }
+    | { layout: "view"; gang: DirectoryGang }) {
+    const figures = <GangListFigures gang={gang} />;
+    return (
+        <div className="n26-gang-row" data-layout={layout}>
+            <div className="n26-gang-name">
+                <RowName row={gang}>
+                    <ColorSwatch color={gang.colour} />
+                </RowName>
+                {layout === "menu" ? (
+                    <Text variant="supporting">
+                        {gang.type}
+                        {gang.campaignHref && (
+                            <>
+                                {" · "}
+                                <Link
+                                    href={gang.campaignHref}
+                                    className="relative"
+                                >
+                                    {gang.campaignName}
+                                </Link>
+                            </>
+                        )}
+                    </Text>
+                ) : (
+                    <>
+                        <Text variant="supporting">
+                            <span className="inline-flex max-w-full items-center">
+                                {gang.type}
+                                {gang.artwork && (
+                                    <Artwork
+                                        node={gang.artwork}
+                                        className="ml-[0.25em] n26-icon-inline shrink-0 [--n26-icon-size:1em]"
+                                    />
+                                )}
+                            </span>
+                            {gang.owner && <span> · {gang.owner}</span>}
+                        </Text>
+                        {gang.campaignHref && (
+                            <Text
+                                variant="supporting"
+                                className="relative mt-1"
+                            >
+                                Campaign:{" "}
+                                <Link href={gang.campaignHref}>
+                                    {gang.campaignName}
+                                </Link>
+                            </Text>
+                        )}
+                    </>
+                )}
+            </div>
+            <div className="n26-gang-totals">
+                {layout === "menu" ? (
+                    <>
+                        {gang.artwork ? (
+                            <Artwork
+                                node={gang.artwork}
+                                className="n26-icon-inline"
+                                tone="ink"
+                            />
+                        ) : (
+                            <span
+                                className="n26-icon-inline"
+                                aria-hidden="true"
+                            />
+                        )}
+                        <div className="min-w-0 flex-1 [grid-area:figures]">
+                            {figures}
+                        </div>
+                    </>
+                ) : (
+                    figures
+                )}
+            </div>
+            <div className="relative [grid-area:actions] flex justify-self-end">
+                {layout === "menu" ? (
+                    <ActionMenu
+                        label={`Actions for ${gang.name}`}
+                        align="end"
+                        variant="ghost"
+                        items={[
+                            { label: "View gang", href: gang.href },
+                            {
+                                label: "Edit gang settings",
+                                href: gang.editHref,
+                            },
+                            { label: "Print", href: gang.printHref },
+                        ].map((item) => ({
+                            ...item,
+                            tone: "default",
+                            separatorBefore: false,
+                        }))}
+                    />
+                ) : (
+                    <ButtonLink href={gang.href} size="sm" variant="default">
+                        View gang
+                    </ButtonLink>
+                )}
+            </div>
+        </div>
+    );
+}
+
+/** Show a campaign's owner, status and counts beside the link to the campaign. */
+export function CampaignListRow({
+    row,
+    badges,
+}: {
+    row: ListedCampaign;
+    badges: Record<string, BadgeMark>;
+}) {
+    const { owner } = row;
+    return (
+        <div className="relative grid grid-cols-1 items-center gap-x-4 gap-y-2 px-1 py-3 hover:bg-ink-500/5 @2xl:grid-cols-[minmax(0,1fr)_20rem]">
+            <div className="min-w-0">
+                <RowName row={row} />
+                <Text variant="supporting">
+                    {row.type}
+                    {owner && (
+                        <>
+                            {" · "}
+                            <span className="relative">
+                                <UserLink
+                                    name={owner.name}
+                                    href={owner.href}
+                                    badge={
+                                        owner.badge ? badges[owner.badge] : null
+                                    }
+                                />
+                            </span>
+                        </>
+                    )}
+                </Text>
+            </div>
+            <Text
+                as="div"
+                variant="small"
+                className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums"
+            >
+                <Text as="span" variant="supporting">
+                    {row.status}
+                </Text>
+                <span>
+                    {row.gangs}{" "}
+                    <Text as="span" variant="supporting">
+                        {row.gangs === 1 ? "gang" : "gangs"}
+                    </Text>
+                </span>
+                <span>
+                    {row.battles}{" "}
+                    <Text as="span" variant="supporting">
+                        {row.battles === 1 ? "battle" : "battles"}
+                    </Text>
+                </span>
+            </Text>
+        </div>
     );
 }
