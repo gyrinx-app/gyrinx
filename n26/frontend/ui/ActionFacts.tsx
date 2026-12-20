@@ -103,6 +103,9 @@ export type ActionFactsData = {
         label: string;
         title: string;
         passed?: boolean;
+        rolled?: boolean;
+        verdict?: "success" | "failure";
+        rollContext?: { label: string; value: string }[];
         description: string;
         meta: string;
         details?: string[];
@@ -130,6 +133,8 @@ export type ActionFactsData = {
         choice?: {
             label: string;
             current: string;
+            slotLabel?: string;
+            matched?: { label: string; value: string };
             reminder?: string;
             options: { value: string; label: string }[];
         } | null;
@@ -171,8 +176,10 @@ export type ActionFactsData = {
 };
 function RecordedRolls({
     rolls,
+    context,
 }: {
     rolls: NonNullable<NonNullable<ActionFactsData["reviewChoice"]>["rolls"]>;
+    context?: NonNullable<ActionFactsData["reviewChoice"]>["rollContext"];
 }) {
     const [first, ...rest] = rolls;
     const compact =
@@ -186,7 +193,26 @@ function RecordedRolls({
         );
     return (
         <>
-            <RollResult {...first} />
+            <Stack spacing="tight">
+                <RollResult {...first} />
+                {context?.length ? (
+                    <details>
+                        <summary className="cursor-pointer">
+                            <Text as="span" variant="supporting">
+                                Roll details
+                            </Text>
+                        </summary>
+                        <Tally
+                            facts={context.map((fact) => ({
+                                ...fact,
+                                sub: "",
+                                strong: false,
+                                ruled: false,
+                            }))}
+                        />
+                    </details>
+                ) : null}
+            </Stack>
             {compact ? (
                 <Table hover={false}>
                     <caption className="sr-only">Additional rolls</caption>
@@ -297,7 +323,7 @@ function ActionSummary({ facts: f }: { facts: ActionFactsData }) {
                                     <LiveRegion>
                                         <Tally facts={selected.calculation} />
                                     </LiveRegion>
-                                ) : (
+                                ) : selected.rolled ? null : (
                                     <h3 className={recipe.title}>
                                         {typeof selected.passed ===
                                             "boolean" && (
@@ -317,11 +343,16 @@ function ActionSummary({ facts: f }: { facts: ActionFactsData }) {
                                         {selected.title}
                                     </h3>
                                 )}
-                                {selected.description && (
-                                    <p className={recipe.description}>
-                                        {selected.description}
-                                    </p>
-                                )}
+                                {selected.description &&
+                                    (selected.rolled ? (
+                                        <Text variant="strong">
+                                            {selected.description}
+                                        </Text>
+                                    ) : (
+                                        <p className={recipe.description}>
+                                            {selected.description}
+                                        </p>
+                                    ))}
                                 {selected.details?.length ? (
                                     <ul
                                         className={
@@ -473,7 +504,10 @@ function ActionSummary({ facts: f }: { facts: ActionFactsData }) {
                 )
             )}
             {f.stage === "done" && selected?.rolls?.length ? (
-                <RecordedRolls rolls={selected.rolls} />
+                <RecordedRolls
+                    rolls={selected.rolls}
+                    context={selected.rollContext}
+                />
             ) : null}
             {changes.length > 0 && (
                 <div className={recipe.changes}>
@@ -534,6 +568,23 @@ export function ActionFacts({
                         "Review"
                     ) : undoing ? (
                         f.undo_label || "Undo advancement"
+                    ) : f.reviewChoice?.rolled ? (
+                        <span className="flex flex-wrap items-center gap-2">
+                            {f.reviewChoice.verdict && (
+                                <Badge
+                                    color={
+                                        f.reviewChoice.verdict === "failure"
+                                            ? "red"
+                                            : "green"
+                                    }
+                                >
+                                    {f.reviewChoice.verdict === "failure"
+                                        ? "Failed"
+                                        : "Succeeded"}
+                                </Badge>
+                            )}{" "}
+                            {f.reviewChoice.title}
+                        </span>
                     ) : (
                         <span className="flex items-center gap-2">
                             <Icon

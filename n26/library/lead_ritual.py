@@ -128,6 +128,7 @@ def _table(profile, focus, xp, menu, variant, slot):
         "results": [
             {
                 "name": "Unworthy",
+                "verdict": "failure",
                 "bands": [
                     {"kind": "natural", "value": 2},
                     {"kind": "below", "value": 2},
@@ -145,6 +146,7 @@ def _table(profile, focus, xp, menu, variant, slot):
             {"name": "No answer", "bands": [{"kind": "between", "value": 3, "end": 8}]},
             {
                 "name": "Heeded",
+                "verdict": "success",
                 "bands": [{"kind": "above", "value": 9}],
                 "gangEffect": "set",
                 "changes": [

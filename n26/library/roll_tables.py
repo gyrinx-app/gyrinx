@@ -152,9 +152,7 @@ def compile_table(spec, choice, **kwargs):
         else None
     )
     if (match_when and not match_slot) or (match_slot and not picklist):
-        raise ValidationError(
-            "Choose both a gang picklist and a selection type for the reminder."
-        )
+        raise ValidationError("Choose a gang picklist and a slot type to match.")
     modifiers = []
     for row in _rows(spec.get("modifiers", [])):
         source = row.get("source", "manual")
@@ -245,7 +243,9 @@ def compile_table(spec, choice, **kwargs):
         if effect not in RollResult.GangEffect.values or (effect and not picklist):
             raise ValidationError("Choose a gang picklist before changing a selection.")
         profile, rolls = _replacement(result, previous, choice)
-        results.append((name, bands, changes, effect, profile, rolls))
+        results.append(
+            (name, bands, changes, effect, profile, rolls, result.get("verdict", ""))
+        )
     expected = -float("inf")
     for low, high in sorted(intervals):
         if low != expected:

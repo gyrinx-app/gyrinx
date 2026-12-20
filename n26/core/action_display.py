@@ -157,6 +157,8 @@ def page_data(request, page, target, *, errors=None, conflict=False):
             fields.append("roll_modifiers")
         if review.get("choice"):
             fields.append("roll_choice")
+            if request.method == "GET" and (matched := review["choice"].get("matched")):
+                values["roll_choice"] = matched["value"]
         if review.get("previous"):
             fields.append("roll_participant")
     values["draft_key"] = draft_key

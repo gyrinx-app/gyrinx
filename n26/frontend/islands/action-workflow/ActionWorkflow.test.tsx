@@ -2005,8 +2005,8 @@ test("the current gang pick determines the adjustment without a checkbox", async
                         {
                             result: "0",
                             label: "4+",
-                            items: ["Set", "gains D3+3 Points"],
-                            participantItems: [1],
+                            items: ["gain D3+3 Points"],
+                            participantItems: [0],
                             gangEffect: "set",
                         },
                     ],
@@ -2022,14 +2022,114 @@ test("the current gang pick determines the adjustment without a checkbox", async
     expect(screen.getByText(/completed Scout this cycle/)).toBeTruthy();
     await userEvent.click(north);
     expect(screen.getByText("D6 + 2")).toBeTruthy();
-    expect(screen.getByText("Keep North")).toBeTruthy();
+    expect(screen.getByText("Keep Route (North)")).toBeTruthy();
     await userEvent.click(screen.getByRole("radio", { name: /South/ }));
     expect(screen.getByText("D6 − 2")).toBeTruthy();
-    expect(screen.getByText("North → South")).toBeTruthy();
-    expect(screen.getByText("Rune gains D3+3 Points")).toBeTruthy();
+    expect(screen.getByText("Route: North → South")).toBeTruthy();
+    expect(screen.getByText("Rune will gain D3+3 Points")).toBeTruthy();
     expect(
         new FormData(container.querySelector("form")!).get("roll_choice"),
     ).toBe("b");
+});
+
+test("a matched slot suggests a roll without changing the current gang pick", async () => {
+    const user = userEvent.setup();
+    const flow = (
+        <ActionWorkflow
+            {...props}
+            fields={["roll_choice"]}
+            values={{ ...props.values, roll_choice: "north" }}
+            facts={{
+                ...props.facts,
+                stage: "review",
+                roll: null,
+                reviewChoice: {
+                    label: "",
+                    title: "Roll D6",
+                    description: "",
+                    meta: "",
+                    dice: "D6",
+                    choice: {
+                        slotLabel: "Route",
+                        matched: { value: "north", label: "North" },
+                        label: "Travel pass",
+                        current: "south",
+                        options: [
+                            { label: "North", value: "north" },
+                            { label: "South", value: "south" },
+                        ],
+                    },
+                    modifiers: [
+                        { label: "Known", source: "same", amount: 3 },
+                        { label: "Unknown", source: "different", amount: -1 },
+                    ],
+                    groups: [
+                        {
+                            result: "0",
+                            label: "1–2",
+                            summary: "Lost",
+                            gangEffect: "clear",
+                            replacement: "Recruit",
+                        },
+                        {
+                            result: "1",
+                            label: "3+",
+                            summary: "Crossed",
+                            gangEffect: "set",
+                            items: ["gain D3+1 Points"],
+                            participantItems: [0],
+                        },
+                    ],
+                    previous: {
+                        label: "Scout",
+                        options: [{ value: "r", label: "Rune" }],
+                    },
+                },
+            }}
+        />
+    );
+    const first = render(flow);
+    const submitted = () =>
+        new FormData(document.querySelector("form")!).getAll("roll_choice");
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByText("North")).toBeTruthy();
+    expect(screen.getByText("Current Travel pass")).toBeTruthy();
+    expect(screen.getByText("D6 − 1")).toBeTruthy();
+    expect(screen.getByText("Travel pass: South → North")).toBeTruthy();
+    expect(screen.getByText("Lose Travel pass (South)")).toBeTruthy();
+    expect(
+        screen.getByText(
+            /Rune could gain D3\+1 Points or be replaced by Recruit/,
+        ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Paid equipment/)).toBeNull();
+    await user.click(
+        screen.getByRole("button", {
+            name: "What happens to equipment and XP?",
+        }),
+    );
+    expect(screen.getByText(/Paid equipment moves to the stash/)).toBeTruthy();
+    expect(submitted()).toEqual(["north"]);
+    await user.click(
+        screen.getByRole("button", { name: "Change for this roll" }),
+    );
+    expect(submitted()).toEqual(["north"]);
+    await user.click(screen.getByRole("radio", { name: /South/ }));
+    expect(submitted()).toEqual(["south"]);
+    first.unmount();
+    render(flow);
+    expect(
+        screen.getByText("South differs from your gang’s Route (North)."),
+    ).toBeTruthy();
+    expect(screen.getByText("D6 + 3")).toBeTruthy();
+    expect(submitted()).toEqual(["south"]);
+    await user.click(screen.getByRole("button", { name: "Use North" }));
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(submitted()).toEqual(["north"]);
+    // Let a fresh suggestion win when the gang changes before the draft resumes.
+    expect(
+        JSON.parse(sessionStorage.getItem(props.draftKey)!).values,
+    ).not.toHaveProperty("roll_choice");
 });
 
 test("a standing credit reward keeps the selected boon visible", async () => {

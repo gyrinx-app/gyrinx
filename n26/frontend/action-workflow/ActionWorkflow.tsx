@@ -30,6 +30,7 @@ import {
     type FlowStep,
     FormActions,
     FormSection,
+    HelpPopover,
     Input,
     LiveRegion,
     NativeSelect,
@@ -1204,7 +1205,12 @@ function rollInputs(review: RollReview, values: Values) {
         options.length === 1
             ? options[0]
             : options.find((o) => o.value === value);
-    const option = pick(choice?.options, values.roll_choice);
+    const matched = choice?.matched;
+    const option = pick(
+        choice?.options,
+        values.roll_choice || matched?.value || "",
+    );
+    const current = choice?.options.find((o) => o.value === choice.current);
     const helper = pick(previous?.options, values.roll_participant);
     function comparison(value?: string) {
         if (!choice?.current || !value) return null;
@@ -1219,7 +1225,16 @@ function rollInputs(review: RollReview, values: Values) {
             : selected.has(String(i)),
     );
     const boon = pick(review.boon?.options, values.roll_boon);
-    return { option, helper, selected, applied, comparison, boon };
+    return {
+        option,
+        current,
+        matched,
+        helper,
+        selected,
+        applied,
+        comparison,
+        boon,
+    };
 }
 
 function signed(amount: number) {
@@ -1229,7 +1244,10 @@ function signed(amount: number) {
 function rollFacts(f: Facts, values: Values): Facts {
     const review = f.reviewChoice;
     if (f.stage !== "review" || !review?.modifiers) return f;
-    const { option, helper, applied, boon } = rollInputs(review, values);
+    const { option, current, helper, applied, boon } = rollInputs(
+        review,
+        values,
+    );
     if (review.boon && !review.dice) {
         const own = review.boon.source === "own";
         const asset = boon?.assets[0];
@@ -1267,35 +1285,51 @@ function rollFacts(f: Facts, values: Values): Facts {
         };
     }
     const { choice } = review;
-    const current = choice?.options.find((o) => o.value === choice.current);
+    function gangChange(effect?: string) {
+        if (!choice) return [];
+        const { label } = choice;
+        if (effect === "clear")
+            return [
+                current
+                    ? `Lose ${label} (${current.label})`
+                    : `No change to ${label}`,
+            ];
+        if (effect === "set") {
+            if (!current)
+                return [
+                    option
+                        ? `Gain ${label} (${option.label})`
+                        : `Gain ${label}`,
+                ];
+            if (!option) return [`Keep or change ${label}`];
+            if (option.value !== current.value)
+                return [`${label}: ${current.label} → ${option.label}`];
+        }
+        return [
+            current
+                ? `Keep ${label} (${current.label})`
+                : `No change to ${label}`,
+        ];
+    }
     const total = applied.reduce((sum, m) => sum + m.amount, 0);
     const dice = review.dice;
     const groups = review.groups?.map((group) => ({
         ...group,
         items: [
+            ...gangChange(group.gangEffect),
             ...(group.items || []).map((text, index) => {
                 if (group.participantItems?.includes(index))
-                    return (helper?.label || "The participant") + " " + text;
-                if (index === 0 && group.gangEffect && choice) {
-                    if (group.gangEffect === "clear")
-                        return current
-                            ? "Clear " + current.label
-                            : "No selection to clear";
-                    if (!option) return "Use the chosen option";
-                    if (option.value === current?.value)
-                        return "Keep " + option.label;
-                    return current
-                        ? current.label + " → " + option.label
-                        : "Select " + option.label;
-                }
+                    return (
+                        (helper?.label || "The participant") + " will " + text
+                    );
                 return text;
             }),
             ...(group.replacement
                 ? [
-                      (helper?.label || "The participant") +
-                          " leaves the roster. " +
-                          group.replacement +
-                          " joins for free.",
+                      group.replacement +
+                          " replaces " +
+                          (helper?.label || "the participant") +
+                          " for free.",
                   ]
                 : []),
         ],
@@ -1306,13 +1340,8 @@ function rollFacts(f: Facts, values: Values): Facts {
                   ...applied.map((m) => ({
                       label: m.label,
                       sub:
-                          m.source && current && option
-                              ? m.source === "same"
-                                  ? option.label + " is the current selection."
-                                  : option.label +
-                                    " differs from " +
-                                    current.label +
-                                    "."
+                          m.source && current && choice
+                              ? `Current ${choice.label}: ${current.label}`
                               : "",
                       value: signed(m.amount),
                       strong: false,
@@ -1344,12 +1373,21 @@ function RollChoices({
     frozen: boolean;
 }) {
     const { choice, previous, modifiers = [] } = review;
-    const { option, helper, selected, comparison, boon } = rollInputs(
-        review,
-        values,
-    );
+    const { option, matched, current, helper, selected, comparison, boon } =
+        rollInputs(review, values);
     const hasManual = modifiers.some((m) => !m.source);
-    const current = choice?.options.find((o) => o.value === choice.current);
+    const [choosing, setChoosing] = useState(false);
+    const suggested = matched || (choice?.options.length === 1 ? option : null);
+    const exception = matched && option && matched.value !== option.value;
+    const showOptions = !matched || choosing || exception || !option;
+    const replacements = review.groups?.flatMap((group) =>
+        group.replacement ? [group.replacement] : [],
+    );
+    const rewards = review.groups?.flatMap((group) =>
+        (group.items || []).filter((_, i) =>
+            group.participantItems?.includes(i),
+        ),
+    );
     return (
         <FormSection
             boxed
@@ -1466,62 +1504,114 @@ function RollChoices({
             {choice?.reminder && (
                 <Alert tone="warning">{choice.reminder}</Alert>
             )}
-            {choice &&
-                (choice.options.length === 1 ? (
-                    <Text variant="body">
-                        <Text as="span" variant="strong">
-                            {choice.label}
-                        </Text>{" "}
-                        {option?.label}
-                        {current && (
-                            <>
-                                {" "}
-                                <Badge color="ink">Current</Badge>
-                            </>
-                        )}
-                    </Text>
-                ) : (
-                    <RadioCards
-                        legend={choice.label}
-                        min={
-                            [2, 4].includes(choice.options.length)
-                                ? "min(100%, 16rem)"
-                                : "min(100%, 14rem)"
-                        }
-                        description={
-                            current ? "" : "The gang has no current selection."
-                        }
-                    >
-                        {choice.options.map((o) => (
-                            <RadioCard
-                                key={o.value}
-                                name="roll_choice"
-                                description={modifiers
-                                    .filter(
-                                        (m) => m.source === comparison(o.value),
-                                    )
-                                    .map(
-                                        (m) =>
-                                            m.label +
-                                            " (" +
-                                            signed(m.amount) +
-                                            ")",
-                                    )
-                                    .join(", ")}
-                                value={o.value}
-                                label={o.label}
-                                flair={
-                                    o.value === choice.current && (
-                                        <Badge color="ink">Current</Badge>
-                                    )
-                                }
-                                checked={o.value === option?.value}
+            {choice && suggested && (
+                <Stack spacing="tight">
+                    <Tally
+                        facts={[
+                            {
+                                label:
+                                    (matched && choice.slotLabel) ||
+                                    "For this roll",
+                                value: suggested.label,
+                                sub:
+                                    option &&
+                                    option.label !== suggested.label &&
+                                    !showOptions
+                                        ? `For this roll: ${option.label}`
+                                        : "",
+                                strong: true,
+                                ruled: false,
+                            },
+                            {
+                                label: "Current " + choice.label,
+                                value: current?.label || "None",
+                                sub: "",
+                                strong: false,
+                                ruled: false,
+                            },
+                        ]}
+                    />
+                    {matched && choice.options.length > 1 && (
+                        <div>
+                            <Button
+                                variant="text"
+                                size="sm"
+                                aria-expanded={showOptions}
                                 disabled={frozen}
-                                onChange={() => change("roll_choice", o.value)}
-                            />
-                        ))}
-                    </RadioCards>
-                ))}
+                                onClick={() => {
+                                    if (showOptions)
+                                        change("roll_choice", matched.value);
+                                    setChoosing(!showOptions);
+                                }}
+                            >
+                                {showOptions
+                                    ? `Use ${matched.label}`
+                                    : "Change for this roll"}
+                            </Button>
+                        </div>
+                    )}
+                </Stack>
+            )}
+            {choice && (!showOptions || choice.options.length === 1) && (
+                <input
+                    type="hidden"
+                    name="roll_choice"
+                    value={option?.value || ""}
+                />
+            )}
+            {choice && choice.options.length > 1 && showOptions && (
+                <RadioCards
+                    legend={
+                        matched
+                            ? "For this roll"
+                            : choice.slotLabel || choice.label
+                    }
+                    min={
+                        [2, 4].includes(choice.options.length)
+                            ? "min(100%, 16rem)"
+                            : "min(100%, 14rem)"
+                    }
+                    description={
+                        matched
+                            ? ""
+                            : `Current ${choice.label}: ${current?.label || "None"}`
+                    }
+                >
+                    {choice.options.map((o) => (
+                        <RadioCard
+                            key={o.value}
+                            name="roll_choice"
+                            description={modifiers
+                                .filter((m) => m.source === comparison(o.value))
+                                .map(
+                                    (m) =>
+                                        m.label + " (" + signed(m.amount) + ")",
+                                )
+                                .join(", ")}
+                            value={o.value}
+                            label={o.label}
+                            flair={
+                                o.value === choice.current && (
+                                    <Badge color="ink">
+                                        {choice.slotLabel
+                                            ? choice.label
+                                            : "Current"}
+                                    </Badge>
+                                )
+                            }
+                            checked={o.value === option?.value}
+                            disabled={frozen}
+                            onChange={() => change("roll_choice", o.value)}
+                        />
+                    ))}
+                </RadioCards>
+            )}
+            {choice && exception && (
+                <Alert tone="warning" dismissible={false}>
+                    {option.label} differs from your gang’s {choice.slotLabel} (
+                    {matched.label}).
+                </Alert>
+            )}
             {previous &&
                 (previous.options.length > 1 ? (
                     <RadioCards
@@ -1554,11 +1644,23 @@ function RollChoices({
                         completed {previous.label} this cycle.
                     </Text>
                 ))}
-            {review.groups?.some((group) => group.replacement) && (
-                <Alert tone="warning">
-                    A roll can replace {helper?.label || "the participant"}.
-                    Paid equipment moves to the stash. The new model starts
-                    without the previous fighter’s XP or advancements.
+            {!!replacements?.length && (
+                <Alert tone="warning" dismissible={false}>
+                    {helper?.label || "The chosen fighter"} could{" "}
+                    {rewards?.length === 1 && <>{rewards[0]} or </>}
+                    be replaced by{" "}
+                    {Array.from(new Set(replacements)).join(" or ")}.{" "}
+                    <HelpPopover
+                        label="What happens to equipment and XP?"
+                        inline
+                    >
+                        Paid equipment moves to the stash. The new fighter
+                        starts without{" "}
+                        {helper
+                            ? `${helper.label}’s`
+                            : "the previous fighter’s"}{" "}
+                        XP or advancements.
+                    </HelpPopover>
                 </Alert>
             )}
             {hasManual && (
@@ -1736,7 +1838,14 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                 JSON.stringify({
                     revision: props.values.revision,
                     values: Object.fromEntries(
-                        props.fields.map((key) => [key, next[key]]),
+                        props.fields
+                            .filter(
+                                (key) =>
+                                    key !== "roll_choice" ||
+                                    next[key] !==
+                                        f.reviewChoice?.choice?.matched?.value,
+                            )
+                            .map((key) => [key, next[key]]),
                     ),
                     summary: readable(props, next, false),
                 }),
