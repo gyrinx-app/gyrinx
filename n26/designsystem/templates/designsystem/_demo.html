@@ -17,13 +17,18 @@
                             {{ tools.props.alternate.label }}
                         </c-n26.link>
                     {% endif %}
-                    <c-n26.link href="{{ tools.toggle_href }}" class="py-1">
+                    {# Match the mounted Code button height. A pinned tooltip takes its position before React loads. #}
+                    <c-ui.button href="{{ tools.toggle_href }}"
+                                 variant="ghost"
+                                 size="xs"
+                                 class="min-w-20"
+                                 data-busy="off">
                         {% if tools.open %}
                             Hide code
                         {% else %}
                             Code
                         {% endif %}
-                    </c-n26.link>
+                    </c-ui.button>
                 </div>
             {% endreact_host %}
         </div>

@@ -1,0 +1,30 @@
+{# title: Behaviour #}
+{# note: Use :open to keep a tooltip visible while styling it. Set :delay in milliseconds to skip brief hovers. #}
+<c-n26.layout variant="inline-roomy" class="pt-8">
+    <c-ui.tooltip :open="True">
+        <c-ui.button variant="primary">
+            Pinned open
+        </c-ui.button>
+        <c-slot name="content">
+            Always visible
+        </c-slot>
+    </c-ui.tooltip>
+    <c-ui.tooltip :arrow="False" size="sm">
+        <c-ui.button>
+            No arrow
+        </c-ui.button>
+        <c-slot name="content">
+            Small, arrowless
+        </c-slot>
+    </c-ui.tooltip>
+    <div class="pr-32">
+        <c-ui.tooltip :delay="400" position="right">
+            <c-ui.button>
+                Delayed
+            </c-ui.button>
+            <c-slot name="content">
+                After 400 ms
+            </c-slot>
+        </c-ui.tooltip>
+    </div>
+</c-n26.layout>
