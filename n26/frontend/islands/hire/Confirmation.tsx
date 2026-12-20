@@ -17,6 +17,7 @@ import {
     LiveRegion,
     type WorkflowResult,
 } from "../../ui";
+import { linePayment, maxPayment } from "../../ui/equipmentPrice";
 import type { HireDecision, HireProps, HireValues } from "./types";
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -163,13 +164,16 @@ export function Confirmation(
     const quote = Number(values.quoted);
     const choices = names(values.choice_names);
     const profile = values.profile_name || "model";
-    const rawPaid = values.paid.trim();
-    const amount = rawPaid ? Number(rawPaid) : quote;
+    const amount = linePayment(values.paid.trim(), quote, "hire");
     const rateAtPaid = values.rate === "paid";
-    const showAmount =
-        !rawPaid || (/^-?\d+$/.test(rawPaid) && Number.isSafeInteger(amount));
+    const priceErrors =
+        amount === null && !errors.paid?.length
+            ? [
+                  `Enter a whole number from ${Math.min(0, quote).toLocaleString("en-GB")} to ${maxPayment.toLocaleString("en-GB")}.`,
+              ]
+            : errors.paid;
     const difference =
-        showAmount && amount !== quote
+        amount !== null && amount !== quote
             ? `${amount > quote ? "+" : "−"}${Math.abs(amount - quote)}¢`
             : "";
     const issues = ["name", "paid"].filter(
@@ -331,8 +335,12 @@ export function Confirmation(
                     <Field
                         htmlFor={paidId}
                         label="Price"
-                        description={`Leave blank to pay ${quote}¢ or enter 0 for a free hire.`}
-                        errors={errors.paid}
+                        description={
+                            amount === null
+                                ? undefined
+                                : `Leave blank to pay ${quote}¢ or enter 0 for a free hire.`
+                        }
+                        errors={priceErrors}
                     >
                         <Input
                             id={paidId}
@@ -341,6 +349,7 @@ export function Confirmation(
                             placeholder={String(quote)}
                             inputMode="numeric"
                             autoComplete="off"
+                            className="pr-26!"
                             rightAddon={difference ? `(${difference})` : "¢"}
                             onChange={(event) =>
                                 change("paid", event.target.value)
@@ -353,11 +362,11 @@ export function Confirmation(
                             wrap
                             description={
                                 rateAtPaid
-                                    ? showAmount
+                                    ? amount !== null
                                         ? amount === quote
                                             ? `Rating ${quote}¢. It changes with the price.`
                                             : `Rating ${amount}¢. Untick to keep ${quote}¢.`
-                                        : "Enter a whole number of credits."
+                                        : `Untick to keep ${quote}¢.`
                                     : `Rating ${quote}¢, whatever you pay.`
                             }
                             checked={rateAtPaid}

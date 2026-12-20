@@ -11,12 +11,12 @@ export const maxPayment = 100_000;
 export function linePayment(
     raw: string,
     quoted: number,
-    kind: "base" | "profile",
+    kind: "base" | "profile" | "hire",
 ) {
     if (raw.trim() === "") return quoted;
-    // Buy converts the base to a number before adding option charges. Profile
-    // payments reach Django as typed, so they must already be whole-credit text.
-    if (kind === "profile" && !/^-?[0-9]+$/.test(raw)) return null;
+    // Buy converts the base to a number before adding option charges.
+    // Hire and profile payments reach Django as whole-credit text.
+    if (kind !== "base" && !/^-?[0-9]+$/.test(raw)) return null;
     const value = Number(raw);
     return Number.isInteger(value) &&
         value >= Math.min(0, quoted) &&

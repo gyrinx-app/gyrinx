@@ -367,3 +367,55 @@ test("explains the rating choice and reports payment errors at both controls", a
     expect(screen.queryByText("Please fix 1 issue in the form.")).toBeNull();
     expect(screen.queryByText("The gang needs 5¢ more.")).toBeNull();
 });
+
+test.each(["-1", "100001", "9999999999999", "1.5", "1e2"])(
+    "keeps an invalid price of %s editable without quoting a rating or adjustment",
+    (paid) => {
+        render(<Confirmation {...props} onFigures={vi.fn()} />);
+        const price = screen.getByRole("textbox", { name: "Price" });
+        fireEvent.change(price, { target: { value: paid } });
+        expect((price as HTMLInputElement).value).toBe(paid);
+        expect(screen.queryByText(/^Rating /)).toBeNull();
+        expect(screen.queryByText(/^\([+−]\d+¢\)$/)).toBeNull();
+        expect(price.getAttribute("aria-invalid")).toBe("true");
+        expect(
+            screen.getByRole("textbox", {
+                name: "Price",
+                description: "Enter a whole number from 0 to 100,000.",
+            }),
+        ).toBe(price);
+        fireEvent.click(screen.getByRole("checkbox"));
+        expect(screen.getByText("Rating 85¢, whatever you pay.")).toBeTruthy();
+        expect(price.getAttribute("aria-invalid")).toBe("true");
+    },
+);
+
+test("previews corrections from a negative quote through the maximum payment", () => {
+    render(
+        <Confirmation
+            {...props}
+            values={{ ...props.values, quoted: "-10" }}
+            onFigures={vi.fn()}
+        />,
+    );
+    const price = screen.getByRole("textbox", { name: "Price" });
+    const enter = (value: string) =>
+        fireEvent.change(price, { target: { value } });
+    enter("-11");
+    expect(
+        screen.getByText("Enter a whole number from -10 to 100,000."),
+    ).toBeTruthy();
+    enter(" -10 ");
+    expect(price.hasAttribute("aria-invalid")).toBe(false);
+    expect(screen.getByText(/Rating -10¢/)).toBeTruthy();
+    enter("0");
+    expect(screen.getByText(/Rating 0¢/)).toBeTruthy();
+    expect(screen.getByText("(+10¢)")).toBeTruthy();
+    enter("000000100000");
+    expect((price as HTMLInputElement).value).toBe("000000100000");
+    expect(screen.getByText(/Rating 100000¢/)).toBeTruthy();
+    expect(screen.getByText("(+100010¢)")).toBeTruthy();
+    enter("");
+    expect(screen.getByText(/Rating -10¢/)).toBeTruthy();
+    expect(screen.queryByText("(+100010¢)")).toBeNull();
+});
