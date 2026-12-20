@@ -17,7 +17,7 @@ import {
     LiveRegion,
     type WorkflowResult,
 } from "../../ui";
-import { linePayment, maxPayment } from "../../ui/equipmentPrice";
+import { linePayment, paymentRangeError } from "../../ui/equipmentPrice";
 import type { HireDecision, HireProps, HireValues } from "./types";
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -168,9 +168,7 @@ export function Confirmation(
     const rateAtPaid = values.rate === "paid";
     const priceErrors =
         amount === null && !errors.paid?.length
-            ? [
-                  `Enter a whole number from ${Math.min(0, quote).toLocaleString("en-GB")} to ${maxPayment.toLocaleString("en-GB")}.`,
-              ]
+            ? [paymentRangeError(quote)]
             : errors.paid;
     const difference =
         amount !== null && amount !== quote
@@ -213,6 +211,7 @@ export function Confirmation(
                     );
                     return;
                 }
+                if (!uncertain && amount === null) return;
                 const button = (event.nativeEvent as SubmitEvent).submitter;
                 const equipment =
                     button instanceof HTMLButtonElement &&
@@ -278,7 +277,7 @@ export function Confirmation(
                                         value="another"
                                         size="sm"
                                         variant="success"
-                                        disabled={pending}
+                                        disabled={pending || amount === null}
                                         busy={pending && !equip}
                                     >
                                         Hire &amp; add another
@@ -288,7 +287,7 @@ export function Confirmation(
                                         name="after"
                                         value="equip"
                                         size="sm"
-                                        disabled={pending}
+                                        disabled={pending || amount === null}
                                         busy={pending && equip}
                                     >
                                         Hire &amp; equip

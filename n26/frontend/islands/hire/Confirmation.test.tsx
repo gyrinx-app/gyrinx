@@ -401,11 +401,18 @@ test("previews corrections from a negative quote through the maximum payment", (
     const price = screen.getByRole("textbox", { name: "Price" });
     const enter = (value: string) =>
         fireEvent.change(price, { target: { value } });
+    const actions = ["Hire & add another", "Hire & equip"].map((name) =>
+        screen.getByRole("button", { name }),
+    );
     enter("-11");
+    for (const button of actions)
+        expect(button.hasAttribute("disabled")).toBe(true);
     expect(
         screen.getByText("Enter a whole number from -10 to 100,000."),
     ).toBeTruthy();
     enter(" -10 ");
+    for (const button of actions)
+        expect(button.hasAttribute("disabled")).toBe(false);
     expect(price.hasAttribute("aria-invalid")).toBe(false);
     expect(screen.getByText(/Rating -10¢/)).toBeTruthy();
     enter("0");
