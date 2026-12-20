@@ -193,6 +193,47 @@ describe("campaign gang picker", () => {
         },
     );
 
+    it.each(["gone", ""])(
+        "ignores player=%s when the Player menu is unavailable",
+        (name) => {
+            history.replaceState(null, "", props.action + "?player=" + name);
+            render(
+                <CampaignGangPicker
+                    {...props}
+                    gangs={props.gangs.filter((row) => row.owner === "kesh")}
+                    playerOptions={[]}
+                />,
+            );
+            expect(screen.queryByRole("button", { name: /Player/ })).toBeNull();
+            expect(rows()).toEqual(["Wild Cats"]);
+            expect(screen.getByRole("button", { name: "Add" })).toBeTruthy();
+            fireEvent.click(screen.getByRole("switch"));
+            expect(location.search).toBe("?show=all");
+        },
+    );
+
+    it("distinguishes None from a departed player when restoring filters", () => {
+        history.replaceState(null, "", props.action + "?player=");
+        render(<CampaignGangPicker {...props} />);
+        expect(rows()).toHaveLength(0);
+        expect(
+            screen.getByRole("button", { name: /^Player\s*0$/ }),
+        ).toBeTruthy();
+
+        history.replaceState(
+            null,
+            "",
+            props.action + "?q=Ash&player=gone&min=800&max=950&show=all",
+        );
+        fireEvent.popState(window);
+        expect(rows()).toEqual(["Ash Rats"]);
+        expect(screen.getByRole("button", { name: "Player" })).toBeTruthy();
+        fireEvent.change(screen.getByRole("searchbox"), {
+            target: { value: "Rats" },
+        });
+        expect(location.search).toBe("?q=Rats&min=800&max=950&show=all");
+    });
+
     it("restores the Player menu from history and clears it with Show all gangs", async () => {
         const user = userEvent.setup();
         render(<CampaignGangPicker {...props} />);
@@ -305,14 +346,30 @@ const joined = {
             : row,
     ),
 };
-function saved() {
+function saved(picker = joined) {
     return Response.json({
         requestKey: "first",
-        picker: joined,
+        picker,
         notice: "Slag Kings joined Ash Gates.",
         warnings: ["Slag Kings is over the budget."],
     });
 }
+
+it("drops the Player filter if the updated list has only one owner", async () => {
+    history.replaceState(null, "", props.action + "?player=vex");
+    const singleOwner = {
+        ...joined,
+        gangs: joined.gangs.filter((row) => row.owner === "vex"),
+        playerOptions: [],
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(saved(singleOwner)));
+    render(<CampaignGangPicker {...props} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Add" })[0]);
+    await waitFor(() => expect(rows()).toEqual(["Free Spirits"]));
+    expect(screen.queryByRole("button", { name: /Player/ })).toBeNull();
+    fireEvent.click(screen.getByRole("switch"));
+    expect(location.search).toBe("?show=all");
+});
 
 it("focuses the next available gang when the new member is hidden", async () => {
     const toasts = captureSuccessToasts();

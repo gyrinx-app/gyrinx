@@ -1,4 +1,11 @@
-import { ActionBar, FilterMenu, RangeMenu, SearchBar, Toggle } from "../../ui";
+import {
+    ActionBar,
+    FilterMenu,
+    RangeMenu,
+    SearchBar,
+    Toggle,
+    type FilterOption,
+} from "../../ui";
 import type { CampaignGangPickerProps } from "./CampaignGangPicker";
 // Round up to a valid range step so the richest gang remains selectable.
 const WEALTH_STEP = 50;
@@ -10,8 +17,19 @@ export type Filters = {
     max: number | null;
     hidePlaying: boolean;
 };
-export function readFilters(): Filters {
+
+export function readFilters(playerOptions: FilterOption[]): Filters {
     const params = new URLSearchParams(location.search);
+    function players() {
+        const requested = params.getAll("player");
+        if (!playerOptions.length || !requested.length) return null;
+        // Only an explicit "None" saves an empty player value. Named players can leave.
+        if (!requested.some(Boolean)) return [];
+        const selected = playerOptions
+            .map(({ value }) => value)
+            .filter((value) => requested.includes(value));
+        return selected.length ? selected : null;
+    }
     function amount(field: string) {
         const value = Number(params.get(field));
         return Number.isSafeInteger(value) &&
@@ -22,9 +40,7 @@ export function readFilters(): Filters {
     }
     return {
         query: params.get("q") ?? "",
-        people: params.has("player")
-            ? params.getAll("player").filter(Boolean)
-            : null,
+        people: players(),
         min: amount("min") ?? 0,
         max: params.has("max") ? amount("max") : null,
         hidePlaying: params.get("show") !== "all",
@@ -86,13 +102,6 @@ export function GangFilters({
 }) {
     const { query, people, hidePlaying } = filters;
     const { wealth, wealthTop } = range(props, filters);
-    // Saved links can name the same player twice or one who has since left.
-    const selected =
-        people === null
-            ? undefined
-            : props.playerOptions
-                  .map(({ value }) => value)
-                  .filter((value) => people.includes(value));
     return (
         <>
             {" "}
@@ -107,7 +116,7 @@ export function GangFilters({
                         label="Player"
                         options={props.playerOptions}
                         key={JSON.stringify([props.playerOptions, reset])}
-                        selected={selected}
+                        selected={people ?? undefined}
                         selectAll={people === null}
                         onApply={(ids) =>
                             filter({
