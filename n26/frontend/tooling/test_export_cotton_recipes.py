@@ -88,12 +88,13 @@ def test_site_nav_supplies_its_own_dark_surface_in_light_pages():
     assert {"rounded-box", "dark"} <= set(header.split())
 
 
-def test_site_nav_account_icon_replaces_the_name_and_menu_marks_on_mobile():
+def test_site_nav_replaces_the_account_name_and_menu_marks_in_narrow_headers():
     trigger = recipes()["siteNavTrigger"]
 
-    assert "sm:hidden" in trigger["mobileIcon"].split()
-    assert "sm:inline" in trigger["name"].split()
-    assert "max-sm:hidden" in trigger["icons"].split()
+    assert "@min-[40rem]/site:hidden" in trigger["mobileIcon"].split()
+    assert "@min-[40rem]/site:inline" in trigger["name"].split()
+    assert "@max-[40rem]/site:hidden" in trigger["icons"].split()
+    assert "@max-[20rem]/site:static" in trigger["badge"].split()
 
 
 def test_form_recipes_keep_the_cotton_controls_and_toggle_layout():
