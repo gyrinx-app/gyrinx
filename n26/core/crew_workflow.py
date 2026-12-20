@@ -9,6 +9,7 @@ from django import forms
 from n26.core.crew_forms import CrewForm
 from n26.core.crews import (
     CrewAvailabilityRefusal,
+    CrewDrawRefusal,
     crew_roster,
     locked_crew,
     save_crew,
@@ -114,10 +115,15 @@ def _label_unavailable_equipment(form):
             )
 
 
-def _record_refusal(submitted, *, battle, gang, actor, key, inputs, message):
+def _record_refusal(
+    submitted, *, battle, gang, actor, key, inputs, message, draw_error=""
+):
     _label_unavailable_equipment(submitted.form)
     submitted.form.add_error(None, message)
     refusal = {"version": 1, "outcome": "roster_changed"}
+    if draw_error:
+        submitted.form.add_error("random_count", draw_error)
+        refusal["draw_error"] = draw_error
     if message != ROSTER_CHANGED:
         refusal["message"] = message
     submitted.receipt = CrewCommandReceipt.objects.create(
@@ -180,6 +186,8 @@ def perform(*, battle, gang, actor, data, require_key=False):
                         )
                         submitted.form.is_valid()
                         _label_unavailable_equipment(submitted.form)
+                        if draw_error := prior.result.get("draw_error"):
+                            submitted.form.add_error("random_count", draw_error)
                         submitted.form.add_error(
                             None, prior.result.get("message", ROSTER_CHANGED)
                         )
@@ -291,6 +299,9 @@ def perform(*, battle, gang, actor, data, require_key=False):
                 actor=actor,
                 key=key,
                 inputs=inputs,
+                draw_error=exc.public_message
+                if isinstance(exc, CrewDrawRefusal)
+                else "",
                 message=(
                     f"{exc.public_message} This save changed nothing. "
                     "Reload the page to review the current models."

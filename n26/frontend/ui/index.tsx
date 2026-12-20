@@ -21,10 +21,18 @@ export { BusyControlScope, Spinner } from "./Busy";
 export { FlowProgress, type FlowStep } from "./FlowProgress";
 
 /** Confirm an in-place save through the page shell’s toast container. */
-export function showSuccessToast(message: string) {
+export function showSuccessToast(
+    message: string,
+    position?: "top-right" | "bottom-right",
+) {
     window.dispatchEvent(
         new CustomEvent("toast", {
-            detail: { message, variant: "success", duration: 4000 },
+            detail: {
+                message,
+                variant: "success",
+                duration: 4000,
+                ...(position && { position }),
+            },
         }),
     );
 }

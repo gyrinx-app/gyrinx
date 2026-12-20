@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.vary import vary_on_headers
 
 from n26.core import crew_display as display
 from n26.core import crew_workflow
@@ -132,6 +133,10 @@ def _next(campaign, battle, gang, result):
     )
 
 
+def _message(result):
+    return "This crew change was already saved." if result.replayed else result.message
+
+
 def _feedback(request, result):
     tag = f"crew-{result.receipt.request_key}"
     storage = messages.get_messages(request)
@@ -139,13 +144,7 @@ def _feedback(request, result):
     queued = any(tag in (message.extra_tags or "").split() for message in storage)
     storage.used = False
     if not queued:
-        messages.success(
-            request,
-            result.message
-            if not result.replayed
-            else "This crew change was already saved.",
-            extra_tags=tag,
-        )
+        messages.success(request, _message(result), extra_tags=tag)
 
 
 def _acknowledgement(request, battle, gang):
@@ -254,9 +253,14 @@ def crew_command(request, pk, battle_pk, gang_pk):
     except Refusal as exc:
         return JsonResponse({"errors": {"__all__": [exc.public_message]}}, status=409)
     if result.saved:
-        _feedback(request, result)
+        # The live picker displays this receipt itself, including after a retry.
+        if request.GET.get("inline") != "1":
+            _feedback(request, result)
         return JsonResponse(
             {
+                "requestKey": str(result.receipt.request_key),
+                "message": _message(result),
+                "readOnly": result.read_only,
                 "nextUrl": _next(campaign, battle, gang, result),
                 "acknowledged": result.receipt.result,
                 "newer": result.newer,
@@ -302,6 +306,8 @@ def crew_display(request, pk, battle_pk, gang_pk):
 
 
 @login_required
+@never_cache
+@vary_on_headers("Accept")
 @require_http_methods(["GET"])
 def crew_sheet(request, pk, battle_pk, gang_pk):
     campaign, battle, gang, editable, crew = _context(request, pk, battle_pk, gang_pk)
@@ -310,6 +316,12 @@ def crew_sheet(request, pk, battle_pk, gang_pk):
     # The fetched gang is reused so drawing the crew needs no lazy FK query.
     crew.gang = gang
     sheet = build_crew_sheet(crew)
+    # A draft can replace a confirmed crew between the access check and
+    # loading its members. Never serve members from a different revision.
+    if not BattleCrew.objects.filter(
+        pk=crew.pk, revision=crew.revision, confirmed=crew.confirmed
+    ).exists():
+        raise Http404("Crew changed")
     if request.GET.get("print") == "1":
         # These cards already use the saved equipment snapshot. The general
         # print picker keeps all wargear, so rebuilding through it would change
@@ -367,10 +379,19 @@ def crew_sheet(request, pk, battle_pk, gang_pk):
                 "include_notes": True,
             },
         )
+    cards = display.cards(
+        campaign, battle, gang, sheet, editor=request.user if editable else None
+    )
+    if (
+        request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    ):
+        return JsonResponse(cards)
     return render(
         request,
         "n26/crew_sheet.html",
         {
+            "crew_cards": cards,
             "campaign": campaign,
             "battle": battle,
             "gang": gang,

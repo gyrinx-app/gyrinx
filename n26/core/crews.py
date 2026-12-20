@@ -34,6 +34,10 @@ class CrewAvailabilityRefusal(Refusal):
     """A mutable crew selection or draw pool no longer permits this command."""
 
 
+class CrewDrawRefusal(CrewAvailabilityRefusal):
+    """The requested draw exceeds the remaining pool."""
+
+
 @dataclass(frozen=True)
 class CrewSelection:
     miniature_id: str
@@ -314,8 +318,13 @@ def _save_locked_crew(
             and str(item.miniature.pk) not in selected
         ]
         if random_count > len(pool):
-            raise CrewAvailabilityRefusal(
-                f"Only {len(pool)} eligible models remain. Enter a smaller draw."
+            if not pool:
+                raise CrewDrawRefusal(
+                    "No eligible models remain. Clear a selection to draw again."
+                )
+            remaining = "model remains" if len(pool) == 1 else "models remain"
+            raise CrewDrawRefusal(
+                f"Only {len(pool)} eligible {remaining}. Enter a smaller draw."
             )
         rng = random.SystemRandom()
         cards = {str(item.miniature.pk): rng.choice(item.draw_cards) for item in pool}

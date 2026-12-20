@@ -106,6 +106,7 @@ def editor(
         ]
     )
     return {
+        "kind": "editor",
         "campaignName": campaign.name,
         "campaignUrl": reverse("n26-campaign", args=[campaign.pk]),
         "battleName": battle.title,
@@ -118,7 +119,9 @@ def editor(
         "crewHelp": crew_help,
         "drawHelp": draw_help,
         "action": reverse("n26-battle-crew", args=args),
-        "commandHref": reverse("n26-battle-crew-command", args=args),
+        "commandHref": reverse("n26-battle-crew-command", args=args) + "?inline=1",
+        "sheetHref": reverse("n26-battle-crew-sheet", args=args),
+        "confirmed": bool(crew and crew.confirmed),
         "displayHref": reverse("n26-battle-crew-display", args=args),
         "csrfToken": csrf_token,
         "signInHref": reverse("account_login")
@@ -143,4 +146,56 @@ def editor(
             else [],
         },
         "acknowledgement": acknowledgement,
+    }
+
+
+def _model(card):
+    from n26.core.model_card_display import model_card_props
+    from n26.core.templatetags.richtext import rich_text_nodes
+
+    return {
+        "card": model_card_props(card, rename_href="", status_href="", mode="view"),
+        "lore": rich_text_nodes(card.lore),
+        "notes": rich_text_nodes(card.notes),
+    }
+
+
+def _member(line):
+    member = line.member
+    return {
+        "id": str(member.pk),
+        "name": member.miniature_name,
+        "cardName": member.card_name,
+        "source": member.get_source_display(),
+        "cardSource": member.card_source,
+        "override": member.eligibility_override,
+        "missingEquipment": line.missing_equipment,
+        "model": _model(line.card) if line.card else None,
+        "pets": [_model(pet) for pet in line.pets],
+    }
+
+
+def cards(campaign, battle, gang, sheet, *, editor):
+    """Read only the saved equipment selection, including missing models and pets."""
+    from django.utils.formats import date_format
+
+    args = [campaign.pk, battle.pk, gang.pk]
+    return {
+        "kind": "cards",
+        "recoveryKey": f"crew:{editor.pk}:{battle.pk}:{gang.pk}" if editor else "",
+        "campaignName": campaign.name,
+        "campaignUrl": reverse("n26-campaign", args=[campaign.pk]),
+        "battleName": battle.title,
+        "battleUrl": reverse("n26-battle", args=args[:2]),
+        "battleDate": date_format(battle.date, "j F Y"),
+        "gangName": gang.name,
+        "sheetHref": reverse("n26-battle-crew-sheet", args=args),
+        "editorHref": reverse("n26-battle-crew", args=args) if editor else "",
+        "displayHref": reverse("n26-battle-crew-display", args=args) if editor else "",
+        "revision": sheet.crew.revision,
+        "confirmed": sheet.crew.confirmed,
+        "starting": [_member(line) for line in sheet.starting],
+        "reserves": [_member(line) for line in sheet.reserves],
+        "startingRating": sheet.starting_rating,
+        "reserveRating": sheet.reserve_rating,
     }
