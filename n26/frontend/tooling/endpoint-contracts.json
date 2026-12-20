@@ -1498,5 +1498,39 @@
     "django_test": "n26/tests/test_views_battles.py::TestInlineBattleEditor::test_edit_and_review_the_current_battle",
     "react_test": "n26/frontend/islands/battle-detail/BattleScreens.test.tsx::saves an edited battle and reads its latest details in place",
     "native_routes": ["n26-campaign-edit-battle#unclassified"]
+  },
+  "Post-battle / apply and read the receipt": {
+    "page": "n26-post-battle-editor",
+    "mount": "n26/core/templates/n26/post_battle.html#post-battle",
+    "endpoint": "n26-post-battle-command#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/post-battle/PostBattle.tsx#PostBattle form Stack inline",
+      "n26/frontend/islands/post-battle/useReportDraft.ts#useReportDraft.send postForm"
+    ],
+    "django_test": "n26/tests/test_views_post_battle_react.py::TestLiveReport::test_apply_opens_its_exact_revision",
+    "react_test": "n26/frontend/islands/post-battle/ReportScreens.test.tsx::Apply opens the exact receipt and replaces the editor in history",
+    "native_routes": ["n26-post-battle-editor#write"],
+    "recovery_sites": [
+      {
+        "site": "n26/frontend/islands/post-battle/useReportDraft.ts#useReportDraft.restoredPage reload",
+        "react_test": "n26/frontend/islands/post-battle/PostBattle.test.tsx::a completed form restored from history reloads instead of reusing a consumed submission"
+      },
+      {
+        "site": "n26/frontend/islands/post-battle/useReportDraft.ts#useReportDraft.reloadForRecovery reload",
+        "react_test": "n26/frontend/islands/post-battle/ReportScreens.test.tsx::Reload form keeps an unconfirmed Apply with its command key"
+      }
+    ]
+  },
+  "Post-battle / correct recorded results": {
+    "page": "n26-post-battle-receipt",
+    "mount": "n26/core/templates/n26/post_battle_receipt.html#post-battle",
+    "endpoint": "n26-post-battle-correct#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/post-battle/PostBattleReceipt.tsx#PostBattleReceipt.correct postForm"
+    ],
+    "django_test": "n26/tests/test_views_post_battle_react.py::TestLiveReport::test_correction_retries_cannot_reopen_applied_results",
+    "react_test": "n26/frontend/islands/post-battle/ReportScreens.test.tsx::Correct results opens a fresh draft and retry only reads the confirmed correction"
   }
 }

@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { followReportLink } from "./readReport";
 import {
     Stack,
     StatusText,
@@ -10,6 +11,7 @@ import {
     Button,
     Checkbox,
     FormActions,
+    InlineGroup,
     Icon,
     Link,
     Spinner,
@@ -25,6 +27,12 @@ export function PostBattle(props: PostBattleProps) {
     const form = useReportDraft(props);
     const d = form.display;
     const dock = useRef<HTMLDivElement>(null);
+    const blocked =
+        !!form.pending || form.uncertain || (form.dirty && !form.conflict);
+    const { onBlocked } = props;
+    useLayoutEffect(() => onBlocked?.(blocked), [blocked, onBlocked]);
+    const { summary: issues, count, messages } = form.issues;
+    const participationError = messages.get("participation_confirmed")?.[0];
     useEffect(() => {
         if (!dock.current) return;
         const measure = () =>
@@ -76,6 +84,7 @@ export function PostBattle(props: PostBattleProps) {
                 footer={null}
                 fullWidth
                 title={d.title}
+                headingRef={props.headingRef}
                 lead={d.lead}
                 breadcrumb={<Breadcrumbs items={d.breadcrumbs} />}
                 actions={
@@ -138,6 +147,10 @@ export function PostBattle(props: PostBattleProps) {
                             <Link
                                 className="mt-2 inline-block"
                                 href={d.receiptHref}
+                                aria-disabled={blocked || undefined}
+                                onClick={(event) =>
+                                    followReportLink(event, props.onRead)
+                                }
                             >
                                 <Text as="span" variant="small">
                                     View recorded results
@@ -145,7 +158,7 @@ export function PostBattle(props: PostBattleProps) {
                             </Link>
                         </div>
                     )}
-                    {(form.notice || form.conflict || d.errors.length > 0) && (
+                    {(form.notice || form.conflict || issues.length > 0) && (
                         <div ref={form.summary} tabIndex={-1}>
                             <Alert tone="error" dismissible={false}>
                                 <SectionHeading level={2} variant="strong">
@@ -155,35 +168,39 @@ export function PostBattle(props: PostBattleProps) {
                                     form.notice !== d.errors.join(" ") && (
                                         <p>{form.notice}</p>
                                     )}
-                                {d.errors.length > 0 && (
+                                {issues.length > 0 && (
                                     <ul className="mt-2 list-disc space-y-1 pl-5">
-                                        {d.errors.map((error) => (
+                                        {issues.map((error) => (
                                             <li key={error}>{error}</li>
                                         ))}
                                     </ul>
                                 )}
-                                {form.notice && !form.conflict && (
-                                    <div className="mt-3 flex flex-wrap gap-2">
-                                        {form.uncertain && (
+                                {form.offerRecovery &&
+                                    form.notice &&
+                                    !form.conflict && (
+                                        <div className="mt-3 flex flex-wrap gap-2">
+                                            {form.uncertain && (
+                                                <Button
+                                                    busy={!!form.pending}
+                                                    disabled={!!form.pending}
+                                                    onClick={() =>
+                                                        void form.send(
+                                                            "autosave",
+                                                        )
+                                                    }
+                                                >
+                                                    Retry save
+                                                </Button>
+                                            )}
                                             <Button
-                                                busy={!!form.pending}
+                                                variant="ghost"
                                                 disabled={!!form.pending}
-                                                onClick={() =>
-                                                    void form.send("autosave")
-                                                }
+                                                onClick={form.reloadForRecovery}
                                             >
-                                                Retry save
+                                                Reload to sign in or recover
                                             </Button>
-                                        )}
-                                        <Button
-                                            variant="ghost"
-                                            disabled={!!form.pending}
-                                            onClick={form.reloadForRecovery}
-                                        >
-                                            Reload to sign in or recover
-                                        </Button>
-                                    </div>
-                                )}
+                                        </div>
+                                    )}
                                 {form.uncertain && (
                                     <details className="mt-3">
                                         <summary className="cursor-pointer">
@@ -248,6 +265,12 @@ export function PostBattle(props: PostBattleProps) {
                                                         form.conflict
                                                             .receiptHref
                                                     }
+                                                    onClick={(event) =>
+                                                        followReportLink(
+                                                            event,
+                                                            props.onRead,
+                                                        )
+                                                    }
                                                 >
                                                     <span className="underline">
                                                         View recorded results
@@ -287,12 +310,14 @@ export function PostBattle(props: PostBattleProps) {
                                             variant="supporting"
                                             className="mt-1"
                                         >
-                                            Tick the models that took part.
-                                            Unused reinforcements do not earn XP
-                                            for taking part.
+                                            Tick the models that took part,
+                                            including reinforcements that
+                                            entered the battle. Unused
+                                            reinforcements do not earn XP for
+                                            taking part.
                                         </Text>
                                     </div>
-                                    <div className="sticky top-[var(--n26-sticky-top)] z-10">
+                                    <div className="sm:sticky sm:top-[var(--n26-sticky-top)] sm:z-10">
                                         <ActionBar className="border border-box-border bg-ink-100 p-3 dark:bg-ink-900">
                                             <StatusText
                                                 variant="small-emphasis"
@@ -477,7 +502,7 @@ export function PostBattle(props: PostBattleProps) {
                         data-battle-actions=""
                         aria-label="Save post-battle results"
                     >
-                        <div className="n26-site-container space-y-3">
+                        <div className="n26-site-container space-y-2 sm:space-y-3">
                             <div className="border border-amber-400 bg-amber-50 px-3 py-2 dark:border-amber-700 dark:bg-amber-950">
                                 <label
                                     className="flex min-h-11 items-center gap-3"
@@ -488,7 +513,16 @@ export function PostBattle(props: PostBattleProps) {
                                         name="participation_confirmed"
                                         aria-label="I have checked which models took part."
                                         aria-required="true"
-                                        aria-describedby="participation-help"
+                                        aria-invalid={
+                                            participationError
+                                                ? true
+                                                : undefined
+                                        }
+                                        aria-describedby={
+                                            participationError
+                                                ? "participation-help participation-error"
+                                                : "participation-help"
+                                        }
                                         className="size-5!"
                                         disabled={form.frozen}
                                         checked={
@@ -520,7 +554,7 @@ export function PostBattle(props: PostBattleProps) {
                                         </Text>
                                         <span
                                             id="participation-help"
-                                            className="mt-1 block text-xs text-amber-900 dark:text-amber-100"
+                                            className="mt-1 block text-xs text-amber-900 max-sm:sr-only dark:text-amber-100"
                                         >
                                             Include reinforcements that entered
                                             the battle. Leave unused
@@ -528,28 +562,50 @@ export function PostBattle(props: PostBattleProps) {
                                         </span>
                                     </span>
                                 </label>
+                                {participationError && (
+                                    <Text
+                                        as="p"
+                                        id="participation-error"
+                                        variant="small-error"
+                                    >
+                                        {participationError}
+                                    </Text>
+                                )}
                             </div>
                             <SplitRow>
                                 <Text variant="supporting">
                                     Entries save as you go. The gang changes
                                     only when you apply the results.
                                 </Text>
-                                <FormActions className="w-full sm:w-auto">
-                                    <Button
-                                        busy={form.busyIntent === "save"}
-                                        disabled={!!form.pending || form.frozen}
-                                        onClick={() => void form.send("save")}
-                                    >
-                                        Save draft
-                                    </Button>
-                                    <Button
-                                        variant="success"
-                                        busy={form.busyIntent === "apply"}
-                                        disabled={!!form.pending || form.frozen}
-                                        onClick={() => void form.send("apply")}
-                                    >
-                                        Apply results
-                                    </Button>
+                                <FormActions
+                                    className="w-full sm:w-auto"
+                                    issueCount={form.frozen ? 0 : count}
+                                >
+                                    <InlineGroup>
+                                        <Button
+                                            busy={form.busyIntent === "save"}
+                                            disabled={
+                                                !!form.pending || form.frozen
+                                            }
+                                            onClick={() =>
+                                                void form.send("save")
+                                            }
+                                        >
+                                            Save draft
+                                        </Button>
+                                        <Button
+                                            variant="success"
+                                            busy={form.busyIntent === "apply"}
+                                            disabled={
+                                                !!form.pending || form.frozen
+                                            }
+                                            onClick={() =>
+                                                void form.send("apply")
+                                            }
+                                        >
+                                            Apply results
+                                        </Button>
+                                    </InlineGroup>
                                 </FormActions>
                             </SplitRow>
                         </div>

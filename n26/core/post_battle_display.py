@@ -107,6 +107,7 @@ def _model(model):
         "noteHelp": model.note_help,
         "noteLimit": model.note_limit,
         "errors": list(result.errors),
+        "fieldErrors": result.field_errors,
     }
 
 
@@ -145,6 +146,12 @@ def editor_display(
     report, actor, payload: PostBattleDraft, plan, *, show_errors=False, errors=()
 ):
     """Project only authorised facts; both initial and command responses use this shape."""
+    from n26.core.post_battle import PARTICIPATION_REQUIRED
+
+    # Apply raises one refusal for the whole plan. Count the individual
+    # issues once when they are also being displayed beside the fields.
+    if show_errors and plan.errors and list(errors) == [" ".join(plan.errors)]:
+        errors = ()
     models = editor_models(plan, payload)
     mission = mission_results(
         plan,
@@ -195,6 +202,9 @@ def editor_display(
         "savedAt": timezone.localtime(report.modified).strftime("%H:%M:%S"),
         "payload": payload,
         "participationConfirmed": bool(payload.get("participation_confirmed")),
+        "participationError": PARTICIPATION_REQUIRED
+        if show_errors and PARTICIPATION_REQUIRED in plan.errors
+        else "",
         "applied": report.state == report.State.APPLIED,
         "models": [_model(model) for model in models],
         "toolbar": toolbar_display(models),

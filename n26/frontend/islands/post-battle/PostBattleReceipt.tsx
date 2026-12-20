@@ -1,4 +1,8 @@
+import { useEffect, useRef, useState, type Ref } from "react";
+import { CommandError, postForm } from "../../http/command";
+import { followReportLink } from "./readReport";
 import {
+    InlineGroup,
     Alert,
     Badge,
     Breadcrumbs,
@@ -26,8 +30,8 @@ type ReceiptModel = {
     awards: string[];
     xpChanged: boolean;
     xpChange: number;
-    xpBefore: number;
-    xpAfter: number;
+    xpBefore: number | null;
+    xpAfter: number | null;
     counters: CounterLine[];
     effects: string[];
     statusChanged: boolean;
@@ -43,6 +47,14 @@ type ReceiptModel = {
 };
 
 export type PostBattleReceiptProps = {
+    reportId: string;
+    pageTitle: string;
+    receiptHref: string;
+    recoveryKey: string;
+    editorHref: string;
+    csrfToken: string;
+    sequence: number;
+    latestSequence: number;
     title: string;
     lead: string;
     gangHref: string;
@@ -64,10 +76,11 @@ export type PostBattleReceiptProps = {
     } | null;
     models: ReceiptModel[];
     revisions: { sequence: number; href: string; current: boolean }[];
-    correction:
-        | { kind: "continue"; href: string }
-        | { kind: "correct"; formId: string }
-        | null;
+    correction: {
+        kind: "continue" | "correct";
+        href: string;
+        generation: string;
+    } | null;
 };
 
 function xpPrefix(change: number) {
@@ -75,12 +88,87 @@ function xpPrefix(change: number) {
     return `${change > 0 ? "+" : ""}${change} XP · `;
 }
 
-export function PostBattleReceipt(props: PostBattleReceiptProps) {
-    const { mission } = props;
+export function PostBattleReceipt(
+    props: PostBattleReceiptProps & {
+        headingRef?: Ref<HTMLHeadingElement>;
+        onRead?: (href: string, generation?: string) => void;
+        onBlocked?: (busy: boolean) => void;
+    },
+) {
+    const { mission, correction, onRead, onBlocked } = props;
+    const current = props.sequence === props.latestSequence;
+    const [pending, setPending] = useState(false);
+    const [failure, setFailure] = useState<{
+        message: string;
+        retry: boolean;
+    } | null>(null);
+    const feedback = useRef<HTMLDivElement>(null);
+    const inFlight = useRef(false);
+    useEffect(() => {
+        if (failure) feedback.current?.focus();
+    }, [failure]);
+
+    async function correct() {
+        if (
+            !current ||
+            correction?.kind !== "correct" ||
+            inFlight.current ||
+            !onRead
+        )
+            return;
+        inFlight.current = true;
+        setPending(true);
+        setFailure(null);
+        onBlocked?.(true);
+        try {
+            const { status, data } = await postForm(
+                correction.href,
+                new URLSearchParams({
+                    recovery_key: props.recoveryKey,
+                    sequence: String(props.sequence),
+                    generation: correction.generation,
+                }),
+                props.csrfToken,
+            );
+            if (
+                (status === 409 || status === 422) &&
+                typeof data.error === "string"
+            ) {
+                setFailure({ message: data.error, retry: false });
+                return;
+            }
+            if (
+                status !== 200 ||
+                data.recoveryKey !== props.recoveryKey ||
+                data.sequence !== props.sequence ||
+                data.nextUrl !== props.editorHref ||
+                typeof data.generation !== "string" ||
+                !data.generation
+            )
+                throw new Error();
+            onBlocked?.(false);
+            onRead(props.editorHref, data.generation);
+        } catch (error) {
+            setFailure(
+                error instanceof CommandError && error.outcome === "rejected"
+                    ? { message: error.message, retry: false }
+                    : {
+                          message:
+                              "The correction could not be confirmed. Try again to open the same draft.",
+                          retry: true,
+                      },
+            );
+        } finally {
+            inFlight.current = false;
+            setPending(false);
+            onBlocked?.(false);
+        }
+    }
     return (
         <PageFrame
             className="flex w-full flex-col gap-6"
             title={props.title}
+            headingRef={props.headingRef}
             lead={props.lead}
             breadcrumb={
                 <Breadcrumbs
@@ -90,11 +178,92 @@ export function PostBattleReceipt(props: PostBattleReceiptProps) {
                     }))}
                 />
             }
-            actions={<ButtonLink href={props.gangHref}>View gang</ButtonLink>}
+            actions={
+                <InlineGroup>
+                    <ButtonLink href={props.gangHref}>View gang</ButtonLink>
+                    {!current || failure?.retry === false ? (
+                        <ButtonLink
+                            href={props.receiptHref}
+                            onClick={(event) => followReportLink(event, onRead)}
+                        >
+                            View latest results
+                        </ButtonLink>
+                    ) : correction?.kind === "continue" ? (
+                        <ButtonLink
+                            href={correction.href}
+                            variant="primary"
+                            onClick={(event) =>
+                                followReportLink(
+                                    event,
+                                    onRead &&
+                                        ((href) =>
+                                            onRead(
+                                                href,
+                                                correction.generation,
+                                            )),
+                                )
+                            }
+                        >
+                            Continue correction
+                        </ButtonLink>
+                    ) : correction?.kind === "correct" ? (
+                        <Button
+                            variant="primary"
+                            busy={pending}
+                            disabled={pending}
+                            onClick={correct}
+                        >
+                            {failure ? "Retry correction" : "Correct results"}
+                        </Button>
+                    ) : null}
+                </InlineGroup>
+            }
         >
-            <Alert tone="success" dismissible={false}>
-                {props.recorded}
-            </Alert>
+            {failure && (
+                <Alert
+                    tone="error"
+                    dismissible={false}
+                    tabIndex={-1}
+                    ref={feedback}
+                >
+                    {failure.message}
+                </Alert>
+            )}
+            <Stack spacing="compact">
+                {props.revisions.length > 1 && (
+                    <InlineGroup role="navigation" aria-label="Revisions">
+                        {props.revisions.map((revision) =>
+                            revision.current ? (
+                                <Text
+                                    key={revision.sequence}
+                                    as="span"
+                                    variant="small-emphasis"
+                                    aria-current="page"
+                                >
+                                    Revision {revision.sequence}
+                                </Text>
+                            ) : (
+                                <Link
+                                    key={revision.sequence}
+                                    href={revision.href}
+                                    onClick={(event) =>
+                                        followReportLink(event, onRead)
+                                    }
+                                >
+                                    <Text as="span" variant="small">
+                                        Revision {revision.sequence}
+                                    </Text>
+                                </Link>
+                            ),
+                        )}
+                    </InlineGroup>
+                )}
+                <Alert tone={current ? "success" : "info"} dismissible={false}>
+                    {!current &&
+                        `Viewing revision ${props.sequence} of ${props.latestSequence}. `}
+                    {props.recorded}
+                </Alert>
+            </Stack>
             <section className="flex flex-col gap-3">
                 <SectionHeading level={2}>Mission results</SectionHeading>
                 <dl className="grid gap-3 sm:grid-cols-2">
@@ -345,37 +514,6 @@ export function PostBattleReceipt(props: PostBattleReceiptProps) {
                     ))}
                 </ul>
             </section>
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-box-border pt-4">
-                <div className="flex flex-wrap gap-3">
-                    {props.revisions.map((revision) =>
-                        revision.current ? (
-                            <Text
-                                key={revision.sequence}
-                                as="span"
-                                variant="small-emphasis"
-                            >
-                                Revision {revision.sequence}
-                            </Text>
-                        ) : (
-                            <Link key={revision.sequence} href={revision.href}>
-                                <Text as="span" variant="small">
-                                    Revision {revision.sequence}
-                                </Text>
-                            </Link>
-                        ),
-                    )}
-                </div>
-                {props.correction?.kind === "continue" && (
-                    <ButtonLink href={props.correction.href}>
-                        Continue correction
-                    </ButtonLink>
-                )}
-                {props.correction?.kind === "correct" && (
-                    <Button type="submit" form={props.correction.formId}>
-                        Correct results
-                    </Button>
-                )}
-            </div>
         </PageFrame>
     );
 }

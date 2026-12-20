@@ -140,6 +140,7 @@ class ModelResult:
     #: no longer dead. The draft keeps it; this report ignores it.
     equipment_ignored: bool = False
     errors: list[str] = field(default_factory=list)
+    field_errors: dict[str, list[str]] = field(default_factory=dict)
     participated: bool = False
     #: Why the final status must be chosen by hand, when it must. Shown
     #: in the model's module as soon as it arises, not only after Check.
@@ -151,6 +152,10 @@ class ModelResult:
     note: str = ""
     #: The note this report last added to the model's notes.
     note_recorded: str = ""
+
+    def add_field_error(self, field_name, message):
+        self.errors.append(message)
+        self.field_errors.setdefault(field_name, []).append(message)
 
     @property
     def equipment_applies(self):
@@ -493,9 +498,24 @@ def save_draft(report, *, actor, generation, revision, payload):
         return report
 
 
-def start_correction(report, *, actor):
+def start_correction(
+    report, *, actor, expected_sequence=None, expected_generation=None
+):
     with _locked(report.gang, report.battle, report) as (_, _, report):
         _require_editor(report, actor)
+        # Starting a correction rotates generation. A retry can reopen that draft,
+        # but must never open another correction after it has been applied.
+        if expected_sequence is not None and (
+            report.latest_sequence != expected_sequence
+            or not report.latest_sequence
+            or (
+                report.state != PostBattleReport.State.DRAFT
+                and str(report.generation) != expected_generation
+            )
+        ):
+            raise Refusal(
+                "The results have changed. Review the latest revision before making a correction."
+            )
         if report.state == PostBattleReport.State.DRAFT:
             return report
         report.draft = normalise(
@@ -1060,6 +1080,9 @@ def _recorded_xp_awards(report, previous):
     return awards
 
 
+PARTICIPATION_REQUIRED = "Confirm which models took part before applying these results."
+
+
 def preview_report(report, *, actor, payload=None):
     _require_editor(report, actor)
     payload = normalise(_draft(report.draft if payload is None else payload))
@@ -1112,7 +1135,7 @@ def preview_report(report, *, actor, payload=None):
         "models": [],
     }
     if not inputs["participation_confirmed"]:
-        errors.append("Confirm which models took part before applying these results.")
+        errors.append(PARTICIPATION_REQUIRED)
     change = sum(amount for amount, _ in credit_events)
     credits_after = report.gang.credits + change
     if not report.gang.credits_unlimited and credits_after < 0:
@@ -1380,10 +1403,11 @@ def preview_report(report, *, actor, payload=None):
             if r.thing.name.casefold() == XP_COUNTER.casefold()
         ]
         xp_before = sum(xp_readings)
-        xp = _integer(raw.get("xp"), f"{miniature.name}'s XP", model_errors)
+        xp_errors = []
+        xp = _integer(raw.get("xp"), f"{miniature.name}'s XP", xp_errors)
         xp_change = xp - before.get("xp", 0)
         if xp_change and xp_blocked:
-            model_errors.append(xp_blocked_message(xp_blocked, "This model"))
+            xp_errors.append(xp_blocked_message(xp_blocked, "This model"))
         xp_source = xp_sources.get(model_id)
         if before.get("xp", 0):
             if xp_change and (
@@ -1394,7 +1418,7 @@ def preview_report(report, *, actor, payload=None):
                 or xp_assignment.gang_root_id != report.gang_id
                 or xp_assignment.archived
             ):
-                model_errors.append(
+                xp_errors.append(
                     "You cannot correct this XP award because its original XP counter is unavailable or has changed. Adjust the XP separately."
                 )
         elif xp and xp_assignment is not None:
@@ -1422,6 +1446,8 @@ def preview_report(report, *, actor, payload=None):
             errors=model_errors,
             participated=raw.get("participated") is True,
         )
+        for error in xp_errors:
+            result.add_field_error("xp", error)
         plan.models.append(result)
         eligible = {}
         for slot in computed.choices:
@@ -1555,7 +1581,7 @@ def preview_report(report, *, actor, payload=None):
                 implied_follow_ups.append(effect.status_from_follow_up)
         explicit = str(raw.get("status", ""))
         if explicit and explicit not in Status.values:
-            model_errors.append("Choose a valid final status.")
+            result.add_field_error("status", "Choose a valid final status.")
             explicit = ""
         removing_status = model_id in status_removals
         # A result this correction replaces set the status the model has
@@ -1607,7 +1633,7 @@ def preview_report(report, *, actor, payload=None):
                     "Choose the final status."
                 )
             if result.status_conflict:
-                model_errors.append(result.status_conflict)
+                result.add_field_error("status", result.status_conflict)
         status_changed = explicit and (
             not previous
             or explicit != before.get("status")
@@ -1626,7 +1652,9 @@ def preview_report(report, *, actor, payload=None):
             facts.append(["status", model_id, miniature.status, final_status])
         disposition = str(raw.get("equipment", "keep"))
         if disposition not in {"keep", "stash", "lost"}:
-            model_errors.append("Choose what happens to this model's equipment.")
+            result.add_field_error(
+                "equipment", "Choose what happens to this model's equipment."
+            )
             disposition = "keep"
         if final_status != Status.DEAD:
             # The choice only applies to a dead model. The draft keeps it,
@@ -1639,8 +1667,9 @@ def preview_report(report, *, actor, payload=None):
             before.get("equipment", "keep") != "keep"
             and disposition != before["equipment"]
         ):
-            model_errors.append(
-                "Equipment already moved or lost cannot be reversed by this report. Correct it separately."
+            result.add_field_error(
+                "equipment",
+                "Equipment already moved or lost cannot be reversed by this report. Correct it separately.",
             )
         gear = [
             n.assignment
@@ -1724,7 +1753,9 @@ def preview_report(report, *, actor, payload=None):
         facts.append(["model-counters", model_id, sorted(held_ids)])
         note = str(raw.get("note") or "").replace("\r\n", "\n").strip()
         if len(note) > MAX_NOTE:
-            model_errors.append(f"Keep the note to {MAX_NOTE:,} characters or fewer.")
+            result.add_field_error(
+                "note", f"Keep the note to {MAX_NOTE:,} characters or fewer."
+            )
         result.note = note
         result.note_recorded = recorded_notes.get(model_id, "")
         inputs["models"].append(

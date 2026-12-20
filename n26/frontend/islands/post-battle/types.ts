@@ -66,6 +66,9 @@ export type ReportModel = {
     noteHelp: string;
     noteLimit: number;
     errors: string[];
+    fieldErrors: Partial<
+        Record<"xp" | "status" | "note" | "equipment", string[]>
+    >;
 };
 export type ReportDisplay = {
     reportId: string;
@@ -73,6 +76,7 @@ export type ReportDisplay = {
     lead: string;
     breadcrumbs: { label: string; href?: string }[];
     participationConfirmed: boolean;
+    participationError?: string;
     applied: boolean;
     correcting: boolean;
     receiptHref: string;
@@ -127,6 +131,10 @@ export type PostBattleProps = ReportDisplay & {
     initialConflict?: boolean;
     currentDisplay?: ReportDisplay;
     submissionKey?: string;
+    pageTitle: string;
+    headingRef?: import("react").Ref<HTMLHeadingElement>;
+    onRead?: (url: string) => void;
+    onBlocked?: (blocked: boolean) => void;
     onNavigate?: (url: string) => void;
     onReload?: () => void;
 };

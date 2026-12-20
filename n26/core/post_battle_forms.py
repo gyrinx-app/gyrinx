@@ -510,7 +510,7 @@ def editor_models(
                 # A model that cannot take XP keeps its recorded award, so
                 # an old or stray value never blocks the rest of the report.
                 xp=(
-                    values.get("xp", "")
+                    str(values.get("xp", ""))
                     if model.xp_available
                     else str(model.xp_recorded or "")
                 ),
@@ -816,9 +816,6 @@ def receipt_models(receipt):
     return models
 
 
-RECEIPT_CORRECT_FORM = "n26-correct-results"
-
-
 def _receipt_model(model):
     return {
         "name": model["name"],
@@ -882,18 +879,27 @@ def receipt_page(report, revision, *, stake, may_edit):
             {"label": report.reference or "Post-battle report"},
         ]
         lead = date_format(report.date, "j M Y")
-    if not may_edit:
+    if not may_edit or revision.sequence != report.latest_sequence:
         correction = None
     elif report.state == PostBattleReport.State.DRAFT:
         correction = {
             "kind": "continue",
+            "generation": str(report.generation),
             "href": reverse("n26-post-battle-editor", args=[report.pk]),
         }
     else:
-        correction = {"kind": "correct", "formId": RECEIPT_CORRECT_FORM}
+        correction = {
+            "kind": "correct",
+            "href": reverse("n26-post-battle-correct", args=[report.pk]),
+            "generation": str(report.generation),
+        }
     credits_after = receipt.get("credits_after")
     return {
         "title": "Recorded results",
+        "reportId": str(report.pk),
+        "receiptHref": reverse("n26-post-battle-receipt", args=[report.pk]),
+        "sequence": revision.sequence,
+        "latestSequence": report.latest_sequence,
         "lead": lead,
         "gangHref": gang_href,
         "recorded": (
@@ -948,7 +954,9 @@ def receipt_page(report, revision, *, stake, may_edit):
                 ),
                 "current": previous.sequence == revision.sequence,
             }
-            for previous in report.revisions.only("sequence")
+            for previous in report.revisions.filter(
+                sequence__lte=report.latest_sequence
+            ).only("sequence")
         ],
         "correction": correction,
     }

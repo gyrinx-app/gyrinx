@@ -546,15 +546,17 @@ class TestBothReportsAgree:
 def stake_text(response):
     document = BeautifulSoup(response.content, "html.parser")
     if document.select_one('[data-react-name="post-battle"]'):
+        if "revisions" in editor_props(response):
+            recorded = receipt_props(response)["stake"]
+            assert recorded is not None
+            return " ".join(
+                recorded[key] for key in ("label", "name", "outcome", "note")
+            )
         territory = editor_props(response)["territory"]
         assert territory is not None
         return " ".join(
             territory[key] for key in ("name", "outcome", "currentHolder", "note")
         )
-    if document.select_one('[data-react-name="post-battle-receipt"]'):
-        recorded = receipt_props(response)["stake"]
-        assert recorded is not None
-        return " ".join(recorded[key] for key in ("label", "name", "outcome", "note"))
     stake = response.context["page"]["stake"]
     assert stake is not None
     return f"{stake['label']} {stake['name']} · {stake['outcome']} {stake['note']}"
