@@ -20,7 +20,11 @@ Pass xp and xp_target separately. A single joined string cannot mute the target 
     class=""
 />
 
-<div class="overflow-x-auto {{ class }}">
+<div class="overflow-x-auto
+            {% if layout == 'book' and type_line %}
+                @container/stats @max-sm/stats:[&_th]:px-1 @max-sm/stats:[&_td]:px-1
+            {% endif %}
+            {{ class }}">
     <table class="w-full border-collapse text-sm">
         {% if layout == "book" %}
 

@@ -218,7 +218,7 @@ function Information({
 }: {
     text: string;
     explanation: string;
-    suffix?: string;
+    suffix?: ReactNode;
     plain?: boolean;
 }) {
     return explanation ? (
@@ -377,8 +377,8 @@ function CardActions({
         </span>
     );
 }
-function Names({ lines }: { lines: Line[] }) {
-    if (!lines.length) return <>—</>;
+function Names({ lines, suffix }: { lines: Line[]; suffix?: ReactNode }) {
+    if (!lines.length) return <>—{suffix}</>;
     const interactive = lines.some(
         (line) => line.actions?.length || line.tiers?.length,
     );
@@ -401,7 +401,7 @@ function Names({ lines }: { lines: Line[] }) {
                                     ? line.explanation
                                         ? ",\u00a0"
                                         : ", "
-                                    : ""
+                                    : suffix
                             }
                         />
                         <TierControls choices={line.tiers} />
@@ -585,12 +585,6 @@ function DetailPart({ part }: { part: Part }) {
                 {!part.prompt && part.control && (
                     <ChoiceDismiss choice={part.control} />
                 )}
-            </span>
-        );
-    if (part.kind === "names")
-        return (
-            <span className={recipe.names}>
-                <Names lines={part.lines} />
             </span>
         );
     if (
@@ -974,7 +968,11 @@ export function ModelCardBody(props: ModelPreviewProps) {
                                                 </td>
                                                 <td className={recipe.xpCell}>
                                                     {props.xpTarget !== "" ? (
-                                                        <>
+                                                        <span
+                                                            className={
+                                                                recipe.xpPair
+                                                            }
+                                                        >
                                                             <Information
                                                                 plain
                                                                 text={String(
@@ -1002,7 +1000,7 @@ export function ModelCardBody(props: ModelPreviewProps) {
                                                                     explanation="Target"
                                                                 />
                                                             </span>
-                                                        </>
+                                                        </span>
                                                     ) : (
                                                         props.xp
                                                     )}
@@ -1043,6 +1041,17 @@ export function ModelCardBody(props: ModelPreviewProps) {
                             {row.parts.map((part, partIndex) => {
                                 const Tag =
                                     part.kind === "gear" ? "div" : "span";
+                                const separator = partIndex <
+                                    row.parts.length - 1 && (
+                                    <span
+                                        className={recipe.separator}
+                                        aria-hidden={
+                                            part.kind === "names" || undefined
+                                        }
+                                    >
+                                        ,
+                                    </span>
+                                );
                                 return (
                                     <Tag
                                         key={part.key || partIndex}
@@ -1052,7 +1061,15 @@ export function ModelCardBody(props: ModelPreviewProps) {
                                                 : recipe.part
                                         }
                                     >
-                                        {part.kind === "gear" ? (
+                                        {part.kind === "names" ? (
+                                            // The final name can itself be a tooltip. Keep its comma inside the trigger.
+                                            <span className={recipe.names}>
+                                                <Names
+                                                    lines={part.lines}
+                                                    suffix={separator}
+                                                />
+                                            </span>
+                                        ) : part.kind === "gear" ? (
                                             // The value is the flex item, so the box baseline stays on its first line.
                                             <div className={recipe.names}>
                                                 <DetailPart part={part} />
@@ -1060,11 +1077,7 @@ export function ModelCardBody(props: ModelPreviewProps) {
                                         ) : (
                                             <DetailPart part={part} />
                                         )}
-                                        {partIndex < row.parts.length - 1 && (
-                                            <span className={recipe.separator}>
-                                                ,
-                                            </span>
-                                        )}
+                                        {part.kind !== "names" && separator}
                                     </Tag>
                                 );
                             })}

@@ -4,6 +4,7 @@ Typed members of a composed row. Grouping happens in Python; every source keeps
 its own name, provenance and controls. slot_style retains the gang detail-list
 choice presentation. Card mode and htmx are supplied by the surrounding card.
 Keep each separator with its source so it cannot wrap onto a line on its own.
+A name list can span lines. Its comma belongs beside the final name.
 Gear and asset groups use an inline flex box, and the value sits in a child
 that can shrink. An inline-block's baseline is its last line. The card grid
 aligns the label to that baseline, so wrapped text is drawn across the row above.
@@ -26,7 +27,7 @@ aligns the label to that baseline, so wrapped text is drawn across the row above
         <span class="inline-flex max-w-full items-baseline gap-0">
             {% if part.kind == "names" %}
                 <span class="min-w-0">
-                    <c-n26.assignable-lines :lines="part.value" :ratings="False" />
+                    <c-n26.assignable-lines :lines="part.value" :ratings="False">{% if not forloop.last %}<span class="me-2 shrink-0">,</span>{% endif %}</c-n26.assignable-lines>
                 </span>
             {% elif part.kind == "counter" %}
                 {% if campaign_style %}
@@ -50,7 +51,7 @@ aligns the label to that baseline, so wrapped text is drawn across the row above
             {% elif part.kind == "asset" %}
                 <span class="min-w-0 break-words">{{ part.value.name }}{% if part.value.income %}<span class="text-muted"> · income {{ part.value.income }}¢</span>{% endif %}</span>
             {% endif %}
-            {% if not forloop.last %}<span class="me-2 shrink-0">,</span>{% endif %}
+            {% if not forloop.last and part.kind != "names" %}<span class="me-2 shrink-0">,</span>{% endif %}
         </span>
     {% endif %}
 {% endfor %}

@@ -664,6 +664,9 @@ def model_preview_recipe():
         "typeHeader": find("th", "border-l"),
         "typeCell": find("td", "border-l", without=("tabular-nums",)),
         "xpCell": find("td", "border-l", "tabular-nums"),
+        "xpPair": find(
+            "span", "inline-flex", "items-baseline", without=("max-w-full",)
+        ),
         "muted": find("span", "text-muted", without=("text-xs",)),
         "changed": find("span", "text-accent-text"),
         "information": find("span", "cursor-help", "underline", "decoration-dotted"),
