@@ -53,6 +53,11 @@ class TestTheFigures:
             '<c-n26.wealth :sheet="sheet" lead="models" />', sheet=gang(model_count=1)
         )
         assert labels(listing)[1:] == ["R", "Cr", "Eq", "W"]
+        campaign = render(
+            '<c-n26.campaign-figures :sheet="sheet" />',
+            sheet=SimpleNamespace(gang_count=2, battles_fought=1),
+        )
+        assert labels(campaign) == ["Gangs", "Battles"]
 
     def test_only_the_unlinked_strip_needs_its_own_tab_stop(self):
         assert 'tabindex="0"' in strip()

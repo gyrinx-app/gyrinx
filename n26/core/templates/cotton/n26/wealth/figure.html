@@ -4,20 +4,21 @@
 unset wins over value. Pass it only for a true absence, never for zero.
 This figure is a dt and dd for the parent dl. Do not wrap it in another list.
 An empty href still goes through the link so a figure with no URL is not rendered as an anchor.
-The short name uses a tooltip, not a title. A title never appears without a mouse, and R is not a word.
+Use lead="trade_points" for labelled balances. Compact lists and campaign counts keep short labels.
+The tooltip spells out each label on focus or hover.
 icon draws in place of short. The full name becomes its label, because an icon alone has no accessible name.
 {% endcomment %}
 
 <c-vars lead="" short="" icon="" full="" label="" :value="0" unit="¢" unset="" href="" class="" />
 
-<div {{ attrs }} class="flex flex-col items-center {% if lead == "models" %}px-3{% else %}px-1 sm:px-2 @max-sm/figures:px-1{% endif %} {{ class }}">
-    <dt class="text-xs {% if lead == "models" %}font-semibold text-ink-900 dark:text-ink-100 {% if icon %}flex *:flex{% endif %}{% else %}flex min-h-6 items-center whitespace-nowrap font-medium text-ink-600 dark:text-ink-300{% endif %}">
+<div {{ attrs }} class="flex flex-col items-center {% if lead != "trade_points" %}px-3{% else %}px-1 sm:px-2 @max-sm/figures:px-1{% endif %} {{ class }}">
+    <dt class="text-xs {% if lead != "trade_points" %}font-semibold text-ink-900 dark:text-ink-100 {% if icon %}flex *:flex{% endif %}{% else %}flex min-h-6 items-center whitespace-nowrap font-medium text-ink-600 dark:text-ink-300{% endif %}">
         <c-ui.tooltip size="sm">
             {% if icon %}
                 <span class="flex cursor-help">
                     <c-n26.icon name="{{ icon }}" label="{{ full }}" class="size-4" stroke_width="1.8" />
                 </span>
-            {% elif lead == "models" %}
+            {% elif lead != "trade_points" %}
                 <span class="cursor-help">{{ short }}</span>
             {% elif short == "TP" %}
                 <span class="cursor-help">
@@ -32,17 +33,17 @@ icon draws in place of short. The full name becomes its label, because an icon a
     </dt>
 
     {% if unset %}
-        <dd class="{% if lead != "models" %}min-h-6 font-medium {% endif %}whitespace-nowrap text-sm text-muted">
+        <dd class="{% if lead == "trade_points" %}min-h-6 font-medium {% endif %}whitespace-nowrap text-sm text-muted">
             <c-ui.tooltip size="sm">
                 <span class="{% if not href %}cursor-help{% endif %}">
-                    <c-n26.link href="{{ href }}" tone="{% if lead == "models" %}current{% else %}accent{% endif %}">&mdash;</c-n26.link>
+                    <c-n26.link href="{{ href }}" tone="{% if lead != "trade_points" %}current{% else %}accent{% endif %}">&mdash;</c-n26.link>
                 </span>
                 <c-slot name="content">{{ unset }}</c-slot>
             </c-ui.tooltip>
         </dd>
     {% else %}
-        <dd class="{% if lead != "models" %}min-h-6 font-medium {% endif %}whitespace-nowrap text-sm tabular-nums text-ink-900 dark:text-ink-100">
-            <c-n26.link href="{{ href }}" tone="{% if lead == "models" %}current{% else %}accent{% endif %}">{{ value }}{{ unit }}</c-n26.link>
+        <dd class="{% if lead == "trade_points" %}min-h-6 font-medium {% endif %}whitespace-nowrap text-sm tabular-nums text-ink-900 dark:text-ink-100">
+            <c-n26.link href="{{ href }}" tone="{% if lead != "trade_points" %}current{% else %}accent{% endif %}">{{ value }}{{ unit }}</c-n26.link>
         </dd>
     {% endif %}
 </div>
