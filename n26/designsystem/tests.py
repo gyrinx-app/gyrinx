@@ -1062,6 +1062,7 @@ class TestVisualGallery:
                     for demo, example in zip(
                         item.demos, entry["examples"], strict=True
                     ):
+                        assert example["slug"] == demo.slug
                         assert example[
                             "preview"
                         ] == f"/n26/design/example/{item.slug}/{demo.slug}/" + (

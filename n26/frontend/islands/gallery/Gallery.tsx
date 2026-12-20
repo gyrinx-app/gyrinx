@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState } from "react";
+import {
+    useEffect,
+    useId,
+    useRef,
+    useState,
+    type MouseEvent as ReactMouseEvent,
+} from "react";
+import { QUERY_CHANGE, useQuerySearch } from "../../runtime/useQueryHref";
 import {
     Button,
     Icon,
@@ -10,6 +17,7 @@ import {
 } from "../../ui";
 
 type Example = {
+    slug: string;
     title: string;
     preview: string;
     source: string;
@@ -40,6 +48,47 @@ export type GalleryProps = {
     single?: boolean;
 };
 
+function plainClick(event: MouseEvent | ReactMouseEvent) {
+    return (
+        event.button === 0 &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey &&
+        !event.altKey
+    );
+}
+
+function exampleAnchor(entry: Entry) {
+    const id = `example:${entry.name}`;
+    return entry.showTitle || entry.implementation
+        ? `${id}:${entry.examples[0].slug}`
+        : id;
+}
+
+function rememberExample(event: ReactMouseEvent) {
+    if (
+        event.defaultPrevented ||
+        !plainClick(event) ||
+        !(event.target instanceof Element)
+    )
+        return;
+    const link = event.target.closest<HTMLAnchorElement>("a[href]");
+    if (!link || (link.target && link.target !== "_self")) return;
+    const card = link.closest<HTMLElement>('[id^="example:"]');
+    if (!card) return;
+
+    // A shared URL keeps the example. Only this history entry keeps its offset.
+    const galleryReturn = {
+        anchor: card.id,
+        top: card.getBoundingClientRect().top,
+    };
+    history.replaceState(
+        { ...history.state, galleryReturn },
+        "",
+        `#${card.id}`,
+    );
+}
+
 // Each example has its own IDs, form, viewport and island lifecycle. Measure
 // the content, not the document, so a shorter state can shrink the frame too.
 function Preview({
@@ -69,14 +118,7 @@ function Preview({
 
         const keepForm = (event: Event) => event.preventDefault();
         const keepLink = (event: MouseEvent) => {
-            if (
-                event.button !== 0 ||
-                event.ctrlKey ||
-                event.metaKey ||
-                event.shiftKey ||
-                event.altKey
-            )
-                return;
+            if (!plainClick(event)) return;
             const link = (event.target as Element).closest<HTMLAnchorElement>(
                 "a[href]",
             );
@@ -182,9 +224,21 @@ function Preview({
     );
 }
 
-function ExampleCard({ entry, level }: { entry: Entry; level: 2 | 3 | 4 }) {
-    const [selected, setSelected] = useState(0);
-    const example = entry.examples[selected];
+function ExampleCard({
+    entry,
+    level,
+    query,
+}: {
+    entry: Entry;
+    level: 2 | 3 | 4;
+    query?: URLSearchParams;
+}) {
+    const multiple = entry.examples.length > 1;
+    const key = `example.${entry.name}`;
+    const selected = query?.get(key);
+    const example =
+        entry.examples.find((item) => item.slug === selected) ??
+        entry.examples[0];
     if (!example) {
         return (
             <article className="min-w-0 space-y-2 rounded-box border border-box-border p-4">
@@ -195,20 +249,30 @@ function ExampleCard({ entry, level }: { entry: Entry; level: 2 | 3 | 4 }) {
             </article>
         );
     }
+    function select(slug: string) {
+        const url = new URL(window.location.href);
+        if (slug === entry.examples[0].slug) url.searchParams.delete(key);
+        else url.searchParams.set(key, slug);
+        url.hash = exampleAnchor(entry);
+        history.replaceState(history.state, "", url);
+        window.dispatchEvent(new Event(QUERY_CHANGE));
+    }
+
     const title = [entry.name, example.title, entry.implementation]
         .filter(Boolean)
         .join(" · ");
-    const multiple = entry.examples.length > 1;
     const codeLabel = entry.implementation
         ? "Code"
         : `${example.implementation} code`;
     return (
         <article
+            id={entry.implementation ? undefined : exampleAnchor(entry)}
+            tabIndex={entry.implementation ? undefined : -1}
             data-paired={entry.implementation || undefined}
             data-wide={
                 entry.fullWidth && !entry.implementation ? "" : undefined
             }
-            className="min-w-0 rounded-box border border-box-border data-wide:col-span-full md:data-paired:row-span-2 md:data-paired:grid md:data-paired:grid-rows-subgrid"
+            className="min-w-0 scroll-mt-20 rounded-box border border-box-border data-wide:col-span-full md:data-paired:row-span-2 md:data-paired:grid md:data-paired:grid-rows-subgrid lg:scroll-mt-6"
         >
             <div className="space-y-1.5 rounded-t-box border-b border-box-border bg-surface px-4 py-2">
                 <div className="flex flex-wrap items-center gap-x-3">
@@ -267,13 +331,11 @@ function ExampleCard({ entry, level }: { entry: Entry; level: 2 | 3 | 4 }) {
                         aria-label={`Example for ${entry.name}`}
                         controlSize="sm"
                         className="min-w-0"
-                        value={selected}
-                        onChange={(event) =>
-                            setSelected(event.target.selectedIndex)
-                        }
+                        value={example.slug}
+                        onChange={(event) => select(event.target.value)}
                     >
-                        {entry.examples.map((item, index) => (
-                            <option key={item.preview} value={index}>
+                        {entry.examples.map((item) => (
+                            <option key={item.slug} value={item.slug}>
                                 {item.title}
                             </option>
                         ))}
@@ -296,7 +358,9 @@ function ExampleCard({ entry, level }: { entry: Entry; level: 2 | 3 | 4 }) {
                 src={example.preview}
                 focused={Boolean(entry.showTitle || entry.implementation)}
                 html={
-                    selected === 0 ? (entry.document ?? undefined) : undefined
+                    example === entry.examples[0]
+                        ? (entry.document ?? undefined)
+                        : undefined
                 }
             />
         </article>
@@ -304,19 +368,34 @@ function ExampleCard({ entry, level }: { entry: Entry; level: 2 | 3 | 4 }) {
 }
 
 export function Gallery({ groups, single }: GalleryProps) {
-    // Examples above the requested family change height as their frames load.
-    // Keep the heading in place until the reader takes over.
+    const gallery = useRef<HTMLDivElement>(null);
+    const query = new URLSearchParams(useQuerySearch());
+
+    // Frames above the destination change height as they load.
+    // Keep it in place until the reader takes over.
     useEffect(() => {
         // The reader may already be using the catalogue before this island mounts.
         if (document.activeElement !== document.body) return;
         const anchor = window.location.hash.slice(1);
-        if (!groups.some((group) => group.anchor === anchor)) return;
+        if (
+            !anchor.startsWith("example:") &&
+            !groups.some((group) => group.anchor === anchor)
+        )
+            return;
         const target = document.getElementById(anchor);
-        if (!target?.parentElement) return;
+        if (!target || !gallery.current?.contains(target)) return;
 
         target.focus({ preventScroll: true });
-        const observer = new ResizeObserver(() => target.scrollIntoView());
-        observer.observe(target.parentElement);
+        const saved = history.state?.galleryReturn;
+        const observer = new ResizeObserver(() => {
+            if (saved?.anchor === anchor) {
+                window.scrollBy(
+                    0,
+                    target.getBoundingClientRect().top - saved.top,
+                );
+            } else target.scrollIntoView();
+        });
+        observer.observe(gallery.current);
         const events = new AbortController();
         const stop = () => {
             observer.disconnect();
@@ -335,7 +414,7 @@ export function Gallery({ groups, single }: GalleryProps) {
     }, [groups]);
 
     return (
-        <Stack spacing="page">
+        <Stack spacing="page" ref={gallery} onClick={rememberExample}>
             {groups.map((group) => (
                 <section
                     key={group.anchor}
@@ -363,8 +442,10 @@ export function Gallery({ groups, single }: GalleryProps) {
                                     <div
                                         key={react.examples[0].preview}
                                         role="group"
+                                        id={exampleAnchor(react)}
+                                        tabIndex={-1}
                                         aria-label={react.examples[0].title}
-                                        className="grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-x-4 md:gap-y-0"
+                                        className="grid scroll-mt-20 grid-cols-1 gap-2 md:grid-cols-2 md:gap-x-4 md:gap-y-0 lg:scroll-mt-6"
                                     >
                                         <SectionHeading
                                             level={single ? 2 : 3}
@@ -407,6 +488,7 @@ export function Gallery({ groups, single }: GalleryProps) {
                                         }
                                         level={single ? 2 : 3}
                                         entry={entry}
+                                        query={query}
                                     />
                                 ))}
                             </div>

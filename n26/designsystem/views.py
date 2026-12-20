@@ -166,6 +166,7 @@ def _gallery_entry(request, samples, component, example=None, implementation="")
         ),
         "examples": [
             {
+                "slug": demo.slug,
                 "title": demo.title,
                 "implementation": (
                     "React" if demo.react_example and not cotton_demo else "Cotton"
