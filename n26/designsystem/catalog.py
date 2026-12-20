@@ -311,10 +311,17 @@ FAMILIES = (
             "action-links",
             "button-group",
             "action-bar",
+            "bulk-selection",
             "form-actions",
             "filter-form",
             "owned-actions",
         ),
+        scope="Controls",
+    ),
+    Family(
+        COMPOSITIONS,
+        "Editing numbers",
+        ("counter-adjustment",),
         scope="Controls",
     ),
     Family(
@@ -1948,6 +1955,29 @@ def _by_slug() -> dict[str, Component]:
                 template="n26/payment_figures.html",
                 react_adapters=("PaymentFigures",),
                 summary="Available balance and price for one payment resource.",
+            ),
+            Component(
+                slug="bulk-selection",
+                react_only=("BulkSelection",),
+                summary="Select or clear a whole list and see how many options are selected.",
+                notes=(
+                    "Use BulkSelection above one set of checkboxes, as on the campaign "
+                    "asset form. Give the group a label such as ‘Select all assets’. "
+                    "Use the same list for both counts and the All and None actions. "
+                    "A dash in the first checkbox marks a partial selection."
+                ),
+            ),
+            Component(
+                slug="counter-adjustment",
+                react_only=("CounterAdjustment", "CounterChangeField"),
+                summary="Preview a change to a gang or fighter counter before saving.",
+                notes=(
+                    "Omit page from CounterAdjustment to preview changes without saving. "
+                    "Pass the displayed total as value and the stored amount as recorded. "
+                    "Contributions stay in the total when the recorded amount reaches "
+                    "its minimum. Use CounterChangeField with useCounterChange when "
+                    "a dialog also needs the pending change, as in Fighter Edit."
+                ),
             ),
             Component(
                 slug="filter-form",

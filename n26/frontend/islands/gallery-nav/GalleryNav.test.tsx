@@ -18,7 +18,7 @@ const component = (slug: string, group: string, extra = {}) => ({
 
 const props: GalleryNavProps = {
     standalone: [
-        { label: "BulkSelection", href: "/n26/design/react/ui/#BulkSelection" },
+        { label: "ReorderItem", href: "/n26/design/react/ui/#ReorderItem" },
     ],
     pages: [
         { label: "Overview", href: "/n26/design/", current: false },
@@ -188,18 +188,16 @@ describe("gallery nav", () => {
         expect(screen.queryByText("Inside a form with validation")).toBeNull();
     });
 
-    it("finds React components without a Cotton entry by import name", async () => {
+    it("finds React exports without a component page by import name", async () => {
         const user = userEvent.setup();
         render(<GalleryNav {...props} />);
-        expect(
-            screen.queryByRole("link", { name: "BulkSelection" }),
-        ).toBeNull();
-        await user.type(filter(), "bulkselection");
+        expect(screen.queryByRole("link", { name: "ReorderItem" })).toBeNull();
+        await user.type(filter(), "reorderitem");
         expect(
             screen
-                .getByRole("link", { name: "BulkSelection" })
+                .getByRole("link", { name: "ReorderItem" })
                 .getAttribute("href"),
-        ).toBe("/n26/design/react/ui/#BulkSelection");
+        ).toBe("/n26/design/react/ui/#ReorderItem");
         expect(screen.queryByText(/Nothing matches/)).toBeNull();
     });
 
