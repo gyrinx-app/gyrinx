@@ -27,7 +27,7 @@ from n26.tests.sandbox.actions import (
     hire_with_option,
     offer_option,
 )
-from n26.tests.test_react_helpers import equip_props
+from n26.tests.test_react_helpers import equip_props, fighter_edit_props
 
 pytestmark = pytest.mark.django_db
 
@@ -534,7 +534,7 @@ class TestRatingOverrideMarker:
         elif route == "n26-equip":
             card = equip_props(response)["model"]["card"]
         else:
-            card = island_props(response.content, "model-options")["card"]
+            card = fighter_edit_props(response)["card"]
         assert card["name"] == "Vex" and card["rating"] == 170
         assert card["stored"]["ratingOverride"] == {
             "name": "Vex",

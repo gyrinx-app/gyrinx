@@ -322,6 +322,11 @@ FIGHTER_SCREENS = {
 FIGHTER_FALLBACK = "n26-equip"
 
 
+def model_navigation_key(user, gang):
+    """Keep all three model tabs in the same player and gang, including older Equip pages."""
+    return f"equip:{user.pk}:{gang.pk}"
+
+
 def model_screen_tabs(miniature, active):
     """The screens one model owns, as a strip of link-tabs.
 

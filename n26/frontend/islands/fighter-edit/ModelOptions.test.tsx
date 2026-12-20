@@ -5,6 +5,7 @@ import { card } from "../../test/modelCard";
 import { ModelOptions, type ModelOptionsProps } from "./ModelOptions";
 
 const props: ModelOptionsProps = {
+    navigationKey: "equip:actor:gang",
     name: "Vex",
     role: "Ganger",
     owner: { name: "agent", badge: null },

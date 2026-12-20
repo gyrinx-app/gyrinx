@@ -38,7 +38,7 @@ from n26.tests.sandbox.actions import (
     targets_every_model,
     targets_model,
 )
-from n26.tests.test_react_helpers import equip_props, fighter_edit_props, island_props
+from n26.tests.test_react_helpers import equip_props, fighter_edit_props
 
 pytestmark = pytest.mark.django_db
 
@@ -786,7 +786,7 @@ class TestMovingOneWithoutReloading:
             card = (
                 equip_props(response)["model"]["card"]
                 if route == "n26-equip"
-                else island_props(response, "model-options")["card"]
+                else fighter_edit_props(response)["card"]
             )
             parts = [
                 part

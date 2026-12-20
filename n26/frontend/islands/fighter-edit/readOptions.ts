@@ -1,3 +1,4 @@
+import { SignInRequired } from "../../equipment/equipmentRead";
 import { isModelScreen } from "../../ui";
 import type { ModelOptionsProps } from "./ModelOptions";
 
@@ -9,35 +10,38 @@ function local(href: unknown) {
     );
 }
 
+type Source = Pick<ModelOptionsProps, "navigationKey" | "gangHref"> & {
+    previousKey?: string;
+};
+
 // A response with the wrong fighter or credentials must never replace the
 // active form, even when the same user has several fighters with the same name.
 function matches(
     data: unknown,
-    page: ModelOptionsProps,
+    page: Source,
     href: string,
 ): data is ModelOptionsProps {
     if (!isModelScreen(data)) return false;
     const next = data as ModelOptionsProps;
     const { values, figures, modelKey } = next;
-    const scope = page.recoveryKey.slice(
-        0,
-        page.recoveryKey.lastIndexOf(":") + 1,
-    );
+    const [scope, actor, gang] = page.navigationKey.split(":");
     if (
         next.action !== href ||
-        (href === page.action &&
-            (modelKey !== page.modelKey ||
-                next.commandHref !== page.commandHref)) ||
-        !local(next.commandHref) ||
+        scope !== "equip" ||
+        !actor ||
+        !gang ||
+        next.navigationKey !== page.navigationKey ||
+        !href.endsWith("/" + modelKey + "/options/") ||
+        next.commandHref !== href + "command/" ||
         !local(next.signInHref) ||
         !local(next.recoveryHref) ||
         next.gangHref !== page.gangHref ||
-        values?.gang !== page.values.gang ||
+        values?.gang !== gang ||
         typeof modelKey !== "string" ||
         !modelKey ||
         data.card.stored.id !== modelKey ||
         data.switcher.current !== href ||
-        next.recoveryKey !== scope + modelKey ||
+        next.recoveryKey !== `model-options:${actor}:${gang}:${modelKey}` ||
         next.recoveryOnly ||
         next.removed ||
         next.conflict ||
@@ -49,7 +53,7 @@ function matches(
         !values.snapshot ||
         typeof values.request_key !== "string" ||
         !values.request_key ||
-        values.request_key === page.values.request_key ||
+        values.request_key === page.previousKey ||
         typeof values.selection_label !== "string" ||
         typeof values.selection !== "string" ||
         !next.errors ||
@@ -113,7 +117,7 @@ function matches(
 }
 
 export async function readOptions(
-    page: ModelOptionsProps,
+    page: Source,
     href: string,
     signal: AbortSignal,
 ) {
@@ -123,9 +127,11 @@ export async function readOptions(
         headers: { Accept: "application/json" },
         cache: "no-store",
         credentials: "same-origin",
-        redirect: "error",
+        redirect: "manual",
         signal,
     });
+    if (response.type === "opaqueredirect" || response.status === 401)
+        throw new SignInRequired();
     if (
         response.status !== 200 ||
         !response.headers.get("Content-Type")?.includes("application/json")

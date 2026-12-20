@@ -11,7 +11,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { card, model } from "../../test/modelCard";
 import { captureSuccessToasts } from "../../test/toasts";
 import type { ModelOptionsProps } from "./ModelOptions";
-import { OptionsScreen } from "./OptionsScreen";
+import { ModelScreens } from "./ModelScreens";
 
 const href = (name: string) => "/fighters/" + name + "/options/";
 function page(name = "Vex", version = 1, checked = false): ModelOptionsProps {
@@ -19,6 +19,7 @@ function page(name = "Vex", version = 1, checked = false): ModelOptionsProps {
     const rating = checked ? 60 : 35;
     return {
         modelKey: name,
+        navigationKey: "equip:actor:gang",
         name,
         role: "Ganger",
         owner: { name: "agent", badge: null },
@@ -43,7 +44,11 @@ function page(name = "Vex", version = 1, checked = false): ModelOptionsProps {
         },
         card: { ...card, name, rating, stored: { ...card.stored, id: name } },
         tabs: [
-            { label: "Edit", href: "/edit/" + name + "/", current: false },
+            {
+                label: "Edit",
+                href: "/fighters/" + name + "/edit/",
+                current: false,
+            },
             { label: "Options", href: action, current: true },
         ],
         switcher: {
@@ -77,7 +82,7 @@ function page(name = "Vex", version = 1, checked = false): ModelOptionsProps {
         conflict: null,
         action,
         recoveryHref: action + "?recover=1",
-        back: "/edit/" + name + "/",
+        back: "/fighters/" + name + "/edit/",
         commandHref: action + "command/",
         signInHref: "/login/?next=" + action,
         csrfToken: "token-" + name + version,
@@ -124,7 +129,7 @@ function open(props = start) {
     history.replaceState(null, "", props.action);
     const navigate = vi.fn();
     const { unmount } = render(
-        <OptionsScreen {...props} onNavigate={navigate} />,
+        <ModelScreens {...props} onNavigate={navigate} />,
     );
     const user = userEvent.setup();
     async function choose(name: string) {
@@ -133,8 +138,8 @@ function open(props = start) {
     }
     return { user, choose, navigate, unmount };
 }
-async function pop(name: string, index: number) {
-    const state = { optionsPosition: index };
+async function pop(name: string) {
+    const state = { htmx: false };
     await act(async () => {
         history.replaceState(state, "", href(name));
         window.dispatchEvent(new PopStateEvent("popstate", { state }));
@@ -295,12 +300,12 @@ test("keeps an unsaved draft on its own fighter across switches, Back and Forwar
     await choose("Flux");
     await screen.findByText(/offers no options/);
     expect(screen.queryByRole("button", { name: "Save options" })).toBeNull();
-    await pop("Rook", 1);
+    await pop("Rook");
     expect(pick().checked).toBe(true);
-    await pop("Vex", 0);
+    await pop("Vex");
     expect(pick().checked).toBe(true);
     expect(document.title).toBe("Vex options | Gyrinx");
-    await pop("Rook", 1);
+    await pop("Rook");
     expect(pick().checked).toBe(true);
     await user.click(save());
     await screen.findByText(paid);
@@ -354,6 +359,39 @@ test("reviews the current selection after a concurrent save", async () => {
     expect(api).toHaveBeenCalledTimes(2);
     expect(writes(api)).toHaveLength(1);
 });
+test("Back and the other tabs keep a lost save on its recovery URL until the read succeeds", async () => {
+    const api = network(
+        new Error("lost response"),
+        { ...saved(paid), replayed: true },
+        new Error("offline"),
+        page("Vex", 2, true),
+    );
+    const { user } = open();
+    await user.click(pick());
+    await user.click(save());
+    await screen.findByRole("button", { name: "Retry save" });
+    async function tryToLeave() {
+        await user.click(screen.getByRole("link", { name: "Edit" }));
+        await act(async () => {
+            history.replaceState({}, "", "/fighters/Rook/equip/");
+            window.dispatchEvent(new PopStateEvent("popstate"));
+        });
+        expect(location.pathname + location.search).toBe(start.recoveryHref);
+    }
+    await tryToLeave();
+    expect(api).toHaveBeenCalledTimes(1);
+    await user.click(button("Retry save"));
+    await screen.findByRole("button", { name: "Retry load" });
+    await tryToLeave();
+    expect(api).toHaveBeenCalledTimes(3);
+    await user.click(button("Retry load"));
+    await screen.findByText(paid);
+    expect(location.pathname + location.search).toBe(start.action);
+    expect(api).toHaveBeenCalledTimes(4);
+    expect(writes(api)).toHaveLength(2);
+    expect([...writes(api)[0]]).toEqual([...writes(api)[1]]);
+});
+
 test("a cancelled fighter read leaves the original form, draft and address intact", async () => {
     const api = network(new Error("offline"));
     const { user, choose } = open();
@@ -381,7 +419,7 @@ test("ignores an older switch response after a history visit", async () => {
     const { choose } = open();
     await choose("Rook");
     await choose("Flux");
-    await pop("Vex", 0);
+    await pop("Vex");
     await act(async () => resolve(json(page("Flux"))));
     expect(api.mock.calls[1][1].signal?.aborted).toBe(true);
     expect(document.title).toBe("Vex options | Gyrinx");

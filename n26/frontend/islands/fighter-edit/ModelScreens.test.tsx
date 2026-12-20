@@ -12,6 +12,7 @@ import { model } from "../../test/modelCard";
 import { here, json, props, recoveryKey } from "./fixtures";
 import { ModelScreens } from "./ModelScreens";
 import type { FighterEditProps } from "./types";
+import type { ModelOptionsProps } from "./ModelOptions";
 
 const equip = "/n26/fighters/vex/equip/";
 const other = "/n26/fighters/rook/edit/";
@@ -581,4 +582,192 @@ test("a slow equipment read cannot replace a more recent history visit", async (
     expect(document.activeElement).toBe(heading);
     expect(location.pathname).toBe(other);
     expect(screen.queryByRole("searchbox")).toBeNull();
+});
+
+const optionsHref = "/n26/fighters/vex/options/";
+const allTabs = [
+    ...props().tabs,
+    { label: "Options", href: optionsHref, current: false },
+];
+const allScreens = { ...props(), tabs: allTabs };
+const allGear = {
+    ...equipment,
+    model: {
+        ...equipment.model,
+        tabs: allTabs.map((tab) => ({ ...tab, current: tab.href === equip })),
+    },
+};
+
+function optionsPage(version: number, checked = false): ModelOptionsProps {
+    const {
+        id,
+        name,
+        role,
+        owner,
+        gangName,
+        gangHref,
+        navigationKey,
+        figures,
+        card,
+    } = allScreens;
+    return {
+        modelKey: id,
+        name,
+        role,
+        owner,
+        gangName,
+        gangHref,
+        navigationKey,
+        figures,
+        card: { ...card, rating: checked ? 60 : 35 },
+        tabs: allTabs.map((tab) => ({
+            ...tab,
+            current: tab.href === optionsHref,
+        })),
+        switcher: { ...model.switcher, current: optionsHref, items: [] },
+        groups: [
+            {
+                key: "gear",
+                visible: true,
+                choose: "any",
+                options: [
+                    { key: "blade", name: "Chainsword", price: 25, checked },
+                ],
+            },
+        ],
+        values: {
+            gang: "gang",
+            selection: checked ? '["blade"]' : "[]",
+            selection_label: checked ? "Chainsword" : "",
+            snapshot: "snapshot-" + version,
+            request_key: "request-" + version,
+        },
+        action: optionsHref,
+        commandHref: optionsHref + "command/",
+        back: here,
+        recoveryHref: optionsHref + "?recover=1",
+        recoveryKey: "model-options:player:gang:vex",
+        signInHref: "/accounts/login/",
+        csrfToken: "token-" + version,
+        conflict: null,
+        errors: {},
+        messages: [],
+    };
+}
+
+const blade = () =>
+    screen.getByRole<HTMLInputElement>("checkbox", { name: /Chainsword/ });
+
+test("keeps the current note and catalogue while saving options from Edit", async () => {
+    const confirmation = {
+        modelKey: "vex",
+        gang: "gang",
+        requestKey: "request-1",
+        nextUrl: optionsHref,
+        replayed: false,
+        message: "Options saved. 25¢ charged.",
+    };
+    const fetcher = responder(
+        json(optionsPage(1)),
+        display(allGear),
+        json(optionsPage(2)),
+        json(confirmation),
+        json(optionsPage(3, true)),
+        display(allGear),
+        display(allScreens),
+    );
+    render(<ModelScreens {...allScreens} />);
+    change("Notes", "Stand by the gate.");
+    await userEvent.click(link("Options"));
+    await userEvent.click(
+        await screen.findByRole("checkbox", { name: /Chainsword/ }),
+    );
+    await userEvent.click(link("Equip"));
+    const search = await screen.findByRole("searchbox");
+    fireEvent.change(search, { target: { value: "Autogun" } });
+    await userEvent.click(link("Options"));
+    await screen.findByText("Unsaved choices");
+    expect(blade().checked).toBe(true);
+    await userEvent.click(button("Save options"));
+    await screen.findByText(confirmation.message);
+    expect(blade().checked).toBe(true);
+    expect(screen.getByText("60¢")).toBeTruthy();
+    const writes = fetcher.mock.calls.filter(
+        ([, init]) => init.method === "POST",
+    );
+    expect(writes).toHaveLength(1);
+    expect(writes[0][0]).toBe(optionsHref + "command/?inline=1");
+    expect(
+        Object.fromEntries(writes[0][1].body as URLSearchParams),
+    ).toMatchObject({
+        snapshot: "snapshot-1",
+        request_key: "request-1",
+        csrfmiddlewaretoken: "token-2",
+        selection: '["blade"]',
+    });
+    visit(equip);
+    expect((await screen.findByRole<HTMLInputElement>("searchbox")).value).toBe(
+        "Autogun",
+    );
+    await userEvent.click(link("Edit"));
+    await screen.findByRole("textbox", { name: "Notes" });
+    expect(field("Notes").value).toBe("Stand by the gate.");
+    expect(location.pathname).toBe(here);
+    expect(fetcher).toHaveBeenCalledTimes(7);
+});
+
+test("an Options visit rejects a different player, model or destination before displaying a form", async () => {
+    const first = optionsPage(1);
+    const fetcher = responder(
+        json({ ...first, navigationKey: "equip:other:gang" }),
+        json({ ...first, modelKey: "rook" }),
+        json({ ...first, commandHref: "/n26/fighters/rook/options/command/" }),
+        json(first),
+    );
+    render(<ModelScreens {...allScreens} />);
+    change("Notes", "Keep this here.");
+    await userEvent.click(link("Options"));
+    for (let i = 0; i < 3; i++) {
+        const retry = await screen.findByRole("button", { name: "Try again" });
+        expect(location.pathname).toBe(here);
+        expect(field("Notes").value).toBe("Keep this here.");
+        expect(
+            screen.queryByRole("button", { name: "Save options" }),
+        ).toBeNull();
+        await userEvent.click(retry);
+    }
+    await screen.findByRole("button", { name: "Save options" });
+    expect(document.activeElement).toBe(
+        screen.getByRole("heading", { level: 1 }),
+    );
+    expect(location.pathname).toBe(optionsHref);
+    expect(fetcher.mock.calls.map(([, init]) => init.method)).toEqual([
+        "GET",
+        "GET",
+        "GET",
+        "GET",
+    ]);
+});
+
+test("a pending Options read cannot overwrite the destination of Back from Equip", async () => {
+    let finish!: (value: Response) => void;
+    const fetcher = vi
+        .fn()
+        .mockReturnValueOnce(
+            new Promise<Response>((resolve) => {
+                finish = resolve;
+            }),
+        )
+        .mockResolvedValueOnce(display(allScreens));
+    vi.stubGlobal("fetch", fetcher);
+    history.replaceState({}, "", equip);
+    render(<ModelScreens {...allGear} />);
+    await userEvent.click(link("Options"));
+    expect(link("Options").getAttribute("aria-busy")).toBe("true");
+    visit(here);
+    await screen.findByRole("textbox", { name: "Notes" });
+    await act(async () => finish(json(optionsPage(1))));
+    expect(fetcher.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(location.pathname).toBe(here);
+    expect(screen.queryByRole("button", { name: "Save options" })).toBeNull();
 });

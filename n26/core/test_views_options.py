@@ -103,7 +103,9 @@ class TestThePage:
         response = client.get(options_url(vex))
         page = response.context["options_props"]
         body = response.content.decode()
-        assert 'data-react-name="model-options"' in body
+        assert body.count('data-react-name="fighter-edit"') == 1
+        assert "n26/richtext" in body and "tinymce" in body
+        assert page["navigationKey"] == f"equip:{tester.pk}:{gang.pk}"
         assert 'id="n26-model-card-host"' not in body
         assert page["card"]["name"] == "Vex"
         group = next(group for group in page["groups"] if group["visible"])
@@ -616,6 +618,8 @@ def test_explicit_recovery_get_survives_removed_model_without_editable_choices(
     assert props["card"] is None
     assert props["commandHref"] == command_url(vex)
     assert props["recoveryKey"] == f"model-options:{tester.pk}:{gang.pk}:{vex.pk}"
+    assert props["navigationKey"] == f"equip:{tester.pk}:{gang.pk}"
+    assert 'data-react-name="fighter-edit"' in response.content.decode()
     assert "recover%3D1" in props["signInHref"]
     assert client.post(command_url(vex), values).status_code == (
         200 if committed else 409
@@ -713,6 +717,56 @@ def read_options(client, miniature, **params):
     return client.get(options_url(miniature), params, HTTP_ACCEPT="application/json")
 
 
+def test_all_model_tabs_show_the_same_purchase_on_entry_and_refresh(
+    client, tester, gang, ganger, armament, vex, endpoint_result
+):
+    from n26.core.models import ModelChoiceReceipt
+    from n26.tests.test_react_helpers import fighter_edit_props
+
+    client.force_login(tester)
+    tabs = [
+        reverse("n26-edit-fighter", args=[vex.pk]),
+        reverse("n26-equip", args=[vex.pk]),
+        options_url(vex),
+    ]
+    before = fighter_edit_props(client.get(tabs[2]))
+    body = before["values"] | {
+        "selection": json.dumps([option_key(ganger, armament[1])])
+    }
+    saved = endpoint_result(client.post(before["commandHref"] + "?inline=1", body))
+    assert saved["message"] == "Options saved. 25¢ charged."
+    display_urls = [
+        tabs[0],
+        reverse("n26-equip-fighter-display", args=[vex.pk]),
+        tabs[2],
+    ]
+    for index, (url, display) in enumerate(zip(tabs, display_urls, strict=True)):
+        direct = client.get(url)
+        assert "tinymce" in direct.content.decode()
+        response = client.get(display, headers={"Accept": "application/json"})
+        assert response.status_code == 200
+        assert "no-store" in response["Cache-Control"]
+        data = response.json()
+        for page in [fighter_edit_props(direct), data.get("page", data)]:
+            model = page["model"] if index == 1 else page
+            assert page["navigationKey"] == before["navigationKey"]
+            assert page["gangHref"] == before["gangHref"]
+            assert [tab["href"] for tab in model["tabs"]] == tabs
+            assert [tab["href"] for tab in model["tabs"] if tab["current"]] == [url]
+            assert model["card"]["stored"]["id"] == str(vex.pk)
+            assert model["card"]["rating"] == 80
+            assert page["figures"]["roster"]["rating"] == 80
+            assert (
+                next(i["value"] for i in page["figures"]["items"] if i["short"] == "Cr")
+                == "120¢"
+            )
+
+    assert ModelChoiceReceipt.objects.filter(gang=gang).count() == 1
+    gang.refresh_from_db()
+    assert gang.credits == 120
+    assert_reconciled(gang)
+
+
 def test_save_and_review_current_options(
     client, tester, gang, ganger, armament, vex, endpoint_result
 ):
@@ -744,6 +798,7 @@ def test_save_and_review_current_options(
         assert "no-store" in page["Cache-Control"]
         fresh = page.json()
         assert fresh["modelKey"] == saved["modelKey"]
+        assert fresh["navigationKey"] == previous["navigationKey"]
         assert fresh["recoveryKey"] == previous["recoveryKey"]
         assert fresh["values"]["request_key"] != saved["requestKey"]
         assert fresh["values"]["snapshot"] != body["snapshot"]

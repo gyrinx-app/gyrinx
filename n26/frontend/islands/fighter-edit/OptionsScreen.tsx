@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import type { ModelNavigation } from "../../equipment/types";
 import {
     Button,
     ButtonLink,
@@ -6,6 +7,7 @@ import {
     InlineGroup,
     Stack,
     showSuccessToast,
+    Text,
 } from "../../ui";
 import {
     ModelOptions,
@@ -14,21 +16,22 @@ import {
 } from "./ModelOptions";
 import { readOptions } from "./readOptions";
 
-type Visit = {
-    href: string;
-    reason: "switch" | "history" | "saved" | "review";
-    position: number;
+type Refresh = {
+    reason: "saved" | "review";
     failed?: boolean;
     retry?: boolean;
     message?: string;
     submitted?: ModelOptionsProps["values"];
 };
 
-type Draft = Pick<ModelOptionsProps, "values" | "groups">;
+export type OptionDraft = Pick<ModelOptionsProps, "values" | "groups">;
 
 // Only restore choices on their original fighter. Retain the signed snapshot
 // that was open when editing began so Django can still detect a stale price.
-function restore(page: ModelOptionsProps, draft?: Draft): ModelOptionsProps {
+function restore(
+    page: ModelOptionsProps,
+    draft?: OptionDraft,
+): ModelOptionsProps {
     if (!draft) return page;
     if (JSON.stringify(page.groups) === JSON.stringify(draft.groups))
         return { ...page, values: draft.values };
@@ -51,41 +54,43 @@ function restore(page: ModelOptionsProps, draft?: Draft): ModelOptionsProps {
     };
 }
 
-export function OptionsScreen(
-    initial: ModelOptionsProps & { onNavigate?: (url: string) => void },
-) {
-    const [page, setPage] = useState(initial);
-    const [visit, setVisit] = useState<Visit | null>(null);
+export function OptionsScreen({
+    initial,
+    drafts,
+    navigation,
+}: {
+    initial: ModelOptionsProps;
+    drafts: Map<string, OptionDraft>;
+    navigation: ModelNavigation;
+}) {
+    const [page, setPage] = useState(() =>
+        restore(initial, drafts.get(initial.recoveryKey)),
+    );
+    const [visit, setVisit] = useState<Refresh>();
     const [message, setMessage] = useState("");
-    const drafts = useRef(new Map<string, Draft>());
     const locked = useRef(false);
-    const position = useRef<number>(history.state?.optionsPosition ?? 0);
+    const address = useRef(location.href);
     const problem = useRef<HTMLDivElement>(null);
     const focusSave = useRef<HTMLButtonElement>(null);
-    const container = useRef<HTMLDivElement>(null);
+    const heading = useRef<HTMLHeadingElement>(null);
 
-    useEffect(() => {
-        function back(event: PopStateEvent) {
-            const target = location.pathname;
-            const index = event.state?.optionsPosition ?? 0;
-            if (position.current === index && target === page.action && !visit)
-                return;
-            // Never leave a pending or interrupted command under a different
-            // fighter's URL. Return to its own entry without dropping history.
-            if (
-                locked.current ||
-                visit?.reason === "saved" ||
-                visit?.reason === "review"
-            ) {
-                if (position.current !== index)
-                    history.go(position.current - index);
-                return;
-            }
-            setVisit({ href: target, position: index, reason: "history" });
+    const back = useEffectEvent(() => {
+        if (locked.current || visit) {
+            history.pushState(
+                { ...history.state, htmx: false },
+                "",
+                address.current,
+            );
+            return;
         }
+        if (navigation.pending || location.pathname !== page.action)
+            navigation.open(location.href, address.current);
+        else address.current = location.href;
+    });
+    useEffect(() => {
         window.addEventListener("popstate", back);
         return () => window.removeEventListener("popstate", back);
-    }, [page, visit]);
+    }, []);
 
     useEffect(() => {
         if (!visit) return;
@@ -94,29 +99,26 @@ export function OptionsScreen(
             return;
         }
         const controller = new AbortController();
-        async function load(current: Visit) {
+        async function load(current: Refresh) {
             try {
                 const fresh = await readOptions(
-                    page,
-                    current.href,
+                    {
+                        navigationKey: page.navigationKey,
+                        gangHref: page.gangHref,
+                        previousKey: page.values.request_key,
+                    },
+                    page.action.split("?")[0],
                     controller.signal,
                 );
                 if (controller.signal.aborted) return;
                 if (fresh.values.request_key === current.submitted?.request_key)
                     throw new Error();
-                const next = restore(
-                    fresh,
-                    drafts.current.get(fresh.recoveryKey),
+                history.replaceState(
+                    { ...history.state, htmx: false },
+                    "",
+                    fresh.action,
                 );
-                const state = {
-                    ...history.state,
-                    htmx: false,
-                    optionsPosition: current.position,
-                };
-                if (current.reason === "switch")
-                    history.pushState(state, "", fresh.action);
-                else history.replaceState(state, "", fresh.action);
-                position.current = current.position;
+                window.dispatchEvent(new Event("n26:location-changed"));
                 document.title = fresh.name + " options | Gyrinx";
                 // A recovered receipt describes the original payment. The
                 // refreshed card may already include someone else's later edit.
@@ -134,8 +136,8 @@ export function OptionsScreen(
                               " The choices have since changed. You’re viewing the current options."
                         : (current.message ?? ""),
                 );
-                setPage(next);
-                setVisit(null);
+                setPage(fresh);
+                setVisit(undefined);
             } catch {
                 if (!controller.signal.aborted)
                     setVisit({ ...current, failed: true, retry: false });
@@ -146,42 +148,28 @@ export function OptionsScreen(
     }, [page, visit]);
 
     useEffect(() => {
-        if (page === initial) return;
+        if (!message && page === initial) return;
         if (message && focusSave.current) {
             focusSave.current.focus({ preventScroll: true });
         } else {
-            const title = container.current?.querySelector("h1");
-            if (title) {
-                title.tabIndex = -1;
-                title.focus();
-            }
+            heading.current?.focus({ preventScroll: true });
         }
     }, [page, initial, message]);
 
-    if (!initial.modelKey) return <ModelOptions {...initial} />;
     function open(href: string) {
-        if (!visit && !locked.current && href !== page.action)
-            setVisit({
-                href,
-                reason: "switch",
-                position: position.current + 1,
-            });
+        if (!visit && !locked.current && !navigation.pending)
+            navigation.open(href);
     }
     function refresh(
         reason: "saved" | "review",
         confirmation?: string,
         submitted?: ModelOptionsProps["values"],
     ) {
-        drafts.current.delete(page.recoveryKey);
+        drafts.delete(page.recoveryKey);
         if (confirmation) showSuccessToast(confirmation);
-        setVisit({
-            href: page.action.split("?")[0],
-            reason,
-            position: position.current,
-            message: confirmation,
-            submitted,
-        });
+        setVisit({ reason, message: confirmation, submitted });
     }
+    const problemLoading = navigation.feedback(!!visit, open, page.signInHref);
     const error =
         visit && (visit.failed || visit.retry) ? (
             <Alert
@@ -193,31 +181,20 @@ export function OptionsScreen(
                 className="my-3 scroll-mt-24"
             >
                 <Stack spacing="compact">
-                    <p>
+                    <Text variant="body">
                         {visit.message
                             ? visit.message +
                               " The updated options could not be loaded."
                             : "The options could not be loaded."}
-                    </p>
+                    </Text>
                     <InlineGroup>
-                        {visit.reason === "switch" ? (
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => setVisit(null)}
-                            >
-                                Cancel
-                            </Button>
-                        ) : (
-                            <ButtonLink
-                                href={visit.href}
-                                size="sm"
-                                variant="ghost"
-                            >
-                                Open page
-                            </ButtonLink>
-                        )}
+                        <ButtonLink
+                            href={page.action}
+                            size="sm"
+                            variant="ghost"
+                        >
+                            Open page
+                        </ButtonLink>
                         <Button
                             type="button"
                             size="sm"
@@ -238,39 +215,44 @@ export function OptionsScreen(
             </Alert>
         ) : null;
     return (
-        <div ref={container}>
-            {visit &&
-                (visit.reason === "switch" || visit.reason === "history") &&
-                error}
+        <>
+            {problemLoading}
             <ModelOptions
                 key={page.values.request_key}
                 {...page}
+                tabs={navigation.tabs(page.tabs, open)}
                 live={{
-                    reading: visit?.reason,
-                    busy: !!visit && !visit.failed && !visit.retry,
-                    error:
-                        visit &&
-                        (visit.reason === "saved" || visit.reason === "review")
-                            ? error
-                            : null,
+                    reading:
+                        visit?.reason ??
+                        (navigation.pending || problemLoading
+                            ? "switch"
+                            : undefined),
+                    busy:
+                        navigation.switching ||
+                        (!!visit && !visit.failed && !visit.retry),
+                    error,
                     message,
+                    heading,
                     focusSave,
                     open,
                     onSaved: (result, submitted) =>
                         refresh("saved", result, submitted),
                     review: () => refresh("review"),
                     editing(frozen, values) {
+                        // Save stamps the recovery URL inside the form, independently of the parent.
+                        if (!navigation.pending)
+                            address.current = location.href;
                         locked.current = frozen;
                         if (frozen || visit) return;
                         if (values)
-                            drafts.current.set(page.recoveryKey, {
+                            drafts.set(page.recoveryKey, {
                                 groups: page.groups,
                                 values,
                             });
-                        else drafts.current.delete(page.recoveryKey);
+                        else drafts.delete(page.recoveryKey);
                     },
                 }}
             />
-        </div>
+        </>
     );
 }

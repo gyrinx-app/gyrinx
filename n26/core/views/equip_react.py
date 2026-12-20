@@ -18,6 +18,7 @@ from n26.core.equip_display import (
 )
 from n26.core.equip_purchase import UnavailableEquipment, purchase
 from n26.core.hire_display import figures_data
+from n26.core.navigation import model_navigation_key
 from n26.core.owned import DIALOGS, possessions
 from n26.core.owned_actions import change
 from n26.core.views.equip import (
@@ -202,7 +203,7 @@ def equipment_read(request, gang, miniature=None, *, default_scope="", sheet=Fal
         else reverse("n26-equip-stash-command", args=[gang.pk])
         + ("?return=sheet" if sheet else ""),
         "recoveryKey": _recovery_key(request, gang, miniature),
-        "navigationKey": f"equip:{request.user.pk}:{gang.pk}",
+        "navigationKey": model_navigation_key(request.user, gang),
         "signInHref": reverse("account_login")
         + "?"
         + urlencode(
