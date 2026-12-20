@@ -1,4 +1,10 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import {
+    type FormEvent,
+    type MouseEvent,
+    useEffect,
+    useRef,
+    useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { fieldErrors } from "../../http/command";
 import {
@@ -11,7 +17,10 @@ import {
     Callout,
     Field,
     FieldErrors,
+    FieldErrorSummary,
     FormActions,
+    FormSection,
+    Link,
     HelpPopover,
     Icon,
     Input,
@@ -20,7 +29,7 @@ import {
     useWorkflowForm,
     Stack,
 } from "../../ui";
-import { CrewPicker, type CrewModel } from "./CrewPicker";
+import { CrewPicker, isCrewModel, type CrewModel } from "./CrewPicker";
 
 type Selection = {
     id: string;
@@ -39,6 +48,9 @@ type Acknowledgement = {
     selections: Selection[];
 };
 export type CrewWorkflowProps = {
+    kind?: "editor";
+    sheetHref?: string;
+    confirmed?: boolean;
     campaignName: string;
     campaignUrl: string;
     battleName: string;
@@ -136,10 +148,74 @@ function isCurrent(value: unknown): value is CrewWorkflowProps["current"] {
     );
 }
 
+function isHelp(value: CrewWorkflowProps["crewHelp"]) {
+    return (
+        !!value &&
+        typeof value.label === "string" &&
+        Array.isArray(value.paragraphs) &&
+        value.paragraphs.every((line) => typeof line === "string")
+    );
+}
+
+export function isEditor(value: unknown): value is CrewWorkflowProps {
+    if (!value || typeof value !== "object") return false;
+    const page = value as CrewWorkflowProps;
+    const values = page.values;
+    return (
+        page.kind === "editor" &&
+        !!values &&
+        typeof values.request_key === "string" &&
+        !!values.request_key &&
+        values.revision === String(page.revision ?? 0) &&
+        [
+            values.action,
+            values.random_count,
+            values.random_role,
+            values.submitted_snapshot,
+        ].every((text) => typeof text === "string") &&
+        Array.isArray(page.models) &&
+        page.models.every((model) => isCrewModel(model, values)) &&
+        new Set(page.models.map((model) => model.id)).size ===
+            page.models.length &&
+        isCurrent(page.current) &&
+        page.current.revision === (page.revision ?? 0) &&
+        isHelp(page.crewHelp) &&
+        isHelp(page.drawHelp) &&
+        typeof page.csrfToken === "string" &&
+        !!page.csrfToken &&
+        fieldErrors(page.errors) &&
+        typeof page.readOnly === "boolean" &&
+        page.acknowledgement === null &&
+        !page.initialConflict &&
+        !page.rosterRefusal
+    );
+}
+
+export type CrewSave = {
+    receipt: Acknowledgement;
+    message: string;
+    requestKey: string;
+    count: string;
+    role: string;
+};
+
 export function CrewWorkflow(
     props: CrewWorkflowProps & {
         onNavigate?: (url: string) => void;
         onReload?: () => void;
+        initialQuery?: string;
+        onQuery?: (query: string) => void;
+        onSaved?: (saved: CrewSave) => void;
+        onCards?: (event: MouseEvent<HTMLAnchorElement>) => void;
+        onState?: (
+            blocked: boolean,
+            draft: Record<string, string> | null,
+        ) => void;
+        refreshing?: boolean;
+        saved?: CrewSave;
+        reading?: boolean;
+        readFailed?: boolean;
+        unsaved?: Record<string, string>;
     },
 ) {
     const [retainedBody] = useState(() => {
@@ -182,11 +258,15 @@ export function CrewWorkflow(
             : null,
     );
     const [reloadNotice, setReloadNotice] = useState("");
-    const submittedKey = useRef(props.values.request_key);
+    const [archived, setArchived] = useState(props.readOnly);
+    const success = useRef<CrewSave | null>(null);
+    const submitted = useRef(props.values);
+    const [feedback, setFeedback] = useState(props.saved);
     const actions = useRef<HTMLDivElement>(null);
     const element = useRef<HTMLFormElement>(null);
     const form = useWorkflowForm({
         ...props,
+        values: props.unsaved ?? props.values,
         optionalRecoveryFields: Object.keys(props.values).filter(
             (name) =>
                 /^(role_|card_|override_)/.test(name) ||
@@ -194,6 +274,34 @@ export function CrewWorkflow(
         ),
         interpret(status, data) {
             if (status === 200 && typeof data.nextUrl === "string") {
+                const receipt = data.acknowledged;
+                if (props.onSaved) {
+                    if (
+                        !isAcknowledgement(receipt) ||
+                        data.requestKey !== submitted.current.request_key ||
+                        receipt.action !== submitted.current.action ||
+                        !Number.isSafeInteger(receipt.revision) ||
+                        receipt.revision < 1 ||
+                        typeof data.newer !== "boolean" ||
+                        typeof data.readOnly !== "boolean" ||
+                        typeof data.message !== "string" ||
+                        !data.message
+                    )
+                        return null;
+                    if (data.newer || data.readOnly) {
+                        setArchived(data.readOnly);
+                        setAcknowledged(receipt);
+                    } else {
+                        success.current = {
+                            receipt,
+                            message: data.message,
+                            requestKey: submitted.current.request_key,
+                            count: submitted.current.random_count,
+                            role: submitted.current.random_role,
+                        };
+                    }
+                    return { kind: "completed" };
+                }
                 if (data.newer === true) {
                     if (!isAcknowledgement(data.acknowledged)) return null;
                     setAcknowledged(data.acknowledged);
@@ -205,7 +313,8 @@ export function CrewWorkflow(
                 status === 422 &&
                 data.code === "roster_changed" &&
                 isRosterRefusal(data.rosterRefusal) &&
-                data.rosterRefusal.requestKey === submittedKey.current &&
+                data.rosterRefusal.requestKey ===
+                    submitted.current.request_key &&
                 fieldErrors(data.errors)
             ) {
                 setRosterRefusal({
@@ -234,12 +343,20 @@ export function CrewWorkflow(
             }
             return null;
         },
-        onComplete() {},
+        onComplete() {
+            if (success.current) props.onSaved?.(success.current);
+        },
     });
     const { values, setValues, pending } = form;
     const uncertain = form.uncertain && !rosterRefusal;
     const errors = rosterRefusal?.errors ?? form.errors;
-    submittedKey.current = values.request_key;
+    const busy = pending || !!props.reading;
+    submitted.current = values;
+    const issueCount = Object.keys(errors).filter(
+        (field) =>
+            /^(random_count$|random_role$|role_|card_|override_)/.test(field) &&
+            errors[field]?.length,
+    ).length;
     const modelFields = new Set(
         props.models.flatMap((model) => [
             model.role.name,
@@ -277,11 +394,42 @@ export function CrewWorkflow(
         (model) => values[model.role.name] === "starting",
     ).length;
     const frozen =
+        !!props.refreshing ||
         form.frozen ||
         props.readOnly ||
         rejectedRosterChanged ||
         !!rosterRefusal ||
         unknownModelErrors;
+    const { onState } = props;
+    useEffect(() => {
+        const edited = Object.keys(values).some(
+            (name) =>
+                /^(role_|card_|override_|random_)/.test(name) &&
+                values[name] !== props.values[name],
+        );
+        onState?.(
+            pending ||
+                uncertain ||
+                !!rosterRefusal ||
+                form.conflicted ||
+                rejectedRosterChanged,
+            edited ? values : null,
+        );
+    }, [
+        pending,
+        uncertain,
+        rosterRefusal,
+        form.conflicted,
+        rejectedRosterChanged,
+        values,
+        props.values,
+        onState,
+    ]);
+    function change(name: string, value: string) {
+        setFeedback(undefined);
+        form.clearFieldError(name);
+        setValues((previous) => ({ ...previous, [name]: value }));
+    }
     const submittedSnapshot = JSON.stringify(
         props.models
             .filter((model) => values[model.role.name] !== "out")
@@ -345,10 +493,11 @@ export function CrewWorkflow(
         };
     }, [acknowledged]);
     async function submit(event: FormEvent<HTMLFormElement>) {
-        if (rejectedRosterChanged && !uncertain) {
+        if (props.refreshing || success.current || (!uncertain && frozen)) {
             event.preventDefault();
             return;
         }
+        setFeedback(undefined);
         const submitter = (event.nativeEvent as SubmitEvent).submitter;
         if (!uncertain) {
             flushSync(() =>
@@ -406,6 +555,16 @@ export function CrewWorkflow(
                     ]}
                 />
             }
+            actions={
+                props.sheetHref &&
+                props.revision !== null &&
+                !acknowledged &&
+                !frozen ? (
+                    <Link href={props.sheetHref} onClick={props.onCards}>
+                        {props.confirmed ? "View saved crew" : "View draft"}
+                    </Link>
+                ) : undefined
+            }
             footer={null}
         >
             {acknowledged ? (
@@ -419,7 +578,7 @@ export function CrewWorkflow(
                             ? "The earlier draw was saved."
                             : "The earlier crew change was saved."}{" "}
                         Revision {acknowledged.revision}.{" "}
-                        {props.readOnly
+                        {archived
                             ? "This crew is archived."
                             : "The saved crew has changed since then."}
                     </Callout>
@@ -456,7 +615,7 @@ export function CrewWorkflow(
                     action={props.action}
                     onSubmit={submit}
                     data-busy="off"
-                    aria-busy={pending}
+                    aria-busy={pending || props.refreshing}
                     spacing="spacious"
                     as="form"
                 >
@@ -534,10 +693,8 @@ export function CrewWorkflow(
                         {help(props.crewHelp)}
                     </Text>
                     {(form.hasErrors || rosterRefusal || reloadNotice) && (
-                        <div
+                        <FieldErrorSummary
                             ref={form.summary}
-                            tabIndex={-1}
-                            role="alert"
                             aria-label="Crew save errors"
                         >
                             <FieldErrors
@@ -564,7 +721,7 @@ export function CrewWorkflow(
                                         selections have been kept.
                                     </p>
                                 )}
-                        </div>
+                        </FieldErrorSummary>
                     )}
                     {form.conflicted && !rosterRefusal && (
                         <Callout>
@@ -660,7 +817,11 @@ export function CrewWorkflow(
                             </SectionHeading>
                             {values.action === "draw" && (
                                 <p>
-                                    Draw {values.random_count} models into{" "}
+                                    Draw {values.random_count}{" "}
+                                    {values.random_count === "1"
+                                        ? "model"
+                                        : "models"}{" "}
+                                    into{" "}
                                     {values.random_role === "reserve"
                                         ? "reinforcements"
                                         : "the starting crew"}
@@ -680,108 +841,117 @@ export function CrewWorkflow(
                             </ul>
                         </Stack>
                     )}
-                    <fieldset
-                        disabled={frozen}
-                        hidden={hasRecoverySnapshot}
-                        className={hasRecoverySnapshot ? "hidden" : "contents"}
-                    >
-                        <section
-                            className="border border-box-border bg-surface p-4"
-                            aria-labelledby="crew-draw-heading"
+                    <div hidden={hasRecoverySnapshot}>
+                        <Stack
+                            as="fieldset"
+                            disabled={frozen}
+                            spacing="spacious"
                         >
-                            <div className="mb-3 flex items-center gap-2">
-                                <SectionHeading
-                                    level={2}
-                                    variant="strong"
-                                    id="crew-draw-heading"
-                                >
-                                    Randomly select models
-                                </SectionHeading>
-                                {help(props.drawHelp)}
-                            </div>
-                            <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
-                                <div className="min-w-0 sm:w-28">
-                                    <Field
-                                        label="Number"
-                                        htmlFor="draw-count"
-                                        errors={errors.random_count}
-                                    >
-                                        <Input
-                                            type="number"
-                                            id="draw-count"
-                                            min="1"
-                                            value={values.random_count}
-                                            onChange={(event) =>
-                                                setValues((previous) => ({
-                                                    ...previous,
-                                                    random_count:
-                                                        event.target.value,
-                                                }))
-                                            }
-                                        />
-                                    </Field>
-                                </div>
-                                <div className="min-w-0 sm:w-64">
-                                    <Field
-                                        label="Draw into"
-                                        htmlFor="draw-role"
-                                        errors={errors.random_role}
-                                    >
-                                        <NativeSelect
-                                            id="draw-role"
-                                            value={values.random_role}
-                                            onChange={(event) =>
-                                                setValues((previous) => ({
-                                                    ...previous,
-                                                    random_role:
-                                                        event.target.value,
-                                                }))
-                                            }
-                                        >
-                                            {!["starting", "reserve"].includes(
-                                                values.random_role,
-                                            ) && (
-                                                <option
-                                                    value={values.random_role}
-                                                    disabled
-                                                >
-                                                    Select a crew role
-                                                </option>
-                                            )}
-                                            <option value="starting">
-                                                Starting crew
-                                            </option>
-                                            <option value="reserve">
-                                                Reinforcements
-                                            </option>
-                                        </NativeSelect>
-                                    </Field>
-                                </div>
-                                <Button
-                                    type="submit"
-                                    value="draw"
-                                    busy={pending && values.action === "draw"}
-                                    className="col-span-2 w-full sm:w-auto"
-                                >
+                            <FormSection
+                                boxed
+                                title={
                                     <span className="inline-flex items-center gap-2">
-                                        <Icon name="dices" className="size-4" />
-                                        Draw and save draft
+                                        Randomly select models
+                                        {help(props.drawHelp)}
                                     </span>
-                                </Button>
-                            </div>
-                        </section>
-                        <CrewPicker
-                            models={props.models}
-                            values={values}
-                            errors={errors}
-                            onChange={(name, value) =>
-                                setValues((previous) => ({
-                                    ...previous,
-                                    [name]: value,
-                                }))
-                            }
-                        />
-                    </fieldset>
+                                }
+                            >
+                                <div className="grid grid-cols-1 items-start gap-3 sm:flex sm:flex-wrap">
+                                    <div className="min-w-0 sm:w-44">
+                                        <Field
+                                            label="Number"
+                                            htmlFor="draw-count"
+                                            errors={errors.random_count}
+                                        >
+                                            <Input
+                                                type="number"
+                                                id="draw-count"
+                                                min="1"
+                                                value={values.random_count}
+                                                onChange={(event) =>
+                                                    change(
+                                                        "random_count",
+                                                        event.target.value,
+                                                    )
+                                                }
+                                            />
+                                        </Field>
+                                    </div>
+                                    <div className="min-w-0 sm:w-64">
+                                        <Field
+                                            label="Draw into"
+                                            htmlFor="draw-role"
+                                            errors={errors.random_role}
+                                        >
+                                            <NativeSelect
+                                                id="draw-role"
+                                                value={values.random_role}
+                                                onChange={(event) =>
+                                                    change(
+                                                        "random_role",
+                                                        event.target.value,
+                                                    )
+                                                }
+                                            >
+                                                {![
+                                                    "starting",
+                                                    "reserve",
+                                                ].includes(
+                                                    values.random_role,
+                                                ) && (
+                                                    <option
+                                                        value={
+                                                            values.random_role
+                                                        }
+                                                        disabled
+                                                    >
+                                                        Select a crew role
+                                                    </option>
+                                                )}
+                                                <option value="starting">
+                                                    Starting crew
+                                                </option>
+                                                <option value="reserve">
+                                                    Reinforcements
+                                                </option>
+                                            </NativeSelect>
+                                        </Field>
+                                    </div>
+                                    <Button
+                                        type="submit"
+                                        value="draw"
+                                        busy={busy && values.action === "draw"}
+                                        className="w-full sm:mt-6 sm:w-auto"
+                                    >
+                                        <span className="inline-flex items-center gap-2">
+                                            <Icon
+                                                name="dices"
+                                                className="size-4"
+                                            />
+                                            Draw and save draft
+                                        </span>
+                                    </Button>
+                                    {!!feedback?.receipt.drawn.length && (
+                                        <StatusText
+                                            variant="strong"
+                                            className="break-words sm:mt-8"
+                                        >
+                                            Drawn models:{" "}
+                                            {feedback.receipt.drawn.join(", ")}.
+                                        </StatusText>
+                                    )}
+                                </div>
+                            </FormSection>
+                            <CrewPicker
+                                models={props.models}
+                                values={values}
+                                errors={errors}
+                                initialQuery={props.initialQuery}
+                                onQuery={props.onQuery}
+                                onChange={change}
+                            />
+                        </Stack>
+                    </div>
                     <div
                         ref={actions}
                         className="n26-battle-actions"
@@ -791,19 +961,52 @@ export function CrewWorkflow(
                         <div className="n26-site-container flex flex-wrap items-center justify-between gap-3">
                             <StatusText as="div" variant="small">
                                 <Text variant="strong">
-                                    {selectedCount}{" "}
-                                    {selectedCount === 1 ? "model" : "models"}{" "}
-                                    selected
+                                    {props.readFailed ? (
+                                        "Saved. Showing the previous selection."
+                                    ) : (
+                                        <>
+                                            {selectedCount}{" "}
+                                            {selectedCount === 1
+                                                ? "model"
+                                                : "models"}{" "}
+                                            selected
+                                            {feedback && (
+                                                <> · {feedback.message}</>
+                                            )}
+                                            {props.reading &&
+                                                " · Loading saved crew…"}
+                                        </>
+                                    )}
                                 </Text>
                                 <Text variant="caption">
                                     {startingCount} starting ·{" "}
                                     {selectedCount - startingCount}{" "}
-                                    reinforcements
-                                    {props.revision !== null &&
+                                    {selectedCount - startingCount === 1
+                                        ? "reinforcement"
+                                        : "reinforcements"}
+                                    {!props.readFailed &&
+                                        props.revision !== null &&
                                         ` · Revision ${values.revision}`}
                                 </Text>
                             </StatusText>
-                            <FormActions className="w-full sm:w-auto">
+                            <FormActions
+                                issueCount={issueCount}
+                                className="w-full sm:w-auto"
+                            >
+                                {!issueCount &&
+                                    (form.hasErrors ||
+                                        rosterRefusal ||
+                                        reloadNotice) && (
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            onClick={() =>
+                                                form.summary.current?.focus()
+                                            }
+                                        >
+                                            Review save issue
+                                        </Button>
+                                    )}
                                 <ButtonLink
                                     href={props.battleUrl}
                                     variant="ghost"
@@ -821,7 +1024,11 @@ export function CrewWorkflow(
                                 ) : uncertain ? (
                                     <Button
                                         type="submit"
-                                        disabled={pending || form.conflicted}
+                                        disabled={
+                                            pending ||
+                                            form.conflicted ||
+                                            props.refreshing
+                                        }
                                         busy={pending}
                                     >
                                         Retry{" "}
@@ -836,7 +1043,7 @@ export function CrewWorkflow(
                                             value="draft"
                                             disabled={frozen}
                                             busy={
-                                                pending &&
+                                                busy &&
                                                 values.action === "draft"
                                             }
                                         >
@@ -848,8 +1055,7 @@ export function CrewWorkflow(
                                             variant="success"
                                             disabled={frozen}
                                             busy={
-                                                pending &&
-                                                values.action === "save"
+                                                busy && values.action === "save"
                                             }
                                         >
                                             Save crew
@@ -857,6 +1063,10 @@ export function CrewWorkflow(
                                     </>
                                 )}
                                 {form.hasErrors &&
+                                    (uncertain ||
+                                        !!form.notice ||
+                                        unknownModelErrors ||
+                                        !issueCount) &&
                                     !form.conflicted &&
                                     !rosterRefusal && (
                                         <>

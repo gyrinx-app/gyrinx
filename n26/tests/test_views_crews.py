@@ -1628,9 +1628,10 @@ def test_mutable_crew_availability_is_durably_refused_before_explicit_review(
             for m in client.get(address(table)).context["crew_workflow"]["models"]
         )
     else:
-        assert "Only 1 eligible models remain." in " ".join(
+        assert "Only 1 eligible model remains." in " ".join(
             payload["errors"]["__all__"]
         )
+        assert "Only 1 eligible model remains." in payload["errors"]["random_count"][0]
     crew = BattleCrew.objects.get()
     assert crew.revision == 1 and crew.draw_number == 0
     receipt = CrewCommandReceipt.objects.get(request_key=original["request_key"])
@@ -1650,6 +1651,9 @@ def test_mutable_crew_availability_is_durably_refused_before_explicit_review(
         replay.json() if transport == "json" else replay.context["crew_workflow"]
     )
     assert replay_payload["rosterRefusal"] == refused
+    assert replay_payload["errors"].get("random_count") == payload["errors"].get(
+        "random_count"
+    )
     assert LedgerEvent.objects.count() == ledger_count
 
     # Even if the original selection becomes valid again, a delayed request cannot apply it.
@@ -1833,3 +1837,118 @@ def test_concurrent_shrunken_draw_retries_share_one_no_write_receipt(table):
     assert sum(replayed for _, _, replayed, _ in results) == 1
     assert results[0][3] == results[1][3]
     assert CrewCommandReceipt.objects.count() == 1 and not BattleCrew.objects.exists()
+
+
+def crew_json(client, table):
+    return client.get(address(table, sheet=True), HTTP_ACCEPT="application/json")
+
+
+def test_draw_draft_and_confirmation_share_the_saved_crew(
+    client, table, endpoint_result
+):
+    from django.contrib.messages import get_messages
+
+    from n26.core.models import CrewCommandReceipt
+
+    page = client.get(address(table)).context["crew_workflow"]
+    assert page["sheetHref"] == address(table, sheet=True)
+    assert not page["confirmed"]
+    count = 0
+    for action in ("draw", "draft", "save"):
+        values = page["values"] | {"action": action}
+        if action == "draw":
+            values.update(fields(table, action="draw"))
+            values[f"role_{table.models[1].pk}"] = "out"
+        if action == "draft":
+            values[f"role_{table.models[1].pk}"] = "reserve"
+        response = client.post(page["commandHref"], values)
+        saved = endpoint_result(response)
+        count += 1
+        assert not list(get_messages(response.wsgi_request))
+        assert saved["requestKey"] == values["request_key"]
+        assert saved["message"] and not saved["newer"] and not saved["readOnly"]
+        assert saved["acknowledged"]["revision"] == count
+        assert saved["acknowledged"]["action"] == action
+        assert saved["nextUrl"] == address(table, sheet=action == "save")
+        if action == "draw":
+            assert saved["acknowledged"]["drawn"] == ["Nell"]
+        replay = endpoint_result(client.post(page["commandHref"], values))
+        assert replay["acknowledged"] == saved["acknowledged"]
+        assert "already saved" in replay["message"]
+        page = client.get(page["displayHref"]).json()
+        assert page["values"]["request_key"] != saved["requestKey"]
+        assert page["values"]["revision"] == str(count)
+        assert page["confirmed"] == (action == "save")
+        assert page["values"][f"role_{table.models[1].pk}"] == (
+            "starting" if action == "draw" else "reserve"
+        )
+        cards = crew_json(client, table)
+        assert cards.status_code == 200 and "Accept" in cards["Vary"]
+        assert "no-store" in cards["Cache-Control"]
+        sheet = cards.json()
+        assert sheet["revision"] == count and sheet["confirmed"] == page["confirmed"]
+        assert sheet["editorHref"] == address(table)
+        assert sheet["displayHref"] == page["displayHref"]
+        assert sheet["sheetHref"] == page["sheetHref"]
+        assert sheet["starting"][0]["cardName"] == "Long range"
+        assert sheet["starting"][0]["model"]["card"]["name"] == "Mara"
+        assert len(sheet["reserves"]) == (0 if action == "draw" else 1)
+    assert BattleCrew.objects.get().draw_number == 1
+    assert CrewCommandReceipt.objects.count() == 3
+    assert_reconciled(table.gang)
+
+
+def test_live_sheet_respects_draft_access_and_saved_equipment(client, table):
+    give_weapon(table.models[0], create_weapon("Second gun"), paid=5)
+    client.post(address(table), fields(table, action="draft"))
+    client.force_login(table.arbitrator)
+    assert crew_json(client, table).json()["editorHref"] == address(table)
+    reader = User.objects.create_user("crew-watcher")
+    client.force_login(reader)
+    assert crew_json(client, table).status_code == 404
+    client.force_login(table.owner)
+    client.post(address(table), fields(table, revision="1"))
+    client.force_login(reader)
+    sheet = crew_json(client, table).json()
+    assert sheet["confirmed"]
+    assert not sheet["editorHref"] and not sheet["displayHref"]
+    card = sheet["starting"][0]["model"]["card"]
+    assert "Autogun" in json.dumps(card) and "Second gun" not in json.dumps(card)
+    assert not card["stored"]["renameHref"]
+    assert not card["stored"]["modelCardsHref"]
+    assert not card["stored"]["statusHref"]
+    assert "commandHref" not in sheet
+    printed = client.get(address(table, sheet=True) + "?print=1")
+    assert "Autogun" in printed.content.decode()
+    assert "Second gun" not in printed.content.decode()
+    assert b'data-react-name="crew-workflow"' not in printed.content
+
+
+def test_live_crew_reads_keep_query_count_flat(client, table):
+    from n26.core.models import CrewCommandReceipt
+
+    def measure():
+        display = client.get(address(table)).context["crew_workflow"]["displayHref"]
+        counts = []
+        for url in (display, address(table, sheet=True)):
+            client.get(url, HTTP_ACCEPT="application/json")
+            with CaptureQueriesContext(connection) as queries:
+                response = client.get(url, HTTP_ACCEPT="application/json")
+                assert response.status_code == 200
+                assert "revision" in response.json()
+            counts.append(len(queries))
+        return counts
+
+    client.post(address(table), fields(table))
+    small = measure()
+    profile = table.models[0].membership.profile
+    extra = [hire(table.gang, profile, f"Guest {n}") for n in range(6)]
+    payload = fields(table, revision="1")
+    for model in extra:
+        payload[f"role_{model.pk}"] = "starting"
+        payload[f"card_{model.pk}"] = "full"
+    assert client.post(address(table), payload).status_code == 302
+    assert BattleCrew.objects.get().members.count() == 8
+    large = measure()
+    assert all(b <= a for a, b in zip(small, large, strict=True)), (small, large)
+    assert CrewCommandReceipt.objects.count() == 2

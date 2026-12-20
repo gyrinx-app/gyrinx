@@ -35,12 +35,55 @@ export type CrewModel = {
     override: { name: string; id: string; value: boolean; errors: string[] };
 };
 
+function validChoices(field: SelectField) {
+    return (
+        Array.isArray(field.choices) &&
+        field.choices.every(
+            (choice) =>
+                choice &&
+                typeof choice.value === "string" &&
+                typeof choice.label === "string",
+        )
+    );
+}
+
+export function isCrewModel(model: CrewModel, values: Record<string, string>) {
+    return (
+        !!model &&
+        !!model.id &&
+        [
+            model.id,
+            model.name,
+            model.profile,
+            model.search,
+            model.warning,
+            model.savedSource,
+        ].every((text) => typeof text === "string") &&
+        typeof model.available === "boolean" &&
+        typeof model.mayOverride === "boolean" &&
+        typeof model.fullRating === "number" &&
+        (["role", "card", "override"] as const).every((key) => {
+            const field = model[key];
+            return (
+                !!field &&
+                field.name === key + "_" + model.id &&
+                typeof field.id === "string" &&
+                typeof values[field.name] === "string"
+            );
+        }) &&
+        validChoices(model.role) &&
+        validChoices(model.card)
+    );
+}
+
 function allowed(value: string | undefined) {
     return !!value && value.toLowerCase() !== "false";
 }
 
 export type CrewPickerProps = {
     models: CrewModel[];
+    initialQuery?: string;
+    onQuery?: (query: string) => void;
     values: Record<string, string>;
     errors: Record<string, string[]>;
     onChange: (name: string, value: string) => void;
@@ -48,12 +91,14 @@ export type CrewPickerProps = {
 
 export function CrewPicker({
     models,
+    initialQuery = "",
+    onQuery,
     values,
     errors,
     onChange,
 }: CrewPickerProps) {
     const headingId = useId();
-    const [query, setQuery] = useState("");
+    const [query, setQuery] = useState(initialQuery);
     const [lastRoles, setLastRoles] = useState<Record<string, string>>({});
     const [repairAllow] = useState(
         () =>
@@ -106,7 +151,13 @@ export function CrewPicker({
         if (change.card !== undefined) onChange(model.card.name, change.card);
     }
     const wanted = query.trim().toLowerCase();
-    const shown = models.filter((model) => model.search.includes(wanted));
+    const shown = models.filter(
+        (model) =>
+            model.search.includes(wanted) ||
+            [model.role, model.card, model.override].some(
+                (field) => errors[field.name]?.length,
+            ),
+    );
     return (
         <Stack spacing="roomy">
             {/* The Django form requires every model's fields, including models hidden by search. */}
@@ -147,7 +198,10 @@ export function CrewPicker({
                         <SearchBar
                             label="Find a model"
                             value={query}
-                            onChange={setQuery}
+                            onChange={(value) => {
+                                setQuery(value);
+                                onQuery?.(value);
+                            }}
                         />
                     </div>
                 </div>

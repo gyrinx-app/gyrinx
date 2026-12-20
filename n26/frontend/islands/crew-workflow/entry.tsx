@@ -1,6 +1,6 @@
 import { mount as mountRoot } from "../../runtime/mount";
-import { CrewWorkflow, type CrewWorkflowProps } from "./CrewWorkflow";
+import { CrewScreens, type CrewPage } from "./CrewScreens";
 
-export function mount(element: HTMLElement, props: CrewWorkflowProps) {
-    return mountRoot(element, CrewWorkflow, props);
+export function mount(element: HTMLElement, props: CrewPage) {
+    return mountRoot(element, CrewScreens, props);
 }
