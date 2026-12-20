@@ -76,6 +76,45 @@ export function Equip(initial: EquipProps) {
     const clicked = useRef<HTMLElement | null>(null);
     const heading = useRef<HTMLHeadingElement>(null);
     const returnFocus = useRef(false);
+    const cardButton = useRef<HTMLButtonElement>(null);
+    const cardId = page.model?.card.stored.id
+        ? `model-${page.model.card.stored.id}`
+        : undefined;
+    const [smallScreen] = useState(
+        () => initial.model && window.matchMedia?.("(width < 64rem)"),
+    );
+    const [compact, setCompact] = useState(!!smallScreen?.matches);
+    const [cardOpen, setCardOpen] = useState(
+        () => !!initial.dialog || window.location.hash === `#${cardId}`,
+    );
+    const canFold = compact && !!cardId && !!page.model?.tabs.length;
+    const cardHidden = canFold && !cardOpen;
+    const cardLabel = cardOpen ? "Hide card" : "Show card";
+    useEffect(() => {
+        if (!smallScreen || !cardId) return;
+        const resize = () => {
+            // Keep the focused control and a dialog's return target reachable.
+            const card = document.getElementById(cardId);
+            if (
+                smallScreen.matches &&
+                (tallyActive.current ||
+                    card?.contains(document.activeElement) ||
+                    ((draft || loading) && card?.contains(trigger.current)))
+            ) {
+                setCardOpen(true);
+            }
+            if (
+                !smallScreen.matches &&
+                document.activeElement === cardButton.current
+            ) {
+                heading.current?.focus({ preventScroll: true });
+            }
+            setCompact(smallScreen.matches);
+        };
+        smallScreen.addEventListener("change", resize);
+        return () => smallScreen.removeEventListener("change", resize);
+    }, [smallScreen, cardId, draft, loading]);
+
     const stopTallyQueue = useCallback(() => {
         tallyActive.current = false;
         setTallyMode(false);
@@ -89,9 +128,16 @@ export function Equip(initial: EquipProps) {
     useEffect(() => {
         if (!returnFocus.current) return;
         returnFocus.current = false;
-        if (trigger.current?.isConnected) trigger.current.focus();
+        // The player can fold the card between a failed menu read and Retry.
+        if (
+            cardHidden &&
+            cardId &&
+            document.getElementById(cardId)?.contains(trigger.current)
+        )
+            cardButton.current?.focus();
+        else if (trigger.current?.isConnected) trigger.current.focus();
         else heading.current?.focus();
-    }, [generation]);
+    }, [generation, cardHidden, cardId]);
     const refreshPanel = useCallback(
         async (url: string, control: string | null = null) => {
             read.current?.abort();
@@ -342,6 +388,22 @@ export function Equip(initial: EquipProps) {
         >
             <Layout
                 tabs={page.model?.tabs}
+                tabActions={
+                    canFold &&
+                    page.model && (
+                        <Button
+                            ref={cardButton}
+                            size="sm"
+                            aria-controls={cardId}
+                            aria-expanded={cardOpen}
+                            aria-label={`${cardLabel} for ${page.model.name}`}
+                            disabled={loading || frozen || tallyMode}
+                            onClick={() => setCardOpen(!cardOpen)}
+                        >
+                            {cardLabel}
+                        </Button>
+                    )
+                }
                 title={page.model?.name || "Equip"}
                 trailing={
                     page.model ? (
@@ -370,6 +432,7 @@ export function Equip(initial: EquipProps) {
                 {page.model && (
                     <EquipmentModel
                         model={page.model}
+                        cardHidden={cardHidden}
                         csrfToken={page.csrfToken}
                         frozen={frozen || loading}
                         countersFrozen={loading || (frozen && !tallyMode)}

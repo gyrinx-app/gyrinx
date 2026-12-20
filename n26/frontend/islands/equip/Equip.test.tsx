@@ -47,6 +47,79 @@ const completed = (requestKey: string) =>
 const completeFetch = (_href: unknown, options: { body: URLSearchParams }) =>
     Promise.resolve(completed(options.body.get("request_key")!));
 
+function narrowScreen() {
+    const media = Object.assign(new EventTarget(), { matches: true });
+    vi.stubGlobal("matchMedia", () => media);
+    return (narrow: boolean) => {
+        media.matches = narrow;
+        act(() => {
+            media.dispatchEvent(new Event("change"));
+        });
+    };
+}
+
+test("on small screens only the fighter card folds away from search and open actions", async () => {
+    const resize = narrowScreen();
+    const panel = {
+        key: "advance",
+        name: "Advance",
+        timing: "After a cycle",
+        flagged: true,
+        startHref: "/advance/",
+        menu: [],
+        prices: [],
+        availableUses: 1,
+        thresholds: ["4 XP"],
+        problem: "",
+        drafts: [],
+    };
+    render(<Equip {...page} model={{ ...model, panels: [panel] }} />);
+    const toggle = screen.getByRole("button", { name: "Show card for Vex" });
+    const card = document.getElementById(toggle.getAttribute("aria-controls")!);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("region", { name: "Vex model card" })).toBeNull();
+    expect(
+        screen.getByRole("link", { name: "Start Advance flow" }),
+    ).toBeTruthy();
+    expect(screen.getByText("Personal trade points")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Manage visit" })).toBeTruthy();
+    const search = screen.getByRole("searchbox");
+    await userEvent.type(search, "Harness");
+    const option = screen.getByRole("radio", { name: /Armed/ });
+    await userEvent.click(option);
+    toggle.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByRole("region", { name: "Vex model card" })).toBe(card);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    await userEvent.keyboard(" ");
+    expect(card?.isConnected).toBe(true);
+    expect(document.activeElement).toBe(toggle);
+    expect(search).toHaveProperty("value", "Harness");
+    expect(option).toHaveProperty("checked", true);
+
+    resize(false);
+    expect(screen.queryByRole("button", { name: /Show card/ })).toBeNull();
+    const tally = screen.getByRole("button", { name: "Add one to Ammo" });
+    tally.focus();
+    resize(true);
+    expect(document.activeElement).toBe(tally);
+    expect(
+        screen
+            .getByRole("button", { name: "Hide card for Vex" })
+            .getAttribute("aria-expanded"),
+    ).toBe("true");
+});
+
+test("a direct equipment dialog returns to a visible card on a small screen", async () => {
+    narrowScreen();
+    render(<Equip {...page} model={model} dialog={sell} />);
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(
+        screen.getByRole("button", { name: "Hide card for Vex" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Vex model card" })).toBeTruthy();
+});
+
 test("fighter categories start collapsed while unnamed equipment remains reachable", async () => {
     render(<Equip {...page} model={model} />);
     const tabs = screen.getByRole("navigation", {
@@ -170,6 +243,7 @@ test("an uncertain counter step survives reload with its original identity and f
 });
 
 test("rapid counter clicks queue distinct commands and uncertainty stops unsent steps", async () => {
+    narrowScreen();
     let rejectFirst!: (reason: unknown) => void;
     const fetcher = vi.fn().mockImplementation(
         () =>
@@ -179,12 +253,15 @@ test("rapid counter clicks queue distinct commands and uncertainty stops unsent 
     );
     vi.stubGlobal("fetch", fetcher);
     render(<Equip {...page} model={model} />);
+    const reveal = screen.getByRole("button", { name: "Show card for Vex" });
+    await userEvent.click(reveal);
     const add = screen.getByRole("button", { name: "Add one to Ammo" });
     await userEvent.click(add);
     await userEvent.click(add);
     await userEvent.click(add);
     const progress = screen.getByRole("status", { name: "Saving Ammo" });
     expect(add.nextElementSibling?.contains(progress)).toBe(true);
+    expect(reveal).toHaveProperty("disabled", true);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -619,7 +696,7 @@ test("a confirmation uses its own key and an explicitly unchecked rating value",
     });
 });
 
-test("cancelling a card possession panel restores focus to its menu trigger", async () => {
+function renderCardRefund() {
     const equipped = {
         ...model,
         card: {
@@ -662,6 +739,29 @@ test("cancelling a card possession panel restores focus to its menu trigger", as
         ),
     );
     render(<Equip {...page} model={equipped} />);
+}
+
+test("retrying after folding the card returns focus to Show card", async () => {
+    narrowScreen();
+    renderCardRefund();
+    vi.mocked(fetch).mockResolvedValueOnce(response({}, 401));
+    const toggle = screen.getByRole("button", { name: "Show card for Vex" });
+    await userEvent.click(toggle);
+    await userEvent.click(
+        screen.getByRole("button", { name: "More for Autogun" }),
+    );
+    await userEvent.click(screen.getByRole("menuitem", { name: "Refund" }));
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    await userEvent.click(toggle);
+    await userEvent.click(retry);
+    await screen.findByRole("dialog", { name: "Refund Autogun?" });
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(toggle);
+});
+
+test("cancelling a card possession panel restores focus to its menu trigger", async () => {
+    renderCardRefund();
     const trigger = screen.getByRole("button", { name: "More for Autogun" });
     await userEvent.click(trigger);
     await userEvent.click(screen.getByRole("menuitem", { name: "Refund" }));

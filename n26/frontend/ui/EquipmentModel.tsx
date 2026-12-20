@@ -26,6 +26,7 @@ export type EquipmentModelData = {
 };
 export function EquipmentModel({
     model,
+    cardHidden = false,
     csrfToken,
     frozen,
     countersFrozen,
@@ -33,6 +34,7 @@ export function EquipmentModel({
     onTally,
 }: {
     model: EquipmentModelData;
+    cardHidden?: boolean;
     csrfToken: string;
     frozen: boolean;
     countersFrozen: boolean;
@@ -40,15 +42,20 @@ export function EquipmentModel({
     onTally: (assignment: string, change: number, name: string) => void;
 }) {
     return (
-        <div className="n26-model-overview">
-            <ModelCard
-                card={model.card}
-                csrfToken={csrfToken}
-                frozen={frozen}
-                countersFrozen={countersFrozen}
-                pendingTally={pendingTally}
-                onTally={onTally}
-            />
+        <div
+            className="n26-model-overview"
+            hidden={cardHidden && !model.panels.length}
+        >
+            <div hidden={cardHidden} className="contents">
+                <ModelCard
+                    card={model.card}
+                    csrfToken={csrfToken}
+                    frozen={frozen}
+                    countersFrozen={countersFrozen}
+                    pendingTally={pendingTally}
+                    onTally={onTally}
+                />
+            </div>
             {!!model.panels.length && <ActionPanels panels={model.panels} />}
         </div>
     );
