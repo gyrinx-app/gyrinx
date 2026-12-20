@@ -162,7 +162,7 @@ it("keeps a legacy below-minimum balance preview consistent with its displayed f
     ).toBe("4");
     expect(
         view.container.querySelector("[data-counter-delta]")?.textContent,
-    ).toBe("+1");
+    ).toBe("+0");
 });
 
 const page = {
@@ -179,6 +179,155 @@ const page = {
         { label: "Edit Meat" },
     ],
 };
+
+it("uses the native minimum in the standalone dialog only when nothing can be removed", () => {
+    const view = render(
+        <CounterAdjustment {...props} recorded={0} change="-1" />,
+    );
+    const field = screen.getByRole<HTMLInputElement>("spinbutton");
+    expect(field.validity.rangeUnderflow).toBe(true);
+    expect(field.min).toBe("1");
+    view.rerender(
+        <CounterAdjustment {...props} recorded={0} minimum={1} change="-1" />,
+    );
+    expect(field.validity.rangeUnderflow).toBe(false);
+    expect(field.min).toBe("-1000");
+});
+
+it.each(["", "0", "1.5", "1001", "1e2"])(
+    "does not claim a new value for %j",
+    (change) => {
+        render(<CounterAdjustment {...props} change={change} />);
+        expect(screen.getByText("5")).toBeTruthy();
+        expect(screen.getByText("Current total")).toBeTruthy();
+        expect(screen.getByText("2 recorded")).toBeTruthy();
+        expect(screen.getByText("3 from contributions")).toBeTruthy();
+    },
+);
+
+it("leaves a refused change out of the total until the player edits it", async () => {
+    const user = userEvent.setup();
+    render(
+        <CounterAdjustment
+            {...props}
+            change="-2"
+            errors={["No points can be removed."]}
+        />,
+    );
+    const field = screen.getByRole("spinbutton");
+    expect(screen.getByText("No points can be removed.")).toBeTruthy();
+    expect(screen.getByText("Current total")).toBeTruthy();
+    expect(screen.getByText("5")).toBeTruthy();
+    expect(field).toHaveProperty("value", "-2");
+    await user.clear(field);
+    await user.type(field, "1");
+    expect(screen.queryByText("No points can be removed.")).toBeNull();
+    expect(screen.getByText("New total")).toBeTruthy();
+    expect(screen.getByText("6")).toBeTruthy();
+});
+
+it("explains when a raised minimum absorbs an addition", () => {
+    render(
+        <CounterAdjustment
+            {...props}
+            value={4}
+            recorded={0}
+            minimum={1}
+            change="1"
+        />,
+    );
+    expect(screen.getByText("4")).toBeTruthy();
+    expect(screen.getByText("+0")).toBeTruthy();
+    expect(screen.getByText("The minimum total is 4.")).toBeTruthy();
+});
+
+it("shows only the points that can be removed from the value", () => {
+    render(<CounterAdjustment {...props} page={page} change="-10" />);
+    expect(screen.getByText("3")).toBeTruthy();
+    expect(screen.getByRole("status").contains(screen.getByText("-2"))).toBe(
+        true,
+    );
+    expect(screen.getByText("The minimum total is 3.")).toBeTruthy();
+    expect(screen.getByText("3 from contributions")).toBeTruthy();
+    expect(screen.getByText("0 recorded")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save" })).toHaveProperty(
+        "disabled",
+        false,
+    );
+    expect(screen.getByRole("spinbutton")).toHaveProperty("value", "-10");
+});
+
+it("explains a zero recorded balance before submitting a reduction", async () => {
+    const send = vi.fn().mockReturnValue(new Promise(() => {}));
+    vi.stubGlobal("fetch", send);
+    const user = userEvent.setup();
+    render(<CounterAdjustment {...props} value={3} recorded={0} page={page} />);
+    const field = screen.getByRole("spinbutton");
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(
+        screen.getByText("Enter a positive amount to increase the total."),
+    ).toBeTruthy();
+    await user.type(field, "-1{Enter}");
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.getByText("3")).toBeTruthy();
+    expect(screen.getByText("0 recorded")).toBeTruthy();
+    expect(
+        screen.getByText("The recorded value is 0. Enter a positive amount."),
+    ).toBeTruthy();
+    expect(save).toHaveProperty("disabled", true);
+    await user.clear(field);
+    await user.type(field, "2{Enter}");
+    expect(screen.getByText("5")).toBeTruthy();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][1].body.get("change")).toBe("2");
+});
+
+it.each([
+    ["-2", 3, 0, "-2"],
+    ["2", 7, 4, "+2"],
+])(
+    "retries %s from its submitted reading after a lost reply and reload",
+    async (change, value, recorded, delta) => {
+        const user = userEvent.setup();
+        const send = vi
+            .fn()
+            .mockRejectedValueOnce(new Error("Lost response"))
+            .mockImplementationOnce(async (_, options) =>
+                Response.json({
+                    requestKey: options.body.get("request_key"),
+                    value,
+                    recorded,
+                    notice: "Meat updated.",
+                }),
+            );
+        vi.stubGlobal("fetch", send);
+        const first = render(<CounterAdjustment {...props} page={page} />);
+        await user.type(screen.getByRole("spinbutton"), change + "{Enter}");
+        await screen.findByRole("button", { name: "Retry save" });
+        first.unmount();
+
+        render(
+            <CounterAdjustment
+                {...props}
+                page={{ ...page, requestKey: "fresh" }}
+                value={value}
+                recorded={recorded}
+            />,
+        );
+        expect(screen.getByRole("spinbutton")).toHaveProperty("value", change);
+        expect(screen.getByRole("spinbutton").matches(":disabled")).toBe(true);
+        expect(screen.getByText(String(value))).toBeTruthy();
+        expect(screen.getByText(delta)).toBeTruthy();
+        await user.click(screen.getByRole("button", { name: "Retry save" }));
+        await screen.findByRole("link", { name: "Done" });
+        expect(send).toHaveBeenCalledTimes(2);
+        expect(send.mock.calls[1][1].body.toString()).toBe(
+            send.mock.calls[0][1].body.toString(),
+        );
+        expect(screen.getByRole("spinbutton")).toHaveProperty("value", "");
+        expect(screen.getByText(String(value))).toBeTruthy();
+    },
+);
 
 it("posts an amount from the counter page with the same fields as the dialog", async () => {
     const user = userEvent.setup();
