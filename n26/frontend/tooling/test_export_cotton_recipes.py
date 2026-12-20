@@ -127,8 +127,13 @@ def test_radio_card_recipes_keep_the_cotton_layout_and_states():
     assert radio["group"]["gridTemplateColumns"] == (
         "repeat(auto-fit, minmax(min(100%, var(--radio-card-min)), 1fr))"
     )
-    assert "cursor-pointer" in radio["card"]["enabled"]
-    assert "cursor-not-allowed" in radio["card"]["disabled"]
+    enabled = radio["card"]["enabled"].split()
+    disabled = radio["card"]["disabled"].split()
+    assert "cursor-pointer" in enabled
+    for state in (enabled, disabled):
+        assert "has-[>input:disabled,>label>input:disabled]:cursor-not-allowed" in state
+    assert "opacity-50" not in enabled
+    assert "opacity-50" in disabled
     assert "wrap-anywhere" in radio["card"]["content"]
     assert "truncate" in radio["card"]["labelUnwrapped"]
     assert "truncate" not in radio["card"]["label"]

@@ -30,10 +30,13 @@ has-[:checked] styles the card from the real input, so it is right with no scrip
     class=""
 />
 
+{# React wraps the label when the card also has a field. Only the radio controls the card. #}
 <label {{ attrs }}
        class="flex min-w-0 items-start gap-3 rounded-box border-2 border-ink-200 p-4
               transition-[background-color,border-color]
-              {% if disabled %}cursor-not-allowed opacity-50{% else %}cursor-pointer hover:bg-ink-500/5{% endif %}
+              cursor-pointer has-[>input:disabled,>label>input:disabled]:cursor-not-allowed
+              has-[>input:enabled:not(:checked),>label>input:enabled:not(:checked)]:hover:bg-ink-500/5
+              {% if disabled %}opacity-50{% endif %}
               has-[:checked]:border-accent has-[:checked]:bg-accent/5
               dark:border-ink-700 {{ class }}">
     <input type="radio"

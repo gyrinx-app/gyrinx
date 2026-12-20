@@ -1115,7 +1115,7 @@ export function RadioCard({
     if (children) {
         return (
             <div className={`${rootClass} flex-col`}>
-                <label className="flex w-full cursor-pointer items-start gap-3">
+                <label className="flex w-full cursor-[inherit] items-start gap-3">
                     {control}
                 </label>
                 <div className="w-full">{children}</div>
