@@ -3,7 +3,7 @@ import { fieldErrors } from "../../http/command";
 import {
     Button,
     ButtonLink,
-    CheckboxCard,
+    Checkbox,
     Dialog,
     Field,
     FieldErrorSummary,
@@ -368,27 +368,23 @@ export function Confirmation(
                             </div>
                         </Field>
                     </div>
-                    <LiveRegion>
-                        <CheckboxCard
-                            label="Use price paid for rating"
-                            className="@max-sm/dialog:[&_.text-muted]:min-h-[2lh] @max-[15rem]/dialog:p-2! @max-[15rem]/dialog:[&_label]:gap-2!"
-                            wrap
-                            description={
-                                rateAtPaid
-                                    ? amount !== null
-                                        ? amount === quote
-                                            ? `Rating ${quote}¢. It changes with the price.`
-                                            : `Rating ${amount}¢. Untick to keep ${quote}¢.`
-                                        : `Untick to keep ${quote}¢.`
-                                    : `Rating ${quote}¢, whatever you pay.`
-                            }
+                    <Text
+                        as="label"
+                        variant="small"
+                        className="flex min-h-8 cursor-pointer items-center gap-2"
+                    >
+                        <Checkbox
                             checked={rateAtPaid}
                             disabled={frozen}
-                            onCheckedChange={(checked) =>
-                                change("rate", checked ? "paid" : "")
+                            onChange={(event) =>
+                                change(
+                                    "rate",
+                                    event.currentTarget.checked ? "paid" : "",
+                                )
                             }
                         />
-                    </LiveRegion>
+                        Use price paid for rating
+                    </Text>
                 </FormSection>
             </Stack>
             {!conflicted && (uncertain || !!notice) && (
