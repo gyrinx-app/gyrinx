@@ -47,8 +47,11 @@ without an Alpine parent scope; preserve rate_at_paid after validation errors so
                 :form="form"
                 name="name"
                 for="fighter-name">
-        <c-ui.input id="fighter-name" name="name" autocomplete="off" autofocus="autofocus"
-                    value="{{ form.name.value|default:'' }}" />
+        {# An empty autofocus attribute would still focus an inline example. #}
+        {% with focus_name=modal|default:None %}
+            <c-ui.input id="fighter-name" name="name" autocomplete="off" :autofocus="focus_name"
+                        value="{{ form.name.value|default:'' }}" />
+        {% endwith %}
     </c-ui.field>
 
     <c-ui.field label="Price"

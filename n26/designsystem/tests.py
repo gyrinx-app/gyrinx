@@ -677,6 +677,24 @@ class TestTheActionFactsPage:
         assert "The earned use is on hold." in rendered.get_text(" ", strip=True)
 
 
+class TestHireDialogFocus:
+    def test_inline_examples_leave_focus_with_the_gallery_reader(self, reader):
+        page = reader.get("/n26/design/c/hire-dialog/")
+        soup = BeautifulSoup(page.content, "html.parser")
+        names = soup.select(".demo-canvas input[name=name]")
+        assert len(names) == 3
+        assert not any(field.has_attr("autofocus") for field in names)
+
+    def test_opening_a_modal_still_focuses_the_fighters_name(self):
+        from django.template import Context, Template
+        from django_cotton.compiler_regex import CottonCompiler
+
+        source = '<c-n26.hire-dialog profile="Ganger" price="55" />'
+        dialog = Template(CottonCompiler().process(source)).render(Context())
+        soup = BeautifulSoup(dialog, "html.parser")
+        assert soup.select_one("dialog input[name=name][autofocus]")
+
+
 class TestTheOwnedDialogsPage:
     def test_the_change_options_example_has_live_preview_props(self, reader):
         import json
