@@ -121,26 +121,34 @@ describe("GangFigures", () => {
     it("names the balances and explains what goes into wealth", async () => {
         const user = userEvent.setup();
         render(<GangFigures data={data} />);
-        for (const name of ["Rating", "Credits", "Stash", "Wealth"]) {
-            expect(screen.getByRole("button", { name }).textContent).toBe(name);
+        for (const { short, label } of data.items) {
+            const button = screen.getByRole("button", {
+                name: `${short} (${label})`,
+            });
+            expect(button.textContent).toBe(short);
         }
-        await user.click(screen.getByRole("button", { name: "Stash" }));
+        await user.click(
+            screen.getByRole("button", {
+                name: "Eq (Stashed equipment value)",
+            }),
+        );
         expect(
-            screen.getByRole("dialog", { name: "Stash" }).textContent,
+            screen.getByRole("dialog", { name: "Eq (Stashed equipment value)" })
+                .textContent,
         ).toContain("equipment in the stash");
         await user.keyboard("{Escape}");
-        await user.click(screen.getByRole("button", { name: "Wealth" }));
+        await user.click(screen.getByRole("button", { name: "W (Wealth)" }));
         expect(
-            screen.getByRole("dialog", { name: "Wealth" }).textContent,
+            screen.getByRole("dialog", { name: "W (Wealth)" }).textContent,
         ).toContain("rating, credits and");
     });
 
     it("explains absent figures on activation and returns focus on Escape", async () => {
         const user = userEvent.setup();
         render(<GangFigures data={data} />);
-        const label = screen.getByRole("button", { name: "Trade points, TP" });
+        const label = screen.getByRole("button", { name: "TP (Trade points)" });
         await user.click(label);
-        const help = screen.getByRole("dialog", { name: "Trade points, TP" });
+        const help = screen.getByRole("dialog", { name: "TP (Trade points)" });
         expect(
             within(help).getByText("No Visit Trading Post action open"),
         ).toBeTruthy();

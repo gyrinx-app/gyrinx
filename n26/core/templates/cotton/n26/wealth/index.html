@@ -39,7 +39,7 @@ The record table manages navigation between rows.{% endcomment %}
                              :value="sheet.credits"
                              unset="{% if sheet.credits_unlimited %}Unlimited credits{% endif %}"
                              href="{{ credits_href }}" />
-        <c-n26.wealth.figure :lead="lead" short="Eq" label="Stash" full="Stashed equipment value" :value="sheet.stash_rating" />
+        <c-n26.wealth.figure :lead="lead" short="Eq" full="Stashed equipment value" :value="sheet.stash_rating" />
         <c-n26.wealth.figure :lead="lead" short="W" full="Wealth" :value="sheet.wealth" />
     </dl>
 </div>

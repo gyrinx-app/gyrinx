@@ -819,23 +819,23 @@ def check_live_search(page):
 def check_narrow_figures(page, name, gang):
     figures = page.locator('dl[aria-label="Gang figures"]')
     headings = figures.locator("dt")
-    balances = ["Rating", "Credits", "Stash", "Wealth"]
-    assert headings.all_inner_texts() == ["Trade points", *balances]
+    labels = ["TP", "R", "Cr", "Eq", "W"]
+    assert headings.all_inner_texts() == labels
     # A non-overlay scrollbar can reserve 15px on a 375px screen.
     gutter = page.add_style_tag(content="body { max-width: 360px }")
-    assert headings.all_inner_texts() == ["Trade points", *balances]
+    assert headings.all_inner_texts() == labels
     gutter.evaluate("style => style.remove()")
     # Enlarging text can leave the header in its desktop layout on a narrow screen.
     page.set_viewport_size({"width": 640, "height": 900})
     scale = page.add_style_tag(content=":root { font-size: 200% }")
-    assert headings.all_inner_texts() == ["TP", *balances]
+    assert headings.all_inner_texts() == labels
     assert figures.evaluate("dl => dl.getBoundingClientRect().right <= innerWidth")
     scale.evaluate("style => style.remove()")
     page.set_viewport_size({"width": 320, "height": 900})
     assert page.evaluate(
         "document.documentElement.scrollWidth <= document.documentElement.clientWidth"
     ), name
-    assert headings.all_inner_texts() == ["TP", *balances]
+    assert headings.all_inner_texts() == labels
     expect(figures).to_have_css("height", "48px")
     if name == "hire":
         # A page can fit while the last figure is hidden in an inner scroller.
@@ -862,8 +862,8 @@ def check_narrow_figures(page, name, gang):
         assert max(tops) - min(tops) <= 1, tops
         gutter.evaluate("style => style.remove()")
         for label, route in (
-            ("Trade points, TP", "n26-gang-trade-points"),
-            ("Credits", "n26-gang-credits"),
+            ("TP (Trade points)", "n26-gang-trade-points"),
+            ("Cr (Credits)", "n26-gang-credits"),
         ):
             figures.get_by_role("button", name=label).focus()
             link = figures.locator(f'a[href="{reverse(route, args=[gang.pk])}"]')
@@ -878,16 +878,18 @@ def check_narrow_figures(page, name, gang):
         }""")
         assert viewport.evaluate("el => el.scrollWidth > el.clientWidth")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        figures.get_by_role("button", name="Stash", exact=True).focus()
+        figures.get_by_role(
+            "button", name="Eq (Stashed equipment value)", exact=True
+        ).focus()
         page.keyboard.press("Tab")
-        wealth = figures.get_by_role("button", name="Wealth", exact=True)
+        wealth = figures.get_by_role("button", name="W (Wealth)", exact=True)
         expect(wealth).to_be_focused()
         expect(wealth).to_be_in_viewport(ratio=1)
         assert viewport.evaluate("el => el.scrollLeft > 0")
         page.keyboard.press("Enter")
         expect(wealth).to_have_attribute("aria-expanded", "true")
         # The explanation should leave the balance it describes visible.
-        panel = page.get_by_role("dialog", name="Wealth")
+        panel = page.get_by_role("dialog", name="W (Wealth)")
         expect(panel).to_be_visible()
         box = panel.bounding_box()
         assert box["y"] + box["height"] <= figures.bounding_box()["y"]
