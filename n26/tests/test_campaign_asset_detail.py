@@ -307,6 +307,9 @@ def test_holding_choices_use_the_same_queries_as_more_choices_are_authored(
     assert client.get(path).status_code == 200
     with CaptureQueriesContext(connection) as few:
         response = client.get(path)
+    with CaptureQueriesContext(connection) as few_json:
+        first_read = client.get(path, HTTP_ACCEPT="application/json").json()
+    assert len(first_read["editor"]["groups"]) == 1
     assert len(response.context["choices"]) == 1
     for number in range(1, 9):
         add_choice(number)
@@ -319,6 +322,10 @@ def test_holding_choices_use_the_same_queries_as_more_choices_are_authored(
     assert all(choice.holding_name == "Ruins by the sump" for choice in choices)
     assert all("/choose/holding:" in choice.href for choice in choices)
     assert len(many) <= len(few)
+    with CaptureQueriesContext(connection) as many_json:
+        latest = client.get(path, HTTP_ACCEPT="application/json").json()
+    assert len(latest["editor"]["groups"]) == 9
+    assert len(many_json) <= len(few_json)
 
 
 def test_unheld_income_modifiers_do_not_add_queries(client, setup):
@@ -716,6 +723,190 @@ def editor_payload(client, campaign, holding):
     return editor
 
 
+def live_boons(editor, indices=(0, 1)):
+    return {
+        **changed_boons(editor, indices),
+        "request_key": editor["requestKey"],
+        "recovery_key": editor["recoveryKey"],
+    }
+
+
+def test_retrying_a_boon_save_confirms_once_and_returns_the_current_choices(
+    client, inline_boons
+):
+    from n26.core.models import ModelChoiceReceipt
+    from n26.core.reconcile import assert_reconciled
+
+    _, player, campaign, holding, first, _, _ = inline_boons
+    before = editor_payload(client, campaign, holding)
+    url = before["saveUrl"]
+    data = live_boons(before)
+    saved = client.post(url, data).json()
+    assert saved["requestKey"] == data["request_key"]
+    assert saved["recoveryKey"] == before["recoveryKey"]
+    assert not saved["replayed"]
+    assert saved["details"]["income"]["value"] == 45
+    assert saved["editor"]["revision"] != before["revision"]
+    assert saved["editor"]["requestKey"] != before["requestKey"]
+    current = client.post(url, live_boons(saved["editor"], (1,))).json()
+    count = LedgerEvent.objects.count()
+    recalled = client.post(url, data).json()
+    assert recalled["requestKey"] == before["requestKey"] and recalled["replayed"]
+    assert recalled["editor"]["revision"] == current["editor"]["revision"]
+    assert recalled["details"]["income"]["value"] == 37
+    assert recalled["editor"]["requestKey"] != current["editor"]["requestKey"]
+    conflict = client.post(url, live_boons(before, (1,)))
+    assert conflict.status_code == 409
+    assert conflict.json()["code"] == "revision_conflict"
+    assert conflict.json()["requestKey"] == before["requestKey"]
+    # A competing tab has its own key but the same stale quote.
+    competing = client.post(
+        url, {**data, "request_key": recalled["editor"]["requestKey"]}
+    )
+    assert competing.status_code == 409
+    assert "Load the latest choices" in competing.json()["error"]
+    assert LedgerEvent.objects.count() == count
+    assert ModelChoiceReceipt.objects.filter(gang=first.gang, actor=player).count() == 2
+    first.gang.refresh_from_db()
+    assert_reconciled(first.gang)
+
+
+def test_boon_receipts_are_scoped_to_the_holder_and_ownership_period(
+    client, inline_boons
+):
+    from n26.core.models import ModelChoiceReceipt
+
+    arbitrator, player, campaign, holding, first, second, _ = inline_boons
+    current = editor_payload(client, campaign, holding)
+    url = current["saveUrl"]
+    data = live_boons(current)
+    for invalid in (
+        {"request_key": ""},
+        {"snapshot": [data["snapshot"], data["snapshot"]]},
+        {"roll": "10"},
+    ):
+        assert client.post(url, {**data, **invalid}).status_code == 409
+    assert client.post(url, {**data, "recovery_key": "another"}).status_code == 404
+    assert not ModelChoiceReceipt.objects.exists()
+    assert client.post(url, data).status_code == 200
+    client.logout()
+    assert client.post(url, data, HTTP_ACCEPT="application/json").status_code == 401
+    client.force_login(arbitrator)
+    assert client.post(url, data).status_code == 404
+    with campaign_operation(campaign, actor=arbitrator) as op:
+        op.transfer(holding, second)
+    assert client.post(url, data).status_code == 404
+    with campaign_operation(campaign, actor=arbitrator) as op:
+        op.transfer(holding, first)
+    client.force_login(player)
+    count = LedgerEvent.objects.count()
+    assert client.post(url, data).status_code == 404
+    latest = editor_payload(client, campaign, holding)
+    assert latest["details"]["income"]["value"] == 33
+    assert (
+        client.post(url, {**data, "recovery_key": latest["recoveryKey"]}).status_code
+        == 409
+    )
+    assert LedgerEvent.objects.count() == count
+    assert ModelChoiceReceipt.objects.filter(gang=first.gang).count() == 1
+
+
+def test_boon_receipt_survives_the_last_inline_group_moving_to_the_picker(
+    client, inline_boons
+):
+    from n26.library.models import Slot
+
+    _, _, campaign, holding, *_ = inline_boons
+    before = editor_payload(client, campaign, holding)
+    command = live_boons(before)
+    assert client.post(before["saveUrl"], command).status_code == 200
+    events = LedgerEvent.objects.count()
+    for slot in Slot.objects.filter(name__in=["Production", "Support"]):
+        slot.max_picks = 2
+        slot.save(update_fields=["max_picks"])
+    latest = client.get(
+        address(campaign, holding), HTTP_ACCEPT="application/json"
+    ).json()
+    context = latest["choiceContext"]
+    assert latest["editor"] is None
+    assert context["recoveryKey"] == before["recoveryKey"]
+    saved = client.post(context["saveUrl"], command).json()
+    assert saved["replayed"] and saved["editor"] is None
+    assert saved["boons"] == latest["boons"]
+    assert LedgerEvent.objects.count() == events
+
+
+def test_a_confirmed_boon_save_survives_an_expired_quote(
+    client, inline_boons, monkeypatch
+):
+    from time import time
+
+    _, _, campaign, holding, *_ = inline_boons
+    page = editor_payload(client, campaign, holding)
+    url = page["saveUrl"]
+    data = live_boons(page)
+    saved = client.post(url, data).json()["editor"]
+    count = LedgerEvent.objects.count()
+    now = time()
+    monkeypatch.setattr("django.core.signing.time.time", lambda: now + 1801)
+    assert client.post(url, live_boons(saved)).status_code == 409
+    assert client.post(url, data).json()["replayed"]
+    assert LedgerEvent.objects.count() == count
+
+
+def test_boon_field_errors_cover_each_invalid_group_without_a_partial_save(
+    client, inline_boons
+):
+    from n26.core.models import ModelChoiceReceipt
+
+    _, _, campaign, holding, *_ = inline_boons
+    page = editor_payload(client, campaign, holding)
+    data = live_boons(page)
+    one, two = ["choice_" + group["key"] for group in page["groups"]]
+    count = LedgerEvent.objects.count()
+    invalid = client.post(
+        page["saveUrl"], {**data, one: "invalid", two: [data[two], data[two]]}
+    )
+    assert invalid.status_code == 422
+    assert set(invalid.json()["errors"]) == {one, two}
+    assert invalid.json()["requestKey"] == page["requestKey"]
+    assert LedgerEvent.objects.count() == count
+    assert not ModelChoiceReceipt.objects.exists()
+    fixed = client.post(page["saveUrl"], data)
+    assert fixed.status_code == 200
+    assert fixed.json()["details"]["income"]["value"] == 45
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_deliveries_of_one_boon_save_share_one_receipt(client, inline_boons):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from django.db import close_old_connections
+    from django.test import Client
+
+    from n26.core.models import ModelChoiceReceipt
+
+    _, player, campaign, holding, first, *_ = inline_boons
+    page = editor_payload(client, campaign, holding)
+    data = live_boons(page)
+
+    def save():
+        close_old_connections()
+        try:
+            connection_client = Client()
+            connection_client.force_login(User.objects.get(pk=player.pk))
+            result = connection_client.post(page["saveUrl"], data)
+            assert result.status_code == 200
+            return result.json()["replayed"]
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(lambda _: save(), range(2))) == [False, True]
+    assert ModelChoiceReceipt.objects.filter(gang=first.gang).count() == 1
+    assert editor_payload(client, campaign, holding)["details"]["income"]["value"] == 45
+
+
 def changed_boons(editor, indices=(0, 1)):
     payload = {"snapshot": editor["snapshot"]}
     for index in indices:
@@ -781,7 +972,8 @@ def test_inline_boons_save_multiple_choices_together_and_keep_other_copies_indep
     assert repeated.status_code == 409
     assert "Load the latest choices" in repeated.json()["error"]
 
-    again = endpoint_result(client.post(editor["saveUrl"], changed_boons(saved)))
+    again = endpoint_result(client.post(editor["saveUrl"], live_boons(saved)))
+    assert again["requestKey"] == saved["requestKey"] and not again["replayed"]
     assert again["editor"]["details"]["income"]["value"] == 33
     current = client.get(
         address(campaign, holding), HTTP_ACCEPT="application/json"
@@ -859,6 +1051,327 @@ def test_unexpected_boon_errors_use_the_server_error_handler(
     assert secret not in response.content.decode()
     assert secret in caplog.text
     assert LedgerEvent.objects.count() == before
+
+
+@pytest.fixture
+def contracts(inline_boons):
+    _, _, _, holding, *_ = inline_boons
+    income = ensure_income_counter()
+    kind = create_slot_type("Territory contract", allows_repeats=False)
+    options = [
+        create_pickable(
+            name,
+            kind,
+            effects=[(targets_gang_alone(), ef_contributes_to_counter(income, amount))],
+        )
+        for name, amount in [("Promethium", 4), ("Machine tools", 7)]
+    ]
+    picklist = create_picklist("Contracts", kind, options)
+    slot = create_slot(
+        "Contracts", kind, picklist, min_picks=0, max_picks=2, assigned_to="gang"
+    )
+    modifier(
+        "Contract boon", targets_gang_alone(), ef_adds(slot), attach_to=holding.asset
+    )
+    return inline_boons
+
+
+def visibility_command(read):
+    from uuid import uuid4
+
+    context = read["choiceContext"]
+    choice = read["editor"]["otherChoices"][0]["choices"][0]
+    payload = {
+        "source": "territory",
+        "card_key": context["key"],
+        "back": choice["back"],
+        "request_key": str(uuid4()),
+    }
+    if choice["restoreHref"]:
+        payload["dismissal"] = context["dismissals"][choice["key"]]
+    return choice["restoreHref"] or choice["dismissHref"], payload
+
+
+def test_territory_choices_refresh_after_dismiss_restore_and_pick(
+    contracts, endpoint_result
+):
+    from django.test import Client
+
+    from n26.core.models import DismissedOffer, ModelChoiceReceipt
+    from n26.core.reconcile import assert_reconciled
+
+    _, player, campaign, holding, first, *_ = contracts
+    client = Client(enforce_csrf_checks=True)
+    client.force_login(player)
+    path = address(campaign, holding) + "?asset_group=holder&page=1"
+
+    def read(url=path):
+        response = client.get(url, HTTP_ACCEPT="application/json")
+        assert response.status_code == 200
+        assert "no-store" in response["Cache-Control"] and "Accept" in response["Vary"]
+        return response.json()
+
+    start = read()
+    context = start["choiceContext"]
+    assert context["scope"] == f"{player.pk}:{first.gang.pk}"
+    assert context["detailUrl"] == path
+    assert context["saveUrl"] == start["editor"]["saveUrl"]
+    assert context["recoveryKey"] == start["editor"]["recoveryKey"]
+    assert start["editor"]["saveUrl"].endswith("?asset_group=holder&page=1")
+    assert context["dismissals"] == {}
+    assert context["key"].endswith(f":{holding.pk}@{holding.ownership_revision}")
+
+    def send(url, data):
+        return endpoint_result(
+            client.post(
+                url,
+                data,
+                HTTP_ACCEPT="application/json",
+                HTTP_X_CSRFTOKEN=context["csrfToken"],
+            )
+        )
+
+    hide = visibility_command(start)
+    assert client.post(*hide, HTTP_ACCEPT="application/json").status_code == 403
+    saved = send(*hide)
+    assert (
+        saved["cardKey"] == context["key"]
+        and saved["requestKey"] == hide[1]["request_key"]
+    )
+    assert "Dismissed" in saved["notice"]
+    dismissed = read()
+    record = DismissedOffer.objects.get(gang=first.gang)
+    assert dismissed["choiceContext"]["dismissals"] == {record.slot_key: str(record.pk)}
+    assert dismissed["editor"]["revision"] == start["editor"]["revision"]
+    show = visibility_command(dismissed)
+    assert "Restored" in send(*show)["notice"]
+    assert send(*hide)["notice"] == "This change was already saved."
+    assert not DismissedOffer.objects.exists()
+    assert send(*show)["requestKey"] == show[1]["request_key"]
+    choice = read()["editor"]["otherChoices"][0]["choices"][0]
+    page = read(choice["href"])["page"]
+    assert page["back"] == path
+    assert page["values"]["__choice_scope"] == context["scope"]
+    option = next(
+        option
+        for group in page["offer"]["groups"]
+        for option in group["options"]
+        if option["name"] == "Promethium"
+    )
+    add = (
+        page["commandHref"],
+        {**page["values"], "act": "choose", "thing": option["key"]},
+    )
+    target = send(*add)["nextUrl"]
+    assert send(*add)["nextUrl"] == target
+    latest = read()
+    assert latest["details"]["income"]["value"] == 37
+    assert latest["editor"]["otherChoices"][0]["choices"][0]["chosen"] == "Promethium"
+    assert latest["editor"]["revision"] == start["editor"]["revision"]
+    updated = read(target)["page"]
+    take = (
+        updated["commandHref"],
+        {**updated["values"], "act": "remove", "remove": option["key"]},
+    )
+    removed = send(*take)
+    assert removed == send(*take)
+    # Multi-pick commands stay in the picker. It consumes the one confirmation.
+    assert len(read(removed["nextUrl"])["page"]["messages"]) == 1
+    assert read()["details"]["income"]["value"] == 33
+    assert ModelChoiceReceipt.objects.filter(gang=first.gang).count() == 4
+    # The radio draft still uses the original signed quote and history page.
+    saved = client.post(
+        start["editor"]["saveUrl"],
+        live_boons(start["editor"]),
+        HTTP_X_CSRFTOKEN=context["csrfToken"],
+    ).json()
+    assert saved["choiceContext"]["detailUrl"] == path
+    assert saved["details"]["income"]["value"] == 45
+    assert not list(client.get(path).context["messages"])
+    assert_reconciled(first.gang)
+
+
+def test_territory_picker_finishes_a_follow_up_question_on_the_holding(
+    client, contracts, endpoint_result
+):
+    from n26.core.reconcile import assert_reconciled
+    from n26.library.authoring import create_interstitial
+    from n26.library.models import Pickable
+
+    _, _, campaign, holding, first, *_ = contracts
+    path = address(campaign, holding)
+    kind = create_slot_type("Transport")
+    options = [create_pickable(name, kind) for name in ("Tanker", "Trailer")]
+    slot = create_slot(
+        "Transport", kind, create_picklist("Fleet", kind, options), assigned_to="gang"
+    )
+    modifier(
+        "Select transport",
+        targets_gang_alone(),
+        ef_adds(slot),
+        attach_to=Pickable.objects.get(name="Promethium"),
+    )
+    create_interstitial("Transport", slots=[slot])
+
+    def read(url):
+        return client.get(url, HTTP_ACCEPT="application/json").json()
+
+    def save(page, **changes):
+        data = {**page["values"], "__choice_inline_return": path, **changes}
+        return client.post(page["commandHref"], data)
+
+    url = read(path)["editor"]["otherChoices"][0]["choices"][0]["href"]
+    for name in ("Machine tools", "Promethium"):
+        page = read(url)["page"]
+        option = next(
+            opt
+            for group in page["offer"]["groups"]
+            for opt in group["options"]
+            if opt["name"] == name
+        )
+        choice = save(page, act="choose", thing=option["key"])
+        assert choice.status_code == 200
+        url = choice.json()["nextUrl"]
+    question = read(url)["page"]
+    assert question["back"] == path
+    row = question["blocks"][0]["questions"][0]
+    answer = row["offer"]["groups"][0]["options"][0]
+    fields = {"selection": json.dumps({row["key"]: answer["key"]})}
+    assert endpoint_result(save(question, **fields))["nextUrl"] == path
+    count = LedgerEvent.objects.count()
+    assert endpoint_result(save(question, **fields))["nextUrl"] == path
+    assert LedgerEvent.objects.count() == count
+    latest = read(path)
+    group = next(
+        item for item in latest["editor"]["groups"] if item["key"] == row["key"]
+    )
+    assert group["selected"] == answer["key"]
+    assert not list(client.get(path).context["messages"])
+    assert_reconciled(first.gang)
+
+
+def test_a_picker_returning_directly_to_the_territory_leaves_no_second_confirmation(
+    client, inline_boons
+):
+    from n26.core.owned import with_query
+
+    _, _, campaign, holding, first, *_ = inline_boons
+    path = address(campaign, holding)
+    group = editor_payload(client, campaign, holding)["groups"][0]
+    url = with_query(
+        reverse("n26-choose", args=[first.gang.pk, group["key"]]), **{"return": path}
+    )
+    page = client.get(url, HTTP_ACCEPT="application/json").json()["page"]
+    payload = {
+        **page["values"],
+        "act": "choose",
+        "thing": next(
+            option["value"]
+            for option in group["options"]
+            if option["value"] != group["selected"]
+        ),
+        "__choice_inline_return": path,
+    }
+    for _ in range(2):
+        assert client.post(page["commandHref"], payload).json()["nextUrl"] == path
+    assert not list(client.get(path).context["messages"])
+
+
+def test_territory_choices_check_the_current_actor_holding_and_dismissal(
+    client, contracts
+):
+    from uuid import uuid4
+
+    from n26.core.models import DismissedOffer
+
+    arb, player, campaign, holding, first, second, other = contracts
+    path = address(campaign, holding)
+    headers = {"HTTP_ACCEPT": "application/json"}
+
+    def visibility():
+        return visibility_command(client.get(path, **headers).json())
+
+    def send(url, data, **overrides):
+        return client.post(url, {**data, **overrides}, **headers)
+
+    hide = visibility()
+    assert send(*hide, card_key="another player").status_code == 404
+    assert (
+        send(
+            *hide,
+            card_key=hide[1]["card_key"].replace(str(holding.pk), str(other.pk)),
+            request_key=str(uuid4()),
+        ).status_code
+        == 409
+    )
+    assert not DismissedOffer.objects.exists()
+    client.force_login(arb)
+    assert client.get(path, **headers).status_code == 404
+    assert (
+        island_props(client.get(path).content, "campaign-asset")["choiceContext"]
+        is None
+    )
+    assert send(*hide).status_code == 404
+    client.force_login(player)
+    assert send(*hide).status_code == 200
+    restore = visibility()
+    assert send(*restore).status_code == 200
+    assert send(*visibility()).status_code == 200
+    again = visibility()
+    assert again[1]["dismissal"] != restore[1]["dismissal"]
+    assert send(*restore, request_key=str(uuid4())).status_code == 409
+    assert send(*restore).status_code == 200
+    assert DismissedOffer.objects.filter(pk=again[1]["dismissal"]).exists()
+    client.logout()
+    assert send(*again).status_code == 401
+    client.force_login(player)
+    with campaign_operation(campaign, actor=arb) as op:
+        op.transfer(holding, second)
+    with campaign_operation(campaign, actor=arb) as op:
+        op.transfer(holding, first)
+    assert send(*again).status_code == 409
+    assert send(*hide, request_key=str(uuid4())).status_code == 409
+    current = client.get(path, **headers).json()
+    assert current["choiceContext"]["key"] != hide[1]["card_key"]
+    assert current["choiceContext"]["dismissals"] == {}
+
+
+def test_nested_visibility_checks_the_holding_behind_the_chosen_assignment(
+    client, inline_boons
+):
+    from n26.library.models import Pickable
+
+    _, _, campaign, holding, _, _, other = inline_boons
+    path = address(campaign, holding)
+    editor = editor_payload(client, campaign, holding)
+    parent = Pickable.objects.get(pk=editor["groups"][0]["selected"].rsplit(":", 1)[1])
+    kind = create_slot_type("Haulage")
+    pick = create_pickable("Tanker", kind)
+    slot = create_slot(
+        "Haulage",
+        kind,
+        create_picklist("Vehicles", kind, [pick]),
+        min_picks=0,
+        max_picks=2,
+        assigned_to="gang",
+    )
+    modifier("Haulage options", targets_gang_alone(), ef_adds(slot), attach_to=parent)
+    headers = {"HTTP_ACCEPT": "application/json"}
+
+    def command():
+        return visibility_command(client.get(path, **headers).json())
+
+    url, data = command()
+    assert "holding:" not in url
+    wrong = data["card_key"].replace(str(holding.pk), str(other.pk))
+    assert client.post(url, {**data, "card_key": wrong}, **headers).status_code == 409
+    assert client.post(*command(), **headers).status_code == 200
+    restore = command()
+    assert restore[1]["dismissal"]
+    assert client.post(*restore, **headers).status_code == 200
+    expired = command()
+    assert client.post(editor["saveUrl"], live_boons(editor, (0,))).status_code == 200
+    assert client.post(*expired, **headers).status_code == 409
 
 
 def test_mixed_inline_and_multi_pick_boons_keep_both_choice_labels(

@@ -125,7 +125,6 @@ export function SheetMember({
                 card={card}
                 notes={{ ...member.notes, editHref }}
                 lore={{ ...member.lore, editHref }}
-                csrfToken={csrfToken}
                 initialPanel={initialPanel}
             />
         </ModelCard>

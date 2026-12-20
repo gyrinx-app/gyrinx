@@ -87,13 +87,15 @@ test("weapon, profile and accessory menus keep independent actions and accessory
     }
 });
 
-test("stored cards keep native workflow links and standalone CSRF-protected dismiss forms", () => {
+test("stored cards keep workflow links and hand dismissal to their owner", async () => {
+    const onChoiceVisibility = vi.fn();
     const { container } = render(
         <ModelCard
             card={card}
             csrfToken="fresh"
             frozen={false}
             onTally={vi.fn()}
+            onChoiceVisibility={onChoiceVisibility}
         />,
     );
     expect(
@@ -104,15 +106,13 @@ test("stored cards keep native workflow links and standalone CSRF-protected dism
             .getByRole("link", { name: "Choose skills" })
             .getAttribute("href"),
     ).toBe("/choose/");
-    const form = screen
-        .getByRole("button", { name: "Dismiss Skills" })
-        .closest("form")!;
-    expect(form.getAttribute("action")).toBe("/dismiss/");
-    expect(Object.fromEntries(new FormData(form))).toEqual({
-        csrfmiddlewaretoken: "fresh",
-        back: "/equip/",
-    });
-    expect(container.querySelector("form form")).toBeNull();
+    const dismiss = screen.getByRole("button", { name: "Dismiss Skills" });
+    expect(dismiss.getAttribute("type")).toBe("button");
+    expect(container.querySelector("form")).toBeNull();
+    await userEvent.click(dismiss);
+    expect(onChoiceVisibility).toHaveBeenCalledWith(
+        expect.objectContaining({ dismissHref: "/dismiss/", back: "/equip/" }),
+    );
     expect(screen.queryByText("Lore")).toBeNull();
 });
 
@@ -143,7 +143,13 @@ test("counter decrement uses recorded tally and frozen cards block writes", asyn
         "/counter/",
     );
     view.rerender(
-        <ModelCard card={card} csrfToken="fresh" frozen onTally={onTally} />,
+        <ModelCard
+            card={card}
+            csrfToken="fresh"
+            frozen
+            onTally={onTally}
+            onChoiceVisibility={vi.fn()}
+        />,
     );
     expect(
         (
@@ -266,7 +272,14 @@ test("read-only cards have no steps and live steps never submit a native form", 
 });
 
 test("an open choice and its dismiss share one tinted group", () => {
-    render(<ModelCard card={card} csrfToken="fresh" frozen={false} />);
+    render(
+        <ModelCard
+            card={card}
+            csrfToken="fresh"
+            frozen={false}
+            onChoiceVisibility={vi.fn()}
+        />,
+    );
     const choose = screen.getByRole("link", { name: "Choose skills" });
     const dismiss = screen.getByRole("button", { name: "Dismiss Skills" });
     const group = choose.parentElement;

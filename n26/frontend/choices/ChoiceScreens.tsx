@@ -6,7 +6,7 @@ import {
     useState,
     type RefObject,
 } from "react";
-import { Alert, Button, ButtonLink, StatusText } from "../../ui";
+import { Alert, Button, ButtonLink, StatusText } from "../ui";
 import {
     ChoiceWorkflow,
     type ChoiceWorkflowProps as Page,
@@ -25,6 +25,7 @@ type Visit = {
 };
 
 export type ChoiceNavigation = {
+    origin?: Pick<Origin, "title" | "href">;
     heading: RefObject<HTMLHeadingElement | null>;
     follow: (href: string) => void;
     saved: (
@@ -41,7 +42,20 @@ function viewport() {
     return { left: scrollX, top: scrollY };
 }
 
-export function ChoiceScreens(initial: Page) {
+// A page that opens the picker can keep its own draft mounted while the
+// player works through choices, rolls and arrivals.
+type Exit = (
+    target: URL,
+    method: "push" | "pop" | "replace",
+    saved: boolean,
+) => boolean;
+
+type Origin = { href: string; title: string; exit: Exit };
+
+export function ChoiceScreens(initial: Page & { origin?: Origin }) {
+    const exitAfterRead = useEffectEvent((target: URL, saved: boolean) =>
+        initial.origin?.exit(target, "replace", saved),
+    );
     const [page, setPage] = useState(initial);
     const [generation, setGeneration] = useState(0);
     const [visit, setVisit] = useState<Visit>();
@@ -74,7 +88,8 @@ export function ChoiceScreens(initial: Page) {
     ) {
         const target = localUrl(href);
         if (!choicePath(target, page.gangHref)) {
-            location.assign(target.href);
+            if (!initial.origin?.exit(target, "push", !!saved))
+                location.assign(target.href);
             return;
         }
         const trigger =
@@ -116,7 +131,11 @@ export function ChoiceScreens(initial: Page) {
             return;
         }
         const target = new URL(location.href);
-        if (!choicePath(target, page.gangHref)) return;
+        if (!choicePath(target, page.gangHref)) {
+            if (!visit) remember.current?.();
+            initial.origin?.exit(target, "pop", false);
+            return;
+        }
         const destination = history.state?.choiceEntry ?? 0;
         if (
             destination === entry.current &&
@@ -135,7 +154,7 @@ export function ChoiceScreens(initial: Page) {
             restore: positions.current.get(destination) ?? { left: 0, top: 0 },
         });
     });
-    useEffect(() => {
+    useLayoutEffect(() => {
         window.addEventListener("popstate", restore);
         return () => window.removeEventListener("popstate", restore);
     }, []);
@@ -150,7 +169,8 @@ export function ChoiceScreens(initial: Page) {
                 if (signal.aborted) return;
                 if (next instanceof URL) {
                     if (!choicePath(next, page.gangHref)) {
-                        location.replace(next.href);
+                        if (!exitAfterRead(next, !!saved))
+                            location.replace(next.href);
                         return;
                     }
                     // Another tab may have settled a whole batch of questions.
@@ -297,6 +317,7 @@ export function ChoiceScreens(initial: Page) {
                     {...page}
                     navigation={{
                         heading,
+                        origin: initial.origin,
                         follow: (href) => open(href),
                         saved: open,
                         loading: pending,

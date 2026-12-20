@@ -254,46 +254,27 @@ export function ChoiceDismiss({
 }) {
     const controls = useContext(CardControlsContext);
     const href = choice.restoreHref || choice.dismissHref;
-    if (!controls || !href) return null;
+    if (!controls?.onChoiceVisibility || !href) return null;
     return (
-        <form
-            action={href}
-            onSubmit={
-                controls.onChoiceVisibility
-                    ? (event) => {
-                          event.preventDefault();
-                          controls.onChoiceVisibility?.(choice);
-                      }
-                    : undefined
-            }
-            method="post"
-            className="inline-flex shrink-0 items-center"
+        <Button
+            size="xs"
+            variant={variant}
+            type="button"
             data-busy="off"
+            onClick={() => controls.onChoiceVisibility?.(choice)}
+            disabled={controls.frozen}
+            busy={controls.pendingChoice === href}
+            className={`shrink-0 pointer-coarse:min-h-9 pointer-coarse:min-w-9 ${variant === "tint" ? "py-0.5!" : ""}`}
+            aria-label={`${choice.restoreHref ? "Restore" : "Dismiss"} ${choice.label}`}
         >
-            <input
-                type="hidden"
-                name="csrfmiddlewaretoken"
-                value={controls.csrfToken}
-            />
-            <input type="hidden" name="back" value={choice.back} />
-            <Button
-                size="xs"
-                variant={variant}
-                type="submit"
-                disabled={controls.frozen}
-                busy={controls.pendingChoice === href}
-                className={`pointer-coarse:min-h-9 pointer-coarse:min-w-9 ${variant === "tint" ? "py-0.5!" : ""}`}
-                aria-label={`${choice.restoreHref ? "Restore" : "Dismiss"} ${choice.label}`}
-            >
-                {choice.restoreHref ? (
-                    "Restore"
-                ) : (
-                    <span className="n26-icon-only">
-                        <Icon name="x" className="size-3" />
-                    </span>
-                )}
-            </Button>
-        </form>
+            {choice.restoreHref ? (
+                "Restore"
+            ) : (
+                <span className="n26-icon-only">
+                    <Icon name="x" className="size-3" />
+                </span>
+            )}
+        </Button>
     );
 }
 function ChoicePrompt({

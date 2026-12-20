@@ -1,4 +1,4 @@
-import { fieldErrors } from "../../http/command";
+import { fieldErrors } from "../http/command";
 import type {
     ChoiceOffer,
     ChoiceWorkflowProps as Page,
@@ -133,7 +133,9 @@ export function choicePath(target: URL, gangHref: string) {
     );
 }
 
-function sameTask(page: Page, current: Page, target: URL) {
+type Source = Pick<Page, "gangHref" | "values">;
+
+function sameTask(page: Page, current: Source, target: URL) {
     const scope = current.values.__choice_scope;
     if (
         !scope ||
@@ -203,7 +205,7 @@ export class SignInRequired extends Error {}
 
 export async function readChoice(
     target: URL,
-    current: Page,
+    current: Source,
     signal: AbortSignal,
 ): Promise<Page | URL> {
     const response = await fetch(target.href, {

@@ -97,7 +97,12 @@ def arrivals_command(request, pk):
         gang, request.user, _asks(request.GET), request.POST, back=_back(request, gang)
     )
     if result.saved:
-        _choice_feedback(request, gang, result)
+        _choice_feedback(
+            request,
+            gang,
+            result,
+            inline=request.POST.get("__choice_inline_return") == result.next_url,
+        )
         return JsonResponse({"nextUrl": result.next_url})
     if result.terminal:
         return JsonResponse(

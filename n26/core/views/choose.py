@@ -410,7 +410,12 @@ def choose_command(request, pk, slot):
                         else result.message,
                     }
                 )
-        _choice_feedback(request, gang, result)
+        _choice_feedback(
+            request,
+            gang,
+            result,
+            inline=request.POST.get("__choice_inline_return") == result.next_url,
+        )
         if (
             request.GET.get("dialog") == "campaign"
             and request.GET.get("display") == "dialog"
@@ -465,7 +470,17 @@ def _dismissal(request, pk, slot, intent):
     if "request_key" not in data:
         data["request_key"] = request.GET.get("request_key", "")
     card = {}
-    if data.get("source") == "model":
+    territory = None
+    if data.get("source") == "territory":
+        territory = data.get("card_key", "")
+        if (
+            not wants_fighter_json(request)
+            or len(territory) > 150
+            or not territory.startswith(f"territory:{request.user.pk}:{gang.pk}:")
+        ):
+            raise Http404
+        card["cardKey"] = territory
+    elif data.get("source") == "model":
         from n26.core.views.permissions import model_card_key
 
         if intent != "dismiss":
@@ -479,7 +494,10 @@ def _dismissal(request, pk, slot, intent):
         data,
         here=reverse("n26-choose", args=[gang.pk, slot]),
         back=back,
-        dismissal=data.get("dismissal", "") if from_panel else None,
+        territory=territory,
+        dismissal=data.get("dismissal", "")
+        if from_panel or (territory is not None and intent == "restore")
+        else None,
     )
     if result.saved:
         if card or (wants_fighter_json(request) and data.get("source") == "sheet"):
@@ -529,7 +547,7 @@ def dismiss_offer(request, pk, slot):
     return _dismissal(request, pk, slot, "dismiss")
 
 
-@login_required
+@_campaign_form_login
 @require_POST
 @never_cache
 def restore_offer(request, pk, slot):

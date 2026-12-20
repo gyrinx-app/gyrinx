@@ -1,9 +1,9 @@
 import { act, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
-import { ChoiceScreens } from "./ChoiceScreens";
-import type { ChoiceWorkflowProps as Page } from "./ChoiceWorkflow";
-import { arrivalFixture, json, props } from "./fixtures";
+import { ChoiceScreens } from "../../choices/ChoiceScreens";
+import type { ChoiceWorkflowProps as Page } from "../../choices/ChoiceWorkflow";
+import { arrivalFixture, json, props } from "../../test/choiceWorkflow";
 
 const scope = "actor:gang";
 const base = "/gang/next/";
@@ -136,14 +136,14 @@ test("records a roll and applies it without replacing the picker", async () => {
         .mockResolvedValueOnce(json({ page: updated }));
     vi.stubGlobal("fetch", fetch);
     start(picker("first"));
-    const cancel = screen.getByRole("link", { name: "Cancel" });
+    const done = screen.getByRole("link", { name: "Done" });
     await userEvent.type(screen.getByRole("spinbutton"), "3{Enter}");
     await waitFor(() => expect(token()).toBe("rolled"));
     expect(location.search).toContain("roll=event");
-    expect(screen.getByRole("link", { name: "Cancel" })).toBe(cancel);
+    expect(screen.getByRole("link", { name: "Done" })).toBe(done);
     await userEvent.click(button("Add Extra armour"));
     expect(await screen.findByText("Added extra armour.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Cancel" })).toBe(cancel);
+    expect(screen.getByRole("link", { name: "Done" })).toBe(done);
     expect(token()).toBe("applied");
     expect(location.search).not.toContain("roll=event");
     const body = fetch.mock.calls[2][1].body as URLSearchParams;
@@ -228,7 +228,7 @@ test.each(["changed", "unavailable"])(
         await userEvent.click(answer());
         await userEvent.click(link());
         await waitFor(() => expect(token()).toBe("picker"));
-        await userEvent.click(screen.getByRole("link", { name: "Cancel" }));
+        await userEvent.click(screen.getByRole("link", { name: "Done" }));
         await waitFor(() => expect(token()).toBe("fresh"));
         expect(answer().checked).toBe(false);
     },

@@ -1,6 +1,5 @@
-import { useContext, useState } from "react";
+import { useState } from "react";
 import {
-    CardControlsContext,
     Link,
     ModelCardBody,
     RichText,
@@ -20,7 +19,6 @@ export type ModelCardTabsProps = {
     card: ModelPreviewProps;
     lore: Prose;
     notes: Prose;
-    csrfToken: string;
     initialPanel?: "card" | "lore" | "notes";
 };
 
@@ -59,10 +57,8 @@ export function ModelCardTabs({
     card,
     lore,
     notes,
-    csrfToken,
     initialPanel = "card",
 }: ModelCardTabsProps) {
-    const controls = useContext(CardControlsContext);
     const [selected, setSelected] = useState<string>(initialPanel);
 
     return (
@@ -78,13 +74,7 @@ export function ModelCardTabs({
                     {
                         id: "card",
                         label: "Card",
-                        content: (
-                            <CardControlsContext.Provider
-                                value={controls ?? { csrfToken, frozen: false }}
-                            >
-                                <ModelCardBody {...card} />
-                            </CardControlsContext.Provider>
-                        ),
+                        content: <ModelCardBody {...card} />,
                     },
                     {
                         id: "lore",

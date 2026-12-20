@@ -50,6 +50,7 @@ const props: CampaignAssetProps = {
         },
     },
     editor: null,
+    choiceContext: null,
     boons: [],
     battles: [],
     history: [
@@ -65,14 +66,7 @@ const props: CampaignAssetProps = {
 
 function renderPage(extra: Partial<CampaignAssetProps> = {}) {
     const onOpenDialog = vi.fn().mockResolvedValue(undefined);
-    render(
-        <CampaignAsset
-            {...props}
-            {...extra}
-            onOpenDialog={onOpenDialog}
-            onRefreshEditor={vi.fn()}
-        />,
-    );
+    render(<CampaignAsset {...props} {...extra} onOpenDialog={onOpenDialog} />);
     return { onOpenDialog };
 }
 
@@ -117,13 +111,7 @@ it("keeps the transfer link usable when the dialog does not open", async () => {
     const onOpenDialog = vi
         .fn()
         .mockRejectedValue(new Error("Dialog unavailable"));
-    render(
-        <CampaignAsset
-            {...props}
-            onOpenDialog={onOpenDialog}
-            onRefreshEditor={vi.fn()}
-        />,
-    );
+    render(<CampaignAsset {...props} onOpenDialog={onOpenDialog} />);
     await user.click(screen.getByRole("link", { name: "Transfer" }));
     expect(
         await screen.findByText(
@@ -167,6 +155,17 @@ it("lists a staked battle and pages the ownership history", () => {
 
 it("shows a saved boon choice and its dismiss control", () => {
     renderPage({
+        choiceContext: {
+            key: "territory:agent:rust:asset@1",
+            scope: "agent:rust",
+            gangHref: "/gang/rust/",
+            signInHref: "/sign-in/",
+            csrfToken: "csrf",
+            detailUrl: "/asset/",
+            saveUrl: "/asset/boons/",
+            recoveryKey: "territory-boons:agent:asset",
+            dismissals: {},
+        },
         boons: [
             {
                 name: "Workshop",
@@ -197,9 +196,8 @@ it("shows a saved boon choice and its dismiss control", () => {
     expect(
         screen
             .getByRole("button", { name: "Dismiss Boon" })
-            .closest("form")
-            ?.getAttribute("action"),
-    ).toBe("/dismiss/boon/");
+            .getAttribute("type"),
+    ).toBe("button");
     expect(screen.getByText("+5¢")).toBeTruthy();
     expect(screen.getByText("Extra income").closest("dd")).toBeTruthy();
 });
@@ -247,7 +245,7 @@ it("renames an asset and shows its updated income", async () => {
         );
     vi.stubGlobal("fetch", fetcher);
     try {
-        render(<CampaignAsset {...props} onRefreshEditor={vi.fn()} />);
+        render(<CampaignAsset {...props} />);
         await user.click(screen.getByRole("link", { name: "Edit" }));
         const editor = within(await screen.findByRole("dialog"));
         await user.type(editor.getByRole("textbox"), "Foundry");
@@ -290,7 +288,7 @@ it("returns to the campaign only after removing the open holding", async () => {
         render(
             <CampaignAsset
                 {...props}
-                onRefreshEditor={vi.fn()}
+
                 onNavigate={navigate}
             />,
         );
