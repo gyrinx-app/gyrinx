@@ -236,7 +236,113 @@ def owned_dialog(request, host: EquipHost):
     return dialog | {"lead": owned_description(dialog)} if dialog is not None else None
 
 
-def _owned_dialog(request, host: EquipHost):
+def stash_confirmation(request, gang, at, host=None):
+    """Build the same reviewed question for a direct link and a live sheet."""
+    from dataclasses import asdict
+    from uuid import uuid4
+
+    from django.core.exceptions import ValidationError
+
+    from n26.core.gang_sheet_changes import SheetChanged
+    from n26.core.models import Assignment
+    from n26.core.stash_review import ACTIONS, review_for
+
+    kind, named = _asked(request)
+    if kind not in ACTIONS:
+        return None, None
+    if host:
+        assignment = _held(host, named)
+    else:
+        try:
+            assignment = (
+                Assignment.objects.filter(pk=named, stash__gang=gang, archived=False)
+                .select_related("ledger_entry")
+                .first()
+            )
+        except ValidationError:
+            return None, None
+        host = EquipHost(gang=gang, at=at, roots=())
+    try:
+        review = review_for(gang, assignment, kind)
+    except SheetChanged:
+        return None, None
+    dialog = _owned_dialog(request, host, assignment=assignment, review=review)
+    if dialog is None:
+        return None, None
+    lead = _stash_lead(gang, dialog, review)
+    attached = ", ".join(review.attached)
+    dialog.update(lead=lead, revision=review.revision, request_key=str(uuid4()))
+    if attached and attached != dialog.get("keepable"):
+        dialog["lead"] += f" Includes {attached}."
+    return dialog, {
+        "kind": kind,
+        "assignment": named,
+        "title": dialog["title"],
+        "lead": lead,
+        "submit": dialog["submit_label"],
+        "revision": review.revision,
+        "requestKey": dialog["request_key"],
+        "attached": review.attached,
+        "destination": review.destination,
+        "choices": [asdict(choice) for choice in review.choices],
+        "sale": {
+            key: dialog[key]
+            for key in (
+                "keepable",
+                "keep_label",
+                "keep_detail",
+                "sell_all_label",
+                "sell_all_detail",
+            )
+        }
+        if review.sell_options
+        else None,
+    }
+
+
+def _stash_lead(gang, dialog, review):
+    kind = dialog["kind"]
+    if kind == "reassign":
+        weapon = review.destination == "weapon"
+        dialog["prompt"] = "Choose a weapon" if weapon else "Choose a model"
+        if review.choices:
+            lead = (
+                f"This accessory adds {review.rating}¢ to the weapon’s rating."
+                if weapon
+                else f"This equipment keeps its {review.rating}¢ rating when it moves."
+            )
+        else:
+            lead = (
+                "There is no weapon to fit this accessory to."
+                if weapon
+                else "There is no model to move this equipment to."
+            )
+            dialog["submit_label"] = ""
+    elif kind == "sell":
+        if review.sell_options:
+            lead = (
+                f"With everything fitted, this item has a rating of {review.rating}¢."
+            )
+        elif not dialog["proceeds"]:
+            lead = "You get no credits for this sale."
+        elif dialog["proceeds"] * 2 > review.rating + 1:
+            lead = f"You get the minimum sale price of {dialog['proceeds']}¢."
+        else:
+            lead = f"You get {dialog['proceeds']}¢. The sale price is half the {review.rating}¢ rating, rounded up."
+    elif kind == "refund":
+        if dialog["proceeds"] or dialog["trade_points"]:
+            amount = refund_words(gang, dialog["proceeds"], dialog["trade_points"])
+            lead = f"This undoes the purchase and returns {amount}."
+            if dialog["trade_points"]:
+                lead += " Trade Points return to the original allowance."
+        else:
+            lead = "The gang paid nothing for this item. There is nothing to refund."
+    else:
+        lead = f"This permanently removes {dialog['name']} from the stash. {dialog['remove_note']}"
+    return lead
+
+
+def _owned_dialog(request, host: EquipHost, *, assignment=None, review=None):
     """Build the URL-selected confirmation for an actionable possession on this host.
 
     Unknown assignments and invalid actions display no panel. Accessory purchase
@@ -255,7 +361,8 @@ def _owned_dialog(request, host: EquipHost):
         return None
 
     gang = host.gang
-    assignment = _held(host, named)
+    if assignment is None:
+        assignment = _held(host, named)
     if assignment is None:
         return None
     if kind == "reassign" and assignment.pk in host.bound_items:
@@ -310,6 +417,14 @@ def _owned_dialog(request, host: EquipHost):
         # Show separate proceeds for selling the detachable accessories too.
         _, _, with_extras = sale_of(assignment)
         word = "accessory" if len(keepable) == 1 else "accessories"
+        if review:
+            return sale | {
+                "keepable": ", ".join(str(child.assignable) for child in keepable),
+                "keep_label": f"Sell {name} for {proceeds}¢",
+                "keep_detail": f"Keep the {word} in the stash.",
+                "sell_all_label": f"Sell everything for {with_extras}¢",
+                "sell_all_detail": f"Include the {word} in the sale.",
+            }
         return sale | {
             # Name the accessories being kept or sold so the choice identifies its contents.
             "keepable": ", ".join(str(child.assignable) for child in keepable),
@@ -321,10 +436,12 @@ def _owned_dialog(request, host: EquipHost):
 
     if kind == "reassign":
         if host.is_stash and assignment.weapon_accessory_id:
-            weapons = _gang_weapons(gang)
-            return dialog | {
-                "title": f"Fit {name} to a weapon",
-                "weapons": [
+            if review:
+                weapons = [
+                    {"pk": choice.pk, "label": choice.name} for choice in review.choices
+                ]
+            else:
+                weapons = [
                     {
                         "pk": str(weapon.pk),
                         "label": (
@@ -334,12 +451,15 @@ def _owned_dialog(request, host: EquipHost):
                             else f"{marked_name(weapon.assignable)} (stash)"
                         ),
                     }
-                    for weapon in weapons
-                ],
+                    for weapon in _gang_weapons(gang)
+                ]
+            return dialog | {
+                "title": f"Fit {name} to a weapon",
+                "weapons": weapons,
                 "submit_label": "Fit" if weapons else "",
                 "submit_variant": "primary",
             }
-        models = _other_models(gang, host.miniature)
+        models = review.choices if review else _other_models(gang, host.miniature)
         return dialog | {
             "title": f"Move {name}",
             "models": models,
@@ -671,6 +791,7 @@ def _owned_action(request, pk, action):
             pk,
             request.POST,
             include_staged=sees_staged(request.user),
+            review_stash="stash_review" in request.POST,
         )
     except UnavailableEquipment as error:
         raise Http404(error.public_message) from None
@@ -687,11 +808,12 @@ def _owned_action(request, pk, action):
     return _acted(request, result.touched, gang, back, also=result.also)
 
 
-def owned_feedback(request, result):
+def owned_feedback(request, result, *, notify=True):
     """Deliver shared action feedback without repeating analytics on replay."""
     from n26.analytics import EventVerb, N26Noun, record
 
-    getattr(messages, result.tone)(request, result.message)
+    if notify:
+        getattr(messages, result.tone)(request, result.message)
     if result.facts is not None:
         record(
             request,

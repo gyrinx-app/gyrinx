@@ -67,6 +67,7 @@ function sheet(...members: Member[]): Sheet {
         gangId: "ash",
         href: here,
         readHref: here + "sheet/",
+        signInHref: "/login/",
         viewer: "owner",
         csrfToken: "sheet-token",
         name,
@@ -111,9 +112,11 @@ function sheet(...members: Member[]): Sheet {
         commands: {
             budget: "/budget/",
             clean: "/clean/",
+            stash: "/stash/?display=sheet",
             founding: "/founding/",
         },
         confirmation: null,
+        stashConfirmation: null,
     };
 }
 function recovery() {
@@ -903,5 +906,396 @@ it("leaves a rejected command cancellable when the browser cannot retain its key
     await screen.findByText(/could not keep this save/);
     await user.click(dialogButton("Cancel"));
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect(request).not.toHaveBeenCalled();
+});
+
+type Stash = NonNullable<Sheet["stashConfirmation"]>;
+const itemHref = (kind: Stash["kind"]) => here + "?" + kind + "=boltgun";
+const labels = {
+    reassign: "Reassign",
+    remove: "Delete",
+    refund: "Refund",
+    sell: "Sell",
+};
+function stocked(...ids: string[]): Sheet {
+    return {
+        ...sheet(),
+        credits: 80,
+        stashRating: 55,
+        stash: [
+            {
+                kind: "Weapon",
+                lines: (ids.length ? ids : ["Boltgun"]).map((text) => ({
+                    id: text.toLowerCase(),
+                    text,
+                    explanation: "",
+                    rating: 55,
+                    menu: {
+                        label: "Actions for " + text,
+                        items: (
+                            Object.keys(labels) as Array<Stash["kind"]>
+                        ).map((kind) => ({
+                            href: itemHref(kind).replace(
+                                "boltgun",
+                                text.toLowerCase(),
+                            ),
+                            label: labels[kind],
+                            tone: "default",
+                            separatorBefore: false,
+                        })),
+                    },
+                })),
+            },
+        ],
+    };
+}
+function confirmation(
+    kind: Stash["kind"],
+    overrides: Partial<Stash> = {},
+): Stash {
+    return {
+        kind,
+        assignment: "boltgun",
+        title: labels[kind] + " Boltgun",
+        lead: "Includes the fitted equipment.",
+        submit: kind === "reassign" ? "Move" : labels[kind],
+        revision: "reviewed-price",
+        requestKey: "same-copy",
+        attached: [],
+        destination: kind === "reassign" ? "model" : "",
+        sale: null,
+        choices:
+            kind === "reassign"
+                ? [
+                      { pk: "vex", label: "Vex", status: "", dead: false },
+                      { pk: "red", label: "Red", status: "Dead", dead: true },
+                  ]
+                : [],
+        ...overrides,
+    };
+}
+function readStash(data: Stash) {
+    return respond({ stashConfirmation: data, csrfToken: "confirm-token" });
+}
+function showStashPage(kind: Stash["kind"], overrides: Partial<Stash> = {}) {
+    history.replaceState({}, "", itemHref(kind));
+    return render(
+        <GangSheet
+            initial={{
+                ...stocked(),
+                stashConfirmation: confirmation(kind, overrides),
+            }}
+        />,
+    );
+}
+async function pickStashAction(
+    user: ReturnType<typeof userEvent.setup>,
+    kind: Stash["kind"],
+) {
+    await user.click(button("Actions for Boltgun"));
+    await user.click(screen.getByRole("menuitem", { name: labels[kind] }));
+    await screen.findByRole("dialog");
+}
+const savedStash = () =>
+    respond({
+        requestKey: "same-copy",
+        message: "Saved equipment.",
+        replay: false,
+    });
+const storage = "n26:gang-sheet:owner:ash";
+
+it("moves an item in place and keeps the selected model tab", async () => {
+    const user = userEvent.setup();
+    const next = stocked("Stub gun");
+    request
+        .mockResolvedValueOnce(readStash(confirmation("reassign")))
+        .mockResolvedValueOnce(
+            respond(
+                { errors: { miniature: ["Choose a model from the roster."] } },
+                422,
+            ),
+        )
+        .mockResolvedValueOnce(savedStash())
+        .mockResolvedValueOnce(respond(next));
+    render(<GangSheet initial={stocked("Boltgun", "Stub gun")} />);
+    await user.click(member("Vex").getByRole("tab", { name: "Lore" }));
+    await pickStashAction(user, "reassign");
+    expect(location.search).toBe("?reassign=boltgun");
+    const recipient = screen.getByRole("combobox", { name: "Model" });
+    expect((recipient as HTMLSelectElement).value).toBe("");
+    await user.click(dialogButton("Move"));
+    await screen.findByText("Please fix 1 issue in the form.");
+    expect(
+        document.getElementById(recipient.getAttribute("aria-describedby")!)
+            ?.textContent,
+    ).toBe("Choose a model from the roster.");
+    await user.selectOptions(recipient, "red");
+    expect(screen.queryByText("Please fix 1 issue in the form.")).toBeNull();
+    expect(screen.getByText(/does not count towards/)).toBeTruthy();
+    await user.selectOptions(recipient, "vex");
+    await user.click(dialogButton("Move"));
+    await waitFor(() =>
+        expect(
+            screen.queryByRole("button", { name: "Actions for Boltgun" }),
+        ).toBeNull(),
+    );
+    expect(request.mock.calls.map((c) => c[0])).toEqual([
+        itemHref("reassign"),
+        next.commands!.stash,
+        next.commands!.stash,
+        next.readHref,
+    ]);
+    expect(Object.fromEntries(payload(2))).toMatchObject({
+        action: "reassign",
+        assignment: "boltgun",
+        revision: "reviewed-price",
+        to: "model",
+        miniature: "vex",
+        csrfmiddlewaretoken: "confirm-token",
+    });
+    expect(document.activeElement).toBe(button("Actions for Stub gun"));
+    expect(member("Vex").getByRole("tabpanel", { name: "Lore" })).toBeTruthy();
+    expect(location.search).toBe("");
+    expect(toast).toHaveBeenCalledTimes(1);
+});
+
+it("sells from the stash and keeps accessories without leaving the sheet", async () => {
+    const user = userEvent.setup();
+    const next = stocked("Infra-sight");
+    request
+        .mockResolvedValueOnce(savedStash())
+        .mockResolvedValueOnce(respond(next));
+    showStashPage("sell", {
+        attached: ["Infra-sight"],
+        sale: {
+            keepable: "Infra-sight",
+            keep_label: "Stash the accessory",
+            sell_all_label: "Sell the accessory too",
+            keep_detail: "28¢ for the gun alone.",
+            sell_all_detail: "33¢ together.",
+        },
+    });
+    const keep = screen.getByRole("radio", { name: /Stash the accessory/ });
+    expect((keep as HTMLInputElement).checked).toBe(true);
+    await user.click(dialogButton("Sell"));
+    await screen.findByRole("button", { name: "Actions for Infra-sight" });
+    expect(Object.fromEntries(payload(0))).toMatchObject({
+        action: "sell",
+        assignment: "boltgun",
+        accessories: "stash",
+    });
+    expect(request.mock.calls[1][0]).toBe(next.readHref);
+    expect(location.search).toBe("");
+});
+
+it("refunds a stashed weapon and refreshes the credits", async () => {
+    const user = userEvent.setup();
+    request
+        .mockResolvedValueOnce(readStash(confirmation("refund")))
+        .mockResolvedValueOnce(savedStash())
+        .mockResolvedValueOnce(respond({ ...sheet(), credits: 135 }));
+    render(<GangSheet initial={stocked()} />);
+    await pickStashAction(user, "refund");
+    await user.click(dialogButton("Refund"));
+    const stash = within(screen.getByRole("region", { name: "Stash" }));
+    expect(await stash.findByText("135¢")).toBeTruthy();
+    expect(stash.getByText("Nothing in the stash yet.")).toBeTruthy();
+    expect(payload(1).get("action")).toBe("refund");
+    expect(sessionStorage.getItem(storage)).toBeNull();
+});
+
+it("deletes the last item and restores focus to the empty stash", async () => {
+    const user = userEvent.setup();
+    request
+        .mockResolvedValueOnce(savedStash())
+        .mockResolvedValueOnce(respond(sheet()));
+    showStashPage("remove");
+    await user.click(dialogButton("Delete"));
+    await screen.findByText("Nothing in the stash yet.");
+    expect(payload(0).get("action")).toBe("remove");
+    expect(document.activeElement).toBe(
+        screen.getByRole("region", { name: "Stash" }),
+    );
+    expect(location.search).toBe("");
+});
+
+it("recovers the exact selected weapon after the accessory has left the stash", async () => {
+    const user = userEvent.setup();
+    request
+        .mockRejectedValueOnce(new Error("lost reply"))
+        .mockResolvedValueOnce(
+            respond({
+                requestKey: "same-copy",
+                message: "Fitted.",
+                replay: true,
+            }),
+        )
+        .mockResolvedValueOnce(respond({ ...sheet(), csrfToken: "updated" }));
+    const loaded = showStashPage("reassign", {
+        title: "Fit Sight",
+        submit: "Fit",
+        destination: "weapon",
+        choices: [
+            { pk: "rifle", label: "Lasgun (Vex)", status: "", dead: false },
+        ],
+    });
+    await user.selectOptions(
+        screen.getByRole("combobox", { name: "Weapon" }),
+        "rifle",
+    );
+    await user.click(dialogButton("Fit"));
+    await screen.findByRole("button", { name: "Retry save" });
+    const first = Object.fromEntries(payload(0));
+    expect(first).toMatchObject({
+        action: "reassign",
+        weapon: "rifle",
+        to: "weapon",
+    });
+    expect(sessionStorage.getItem(storage)).not.toContain("sheet-token");
+    loaded.unmount();
+    render(<GangSheet initial={{ ...sheet(), csrfToken: "updated" }} />);
+    const weapon = screen.getByRole("combobox", {
+        name: "Weapon",
+    }) as HTMLSelectElement;
+    expect(weapon.value).toBe("rifle");
+    expect(weapon.disabled).toBe(true);
+    await user.click(dialogButton("Retry save"));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+    expect(Object.fromEntries(payload(1))).toEqual({
+        ...first,
+        csrfmiddlewaretoken: "updated",
+    });
+    expect(sessionStorage.getItem(storage)).toBeNull();
+    expect(toast).toHaveBeenCalledTimes(1);
+});
+
+it("keeps an interrupted sale intact if retry needs sign-in", async () => {
+    const user = userEvent.setup();
+    request
+        .mockRejectedValueOnce(new Error("Offline"))
+        .mockResolvedValueOnce(respond({}, 401));
+    showStashPage("sell");
+    await user.click(dialogButton("Sell"));
+    const retry = await screen.findByRole("button", { name: "Retry save" });
+    const retained = sessionStorage.getItem(storage);
+    expect(retained).toBeTruthy();
+    await user.click(retry);
+    await screen.findByText("Sign in again to save this change.");
+    expect(sessionStorage.getItem(storage)).toEqual(retained);
+    expect((dialogButton("Cancel") as HTMLButtonElement).disabled).toBe(true);
+    expect(dialogButton("Sign in again")).toBeTruthy();
+    expect(Object.fromEntries(payload(1))).toEqual(
+        Object.fromEntries(payload(0)),
+    );
+});
+
+it("resolves a stale stash review without applying a new price", async () => {
+    const user = userEvent.setup();
+    request
+        .mockResolvedValueOnce(
+            respond(
+                { code: "sheet_changed", error: "This item has changed." },
+                409,
+            ),
+        )
+        .mockResolvedValueOnce(respond(sheet()));
+    showStashPage("refund");
+    await user.click(dialogButton("Refund"));
+    await screen.findByText("This item has changed.");
+    await user.click(dialogButton("Review roster"));
+    await screen.findByText("Nothing in the stash yet.");
+    expect(sessionStorage.getItem(storage)).toBeNull();
+    expect(request.mock.calls.map(([href]) => href)).toEqual([
+        sheet().commands!.stash,
+        sheet().readHref,
+    ]);
+    expect(toast).not.toHaveBeenCalled();
+});
+
+it("retries only the sheet read after a confirmed sale", async () => {
+    const user = userEvent.setup();
+    request
+        .mockResolvedValueOnce(savedStash())
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValueOnce(respond(sheet()));
+    showStashPage("sell");
+    await user.click(dialogButton("Sell"));
+    await screen.findByText("Saved. Roster unavailable");
+    await user.click(dialogButton("Retry loading"));
+    await screen.findByText("Nothing in the stash yet.");
+    expect(request.mock.calls.map(([href]) => href)).toEqual([
+        sheet().commands!.stash,
+        sheet().readHref,
+        sheet().readHref,
+    ]);
+    expect(toast).toHaveBeenCalledTimes(1);
+});
+
+it("closes a move with no destinations without submitting", async () => {
+    const user = userEvent.setup();
+    showStashPage("reassign", {
+        choices: [],
+        submit: "",
+        lead: "There is no model to move this equipment to.",
+    });
+    expect(screen.queryByRole("combobox")).toBeNull();
+    await user.click(dialogButton("Close"));
+    expect(location.search).toBe("");
+    expect(request).not.toHaveBeenCalled();
+});
+
+it("refuses to present a different stash copy than the link named", async () => {
+    const user = userEvent.setup();
+    request.mockResolvedValueOnce(
+        readStash(confirmation("sell", { assignment: "other" })),
+    );
+    render(<GangSheet initial={stocked()} />);
+    await pickStashAction(user, "sell");
+    expect(screen.getByText(/could not be loaded/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sell" })).toBeNull();
+    expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("discards an earlier stash read when the owner opens a different item", async () => {
+    const user = userEvent.setup();
+    let finish: (data: Response) => void = () => {};
+    const slow = new Promise<Response>((resolve) => {
+        finish = resolve;
+    });
+    request
+        .mockReturnValueOnce(slow)
+        .mockResolvedValueOnce(
+            readStash(confirmation("refund", { assignment: "stub" })),
+        );
+    render(<GangSheet initial={stocked("Boltgun", "Stub")} />);
+    await user.click(button("Actions for Boltgun"));
+    await user.click(screen.getByRole("menuitem", { name: "Sell" }));
+    expect(button("Actions for Boltgun").getAttribute("aria-busy")).toBe(
+        "true",
+    );
+    await user.click(button("Actions for Stub"));
+    await user.click(screen.getByRole("menuitem", { name: "Refund" }));
+    await screen.findByRole("dialog");
+    await act(async () => {
+        finish(readStash(confirmation("sell")));
+        await slow;
+    });
+    expect(location.search).toBe("?refund=stub");
+    expect(dialogButton("Refund")).toBeTruthy();
+    await user.click(dialogButton("Cancel"));
+    expect(document.activeElement).toBe(button("Actions for Stub"));
+});
+
+it("offers recovery in Equip for an older interrupted stash command, even after the item left", async () => {
+    const user = userEvent.setup();
+    const old = "equip-stash:owner:ash";
+    const draft = "request_key=prior&action=sell&assignment=boltgun";
+    sessionStorage.setItem(old, draft);
+    history.replaceState({}, "", itemHref("sell"));
+    render(<GangSheet initial={sheet()} />);
+    expect(dialogButton("Review in Equip")).toBeTruthy();
+    await user.click(dialogButton("Cancel"));
+    expect(sessionStorage.getItem(old)).toBe(draft);
+    expect(location.search).toBe("");
     expect(request).not.toHaveBeenCalled();
 });

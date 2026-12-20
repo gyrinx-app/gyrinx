@@ -47,7 +47,7 @@ const kinds = [
     "rechoose",
 ];
 
-export function Equip(initial: EquipProps & { sheetHref?: string }) {
+export function Equip(initial: EquipProps) {
     const [page, setPage] = useState(initial);
     const [purchaseDrafts, setPurchaseDrafts] = useState<
         Record<string, EquipmentDraft>
@@ -156,7 +156,6 @@ export function Equip(initial: EquipProps & { sheetHref?: string }) {
     );
     useEffect(() => () => read.current?.abort(), []);
     useEffect(() => {
-        if (initial.sheetHref) return;
         const restore = () => {
             if (!frozen) {
                 const owned =
@@ -169,7 +168,7 @@ export function Equip(initial: EquipProps & { sheetHref?: string }) {
         };
         window.addEventListener("popstate", restore);
         return () => window.removeEventListener("popstate", restore);
-    }, [frozen, initial.sheetHref, refreshPanel]);
+    }, [frozen, refreshPanel]);
     function open(event: MouseEvent<HTMLDivElement>) {
         if (
             event.defaultPrevented ||
@@ -261,10 +260,6 @@ export function Equip(initial: EquipProps & { sheetHref?: string }) {
         setGeneration((value) => value + 1);
     }
     function settled(outcome: EquipOutcome) {
-        if (initial.sheetHref && !outcome.confirmation) {
-            window.location.assign(initial.sheetHref);
-            return;
-        }
         setPage(outcome.page);
         if (tallyActive.current && tallyQueue.current.length) {
             setDraft(tallyQueue.current.shift()!);
@@ -301,10 +296,6 @@ export function Equip(initial: EquipProps & { sheetHref?: string }) {
     }
     function dismiss() {
         if (frozen) return;
-        if (initial.sheetHref) {
-            window.location.assign(initial.sheetHref);
-            return;
-        }
         returnFocus.current = true;
         setDraft(null);
         setGeneration((value) => value + 1);
@@ -322,10 +313,8 @@ export function Equip(initial: EquipProps & { sheetHref?: string }) {
             onInlinePending={setInlinePending}
             onQueueBlocked={stopTallyQueue}
             queueNotice={queueNotice}
-            sheet={!!initial.sheetHref}
         />
     );
-    if (initial.sheetHref) return command;
     const Layout = page.model ? ModelHeader : WorkflowLayout;
     const content = (
         <div

@@ -204,7 +204,7 @@ function Visit({ sheet }: { sheet: Sheet }) {
     );
 }
 
-function Stash({ sheet }: { sheet: Sheet }) {
+function Stash({ sheet, controls }: { sheet: Sheet; controls: Actions }) {
     const { links, credits, stash, stashRating } = sheet;
     const manage = links.credits && (
         <Link href={links.credits}>Manage credits</Link>
@@ -320,6 +320,14 @@ function Stash({ sheet }: { sheet: Sheet }) {
                                                 {line.menu && (
                                                     <ActionMenu
                                                         {...line.menu}
+                                                        onFollow={
+                                                            controls.openStash
+                                                        }
+                                                        busy={line.menu.items.some(
+                                                            (item) =>
+                                                                item.href ===
+                                                                controls.pending,
+                                                        )}
                                                     />
                                                 )}
                                             </li>
@@ -351,7 +359,9 @@ export function Sidebar({
             {sheet.activities && (
                 <RosterActions square={sheet.activities} controls={controls} />
             )}
-            <Stash sheet={sheet} />
+            <section id="roster-stash" aria-label="Stash" tabIndex={-1}>
+                <Stash sheet={sheet} controls={controls} />
+            </section>
         </div>
     );
 }

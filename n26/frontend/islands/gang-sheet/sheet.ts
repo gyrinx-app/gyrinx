@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import type { StashConfirmation } from "./stash";
 import {
     isModelCard,
     type ActionMenuProps,
@@ -163,7 +164,9 @@ export type Sheet = {
         }[];
     }[];
     members: Member[];
-    commands: Record<"budget" | "clean" | "founding", string> | null;
+    commands: Record<"budget" | "clean" | "founding" | "stash", string> | null;
+    stashConfirmation: StashConfirmation | null;
+    signInHref: string;
     confirmation: Confirmation | null;
 };
 
@@ -265,6 +268,8 @@ function management(value: Record<string, unknown>, prior: Sheet) {
         !!value.csrfToken &&
         object(commands) &&
         commands.clean === prior.commands.clean &&
+        commands.stash === prior.commands.stash &&
+        value.signInHref === prior.signInHref &&
         commands.founding === prior.commands.founding &&
         commands.budget === prior.commands.budget &&
         object(activities) &&

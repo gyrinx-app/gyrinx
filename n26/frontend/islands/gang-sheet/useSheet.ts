@@ -8,6 +8,12 @@ import {
 } from "react";
 import { showSuccessToast } from "../../ui";
 import { workflowRecoveryLabels } from "../../ui/useWorkflowForm";
+import {
+    stashActions,
+    stashTarget,
+    validStash,
+    type StashConfirmation,
+} from "./stash";
 import { statusRecoveryKey } from "../../ui/StatusDialog";
 import {
     foundingDecision,
@@ -32,9 +38,15 @@ import {
 
 type Panel =
     | DetailPanel
+    | { kind: "stash"; data: StashConfirmation; csrfToken: string }
     | { kind: "status"; confirmation: Confirmation; standalone?: boolean }
     | { kind: "action"; decision: Decision }
-    | { kind: "changed"; message: string; unreadable?: boolean }
+    | {
+          kind: "changed";
+          message: string;
+          unreadable?: boolean;
+          equipment?: boolean;
+      }
     | { kind: "failed"; saved: boolean };
 
 export type Actions = {
@@ -46,6 +58,10 @@ export type Actions = {
     beginInline: () => boolean;
     decide: (action: Action) => void;
     openStatus: (event: MouseEvent<HTMLAnchorElement>) => void;
+    openStash: (
+        event: MouseEvent<HTMLAnchorElement>,
+        trigger: HTMLButtonElement,
+    ) => void;
     dismissBudget: (signature: string) => void;
     review: () => void;
 };
@@ -85,6 +101,9 @@ function recover(key: string, sheet: Sheet): Panel | null {
     const labels = workflowRecoveryLabels(key);
     if (!labels) return null;
     try {
+        const stash: unknown = JSON.parse(labels.get("stash") ?? "null");
+        if (validStash(stash))
+            return { kind: "stash", data: stash, csrfToken: sheet.csrfToken };
         const data: unknown = JSON.parse(labels.get("status") ?? "null");
         if (validStatus(data))
             return {
@@ -118,6 +137,22 @@ function recover(key: string, sheet: Sheet): Panel | null {
     };
 }
 
+function earlierEquipment(sheet: Sheet): Panel | null {
+    // Older versions saved directly on the sheet through the Equip controller.
+    // Equip still owns these requests, including sales with no item left to find.
+    if (
+        !sheet.commands ||
+        !workflowRecoveryLabels(`equip-stash:${sheet.viewer}:${sheet.gangId}`)
+    )
+        return null;
+    return {
+        kind: "changed",
+        equipment: true,
+        message:
+            "An earlier equipment change may already have been saved. Check it in Equip before changing the stash.",
+    };
+}
+
 function plainClick(event: MouseEvent<HTMLAnchorElement>) {
     return (
         !event.defaultPrevented &&
@@ -143,7 +178,14 @@ export async function read(href: string, signal: AbortSignal) {
 
 function closeUrl() {
     const url = new URL(location.href);
-    for (const key of ["status", "ransom", "sheet", "counter", "label"])
+    for (const key of [
+        "status",
+        "ransom",
+        "sheet",
+        "counter",
+        "label",
+        ...stashActions,
+    ])
         url.searchParams.delete(key);
     return url;
 }
@@ -161,6 +203,16 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
         if (workflowRecoveryLabels(recoveryKey + ":details")) return null;
         const interrupted = recover(recoveryKey, initial);
         if (interrupted) return interrupted;
+        if (stashTarget(new URL(location.href))) {
+            const earlier = earlierEquipment(initial);
+            if (earlier) return earlier;
+        }
+        if (initial.commands && validStash(initial.stashConfirmation))
+            return {
+                kind: "stash",
+                data: initial.stashConfirmation,
+                csrfToken: initial.csrfToken,
+            };
         const confirmation = initial.confirmation;
         if (!confirmation) return null;
         // A pre-migration submission or Fighter Edit can still own this confirmation.
@@ -180,7 +232,11 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
     const frozen = useRef(false);
     const trigger = useRef<HTMLElement | null>(null);
     const active = useRef(location.href);
-    const restore = useRef<{ id: string; top: number | null } | null>(null);
+    const restore = useRef<{
+        id: string;
+        top: number | null;
+        stashIndex: number;
+    } | null>(null);
     const opening = useRef(!!panel);
 
     const onFrozen = useCallback((value: boolean) => {
@@ -207,9 +263,18 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
         if (!target) return;
         restore.current = null;
         const card = document.getElementById(target.id);
+        const menuButtons =
+            target.id === "roster-stash"
+                ? card?.querySelectorAll<HTMLButtonElement>(
+                      'button[aria-haspopup="menu"]',
+                  )
+                : null;
         const element = trigger.current?.isConnected
             ? trigger.current
-            : (card?.querySelector<HTMLAnchorElement>(
+            : (menuButtons?.[
+                  Math.min(target.stashIndex, menuButtons.length - 1)
+              ] ??
+              card?.querySelector<HTMLAnchorElement>(
                   'a[href*="?status="],a[href*="?ransom="]',
               ) ??
               card ??
@@ -251,19 +316,28 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
                 url.searchParams.get("status") ||
                 url.searchParams.get("ransom");
             const current = trigger.current;
-            const id =
-                model && !current?.closest("#roster-activities")
-                    ? `model-${model}`
-                    : current?.closest("#n26-campaign-state")
-                      ? "n26-campaign-state"
-                      : current?.closest("#roster-activities") ||
-                          actionAt(url) === "clean" ||
-                          actionAt(url) === "founding"
-                        ? "roster-activities"
-                        : current?.closest("[role=region]")?.id ||
-                          "roster-controls";
+            const id = stashTarget(url)
+                ? "roster-stash"
+                : model && !current?.closest("#roster-activities")
+                  ? `model-${model}`
+                  : current?.closest("#n26-campaign-state")
+                    ? "n26-campaign-state"
+                    : current?.closest("#roster-activities") ||
+                        actionAt(url) === "clean" ||
+                        actionAt(url) === "founding"
+                      ? "roster-activities"
+                      : current?.closest("[role=region]")?.id ||
+                        "roster-controls";
             const target = {
                 id,
+                stashIndex:
+                    current && id === "roster-stash"
+                        ? Array.from(
+                              document.querySelectorAll<HTMLElement>(
+                                  '#roster-stash button[aria-haspopup="menu"]',
+                              ),
+                          ).indexOf(current)
+                        : -1,
                 top: current?.isConnected
                     ? current.getBoundingClientRect().top
                     : null,
@@ -299,6 +373,8 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
             const work = new AbortController();
             request.current = work;
             const kind = actionAt(url);
+            const stash = stashTarget(url);
+            const earlier = stash && earlierEquipment(sheet);
             const href = url.pathname + url.search;
             const detail =
                 !kind &&
@@ -328,6 +404,25 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
                               message:
                                   "This action has changed. Review the roster before continuing.",
                           };
+                } else if (earlier) {
+                    next = earlier;
+                } else if (stash) {
+                    const result = await read(href, work.signal);
+                    if (
+                        !object(result) ||
+                        !validStash(result.stashConfirmation) ||
+                        result.stashConfirmation.kind !== stash.kind ||
+                        result.stashConfirmation.assignment !==
+                            stash.assignment ||
+                        typeof result.csrfToken !== "string" ||
+                        !result.csrfToken
+                    )
+                        throw new Error("Unavailable stash item");
+                    next = {
+                        kind: "stash",
+                        data: result.stashConfirmation,
+                        csrfToken: result.csrfToken,
+                    };
                 } else if (detail) {
                     const to = new URL(detail.href, location.href);
                     if (detail.kind === "label")
@@ -386,6 +481,7 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
                 url.searchParams.has("status") ||
                 url.searchParams.has("ransom") ||
                 actionAt(url) ||
+                stashTarget(url) ||
                 detailTarget(sheet, url)
             ) {
                 void open(url, false);
@@ -422,6 +518,20 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
     }
     const actions: Actions = {
         pending,
+        openStash(event, button) {
+            if (!plainClick(event)) return;
+            const url = new URL(event.currentTarget.href);
+            if (
+                url.origin !== location.origin ||
+                url.pathname !== location.pathname ||
+                !stashTarget(url)
+            )
+                return;
+            event.preventDefault();
+            if (frozen.current) return;
+            trigger.current = button;
+            void open(url, true);
+        },
         openStatus(event) {
             if (!plainClick(event)) return;
             event.preventDefault();

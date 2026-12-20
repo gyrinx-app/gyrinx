@@ -278,7 +278,7 @@ def _pages(request, page):
 
 
 def _equipment_target(request):
-    """A retained command may outlive the assignment in the stash."""
+    """Recognise a stash link without building the purchasing catalogue."""
     from n26.core.fields import to_ulid
     from n26.core.owned import DIALOGS
 
@@ -316,7 +316,12 @@ def gang_sheet(request, pk, *, read=False):
     from n26.core.render import render_gang
     from n26.core.views.choose import link_slots, settle_dismissed
     from n26.core.views.htmx import is_htmx
-    from n26.core.views.owned import link_counters, link_stash_actions, owned_dialog
+    from n26.core.views.owned import (
+        link_counters,
+        link_stash_actions,
+        owned_dialog,
+        stash_confirmation,
+    )
     from n26.core.views.skills import link_skills
 
     gang = _any_gang_or_404(request, pk)
@@ -331,6 +336,12 @@ def gang_sheet(request, pk, *, read=False):
         marking = _marking(request, gang)
         ransoming = None if marking else _ransoming(request, gang)
         data = _sheet_status(gang, marking, ransoming, status_back)
+        if data is None and yours and _equipment_target(request):
+            _, confirmation = stash_confirmation(request, gang, at)
+            if confirmation:
+                return JsonResponse(
+                    {"stashConfirmation": confirmation, "csrfToken": get_token(request)}
+                )
         if data is None:
             raise Http404
         return JsonResponse({"data": data, "csrfToken": get_token(request)})
@@ -434,7 +445,7 @@ def gang_sheet(request, pk, *, read=False):
         target = _fighter_named(request, gang, "ransom")
         if target:
             status_confirmation = ransom_recovery_props(gang, target, back=status_back)
-    equipment_panel = None
+    stash_panel = None
     if (
         yours
         and request.user.is_authenticated
@@ -444,13 +455,19 @@ def gang_sheet(request, pk, *, read=False):
         and not read
         and _equipment_target(request)
     ):
-        from n26.core.views.equip_react import equipment_read
+        dialog, stash_panel = stash_confirmation(request, gang, at, host)
+        if not dialog and owned_dialog(request, host):
+            # Older links can name part of a weapon or an Equip-only action.
+            from n26.core.owned import DIALOGS
 
-        dialog = owned_dialog(request, host)
-        equipment_panel = {
-            **equipment_read(request, gang, default_scope="stash", sheet=True),
-            "sheetHref": at,
-        }
+            kind = next(kind for kind in DIALOGS if request.GET.get(kind))
+            return redirect(
+                with_query(
+                    reverse("n26-equip-gang", args=[gang.pk]),
+                    list="stash",
+                    **{kind: request.GET[kind]},
+                )
+            )
     from n26.core.gang_sheet_display import sheet_props
 
     context = {
@@ -509,7 +526,7 @@ def gang_sheet(request, pk, *, read=False):
             gang, marking or ransoming, status_back
         ),
         "dialog": dialog,
-        "equipment_panel": equipment_panel,
+        "stash_confirmation": stash_panel,
         "budget_notice": budget_notice,
         "tactics_notice": (
             _campaign_tactics_notice(gang)

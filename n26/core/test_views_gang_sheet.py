@@ -286,17 +286,21 @@ class TestStashActions:
         body = response.content.decode()
         dialog = response.context["dialog"]
 
-        panel = response.context["equipment_panel"]
-        assert panel["sheetHref"] == reverse("n26-gang", args=[gang.pk])
-        assert (
-            panel["commandHref"]
-            == reverse("n26-equip-stash-command", args=[gang.pk]) + "?return=sheet"
+        sheet = island_props(response, "gang-sheet")
+        assert sheet["commands"]["stash"] == (
+            reverse("n26-equip-stash-command", args=[gang.pk]) + "?display=sheet"
         )
-        assert panel["dialog"]["assignment"] == str(bolted.pk)
+        panel = sheet["stashConfirmation"]
+        assert panel["assignment"] == str(bolted.pk)
+        assert panel["choices"][0]["pk"] == str(gun.pk)
+        assert panel["revision"] == dialog["revision"]
         assert dialog["weapons"] == [{"pk": str(gun.pk), "label": "Autogun (Vex)"}]
-        assert "<dialog open" in body
+        from bs4 import BeautifulSoup
+
+        dialog_html = BeautifulSoup(body, "html.parser").select_one("dialog[open]")
+        assert dialog_html and dialog_html.select_one("input[name=stash_review]")
         assert reverse("n26-reassign", args=[bolted.pk]) in body
-        assert 'name="to" value="weapon"' in body
+        assert dialog_html.select_one('input[name="to"][value="weapon"]')
 
     def test_sheet_sale_uses_the_stash_command_once(
         self, client, tester, gang, kit, endpoint_result
@@ -306,25 +310,52 @@ class TestStashActions:
         _, sight = kit
         client.force_login(tester)
         href = reverse("n26-gang", args=[gang.pk])
-        panel = client.get(href, {"sell": str(sight.pk)}).context["equipment_panel"]
+        response = client.get(href, {"sell": str(sight.pk)})
+        sheet = island_props(response, "gang-sheet")
+        panel = sheet["stashConfirmation"]
+        command = sheet["commands"]["stash"]
+        data = {
+            "action": "sell",
+            "assignment": str(sight.pk),
+            "request_key": str(uuid4()),
+            "revision": panel["revision"],
+        }
+        first = endpoint_result(client.post(command, data))
+        assert not first["replay"]
+        assert first["requestKey"] == data["request_key"]
+        assert "Sold Telescopic sight" in first["message"]
+        sight.refresh_from_db()
+        assert sight.archived
+        stale = client.get(href, {"sell": str(sight.pk)})
+        assert island_props(stale, "gang-sheet")["stashConfirmation"] is None
+        assert b'data-react-name="equip"' not in stale.content
+        assert b"Sold Telescopic sight" not in stale.content
+        replay = endpoint_result(client.post(command, data))
+        assert replay == {**first, "replay": True}
+
+    def test_an_older_equipment_page_can_finish_its_pending_sale(
+        self, client, tester, gang, kit
+    ):
+        from uuid import uuid4
+
+        _, sight = kit
+        client.force_login(tester)
+        command = reverse("n26-equip-stash-command", args=[gang.pk]) + "?return=sheet"
         data = {
             "action": "sell",
             "assignment": str(sight.pk),
             "list": "stash",
             "request_key": str(uuid4()),
         }
-        first = endpoint_result(client.post(panel["commandHref"], data))
+        first = client.post(command, data).json()
         assert first["outcome"] == "completed"
-        sight.refresh_from_db()
-        assert sight.archived
         assert first["page"]["messages"] == []
-        stale = client.get(href, {"sell": str(sight.pk)})
-        assert stale.context["equipment_panel"]["dialog"] is None
-        assert panel["recoveryKey"] == stale.context["equipment_panel"]["recoveryKey"]
-        assert b'data-react-name="equip"' in stale.content
+        stale = client.get(reverse("n26-gang", args=[gang.pk]))
         assert b"Sold Telescopic sight" in stale.content
-        replay = endpoint_result(client.post(panel["commandHref"], data))
-        assert replay["page"]["figures"] == first["page"]["figures"]
+        assert (
+            client.post(command, data).json()["page"]["figures"]
+            == first["page"]["figures"]
+        )
 
     def test_something_that_is_not_in_the_stash_opens_nothing(
         self, client, tester, gang, kit
