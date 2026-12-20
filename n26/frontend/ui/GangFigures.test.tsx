@@ -118,22 +118,29 @@ describe("GangFigures", () => {
         expect(screen.queryByRole("dialog")).toBeNull();
     });
 
-    it("names each help button with its visible abbreviation and full meaning", () => {
+    it("names the balances and explains what goes into wealth", async () => {
+        const user = userEvent.setup();
         render(<GangFigures data={data} />);
-        for (const { short, label } of data.items) {
-            const button = screen.getByRole("button", {
-                name: `${short} (${label})`,
-            });
-            expect(button.textContent).toBe(short);
+        for (const name of ["Rating", "Credits", "Stash", "Wealth"]) {
+            expect(screen.getByRole("button", { name }).textContent).toBe(name);
         }
+        await user.click(screen.getByRole("button", { name: "Stash" }));
+        expect(
+            screen.getByRole("dialog", { name: "Stash" }).textContent,
+        ).toContain("equipment in the stash");
+        await user.keyboard("{Escape}");
+        await user.click(screen.getByRole("button", { name: "Wealth" }));
+        expect(
+            screen.getByRole("dialog", { name: "Wealth" }).textContent,
+        ).toContain("rating, credits and");
     });
 
     it("explains absent figures on activation and returns focus on Escape", async () => {
         const user = userEvent.setup();
         render(<GangFigures data={data} />);
-        const label = screen.getByRole("button", { name: "TP (Trade points)" });
+        const label = screen.getByRole("button", { name: "Trade points, TP" });
         await user.click(label);
-        const help = screen.getByRole("dialog", { name: "TP (Trade points)" });
+        const help = screen.getByRole("dialog", { name: "Trade points, TP" });
         expect(
             within(help).getByText("No Visit Trading Post action open"),
         ).toBeTruthy();

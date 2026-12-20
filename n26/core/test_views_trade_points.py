@@ -1,6 +1,7 @@
 """The gang editor and native Trading Post actions use the same operations."""
 
 import pytest
+from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 from django.urls import reverse
 
@@ -218,7 +219,10 @@ class TestTheActivitiesSquare:
 
         body = self.sheet(client, gang)
         assert body.count("Trading Post visit open") == 1
-        assert body.index("Trading Post visit open") < body.index(">Stash</span>")
+        actions = BeautifulSoup(body, "html.parser").select_one(
+            '[role="region"][aria-label="Actions"]'
+        )
+        assert "Trading Post visit open" in actions.get_text()
 
     def test_it_leads_the_grid_ahead_of_the_stash(self, client, tester, gang):
         client.force_login(tester)

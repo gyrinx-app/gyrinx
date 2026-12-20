@@ -106,7 +106,7 @@ export function RosterBreakdown({ roster }: { roster: RosterSummaryData }) {
                 <button
                     ref={trigger}
                     type="button"
-                    className={buttonClasses({ size: "sm" })}
+                    className={`${buttonClasses({ size: "sm" })} h-12 min-w-11 !px-1`}
                     aria-label={label}
                     aria-haspopup="dialog"
                     aria-expanded={open}
@@ -131,13 +131,15 @@ export function RosterBreakdown({ roster }: { roster: RosterSummaryData }) {
                         setOpen(!open);
                     }}
                 >
-                    <span className="flex items-center gap-1">
+                    <span className={recipe.rosterGrid}>
                         <Glyph
                             name="users"
-                            className="size-4.5"
-                            strokeWidth={1.4}
+                            className="size-4"
+                            strokeWidth={1.8}
                         />
-                        <span className="tabular-nums">{roster.count}</span>
+                        <span className={recipe.rosterCount}>
+                            {roster.count}
+                        </span>
                         <Glyph
                             name="chevron-down"
                             className="size-3"
