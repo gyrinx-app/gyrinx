@@ -16,6 +16,7 @@ import type {
     RatingDialogData,
     RenameDialogData,
 } from "./types";
+import { ReviewedEquipment } from "./ReviewedEquipment";
 import { readEditor } from "./useFighterEdit";
 
 type Props = {
@@ -38,7 +39,14 @@ async function refreshSession(page: FighterEditProps) {
     return next.csrfToken;
 }
 
-export function ReviewedDialog(props: Props) {
+export function ReviewedDialog(props: Props & { resumeEquipment?: boolean }) {
+    if (props.resumeEquipment || props.page.equipmentDialog)
+        return (
+            <ReviewedEquipment
+                {...props}
+                refreshSession={() => refreshSession(props.page)}
+            />
+        );
     const { page, onDismiss, onRefresh, returnFocusId } = props;
     const { renameDialog, ratingDialog, statusDialog } = page;
     const recovery = page.recoveryKey + ":dialog:";

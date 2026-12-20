@@ -16,7 +16,6 @@ assignments. See n26.core.views.htmx.
 """
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
@@ -36,6 +35,7 @@ from n26.core.owned import (
 from n26.core.owned_actions import refund_words, refunded_credits, removal_words
 from n26.core.views.htmx import is_htmx, no_update
 from n26.core.views.permissions import (
+    _campaign_form_json,
     _campaign_form_login,
     _own_assignment_or_404,
     _safe_redirect,
@@ -788,6 +788,11 @@ def _owned_action(request, pk, action):
     from n26.core.owned_actions import change
     from n26.core.views.permissions import _own_gang_or_404
 
+    if _campaign_form_json(request):
+        from n26.core.fighter_edit_commands import equipment_command
+
+        return equipment_command(request, pk, action)
+
     try:
         request_key = UUID(request.POST.get("request_key", ""))
     except ValueError, AttributeError:
@@ -878,42 +883,42 @@ def owned_feedback(request, result, *, notify=True):
         )
 
 
-@login_required
+@_campaign_form_login
 @require_POST
 def sell_assignment(request, pk):
     """Sell a possession through the shared equipment command."""
     return _owned_action(request, pk, "sell")
 
 
-@login_required
+@_campaign_form_login
 @require_POST
 def reassign_assignment(request, pk):
     """Reassign a possession through the shared equipment command."""
     return _owned_action(request, pk, "reassign")
 
 
-@login_required
+@_campaign_form_login
 @require_POST
 def rechoose_assignment(request, pk):
     """Rechoose a possession through the shared equipment command."""
     return _owned_action(request, pk, "rechoose")
 
 
-@login_required
+@_campaign_form_login
 @require_POST
 def accessorise_assignment(request, pk):
     """Accessorise a possession through the shared equipment command."""
     return _owned_action(request, pk, "accessorise")
 
 
-@login_required
+@_campaign_form_login
 @require_POST
 def remove_assignment(request, pk):
     """Remove a possession through the shared equipment command."""
     return _owned_action(request, pk, "remove")
 
 
-@login_required
+@_campaign_form_login
 @require_POST
 def refund_assignment(request, pk):
     """Refund a possession through the shared equipment command."""

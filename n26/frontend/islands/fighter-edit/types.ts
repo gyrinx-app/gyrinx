@@ -1,8 +1,7 @@
-import type { EquipmentReplacementPreview } from "../../ui/equipmentPrice";
+import type { OwnedPanel } from "../../equipment/types";
 import type { ComponentProps } from "react";
 import type {
     AlertTone,
-    EquipmentChoice,
     GangFiguresData,
     QuickSwitcherProps,
     RichTextNode,
@@ -61,26 +60,7 @@ export type CounterDialogData = {
     maximum: number;
 };
 
-export type EquipmentDialogData = {
-    review?: string;
-    assignment: string;
-    kind: string;
-    title: string;
-    lead: string;
-    name: string;
-    submit_label: string;
-    submit_variant: string;
-    keepable?: string;
-    keep_label?: string;
-    keep_detail?: string;
-    sell_all_label?: string;
-    sell_all_detail?: string;
-    models: { key: string; name: string }[];
-    weapons?: { pk: string; label: string }[];
-    accessories?: { pk: string; name: string; price: number }[];
-    choices: EquipmentChoice[];
-    pricePreview: EquipmentReplacementPreview | null;
-};
+export type EquipmentDialogData = OwnedPanel;
 
 export type TextConflict = {
     revision: string;

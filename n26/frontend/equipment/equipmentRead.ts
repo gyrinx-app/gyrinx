@@ -8,6 +8,14 @@ export type Visit = {
     notice?: string;
 };
 
+export function setReceiptKey(key: string | null) {
+    const url = new URL(location.href);
+    if (key) url.searchParams.set("recover", key);
+    else url.searchParams.delete("recover");
+    if (url.href !== location.href)
+        history.replaceState(history.state, "", url.href);
+}
+
 export function sameHolder(page: EquipProps, next: EquipProps) {
     return (
         next.navigationKey === page.navigationKey &&

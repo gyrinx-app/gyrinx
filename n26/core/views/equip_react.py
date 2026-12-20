@@ -405,10 +405,17 @@ def fighter_command(request, pk):
         return JsonResponse(
             {"error": "Sign in again to change this equipment."}, status=401
         )
-    miniature = _own_miniature_or_404(request, pk)
+    data = request.POST
+    try:
+        miniature = _own_miniature_or_404(request, pk)
+    except Http404:
+        if data.get("equipment_review"):
+            from n26.core.fighter_edit_commands import recall_card_command
+
+            return recall_card_command(request, pk, data.get("action"), equip=True)
+        raise
     gang = miniature.gang
     _check_holder(request, gang, miniature)
-    data = request.POST
     if data.get("action") == "tally":
         from n26.core.model_card_commands import tally_step
 

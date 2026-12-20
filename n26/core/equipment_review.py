@@ -93,8 +93,12 @@ def validate_fighter_panel(panel, data):
         )
     kind = panel["kind"]
     if kind == "accessorise":
-        if data.get("accessory") not in {a["pk"] for a in panel["accessories"]}:
-            raise FieldRefusal("accessory", "Choose an accessory for this weapon.")
+        for accessory in panel["accessories"]:
+            if data.get("accessory") == accessory["pk"]:
+                return accessory["price"]
+        raise FieldRefusal("accessory", "Choose an accessory for this weapon.")
+    elif kind == "rechoose" and "selection" not in data:
+        raise FieldRefusal("selection", "Choose the equipment options again.")
     elif kind == "fit":
         if data.get("weapon") not in {w["pk"] for w in panel["weapons"]}:
             raise FieldRefusal("weapon", "Choose a weapon on this model.")

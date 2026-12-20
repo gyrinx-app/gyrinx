@@ -1,5 +1,10 @@
 import { isEquipmentModel } from "../ui";
-import type { EquipOutcome, EquipProps, EquipQuestion } from "./types";
+import type {
+    EquipDialog,
+    EquipOutcome,
+    EquipProps,
+    EquipQuestion,
+} from "./types";
 const object = (value: unknown): value is Record<string, unknown> =>
     !!value && typeof value === "object" && !Array.isArray(value);
 const strings = (value: unknown): value is string[] =>
@@ -264,92 +269,99 @@ export function isEquipPage(value: unknown): value is EquipProps {
         )
     )
         return false;
-    if (value.dialog !== null) {
-        const dialog = value.dialog;
+    return value.dialog === null || isEquipDialog(value.dialog);
+}
+
+export function isEquipDialog(dialog: unknown): dialog is EquipDialog {
+    if (
+        !object(dialog) ||
+        (dialog.action !== undefined &&
+            (typeof dialog.action !== "string" ||
+                !sameOrigin(dialog.action))) ||
+        (dialog.review !== undefined &&
+            (typeof dialog.review !== "string" || !dialog.review)) ||
+        ![
+            dialog.assignment,
+            dialog.kind,
+            dialog.title,
+            dialog.lead,
+            dialog.name,
+            dialog.cancel_url,
+            dialog.submit_label,
+            dialog.submit_variant,
+            dialog.remove_note,
+        ].every((text) => typeof text === "string") ||
+        !choices(dialog.choices) ||
+        !Array.isArray(dialog.models) ||
+        !dialog.models.every(
+            (model) =>
+                object(model) &&
+                typeof model.key === "string" &&
+                typeof model.name === "string",
+        )
+    )
+        return false;
+    if (
+        dialog.weapons !== undefined &&
+        (!Array.isArray(dialog.weapons) ||
+            !dialog.weapons.every(
+                (weapon) =>
+                    object(weapon) &&
+                    typeof weapon.pk === "string" &&
+                    typeof weapon.label === "string",
+            ))
+    )
+        return false;
+    if (
+        dialog.accessories !== undefined &&
+        (!Array.isArray(dialog.accessories) ||
+            !dialog.accessories.every(
+                (accessory) =>
+                    object(accessory) &&
+                    typeof accessory.pk === "string" &&
+                    typeof accessory.name === "string" &&
+                    number(accessory.price),
+            ))
+    )
+        return false;
+    if (dialog.pricePreview !== null) {
+        const preview = dialog.pricePreview;
         if (
-            !object(dialog) ||
-            ![
-                dialog.assignment,
-                dialog.kind,
-                dialog.title,
-                dialog.lead,
-                dialog.name,
-                dialog.cancel_url,
-                dialog.submit_label,
-                dialog.submit_variant,
-                dialog.remove_note,
-            ].every((text) => typeof text === "string") ||
-            !choices(dialog.choices) ||
-            !Array.isArray(dialog.models) ||
-            !dialog.models.every(
-                (model) =>
-                    object(model) &&
-                    typeof model.key === "string" &&
-                    typeof model.name === "string",
+            !object(preview) ||
+            !number(preview.before) ||
+            !strings(preview.held) ||
+            !Array.isArray(preview.refunds) ||
+            !preview.refunds.every(
+                (group) =>
+                    object(group) &&
+                    typeof group.setKey === "string" &&
+                    Array.isArray(group.entries) &&
+                    group.entries.every(
+                        (entry) =>
+                            object(entry) &&
+                            typeof entry.key === "string" &&
+                            number(entry.paid),
+                    ),
+            ) ||
+            !Array.isArray(preview.resolution) ||
+            !preview.resolution.every(
+                (group) =>
+                    object(group) &&
+                    typeof group.choose === "string" &&
+                    Array.isArray(group.options) &&
+                    group.options.every(
+                        (option) =>
+                            object(option) &&
+                            typeof option.setKey === "string" &&
+                            number(option.price),
+                    ),
             )
         )
             return false;
-        if (
-            dialog.weapons !== undefined &&
-            (!Array.isArray(dialog.weapons) ||
-                !dialog.weapons.every(
-                    (weapon) =>
-                        object(weapon) &&
-                        typeof weapon.pk === "string" &&
-                        typeof weapon.label === "string",
-                ))
-        )
-            return false;
-        if (
-            dialog.accessories !== undefined &&
-            (!Array.isArray(dialog.accessories) ||
-                !dialog.accessories.every(
-                    (accessory) =>
-                        object(accessory) &&
-                        typeof accessory.pk === "string" &&
-                        typeof accessory.name === "string" &&
-                        number(accessory.price),
-                ))
-        )
-            return false;
-        if (dialog.pricePreview !== null) {
-            const preview = dialog.pricePreview;
-            if (
-                !object(preview) ||
-                !number(preview.before) ||
-                !strings(preview.held) ||
-                !Array.isArray(preview.refunds) ||
-                !preview.refunds.every(
-                    (group) =>
-                        object(group) &&
-                        typeof group.setKey === "string" &&
-                        Array.isArray(group.entries) &&
-                        group.entries.every(
-                            (entry) =>
-                                object(entry) &&
-                                typeof entry.key === "string" &&
-                                number(entry.paid),
-                        ),
-                ) ||
-                !Array.isArray(preview.resolution) ||
-                !preview.resolution.every(
-                    (group) =>
-                        object(group) &&
-                        typeof group.choose === "string" &&
-                        Array.isArray(group.options) &&
-                        group.options.every(
-                            (option) =>
-                                object(option) &&
-                                typeof option.setKey === "string" &&
-                                number(option.price),
-                        ),
-                )
-            )
-                return false;
-        }
     }
     return true;
 }
+
 function isQuestion(value: unknown): value is EquipQuestion {
     return (
         object(value) &&

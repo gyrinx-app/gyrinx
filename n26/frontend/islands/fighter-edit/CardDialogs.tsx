@@ -9,22 +9,17 @@ import {
 import {
     Button,
     Dialog,
-    EquipmentChoices,
     Field,
     InlineError,
     FormActions,
     Input,
-    NativeSelect,
-    RadioCard,
-    RadioCards,
     RatingBaseline,
     SaveOnEnter,
-    StatusText,
     Text,
 } from "../../ui";
 import { CounterChangeField, useCounterChange } from "../../ui/CounterChange";
-import { equipmentDefaults } from "../../ui/Equipment";
-import { replacementPrice } from "../../ui/equipmentPrice";
+import { OwnedFields } from "../../equipment/OwnedFields";
+import { ownedDefaults } from "../../equipment/types";
 import type { FormErrors } from "../../http/command";
 import type {
     CounterDialogData,
@@ -51,7 +46,7 @@ type DialogProps = {
     clearError?: (name: string) => void;
 };
 
-function EditDialog({
+export function EditDialog({
     children,
     actions,
     blocked,
@@ -76,7 +71,9 @@ function EditDialog({
                 ?.focus();
         } else if (Object.keys(errors).length) {
             form.current
-                ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+                ?.querySelector<HTMLElement>(
+                    'fieldset[aria-invalid="true"] input, input[aria-invalid="true"], select[aria-invalid="true"]',
+                )
                 ?.focus();
         }
     }, [pending, errors, recovering]);
@@ -267,13 +264,7 @@ export function EquipmentEditor({
     data,
     ...state
 }: State & { data: EquipmentDialogData }) {
-    const id = useId();
-    const [selection, setSelection] = useState(() =>
-        equipmentDefaults(data.choices),
-    );
-    const [accessories, setAccessories] = useState("stash");
-    const difference =
-        data.kind === "rechoose" ? replacementPrice(data, selection) : null;
+    const [values, setValues] = useState(() => ownedDefaults(data));
     const reassign = data.kind === "reassign" && !data.weapons?.length;
     const moveToModel = reassign && !!data.models.length;
     const variant =
@@ -324,83 +315,45 @@ export function EquipmentEditor({
             }
         >
             {data.kind === "rechoose" && (
-                <>
-                    <input
-                        type="hidden"
-                        name="selection"
-                        value={JSON.stringify(selection)}
-                    />
-                    <EquipmentChoices
-                        groups={data.choices}
-                        selected={selection}
-                        label={data.name}
-                        onChange={setSelection}
-                    />
-                    <StatusText variant="body">
-                        {difference === null
-                            ? "Price preview unavailable."
-                            : difference > 0
-                              ? `Options charge ${difference}¢`
-                              : difference < 0
-                                ? `Options refund ${-difference}¢`
-                                : "No price change"}
-                    </StatusText>
-                </>
+                <input
+                    type="hidden"
+                    name="selection"
+                    value={values.selection}
+                />
             )}
-            {data.kind === "sell" && data.keepable && (
-                <RadioCards legend={`Accessories: ${data.keepable}`}>
-                    <RadioCard
-                        name="accessories"
-                        value="stash"
-                        label={data.keep_label ?? "Keep accessories"}
-                        description={data.keep_detail}
-                        checked={accessories === "stash"}
-                        onChange={() => setAccessories("stash")}
-                    />
-                    <RadioCard
-                        name="accessories"
-                        value="sell"
-                        label={data.sell_all_label ?? "Sell accessories"}
-                        description={data.sell_all_detail}
-                        checked={accessories === "sell"}
-                        onChange={() => setAccessories("sell")}
-                    />
-                </RadioCards>
+            {data.keepable && (
+                <input
+                    type="hidden"
+                    name="accessories"
+                    value={values.accessories}
+                />
             )}
-            {data.kind === "accessorise" && !!data.accessories?.length && (
-                <Field label="Accessory" htmlFor={`${id}-accessory`}>
-                    <NativeSelect id={`${id}-accessory`} name="accessory">
-                        {data.accessories.map((accessory) => (
-                            <option key={accessory.pk} value={accessory.pk}>
-                                {accessory.name} · {accessory.price}¢
-                            </option>
-                        ))}
-                    </NativeSelect>
-                </Field>
+            {values.accessory && (
+                <input
+                    type="hidden"
+                    name="accessory"
+                    value={values.accessory}
+                />
             )}
-            {data.weapons?.length ? (
-                <Field label="Weapon" htmlFor={`${id}-weapon`}>
-                    <NativeSelect id={`${id}-weapon`} name="weapon">
-                        {data.weapons.map((weapon) => (
-                            <option key={weapon.pk} value={weapon.pk}>
-                                {weapon.label}
-                            </option>
-                        ))}
-                    </NativeSelect>
-                </Field>
-            ) : moveToModel ? (
-                <Field label="To" htmlFor={`${id}-model`}>
-                    <NativeSelect id={`${id}-model`} name="miniature">
-                        {data.models.map((model) => (
-                            <option key={model.key} value={model.key}>
-                                {model.name}
-                            </option>
-                        ))}
-                    </NativeSelect>
-                </Field>
-            ) : reassign ? (
-                <p>There is no other model to move this equipment to.</p>
-            ) : null}
+            {values.weapon && (
+                <input type="hidden" name="weapon" value={values.weapon} />
+            )}
+            {values.miniature && (
+                <input
+                    type="hidden"
+                    name="miniature"
+                    value={values.miniature}
+                />
+            )}
+            <OwnedFields
+                dialog={data}
+                values={values}
+                errors={state.errors}
+                change={(name, value) => {
+                    state.clearError?.(name);
+                    setValues((previous) => ({ ...previous, [name]: value }));
+                }}
+            />
         </EditDialog>
     );
 }

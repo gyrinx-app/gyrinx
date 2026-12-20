@@ -9,7 +9,19 @@ import type {
     UserLink,
     AlertTone,
 } from "../ui";
+export const equipmentKinds = [
+    "sell",
+    "reassign",
+    "fit",
+    "detach",
+    "refund",
+    "remove",
+    "accessorise",
+    "rechoose",
+] as const;
+
 export type EquipDialog = {
+    action?: string;
     review?: string;
     assignment: string;
     kind: string;
@@ -197,6 +209,23 @@ export function blankValues(page: EquipProps): EquipValues {
                 : "",
     };
 }
+export type OwnedPanel = Omit<EquipDialog, "cancel_url" | "remove_note">;
+export function ownedDefaults(dialog: OwnedPanel) {
+    return {
+        accessories: "stash",
+        weapon: dialog.weapons?.[0]?.pk ?? "",
+        miniature: dialog.models[0]?.key ?? "",
+        accessory: dialog.accessories?.[0]?.pk ?? "",
+        selection: JSON.stringify(
+            dialog.choices.flatMap((group) =>
+                group.options
+                    .filter((option) => option.checked)
+                    .map((option) => option.key),
+            ),
+        ),
+    };
+}
+
 export function panelDraft(page: EquipProps, dialog: EquipDialog): EquipDraft {
     return {
         auto: false,
@@ -219,16 +248,7 @@ export function panelDraft(page: EquipProps, dialog: EquipDialog): EquipDraft {
                       : dialog.models.length
                         ? "model"
                         : "stash",
-            weapon: dialog.weapons?.[0]?.pk ?? "",
-            miniature: dialog.models[0]?.key ?? "",
-            accessory: dialog.accessories?.[0]?.pk ?? "",
-            selection: JSON.stringify(
-                dialog.choices.flatMap((group) =>
-                    group.options
-                        .filter((option) => option.checked)
-                        .map((option) => option.key),
-                ),
-            ),
+            ...ownedDefaults(dialog),
         },
     };
 }

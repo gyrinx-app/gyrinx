@@ -56,7 +56,9 @@ def review(client, fighter, item, kind, *, equip=False):
     if equip:
         command["action"] = "reassign" if kind in {"fit", "detach"} else kind
         return page["commandHref"], command
-    return page["here"], dict(command, act=kind)
+    route = "reassign" if kind in {"fit", "detach"} else kind
+    assert panel["action"] == reverse(f"n26-{route}", args=[item.pk])
+    return panel["action"], dict(command, act=kind, model=str(fighter.pk))
 
 
 def submit(client, address, command):
@@ -74,12 +76,19 @@ def submit(client, address, command):
     return first
 
 
-@pytest.mark.parametrize(
-    "kind,credits", [("sell", 488), ("remove", 475), ("refund", 500)]
-)
-def test_equipment_removals_replay_on_the_original_model(
-    client, fighter, gun, kind, credits
-):
+def test_sell_the_reviewed_copy(client, fighter, gun, endpoint_result):
+    endpoint_result(removal(client, fighter, gun, "sell", 488))
+
+
+def test_remove_the_reviewed_copy(client, fighter, gun, endpoint_result):
+    endpoint_result(removal(client, fighter, gun, "remove", 475))
+
+
+def test_refund_the_reviewed_copy(client, fighter, gun, endpoint_result):
+    endpoint_result(removal(client, fighter, gun, "refund", 500))
+
+
+def removal(client, fighter, gun, kind, credits):
     address, command = review(client, fighter, gun, kind)
     saved = submit(client, address, command)
     assert saved.json()["outcome"] == "completed"
@@ -90,10 +99,11 @@ def test_equipment_removals_replay_on_the_original_model(
     assert gang.credits == credits and gang.rating == 0
     assert EquipReceipt.objects.filter(gang=gang).count() == 1
     assert_reconciled(gang)
+    return saved
 
 
 def test_equipment_moves_replay_after_a_change_of_holder(
-    client, fighter, gun, make_profile
+    client, fighter, gun, make_profile, endpoint_result
 ):
     gang = fighter.gang
     other = hire(gang, make_profile("Scout"), "Hale")
@@ -105,7 +115,7 @@ def test_equipment_moves_replay_after_a_change_of_holder(
     assert invalid.json()["errors"]["miniature"]
     command.update(to="model", miniature=str(other.pk))
     saved = submit(client, address, command)
-    assert saved.json()["outcome"] == "completed"
+    assert endpoint_result(saved)["outcome"] == "completed"
     gun.refresh_from_db()
     assert gun.miniature_root == other
     changed = client.post(address, dict(command, to="stash"), **JSON)
@@ -120,7 +130,7 @@ def test_equipment_moves_replay_after_a_change_of_holder(
 
 
 def test_buy_detach_and_fit_an_accessory_on_the_reviewed_fighter(
-    client, fighter, gun, make_profile
+    client, fighter, gun, make_profile, endpoint_result
 ):
     gang = fighter.gang
     other = hire(gang, make_profile("Scout"), "Hale")
@@ -131,10 +141,10 @@ def test_buy_detach_and_fit_an_accessory_on_the_reviewed_fighter(
     refused = client.post(address, dict(command, accessory="wrong"), **JSON)
     assert refused.status_code == 422 and refused.json()["errors"]["accessory"]
     saved = submit(client, address, dict(command, accessory=str(sight.pk)))
-    assert saved.json()["outcome"] == "completed"
+    assert endpoint_result(saved)["outcome"] == "completed"
     fitted = Assignment.objects.get(parent=gun, weapon_accessory=sight)
     address, command = review(client, fighter, fitted, "detach")
-    submit(client, address, dict(command, to="held"))
+    endpoint_result(submit(client, address, dict(command, to="held")))
     fitted.refresh_from_db()
     assert fitted.parent_id is None and fitted.miniature_root == fighter
     address, command = review(client, fighter, fitted, "fit")
@@ -142,7 +152,9 @@ def test_buy_detach_and_fit_an_accessory_on_the_reviewed_fighter(
         address, dict(command, to="weapon", weapon=str(elsewhere.pk)), **JSON
     )
     assert refused.status_code == 422 and refused.json()["errors"]["weapon"]
-    submit(client, address, dict(command, to="weapon", weapon=str(another.pk)))
+    endpoint_result(
+        submit(client, address, dict(command, to="weapon", weapon=str(another.pk)))
+    )
     fitted.refresh_from_db()
     assert fitted.parent_id == another.pk
     gang.refresh_from_db()
@@ -150,7 +162,9 @@ def test_buy_detach_and_fit_an_accessory_on_the_reviewed_fighter(
     assert_reconciled(gang)
 
 
-def test_change_the_paid_options_on_the_reviewed_item(client, fighter, default_pack):
+def test_change_the_paid_options_on_the_reviewed_item(
+    client, fighter, default_pack, endpoint_result
+):
     gear = create_wargear("Harness", price=10)
     offer_option(gear, "Plain", price=0)
     armed = offer_option(gear, "Armed", price=5)
@@ -159,7 +173,7 @@ def test_change_the_paid_options_on_the_reviewed_item(client, fighter, default_p
     saved = submit(
         client, address, dict(command, selection=json.dumps([str(armed.pk)]))
     )
-    assert saved.json()["outcome"] == "completed"
+    assert endpoint_result(saved)["outcome"] == "completed"
     item.refresh_from_db()
     assert item.ledger_entry.paid == 15
     assert set(item.chosen_options.values_list("default_set_id", flat=True)) == {
@@ -213,6 +227,28 @@ def test_sell_only_the_reviewed_contents(client, fighter, gun, keep, balance):
     assert_reconciled(gang)
 
 
+@pytest.mark.parametrize("equip", [True, False])
+def test_corrections_belong_to_the_rejected_field(client, fighter, gun, equip):
+    gang = fighter.gang
+    sight = create_weapon_accessory("Scope", price=499, staged=False)
+    url, command = review(client, fighter, gun, "accessorise", equip=equip)
+    refused = client.post(url, dict(command, accessory=str(sight.pk)), **JSON)
+    assert refused.status_code == 422 and refused.json()["errors"]["accessory"]
+    assert not Assignment.objects.filter(parent=gun, weapon_accessory=sight).exists()
+    gear = create_wargear("Harness", price=10)
+    offer_option(gear, "Plain", price=0)
+    offer_option(gear, "Armed", price=5)
+    item = buy(fighter, thing=gear)
+    url, command = review(client, fighter, item, "rechoose", equip=equip)
+    for bad in ({}, {"selection": "broken"}, {"selection": '["unavailable"]'}):
+        refused = client.post(url, {**command, **bad}, **JSON)
+        assert refused.status_code == 422 and refused.json()["errors"]["selection"]
+    assert not EquipReceipt.objects.filter(gang=gang).exists()
+    gang.refresh_from_db()
+    assert gang.credits == 465
+    assert_reconciled(gang)
+
+
 def test_a_different_destination_or_charge_needs_a_new_review(
     client, fighter, gun, make_profile
 ):
@@ -249,9 +285,19 @@ def test_both_pages_review_the_same_copy_but_reject_swapped_commands(
     url, command = review(client, fighter, gun, "sell")
     _, catalogue = review(client, fighter, gun, "sell", equip=True)
     assert command["equipment_review"] == catalogue["equipment_review"]
-    for mismatch in ({"assignment": str(other.pk)}, {"act": "remove"}):
+    for mismatch in (
+        {"assignment": str(other.pk)},
+        {"act": "remove"},
+        {"equipment_review": ""},
+    ):
         forged = dict(command, request_key=str(uuid4()), **mismatch)
-        refused = client.post(url, forged, **JSON)
+        assert client.post(url, forged, **JSON).status_code == 409
+    for target, act in ((other, "sell"), (gun, "remove")):
+        address = reverse(f"n26-{act}", args=[target.pk])
+        forged = dict(
+            command, request_key=str(uuid4()), act=act, assignment=str(target.pk)
+        )
+        refused = client.post(address, forged, **JSON)
         assert refused.status_code == 409 and refused.json()["terminal"]
     assert (
         client.post(
@@ -259,8 +305,15 @@ def test_both_pages_review_the_same_copy_but_reject_swapped_commands(
         ).status_code
         == 409
     )
+    client.logout()
+    assert client.post(url, command, **JSON).status_code == 401
     client.force_login(User.objects.create_user("other-owner"))
-    assert client.post(url, command, **JSON).status_code == 404
+    assert client.post(url, command, **JSON).status_code == 409
+    other_actor = dict(
+        command,
+        recovery_key=f"fighter-edit:{User.objects.get(username='other-owner').pk}:{fighter.pk}",
+    )
+    assert client.post(url, other_actor, **JSON).status_code == 404
     assert (
         Assignment.objects.filter(pk__in=[gun.pk, other.pk], archived=False).count()
         == 2
@@ -268,11 +321,12 @@ def test_both_pages_review_the_same_copy_but_reject_swapped_commands(
     assert_reconciled(fighter.gang)
 
 
+@pytest.mark.parametrize("equip", [False, True])
 def test_the_original_request_can_be_checked_after_the_model_leaves(
-    client, fighter, gun
+    client, fighter, gun, equip
 ):
     gang = fighter.gang
-    url, command = review(client, fighter, gun, "refund")
+    url, command = review(client, fighter, gun, "refund", equip=equip)
     assert client.post(url, command, **JSON).status_code == 200
     assert (
         client.post(reverse("n26-delete-fighter", args=[fighter.pk])).status_code == 302
@@ -282,9 +336,30 @@ def test_the_original_request_can_be_checked_after_the_model_leaves(
     assert again.status_code == 200
     assert again.json()["reviewHref"] == reverse("n26-gang", args=[gang.pk])
     assert again.json()["requestKey"] == command["request_key"]
+    page = reverse("n26-equip" if equip else "n26-edit-fighter", args=[fighter.pk])
+    reloaded = client.get(page, {"recover": command["request_key"]})
+    assert reloaded.status_code == 302 and reloaded.url == again.json()["reviewHref"]
+    forged = dict(command, equipment_review="different")
+    assert client.post(url, forged, **JSON).status_code == 404
     assert LedgerEvent.objects.filter(gang=gang).count() == before
     gang.refresh_from_db()
     assert gang.credits == 500 and gang.rating == 0
+    assert_reconciled(gang)
+
+
+def test_equip_refuses_an_unsaved_change_when_the_model_has_left(client, fighter, gun):
+    url, command = review(client, fighter, gun, "sell", equip=True)
+    gang = fighter.gang
+    client.post(reverse("n26-delete-fighter", args=[fighter.pk]))
+    gang.refresh_from_db()
+    before = gang.credits
+    for _ in range(2):
+        response = client.post(url, command, **JSON)
+        assert response.status_code == 409 and response.json()["terminal"]
+        assert response.json()["reviewHref"] == reverse("n26-gang", args=[gang.pk])
+    assert EquipReceipt.objects.filter(gang=gang).count() == 1
+    gang.refresh_from_db()
+    assert gang.credits == before
     assert_reconciled(gang)
 
 

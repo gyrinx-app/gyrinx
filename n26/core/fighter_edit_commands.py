@@ -75,6 +75,27 @@ def stale_detail(snapshot, action):
     return JsonResponse(fields, status=409)
 
 
+def equipment_command(request, pk, action):
+    """The URL names the copy and command. Never infer the model from its new holder."""
+    from n26.core.views.permissions import _own_miniature_or_404
+
+    data = request.POST
+    model = data.get("model", "")
+    if (
+        not model
+        or data.get("recovery_key") != f"fighter-edit:{request.user.pk}:{model}"
+        or data.get("assignment") != str(pk)
+        or not data.get("equipment_review")
+        or _owned_action(data.get("act")) != action
+    ):
+        return refused("Review this model’s equipment before saving.", status=409)
+    try:
+        miniature = _own_miniature_or_404(request, model)
+    except Http404:
+        return recall_card_command(request, model, action)
+    return card_command(request, miniature, action)
+
+
 def card_command(request, miniature, action):
     """Use equipment and counter receipts scoped to this model."""
     gang = miniature.gang
@@ -140,7 +161,7 @@ def _owned_action(action):
     return "reassign" if action in _REASSIGN_ACTIONS else action
 
 
-def model_receipts(user, pk, raw_key):
+def model_receipts(user, pk, raw_key, *, equip=False):
     """Recall an actor's receipts for this model in a gang they still own."""
     try:
         key = UUID(raw_key)
@@ -152,8 +173,15 @@ def model_receipts(user, pk, raw_key):
         actor=user,
         gang__owner=user,
         gang__archived=False,
-        payload__model=model_key,
     )
+    if equip:
+        # The catalogue also accepts stash commands. Its receipts record the
+        # original holder, while card receipts record the model.
+        receipts = receipts.filter(
+            payload__holder=model_key, payload__equipment_review__isnull=False
+        )
+    else:
+        receipts = receipts.filter(payload__model=model_key)
     return receipts, model_key, key
 
 
@@ -186,14 +214,25 @@ def _settle_removed_command(user, key, model_key, payload):
         )
 
 
-def recall_card_command(request, pk, action):
+def recall_card_command(request, pk, action, *, equip=False):
     """Recall or settle a card command that reached a removed model."""
     data = request.POST
     key = data.get("request_key", "")
-    receipts, model_key, request_key = model_receipts(request.user, pk, key)
+    receipts, model_key, request_key = model_receipts(
+        request.user, pk, key, equip=equip
+    )
+    if equip and (
+        action not in _OWNED_ACTIONS
+        or not data.get("equipment_review")
+        or data.get("recovery_key") != f"equip-fighter:{request.user.pk}:{model_key}"
+    ):
+        raise Http404("No such equipment change")
     assignment = data.get("assignment", "")
     try:
-        if action == _COUNTER_ACTION:
+        if equip:
+            payload = owned_payload(action, assignment, data)
+            payload["holder"] = model_key
+        elif action == _COUNTER_ACTION:
             payload = counter_payload(
                 assignment, data, model_key=model_key, amount=True
             )
@@ -220,10 +259,10 @@ def recall_card_command(request, pk, action):
     )
 
 
-def recall_card_receipt(request, pk):
+def recall_card_receipt(request, pk, *, equip=False):
     """Recover the acknowledgement on an explicit revisit to a removed model."""
     receipts, model_key, key = model_receipts(
-        request.user, pk, request.GET.get("recover", "")
+        request.user, pk, request.GET.get("recover", ""), equip=equip
     )
     receipt = receipts.filter(
         Q(payload__format="counter-step-v1", payload__amount=True)

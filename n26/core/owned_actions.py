@@ -77,7 +77,7 @@ def change(
     from n26.core.equipment_review import validate_fighter_panel
     from n26.core.gang_sheet_changes import SheetChanged
     from n26.core.models import Assignment, EquipReceipt
-    from n26.core.operations import Refusal, operation
+    from n26.core.operations import NotEnoughCredits, Refusal, operation
     from n26.core.stash_review import review_for
 
     raw_key = data.get("request_key", "")
@@ -87,15 +87,22 @@ def change(
         return OwnedResult(refused="Reload this page before changing equipment.")
     if key is None and (require_key or review_stash):
         return OwnedResult(refused="Reload this page before changing equipment.")
-    payload = owned_payload(action, assignment_key, data, model_key=model_key)
+    review = data.get("equipment_review", "")
+    try:
+        payload = owned_payload(action, assignment_key, data, model_key=model_key)
+    except UnavailableEquipment as error:
+        if review and action == "rechoose":
+            return OwnedResult(refused=error.public_message, field="selection")
+        raise
     if equip_holder and "recovery_key" in data:
         # Older Equip tabs retry with receipts that predate holder identity.
         payload["holder"] = equip_holder
     from_stash = equip_holder == "stash"
     if equip_holder and not from_stash:
         model_key = equip_holder
-    review = data.get("equipment_review", "")
-    if review and (len(review) > 128 or not fighter_panel or not model_key or not key):
+    if "equipment_review" in data and (
+        not review or len(review) > 128 or not fighter_panel or not model_key or not key
+    ):
         return OwnedResult(refused="Review this equipment again.", conflict=True)
     if review_stash:
         revision = data.get("revision", "")
@@ -186,10 +193,11 @@ def change(
 
             if not is_possession(assignment.assignable):
                 raise UnavailableEquipment("Not something the gang owns")
+            reviewed_price = None
             if review and key is not None and fighter_panel is not None:
                 try:
                     panel = fighter_panel(gang, assignment, action)
-                    validate_fighter_panel(panel, data)
+                    reviewed_price = validate_fighter_panel(panel, data)
                 except SheetChanged as error:
                     # A late delivery cannot revive this request if the terms revert.
                     message = error.public_message
@@ -229,7 +237,12 @@ def change(
                 _rechoose(op, assignment, data, result)
             elif action == "accessorise":
                 _accessorise(
-                    op, assignment, data, result, include_staged=include_staged
+                    op,
+                    assignment,
+                    data,
+                    result,
+                    include_staged=include_staged,
+                    reviewed_price=reviewed_price,
                 )
             elif action in {"remove", "refund"}:
                 _remove(op, assignment, action, result)
@@ -243,9 +256,12 @@ def change(
     except Refusal as error:
         gang.refresh_from_db()
         gang.forget_open_activities()
-        return OwnedResult(
-            refused=error.public_message, field=getattr(error, "field", "")
-        )
+        field = getattr(error, "field", "")
+        if review and isinstance(error, NotEnoughCredits):
+            field = {"accessorise": "accessory", "rechoose": "selection"}.get(
+                action, ""
+            )
+        return OwnedResult(refused=error.public_message, field=field)
 
 
 def _sell(op, assignment, data, result):
@@ -353,22 +369,32 @@ def _reassign(op, assignment, data, result):
 
 def _rechoose(op, assignment, data, result):
     from n26.core.browse import offered_choices
+    from n26.core.operations import FieldRefusal
     from n26.library.models.assignable import Optioned
 
     thing = assignment.assignable
     if not isinstance(thing, Optioned) or not thing.offers_a_choice:
         raise UnavailableEquipment("Nothing to choose")
-    picked = (
-        stable_choices(data["selection"], offered_choices(thing))
-        if "selection" in data
-        else choices_picked(data, thing_key(thing), offered_choices(thing))
-    )
+    try:
+        picked = (
+            stable_choices(data["selection"], offered_choices(thing))
+            if "selection" in data
+            else choices_picked(data, thing_key(thing), offered_choices(thing))
+        )
+    except UnavailableEquipment as error:
+        if data.get("equipment_review"):
+            raise FieldRefusal("selection", error.public_message) from None
+        raise
     taken = {row.default_set_id for row in assignment.chosen_options.all()}
     entry = getattr(assignment, "ledger_entry", None)
     before = entry.paid if entry is not None else 0
     try:
         op.rechoose(assignment, option=[option.default_set for option in picked])
     except ValueError:
+        if data.get("equipment_review"):
+            raise FieldRefusal(
+                "selection", "Choose the equipment options again."
+            ) from None
         raise UnavailableEquipment("Choose the equipment options again.") from None
     if entry is not None:
         entry.refresh_from_db()
@@ -390,7 +416,7 @@ def _rechoose(op, assignment, data, result):
     result.message = f"{thing} now has {holds}{settled}"
 
 
-def _accessorise(op, assignment, data, result, *, include_staged):
+def _accessorise(op, assignment, data, result, *, include_staged, reviewed_price):
     from n26.core.operations import FieldRefusal
     from n26.library.models import Weapon, WeaponAccessory
 
@@ -404,6 +430,11 @@ def _accessorise(op, assignment, data, result, *, include_staged):
         raise FieldRefusal(
             "accessory", "That accessory does not fit this weapon."
         ) from None
+    # The gang lock does not prevent the library from changing a price.
+    if reviewed_price is not None and accessory.price != reviewed_price:
+        raise FieldRefusal(
+            "accessory", "The price changed. Reopen this weapon to check it."
+        )
     bought = op.buy(assignment, thing=accessory)
     result.assignment = bought
     result.changed = True
