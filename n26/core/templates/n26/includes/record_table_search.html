@@ -1,8 +1,11 @@
 <form action="{{ action }}"
       method="get"
       class="flex flex-wrap items-center gap-3">
-    <div class="flex w-full min-w-0 max-w-xl basis-96 grow items-center gap-2">
-        <c-n26.search-bar :nested="True" :value="query" placeholder="Search {{ noun }}" />
+    <div class="flex w-full min-w-0 max-w-xl basis-96 grow flex-wrap items-center justify-end gap-2">
+        <c-n26.search-bar :nested="True"
+                          class="min-w-0 grow basis-44"
+                          :value="query"
+                          placeholder="Search {{ noun }}" />
         <c-ui.button type="submit">
             Search
         </c-ui.button>
