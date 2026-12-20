@@ -27,6 +27,7 @@ import { Sidebar } from "./Sidebar";
 import { ConfirmAction } from "./Decision";
 import { Notices } from "./Notices";
 import { CampaignBlock, Details } from "./Details";
+import { ChoiceHost } from "../../choices/useChoicePicker";
 import { useSheet } from "./useSheet";
 import { SheetMember } from "./SheetMember";
 import type { Sheet } from "./sheet";
@@ -124,8 +125,16 @@ export function GangSheet({
     onReload?: () => void;
     panels?: Record<string, "lore" | "notes">;
 }) {
-    const { sheet, actions, controls, panel, dismiss, refresh, refreshing } =
-        useSheet(initial, onReload);
+    const {
+        sheet,
+        actions,
+        controls,
+        panel,
+        dismiss,
+        refresh,
+        refreshing,
+        choices,
+    } = useSheet(initial, onReload);
     const details = useDetails(sheet, controls, actions);
     const campaign = sheet.campaign;
     const compact =
@@ -178,48 +187,53 @@ export function GangSheet({
         );
     return (
         <>
-            <div
-                aria-busy={blocked}
-                inert={refreshing || !!(details.job && !details.job.counter)}
-                data-busy="off"
-            >
-                <Heading sheet={sheet}>
-                    <Notices sheet={sheet} controls={actions} />
-                    <CardControlsContext.Provider
-                        value={{
-                            csrfToken: sheet.csrfToken,
-                            frozen: blocked,
-                            onChoiceVisibility: details.hide,
-                        }}
-                    >
-                        <div
-                            id="roster-controls"
-                            tabIndex={-1}
-                            className="flex flex-col gap-4 md:flex-row md:flex-wrap md:items-center md:justify-between"
+            <ChoiceHost choices={choices}>
+                <div
+                    aria-busy={blocked}
+                    inert={
+                        refreshing || !!(details.job && !details.job.counter)
+                    }
+                    data-busy="off"
+                >
+                    <Heading sheet={sheet}>
+                        <Notices sheet={sheet} controls={actions} />
+                        <CardControlsContext.Provider
+                            value={{
+                                csrfToken: sheet.csrfToken,
+                                frozen: blocked,
+                                onChoiceVisibility: details.hide,
+                            }}
                         >
-                            <Details
-                                rows={sheet.details}
-                                controls={details.controls}
-                            />
-                            <Actions sheet={sheet} />
-                        </div>
-                        <div className="n26-roster-grid grid auto-rows-min grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-                            {compact ? (
-                                <div className="flex min-w-0 flex-col gap-4">
-                                    <div>{state}</div>
-                                    {sidebar}
-                                </div>
-                            ) : (
-                                <>
-                                    {state}
-                                    {sidebar}
-                                </>
-                            )}
-                            {roster}
-                        </div>
-                    </CardControlsContext.Provider>
-                </Heading>
-            </div>
+                            <div
+                                id="roster-controls"
+                                data-choice-fallback=""
+                                tabIndex={-1}
+                                className="flex flex-col gap-4 md:flex-row md:flex-wrap md:items-center md:justify-between"
+                            >
+                                <Details
+                                    rows={sheet.details}
+                                    controls={details.controls}
+                                />
+                                <Actions sheet={sheet} />
+                            </div>
+                            <div className="n26-roster-grid grid auto-rows-min grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                                {compact ? (
+                                    <div className="flex min-w-0 flex-col gap-4">
+                                        <div>{state}</div>
+                                        {sidebar}
+                                    </div>
+                                ) : (
+                                    <>
+                                        {state}
+                                        {sidebar}
+                                    </>
+                                )}
+                                {roster}
+                            </div>
+                        </CardControlsContext.Provider>
+                    </Heading>
+                </div>
+            </ChoiceHost>
             {details.dialog}
             {panel?.kind === "label" && (
                 <CampaignLabelPicker

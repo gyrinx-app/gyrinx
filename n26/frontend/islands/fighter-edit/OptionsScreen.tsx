@@ -1,4 +1,11 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+    useCallback,
+    useEffect,
+    useEffectEvent,
+    useRef,
+    useState,
+} from "react";
+import { ChoiceHost, useModelPicker } from "../../choices/useChoicePicker";
 import { useInlineChanges } from "../../card-actions/useInlineChanges";
 import type { ModelNavigation } from "../../equipment/types";
 import { SignInRequired } from "../../equipment/equipmentRead";
@@ -121,7 +128,32 @@ export function OptionsScreen({
         },
     });
 
+    const returning = useRef(false);
+    const showCard = useCallback(
+        (fresh: ModelOptionsProps) => {
+            setFormKey(fresh.values.request_key);
+            setMessage("");
+            setPage(restore(fresh, drafts.get(fresh.recoveryKey)));
+        },
+        [drafts],
+    );
+    const choices = useModelPicker({
+        page,
+        href: page.action,
+        title: page.name + " options",
+        tabs: page.tabs,
+        blocked: () =>
+            locked.current || !!visit || !!changes.job || navigation.pending,
+        async refresh(signal) {
+            const fresh = await readCurrent(page, formKey, signal);
+            if (signal.aborted) return;
+            returning.current = true;
+            showCard(fresh);
+        },
+        openScreen: navigation.open,
+    });
     const back = useEffectEvent(() => {
+        if (choices.handleHistory()) return;
         if (locked.current || visit || changes.job) {
             history.pushState(
                 { ...history.state, htmx: false },
@@ -163,13 +195,11 @@ export function OptionsScreen({
                 );
                 window.dispatchEvent(new Event("n26:location-changed"));
                 document.title = fresh.name + " options | Gyrinx";
-                setFormKey(fresh.values.request_key);
                 if (current.reason === "card") {
                     // The card command did not save the form. Keep the original
                     // signed quote even when the rest of the card has changed.
                     if (current.message) showSuccessToast(current.message);
-                    setMessage("");
-                    setPage(restore(fresh, drafts.get(fresh.recoveryKey)));
+                    showCard(fresh);
                     setVisit(undefined);
                     return;
                 }
@@ -189,6 +219,7 @@ export function OptionsScreen({
                               " The choices have since changed. You’re viewing the current options."
                         : (current.message ?? ""),
                 );
+                setFormKey(fresh.values.request_key);
                 setPage(fresh);
                 setVisit(undefined);
             } catch (error) {
@@ -203,9 +234,13 @@ export function OptionsScreen({
         }
         void load(visit);
         return () => controller.abort();
-    }, [page, visit, drafts, formKey]);
+    }, [page, visit, drafts, formKey, showCard]);
 
     useEffect(() => {
+        if (returning.current) {
+            returning.current = false;
+            return;
+        }
         if (!message && page === initial) return;
         const step = returnStep.current;
         returnStep.current = null;
@@ -302,7 +337,7 @@ export function OptionsScreen({
             </Alert>
         ) : null;
     return (
-        <>
+        <ChoiceHost choices={choices}>
             {problemLoading}
             {changes.dialog}
             <ModelOptions
@@ -348,7 +383,7 @@ export function OptionsScreen({
                     review: () => refresh("review"),
                     editing(frozen, values) {
                         // Save stamps the recovery URL inside the form, independently of the parent.
-                        if (!navigation.pending)
+                        if (!navigation.pending && !choices.showing)
                             address.current = location.href;
                         locked.current = frozen;
                         if (frozen || visit || changes.job) return;
@@ -361,6 +396,6 @@ export function OptionsScreen({
                     },
                 }}
             />
-        </>
+        </ChoiceHost>
     );
 }

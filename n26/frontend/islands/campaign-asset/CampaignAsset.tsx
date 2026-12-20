@@ -243,7 +243,7 @@ function ChoiceValue({
     const controls = useContext(CardControlsContext);
     return (
         <div
-            data-territory-choice={choice.key}
+            data-choice-key={choice.key}
             role="group"
             aria-label={choice.label}
         >

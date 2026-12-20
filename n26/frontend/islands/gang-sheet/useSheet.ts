@@ -1,11 +1,14 @@
 import {
     useCallback,
     useEffect,
+    useEffectEvent,
     useLayoutEffect,
     useRef,
     useState,
     type MouseEvent,
 } from "react";
+import { useChoicePicker } from "../../choices/useChoicePicker";
+import { SignInRequired } from "../../http/command";
 import { showSuccessToast } from "../../ui";
 import { workflowRecoveryLabels } from "../../ui/useWorkflowForm";
 import {
@@ -172,8 +175,15 @@ export async function read(href: string, signal: AbortSignal) {
         headers: { Accept: "application/json" },
         signal,
     });
+    if (response.status === 401) throw new SignInRequired();
     if (!response.ok) throw new Error("Read failed");
     return (await response.json()) as unknown;
+}
+
+async function readRoster(initial: Sheet, signal: AbortSignal) {
+    const data = await read(initial.readHref, signal);
+    if (!isSheet(data, initial)) throw new Error("Unavailable roster");
+    return data;
 }
 
 function closeUrl() {
@@ -290,6 +300,26 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
         element.focus({ preventScroll: true });
     }, [sheet]);
 
+    const choices = useChoicePicker({
+        source: sheet.commands
+            ? {
+                  scope: sheet.viewer + ":" + sheet.gangId,
+                  gangHref: sheet.href,
+                  href: sheet.href,
+                  signInHref: sheet.signInHref,
+                  title: sheet.name,
+              }
+            : null,
+        blocked: () => !!(frozen.current || request.current || panel),
+        async refresh(signal) {
+            const data = await readRoster(initial, signal);
+            if (signal.aborted) return;
+            active.current = location.href;
+            setSheet(data);
+        },
+    });
+    const pickerHistory = useEffectEvent(() => choices.handleHistory());
+
     const refresh = useCallback(
         async (saved: boolean) => {
             if (request.current) request.current.abort();
@@ -343,10 +373,8 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
                     : null,
             };
             try {
-                const data = await read(initial.readHref, activeRead.signal);
+                const data = await readRoster(initial, activeRead.signal);
                 if (activeRead.signal.aborted) return;
-                if (!isSheet(data, initial))
-                    throw new Error("Unavailable roster");
                 history.replaceState(history.state, "", closeUrl());
                 active.current = location.href;
                 restore.current = target;
@@ -472,6 +500,7 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
 
     useEffect(() => {
         function navigate() {
+            if (pickerHistory()) return;
             if (frozen.current) {
                 history.pushState(history.state, "", active.current);
                 return;
@@ -591,5 +620,14 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
             void refresh(true);
         },
     };
-    return { sheet, actions, controls, panel, dismiss, refresh, refreshing };
+    return {
+        sheet,
+        actions,
+        controls,
+        panel,
+        dismiss,
+        refresh,
+        refreshing,
+        choices,
+    };
 }

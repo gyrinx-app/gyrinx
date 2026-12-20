@@ -10,7 +10,7 @@ from django.views.decorators.vary import vary_on_headers
 
 from n26.core import choice_display, choice_workflow
 from n26.core.arrivals import MAX_ASKS
-from n26.core.views.choose import _choice_feedback
+from n26.core.views.choose import _choice_destination, _choice_feedback
 from n26.core.views.permissions import _own_gang_or_404, _safe_redirect, own_address
 
 
@@ -97,13 +97,7 @@ def arrivals_command(request, pk):
         gang, request.user, _asks(request.GET), request.POST, back=_back(request, gang)
     )
     if result.saved:
-        _choice_feedback(
-            request,
-            gang,
-            result,
-            inline=request.POST.get("__choice_inline_return") == result.next_url,
-        )
-        return JsonResponse({"nextUrl": result.next_url})
+        return JsonResponse(_choice_destination(request, gang, result))
     if result.terminal:
         return JsonResponse(
             {"code": "choice_unavailable", "errors": dict(result.form.errors)},

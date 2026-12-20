@@ -25,7 +25,7 @@ type Visit = {
 };
 
 export type ChoiceNavigation = {
-    origin?: Pick<Origin, "title" | "href">;
+    origin?: Omit<Origin, "exit">;
     heading: RefObject<HTMLHeadingElement | null>;
     follow: (href: string) => void;
     saved: (
@@ -50,7 +50,7 @@ type Exit = (
     saved: boolean,
 ) => boolean;
 
-type Origin = { href: string; title: string; exit: Exit };
+type Origin = { href: string; title: string; editHref?: string; exit: Exit };
 
 export function ChoiceScreens(initial: Page & { origin?: Origin }) {
     const exitAfterRead = useEffectEvent((target: URL, saved: boolean) =>

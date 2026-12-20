@@ -401,6 +401,30 @@ describe("quick switcher", () => {
         expect(document.activeElement).toBe(chevron);
     });
 
+    it("ignores the shortcut while a picker hides or locks its page", () => {
+        const { rerender } = render(
+            <div hidden>
+                <QuickSwitcher {...base} />
+            </div>,
+        );
+        const chord = { altKey: true, shiftKey: true, code: "KeyF" };
+        expect(fireEvent.keyDown(document.body, chord)).toBe(true);
+        rerender(
+            <div inert>
+                <QuickSwitcher {...base} />
+            </div>,
+        );
+        expect(fireEvent.keyDown(document.body, chord)).toBe(true);
+        rerender(
+            <div>
+                <QuickSwitcher {...base} />
+            </div>,
+        );
+        expect(screen.queryByRole("menu")).toBeNull();
+        fireEvent.keyDown(document.body, chord);
+        expect(screen.getByRole("menu")).toBeTruthy();
+    });
+
     it("opens and closes on its chord from anywhere on the page", () => {
         render(<QuickSwitcher {...base} />);
         const chord = { altKey: true, shiftKey: true, code: "KeyF" };

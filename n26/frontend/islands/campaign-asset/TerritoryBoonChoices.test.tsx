@@ -14,10 +14,7 @@ import {
     type BoonChoice,
 } from "./CampaignAsset";
 import { mount as mountPage } from "./entry";
-import {
-    arrivalFixture,
-    props as pickerProps,
-} from "../../test/choiceWorkflow";
+import { pickerResponse, followUp } from "../../test/choiceWorkflow";
 import type { TerritoryBoonChoicesProps } from "./TerritoryBoonChoices";
 
 const context = {
@@ -801,46 +798,15 @@ it("requires review if a refreshed territory no longer matches the draft", async
     ).toHaveLength(1);
 });
 
+const picker = {
+    ...context,
+    back: context.detailUrl,
+    slot,
+    href,
+    title: "Contracts",
+};
 function pick(key: string, current = false) {
-    const commandHref = route + "command/";
-    const offer = pickerProps.offer!;
-    const group = offer.groups[0];
-    return Response.json({
-        page: {
-            ...pickerProps,
-            action: href,
-            commandHref,
-            back: context.detailUrl,
-            title: "Contracts",
-            rollTable: null,
-            offer: {
-                ...offer,
-                groups: [
-                    {
-                        ...group,
-                        options: [
-                            {
-                                ...group.options[0],
-                                current,
-                                control: current ? "remove" : "choose",
-                            },
-                        ],
-                    },
-                ],
-            },
-            recoveryKey: "n26-choice:" + context.scope + ":" + slot,
-            recoveryHref: href + "&recover=1",
-            arrivalRecoveryKey: "n26-arrivals:" + context.scope,
-            values: {
-                ...pickerProps.values,
-                request_key: key,
-                returning: context.detailUrl,
-                __choice_scope: context.scope,
-                __choice_command: commandHref,
-                __choice_revision: key,
-            },
-        },
-    });
+    return pickerResponse(picker, key, current);
 }
 
 it("ignores a slow Forward read after a second Back to the same draft", async () => {
@@ -880,16 +846,7 @@ it("ignores a slow Forward read after a second Back to the same draft", async ()
 it("answers a follow-up question and resumes the same territory draft", async () => {
     history.replaceState(null, "", context.detailUrl);
     const user = userEvent.setup();
-    const question = arrivalFixture(["Transport"], context.detailUrl);
-    question.action = question.action.replace("/arrivals/", "/gang/next/");
-    question.commandHref = question.action.replace("next/", "next/command/");
-    question.recoveryHref = question.action + "&recover=1";
-    question.recoveryKey = "n26-arrivals:" + context.scope;
-    question.back = context.detailUrl;
-    Object.assign(question.values, {
-        __choice_scope: context.scope,
-        __choice_revision: JSON.stringify({ Transport: "first" }),
-    });
+    const question = followUp(picker);
     const fetcher = vi
         .fn()
         .mockResolvedValueOnce(pick("add"))

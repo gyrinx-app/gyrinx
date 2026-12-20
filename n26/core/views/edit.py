@@ -238,12 +238,13 @@ def link_model_card(
     back,
     among=None,
     dismissal_at=None,
+    choice_back=None,
     rank_summaries=None,
     amount_dialog=False,
 ):
     """Build a model card and link controls consistently across Edit, Equip and Options.
 
-    Use host.at for equipment panels and back for choices and counters.
+    Use host.at for equipment panels and back for counters. Options keeps its own picker return address.
     Amount-dialog controls require explicit opt-in by pages hosting that dialog.
     Reuse collection data through among and dismissal state through dismissal_at.
     """
@@ -269,7 +270,7 @@ def link_model_card(
         *_dismissal_holders(miniature, card),
         hide_only=_dismissal_hidden(miniature, card),
     )
-    link_slots(gang, card, back=back, dismiss_back=dismissal_at)
+    link_slots(gang, card, back=choice_back or back, dismiss_back=dismissal_at)
     link_skills(card, among=model_collections() if among is None else among)
     link_counters(card, back=back)
     # Only pages with the amount-dialog host opt into counter pencil controls.

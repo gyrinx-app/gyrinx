@@ -118,3 +118,88 @@ export function arrivalFixture(
         ],
     };
 }
+
+type PickerLink = {
+    gangHref: string;
+    scope: string;
+    back: string;
+    slot: string;
+    href: string;
+    title: string;
+};
+
+export function skillLink(gangHref: string, scope: string, back: string) {
+    const slot = "skill-slot";
+    return {
+        gangHref,
+        scope,
+        back,
+        slot,
+        title: "Skills",
+        href:
+            gangHref +
+            "choose/" +
+            slot +
+            "/?return=" +
+            encodeURIComponent(back),
+    };
+}
+
+export function pickerResponse(call: PickerLink, key: string, current = false) {
+    const { gangHref, href, back, slot, scope } = call;
+    const commandHref = gangHref + "choose/" + slot + "/command/";
+    const offer = props.offer!;
+    const group = offer.groups[0];
+    return Response.json({
+        page: {
+            ...props,
+            action: href,
+            commandHref,
+            back,
+            gangHref,
+            title: call.title,
+            rollTable: null,
+            offer: {
+                ...offer,
+                groups: [
+                    {
+                        ...group,
+                        options: [
+                            {
+                                ...group.options[0],
+                                current,
+                                control: current ? "remove" : "choose",
+                            },
+                        ],
+                    },
+                ],
+            },
+            recoveryKey: "n26-choice:" + scope + ":" + slot,
+            recoveryHref: href + "&recover=1",
+            arrivalRecoveryKey: "n26-arrivals:" + scope,
+            values: {
+                ...props.values,
+                request_key: key,
+                returning: back,
+                __choice_scope: scope,
+                __choice_command: commandHref,
+                __choice_revision: key,
+            },
+        },
+    });
+}
+
+export function followUp({ back, scope, gangHref }: PickerLink) {
+    const question = arrivalFixture(["Transport"], back);
+    question.gangHref = gangHref;
+    question.action = question.action.replace("/arrivals/", gangHref + "next/");
+    question.commandHref = question.action.replace("next/", "next/command/");
+    question.recoveryHref = question.action + "&recover=1";
+    question.recoveryKey = "n26-arrivals:" + scope;
+    question.back = back;
+    Object.assign(question.values, {
+        __choice_scope: scope,
+        __choice_revision: JSON.stringify({ Transport: "first" }),
+    });
+    return question;
+}

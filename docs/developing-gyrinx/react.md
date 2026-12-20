@@ -1014,9 +1014,8 @@ the destination from Django and checks the player, gang and model before
 replacing the screen. A draft keeps its original revision or signed option
 snapshot alongside the latest card. Confirmed changes refresh only the saved
 screen. Other tasks, including action flows, still have their own links.
-Options and Equip dismiss choices in place. Edit also restores them. The
-campaign asset pages still use the native choice form. Keep its CSRF token
-and return address until the last caller moves.
+Options and Equip dismiss choices in place. Edit also restores them.
+
 `WorkflowLayout` provides the page shell without wrapping these forms in another
 form, and opts out of the shared busy-link script with `data-busy="off"`.
 
@@ -1040,6 +1039,21 @@ After confirmation, retry a failed read by loading the current screen again.
 Keep the original signed quote with an Options draft. If the available choices
 changed, require review before another save. Test both queue draining and
 failure, alongside draft preservation and ledger replay.
+
+The roster and the three model screens use `choices/useChoicePicker` to
+open a card choice, record a roll or answer follow-up questions. Wrap the
+calling screen in `ChoiceHost` so its draft stays mounted. Supply a real
+link back to that screen and leave modified clicks to the browser. Give the
+picker first refusal on Back and Forward before the parent handles its own
+URLs. Only the visible screen should handle keyboard shortcuts.
+
+Refresh the parent from its own read endpoint on return. Check the actor,
+gang and model before updating the card. Retry a failed read without repeating
+the command. Keep the original quote or revision with any unsaved work,
+including notes, prices and Options. If Django sends a lasting injury to
+Edit, use the model tabs to get there. An embedded picker lists the return
+addresses it can show in the current document. Django sends the confirmation
+to that client once and keeps normal page messages for other destinations.
 
 Campaign asset detail uses the same queue for territory choices. The holder
 can open the shared picker in `choices/ChoiceScreens` while a boon draft
