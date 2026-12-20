@@ -1377,6 +1377,12 @@ function RollChoices({
         rollInputs(review, values);
     const hasManual = modifiers.some((m) => !m.source);
     const [choosing, setChoosing] = useState(false);
+    const [showOthers, setShowOthers] = useState(false);
+    const opponents =
+        review.boon?.source === "opponent" ? review.boon.options : [];
+    const fought = opponents.filter((row) => !row.unrecorded);
+    const otherCount = opponents.length - fought.length;
+    const expanded = showOthers || !!boon?.unrecorded || !fought.length;
     const suggested = matched || (choice?.options.length === 1 ? option : null);
     const exception = matched && option && matched.value !== option.value;
     const showOptions = !matched || choosing || exception || !option;
@@ -1404,6 +1410,12 @@ function RollChoices({
                     {review.boon.guidance && (
                         <Text variant="body">{review.boon.guidance}</Text>
                     )}
+                    {otherCount > 0 && !fought.length && (
+                        <Text variant="supporting">
+                            No battles with these gangs were recorded this
+                            cycle.
+                        </Text>
+                    )}
                     {review.boon.options.length === 0 ? (
                         <Alert tone="warning">
                             {review.boon.source === "own"
@@ -1416,64 +1428,91 @@ function RollChoices({
                             legend={
                                 review.boon.source === "own"
                                     ? review.boon.label
-                                    : "Campaign gangs"
+                                    : expanded
+                                      ? "Campaign gangs"
+                                      : "Opponents fought this cycle"
                             }
                             min="min(100%, 18rem)"
                         >
-                            {review.boon.options.map((row) => (
-                                <RadioCard
-                                    key={row.value}
-                                    name="roll_boon"
-                                    label={row.label}
-                                    value={row.value}
-                                    checked={row.value === boon?.value}
-                                    disabled={frozen}
-                                    description={
-                                        review.boon?.source === "opponent"
-                                            ? row.unrecorded
-                                                ? "No battle recorded"
-                                                : "Fought this cycle"
-                                            : row.last
-                                              ? "Last collected"
-                                              : ""
-                                    }
-                                    details={
-                                        <Stack spacing="tight">
-                                            {row.assets.map((a) => (
-                                                <Text
-                                                    key={a.id}
-                                                    variant="supporting"
-                                                >
-                                                    {review.boon?.source ===
-                                                    "opponent"
-                                                        ? a.name + ": "
-                                                        : a.name !== a.catalogue
-                                                          ? a.catalogue + ": "
-                                                          : ""}
-                                                    {a.credits
-                                                        ? a.credits + "¢ income"
-                                                        : a.manual.length
-                                                          ? a.manual.join(" ")
-                                                          : "Resolve manually"}
-                                                    {a.credits > 0 &&
-                                                        a.manual.length > 0 && (
-                                                            <span className="block">
-                                                                {a.manual.join(
+                            {(expanded ? review.boon.options : fought).map(
+                                (row) => (
+                                    <RadioCard
+                                        key={row.value}
+                                        name="roll_boon"
+                                        label={row.label}
+                                        value={row.value}
+                                        checked={row.value === boon?.value}
+                                        disabled={frozen}
+                                        description={
+                                            review.boon?.source === "opponent"
+                                                ? row.unrecorded
+                                                    ? "No battle recorded"
+                                                    : "Fought this cycle"
+                                                : row.last
+                                                  ? "Last collected"
+                                                  : ""
+                                        }
+                                        details={
+                                            <Stack spacing="tight">
+                                                {row.assets.map((a) => (
+                                                    <Text
+                                                        key={a.id}
+                                                        variant="supporting"
+                                                    >
+                                                        {review.boon?.source ===
+                                                        "opponent"
+                                                            ? a.name + ": "
+                                                            : a.name !==
+                                                                a.catalogue
+                                                              ? a.catalogue +
+                                                                ": "
+                                                              : ""}
+                                                        {a.credits
+                                                            ? a.credits +
+                                                              "¢ income"
+                                                            : a.manual.length
+                                                              ? a.manual.join(
                                                                     " ",
-                                                                )}
-                                                            </span>
-                                                        )}
-                                                </Text>
-                                            ))}
-                                        </Stack>
-                                    }
-                                    onChange={() =>
-                                        change("roll_boon", row.value)
-                                    }
-                                />
-                            ))}
+                                                                )
+                                                              : "Resolve manually"}
+                                                        {a.credits > 0 &&
+                                                            a.manual.length >
+                                                                0 && (
+                                                                <span className="block">
+                                                                    {a.manual.join(
+                                                                        " ",
+                                                                    )}
+                                                                </span>
+                                                            )}
+                                                    </Text>
+                                                ))}
+                                            </Stack>
+                                        }
+                                        onChange={() =>
+                                            change("roll_boon", row.value)
+                                        }
+                                    />
+                                ),
+                            )}
                         </RadioCards>
                     )}
+                    {otherCount > 0 &&
+                        fought.length > 0 &&
+                        !boon?.unrecorded && (
+                            <div>
+                                <Button
+                                    variant="text"
+                                    size="sm"
+                                    aria-expanded={expanded}
+                                    disabled={frozen}
+                                    onClick={() => setShowOthers(!expanded)}
+                                >
+                                    {expanded
+                                        ? "Hide other campaign gangs"
+                                        : `Show other campaign gangs (${otherCount})`}
+                                </Button>
+                            </div>
+                        )}
                     {boon?.unrecorded && (
                         <>
                             <Alert tone="warning">

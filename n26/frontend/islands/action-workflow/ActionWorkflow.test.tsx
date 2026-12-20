@@ -2181,54 +2181,72 @@ test("a standing credit reward keeps the selected boon visible", async () => {
     expect(screen.getByText("+32¢")).toBeTruthy();
 });
 
-test("an unrecorded opponent needs confirmation tied to that gang", async () => {
-    const { container } = render(
-        <ActionWorkflow
-            {...props}
-            fields={["roll_boon", "roll_override"]}
-            facts={{
-                ...props.facts,
-                stage: "review",
-                roll: null,
-                reviewChoice: {
-                    title: "Roll D6",
-                    label: "",
-                    description: "",
-                    meta: "",
-                    dice: "d6",
-                    modifiers: [],
-                    boon: {
-                        source: "opponent",
-                        label: "Territory",
-                        guidance: "",
-                        options: ["North", "South"].map((value) => ({
-                            value,
-                            label: value,
-                            unrecorded: true,
-                            assets: [
-                                {
-                                    id: value,
-                                    name: "Bridge",
-                                    catalogue: "Bridge",
-                                    credits: 10,
-                                    manual: [],
-                                },
-                            ],
-                        })),
+test.each([true, false])(
+    "unrecorded opponents need confirmation with recorded opponents present (%s)",
+    async (hasBattle) => {
+        const { container } = render(
+            <ActionWorkflow
+                {...props}
+                fields={["roll_boon", "roll_override"]}
+                facts={{
+                    ...props.facts,
+                    stage: "review",
+                    roll: null,
+                    reviewChoice: {
+                        title: "Roll D6",
+                        label: "",
+                        description: "",
+                        meta: "",
+                        dice: "d6",
+                        modifiers: [],
+                        boon: {
+                            source: "opponent",
+                            label: "Territory",
+                            guidance: "",
+                            options: (hasBattle
+                                ? ["West", "North", "South"]
+                                : ["North", "South"]
+                            ).map((value) => ({
+                                value,
+                                label: value,
+                                unrecorded: value !== "West",
+                                assets: [
+                                    {
+                                        id: value,
+                                        name: "Bridge",
+                                        catalogue: "Bridge",
+                                        credits: 10,
+                                        manual: [],
+                                    },
+                                ],
+                            })),
+                        },
                     },
-                },
-            }}
-        />,
-    );
-    const payload = () => new FormData(container.querySelector("form")!);
-    await userEvent.click(screen.getByText("North"));
-    await userEvent.click(screen.getByText("Continue anyway"));
-    expect(payload().get("roll_override")).toBe("North");
-    await userEvent.click(screen.getByText("South"));
-    expect(payload().get("roll_boon")).toBe("South");
-    expect(screen.getByRole("checkbox").getAttribute("aria-checked")).not.toBe(
-        "true",
-    );
-    await userEvent.click(screen.getByText("Continue anyway"));
-    expect(payload().get("roll_override")).toBe("South");
-});
+                }}
+            />,
+        );
+        const payload = () => new FormData(container.querySelector("form")!);
+        if (hasBattle) {
+            expect(screen.queryByText("North")).toBeNull();
+            expect(screen.getByText("West")).toBeTruthy();
+            expect(payload().get("roll_boon")).toBeNull();
+            await userEvent.click(
+                screen.getByText("Show other campaign gangs (2)"),
+            );
+        } else {
+            expect(
+                screen.getByText(/No battles with these gangs/),
+            ).toBeTruthy();
+        }
+        await userEvent.click(screen.getByText("North"));
+        await userEvent.click(screen.getByText("Continue anyway"));
+        expect(payload().get("roll_override")).toBe("North");
+        await userEvent.click(screen.getByText("South"));
+        expect(payload().get("roll_boon")).toBe("South");
+        expect(
+            screen.getByRole("checkbox").getAttribute("aria-checked"),
+        ).not.toBe("true");
+        await userEvent.click(screen.getByText("Continue anyway"));
+        expect(payload().get("roll_override")).toBe("South");
+    },
+);
