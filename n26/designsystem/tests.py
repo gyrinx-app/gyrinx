@@ -1210,6 +1210,7 @@ class TestVisualGallery:
     @pytest.mark.parametrize(
         ("slug", "example", "component"),
         [
+            ("section-nav", "sections", "SectionNav"),
             ("pick-list", "grouped", "PickList"),
             ("share", "share", "Share"),
             ("form-page", "frame", "WorkflowPage"),

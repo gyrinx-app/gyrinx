@@ -4,9 +4,13 @@ import { CampaignLabelPicker } from "../../ui/CampaignLabelPicker";
 import { CounterAdjustment } from "../../ui/CounterAdjustment";
 import { useDetails } from "./useDetails";
 import {
+    Card,
     SectionHeading,
+    SectionNav,
     Text,
+    ActionLinks,
     ActionMenu,
+    Link,
     Breadcrumbs,
     Button,
     ButtonGroup,
@@ -35,7 +39,7 @@ import type { Sheet } from "./sheet";
 function Heading({ sheet, children }: { sheet: Sheet; children: ReactNode }) {
     return (
         <PageFrame
-            className="flex flex-col gap-4"
+            className="n26-section-page n26-gang-sheet @container/sheet flex flex-col gap-4"
             title={
                 <>
                     {sheet.colour && <ColorSwatch color={sheet.colour} />}
@@ -48,7 +52,7 @@ function Heading({ sheet, children }: { sheet: Sheet; children: ReactNode }) {
                 <Breadcrumbs
                     items={[
                         ...(sheet.owner
-                            ? [{ label: <UserLink {...sheet.owner} /> }]
+                            ? [{ label: <UserLink {...sheet.owner} wrap /> }]
                             : []),
                         { label: sheet.name },
                     ]}
@@ -71,15 +75,95 @@ function Heading({ sheet, children }: { sheet: Sheet; children: ReactNode }) {
     );
 }
 
+// The browser can anchor to markup that React is about to replace. Keep the
+// incoming scroll position through the first layout, then resume normal anchoring.
+function preservePosition(layout: HTMLDivElement | null) {
+    if (!layout) return;
+    layout.style.overflowAnchor = "none";
+    const frame = requestAnimationFrame(() => {
+        layout.style.removeProperty("overflow-anchor");
+    });
+    return () => cancelAnimationFrame(frame);
+}
+
+function OpenWork({ sheet }: { sheet: Sheet }) {
+    const { activities, campaign } = sheet;
+    if (!activities?.visit && !activities?.founding && !campaign?.sequence)
+        return null;
+    return (
+        <Text
+            as="div"
+            variant="small"
+            className={campaign?.sequence ? undefined : "n26-roster-shortcuts"}
+        >
+            <ActionLinks>
+                {activities?.founding && (
+                    <Link href="#roster-activities">
+                        {activities.founding.title}
+                    </Link>
+                )}
+                {activities?.visit && (
+                    <Link href={activities.visit.href}>
+                        Manage Trading Post visit
+                    </Link>
+                )}
+                {campaign?.sequence && (
+                    <Link href="#post-cycle">Post-cycle sequence</Link>
+                )}
+            </ActionLinks>
+        </Text>
+    );
+}
+
+function Sections({ sheet }: { sheet: Sheet }) {
+    const items = [{ id: "roster-controls", label: "Roster" }];
+    if (sheet.activities)
+        items.push({ id: "roster-activities", label: "Actions" });
+    items.push({ id: "roster-stash", label: "Stash" });
+    if (sheet.campaign)
+        items.push({ id: "n26-campaign-state", label: "Campaign" });
+    if (sheet.details.length)
+        items.push({ id: "gang-details", label: "Details" });
+    return (
+        <SectionNav
+            label="Gang sections"
+            items={items}
+            className="n26-roster-shortcuts"
+        />
+    );
+}
+
+function Hire({ sheet }: { sheet: Sheet }) {
+    return sheet.links.hire ? (
+        <ButtonLink size="sm" variant="primary" href={sheet.links.hire}>
+            Hire Fighters
+        </ButtonLink>
+    ) : null;
+}
+
+function EmptyRoster({ sheet }: { sheet: Sheet }) {
+    return (
+        <Card>
+            <div className="flex flex-col items-start gap-3">
+                <SectionHeading level={2}>No models yet</SectionHeading>
+                {sheet.links.hire && (
+                    <>
+                        <Text variant="supporting">
+                            Hire your first fighter to start the roster.
+                        </Text>
+                        <Hire sheet={sheet} />
+                    </>
+                )}
+            </div>
+        </Card>
+    );
+}
+
 function Actions({ sheet }: { sheet: Sheet }) {
     const { links, menu } = sheet;
     return (
-        <div className="flex flex-wrap items-center justify-end gap-2 md:ml-auto md:shrink-0">
-            {links.hire && (
-                <ButtonLink size="sm" variant="primary" href={links.hire}>
-                    Hire Fighters
-                </ButtonLink>
-            )}
+        <div className="n26-roster-actions">
+            {sheet.members.length > 0 && <Hire sheet={sheet} />}
             <ButtonGroup>
                 {links.edit && (
                     <ButtonLink size="sm" variant="default" href={links.edit}>
@@ -137,16 +221,6 @@ export function GangSheet({
     } = useSheet(initial, onReload);
     const details = useDetails(sheet, controls, actions);
     const campaign = sheet.campaign;
-    const compact =
-        campaign &&
-        !campaign.cycle &&
-        !campaign.rows.length &&
-        !campaign.boons.length &&
-        !campaign.sequence;
-    const state = campaign && (
-        <CampaignBlock campaign={campaign} controls={details.controls} />
-    );
-    const sidebar = <Sidebar sheet={sheet} controls={actions} />;
     const blocked = refreshing || !!details.job;
     const dead = sheet.members.findIndex(
         (m) => m.card.stored.status === "dead",
@@ -197,6 +271,7 @@ export function GangSheet({
                 >
                     <Heading sheet={sheet}>
                         <Notices sheet={sheet} controls={actions} />
+                        <OpenWork sheet={sheet} />
                         <CardControlsContext.Provider
                             value={{
                                 csrfToken: sheet.csrfToken,
@@ -208,27 +283,57 @@ export function GangSheet({
                                 id="roster-controls"
                                 data-choice-fallback=""
                                 tabIndex={-1}
-                                className="flex flex-col gap-4 md:flex-row md:flex-wrap md:items-center md:justify-between"
+                                className="flex min-w-0 flex-wrap items-center justify-between gap-2"
                             >
-                                <Details
-                                    rows={sheet.details}
-                                    controls={details.controls}
-                                />
+                                <SectionHeading
+                                    level={2}
+                                    className="n26-roster-heading"
+                                >
+                                    Roster
+                                </SectionHeading>
                                 <Actions sheet={sheet} />
                             </div>
-                            <div className="n26-roster-grid grid auto-rows-min grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-                                {compact ? (
-                                    <div className="flex min-w-0 flex-col gap-4">
-                                        <div>{state}</div>
-                                        {sidebar}
-                                    </div>
-                                ) : (
-                                    <>
-                                        {state}
-                                        {sidebar}
-                                    </>
-                                )}
-                                {roster}
+                            <Sections sheet={sheet} />
+                            <a
+                                className="n26-skip-management"
+                                href="#gang-management"
+                            >
+                                Skip to gang management
+                            </a>
+                            <div
+                                className="n26-sheet-layout"
+                                ref={preservePosition}
+                            >
+                                <section
+                                    id="roster"
+                                    tabIndex={-1}
+                                    aria-label="Roster"
+                                    className="n26-roster-grid"
+                                >
+                                    {roster.length ? (
+                                        roster
+                                    ) : (
+                                        <EmptyRoster sheet={sheet} />
+                                    )}
+                                </section>
+                                <aside
+                                    id="gang-management"
+                                    tabIndex={-1}
+                                    className="n26-sheet-management"
+                                    aria-label="Gang management"
+                                >
+                                    <Sidebar sheet={sheet} controls={actions} />
+                                    {campaign && (
+                                        <CampaignBlock
+                                            campaign={campaign}
+                                            controls={details.controls}
+                                        />
+                                    )}
+                                    <Details
+                                        rows={sheet.details}
+                                        controls={details.controls}
+                                    />
+                                </aside>
                             </div>
                         </CardControlsContext.Provider>
                     </Heading>

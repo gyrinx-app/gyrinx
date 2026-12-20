@@ -9,10 +9,10 @@ Pass current_cycle to show the phase and running cycle as the first detail.
 {% endcomment %}
 <c-vars :campaign="None" :post_cycle="None" :current_cycle="None" :redrawn="False" class="" />
 {% if campaign %}
-<div id="n26-campaign-state" {% if redrawn %}hx-swap-oob="true"{% endif %} class="min-w-0 {{ class }}">
+<div id="n26-campaign-state" tabindex="-1" {% if redrawn %}hx-swap-oob="true"{% endif %} class="min-w-0 {{ class }}">
     <c-ui.card padding="none" class="h-full">
         <c-slot name="header">
-            <h2 class="-mx-2 text-sm font-semibold">
+            <h2 class="n26-sheet-heading text-sm font-semibold">
                 Campaign <span class="font-normal text-muted" aria-hidden="true">·</span>
                 <c-n26.link href="{{ campaign.href }}" underline="always" class="inline-flex items-center gap-1.5">
                     {{ campaign.name }}

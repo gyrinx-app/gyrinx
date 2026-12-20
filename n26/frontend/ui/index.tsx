@@ -2130,6 +2130,7 @@ export {
     type EquipmentModelData,
 } from "./EquipmentModel";
 
+export { SectionNav, type SectionNavProps } from "./SectionNav";
 export { TabLinks, type TabLink } from "./TabLinks";
 export { Tabs, type PanelTab } from "./Tabs";
 export {

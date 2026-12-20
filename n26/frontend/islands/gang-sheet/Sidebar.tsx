@@ -28,7 +28,11 @@ function RosterActions({
             <Card
                 flush
                 header={
-                    <Text as="div" variant="small" className="-mx-2">
+                    <Text
+                        as="div"
+                        variant="small"
+                        className="n26-sheet-heading"
+                    >
                         <ActionLinks>
                             <SectionHeading level={2} variant="card">
                                 Actions
@@ -216,7 +220,7 @@ function Stash({ sheet, controls }: { sheet: Sheet; controls: Actions }) {
                 <Text
                     as="div"
                     variant="small"
-                    className="-mx-2 flex flex-col gap-2"
+                    className="n26-sheet-heading flex flex-col gap-2"
                 >
                     <ActionLinks>
                         <SectionHeading level={2} variant="card">
@@ -355,13 +359,13 @@ export function Sidebar({
     controls: Actions;
 }) {
     return (
-        <div className="flex min-h-0 min-w-0 flex-col gap-4">
+        <>
             {sheet.activities && (
                 <RosterActions square={sheet.activities} controls={controls} />
             )}
             <section id="roster-stash" aria-label="Stash" tabIndex={-1}>
                 <Stash sheet={sheet} controls={controls} />
             </section>
-        </div>
+        </>
     );
 }

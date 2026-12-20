@@ -258,6 +258,7 @@ FAMILIES = (
             "breadcrumbs",
             "pagination",
             "scrollspy",
+            "section-nav",
             "tab-links",
             "quick-switcher",
             "site-edition-toggle",
@@ -1403,6 +1404,27 @@ def _by_slug() -> dict[str, Component]:
                             "thumb has to be movable from outside."
                         ),
                     ),
+                ),
+            ),
+            Component(
+                slug="section-nav",
+                tag="c-n26.section-nav",
+                template="n26/section_nav.html",
+                react_adapters=("SectionNav",),
+                summary="Links to visible sections of a long page.",
+                notes=(
+                    "Use up to five short names in reading order. Give each destination "
+                    "a matching id and tabindex=-1 so focus can follow the link. "
+                    "The bar stays below the site navigation while its page is in view. "
+                    "The current link tracks the visible section and respects an explicit "
+                    "destination when two sections share a row. Use TabLinks for "
+                    "separate pages and Tabs when only one panel should be visible."
+                ),
+                react_note=(
+                    "Pass label and items to SectionNav. Each item has an id and a label. "
+                    "Wrap the bar and its sections in n26-section-page so the measured bar "
+                    "height sets the scroll offset. Cotton can mount the same component "
+                    "from a nav dictionary or show static links during initial rendering."
                 ),
             ),
             Component(
@@ -3298,19 +3320,18 @@ def _by_slug() -> dict[str, Component]:
                 template="n26/view/gang_sheet.html",
                 summary="The gang screen: header, facts, stash and the model cards.",
                 needs=(ALPINE, KIT_JS, FOCUS),
+                react_note=(
+                    "GangSheet owns the live roster. It uses SectionNav for in-page "
+                    "links, GangFigures for balances and ModelCard for each member."
+                ),
                 notes=(
-                    "Everything above the models is a header: whose gang it is, its "
-                    "name and type, its wealth, its standing facts and its "
-                    "controls. The model cards are a CSS grid to three columns, so "
-                    "a wider screen draws more cards abreast rather than one wide "
-                    "column. Actions and the stash share the first cell, stacked, "
-                    "and n26-roster-grid makes a model in that row fill the cell "
-                    "beside them. Every slot is declared, and the header actions "
-                    "slot has to be filled, or Cotton draws the page's own Hire "
-                    "controls beside the title. Put the switcher in trailing, not "
-                    "leading: leading sits inside the h1 and is read as part of "
-                    "the page name. Pass activities_square only for the owner. "
-                    "The budget_notice slot holds campaign budget guidance below the header."
+                    "The roster leads in reading order. The cards share a grid and the "
+                    "management column has its own height. On a phone or tablet, "
+                    "links above the roster lead to actions, stash, campaign and details "
+                    "when available. Keep urgent budget guidance above these links. "
+                    "Use the actions slot for hiring. It moves into the roster before "
+                    "the first hire. Pass activities_square only for the owner. Keep "
+                    "the gang switcher in trailing so the heading reads as the gang name."
                 ),
             ),
             Component(

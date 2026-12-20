@@ -1,7 +1,10 @@
 {# title: Campaign budget guidance #}
 {# note: Use budget_notice for guidance above the gang’s actions. #}
 {# layout: full #}
-<c-n26.view.gang-sheet :sheet="gang" owner="Sample player" owner_href="#">
+<c-n26.view.gang-sheet :sheet="gang"
+                       id_prefix="budget-"
+                       owner="Sample player"
+                       owner_href="#">
     <c-slot name="budget_notice">
         <c-ui.card>
             <p class="text-sm">Check the starting budget for {{ gang.campaign.name }} before hiring fighters.</p>
@@ -9,7 +12,7 @@
     </c-slot>
     <c-slot name="actions">
         <c-ui.button size="sm" variant="primary" href="#">
-            Hire fighters
+            Hire Fighters
         </c-ui.button>
     </c-slot>
 </c-n26.view.gang-sheet>

@@ -4,8 +4,10 @@
 The stash is excluded from rating. Rating is what the models are worth; stashed gear counts in wealth instead.
 The share slot fills the header's breadcrumb_actions.
 Owner, owner_href, and owner_flair build the breadcrumb here.
-Campaign state fills its own grid cell first. Actions and the stash share the next cell, stacked.
-members is markup, drawn as the next cells, so a model can fill the row beside them.
+The roster has its own grid. Give each member a card. The actions slot
+holds hiring controls and moves into the empty roster before the first hire.
+The management column follows the models in reading order. Use id_prefix
+to keep section links local when a page shows several example sheets.
 Declare the slots. An undeclared name resolves to the caller's variable of that name.
 Keep the header actions slot filled. Left empty, Cotton would draw this page's Hire controls beside the title.
 The switcher goes in trailing, not leading. Leading sits inside the h1 and is read as the page name.
@@ -15,6 +17,7 @@ The budget_notice slot holds campaign budget guidance below the header.
 
 <c-vars
     :sheet="None"
+    id_prefix=""
     trade_points_href=""
     credits_href=""
     owner=""
@@ -28,6 +31,7 @@ The budget_notice slot holds campaign budget guidance below the header.
     type_flair=""
     details=""
     budget_notice=""
+    current_work=""
     actions=""
     campaign_state=""
     activities_square=""
@@ -40,7 +44,7 @@ The budget_notice slot holds campaign budget guidance below the header.
     class=""
 />
 
-<div class="flex flex-col gap-4 {{ class }}">
+<div class="n26-section-page n26-gang-sheet @container/sheet flex flex-col gap-4 {{ class }}">
 
     <c-n26.page-header title="{{ sheet.name }}">
 
@@ -62,7 +66,7 @@ The budget_notice slot holds campaign budget guidance below the header.
                 {% if owner %}
                     <c-ui.breadcrumbs.item>
                         <c-n26.flair-link text="{{ owner }}" href="{{ owner_href }}"
-                                          tone="current" label="{{ owner_flair_label }}">{{ owner_flair }}</c-n26.flair-link>
+                                          tone="current" class="max-w-full wrap-anywhere whitespace-normal!" label="{{ owner_flair_label }}">{{ owner_flair }}</c-n26.flair-link>
                     </c-ui.breadcrumbs.item>
                 {% endif %}
                 <c-ui.breadcrumbs.item :current="True">{{ sheet.name }}</c-ui.breadcrumbs.item>
@@ -84,31 +88,67 @@ The budget_notice slot holds campaign budget guidance below the header.
 
     {% if budget_notice %}{{ budget_notice }}{% endif %}
 
-    <div class="flex flex-col gap-4 md:flex-row md:flex-wrap md:items-center md:justify-between">
-        {% if details %}<div class="min-w-0 max-w-full">{{ details }}</div>{% endif %}
-        <div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-2 md:ml-auto md:shrink-0">
-            <div class="flex flex-wrap items-center gap-2">
-                {{ actions }}
-            </div>
-            {% if secondary_actions %}
-                <div class="flex flex-wrap items-center gap-2">
-                    {{ secondary_actions }}
-                </div>
+    {% if current_work.strip %}{{ current_work }}{% endif %}
+    <div id="{{ id_prefix }}roster-controls" tabindex="-1"
+         class="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <h2 class="n26-roster-heading text-lg font-semibold">Roster</h2>
+        <div class="n26-roster-actions">
+            {% if members.strip and actions.strip %}
+                <div class="flex flex-wrap items-center gap-2">{{ actions }}</div>
+            {% endif %}
+            {% if secondary_actions.strip %}
+                <div class="flex flex-wrap items-center gap-2">{{ secondary_actions }}</div>
             {% endif %}
         </div>
     </div>
+    <c-n26.section-nav label="Gang sections" class="n26-roster-shortcuts">
+        <a class="focus-ring" href="#{{ id_prefix }}roster-controls">Roster</a>
+        {% if activities_square.strip %}<a class="focus-ring" href="#{{ id_prefix }}roster-activities">Actions</a>{% endif %}
+        <a class="focus-ring" href="#{{ id_prefix }}roster-stash">Stash</a>
+        {% if campaign_state.strip %}<a class="focus-ring" href="#n26-campaign-state">Campaign</a>{% endif %}
+        {% if details.strip %}<a class="focus-ring" href="#{{ id_prefix }}gang-details">Details</a>{% endif %}
+    </c-n26.section-nav>
+    <a class="n26-skip-management" href="#{{ id_prefix }}gang-management">Skip to gang management</a>
 
-    <div class="n26-roster-grid grid auto-rows-min grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {% if campaign_state.strip %}{{ campaign_state }}{% endif %}
-        <div class="flex min-h-0 flex-col gap-4">
-            {% if activities_square %}{{ activities_square }}{% endif %}
-            <c-n26.stash :lines="sheet.stash" :total="sheet.stash_rating" :credits="sheet.credits" :credits_unlimited="sheet.credits_unlimited">
-                {% if stash_actions %}<c-slot name="actions">{{ stash_actions }}</c-slot>{% endif %}
-                {% if stash_controls %}<c-slot name="controls">{{ stash_controls }}</c-slot>{% endif %}
-                {% if stash_empty %}<c-slot name="empty">{{ stash_empty }}</c-slot>{% endif %}
-                {% if stash_notice %}<c-slot name="notice">{{ stash_notice }}</c-slot>{% endif %}
-            </c-n26.stash>
-        </div>
-        {{ members }}
+    <div class="n26-sheet-layout">
+        <section id="{{ id_prefix }}roster" tabindex="-1" aria-label="Roster" class="n26-roster-grid">
+            {% if members.strip %}
+                {{ members }}
+            {% else %}
+                <c-ui.card>
+                    <div class="flex flex-col items-start gap-3">
+                        <h2 class="text-lg font-semibold">No models yet</h2>
+                        {% if actions.strip %}
+                            <p class="text-sm text-muted">Hire your first fighter to start the roster.</p>
+                            {{ actions }}
+                        {% endif %}
+                    </div>
+                </c-ui.card>
+            {% endif %}
+        </section>
+        <aside id="{{ id_prefix }}gang-management" tabindex="-1" class="n26-sheet-management" aria-label="Gang management">
+            {% if activities_square.strip %}
+                <div id="{{ id_prefix }}roster-activities" tabindex="-1">{{ activities_square }}</div>
+            {% endif %}
+            <section id="{{ id_prefix }}roster-stash" tabindex="-1" aria-label="Stash">
+                <c-n26.stash :lines="sheet.stash" :total="sheet.stash_rating" :credits="sheet.credits" :credits_unlimited="sheet.credits_unlimited">
+                    {% if stash_actions %}<c-slot name="actions">{{ stash_actions }}</c-slot>{% endif %}
+                    {% if stash_controls %}<c-slot name="controls">{{ stash_controls }}</c-slot>{% endif %}
+                    {% if stash_empty %}<c-slot name="empty">{{ stash_empty }}</c-slot>{% endif %}
+                    {% if stash_notice %}<c-slot name="notice">{{ stash_notice }}</c-slot>{% endif %}
+                </c-n26.stash>
+            </section>
+            {% if campaign_state.strip %}{{ campaign_state }}{% endif %}
+            {% if details.strip %}
+                <section id="{{ id_prefix }}gang-details" tabindex="-1" aria-label="Gang details">
+                    <c-ui.card padding="none">
+                        <c-slot name="header">
+                            <h2 class="n26-sheet-heading text-sm font-semibold">Gang details</h2>
+                        </c-slot>
+                        {{ details }}
+                    </c-ui.card>
+                </section>
+            {% endif %}
+        </aside>
     </div>
 </div>
