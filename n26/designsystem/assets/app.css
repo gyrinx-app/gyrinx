@@ -1459,6 +1459,123 @@ dialog:modal {
     background-color: var(--color-ink-900);
 }
 
+/* Measure the bar in its own available space. A wide viewport can still
+   have only a few em per control with enlarged text or in a gallery demo. */
+@container site (width < 40rem) {
+    .n26-nav-bar,
+    .n26-nav-actions {
+        gap: 4px;
+    }
+
+    .n26-nav-auth {
+        padding-inline: 0.25rem;
+    }
+}
+
+@container site (width < 20rem) {
+    .n26-nav-bar {
+        padding-inline: 8px;
+    }
+
+    .n26-nav-bar > .n26-site-brand img {
+        width: clamp(24px, 9cqw, 36px);
+        height: auto;
+    }
+
+    /* Keep the unread count next to the icon, clear of the page selector. */
+    .n26-nav-icon {
+        min-width: 36px;
+        gap: 4px;
+        padding-inline: 4px;
+        justify-content: center;
+    }
+
+    .n26-nav-icon svg {
+        max-width: clamp(24px, 7.5cqw, 32px);
+        height: auto;
+    }
+
+    .n26-nav-edition {
+        padding: 2px;
+    }
+
+    .n26-nav-edition a,
+    .n26-nav-auth {
+        padding-inline: 4px;
+    }
+
+    .n26-nav-place .n26-switcher-words {
+        display: none;
+    }
+}
+
+/* Two rows share the existing 3.5rem sticky offset. Keep the destination
+   and chevron together above the edition, account and menu controls. */
+@container site (width < 16rem) {
+    .n26-nav-with-switcher {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-rows: repeat(2, minmax(0, 1fr));
+        row-gap: 0;
+    }
+
+    .n26-nav-with-switcher .n26-nav-heading {
+        display: inline;
+    }
+
+    .n26-nav-with-switcher .n26-nav-actions {
+        grid-column: 1 / -1;
+        width: 100%;
+        gap: 8px;
+    }
+
+    .n26-nav-edition {
+        margin-right: auto;
+    }
+
+    .n26-nav-with-switcher .n26-nav-actions:has(.n26-nav-auth) {
+        gap: 4px;
+        justify-content: space-between;
+    }
+
+    .n26-nav-with-switcher .n26-nav-auth,
+    .n26-nav-place .n26-button-group :is(a, button),
+    .n26-nav-with-switcher .n26-nav-icon {
+        padding-block: 2px;
+        min-height: 1.5rem;
+    }
+
+    .n26-nav-place span {
+        vertical-align: middle;
+    }
+}
+
+@container site (width < 11.25rem) {
+    .n26-nav-bar:not(.n26-nav-with-switcher) .n26-nav-auth {
+        white-space: normal;
+        max-width: 2.75rem;
+        line-height: 1.125;
+        padding-block: 0.25rem;
+    }
+
+    .n26-nav-with-switcher .n26-nav-icon {
+        min-width: 32px;
+        padding-inline: 2px;
+    }
+
+    .n26-nav-with-switcher .n26-nav-actions:has(.n26-nav-auth) {
+        gap: 2px;
+    }
+
+    .n26-nav-with-switcher .n26-nav-auth {
+        padding-inline: 2px;
+    }
+
+    .n26-nav-divider {
+        display: none;
+    }
+}
+
 [data-variant="segmented"] label:has(input:checked) :is(div, span) {
     color: inherit;
 }

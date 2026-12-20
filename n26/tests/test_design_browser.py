@@ -94,6 +94,26 @@ def screenshot(target, path):
         target.screenshot(**options, style=ISOLATE)
 
 
+def check_share_confirmation(page):
+    page.evaluate("""() => {
+        Object.defineProperties(navigator, {
+            share: { value: undefined },
+            clipboard: { value: { writeText: async () => {} } }
+        })
+    }""")
+    share = page.get_by_role("link", name="Share", exact=True)
+    share.focus()
+    button = share.bounding_box()
+    heading = page.get_by_role("heading", level=1)
+    title = heading.bounding_box()
+    share.press("Enter")
+    notice = page.get_by_role("status").filter(has_text="Link copied.")
+    expect(notice).to_be_in_viewport(ratio=1)
+    expect(share).to_be_focused()
+    assert share.bounding_box() == button
+    assert heading.bounding_box() == title
+
+
 def check_gang_values(row):
     # The icon and text labels should put all five values on the same line.
     tops = row.locator("dl dd").evaluate_all(
@@ -1000,6 +1020,8 @@ def capture(context, server, directory, theme, gang, campaign):
                     link.getBoundingClientRect().right
                 """)
                 assert abs(inset) <= 1, ("Post-battle", inset)
+            if name in ("campaign", "gang"):
+                check_share_confirmation(page)
             if name == "campaign":
                 # A link to a section must leave its title below the sticky header.
                 for target in ("gangs", "battles", "assets", "log", "players"):
@@ -1192,6 +1214,110 @@ def test_campaign_names_fit_and_different_statuses_keep_the_counts_aligned(
                 assert page.evaluate(
                     "document.documentElement.scrollWidth <= innerWidth"
                 ), (path, width)
+        browser.close()
+
+
+@pytest.mark.skipif(not CAPTURE, reason="requires the design browser and stylesheet")
+@pytest.mark.django_db(transaction=True)
+def test_site_navigation_with_enlarged_text(live_server, client, gang_type):
+    owner = User.objects.create_user("OverseerOfTheNorthernPromethiumExchange")
+    gang = found_gang("Industrial District Ferrymen", gang_type, owner=owner)
+    client.force_login(owner)
+    cookie = settings.SESSION_COOKIE_NAME
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 375, "height": 812})
+        page.route("**/*", lambda route: local_asset(route, live_server.url))
+        gang_path = reverse("n26-gang", args=[gang.pk])
+        for signed_in, path in (
+            (False, gang_path),
+            (False, reverse("changelog")),
+            (True, gang_path),
+        ):
+            if signed_in:
+                page.context.add_cookies(
+                    [
+                        {
+                            "url": live_server.url,
+                            "name": cookie,
+                            "value": client.cookies[cookie].value,
+                        }
+                    ]
+                )
+            with patch(
+                "gyrinx.context_processors.Notification.objects.unread_count_for",
+                return_value=103,
+            ):
+                page.goto(live_server.url + path)
+            header = page.locator(".n26-site-nav")
+            drawer = header.get_by_role("button", name="Open navigation menu")
+            expect(drawer).to_be_visible()
+            page.evaluate("document.documentElement.style.fontSize = '200%'")
+            page.evaluate("document.fonts.ready")
+            for width in (320, 375, 640, 768, 1440):
+                page.set_viewport_size({"width": width, "height": 812})
+                assert header.evaluate("e => e.scrollWidth <= e.clientWidth"), (
+                    signed_in,
+                    width,
+                )
+                if signed_in:
+                    expect(header.get_by_role("group", name="Edition")).to_be_visible()
+                    expect(
+                        header.get_by_label("Switch to another gang")
+                    ).to_be_visible()
+                    account = header.get_by_label("Open account menu")
+                    expect(account).to_be_visible()
+                    badge = account.get_by_text("99+", exact=True)
+                    expect(badge).to_be_visible()
+                    # The count belongs to the account, even on two rows.
+                    assert badge.evaluate("""badge => {
+                        const a = badge.getBoundingClientRect();
+                        const controls = badge.closest("header").querySelectorAll("a, button");
+                        return [...controls].every(el => {
+                            const b = el.getBoundingClientRect();
+                            return el.contains(badge) || !b.width || a.right <= b.left
+                                || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
+                        });
+                    }"""), width
+                else:
+                    expect(header.get_by_label("Toggle dark mode")).to_be_visible()
+                    for label in ("Sign In", "Sign Up"):
+                        expect(
+                            header.get_by_role("link", name=label, exact=True)
+                        ).to_be_visible()
+                # Neighbouring members of a button group share one border.
+                assert header.locator("a:visible, button:visible").evaluate_all("""items => {
+                    const boxes = items.map(el => el.getBoundingClientRect());
+                    const bar = items[0].closest("header").getBoundingClientRect();
+                    return boxes.every((a, i) => a.left >= 0 && a.right <= innerWidth
+                        && a.top >= bar.top && a.bottom <= bar.bottom
+                        && items[i].contains(document.elementFromPoint(a.x+a.width/2, a.y+a.height/2))
+                        && boxes.every((b,j) => i===j || a.left >= b.right-1 || b.left >= a.right-1
+                            || a.top >= b.bottom || b.top >= a.bottom));
+                }"""), (signed_in, width)
+                expect(drawer).to_be_in_viewport(ratio=1)
+            page.set_viewport_size({"width": 320, "height": 812})
+            if signed_in:
+                account = header.get_by_label("Open account menu")
+                account.press("Enter")
+                menu = header.get_by_role("menu")
+                expect(menu).to_be_visible()
+                assert menu.evaluate("el => el.scrollWidth <= el.clientWidth")
+                page.keyboard.press("Escape")
+                expect(account).to_be_focused()
+            drawer.click()
+            dialog = page.get_by_role("dialog", name="Navigation menu")
+            expect(dialog).to_be_visible()
+            brand = dialog.get_by_role("link", name="Gyrinx", exact=True)
+            dice = dialog.get_by_role("link", name="Dice roller", exact=True)
+            expect(dice).to_be_in_viewport(ratio=1)
+            # Compare both boxes in one frame while the drawer slides in.
+            assert brand.evaluate(
+                "(brand, dice) => brand.getBoundingClientRect().right <= dice.getBoundingClientRect().left",
+                dice.element_handle(),
+            )
+            page.keyboard.press("Escape")
+            expect(drawer).to_be_focused()
         browser.close()
 
 

@@ -101,7 +101,9 @@ describe("account menu", () => {
     it("shows the account icon when the reader's name is hidden", () => {
         render(<AccountMenu {...props} />);
         const button = trigger();
-        const icon = button.querySelector('svg[class~="sm:hidden"]');
+        const icon = button.querySelector(
+            'svg[class~="@min-[40rem]/site:hidden"]',
+        );
         expect(icon?.querySelector("circle")).toBeTruthy();
         expect(icon?.getAttribute("aria-hidden")).toBe("true");
         expect(button.getAttribute("aria-label")).toBe("Open account menu");

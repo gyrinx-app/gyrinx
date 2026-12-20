@@ -435,6 +435,11 @@ def _by_slug() -> dict[str, Component]:
                 slug="share",
                 tag="c-n26.share",
                 template="n26/share.html",
+                react_adapters=("Share",),
+                react_note=(
+                    "Share keeps a real link in the page header and announces a successful copy "
+                    "without moving the title. Use the same component in React and Cotton."
+                ),
                 summary=(
                     "A share control that opens the device's share sheet, or copies "
                     "the link."

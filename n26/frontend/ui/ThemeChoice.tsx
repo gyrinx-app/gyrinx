@@ -106,7 +106,7 @@ export function ThemeChoice({
         <div
             role="group"
             aria-label="Theme"
-            className={`mx-3 my-1 flex gap-1 rounded-control bg-ink-100 p-1 dark:bg-ink-800 ${className}`}
+            className={`@container/modes mx-3 my-1 flex flex-wrap gap-1 rounded-control bg-ink-100 p-1 dark:bg-ink-800 ${className}`}
         >
             {choices.map(([scheme, label, icon]) => {
                 const checked = mode === scheme;
@@ -123,7 +123,7 @@ export function ThemeChoice({
                                 : undefined
                         }
                         onClick={() => choose(scheme)}
-                        className={`flex flex-1 cursor-pointer flex-col items-center gap-1 whitespace-nowrap rounded-control px-2 py-1.5 text-xs transition-colors focus-ring ${
+                        className={`flex flex-1 cursor-pointer flex-col items-center gap-1 whitespace-nowrap rounded-control px-2 py-1.5 text-xs transition-colors focus-ring @max-[10rem]/modes:px-0 @max-[7rem]/modes:basis-full @max-[7rem]/modes:flex-row ${
                             checked
                                 ? "bg-white font-medium text-ink-900 shadow-sm dark:bg-ink-600 dark:text-white"
                                 : "text-ink-600 hover:text-ink-900 dark:text-ink-400 dark:hover:text-white"
