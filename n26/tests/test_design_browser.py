@@ -771,10 +771,19 @@ def check_hire_price(page):
         dialog = page.get_by_role("dialog")
         assert dialog.evaluate("e => e.scrollWidth <= e.clientWidth"), width
         assert price.evaluate("""input => {
+            const field = input.getBoundingClientRect()
+            if (field.left < 0 || field.right > window.innerWidth) return false
+            // A sibling can be wider than its container in a fallback font.
+            // Check whether any scrollport actually clips the price.
             for (let el = input.parentElement; el; el = el.parentElement) {
-                if (el.scrollWidth > el.clientWidth + 1) return false
+                if (getComputedStyle(el).overflowX !== 'visible') {
+                    const left = el.getBoundingClientRect().left + el.clientLeft
+                    if (field.left < left - 1 ||
+                        field.right > left + el.clientWidth + 1) return false
+                }
+                if (el.tagName === 'DIALOG') break
             }
-            return true
+            return input.scrollLeft === 0
         }"""), width
         price.fill("")
 
