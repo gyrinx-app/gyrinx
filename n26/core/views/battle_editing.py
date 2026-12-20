@@ -9,6 +9,7 @@ from django.middleware.csrf import get_token
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
+from django.views.decorators.vary import vary_on_headers
 
 from n26 import flags
 from n26.core import battle_workflow as workflow
@@ -18,14 +19,14 @@ from n26.core.views.permissions import _own_campaign_or_404, _recording_campaign
 from n26.library.scenario_tables import request_catalogue
 
 
-def resources(request, pk, battle_pk=None):
+def resources(request, pk, battle_pk=None, *, with_owner_badge=False):
     from django.db.models import Q
 
     from n26.core.views.battles import battle_or_404
     from n26.core.views.campaigns import _playing
 
     campaign = (_own_campaign_or_404 if battle_pk else _recording_campaign_or_404)(
-        request, pk, with_owner_badge=request.method == "GET"
+        request, pk, with_owner_badge=with_owner_badge
     )
     battle = battle_or_404(campaign, battle_pk) if battle_pk else None
     playing = (
@@ -74,9 +75,17 @@ def _feedback(request, submitted):
 
 
 @never_cache
+@vary_on_headers("Accept")
 @require_http_methods(["GET", "POST"])
 def editor(request, pk, battle_pk=None):
-    campaign, battle, playing = resources(request, pk, battle_pk)
+    read = (
+        request.method == "GET"
+        and request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    )
+    campaign, battle, playing = resources(
+        request, pk, battle_pk, with_owner_badge=request.method == "GET" and not read
+    )
     submitted = (
         _submit(request, campaign, battle, playing)
         if request.method == "POST"
@@ -110,6 +119,8 @@ def editor(request, pk, battle_pk=None):
         conflict=bool(submitted and submitted.conflict),
         current=submitted.current if submitted else None,
     )
+    if read:
+        return JsonResponse(props)
     return render(
         request,
         "n26/add_battle.html",
@@ -130,8 +141,21 @@ def command(request, pk, battle_pk=None):
         )
     submitted = _submit(request, campaign, battle, playing)
     if submitted.battle:
+        href = workflow.next_url(campaign, submitted.battle)
+        if request.GET.get("inline") == "1":
+            return JsonResponse(
+                {
+                    "nextUrl": href,
+                    "requestKey": request.POST["request_key"],
+                    "editorKey": workflow.editor_key(request.user, campaign, battle),
+                    "detailKey": workflow.detail_key(request.user, submitted.battle),
+                    "version": submitted.version,
+                    "replayed": submitted.replayed,
+                    "message": "Battle saved.",
+                }
+            )
         _feedback(request, submitted)
-        return JsonResponse({"nextUrl": workflow.next_url(campaign, submitted.battle)})
+        return JsonResponse({"nextUrl": href})
     errors = {name: list(items) for name, items in submitted.form.errors.items()}
     if submitted.conflict:
         from django.urls import reverse

@@ -1,7 +1,7 @@
 import { mount as mountRoot } from "../../runtime/mount";
-import { BattleDetail } from "./BattleDetail";
-import type { BattlePage } from "./battle";
+import { BattleScreens } from "./BattleScreens";
+import type { BattleScreen } from "./readBattle";
 
-export function mount(element: HTMLElement, props: BattlePage) {
-    return mountRoot(element, BattleDetail, props);
+export function mount(element: HTMLElement, props: BattleScreen) {
+    return mountRoot(element, BattleScreens, props);
 }

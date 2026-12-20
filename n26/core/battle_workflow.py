@@ -20,6 +20,7 @@ from n26.core.operations import Refusal
 class Submission:
     form: BattleForm
     battle: object = None
+    version: int | None = None
     replayed: bool = False
     conflict: bool = False
     current: dict | None = None
@@ -108,6 +109,7 @@ def perform(campaign, actor, playing, data, *, battle=None, catalogue=None):
                 )
                 return submitted
             submitted.battle, submitted.replayed = previous.battle, True
+            submitted.version = previous.revision
             return submitted
         if battle is not None:
             from n26.core.models import Battle
@@ -173,11 +175,20 @@ def perform(campaign, actor, playing, data, *, battle=None, catalogue=None):
             form.add_error(None, exc.public_message)
             return submitted
         submitted.battle = saved
+        submitted.version = saved.revision
     return submitted
 
 
 def next_url(campaign, battle):
     return reverse("n26-battle", args=[campaign.pk, battle.pk])
+
+
+def editor_key(actor, campaign, battle=None):
+    return f"battle:{actor.pk}:{campaign.pk}:{battle.pk if battle else 'new'}"
+
+
+def detail_key(actor, battle):
+    return f"n26:battle:{actor.pk}:{battle.pk}"
 
 
 def editor_props(
@@ -281,7 +292,9 @@ def editor_props(
         "errors": {name: list(messages) for name, messages in form.errors.items()},
         "initialConflict": conflict,
         "current": current,
-        "recoveryKey": f"battle:{actor.pk}:{campaign.pk}:{battle.pk if battle else 'new'}",
+        "recoveryKey": editor_key(actor, campaign, battle),
+        "detailKey": detail_key(actor, battle) if battle else "",
+        "pageTitle": f"Edit {battle.title}" if battle else "Record a battle",
         "cycles": cycle_options,
         "cycleOptionsHref": reverse("n26-battle-cycle-options", args=[campaign.pk])
         if "cycle" in form.fields

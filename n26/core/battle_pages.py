@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.formats import date_format
 
+from n26.core.battle_workflow import detail_key, editor_key
 from n26.core.confirm_page import page_owner
 from n26.core.listing_display import artwork_node, swatch
 from n26.core.templatetags.theme import css_color
@@ -156,7 +157,8 @@ def battle_detail_page(
         "href": reverse("n26-battle", args=route),
         "csrfToken": get_token(request),
         "requestKey": str(uuid4()),
-        "recoveryKey": f"n26:battle:{request.user.pk}:{battle.pk}",
+        "recoveryKey": detail_key(request.user, battle),
+        "editorKey": editor_key(request.user, campaign, battle) if can_edit else "",
         "revision": battle.revision,
         "title": battle.title,
         "date": date_format(battle.date, "j F Y"),
