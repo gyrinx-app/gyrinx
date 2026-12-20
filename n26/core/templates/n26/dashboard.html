@@ -24,7 +24,7 @@ gangs; submitting search opens the full gangs page.
         renders no gap when there is none.
         {% endcomment %}
         <c-slot name="username">
-            <c-n26.user-link :user="user" tone="current" underline="none" />
+            <c-n26.user-link :user="user" tone="current" underline="none" :wrap="True" />
         </c-slot>
         <c-slot name="panels">
             {% react_host "dashboard-tabs" dashboard_panels %}

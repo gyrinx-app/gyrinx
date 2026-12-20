@@ -31,6 +31,17 @@
 
 @source inline("inline-block size-2 rounded-full bg-accent align-middle");
 
+/* Status labels vary in length. Keep both counts in the same columns
+   when they move below the campaign name in a narrow list. */
+@utility n26-campaign-row {
+    @apply relative grid grid-cols-1 items-center gap-x-4 gap-y-2 px-1 py-3 hover:bg-ink-500/5;
+    @apply @xl:grid-cols-[minmax(0,1fr)_20rem];
+}
+
+@utility n26-campaign-counts {
+    @apply grid max-w-xs grid-cols-[1.5fr_1fr_1fr] items-baseline gap-x-2 tabular-nums;
+}
+
 /* Home, Gangs and the server preview use the space in their own list.
    At narrow widths the artwork and actions sit alongside the name.
    The figures get the full row below, even when there is no artwork. */
