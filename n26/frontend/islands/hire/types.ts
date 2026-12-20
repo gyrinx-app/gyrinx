@@ -22,20 +22,10 @@ export type HireValues = {
     profile_name: string;
     choice_names: string;
     quoted: string;
+    review: string;
 };
-export type HireProps = CatalogueData & {
-    gangName: string;
-    gangHref: string;
-    owner: ComponentProps<typeof UserLink>;
-    figures: GangFiguresData;
+export type HireDecision = {
     values: HireValues;
-    errors: Record<string, string[]>;
-    confirmation: boolean;
-    notice: string;
-    messages: Array<{
-        text: string;
-        tone: "success" | "error" | "warning" | "info";
-    }>;
     csrfToken: string;
     action: string;
     commandHref: string;
@@ -43,3 +33,16 @@ export type HireProps = CatalogueData & {
     back: string;
     signInHref: string;
 };
+export type HireProps = CatalogueData & {
+    gangName: string;
+    gangHref: string;
+    owner: ComponentProps<typeof UserLink>;
+    figures: GangFiguresData;
+    errors: Record<string, string[]>;
+    confirmation: boolean;
+    notice: string;
+    messages: Array<{
+        text: string;
+        tone: "success" | "error" | "warning" | "info";
+    }>;
+} & HireDecision;

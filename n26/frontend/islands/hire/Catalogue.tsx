@@ -1,8 +1,9 @@
 import { useCallback, useState } from "react";
 import { HireCatalogue, type CatalogueData } from "../../ui";
+import type { HireControls } from "../../ui/HireCatalogue";
 import { Preview, type PreviewCache } from "./Preview";
 
-export function Catalogue(props: CatalogueData) {
+export function Catalogue(props: CatalogueData & HireControls) {
     const [cache] = useState<PreviewCache>(() => new Map());
     const preview = useCallback(
         (

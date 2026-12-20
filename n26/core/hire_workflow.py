@@ -1,20 +1,26 @@
 """Offer resolution, validation and retriable hires shared by HTTP adapters."""
 
 from dataclasses import dataclass
+from json import dumps
 
 from django import forms
 from django.core.exceptions import ValidationError
+from django.core.signing import Signer
 from django.utils.text import slugify
 
 from n26.core.forms import HireFighterForm
 from n26.core.models import HireReceipt
-from n26.core.operations import Refusal, operation
-from n26.core.prices import BadPrice, price_typed
+from n26.core.operations import NotEnoughCredits, Refusal, operation
+from n26.core.prices import PRICE_CEILING, BadPrice, price_floor, price_typed
 from n26.library.staged import sees_staged
 
 
 class UnavailableHire(Exception):
     """The submitted offer or option cannot be resolved."""
+
+
+class _NoWrite(Exception):
+    """Exit the transaction without updating ratings or the gang timestamp."""
 
 
 class SelectionField(forms.JSONField):
@@ -33,6 +39,7 @@ class SelectionField(forms.JSONField):
 
 
 class HireSubmissionForm(HireFighterForm):
+    paid = forms.CharField(required=False)
     selection = SelectionField(required=False, widget=forms.HiddenInput)
     request_key = forms.UUIDField(
         widget=forms.HiddenInput,
@@ -59,7 +66,11 @@ def resolve_offer(raw, offers, *, include_staged=False):
         profiles = Profile.objects.filter(pk=profile_pk, hireable=True).unarchived()
         if not include_staged:
             profiles = profiles.live()
-        profile = profiles.first()
+        profile = (
+            profiles.select_related("built_ins")
+            .prefetch_related("options__group", "options__default_set")
+            .first()
+        )
     except ValidationError:
         profile = None
     if profile is None or not entry_pk:
@@ -104,10 +115,7 @@ def chosen_sets(picks):
 
 def resolve_sets(profile, keys):
     """Resolve stable option identities, never their changing group positions."""
-    offered = {
-        str(option.pk): option.default_set
-        for option in profile.options.select_related("default_set")
-    }
+    offered = {str(option.pk): option.default_set for option in profile.options.all()}
     try:
         return [offered[key] for key in keys or []]
     except KeyError:
@@ -129,11 +137,52 @@ def quote_sets(profile, selection, entry):
         raise UnavailableHire("No such option") from None
 
 
+def offer_review(gang, profile, offered, keys, quoted):
+    """Bind a live hire to the roster, the quoted price and each option shown.
+
+    A delayed submission that was too expensive must not become affordable
+    after another transaction. The gang lock protects the revision check.
+    """
+    selected = set(keys)
+    options = sorted(
+        (
+            str(option.pk),
+            str(option.pk) in selected,
+            option.name,
+            option.default_set_id,
+            option.default_set.modified,
+            option.group_id,
+            option.group.choose if option.group_id else "one",
+        )
+        for option in profile.options.all()
+    )
+    return Signer(salt="n26.hire").signature(
+        dumps(
+            [
+                gang.pk,
+                gang.owner_id,
+                gang.modified,
+                profile.pk,
+                profile.name,
+                profile.modified,
+                profile.built_ins_id,
+                profile.built_ins.modified if profile.built_ins_id else None,
+                offered.pk if offered else None,
+                options,
+                quoted,
+            ],
+            default=str,
+        )
+    )
+
+
 def command_payload(data, name, selection=None):
     """Retain submitted intent independently of later catalogue changes.
 
     Blank payment remains different from zero. UI destinations and credentials
-    do not identify the acquisition. Legacy option fields retain their indices;
+    do not identify the acquisition. The review token guards a new write, but
+    a receipt from an earlier server must still match the same submitted hire.
+    Legacy option fields retain their indices;
     stable selections retain the library option identifiers.
     """
     raw = data.get("profile", "")
@@ -192,13 +241,16 @@ class HireResult:
         return f"Hired {subject}, {receipt.paid}¢."
 
 
-def change(gang, user, data):
+def change(gang, user, data, *, reviewed=False):
     """Validate and commit one hire, or confirm its original committed result."""
     from n26.core.access import gang_collections
     from n26.core.hire import build_hire_entry, collection_offers
 
     result = HireResult(HireSubmissionForm(data))
     if not result.form.is_valid():
+        return result
+    if reviewed and data.get("after") not in {"another", "equip"}:
+        result.form.add_error(None, "Choose what to do after hiring.")
         return result
     key = result.form.cleaned_data["request_key"]
     payload = command_payload(
@@ -218,58 +270,89 @@ def change(gang, user, data):
                         "A different hire was already saved from this form. Reload the page."
                     )
                 result.receipt = previous
+                raise _NoWrite
+            shown = sees_staged(user)
+
+            def offers():
+                return collection_offers(
+                    [access.collection for access in gang_collections(gang)],
+                    include_staged=shown,
+                )
+
+            profile, offered = resolve_offer(
+                data.get("profile", ""), offers, include_staged=shown
+            )
+            if profile is None:
+                result.conflict = reviewed
+                result.form.add_error(
+                    None, "This profile is no longer available. Choose another."
+                )
+                raise _NoWrite
+            if "selection" in data:
+                taken = resolve_sets(profile, result.form.cleaned_data["selection"])
             else:
-                shown = sees_staged(user)
-
-                def offers():
-                    return collection_offers(
-                        [access.collection for access in gang_collections(gang)],
-                        include_staged=shown,
-                    )
-
-                profile, offered = resolve_offer(
-                    data.get("profile", ""), offers, include_staged=shown
-                )
-                if profile is None:
-                    result.form.add_error(
-                        None, "This profile is no longer available. Choose another."
-                    )
-                    return result
-                if "selection" in data:
-                    taken = resolve_sets(profile, result.form.cleaned_data["selection"])
-                else:
-                    taken = chosen_sets(
-                        resolve_picks(
-                            data,
-                            profile,
-                            build_hire_entry(profile, with_cards=False),
-                            key=data.get("profile"),
-                        )
-                    )
-                quoted = quote_sets(profile, taken, offered)
-                paid = price_typed(data, "paid", quoted, profile.name)
-                rate_at_paid = payload["rateAtPaid"]
-                try:
-                    miniature = op.hire(
+                taken = chosen_sets(
+                    resolve_picks(
+                        data,
                         profile,
-                        result.form.cleaned_data["name"] or profile.name,
-                        option=taken,
-                        paid=paid,
-                        list_price=paid if rate_at_paid else quoted,
-                        discount=0 if rate_at_paid else quoted - paid,
-                        bought_from=offered,
+                        build_hire_entry(profile, with_cards=False),
+                        key=data.get("profile"),
                     )
-                except ValueError:
-                    raise UnavailableHire("No such option") from None
-                result.receipt = op.record_hire_receipt(
-                    key, payload, miniature, profile.name
                 )
-                result.miniature = miniature
-                result.applied = True
-    except (Refusal, BadPrice) as error:
+            quoted = quote_sets(profile, taken, offered)
+            if reviewed and (
+                "selection" not in data
+                or data.get("review")
+                != offer_review(
+                    gang,
+                    profile,
+                    offered,
+                    result.form.cleaned_data["selection"] or [],
+                    quoted,
+                )
+            ):
+                result.conflict = True
+                raise Refusal(
+                    "The roster or this offer has changed. Check the current price and options before hiring."
+                )
+            try:
+                paid = price_typed(data, "paid", quoted, profile.name)
+            except BadPrice as error:
+                result.refused = error.public_message
+                result.form.add_error(
+                    "paid",
+                    f"Enter a whole number from {price_floor(quoted):,} to {PRICE_CEILING:,}.",
+                )
+                raise _NoWrite from error
+            rate_at_paid = payload["rateAtPaid"]
+            try:
+                miniature = op.hire(
+                    profile,
+                    result.form.cleaned_data["name"] or profile.name,
+                    option=taken,
+                    paid=paid,
+                    list_price=paid if rate_at_paid else quoted,
+                    discount=0 if rate_at_paid else quoted - paid,
+                    bought_from=offered,
+                )
+            except ValueError:
+                raise UnavailableHire("No such option") from None
+            result.receipt = op.record_hire_receipt(
+                key, payload, miniature, profile.name
+            )
+            result.miniature = miniature
+            result.applied = True
+    except _NoWrite:
+        return result
+    except Refusal as error:
         result.receipt = None
         result.miniature = None
         result.applied = False
         result.refused = error.public_message
-        result.form.add_error(None, error.public_message)
+        if isinstance(error, NotEnoughCredits):
+            result.form.add_error(
+                "paid", f"The gang needs {error.shortfall}¢ more to pay this price."
+            )
+        else:
+            result.form.add_error(None, error.public_message)
     return result
