@@ -1131,6 +1131,26 @@ class TestVisualGallery:
         link = page.select_one('a[href="?level=primitives&compare=1"]')
         assert link.get_text(strip=True) == "Compare React and Cotton"
 
+    @pytest.mark.parametrize(
+        ("slug", "example", "component"),
+        [
+            ("pick-list", "grouped", "PickList"),
+            ("form-page", "frame", "WorkflowPage"),
+            ("form-section", "groups", "FormSection"),
+        ],
+    )
+    def test_form_examples_open_with_their_react_source(
+        self, reader, slug, example, component
+    ):
+        path = f"/n26/design/c/{slug}/"
+        response = reader.get(path, {"source": example})
+        page = BeautifulSoup(response.content, "html.parser")
+        section = page.select_one(f"#demo-{example}")
+        assert section.select_one('[data-react-name="gallery-examples"]')
+        assert f"<{component}" in section.code.get_text()
+        assert section.select_one("[data-demo-code]").get("hidden") is None
+        assert page.find("a", href=f"/n26/design/gallery/?component={slug}&compare=1")
+
     def test_every_react_file_appears_in_one_example(self):
         files = {
             path.relative_to(REACT_ROOT).with_suffix("").as_posix()

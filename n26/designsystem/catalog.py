@@ -1997,7 +1997,7 @@ def _by_slug() -> dict[str, Component]:
                 template="n26/form_page.html",
                 react_adapters=("WorkflowPage", "WorkflowLayout"),
                 react_alternatives=("CommandFormPage",),
-                react_note="Use CommandFormPage for a workflow form with a submit action, error summary and cancel link.",
+                react_note="Use CommandFormPage for a save with errors and retry. Use WorkflowPage for a custom footer or WorkflowLayout for a page without a form.",
                 summary=(
                     "The wrapper for a form screen: heading, non-field errors, "
                     "fields and footer."
@@ -2236,8 +2236,11 @@ def _by_slug() -> dict[str, Component]:
                 tag="c-n26.pick-list",
                 template="n26/pick_list/index.html",
                 react_adapters=("PickList", "PickBox", "PickLegend"),
-                summary=(
-                    "A ticked list of options, with a searchable panel for adding more."
+                summary="Keep selected skills in view while searching for more.",
+                react_note=(
+                    "Pass choices as PickListProps. Cotton uses pick_list_props to mount the same React control. "
+                    "The React examples use skill and useSkillPreview from pick-list/skills.ts "
+                    "to supply sample data and save locally."
                 ),
                 notes=(
                     "Use it for a library too long to scan, such as every subtype "

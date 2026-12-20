@@ -13,7 +13,9 @@ function example(open = false, label?: "React" | "Cotton") {
     const code = document.createElement("code");
     code.className = "highlight";
     panel.append(code);
-    document.body.append(host, panel);
+    const canvas = document.createElement("div");
+    canvas.className = "demo-canvas";
+    document.body.append(host, canvas, panel);
     const props: GalleryCodeProps = {
         title: "Variants",
         panelId: panel.id,
@@ -26,7 +28,7 @@ function example(open = false, label?: "React" | "Cotton") {
     act(() => {
         dispose = mount(host, props);
     });
-    return { user, panel, code };
+    return { user, panel, code, canvas };
 }
 
 let dispose: () => void;
@@ -35,6 +37,36 @@ afterEach(() => {
     document.body.replaceChildren();
     vi.useRealTimers();
     vi.restoreAllMocks();
+});
+
+it("keeps placeholder submissions inside the example without intercepting the icon search or the busy demo", () => {
+    const { canvas } = example();
+    const form = document.createElement("form");
+    canvas.append(form);
+    expect(fireEvent.submit(form)).toBe(false);
+    form.setAttribute("action", "#");
+    expect(fireEvent.submit(form)).toBe(false);
+    const submitter = document.createElement("button");
+    submitter.setAttribute("formaction", "/n26/design/c/icon/");
+    expect(
+        form.dispatchEvent(
+            new SubmitEvent("submit", {
+                bubbles: true,
+                cancelable: true,
+                submitter,
+            }),
+        ),
+    ).toBe(true);
+    form.method = "dialog";
+    expect(fireEvent.submit(form)).toBe(true);
+    form.method = "get";
+    form.setAttribute("action", "");
+    expect(fireEvent.submit(form)).toBe(true);
+    form.setAttribute("action", "/n26/design/c/icon/");
+    expect(fireEvent.submit(form)).toBe(true);
+    document.body.append(form);
+    form.removeAttribute("action");
+    expect(fireEvent.submit(form)).toBe(true);
 });
 
 it.each(["React", "Cotton"] as const)(

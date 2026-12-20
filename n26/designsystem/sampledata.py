@@ -1,3 +1,4 @@
+import json
 from dataclasses import dataclass, replace
 from datetime import timedelta
 
@@ -65,6 +66,7 @@ from n26.core.render import (
 )
 from n26.core.status import Status, label_for
 from n26.core.views.equip import PRICE_CEILING
+from n26.designsystem.demos import REACT_ROOT
 
 HOUSES = [
     {
@@ -1275,28 +1277,7 @@ def pick_list_grouped():
 
 
 def pick_list_addable():
-    names = [
-        "Backstab",
-        "Ballistic Expert",
-        "Berserker",
-        "Bull Charge",
-        "Clamber",
-        "Combat Master",
-        "Escape Artist",
-        "Fearsome",
-        "Gunfighter",
-        "Headbutt",
-        "Infiltrate",
-        "Iron Jaw",
-        "Lie Low",
-        "Mighty Leap",
-        "Nerves of Steel",
-        "Overwatch",
-        "Parry",
-        "Precision Shot",
-        "Spring Up",
-        "Unstoppable",
-    ]
+    names = json.loads((REACT_ROOT / "pick-list" / "skills.json").read_text())
     return [
         Choosable(key=f"library.skill:{100 + at}", name=name)
         for at, name in enumerate(names)
