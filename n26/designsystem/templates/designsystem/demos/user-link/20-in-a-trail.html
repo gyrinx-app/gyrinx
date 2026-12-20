@@ -2,7 +2,7 @@
 {# note: tone="current" so the owner reads as part of the trail rather than as the one accent-coloured thing on it. The badge is sized in em, so the same call works here and in a heading. #}
 <c-ui.breadcrumbs>
     <c-ui.breadcrumbs.item>
-        <c-n26.user-link :user="user" href="/n26/" tone="current" />
+        <c-n26.user-link :user="request.user" :wrap="True" href="/n26/" tone="current" />
     </c-ui.breadcrumbs.item>
     <c-ui.breadcrumbs.item href="/n26/">
         Ash Wastes Nomads

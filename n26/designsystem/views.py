@@ -74,10 +74,16 @@ def component(request, slug):
     )
 
 
-def _demo_context(request, found, examples, samples=None):
+def _demo_context(request, found, examples, gallery_samples=None):
     needs_rich_text = any("c-n26.rich-text" in demo.source for demo in examples)
     icon_context = {}
-    if found.slug == "icon":
+    if found.slug == "icon" and gallery_samples is not None:
+        # Embedded examples block form submissions and pagination.
+        icon_context = {
+            "icon_names": ("users", "swords", "dice-6", "skull"),
+            "icon_page": None,
+        }
+    elif found.slug == "icon":
         icon_query = request.GET.get("q", "").strip()
         icon_names = icons.names()
         matching_icons = [
@@ -86,6 +92,7 @@ def _demo_context(request, found, examples, samples=None):
         icon_paginator = Paginator(matching_icons, ICON_PAGE_SIZE)
         icon_page = icon_paginator.get_page(request.GET.get("page"))
         icon_context = {
+            "icon_names": icon_page.object_list,
             "icon_page": icon_page,
             "icon_page_numbers": icon_paginator.get_elided_page_range(
                 icon_page.number, on_each_side=2, on_ends=1
@@ -97,7 +104,7 @@ def _demo_context(request, found, examples, samples=None):
             "brand_icon_names": BRAND_ICONS,
         }
     return {
-        **(samples or _samples()),
+        **(gallery_samples or _samples()),
         "needs_rich_text": needs_rich_text,
         **icon_context,
     }

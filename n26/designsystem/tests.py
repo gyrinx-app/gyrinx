@@ -1047,6 +1047,41 @@ class TestVisualGallery:
         host = page.select_one('[data-react-name="gallery"]')
         return json.loads(page.find(id=host["data-react-props"]).string)["groups"]
 
+    def test_user_link_shows_the_current_reader_in_each_example(self, reader):
+        def check_names(username):
+            (group,) = self.groups(reader, component="user-link")
+            basic, trail, *_ = group["entries"]
+            for entry in (basic, trail):
+                (example,) = entry["examples"]
+                standalone = reader.get(example["preview"])
+                for html in (entry["document"], standalone.content):
+                    demo = BeautifulSoup(html, "html.parser")
+                    link = demo.select_one('[data-gallery-example] a[href="/n26/"]')
+                    assert link.get_text(strip=True) == username
+
+        check_names("gallery-reader")
+        other = get_user_model().objects.create_user("second-reader", is_staff=True)
+        reader.force_login(other)
+        check_names("second-reader")
+
+    def test_embedded_icons_link_to_the_searchable_library(self, reader):
+        (group,) = self.groups(reader, component="icon")
+        library = group["entries"][0]
+        demo = BeautifulSoup(library["document"], "html.parser")
+        assert not demo.select("form, input, .n26-pagination")
+        names = demo.select("code")
+        assert 1 < len(names) <= 8
+        assert all(name.parent.svg for name in names)
+        assert demo.select_one(
+            'a[href="/n26/design/c/icon/#demo-the-set"][target="_blank"]'
+        )
+
+        (example,) = library["examples"]
+        standalone = reader.get(example["preview"], {"q": "skull"})
+        page = BeautifulSoup(standalone.content, "html.parser")
+        assert page.select_one('form input[name="q"]')["value"] == "skull"
+        assert [name.get_text() for name in page.select("code")] == ["skull"]
+
     def test_every_registered_example_has_a_preview_and_source_link(self, reader):
         for level in LEVELS:
             groups = self.groups(reader, level=level.anchor)
