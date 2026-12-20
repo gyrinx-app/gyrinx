@@ -19,6 +19,7 @@ from n26.core.render import (
     GangSheet,
     GearGroup,
     ModelCard,
+    Provenance,
     Statline,
     WeaponLine,
     hide_dismissed,
@@ -50,6 +51,29 @@ def card_html(card, mode="edit"):
 
 
 class TestChoiceControls:
+    def test_a_comma_before_a_choice_stays_inside_the_last_skill_tooltip(self):
+        card = card_with(
+            skills=[
+                AssignableLine("Backstab"),
+                AssignableLine(
+                    "Inspiring", provenance=Provenance(source="Rank", computed=True)
+                ),
+            ],
+            skill_choices=[ChoiceLine("Primary skill", None, href="/skills/")],
+        )
+        html = card_html(card)
+        skill = html.select_one('[x-ref="trigger"]')
+        assert skill.get_text(strip=True) == "Inspiring(From Rank),"
+        assert (
+            html.find("a", href="/skills/").get_text(strip=True)
+            == "Choose primary skill"
+        )
+        readonly = card_html(card, "readonly")
+        assert (
+            readonly.select_one('[x-ref="trigger"]').get_text(strip=True)
+            == "Inspiring(From Rank)"
+        )
+
     def test_an_open_choice_and_its_dismiss_share_one_group(self):
         card = card_with(
             skill_choices=[

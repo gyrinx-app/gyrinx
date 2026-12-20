@@ -70,6 +70,74 @@ describe("model preview", () => {
         expect(xp.textContent).toContain("/");
     });
 
+    it("keeps both XP controls on one baseline with separate keyboard help", async () => {
+        const user = userEvent.setup();
+        render(<ModelPreview {...sample} xp={123} xpTarget={199} />);
+        const stats = screen.getByRole("table", { name: "Characteristics" });
+        const current = within(stats).getByRole("button", { name: "123" });
+        const target = within(stats).getByRole("button", { name: "199" });
+        const pair = current.closest(".inline-flex.items-baseline");
+        expect(pair?.contains(target)).toBe(true);
+
+        current.focus();
+        expect((await screen.findByRole("tooltip")).textContent).toBe(
+            "Current",
+        );
+        await user.tab();
+        expect(document.activeElement).toBe(target);
+        expect(screen.getByRole("tooltip").textContent).toBe("Target");
+        await user.keyboard("{Escape}");
+        expect(screen.queryByRole("tooltip")).toBeNull();
+        expect(document.activeElement).toBe(target);
+    });
+
+    it("omits the separator and target when there is no XP target", () => {
+        render(<ModelPreview {...sample} xp={0} xpTarget="" />);
+        const stats = screen.getByRole("table", { name: "Characteristics" });
+        const xp = within(stats).getByText("0").closest("td")!;
+        expect(xp.textContent).toBe("0");
+        expect(within(xp).queryByRole("button")).toBeNull();
+    });
+
+    it.each(["", "Granted by a rank"])(
+        "keeps a comma with the last skill before a choice (provenance: %s)",
+        async (explanation) => {
+            const lines = [
+                { ...line, text: "Overseer" },
+                { ...line, text: "Spring Up", explanation },
+            ];
+            const details: ModelPreviewProps["details"] = [
+                {
+                    label: "Skills",
+                    parts: [
+                        { kind: "names", lines },
+                        {
+                            kind: "choice",
+                            chosen: null,
+                            prompt: "Choose primary skill",
+                        },
+                    ],
+                },
+            ];
+            render(<ModelPreview {...sample} details={details} />);
+            const skill = screen.getByText("Spring Up");
+            expect(skill.textContent).toBe("Spring Up,");
+            if (explanation) {
+                const user = userEvent.setup();
+                const button = screen.getByRole("button", {
+                    name: "Spring Up",
+                });
+                button.focus();
+                expect((await screen.findByRole("tooltip")).textContent).toBe(
+                    explanation,
+                );
+                await user.keyboard("{Escape}");
+                expect(document.activeElement).toBe(button);
+            }
+            expect(screen.getByText("Choose primary skill")).toBeTruthy();
+        },
+    );
+
     it("keeps several gear names in one shrinking child of the flex box", () => {
         const details = sample.details.map((row) =>
             row.label === "Gear"
