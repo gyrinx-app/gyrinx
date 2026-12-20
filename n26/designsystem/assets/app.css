@@ -819,6 +819,19 @@ dialog:modal {
         shape-rendering: crispEdges;
     }
 
+    /* The text button keeps its link colour. Give the pencil its own hit
+       area so the surrounding label's font size cannot shrink it. */
+    .n26-edit-link {
+        /* A full outer ring would cover the last letter of a name or value. */
+        --focus-ring-offset: -2px;
+        @apply inline-flex! size-6 shrink-0 items-center justify-center p-0! align-middle;
+        @apply available:hover:bg-accent/10! available:focus-visible:bg-accent/10! available:active:bg-accent/20!;
+    }
+    .n26-edit-link svg {
+        @apply size-4;
+        stroke-width: 2;
+    }
+
     .nav-current {
         position: relative;
         background: color-mix(in oklab, var(--color-ink-500) 14%, transparent);

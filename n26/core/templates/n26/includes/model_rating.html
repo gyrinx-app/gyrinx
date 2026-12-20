@@ -29,10 +29,8 @@
                          hx-swap="none"
                          aria-label="Override {{ rating_name }}'s base rating"
                          title="Override base rating"
-                         class="py-0!">
-                <span class="n26-icon-inline">
-                    <c-n26.icon name="pencil" />
-                </span>
+                         class="n26-edit-link">
+                <c-n26.icon name="pencil" />
             </c-ui.button>
         {% else %}
             <c-ui.button variant="text"
@@ -41,10 +39,8 @@
                          href="{{ rating_href }}"
                          aria-label="Override {{ rating_name }}'s base rating"
                          title="Override base rating"
-                         class="py-0!">
-                <span class="n26-icon-inline">
-                    <c-n26.icon name="pencil" />
-                </span>
+                         class="n26-edit-link">
+                <c-n26.icon name="pencil" />
             </c-ui.button>
         {% endif %}
     {% endif %}

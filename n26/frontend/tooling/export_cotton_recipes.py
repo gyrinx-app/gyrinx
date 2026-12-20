@@ -707,7 +707,6 @@ def model_card_recipe():
     source = (
         '<c-n26.owned-actions :sell="sell" layout="menu" label="Weapon" />'
         '<c-n26.counter-controls :counter="counter" />'
-        '{% include "n26/includes/row_edit.html" %}'
     )
     # Only the server-rendered trigger supplies the recipe. Vite has yet to
     # write the action menu's asset manifest during a clean build.
@@ -719,8 +718,6 @@ def model_card_recipe():
                 {
                     "sell": Action("Sell", "link", "/sell/", "danger"),
                     "counter": CounterLine("XP", 1, tallied=1, href="/counter/"),
-                    "row": {"edit_href": "/skills/"},
-                    "mode": "edit",
                 }
             )
         )
@@ -747,7 +744,6 @@ def model_card_recipe():
     return {
         "menuTrigger": control("More for Weapon"),
         "counterStep": control("Add one to XP"),
-        "editLink": control("Edit skills & powers"),
         "compactLink": classes(
             '<c-ui.button href="/" size="xs" variant="ghost" :compact="True">Active</c-ui.button>',
             "a",

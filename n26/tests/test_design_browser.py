@@ -845,16 +845,27 @@ def check_narrow_card_choices(page):
         expect(dismiss).to_be_in_viewport(ratio=1)
         # Measure the words themselves. The rename link shares the name's line.
         rename = card.get_by_role("link", name="Rename")
+        for pencil in (rename, card.get_by_role("link", name="Edit skills & powers")):
+            assert pencil.evaluate("""el => {
+                const box = el.getBoundingClientRect()
+                return box.width >= 24 && box.height >= 24
+            }"""), side
         for label in (
             rename.locator(".."),
             card.get_by_text("Escher Gang Queen", exact=True),
         ):
             assert label.evaluate("""el => {
-                el.firstChild.textContent = "Longshanks".repeat(5) + " "
+                const name = [...el.childNodes].find(node =>
+                    node.nodeType === Node.TEXT_NODE && node.textContent.trim()
+                )
+                name.textContent = "Longshanks".repeat(5)
                 const word = document.createRange()
-                word.selectNodeContents(el.firstChild)
+                word.selectNodeContents(name)
                 const column = el.closest("div").getBoundingClientRect()
-                return word.getBoundingClientRect().right <= column.right + 1
+                const edit = el.querySelector("a")?.getBoundingClientRect()
+                const first = word.getClientRects()[0]
+                return word.getBoundingClientRect().right <= column.right + 1 &&
+                    (!edit || (first.right <= edit.left + 1 && edit.top < first.bottom))
             }"""), side
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
