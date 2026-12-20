@@ -57,8 +57,8 @@ export function RecordTableControls({
             }}
             className="flex flex-wrap items-center gap-3"
         >
-            <div className="flex w-full min-w-0 max-w-xl basis-96 grow items-center gap-2">
-                <div className="min-w-0 flex-1">
+            <div className="flex w-full min-w-0 max-w-xl basis-96 grow flex-wrap items-center justify-end gap-2">
+                <div className="min-w-0 grow basis-44">
                     <SearchBar
                         value={query}
                         onChange={search}

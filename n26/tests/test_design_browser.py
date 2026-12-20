@@ -1219,6 +1219,47 @@ def test_campaign_names_fit_and_different_statuses_keep_the_counts_aligned(
 
 @pytest.mark.skipif(not CAPTURE, reason="requires the design browser and stylesheet")
 @pytest.mark.django_db(transaction=True)
+def test_search_keeps_room_for_the_query_at_large_text_sizes(
+    live_server, client, gang_type
+):
+    owner = User.objects.create_user("Rook")
+    found_gang("Ash Street Choir", gang_type, owner=owner)
+    client.force_login(owner)
+    cookie = settings.SESSION_COOKIE_NAME
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 320, "height": 812})
+        page.route("**/*", lambda route: local_asset(route, live_server.url))
+        page.context.add_cookies(
+            [
+                {
+                    "url": live_server.url,
+                    "name": cookie,
+                    "value": client.cookies[cookie].value,
+                }
+            ]
+        )
+        for view in ("n26-dashboard", "n26-gangs"):
+            page.goto(live_server.url + reverse(view))
+            page.evaluate("document.documentElement.style.fontSize = '200%'")
+            field = page.get_by_role("searchbox", name="Search gangs")
+            field.fill("Ash")
+            clear = page.get_by_role("button", name="Clear search")
+            expect(clear).to_be_visible()
+            # The submit button and both icons used to squeeze the input to zero.
+            assert field.evaluate("""e => {
+                const css = getComputedStyle(e)
+                const width = e.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)
+                return width >= 3 * parseFloat(css.fontSize)
+            }"""), view
+            clear.click()
+            expect(field).to_be_focused()
+            expect(field).to_be_empty()
+        browser.close()
+
+
+@pytest.mark.skipif(not CAPTURE, reason="requires the design browser and stylesheet")
+@pytest.mark.django_db(transaction=True)
 def test_site_navigation_with_enlarged_text(live_server, client, gang_type):
     owner = User.objects.create_user("OverseerOfTheNorthernPromethiumExchange")
     gang = found_gang("Industrial District Ferrymen", gang_type, owner=owner)

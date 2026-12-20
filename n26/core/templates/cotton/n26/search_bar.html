@@ -32,17 +32,17 @@ The React adapter uses this same input for live and submitted searches. Hide the
       {% if not nested %}action="{{ action }}" method="{{ method }}"{% endif %}
       {% if live and not action and not nested %}@submit.prevent{% endif %}
       role="search" {{ attrs }}
-      class="flex w-full max-w-xl items-center gap-2 {{ class }}">
+      class="flex w-full max-w-xl flex-wrap items-center justify-end gap-2 {{ class }}">
 
-    <div class="flex min-w-0 flex-1 items-stretch overflow-hidden rounded-control
-                border border-box-border bg-[var(--color-input-bg)]
-                shadow-[var(--shadow-input)]
+    <div class="@container/search flex min-w-0 grow basis-44 items-stretch overflow-hidden rounded-control
+                border border-ink-500 bg-white dark:bg-ink-900
+                focus-within:border-accent-text
                 focus-within:ring-[length:var(--focus-ring-width)]
                 focus-within:ring-[var(--focus-ring-color)]">
 
-        <span class="grid shrink-0 place-items-center border-r border-box-border bg-ink-500/5 px-3 text-muted"
+        <span class="grid shrink-0 place-items-center pl-3 text-ink-600 dark:text-ink-400 @max-[9rem]/search:hidden"
               aria-hidden="true">
-            <c-n26.icon name="search" class="size-4" stroke_width="1.5" />
+            <c-n26.icon name="search" class="size-4" stroke_width="2" />
         </span>
 
         <label class="sr-only" for="search-{{ name }}">{{ placeholder }}</label>
@@ -56,8 +56,8 @@ The React adapter uses this same input for live and submitted searches. Hide the
             autocomplete="off"
             {% if live %}x-model="{{ model }}"{% endif %}
             {% if live %}{% if nested or not action %}@keydown.enter.prevent{% endif %}{% endif %}
-            class="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-ink-900 outline-none
-                   placeholder:text-ink-400 dark:text-ink-100 dark:placeholder:text-ink-500
+            class="min-w-0 flex-1 bg-transparent px-2 py-2 text-sm text-ink-900 outline-none
+                   placeholder:text-ink-600 dark:text-ink-100 dark:placeholder:text-ink-400
                    [&:has(+button:not([x-cloak]))::-webkit-search-cancel-button]:hidden">
 
         {% if live %}
@@ -65,7 +65,7 @@ The React adapter uses this same input for live and submitted searches. Hide the
             <button type="button" x-show="{{ model }}" x-cloak
                     @click="{{ model }} = ''; $refs.field.focus()"
                     aria-label="Clear search"
-                    class="grid shrink-0 place-items-center px-3 text-muted
+                    class="grid shrink-0 place-items-center px-3 text-ink-600 dark:text-ink-400
                            hover:bg-ink-500/10 hover:text-ink-900 dark:hover:text-ink-100
                            focus-ring [--focus-ring-offset:calc(-1*var(--focus-ring-width))]
                            focus-visible:bg-accent/10 focus-visible:text-accent-text">

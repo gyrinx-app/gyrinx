@@ -1584,7 +1584,7 @@ export function SearchBar({
         <div role="search" className={cotton.search.root}>
             <div className={cotton.search.group}>
                 <span className={cotton.search.icon} aria-hidden="true">
-                    <Icon name="search" />
+                    <Icon name="search" strokeWidth={2} />
                 </span>
                 <label htmlFor={id} className={cotton.search.label}>
                     {label}
