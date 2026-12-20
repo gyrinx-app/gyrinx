@@ -74,20 +74,12 @@ without an Alpine parent scope; preserve rate_at_paid after validation errors so
         {% endreact_host %}
     </c-ui.field>
 
-    <label class="flex cursor-pointer items-start gap-2.5">
+    <label class="flex min-h-8 cursor-pointer items-center gap-2 text-sm">
         <input type="checkbox"
                name="rate"
                value="paid"
                {% if rate_at_paid %}checked{% endif %}
-               class="mt-0.5 size-4 shrink-0 accent-[var(--color-accent)] focus-ring">
-        <span class="text-sm text-ink-900 dark:text-ink-100">
-            Match rating to price
-            <span class="block text-muted">
-                By default, this fighter's rating matches the price you pay. If
-                you're paying less but they're still worth their full rating — for
-                example, one given to you for free — set the price accordingly and
-                untick this box to keep their rating at {{ price }}¢.
-            </span>
-        </span>
+               class="size-4 shrink-0 accent-[var(--color-accent)] focus-ring">
+        Use price paid for rating
     </label>
 </c-n26.dialog>

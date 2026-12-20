@@ -270,7 +270,7 @@ test("malformed success data cannot release an unresolved command", async () => 
     expect(sessionStorage.getItem(props.recoveryKey)).not.toBeNull();
 });
 
-test("opens the confirmation with name focus, rating help and a working Escape destination", () => {
+test("opens the confirmation with name focus, the rating checkbox and a working Escape destination", () => {
     const navigate = vi.fn();
     render(
         <Confirmation
@@ -290,10 +290,8 @@ test("opens the confirmation with name focus, rating help and a working Escape d
     const rating = screen.getByRole("checkbox", {
         name: "Use price paid for rating",
     });
-    expect(
-        document.getElementById(rating.getAttribute("aria-describedby")!)
-            ?.textContent,
-    ).toContain("Rating 85¢. It changes with the price.");
+    expect((rating as HTMLInputElement).checked).toBe(true);
+    expect(rating.hasAttribute("aria-describedby")).toBe(false);
     fireEvent(
         screen.getByRole("dialog"),
         new Event("cancel", { cancelable: true }),
@@ -337,7 +335,7 @@ test("keeps the equip destination on retry and follows the required choices", as
     expect(sessionStorage.getItem(props.recoveryKey)).toBeNull();
 });
 
-test("explains the rating choice and reports payment errors at both controls", async () => {
+test("keeps the rating choice when a payment is rejected", async () => {
     const fetcher = vi.fn().mockResolvedValue(
         response(
             {
@@ -352,13 +350,16 @@ test("explains the rating choice and reports payment errors at both controls", a
     render(<Confirmation {...props} onFigures={vi.fn()} />);
     const price = screen.getByRole("textbox", { name: "Price" });
     await user.type(price, "65");
-    expect(screen.getByText(/Rating 65¢/)).toBeTruthy();
-    await user.click(screen.getByRole("checkbox"));
-    expect(screen.getByText(/Rating 85¢/)).toBeTruthy();
+    const rating = screen.getByRole("checkbox") as HTMLInputElement;
+    expect(screen.getByText("(−20¢)")).toBeTruthy();
+    await user.click(screen.getByText("Use price paid for rating"));
+    expect(rating.checked).toBe(false);
+    expect(screen.queryByText(/^Rating /)).toBeNull();
     await user.click(
         screen.getByRole("button", { name: "Hire & add another" }),
     );
     await screen.findByText("The gang needs 5¢ more.");
+    expect(rating.checked).toBe(false);
     expect(price.getAttribute("aria-invalid")).toBe("true");
     expect(screen.getByText("Please fix 1 issue in the form.")).toBe(
         document.activeElement,
@@ -385,7 +386,7 @@ test.each(["-1", "100001", "9999999999999", "1.5", "1e2"])(
             }),
         ).toBe(price);
         fireEvent.click(screen.getByRole("checkbox"));
-        expect(screen.getByText("Rating 85¢, whatever you pay.")).toBeTruthy();
+        expect(screen.queryByText(/^Rating /)).toBeNull();
         expect(price.getAttribute("aria-invalid")).toBe("true");
     },
 );
@@ -414,15 +415,11 @@ test("previews corrections from a negative quote through the maximum payment", (
     for (const button of actions)
         expect(button.hasAttribute("disabled")).toBe(false);
     expect(price.hasAttribute("aria-invalid")).toBe(false);
-    expect(screen.getByText(/Rating -10¢/)).toBeTruthy();
     enter("0");
-    expect(screen.getByText(/Rating 0¢/)).toBeTruthy();
     expect(screen.getByText("(+10¢)")).toBeTruthy();
     enter("000000100000");
     expect((price as HTMLInputElement).value).toBe("000000100000");
-    expect(screen.getByText(/Rating 100000¢/)).toBeTruthy();
     expect(screen.getByText("(+100010¢)")).toBeTruthy();
     enter("");
-    expect(screen.getByText(/Rating -10¢/)).toBeTruthy();
     expect(screen.queryByText("(+100010¢)")).toBeNull();
 });
