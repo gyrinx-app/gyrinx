@@ -66,6 +66,38 @@ it("hides a campaign that the typed search does not match", async () => {
     ).toBeTruthy();
 });
 
+it("shows the submitted search while previewing a different name", async () => {
+    const user = userEvent.setup();
+    render(
+        <CampaignIndex
+            {...props}
+            filters={{ ...props.filters, query: "Dust" }}
+        />,
+    );
+    const input = screen.getByRole("searchbox", { name: "Search campaigns" });
+    const count = screen.getByRole("status");
+    expect(count.textContent).toBe("1 campaign");
+    expect(screen.queryByRole("link", { name: "Reset search" })).toBeNull();
+
+    await user.clear(input);
+    await user.type(input, "Cold");
+    expect(count.textContent).toBe("0 of 1 campaign for “Dust”");
+    expect(
+        screen.getByText("Select Search to update the results."),
+    ).toBeTruthy();
+    expect(
+        screen.getByRole("link", { name: "Reset search" }).getAttribute("href"),
+    ).toBe("/n26/campaigns/");
+
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(document.activeElement).toBe(input);
+    expect(count.textContent).toBe("1 campaign for “Dust”");
+    expect(screen.getByRole("link", { name: "Dust Falls" })).toBeTruthy();
+    await user.type(input, "dust ");
+    expect(count.textContent).toBe("1 campaign");
+    expect(screen.queryByRole("link", { name: "Reset search" })).toBeNull();
+});
+
 it("offers setup when there are no campaigns and no search", () => {
     render(
         <CampaignIndex

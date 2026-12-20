@@ -234,6 +234,7 @@ export function DashboardTabs(props: DashboardTabsProps) {
                     content: (
                         <RecordIndex
                             filters={props.gangFilters}
+                            resetHref="?tab=Gangs"
                             rows={props.gangs}
                             renderRow={(gang) => <GangRow gang={gang} />}
                             empty={{

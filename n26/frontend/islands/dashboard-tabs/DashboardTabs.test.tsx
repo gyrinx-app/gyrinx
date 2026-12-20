@@ -81,6 +81,23 @@ it("links the campaign beside the gang type only for a gang in a campaign", () =
     expect(screen.getByText("Prospectors").textContent).toBe("Prospectors");
 });
 
+it("resets a gang query on Home and still submits to Gangs", async () => {
+    const user = userEvent.setup();
+    render(
+        <DashboardTabs
+            {...props}
+            query="Vex"
+            gangFilters={{ ...props.gangFilters, query: "Vex" }}
+        />,
+    );
+    const search = screen.getByRole("searchbox", { name: "Search gangs" });
+    await user.clear(search);
+    expect(
+        screen.getByRole("link", { name: "Reset search" }).getAttribute("href"),
+    ).toBe("?tab=Gangs");
+    expect(search.closest("form")?.getAttribute("action")).toBe("/gangs/");
+});
+
 it("preserves the search when changing panels and restores URL-selected panels", async () => {
     window.history.replaceState(null, "", props.returnHref);
     const user = userEvent.setup();

@@ -72,7 +72,7 @@ it("filters the loaded gangs by type and by what you type", async () => {
     expect(screen.getByRole("status").textContent).toBe("2 gangs");
     await user.click(screen.getByRole("button", { name: "Type" }));
     await user.click(screen.getByRole("checkbox", { name: "Escher" }));
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByRole("button", { name: "Filter this page" }));
     expect(screen.queryByRole("link", { name: "The Ashen Choir" })).toBeNull();
     expect(screen.getByRole("link", { name: "Hammers" })).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("1 of 2 gangs");
@@ -82,7 +82,7 @@ it("filters the loaded gangs by type and by what you type", async () => {
         "nope",
     );
     expect(
-        screen.getByText("No gangs match that. Try a shorter search."),
+        screen.getByText("No gangs on this page match your filters."),
     ).toBeTruthy();
 });
 
@@ -110,7 +110,7 @@ it("restores the full result count when all types are selected again", async () 
     render(<GangIndex {...props} />);
     await user.click(screen.getByRole("button", { name: "Type" }));
     await user.click(screen.getByRole("checkbox", { name: "Escher" }));
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByRole("button", { name: "Filter this page" }));
     expect(screen.getByRole("status").textContent).toBe(
         "1 of 2 gangs on this page",
     );
@@ -121,7 +121,7 @@ it("restores the full result count when all types are selected again", async () 
     await user.click(screen.getByRole("button", { name: "Clear search" }));
     await user.click(screen.getByRole("button", { name: /Type/ }));
     await user.click(screen.getByRole("button", { name: "All" }));
-    await user.click(screen.getByRole("button", { name: "OK" }));
+    await user.click(screen.getByRole("button", { name: "Filter this page" }));
     expect(screen.getByRole("status").textContent).toBe("2 of 3 gangs");
 });
 
@@ -138,6 +138,35 @@ it("keeps a full-text match returned by the server", () => {
     expect(screen.getByRole("link", { name: "The Ashen Choir" })).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("1 gang");
 });
+
+it.each([
+    [true, "/n26/gangs/", "?q=Ashen&page=2"],
+    [false, "/n26/gangs/?everyone=1", "?q=Ashen&everyone=1&page=2"],
+] as const)(
+    "resets the search without changing ownership when mineOnly is %s",
+    async (mineOnly, reset, next) => {
+        const user = userEvent.setup();
+        render(
+            <GangIndex
+                {...props}
+                filters={{ ...props.filters, query: "Ashen", mineOnly }}
+                pages={{ ...props.pages!, next }}
+            />,
+        );
+        await user.clear(screen.getByRole("searchbox"));
+        expect(
+            screen
+                .getByRole("link", { name: "Reset search" })
+                .getAttribute("href"),
+        ).toBe(reset);
+        expect(screen.getByRole("status").textContent).toContain("for “Ashen”");
+        expect(
+            screen
+                .getByRole("link", { name: "Next page" })
+                .getAttribute("href"),
+        ).toBe(next);
+    },
+);
 
 it("links the gang name and View gang action to the same sheet", () => {
     render(<GangIndex {...props} />);
