@@ -135,7 +135,7 @@ def _owned_action(action):
     return "reassign" if action in _REASSIGN_ACTIONS else action
 
 
-def _model_receipts(user, pk, raw_key):
+def model_receipts(user, pk, raw_key):
     """Recall an actor's receipts for this model in a gang they still own."""
     try:
         key = UUID(raw_key)
@@ -185,7 +185,7 @@ def recall_card_command(request, pk, action):
     """Recall or settle a card command that reached a removed model."""
     data = request.POST
     key = data.get("request_key", "")
-    receipts, model_key, request_key = _model_receipts(request.user, pk, key)
+    receipts, model_key, request_key = model_receipts(request.user, pk, key)
     assignment = data.get("assignment", "")
     try:
         if action == _COUNTER_ACTION:
@@ -217,7 +217,7 @@ def recall_card_command(request, pk, action):
 
 def recall_card_receipt(request, pk):
     """Recover the acknowledgement on an explicit revisit to a removed model."""
-    receipts, model_key, key = _model_receipts(
+    receipts, model_key, key = model_receipts(
         request.user, pk, request.GET.get("recover", "")
     )
     receipt = receipts.filter(

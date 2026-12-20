@@ -34,6 +34,7 @@ export type StatInput = {
 };
 
 export type RatingDialogData = {
+    review: string;
     value: string;
     errors: string[];
     formErrors: string[];
@@ -44,6 +45,7 @@ export type RatingDialogData = {
 };
 
 export type RenameDialogData = {
+    review: string;
     name: string;
     value: string;
     errors: string[];

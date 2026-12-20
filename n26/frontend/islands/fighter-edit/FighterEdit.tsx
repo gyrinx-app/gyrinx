@@ -8,7 +8,7 @@ import {
     type MouseEvent,
 } from "react";
 import { ChoiceHost, useModelPicker } from "../../choices/useChoicePicker";
-import type { ModelNavigation } from "../../equipment/types";
+import type { ModelNavigation, SavedDetail } from "../../equipment/types";
 import { emptyDraft, type EditorDraft } from "./drafts";
 import {
     Alert,
@@ -30,12 +30,7 @@ import { ModelCard } from "../../ui/ModelCard";
 import type { CardChoiceControl } from "../../ui/ModelPreview";
 import { PictureEditor, type PictureEditorProps } from "../../ui/PictureEditor";
 import { FighterActivity, FighterHistory } from "./Activity";
-import {
-    CounterEditor,
-    EquipmentEditor,
-    RatingEditor,
-    RenameEditor,
-} from "./CardDialogs";
+import { CounterEditor, EquipmentEditor } from "./CardDialogs";
 import {
     Characteristics,
     FighterTextField,
@@ -43,7 +38,7 @@ import {
     SkillPicker,
 } from "./Fields";
 import { DepartureDialog } from "../../departure/DepartureDialog";
-import { StatusDialog } from "../../ui/StatusDialog";
+import { ReviewedDialog } from "./ReviewedDialog";
 import type { FighterEditProps } from "./types";
 import { useFighterEdit } from "./useFighterEdit";
 import { useActivityChanges } from "./ActivityChanges";
@@ -136,7 +131,7 @@ export function FighterEdit({
     const detailsDirty =
         Object.keys(stats).length > 0 ||
         Object.values(picks).some((changes) => changes.size > 0);
-    const picker = useModelPicker({
+    const screen = {
         page,
         href: page.here,
         title: page.name,
@@ -145,9 +140,11 @@ export function FighterEdit({
             locked ||
             navigation.pending ||
             !!document.querySelector("dialog[open]"),
-        refresh: (signal) => editor.refreshCard(signal, detailsDirty),
+        refresh: (signal: AbortSignal, saved?: SavedDetail) =>
+            editor.refreshCard(signal, detailsDirty, saved),
         openScreen,
-    });
+    };
+    const picker = useModelPicker(screen);
     useLayoutEffect(() => {
         if (!navigation.pending && !picker.showing)
             address.current = location.href;
@@ -177,7 +174,8 @@ export function FighterEdit({
         navigation.open(href, previous);
     }
     const restore = useEffectEvent(() => {
-        if (picker.handleHistory()) return;
+        if (navigation.dialogs.handleHistory(screen) || picker.handleHistory())
+            return;
         if (locked || document.querySelector("dialog[open]")) {
             history.pushState(
                 { ...history.state, htmx: false },
@@ -239,7 +237,10 @@ export function FighterEdit({
             (target === "actions" && !matchMedia("(width < 64rem)").matches)
         )
             return;
-        document.getElementById(target)?.scrollIntoView?.({ block: "start" });
+        const section = document.getElementById(target);
+        if (target === "n26-skills-box")
+            section?.focus({ preventScroll: true });
+        section?.scrollIntoView?.({ block: "start" });
     }, []);
 
     function dismiss() {
@@ -284,6 +285,8 @@ export function FighterEdit({
         if (!link || link.target || link.download) return;
         const url = new URL(link.href, location.href);
         if (url.origin !== location.origin) return;
+        navigation.dialogs.open(event, page, screen);
+        if (event.defaultPrevented) return;
         const here = new URL(page.here, location.href);
         const ownHref = (candidate: string | undefined) =>
             !!candidate && new URL(candidate, location.href).href === url.href;
@@ -300,13 +303,7 @@ export function FighterEdit({
             );
             return;
         }
-        if (ownHref(page.card.stored.renameHref)) {
-            here.searchParams.set("rename", page.id);
-            href = here.pathname + here.search;
-        } else if (ownHref(page.card.stored.baseRatingHref)) {
-            here.searchParams.set("rating", "1");
-            href = here.pathname + here.search;
-        } else if (
+        if (
             url.pathname === page.gangHref &&
             (url.searchParams.get("refund") === page.id ||
                 url.searchParams.get("delete") === page.id)
@@ -316,14 +313,6 @@ export function FighterEdit({
                     ? "refund"
                     : "delete";
             here.searchParams.set("departure", kind);
-            href = here.pathname + here.search;
-        } else if (
-            url.pathname === page.gangHref &&
-            (url.searchParams.get("status") === page.id ||
-                url.searchParams.get("ransom") === page.id)
-        ) {
-            const kind = url.searchParams.has("status") ? "status" : "ransom";
-            here.searchParams.set(kind, page.id);
             href = here.pathname + here.search;
         } else {
             const counter = page.card.details
@@ -434,33 +423,42 @@ export function FighterEdit({
         event.preventDefault();
         if (blocked) return;
         const data = plainParams(event.currentTarget, event);
-        if (page.renameDialog) {
-            void apply("rename", data, {
-                url: page.renameDialog.actionUrl,
-                label: "Model name",
-                close: true,
+        const selected = page.equipmentDialog ?? page.counterDialog;
+        if (!selected) return;
+        const act = "kind" in selected ? selected.kind : "counter-amount";
+        const key = crypto.randomUUID();
+        data.set("act", act);
+        data.set("assignment", selected.assignment);
+        data.set("request_key", key);
+        void apply(act, data, {
+            label: selected.name,
+            key,
+            close: true,
+            pendingAs: data.get("to") === "stash" ? "stash" : act,
+        });
+    }
+
+    function refreshModel(revision?: string) {
+        dismiss();
+        // Advance a draft only if it was based on the same version we just saved.
+        if (
+            revision &&
+            editor.revisions.current.details === page.editRevisions.details
+        )
+            editor.revisions.current.details = revision;
+        const id =
+            returnFocusId ??
+            (page.statusDialog ? `n26-status-${page.id}` : undefined);
+        void editor
+            .readCurrent(detailsDirty ? undefined : "details")
+            .then((fresh) => {
+                if (fresh && id)
+                    requestAnimationFrame(() =>
+                        document
+                            .getElementById(id)
+                            ?.focus({ preventScroll: true }),
+                    );
             });
-        } else if (page.ratingDialog) {
-            void apply(data.get("act") ?? "rating", data, {
-                url: page.ratingDialog.actionUrl,
-                label: "Base rating",
-                close: true,
-            });
-        } else {
-            const selected = page.equipmentDialog ?? page.counterDialog;
-            if (!selected) return;
-            const act = "kind" in selected ? selected.kind : "counter-amount";
-            const key = crypto.randomUUID();
-            data.set("act", act);
-            data.set("assignment", selected.assignment);
-            data.set("request_key", key);
-            void apply(act, data, {
-                label: selected.name,
-                key,
-                close: true,
-                pendingAs: data.get("to") === "stash" ? "stash" : act,
-            });
-        }
     }
 
     function choiceVisibility(choice: CardChoiceControl) {
@@ -845,33 +843,22 @@ export function FighterEdit({
                     )}
                 </div>
                 {actions.dialog}
-                {page.renameDialog ? (
-                    <RenameEditor
-                        data={page.renameDialog}
-                        {...modal}
-                        returnFocusId={
-                            returnFocusId ?? `n26-name-pencil-${page.id}`
-                        }
-                    />
-                ) : page.ratingDialog ? (
-                    <RatingEditor
-                        data={page.ratingDialog}
-                        {...modal}
-                        returnFocusId={
-                            returnFocusId ?? `n26-rating-pencil-${page.id}`
-                        }
-                    />
-                ) : page.departureDialog && !recovery ? (
+                {page.departureDialog &&
+                !recovery &&
+                !page.renameDialog &&
+                !page.ratingDialog ? (
                     <DepartureDialog
                         data={page.departureDialog}
                         onDismiss={dismiss}
                         returnFocusId={returnFocusId}
                     />
-                ) : page.statusDialog ? (
-                    <StatusDialog
-                        data={page.statusDialog}
-                        csrfToken={page.csrfToken}
+                ) : page.renameDialog ||
+                  page.ratingDialog ||
+                  page.statusDialog ? (
+                    <ReviewedDialog
+                        page={page}
                         onDismiss={dismiss}
+                        onRefresh={refreshModel}
                         returnFocusId={returnFocusId}
                     />
                 ) : page.counterDialog ? (

@@ -109,12 +109,14 @@ export function ModelPicture({ href }: { href: string }) {
 }
 
 export function StatusTrigger({
+    id,
     href,
     label,
     colour,
     pending,
     open,
 }: {
+    id?: string;
     href: string;
     label: string;
     colour: StoredFacts["statusColour"];
@@ -125,6 +127,7 @@ export function StatusTrigger({
     return label ? (
         <a
             {...busyProps}
+            id={id}
             href={href}
             onClick={open}
             className={cotton.modelCard.status[colour]}
@@ -134,6 +137,7 @@ export function StatusTrigger({
     ) : (
         <ButtonLink
             busy={pending}
+            id={id}
             href={href}
             onClick={open}
             size="xs"
@@ -146,11 +150,13 @@ export function StatusTrigger({
 }
 
 export function ModelStatusLink({
+    id,
     href,
     label,
     colour,
     sheetDialog = false,
 }: {
+    id?: string;
     href: string;
     label: string;
     colour: StoredFacts["statusColour"];
@@ -234,6 +240,7 @@ export function ModelStatusLink({
     return (
         <>
             <StatusTrigger
+                id={id}
                 href={href}
                 label={label}
                 colour={colour}
@@ -325,6 +332,11 @@ export function ModelCard({
                             {statusAction ??
                                 (stored.statusHref && (
                                     <ModelStatusLink
+                                        id={
+                                            stored.id
+                                                ? `n26-status-${stored.id}`
+                                                : undefined
+                                        }
                                         href={stored.statusHref}
                                         label={stored.statusLabel}
                                         colour={stored.statusColour}

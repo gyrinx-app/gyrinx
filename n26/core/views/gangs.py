@@ -785,7 +785,7 @@ def _sheet_status(gang, marking, ransoming, back):
     from n26.core.fighter_edit_status import confirmation_props
 
     data = confirmation_props(marking=marking, ransoming=ransoming, back=back)
-    if data and not back:
+    if data:
         data["revision"] = status_revision(
             gang,
             (marking or ransoming).miniature,
@@ -1031,7 +1031,9 @@ def clean_house(request, pk):
     return _sheet_response(request, gang, clean=True)
 
 
-@login_required
+@never_cache
+@vary_on_headers("Accept")
+@_confirmation_login
 def rename_fighter(request, pk):
     """Rename an owned model through an operation, recording the previous name.
 
@@ -1041,25 +1043,26 @@ def rename_fighter(request, pk):
     from django.http import JsonResponse
 
     from n26.analytics import EventVerb, N26Noun, record
-    from n26.core.fighter_edit_commands import completed, wants_fighter_json
-    from n26.core.fighter_edit_versions import (
-        save_fighter_details_version,
-        stale_fighter_details,
-    )
+    from n26.core.fighter_details import change_detail, recall_removed_detail
+    from n26.core.fighter_edit_commands import wants_fighter_json
     from n26.core.forms import RenameFighterForm
-    from n26.core.operations import operation
     from n26.core.views.edit import dialog_url, request_edit_dialog_addresses
     from n26.core.views.htmx import is_htmx, with_toasts
     from n26.core.views.permissions import _own_miniature_or_404
 
-    miniature = _own_miniature_or_404(request, pk)
+    as_json = request.GET.get("back") == "edit" and wants_fighter_json(request)
+    try:
+        miniature = _own_miniature_or_404(request, pk)
+    except Http404:
+        if as_json and request.method == "POST":
+            return recall_removed_detail(request, pk, "name")
+        raise
     # Rebuild allowed Edit-page return state; the gang sheet remains a fixed destination.
     if request.GET.get("back") == "edit":
         addresses = request_edit_dialog_addresses(request, miniature)
         back_url = addresses.back
     else:
         back_url = reverse("n26-gang", args=[miniature.membership.gang_id])
-    as_json = request.GET.get("back") == "edit" and wants_fighter_json(request)
     partial = request.GET.get("back") == "edit" and is_htmx(request)
     form = RenameFighterForm(
         request.POST if request.method == "POST" else None,
@@ -1086,19 +1089,18 @@ def rename_fighter(request, pk):
         return redirect(dialog_url(back_url, rename=miniature.pk))
 
     name = form.cleaned_data["name"]
-    with operation(miniature.membership.gang, actor=request.user) as op:
-        miniature = _own_miniature_or_404(request, pk)
-        if conflict := stale_fighter_details(request, miniature, as_json=as_json):
-            return conflict
-        was = miniature.name
-        if name != was:
-            op.rename(miniature, name)
-        revision = save_fighter_details_version(miniature)
-    if name != was:
+    change = change_detail(
+        request, miniature, field="name", value=name, as_json=as_json
+    )
+    if isinstance(change, JsonResponse):
+        return change
+    miniature = change.miniature
+    if change.changed:
+        was = change.previous_name
         record(request, N26Noun.MODEL, EventVerb.UPDATE, miniature, renamed_from=was)
         messages.success(request, f"Renamed {was} to {miniature.name}.")
     if as_json:
-        return completed(request, revision=revision)
+        return change.response(request)
     if partial:
         from n26.core.navigation import fighter_switcher
         from n26.core.rating import read_rating_receipt
@@ -1135,6 +1137,7 @@ def rename_dialog_props(request, miniature, form=None):
     """The owner's name draft, with server validation and fixed destinations."""
     from django.middleware.csrf import get_token
 
+    from n26.core.fighter_details import detail_review
     from n26.core.forms import RenameFighterForm
     from n26.core.views.edit import request_edit_dialog_addresses
 
@@ -1149,6 +1152,7 @@ def rename_dialog_props(request, miniature, form=None):
         "value": str(form["name"].value() or ""),
         "errors": list(form["name"].errors),
         "actionUrl": addresses.rename,
+        "review": detail_review(miniature, "name"),
         "cancelUrl": addresses.back,
         "csrfToken": get_token(request),
         "returnFocusId": f"n26-name-pencil-{miniature.pk}",
