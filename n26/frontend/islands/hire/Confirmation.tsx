@@ -282,7 +282,7 @@ export function Confirmation(
                                         disabled={pending || amount === null}
                                         busy={pending && !equip}
                                     >
-                                        Hire &amp; add another
+                                        Hire
                                     </Button>
                                     <Button
                                         type="submit"

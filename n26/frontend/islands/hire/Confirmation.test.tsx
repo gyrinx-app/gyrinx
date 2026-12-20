@@ -85,9 +85,7 @@ test("posts stable options, explicit zero and an unchecked rating choice", async
             name: "Use price paid for rating",
         }),
     );
-    await userEvent.click(
-        screen.getByRole("button", { name: "Hire & add another" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Hire" }));
     const body = fetcher.mock.calls[0][1].body as URLSearchParams;
     expect(Object.fromEntries(body)).toMatchObject({
         profile: "ganger-offer",
@@ -129,9 +127,7 @@ test("shows authoritative figures and focuses errors without clearing the draft"
     const onFigures = vi.fn();
     render(<Confirmation {...props} onFigures={onFigures} />);
     await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "Vex");
-    await userEvent.click(
-        screen.getByRole("button", { name: "Hire & add another" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Hire" }));
     await screen.findByText("Choose a shorter name.");
     expect(onFigures).toHaveBeenCalledWith(figures);
     expect(screen.getByRole("alert", { name: "Form issues" })).toBe(
@@ -156,9 +152,7 @@ test("a lost response freezes input, blocks dismissal and retries the exact comm
         <Confirmation {...props} onFigures={vi.fn()} onNavigate={navigate} />,
     );
     await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "Vex");
-    await userEvent.click(
-        screen.getByRole("button", { name: "Hire & add another" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Hire" }));
     const warning = await screen.findByText(/The save may have completed/);
     const summary = screen.getByRole("alert", { name: "Hire errors" });
     expect(summary.contains(warning)).toBe(true);
@@ -190,9 +184,7 @@ test("a rejected draft after sign-in can only replace its own selection", async 
         <Confirmation {...props} onFigures={vi.fn()} onNavigate={navigate} />,
     );
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Vex");
-    await user.click(
-        screen.getByRole("button", { name: "Hire & add another" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Hire" }));
     await user.click(
         await screen.findByRole("button", { name: "Sign in again" }),
     );
@@ -262,9 +254,7 @@ test("malformed success data cannot release an unresolved command", async () => 
     render(
         <Confirmation {...props} onFigures={vi.fn()} onNavigate={navigate} />,
     );
-    await userEvent.click(
-        screen.getByRole("button", { name: "Hire & add another" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Hire" }));
     await screen.findByRole("button", { name: "Retry hire" });
     expect(navigate).not.toHaveBeenCalled();
     expect(sessionStorage.getItem(props.recoveryKey)).not.toBeNull();
@@ -355,9 +345,7 @@ test("keeps the rating choice when a payment is rejected", async () => {
     await user.click(screen.getByText("Use price paid for rating"));
     expect(rating.checked).toBe(false);
     expect(screen.queryByText(/^Rating /)).toBeNull();
-    await user.click(
-        screen.getByRole("button", { name: "Hire & add another" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Hire" }));
     await screen.findByText("The gang needs 5¢ more.");
     expect(rating.checked).toBe(false);
     expect(price.getAttribute("aria-invalid")).toBe("true");
@@ -402,7 +390,7 @@ test("previews corrections from a negative quote through the maximum payment", (
     const price = screen.getByRole("textbox", { name: "Price" });
     const enter = (value: string) =>
         fireEvent.change(price, { target: { value } });
-    const actions = ["Hire & add another", "Hire & equip"].map((name) =>
+    const actions = ["Hire", "Hire & equip"].map((name) =>
         screen.getByRole("button", { name }),
     );
     enter("-11");

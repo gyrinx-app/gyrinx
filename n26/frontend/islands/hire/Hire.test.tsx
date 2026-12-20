@@ -207,8 +207,7 @@ function mountHouse(onReload?: () => void, page = listing) {
     render(<Hire {...page} onReload={onReload} />);
     return screen.getByRole("link", { name: "Hire Medic" });
 }
-const another = () =>
-    screen.getByRole("button", { name: "Hire & add another" });
+const another = () => screen.getByRole("button", { name: "Hire" });
 const modelName = () =>
     screen.getByRole("textbox", { name: "Name" }) as HTMLInputElement;
 
@@ -378,7 +377,7 @@ test("refreshes an expired confirmation and keeps the custom payment and name", 
     await user.click(
         await screen.findByRole("button", { name: "Review hire" }),
     );
-    await screen.findByRole("button", { name: "Hire & add another" });
+    await screen.findByRole("button", { name: "Hire" });
     expect(modelName().value).toBe("Vex");
     expect(
         (screen.getByRole("textbox", { name: "Price" }) as HTMLInputElement)
@@ -450,8 +449,6 @@ test("leaves a clean catalogue history entry before opening Equip", async () => 
     fireEvent.submit(dialog.querySelector("form")!);
     fireEvent(dialog, new Event("cancel", { cancelable: true }));
     expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(
-        screen.queryByRole("button", { name: "Hire & add another" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Hire" })).toBeNull();
     expect(sessionStorage.getItem(listing.recoveryKey)).toBeNull();
 });
