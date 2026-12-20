@@ -446,6 +446,45 @@ class TestThePageIsTheOwners:
         assert searched_props["query"] == "renamed"
         assert searched_props["narrowed"]
 
+    def test_an_unknown_model_leaves_the_other_history_filters_alone(
+        self, client, gang, vex
+    ):
+        from n26.tests.test_react_helpers import island_props
+
+        client.force_login(gang.owner)
+        at = reverse("n26-gang-history", args=[gang.pk])
+        with edit(gang) as op:
+            op.rename(vex, "Vex the Bold")
+
+        for filters in ({}, {"kind": "credits", "q": "Vex"}):
+            expected = island_props(client.get(at, filters), "gang-history")
+            stale = island_props(
+                client.get(at, {**filters, "model": "gone"}), "gang-history"
+            )
+            assert expected["days"]
+            assert stale == expected
+
+    def test_a_former_model_is_still_a_valid_filter(self, client, gang, vex):
+        from n26.tests.test_react_helpers import island_props
+
+        refund(vex.membership, actor=gang.owner)
+        client.force_login(gang.owner)
+        at = reverse("n26-gang-history", args=[gang.pk])
+        props = island_props(client.get(at, {"model": vex.pk}), "gang-history")
+        assert props["modelField"]["value"] == str(vex.pk)
+        assert props["days"]
+        assert all(
+            act["miniatureId"] == str(vex.pk)
+            for day in props["days"]
+            for act in day["acts"]
+        )
+
+        excluded = island_props(
+            client.get(at, {"model": vex.pk, "q": "Nobody"}), "gang-history"
+        )
+        assert excluded["modelField"]["value"] == str(vex.pk)
+        assert not excluded["days"]
+
     def test_a_stranger_is_told_nothing_is_here(self, client, gang):
         client.force_login(User.objects.create_user("a-stranger"))
         response = client.get(reverse("n26-gang-history", args=[gang.pk]))

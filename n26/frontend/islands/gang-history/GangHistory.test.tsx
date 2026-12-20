@@ -31,7 +31,6 @@ const page: GangHistoryProps = {
         options: [{ value: "vex", label: "Vex" }],
     },
     clearHref: "/n26/gangs/gang/history/",
-    showAllLabel: "Show everything",
     narrowed: false,
     summary: "",
     days: [
@@ -70,7 +69,6 @@ const page: GangHistoryProps = {
         },
     ],
     empty: "",
-    showAll: false,
     pages: null,
 };
 
@@ -144,7 +142,7 @@ it("offers clear when the address is already narrowed", () => {
     ).toBe("credits");
 });
 
-it("points an empty filter back at the full history", () => {
+it("keeps one way to clear the filters when nothing matches", () => {
     render(
         <GangHistory
             {...page}
@@ -152,14 +150,15 @@ it("points an empty filter back at the full history", () => {
             narrowed
             summary="0 of 4 acts"
             empty="Nothing matches that."
-            showAll
         />,
     );
-    expect(
-        screen
-            .getByRole("link", { name: "Show everything" })
-            .getAttribute("href"),
-    ).toBe(page.clearHref);
+    expect(screen.getByText("Nothing matches that.")).toBeTruthy();
+    const resets = screen
+        .getAllByRole("link")
+        .filter((link) => link.getAttribute("href") === page.clearHref);
+    expect(resets).toEqual([
+        screen.getByRole("link", { name: "Clear filters" }),
+    ]);
 });
 
 it("disables the previous control on the first page", () => {

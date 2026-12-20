@@ -122,13 +122,16 @@ def gang_history(request, pk):
     kind = request.GET.get("kind", "")
     if kind not in KINDS:
         kind = ""
-    model = request.GET.get("model", "")
 
     # Include archived or absent roster models still named by history.
     named = sorted(
         {(a.miniature_pk, a.miniature_name) for a in acts if a.miniature_pk},
         key=lambda pair: pair[1].casefold(),
     )
+
+    model = request.GET.get("model", "")
+    if model and not any(model_id == model for model_id, _ in named):
+        model = ""
 
     if query:
         want = query.casefold()
@@ -180,7 +183,6 @@ def gang_history(request, pk):
                     named,
                 ),
                 "clearHref": at,
-                "showAllLabel": "Show everything",
                 "narrowed": narrowed,
                 "summary": (
                     f"{matched} of {total} act{'' if total == 1 else 's'}"
@@ -203,7 +205,6 @@ def gang_history(request, pk):
                         else "Nothing yet — the history starts with the first thing done to the gang."
                     )
                 ),
-                "showAll": bool(narrowed and not days),
                 "pages": pages,
             },
         },
