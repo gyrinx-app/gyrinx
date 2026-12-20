@@ -153,8 +153,10 @@ it("records a roll in place and rolls again with a fresh key", async () => {
         reason: "Rare trade",
     });
     expect(location.pathname).toBe(resultPage.href);
-    expect(document.activeElement).toBe(
-        screen.getByRole("heading", { name: "Rare trade" }),
+    await waitFor(() =>
+        expect(document.activeElement).toBe(
+            screen.getByRole("heading", { name: "Rare trade" }),
+        ),
     );
     expect(sessionStorage.getItem(formPage.recoveryKey)).toBeNull();
     expect(toasts).toEqual(["Dice roll recorded."]);
