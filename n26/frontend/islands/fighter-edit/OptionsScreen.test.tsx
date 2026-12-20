@@ -166,7 +166,7 @@ test("updates the card and credits after two saves without navigating", async ()
     await user.click(pick());
     await user.click(save());
     await screen.findByText(paid);
-    expect(document.activeElement).toBe(save());
+    await waitFor(() => expect(document.activeElement).toBe(save()));
     expect(screen.getByText("95¢")).toBeTruthy();
     expect(screen.getByText("60¢")).toBeTruthy();
     expect(pick().checked).toBe(true);
@@ -174,6 +174,7 @@ test("updates the card and credits after two saves without navigating", async ()
     await user.click(pick());
     await user.click(save());
     await screen.findByText(refund);
+    await waitFor(() => expect(document.activeElement).toBe(save()));
     expect(screen.getByText("120¢")).toBeTruthy();
     expect(screen.getByText("35¢")).toBeTruthy();
     expect(pick().checked).toBe(false);
