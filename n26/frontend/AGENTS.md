@@ -183,6 +183,11 @@ revisions separate from the refreshed card. Pass a visibility handler through
 the card controls context wherever Dismiss and Restore are available. These
 buttons can sit inside a larger draft and must never submit its form.
 
+For card pickers, use `choices/useChoicePicker` with `ChoiceHost`. Let
+the picker handle Back and Forward first. Keep the parent draft mounted,
+refresh the card on return, then restore focus to the calling control.
+Only visible screens should listen for keyboard shortcuts.
+
 ## Autosaved report drafts
 
 Post-battle uses a feature-local draft controller because editing can continue

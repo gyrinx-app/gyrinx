@@ -1,4 +1,4 @@
-import { fieldErrors } from "../http/command";
+import { fieldErrors, SignInRequired } from "../http/command";
 import type {
     ChoiceOffer,
     ChoiceWorkflowProps as Page,
@@ -201,7 +201,7 @@ function sameTask(page: Page, current: Source, target: URL) {
     );
 }
 
-export class SignInRequired extends Error {}
+export { SignInRequired };
 
 export async function readChoice(
     target: URL,

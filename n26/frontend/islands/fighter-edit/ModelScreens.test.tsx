@@ -1,3 +1,4 @@
+import { answerBoth, cardChoice } from "../../test/cardChoice";
 import {
     act,
     fireEvent,
@@ -770,4 +771,331 @@ test("a pending Options read cannot overwrite the destination of Back from Equip
     expect(fetcher.mock.calls[0][1].signal.aborted).toBe(true);
     expect(location.pathname).toBe(here);
     expect(screen.queryByRole("button", { name: "Save options" })).toBeNull();
+});
+
+function skills(back: string) {
+    return cardChoice(allScreens.gangHref, "player:gang", back);
+}
+
+test("keeps the notes draft and original revision through a choice and its follow-up question", async () => {
+    const { card, picker, follow } = skills(here);
+    const later = props();
+    later.card = card;
+    later.notes.initialValue = "Saved in another tab";
+    later.editRevisions.notes = "2";
+    later.editRevisions.details = "3";
+    const fetcher = responder(
+        picker,
+        ...follow,
+        display(later),
+        json(
+            {
+                errors: { __all__: ["The saved notes changed."] },
+                revision: "2",
+            },
+            409,
+        ),
+    );
+    render(<ModelScreens {...allScreens} card={card} />);
+    change("Notes", "Watch the gate.");
+    change("Movement", "4");
+    await answerBoth();
+    expect(location.pathname).toBe(here);
+    expect(field("Notes").value).toBe("Watch the gate.");
+    expect(field("Movement").value).toBe("4");
+    await userEvent.click(button("Save notes"));
+    await screen.findByText("The saved notes changed.");
+    expect(
+        (fetcher.mock.calls[5][1].body as URLSearchParams).get("revision"),
+    ).toBe("0");
+});
+
+test("keeps the catalogue filter and price through a choice and its follow-up question", async () => {
+    const listing = equipment.listingHref;
+    history.replaceState({}, "", listing);
+    const { card, picker, follow } = skills(listing);
+    const gear = { ...allGear, model: { ...allGear.model, card } };
+    const fetcher = responder(
+        picker,
+        ...follow,
+        display({ ...gear, requestKey: "refresh" }),
+    );
+    render(<ModelScreens {...gear} />);
+    fireEvent.change(screen.getByRole("searchbox"), {
+        target: { value: "Autogun" },
+    });
+    await userEvent.click(button("Show Autogun equipped (1)"));
+    const price = () =>
+        screen.getByRole<HTMLInputElement>("spinbutton", {
+            name: "Price for Autogun",
+        });
+    fireEvent.change(price(), { target: { value: "37" } });
+    await answerBoth();
+    expect(location.pathname + location.search).toBe(listing + "&owned=gun");
+    expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe(
+        "Autogun",
+    );
+    expect(price().value).toBe("37");
+    expect(String(fetcher.mock.calls[4][0])).toContain(
+        "display/?list=house&owned=gun",
+    );
+});
+
+test("keeps the original options quote through a choice and its follow-up question", async () => {
+    history.replaceState({}, "", optionsHref);
+    const { card, picker, follow } = skills(optionsHref);
+    const fetcher = responder(
+        picker,
+        ...follow,
+        json({ ...optionsPage(2), card }),
+        json({ errors: { selection: ["Review this quote."] } }, 422),
+    );
+    render(<ModelScreens {...optionsPage(1)} card={card} />);
+    await userEvent.click(blade());
+    await answerBoth();
+    expect(location.pathname).toBe(optionsHref);
+    expect(blade().checked).toBe(true);
+    await userEvent.click(button("Save options"));
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(6));
+    expect(
+        Object.fromEntries(fetcher.mock.calls[5][1].body as URLSearchParams),
+    ).toMatchObject({
+        snapshot: "snapshot-1",
+        request_key: "request-1",
+        csrfmiddlewaretoken: "token-2",
+        selection: '["blade"]',
+    });
+});
+
+test("an injury opens Edit and confirms once without forgetting the Options draft", async () => {
+    history.replaceState({}, "", optionsHref);
+    const { card, picker } = skills(optionsHref);
+    const toast = vi.fn();
+    window.addEventListener("toast", toast, { once: true });
+    const fetcher = responder(
+        picker,
+        json({
+            nextUrl: here,
+            notice: "Injury saved. Vex is now in recovery.",
+        }),
+        display(allScreens),
+        json(optionsPage(2)),
+    );
+    render(<ModelScreens {...optionsPage(1)} card={card} />);
+    await userEvent.click(blade());
+    await userEvent.click(link("Choose skills"));
+    await userEvent.click(
+        await screen.findByRole("button", { name: "Add Extra armour" }),
+    );
+    await screen.findByRole("textbox", { name: "Notes" });
+    expect(location.pathname).toBe(here);
+    expect(
+        (fetcher.mock.calls[1][1].body as URLSearchParams).getAll(
+            "__choice_inline_return",
+        ),
+    ).toEqual([optionsHref, here]);
+    expect(toast.mock.calls[0][0].detail.message).toBe(
+        "Injury saved. Vex is now in recovery.",
+    );
+    visit(optionsHref);
+    await screen.findByText("Unsaved choices");
+    expect(blade().checked).toBe(true);
+    expect(
+        fetcher.mock.calls.filter(([, init]) => init.method === "POST"),
+    ).toHaveLength(1);
+});
+
+test("retries only the read when the refreshed card belongs to a different account", async () => {
+    const { card, picker } = skills(here);
+    const wrong = {
+        ...allScreens,
+        name: "Someone else",
+        navigationKey: "equip:other:gang",
+    };
+    const fetcher = responder(
+        picker,
+        json({ nextUrl: here, notice: "Choice saved." }),
+        display(wrong),
+        display({ ...allScreens, card }),
+    );
+    render(<ModelScreens {...allScreens} card={card} />);
+    change("Notes", "Wait at the gate.");
+    await userEvent.click(link("Choose skills"));
+    await userEvent.click(
+        await screen.findByRole("button", { name: "Add Extra armour" }),
+    );
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(
+        screen.getByRole("alert", { name: "Choices unavailable" }).textContent,
+    ).toContain("Saved.");
+    expect(screen.queryByText("Someone else")).toBeNull();
+    expect(field("Notes").closest("[inert]")).toBeTruthy();
+    visit(equip);
+    expect(location.pathname).toBe(here);
+    await userEvent.click(retry);
+    await waitFor(() =>
+        expect(document.activeElement).toBe(link("Choose skills")),
+    );
+    expect(field("Notes").value).toBe("Wait at the gate.");
+    expect(
+        fetcher.mock.calls.filter(([, init]) => init.method === "POST"),
+    ).toHaveLength(1);
+    expect(fetcher.mock.calls[3][0]).toBe(fetcher.mock.calls[2][0]);
+});
+
+test("a different account cannot open the picker or replace the draft", async () => {
+    const { card } = skills(here);
+    const other = cardChoice(allScreens.gangHref, "other:gang", here);
+    const fetcher = responder(other.picker, json({}, 401));
+    render(<ModelScreens {...allScreens} card={card} />);
+    change("Notes", "Stand guard.");
+    const choose = link("Choose skills");
+    await userEvent.click(choose);
+    await userEvent.click(
+        await screen.findByRole("button", { name: "Try again" }),
+    );
+    await screen.findByRole("link", { name: "Sign in again" });
+    expect(location.pathname).toBe(here);
+    expect(
+        screen.queryByRole("button", { name: "Add Extra armour" }),
+    ).toBeNull();
+    await userEvent.click(button("Stay here"));
+    expect(field("Notes").value).toBe("Stand guard.");
+    expect(document.activeElement).toBe(choose);
+    expect(fetcher.mock.calls.every(([, init]) => init.method === "GET")).toBe(
+        true,
+    );
+});
+
+test("Back cannot reveal the draft or repeat a pending picker save", async () => {
+    const { card, picker } = skills(here);
+    let complete!: (result: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+        complete = resolve;
+    });
+    const fetcher = vi
+        .fn()
+        .mockResolvedValueOnce(picker)
+        .mockReturnValueOnce(pending)
+        .mockResolvedValueOnce(display({ ...allScreens, card }));
+    vi.stubGlobal("fetch", fetcher);
+    render(<ModelScreens {...allScreens} card={card} />);
+    change("Notes", "Stand guard.");
+    await userEvent.click(link("Choose skills"));
+    const add = await screen.findByRole("button", { name: "Add Extra armour" });
+    await userEvent.click(add);
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+    const original = location.href;
+    visit(here);
+    expect(location.href).toBe(original);
+    expect(screen.queryByRole("textbox", { name: "Notes" })).toBeNull();
+    fireEvent.click(add);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await act(async () => complete(json({ nextUrl: here })));
+    expect(
+        (
+            await screen.findByRole<HTMLInputElement>("textbox", {
+                name: "Notes",
+            })
+        ).value,
+    ).toBe("Stand guard.");
+    expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+test("Back supersedes a slow picker read and keeps focus on the current model", async () => {
+    const { card, picker } = skills(here);
+    let complete!: (result: Response) => void;
+    const slow = new Promise<Response>((resolve) => {
+        complete = resolve;
+    });
+    const fetcher = vi.fn().mockReturnValueOnce(slow);
+    vi.stubGlobal("fetch", fetcher);
+    render(<ModelScreens {...allScreens} card={card} />);
+    change("Notes", "Keep this.");
+    const choose = link("Choose skills");
+    await userEvent.click(choose);
+    expect(choose.getAttribute("aria-busy")).toBe("true");
+    const signal = fetcher.mock.calls[0][1].signal;
+    visit(here);
+    expect(signal.aborted).toBe(true);
+    await act(async () => complete(picker));
+    expect(location.pathname).toBe(here);
+    expect(document.activeElement).toBe(choose);
+    expect(field("Notes").value).toBe("Keep this.");
+});
+
+test("switching fighters from the picker retains the first fighter's draft", async () => {
+    const { card, picker } = skills(here);
+    const { page } = await picker.json();
+    page.switcher = {
+        ...props().switcher,
+        items: [{ label: "Rook", href: other }],
+    };
+    responder(display(page), display(rook()), display({ ...allScreens, card }));
+    render(<ModelScreens {...allScreens} card={card} />);
+    change("Notes", "Vex at the gate.");
+    await userEvent.click(link("Choose skills"));
+    await screen.findByRole("button", { name: "Add Extra armour" });
+    await userEvent.click(button("Other models"));
+    await userEvent.click(
+        await screen.findByRole("menuitem", { name: /Rook/ }),
+    );
+    await screen.findByRole("heading", { level: 1, name: "Rook" });
+    expect(location.pathname).toBe(other);
+    expect(field("Notes").value).toBe("");
+    visit(here);
+    await screen.findByRole("heading", { level: 1, name: "Vex" });
+    expect(field("Notes").value).toBe("Vex at the gate.");
+});
+
+test("rechecks the picker account after sign-in before retrying with fresh credentials", async () => {
+    const { card, picker } = skills(here);
+    const { page } = await picker.json();
+    const fresh = {
+        ...page,
+        csrfToken: "refreshed",
+        values: { ...page.values, request_key: "next" },
+    };
+    const wrong = {
+        ...fresh,
+        values: { ...fresh.values, __choice_scope: "different:gang" },
+    };
+    const fetcher = responder(
+        display(page),
+        json({}, 403),
+        display(wrong),
+        display(fresh),
+        json({ nextUrl: here }),
+        display({ ...allScreens, card }),
+    );
+    render(<ModelScreens {...allScreens} card={card} />);
+    change("Notes", "Keep watch.");
+    await userEvent.click(link("Choose skills"));
+    const add = await screen.findByRole("button", { name: "Add Extra armour" });
+    await userEvent.click(add);
+    const login = await screen.findByRole("link", { name: "Sign in again" });
+    expect(login.getAttribute("target")).toBe("_blank");
+    expect(login.getAttribute("rel")).toContain("noopener");
+    await userEvent.click(add);
+    await screen.findByRole("link", { name: "Sign in again" });
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    await userEvent.click(add);
+    await waitFor(() =>
+        expect(document.activeElement).toBe(link("Choose skills")),
+    );
+    const calls = fetcher.mock.calls;
+    expect(calls.map(([, init]) => init.method)).toEqual([
+        "GET",
+        "POST",
+        "GET",
+        "GET",
+        "POST",
+        undefined,
+    ]);
+    const first = calls[1][1].body as URLSearchParams;
+    const last = calls[4][1].body as URLSearchParams;
+    expect(last.get("csrfmiddlewaretoken")).toBe("refreshed");
+    expect(last.get("request_key")).toBe(first.get("request_key"));
+    expect(last.get("thing")).toBe("armour");
+    expect(field("Notes").value).toBe("Keep watch.");
 });

@@ -17,7 +17,7 @@ import {
     prepareArrivalRecovery,
     retainArrivalReturn,
 } from "./arrivalDrafts";
-import { isDialogPage, localUrl } from "./choicePage";
+import { isDialogPage, localUrl, readChoice } from "./choicePage";
 import type { ChoiceNavigation } from "./ChoiceScreens";
 import {
     Alert,
@@ -42,6 +42,7 @@ import {
     UserLink,
     WorkflowPage,
     choiceRecipes as recipes,
+    showSuccessToast,
     useWorkflowForm,
 } from "../ui";
 
@@ -450,6 +451,7 @@ export function ChoiceWorkflow(
     const submittedIntent = useRef("");
     const control = useRef<HTMLElement | null>(null);
     const savedTarget = useRef("");
+    const confirmation = useRef("");
     function adopt(page: ChoiceWorkflowProps) {
         const recovery = prepareArrivalRecovery(page);
         setCommand(recoveryCommand(page));
@@ -462,6 +464,21 @@ export function ChoiceWorkflow(
         ...props,
         commandHref: command.href,
         onReload: reload,
+        refreshSession: navigation?.origin
+            ? async () => {
+                  const fresh = await readChoice(
+                      localUrl(props.recoveryHref),
+                      props,
+                      new AbortController().signal,
+                  );
+                  if (
+                      fresh instanceof URL ||
+                      fresh.recoveryKey !== props.recoveryKey
+                  )
+                      throw new Error();
+                  return fresh.csrfToken;
+              }
+            : undefined,
         values:
             props.blocks === undefined
                 ? {
@@ -500,6 +517,8 @@ export function ChoiceWorkflow(
                 );
                 if (navigation) {
                     savedTarget.current = data.nextUrl;
+                    confirmation.current =
+                        typeof data.notice === "string" ? data.notice : "";
                     return { kind: "completed" };
                 }
                 return { kind: "saved", nextUrl: data.nextUrl };
@@ -520,6 +539,8 @@ export function ChoiceWorkflow(
         },
         onComplete() {
             if (navigation) {
+                if (confirmation.current)
+                    showSuccessToast(confirmation.current);
                 navigation.saved(savedTarget.current, adopt, control.current);
                 return;
             }
@@ -703,7 +724,13 @@ export function ChoiceWorkflow(
             tone="error"
         >
             <Stack spacing="compact">
-                {workflow.notice && <p>{workflow.notice}</p>}
+                {workflow.notice && (
+                    <p>
+                        {workflow.needsSession
+                            ? "Sign in with the same account, then try saving again."
+                            : workflow.notice}
+                    </p>
+                )}
                 {unplaced.map(([name, messages]) => (
                     <div key={name}>
                         {messages.map((message, index) => (
@@ -755,7 +782,18 @@ export function ChoiceWorkflow(
                                     : "Return to gang"}
                             </Button>
                         )}
-                        {!!workflow.notice &&
+                        {workflow.needsSession && !workflow.pending && (
+                            <ButtonLink
+                                href={props.signInHref}
+                                target="_blank"
+                                rel="noopener"
+                                variant="ghost"
+                            >
+                                Sign in again
+                            </ButtonLink>
+                        )}
+                        {!navigation?.origin &&
+                            !!workflow.notice &&
                             !workflow.conflicted &&
                             !workflow.pending && (
                                 <Button
@@ -792,6 +830,14 @@ export function ChoiceWorkflow(
                     value={navigation.origin.href}
                 />
             )}
+            {navigation?.origin?.editHref &&
+                navigation.origin.editHref !== navigation.origin.href && (
+                    <input
+                        type="hidden"
+                        name="__choice_inline_return"
+                        value={navigation.origin.editHref}
+                    />
+                )}
             {Object.entries(values).map(([name, value]) => (
                 <input key={name} type="hidden" name={name} value={value} />
             ))}
@@ -1317,7 +1363,13 @@ export function ChoiceWorkflow(
                 }
                 trailing={
                     props.switcher ? (
-                        <QuickSwitcher {...props.switcher} />
+                        <QuickSwitcher
+                            {...props.switcher}
+                            disabled={frozen || navigation?.loading}
+                            onFollow={
+                                navigation?.origin?.editHref ? leave : undefined
+                            }
+                        />
                     ) : undefined
                 }
                 footer={actions}

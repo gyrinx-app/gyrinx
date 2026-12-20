@@ -281,6 +281,25 @@ export function useFighterEdit(
         remember(value);
     }
 
+    const readSameEditor = useCallback(
+        async (href: string, signal: AbortSignal) => {
+            const next = await readEditor(href, signal);
+            if (
+                next.id !== initial.id ||
+                next.recoveryKey !== initial.recoveryKey ||
+                next.navigationKey !== initial.navigationKey ||
+                next.gangId !== initial.gangId
+            )
+                throw new Error();
+            return next;
+        },
+        [
+            initial.id,
+            initial.gangId,
+            initial.recoveryKey,
+            initial.navigationKey,
+        ],
+    );
     const readPage = useCallback(
         async (href: string, busyId = href, section?: EditSection) => {
             reading.current?.abort();
@@ -290,15 +309,8 @@ export function useFighterEdit(
             reading.current = controller;
             setLoading(busyId);
             try {
-                const next = await readEditor(href, controller.signal);
+                const next = await readSameEditor(href, controller.signal);
                 if (controller.signal.aborted) return false;
-                if (
-                    next.id !== initial.id ||
-                    next.recoveryKey !== initial.recoveryKey ||
-                    next.navigationKey !== initial.navigationKey ||
-                    next.gangId !== initial.gangId
-                )
-                    throw new Error();
                 if (revisionSection) {
                     revisions.current[revisionSection] =
                         next.editRevisions[revisionSection];
@@ -318,12 +330,7 @@ export function useFighterEdit(
                 }
             }
         },
-        [
-            initial.id,
-            initial.gangId,
-            initial.recoveryKey,
-            initial.navigationKey,
-        ],
+        [readSameEditor],
     );
 
     const readCurrent = (section?: EditSection) =>
@@ -753,6 +760,12 @@ export function useFighterEdit(
         pending,
         readCurrent,
         readPage,
+        async refreshCard(signal: AbortSignal, dirty: boolean) {
+            const next = await readSameEditor(location.href, signal);
+            if (signal.aborted) return;
+            if (!dirty) revisions.current.details = next.editRevisions.details;
+            setPage(next);
+        },
         recovery,
         refreshFailed,
         restoredText,

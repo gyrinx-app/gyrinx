@@ -7,12 +7,12 @@ import {
     type FormEvent,
     type MouseEvent,
 } from "react";
+import { ChoiceHost, useModelPicker } from "../../choices/useChoicePicker";
 import type { ModelNavigation } from "../../equipment/types";
 import { emptyDraft, type EditorDraft } from "./drafts";
 import {
     Alert,
     Breadcrumbs,
-    BusyControlScope,
     Button,
     ButtonLink,
     Card,
@@ -133,8 +133,24 @@ export function FighterEdit({
         !!pending || !!loading || !!recovery || editor.refreshFailed;
     const actions = useActivityChanges(editor, blocked);
     const locked = blocked || pictureBusy;
+    const detailsDirty =
+        Object.keys(stats).length > 0 ||
+        Object.values(picks).some((changes) => changes.size > 0);
+    const picker = useModelPicker({
+        page,
+        href: page.here,
+        title: page.name,
+        tabs: page.tabs,
+        blocked: () =>
+            locked ||
+            navigation.pending ||
+            !!document.querySelector("dialog[open]"),
+        refresh: (signal) => editor.refreshCard(signal, detailsDirty),
+        openScreen,
+    });
     useLayoutEffect(() => {
-        if (!navigation.pending) address.current = location.href;
+        if (!navigation.pending && !picker.showing)
+            address.current = location.href;
     });
 
     function openScreen(href: string, previous?: string) {
@@ -153,10 +169,7 @@ export function FighterEdit({
             if (draft.text[field] !== undefined)
                 draft.revisions[field] = editor.revisions.current[field];
         }
-        if (
-            Object.keys(stats).length ||
-            Object.values(picks).some((changes) => changes.size)
-        )
+        if (detailsDirty)
             draft.revisions.details = editor.revisions.current.details;
         if (Object.keys(draft.revisions).length)
             drafts.set(page.recoveryKey, draft);
@@ -164,6 +177,7 @@ export function FighterEdit({
         navigation.open(href, previous);
     }
     const restore = useEffectEvent(() => {
+        if (picker.handleHistory()) return;
         if (locked || document.querySelector("dialog[open]")) {
             history.pushState(
                 { ...history.state, htmx: false },
@@ -555,7 +569,7 @@ export function FighterEdit({
     };
     const activity = page.activity;
     return (
-        <BusyControlScope value={loading || null}>
+        <ChoiceHost choices={picker} busyControl={loading || null}>
             <div data-busy="off" onClickCapture={open}>
                 <ModelHeader
                     headingRef={heading}
@@ -573,7 +587,10 @@ export function FighterEdit({
                         <Breadcrumbs
                             items={[
                                 { label: <UserLink {...page.owner} /> },
-                                { label: page.gangName, href: page.gangHref },
+                                {
+                                    label: page.gangName,
+                                    href: page.gangHref,
+                                },
                                 {
                                     label: (
                                         <span
@@ -871,6 +888,6 @@ export function FighterEdit({
                     />
                 ) : null}
             </div>
-        </BusyControlScope>
+        </ChoiceHost>
     );
 }

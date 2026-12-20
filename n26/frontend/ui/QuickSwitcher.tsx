@@ -302,6 +302,8 @@ export function QuickSwitcher({
                 event.keyCode !== letter.charCodeAt(0)
             )
                 return;
+            // A picker may keep the previous page and its shortcuts mounted.
+            if (root.current?.closest("[hidden], [inert]")) return;
             event.preventDefault();
             if (event.repeat) return;
             if (isOpen.current) {

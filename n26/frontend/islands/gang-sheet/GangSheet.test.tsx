@@ -1,3 +1,4 @@
+import { answerBoth, cardChoice } from "../../test/cardChoice";
 import {
     act,
     cleanup,
@@ -1298,4 +1299,33 @@ it("offers recovery in Equip for an older interrupted stash command, even after 
     expect(sessionStorage.getItem(old)).toBe(draft);
     expect(location.search).toBe("");
     expect(request).not.toHaveBeenCalled();
+});
+
+it("answers a model choice and a follow-up question without losing the selected roster panel", async () => {
+    const { card, picker, follow, href } = cardChoice(here, "owner:ash", here);
+    function roster(rating: number) {
+        const data = sheet(
+            people("active", ""),
+            people("active", "", "ash", "Ash"),
+        );
+        data.members[0].card = { ...card, rating };
+        return data;
+    }
+    request.mockResolvedValueOnce(picker);
+    for (const result of follow) request.mockResolvedValueOnce(result);
+    request.mockResolvedValueOnce(respond(roster(55)));
+    render(<GangSheet initial={roster(35)} />);
+    await userEvent.click(member("Ash").getByRole("tab", { name: "Lore" }));
+    await answerBoth();
+    expect(document.activeElement?.getAttribute("href")).toBe(href);
+    expect(location.pathname).toBe(here);
+    expect(member("Vex").getByText("55¢")).toBeTruthy();
+    expect(
+        member("Ash")
+            .getByRole("tab", { name: "Lore" })
+            .getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(payload(1).get("__choice_inline_return")).toBe(here);
+    expect(payload(3).get("__choice_inline_return")).toBe(here);
+    expect(request.mock.calls[4][0]).toBe(here + "sheet/");
 });

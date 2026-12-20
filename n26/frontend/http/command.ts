@@ -1,3 +1,5 @@
+export class SignInRequired extends Error {}
+
 /** A failed response can leave a write's outcome unknown. Callers retain its payload. */
 export class CommandError extends Error {
     constructor(

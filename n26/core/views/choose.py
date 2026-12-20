@@ -207,7 +207,7 @@ def _choice_feedback(request, gang, result, *, inline=False):
                     gang,
                     offer=facts["offer"],
                 )
-    if result.message and not inline:
+    if result.message:
         message = result.message
         if result.replayed and result.facts.get("action") in {"dismiss", "restore"}:
             action = (
@@ -220,6 +220,8 @@ def _choice_feedback(request, gang, result, *, inline=False):
                 if "choices" in result.facts
                 else "This choice was already saved. No new change was made."
             )
+        if inline:
+            return message
         tag = f"computed-choice-{result.form.cleaned_data['request_key']}"
         storage = messages.get_messages(request)
         assert isinstance(storage, BaseStorage)
@@ -234,6 +236,17 @@ def _choice_feedback(request, gang, result, *, inline=False):
             storage.added_new = True
         elif not queued:
             messages.success(request, message, extra_tags=tag)
+
+
+def _choice_destination(request, gang, result):
+    # An embedded screen consumes its own confirmation. A different destination
+    # still needs the message on the next page load.
+    inline = result.next_url in request.POST.getlist("__choice_inline_return")
+    notice = _choice_feedback(request, gang, result, inline=inline)
+    data = {"nextUrl": result.next_url}
+    if notice:
+        data["notice"] = notice
+    return data
 
 
 @login_required
@@ -410,12 +423,7 @@ def choose_command(request, pk, slot):
                         else result.message,
                     }
                 )
-        _choice_feedback(
-            request,
-            gang,
-            result,
-            inline=request.POST.get("__choice_inline_return") == result.next_url,
-        )
+        destination = _choice_destination(request, gang, result)
         if (
             request.GET.get("dialog") == "campaign"
             and request.GET.get("display") == "dialog"
@@ -441,7 +449,7 @@ def choose_command(request, pk, slot):
             except Http404:
                 return JsonResponse({"nextUrl": back})
             return JsonResponse({"nextUrl": result.next_url, "page": page})
-        return JsonResponse({"nextUrl": result.next_url})
+        return JsonResponse(destination)
     if result.terminal:
         conflict = {"code": "choice_unavailable", "errors": dict(result.form.errors)}
         if table:

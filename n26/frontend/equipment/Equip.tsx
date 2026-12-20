@@ -14,7 +14,6 @@ import {
     Breadcrumbs,
     Button,
     ButtonLink,
-    BusyControlScope,
     CatalogueFrame,
     type CatalogueFilters,
     EquipmentRow,
@@ -31,6 +30,7 @@ import {
     showSuccessToast,
     type EquipmentPurchase,
 } from "../ui";
+import { ChoiceHost, useModelPicker } from "../choices/useChoicePicker";
 import { useInlineChanges } from "../card-actions/useInlineChanges";
 import { Command } from "./Command";
 import {
@@ -65,6 +65,13 @@ const kinds = [
     "accessorise",
     "rechoose",
 ];
+
+function sameCard(page: EquipProps, next: EquipProps) {
+    return (
+        page.model?.card.stored.id === next.model?.card.stored.id &&
+        next.requestKey !== page.requestKey
+    );
+}
 
 export function Equip({
     navigation,
@@ -323,12 +330,7 @@ export function Equip({
         const target = new URL(visit.href, location.href);
         void readEquipment(page, target, controller.signal)
             .then((next) => {
-                if (
-                    visit.mode === "card" &&
-                    (next.model?.card.stored.id !==
-                        page.model?.card.stored.id ||
-                        next.requestKey === page.requestKey)
-                )
+                if (visit.mode === "card" && !sameCard(page, next))
                     throw new Error();
                 if (!controller.signal.aborted) applyRead(next, visit);
             })
@@ -347,9 +349,6 @@ export function Equip({
             });
         return () => controller.abort();
     }, [visit, page]);
-    useLayoutEffect(() => {
-        if (!loading) address.current = location.href;
-    }, [loading, page, generation, section, expanded, frozen, tallyMode]);
     useLayoutEffect(() => {
         if (visit) return;
         if (failure) {
@@ -386,7 +385,39 @@ export function Equip({
         rememberCatalogue();
         navigation.open(href, previous);
     }
+    const picker = useModelPicker({
+        page,
+        href: page.listingHref,
+        title: "Equip " + page.model?.name,
+        tabs: navigation && page.model ? page.model.tabs : [],
+        blocked: () =>
+            frozen || loading || tallyActive.current || !!draft || !!failure,
+        async refresh(signal) {
+            const next = await readEquipment(
+                page,
+                new URL(location.href),
+                signal,
+            );
+            if (signal.aborted) return;
+            if (!sameCard(page, next)) throw new Error();
+            updatePage(next);
+        },
+        openScreen,
+    });
+    useLayoutEffect(() => {
+        if (!loading && !picker.showing) address.current = location.href;
+    }, [
+        loading,
+        picker.showing,
+        page,
+        generation,
+        section,
+        expanded,
+        frozen,
+        tallyMode,
+    ]);
     const restore = useEffectEvent(() => {
+        if (picker.handleHistory()) return;
         const anotherTab = /\/(edit|options)\/$/.test(location.pathname);
         if (frozen || tallyActive.current || (draft && anotherTab)) {
             history.pushState(
@@ -922,13 +953,14 @@ export function Equip({
         </div>
     );
     return (
-        <BusyControlScope
-            value={
+        <ChoiceHost
+            choices={picker}
+            busyControl={
                 loading || (inlinePending && !tallyMode) ? busyControl : null
             }
         >
             {content}
             {changes.dialog}
-        </BusyControlScope>
+        </ChoiceHost>
     );
 }

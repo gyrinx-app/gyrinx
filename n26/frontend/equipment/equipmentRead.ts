@@ -1,3 +1,4 @@
+import { SignInRequired } from "../http/command";
 import type { EquipProps } from "./types";
 import { isEquipPage } from "./validate";
 
@@ -17,7 +18,7 @@ export function sameHolder(page: EquipProps, next: EquipProps) {
     );
 }
 
-export class SignInRequired extends Error {}
+export { SignInRequired };
 
 async function readPage(endpoint: URL, signal: AbortSignal) {
     if (endpoint.origin !== location.origin) throw new Error();
