@@ -24,7 +24,7 @@ test("dismissal stays with its campaign and completion preserves management link
     ).toBe("/cycles/");
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
     const completed = screen.getByRole("button", {
-        name: "Show completed setup steps",
+        name: "1 done. Show completed setup steps",
     });
     expect(completed.getAttribute("aria-expanded")).toBe("false");
     await userEvent.click(completed);

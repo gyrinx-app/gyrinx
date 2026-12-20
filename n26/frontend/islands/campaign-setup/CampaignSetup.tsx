@@ -74,11 +74,7 @@ export function CampaignSetup({
                                 aria-controls={
                                     visible.length ? listId : undefined
                                 }
-                                aria-label={
-                                    showAll
-                                        ? "Hide completed setup steps"
-                                        : "Show completed setup steps"
-                                }
+                                aria-label={`${completed} done. ${showAll ? "Hide" : "Show"} completed setup steps`}
                                 onClick={() => setShowAll(!showAll)}
                             >
                                 {completed} done

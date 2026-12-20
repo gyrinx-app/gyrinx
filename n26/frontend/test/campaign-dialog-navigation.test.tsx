@@ -265,7 +265,7 @@ test("the same roll updates all four sections without replacing the current tabl
     expect(screen.getByText("rolled a 2.")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Roll territories" })).toBeNull();
     const completed = screen.getByRole("button", {
-        name: "Show completed setup steps",
+        name: "2 done. Show completed setup steps",
     });
     expect(completed.getAttribute("aria-expanded")).toBe("false");
     expect(completed.textContent).toContain("2 done");
