@@ -771,11 +771,12 @@ class TestALabel:
         page = BeautifulSoup(response.content, "html.parser")
         campaign_state = page.find(id="n26-campaign-state")
         assert campaign.name in campaign_state.find("h2").get_text()
-        faction_rows = [dt.parent for dt in page.find_all("dt", string="Faction")]
-        assert len(faction_rows) == 2
-        personal_row, campaign_row = faction_rows
+        assert len(page.find_all("dt", string="Faction")) == 2
+        details = page.find("section", attrs={"aria-label": "Gang details"})
+        personal_row = details.find("dt", string="Faction").parent
+        campaign_row = campaign_state.find("dt", string="Faction").parent
+        assert "Guild" in personal_row.get_text()
         assert not personal_row.find_parent(id="n26-campaign-state")
-        assert campaign_row.find_parent(id="n26-campaign-state")
         assert ("Nomads" if answered else "—") in campaign_row.get_text()
         assert (
             bool(campaign_row.find("a", attrs={"aria-label": "Edit Faction"})) == owner
