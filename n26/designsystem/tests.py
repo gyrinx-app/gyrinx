@@ -783,10 +783,13 @@ class TestTheShellStillDraws:
         assert "Goliath (HoC)" in page
 
     def test_the_gang_shell_draws_the_activities_square(self, reader):
-        page = reader.get("/n26/design/shell/gang/").content.decode()
-        assert "Spend founding TP" in page
-        assert "Complete action" in page
-        assert page.index("Spend founding TP") < page.index(">Stash</span>")
+        response = reader.get("/n26/design/shell/gang/")
+        page = BeautifulSoup(response.content, "html.parser")
+        # The header also names the stash balance. Compare the cards in the roster.
+        roster = page.select_one(".n26-roster-grid")
+        labels = list(roster.stripped_strings)
+        assert "Complete action" in labels
+        assert labels.index("Spend founding TP") < labels.index("Stash")
 
     def test_a_range_menu_with_two_thumbs_binds_both(self, reader):
         page = reader.get("/n26/design/c/range-menu/").content.decode()

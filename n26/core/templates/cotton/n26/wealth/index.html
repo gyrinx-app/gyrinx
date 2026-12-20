@@ -17,29 +17,29 @@ Gang lists use it. The gang page shows Trade Points, because its roster count si
 The record table manages navigation between rows.{% endcomment %}
 <div class="overflow-x-auto scroll-px-8 focus-ring {{ class }}"
      {% if lead != "models" and not trade_points_href and not credits_href %}role="group" aria-label="Gang figures" tabindex="0"{% endif %}>
-    <dl class="flex w-max items-stretch {% if lead != 'models' %}max-sm:min-w-full max-sm:[&>div]:grow max-sm:[&>div]:px-1{% endif %}">
+    <dl class="flex w-max items-stretch {% if lead != 'models' %}max-lg:min-w-full max-lg:[&>div]:grow{% endif %}">
         {% if lead == "models" %}
-            <c-n26.wealth.figure icon="users"
+            <c-n26.wealth.figure :lead="lead" icon="users"
                                  full="Models in the gang"
                                  unit=""
                                  :value="sheet.model_count"
                                  class="border-r border-box-border" />
         {% else %}
-            <c-n26.wealth.figure short="TP"
-                                 full="Trade Points"
+            <c-n26.wealth.figure :lead="lead" short="TP"
+                                 full="Trade points"
                                  unit=""
                                  :value="sheet.trade_points_left"
                                  unset="{% if not sheet.visiting_trading_post %}No Visit Trading Post action open{% endif %}"
                                  href="{{ trade_points_href }}"
                                  class="border-r border-box-border" />
         {% endif %}
-        <c-n26.wealth.figure short="R" full="Rating" :value="sheet.rating" />
-        <c-n26.wealth.figure short="Cr"
+        <c-n26.wealth.figure :lead="lead" short="R" full="Rating" :value="sheet.rating" />
+        <c-n26.wealth.figure :lead="lead" short="Cr"
                              full="Credits"
                              :value="sheet.credits"
                              unset="{% if sheet.credits_unlimited %}Unlimited credits{% endif %}"
                              href="{{ credits_href }}" />
-        <c-n26.wealth.figure short="Eq" full="Stashed equipment value" :value="sheet.stash_rating" />
-        <c-n26.wealth.figure short="W" full="Wealth" :value="sheet.wealth" />
+        <c-n26.wealth.figure :lead="lead" short="Eq" label="Stash" full="Stashed equipment value" :value="sheet.stash_rating" />
+        <c-n26.wealth.figure :lead="lead" short="W" full="Wealth" :value="sheet.wealth" />
     </dl>
 </div>
