@@ -16,6 +16,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from django.views.decorators.vary import vary_on_headers
 
 from n26.core import options_workflow
+from n26.core.navigation import model_navigation_key
 from n26.core.views.permissions import (
     _own_gang_or_404,
     _own_miniature_or_404,
@@ -134,6 +135,7 @@ def _display(request, miniature, form, groups, *, conflict=None):
         "conflict": conflict,
         "action": here,
         "modelKey": str(miniature.pk),
+        "navigationKey": model_navigation_key(request.user, gang),
         "recoveryHref": here + "?recover=1",
         "back": edit,
         "commandHref": reverse("n26-fighter-options-command", args=[miniature.pk]),
@@ -206,6 +208,7 @@ def _recovery_display(request, pk, result=None):
         values.update({name: str(result.form.data.get(name, "")) for name in values})
     props = {
         "recoveryOnly": True,
+        "navigationKey": model_navigation_key(request.user, gang),
         "removed": bool(result and result.removed),
         "name": target.name,
         "role": "",
@@ -272,6 +275,9 @@ def fighter_options(request, pk):
     )
     if _read(request):
         return JsonResponse(context["options_props"])
+    from n26.core.forms import FighterNotesForm
+
+    context["form"] = FighterNotesForm()
     return render(
         request,
         "n26/fighter_options.html",

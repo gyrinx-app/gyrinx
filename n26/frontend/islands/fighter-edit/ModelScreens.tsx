@@ -7,11 +7,14 @@ import {
 } from "../../equipment/equipmentRead";
 import { Alert, Button, ButtonLink, StatusText } from "../../ui";
 import { FighterEdit } from "./FighterEdit";
+import type { ModelOptionsProps } from "./ModelOptions";
+import { OptionsScreen, type OptionDraft } from "./OptionsScreen";
+import { readOptions } from "./readOptions";
 import type { EditorDraft } from "./drafts";
 import type { FighterEditProps } from "./types";
 import { readEditor } from "./useFighterEdit";
 
-export type ModelPage = FighterEditProps | EquipProps;
+export type ModelPage = FighterEditProps | EquipProps | ModelOptionsProps;
 type Visit = { target: URL; previous?: string };
 
 export function ModelScreens(initial: ModelPage) {
@@ -19,6 +22,7 @@ export function ModelScreens(initial: ModelPage) {
     const [visit, setVisit] = useState<Visit>();
     const [failure, setFailure] = useState<{ href: string; signIn: boolean }>();
     const [drafts] = useState(() => new Map<string, EditorDraft>());
+    const [options] = useState(() => new Map<string, OptionDraft>());
     const [equipment] = useState<EquipmentMemory>(() => ({
         catalogues: new Map(),
         addresses: new Map(),
@@ -36,7 +40,20 @@ export function ModelScreens(initial: ModelPage) {
         const { signal } = controller;
         const read = target.pathname.endsWith("/equip/")
             ? readFighterEquipment(target, signal)
-            : readEditor(target.href, signal);
+            : target.pathname.endsWith("/options/")
+              ? readOptions(
+                    {
+                        gangHref,
+                        navigationKey,
+                        previousKey:
+                            "groups" in page
+                                ? page.values.request_key
+                                : undefined,
+                    },
+                    target.pathname,
+                    signal,
+                )
+              : readEditor(target.href, signal);
         void read
             .then((next) => {
                 if (signal.aborted) return;
@@ -53,6 +70,7 @@ export function ModelScreens(initial: ModelPage) {
                     )
                         throw new Error();
                 } else if (
+                    "scope" in next &&
                     target.searchParams.has("list") &&
                     target.searchParams.get("list") !== next.scope
                 ) {
@@ -65,8 +83,11 @@ export function ModelScreens(initial: ModelPage) {
                 else history.pushState(state, "", target);
                 window.dispatchEvent(new Event("n26:location-changed"));
                 document.title =
-                    ("here" in next ? next.name : "Equip " + next.model?.name) +
-                    " | Gyrinx";
+                    ("here" in next
+                        ? next.name
+                        : "groups" in next
+                          ? next.name + " options"
+                          : "Equip " + next.model?.name) + " | Gyrinx";
                 setPage(next);
                 setGeneration((value) => value + 1);
                 setVisit(undefined);
@@ -86,7 +107,7 @@ export function ModelScreens(initial: ModelPage) {
                 setVisit(undefined);
             });
         return () => controller.abort();
-    }, [visit, navigationKey, gangHref]);
+    }, [visit, navigationKey, gangHref, page]);
 
     useLayoutEffect(() => {
         if (visit) return;
@@ -102,13 +123,17 @@ export function ModelScreens(initial: ModelPage) {
 
     const navigation: ModelNavigation = {
         pending: !!visit,
-        switching: !!visit && visit.target.pathname.endsWith("/edit/"),
+        switching:
+            !!visit &&
+            visit.target.pathname.endsWith(
+                "groups" in page ? "/options/" : "/edit/",
+            ),
         tabs(tabs, follow) {
             return tabs.map((tab) => {
                 const url = new URL(tab.href, location.href);
                 if (
                     url.origin !== location.origin ||
-                    !/\/(edit|equip)\/$/.test(url.pathname)
+                    !/\/(edit|equip|options)\/$/.test(url.pathname)
                 )
                     return tab;
                 return {
@@ -140,13 +165,20 @@ export function ModelScreens(initial: ModelPage) {
                 >
                     {failure.signIn
                         ? "Sign in again to open this model."
-                        : "Could not load the model. Your changes are still here."}{" "}
+                        : "The model could not be loaded. Your changes are still here."}{" "}
                     <Button
                         size="sm"
                         disabled={disabled}
                         onClick={() => retry(failure.href)}
                     >
                         Try again
+                    </Button>{" "}
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setFailure(undefined)}
+                    >
+                        Cancel
                     </Button>{" "}
                     {failure.signIn && (
                         <ButtonLink size="sm" href={signInHref}>
@@ -168,6 +200,12 @@ export function ModelScreens(initial: ModelPage) {
                         {...page}
                         navigation={navigation}
                         drafts={drafts}
+                    />
+                ) : "groups" in page ? (
+                    <OptionsScreen
+                        initial={page}
+                        navigation={navigation}
+                        drafts={options}
                     />
                 ) : (
                     <Equip

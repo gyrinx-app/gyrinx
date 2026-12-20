@@ -11,7 +11,12 @@ from n26.core.fighter_edit_activity import activity_props
 from n26.core.fighter_edit_status import status_dialog_props
 from n26.core.hire_display import figures_data
 from n26.core.model_card_display import choice_control, model_card_props
-from n26.core.navigation import fighter_switcher, model_screen_tabs, switcher_props
+from n26.core.navigation import (
+    fighter_switcher,
+    model_navigation_key,
+    model_screen_tabs,
+    switcher_props,
+)
 from n26.core.owned import DIALOGS, with_query
 from n26.core.people import person_link
 from n26.core.templatetags.pick_list import pick_list_props
@@ -240,7 +245,7 @@ def fighter_edit_props(request, context, host):
         "counterDialog": _counter_dialog(request, miniature),
         "csrfToken": get_token(request),
         "recoveryKey": f"fighter-edit:{request.user.pk}:{miniature.pk}",
-        "navigationKey": f"equip:{request.user.pk}:{gang.pk}",
+        "navigationKey": model_navigation_key(request.user, gang),
         "here": at,
         "signInHref": reverse("account_login")
         + "?"

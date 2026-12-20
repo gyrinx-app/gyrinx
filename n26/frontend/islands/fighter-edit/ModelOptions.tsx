@@ -1,7 +1,7 @@
 import {
     Fragment,
     useState,
-    useEffect,
+    useLayoutEffect,
     useId,
     useRef,
     type ReactNode,
@@ -41,7 +41,9 @@ type Group = {
 };
 type Current = { name: string; options: string[] };
 export type ModelOptionsProps = {
+    navigationKey: string;
     modelKey?: string;
+    onNavigate?: (url: string) => void;
     name: string;
     role: string;
     owner: ComponentProps<typeof UserLink>;
@@ -206,13 +208,13 @@ function ChoiceGroup({
 
 export function ModelOptions(
     props: ModelOptionsProps & {
-        onNavigate?: (url: string) => void;
         onReload?: () => void;
         live?: {
-            reading?: "saved" | "review" | "history" | "switch";
+            reading?: "saved" | "review" | "switch";
             busy: boolean;
             error: ReactNode;
             message: string;
+            heading: Ref<HTMLHeadingElement>;
             focusSave: Ref<HTMLButtonElement>;
             open: (href: string) => void;
             onSaved: (
@@ -307,7 +309,7 @@ export function ModelOptions(
     ) : null;
     const frozen = workflow.frozen || !!live?.reading;
     const saving = workflow.pending || (live?.reading === "saved" && live.busy);
-    useEffect(() => {
+    useLayoutEffect(() => {
         live?.editing(workflow.frozen, dirty ? workflow.values : null);
     }, [live, workflow.frozen, workflow.values, dirty]);
     function save(event: FormEvent<HTMLFormElement>) {
@@ -445,6 +447,7 @@ export function ModelOptions(
     }
     return (
         <ModelHeader
+            headingRef={live?.heading}
             title={props.name}
             tabs={props.tabs}
             lead={props.role || undefined}
@@ -453,11 +456,7 @@ export function ModelOptions(
                     <QuickSwitcher
                         {...props.switcher}
                         onFollow={live?.open}
-                        busy={
-                            live?.busy &&
-                            (live.reading === "switch" ||
-                                live.reading === "history")
-                        }
+                        busy={live?.busy && live.reading === "switch"}
                         disabled={frozen}
                     />
                 ) : undefined

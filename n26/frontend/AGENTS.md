@@ -146,12 +146,13 @@ input, so recovery can describe the original action even on another panel.
 Add presentation-only fields through `optionalRecoveryFields` to keep older
 retained commands recoverable.
 
-Fighter Edit and Equip share the `fighter-edit` island. Keep unfinished edits
-and their original revisions with the actor and fighter. Stash Equip mounts
-`equip`. Both use `frontend/equipment` for the catalogue and commands.
-Options and action screens have their own links. Use `WorkflowLayout` when
-card controls include native forms,
-so they are not nested inside a page form. Its busy-script opt-out is required.
+Fighter Edit, Equip and Options share the `fighter-edit` island. Each URL
+must load the editor assets, even on a direct visit to another tab. Keep
+unfinished edits and option snapshots with the actor, gang and fighter.
+Preserve the revision that the player edited when reading the latest card.
+Stash Equip mounts `equip`. Both owners use `frontend/equipment` for the
+catalogue and commands. Use `WorkflowLayout` when card controls include native
+forms so they stay outside the page form. Its busy-script opt-out is required.
 Keep counter steps in sequence with one request key per deliberate click; stop
 unsent steps visibly on uncertainty while retaining the active command.
 

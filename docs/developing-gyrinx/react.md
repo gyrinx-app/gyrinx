@@ -1009,8 +1009,12 @@ queries or domain calculations. `ui/ModelCard` composes the read-only
 editing controls. Use stable assignment and choice IDs for React keys so a
 refreshed card cannot transfer a menu's state to another possession.
 
-Rename, Edit, Options and action-flow screens remain ordinary navigation to
-independent tasks. Choice dismissal remains a native POST with fresh CSRF.
+Edit, Equip and Options share the `fighter-edit` root. A tab change loads
+the destination from Django and checks the player, gang and model before
+replacing the screen. A draft keeps its original revision or signed option
+snapshot alongside the latest card. Confirmed changes refresh only the saved
+screen. Other tasks, including action flows, still have their own links.
+Choice dismissal remains a native POST with fresh CSRF.
 `WorkflowLayout` provides the page shell without wrapping these forms in another
 form, and opts out of the shared busy-link script with `data-busy="off"`.
 

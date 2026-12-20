@@ -330,11 +330,8 @@ export function Equip({
         navigation.open(href, previous);
     }
     const restore = useEffectEvent(() => {
-        if (
-            frozen ||
-            tallyActive.current ||
-            (draft && location.pathname.endsWith("/edit/"))
-        ) {
+        const anotherTab = /\/(edit|options)\/$/.test(location.pathname);
+        if (frozen || tallyActive.current || (draft && anotherTab)) {
             history.pushState(
                 { ...history.state, htmx: false },
                 "",
@@ -342,10 +339,7 @@ export function Equip({
             );
             return;
         }
-        if (
-            navigation &&
-            (location.pathname.endsWith("/edit/") || navigation.pending)
-        ) {
+        if (navigation && (anotherTab || navigation.pending)) {
             openScreen(location.href, address.current);
             return;
         }
