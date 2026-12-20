@@ -23,7 +23,7 @@ type Line = {
     action: ReactNode;
     result?: ReactNode;
     control?: ReactNode;
-    select?: boolean;
+    centerControls?: boolean;
 };
 
 function hint(choice: Choice) {
@@ -134,6 +134,7 @@ export function FighterRows({
     for (const draft of drafts) {
         lines.push({
             id: draft.id,
+            centerControls: true,
             action: (
                 <>
                     {draft.action}
@@ -155,10 +156,12 @@ export function FighterRows({
     }
 
     if (options.length) {
-        const extra = !expanded && options.length === 1 && hint(options[0]);
+        const note = choice && hint(choice);
+        const extra = !expanded && options.length === 1 && note;
         lines.push({
             id: "picker",
-            select: !extra,
+            // Keep Start level with the select when more content follows it.
+            centerControls: !expanded && (!note || options.length === 1),
             action: extra ? (
                 <>
                     {options[0].name}
@@ -187,9 +190,7 @@ export function FighterRows({
                             </option>
                         ))}
                     </NativeSelect>
-                    {choice && hint(choice) && (
-                        <Supporting>{hint(choice)}</Supporting>
-                    )}
+                    {note && <Supporting>{note}</Supporting>}
                     {expanded && (
                         <Button
                             variant="text"
@@ -241,13 +242,13 @@ export function FighterRows({
             {lines.map((line, i) => (
                 <tr
                     key={line.id}
-                    className="align-top wrap-anywhere max-sm:grid max-sm:grid-cols-[30%_minmax(0,1fr)_auto]"
+                    className={`wrap-anywhere max-sm:grid max-sm:grid-cols-[30%_minmax(0,1fr)_auto] ${line.centerControls ? "align-middle max-sm:items-center" : "align-top"}`}
                 >
                     {i === 0 && (
                         <th
                             scope="rowgroup"
                             rowSpan={lines.length}
-                            className="pt-3! pr-1! whitespace-normal! max-sm:col-start-1 max-sm:row-span-2"
+                            className={`pt-3! pr-1! align-top whitespace-normal! max-sm:col-start-1 ${line.result ? "max-sm:row-span-2" : ""}`}
                         >
                             <Text as="div" variant="name">
                                 {fighter.name}
@@ -260,7 +261,7 @@ export function FighterRows({
                     )}
                     <td
                         colSpan={line.result ? 1 : 2}
-                        className={`px-2! max-sm:col-start-2 max-sm:row-start-1 ${line.select ? "py-[5px]!" : "py-3!"} ${line.result ? "max-sm:pb-0!" : ""} ${i === 0 && more && line.control ? "sm:pr-10!" : ""}`}
+                        className={`px-2! py-3! max-sm:col-start-2 max-sm:row-start-1 ${line.result ? "max-sm:pb-0!" : ""} ${i === 0 && more && line.control ? "sm:pr-10!" : ""}`}
                     >
                         {line.action}
                     </td>
@@ -269,7 +270,9 @@ export function FighterRows({
                             {line.result}
                         </td>
                     )}
-                    <td className="pt-[5px]! pb-0! pl-0! max-sm:col-start-3 max-sm:row-start-1">
+                    <td
+                        className={`pl-0! max-sm:col-start-3 max-sm:row-start-1 ${line.control ? "py-3!" : "pt-[5px]! pb-0!"}`}
+                    >
                         <div className="flex items-start justify-end gap-1">
                             {i === 0 && more}
                             {line.control}
