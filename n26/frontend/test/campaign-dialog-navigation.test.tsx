@@ -40,32 +40,30 @@ test.each([false, true])(
                             colours: {},
                         },
                     ]}
-                    gangs={[
-                        {
-                            id: "gang",
-                            name: "Rust Kings",
-                            type: "Goliath",
-                            artwork: "",
-                            owner: null,
-                            colour: "",
-                            href: "/gang/",
+                    gangs={["Rust Kings", "Dust Runners"].map((name) => ({
+                        id: name,
+                        name,
+                        type: "Goliath",
+                        artwork: "",
+                        owner: null,
+                        colour: "",
+                        href: `/gang/${encodeURIComponent(name)}/`,
+                        rating: 100,
+                        credits: 0,
+                        wealth: 100,
+                        creditsHref: "",
+                        removeHref: "",
+                        overBudget: false,
+                        sortValues: {
+                            name: name.toLowerCase(),
                             rating: 100,
-                            credits: 0,
-                            wealth: 100,
-                            creditsHref: "",
-                            removeHref: "",
-                            overBudget: false,
-                            sortValues: {
-                                name: "rust kings",
-                                rating: 100,
-                                "label:division": "upper",
-                            },
-                            labels: ["Upper"],
-                            assets: [],
-                            rolls: [],
-                            counters: [],
+                            "label:division": "upper",
                         },
-                    ]}
+                        labels: ["Upper"],
+                        assets: [],
+                        rolls: [],
+                        counters: [],
+                    }))}
                     badges={{}}
                     artwork={{}}
                     onOpenDialog={vi.fn()}
@@ -137,6 +135,14 @@ test("the same roll updates all four sections without replacing the current tabl
             },
         ],
     };
+    const rival = {
+        ...gang,
+        id: "runners",
+        name: "Dust Runners",
+        href: "/gang/runners/",
+        sortValues: { name: "dust runners", rating: 100 },
+        rolls: [],
+    };
     const gangs = {
         href,
         sort: "-rating",
@@ -144,7 +150,7 @@ test("the same roll updates all four sections without replacing the current tabl
         defaultGroup: "",
         counters: [],
         labels: [],
-        gangs: [gang],
+        gangs: [gang, rival],
         artwork: {},
         badges: {},
     };
@@ -178,7 +184,8 @@ test("the same roll updates all four sections without replacing the current tabl
             <RecentActivity {...activity} />
         </>,
     );
-    const sort = screen.getAllByLabelText("Sort by");
+    const gangSort = screen.getByLabelText("Sort by");
+    expect(screen.queryByLabelText("View groups by")).toBeNull();
     expect(screen.getByText("Roll starting territory")).toBeTruthy();
     expect(screen.getByText("Nothing in the log yet.")).toBeTruthy();
     const facts = {
@@ -196,6 +203,7 @@ test("the same roll updates all four sections without replacing the current tabl
                         },
                     ],
                 },
+                rival,
             ],
         },
         assets: [
@@ -252,14 +260,33 @@ test("the same roll updates all four sections without replacing the current tabl
     expect(screen.getByText("1 held")).toBeTruthy();
     expect(screen.getByText("rolled a 2.")).toBeTruthy();
     expect(screen.getByLabelText("Complete")).toBeTruthy();
-    expect(screen.getAllByLabelText("Sort by")[0]).toBe(sort[0]);
-    // The inventory first gains controls when it gains an entry.
-    expect(sort).toHaveLength(1);
-    const inventorySort = screen.getAllByLabelText("Sort by")[1];
-    expect(inventorySort).toHaveProperty("value", "-income");
+    expect(screen.getByLabelText("Sort by")).toBe(gangSort);
+    const grouping = screen.getByLabelText("View groups by");
+    expect(grouping).toHaveProperty("value", "holder");
     act(() => {
         expect(applyCampaignChanges(facts)).toBe(true);
     });
-    expect(screen.getAllByLabelText("Sort by")[1]).toBe(inventorySort);
+    expect(screen.getByLabelText("View groups by")).toBe(grouping);
+
+    // The second territory restores the order from the original link.
+    const inventory = facts.assets[0];
+    const second = { ...inventory.entries[0], id: "two", href: "/assets/two/" };
+    act(() => {
+        applyCampaignChanges({
+            ...facts,
+            assets: [
+                {
+                    ...inventory,
+                    holdingCount: "2 held",
+                    entries: [...inventory.entries, second],
+                },
+            ],
+        });
+    });
+    expect(screen.getAllByLabelText("Sort by")[1]).toHaveProperty(
+        "value",
+        "-income",
+    );
+    expect(screen.getByLabelText("View groups by")).toBe(grouping);
     expect(location.search).toBe(search);
 });

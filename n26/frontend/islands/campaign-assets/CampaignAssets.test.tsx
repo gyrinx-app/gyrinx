@@ -230,6 +230,27 @@ test("default and holder groups put unclaimed first without merging same-named g
     expect(groups.map((group) => group.rows.length)).toEqual([2, 1, 1]);
 });
 
+test("one territory keeps its saved sort in grouping and detail links", async () => {
+    const user = userEvent.setup();
+    const data = props();
+    data.entries = [data.entries[0]];
+    window.history.replaceState(
+        null,
+        "",
+        "/campaign/?sort=-rating&group=&asset_sort=-income&asset_group=status",
+    );
+    render(<CampaignAssets {...data} sort="-income" onOpenDialog={vi.fn()} />);
+    expect(screen.queryByLabelText("Sort by")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Income" })).toBeNull();
+    await user.selectOptions(screen.getByLabelText("View groups by"), "holder");
+    expect(window.location.search).toBe(
+        "?sort=-rating&group=&asset_sort=-income&asset_group=holder",
+    );
+    expect(
+        screen.getByRole("link", { name: "Ruins" }).getAttribute("href"),
+    ).toBe("/asset/b/" + window.location.search);
+});
+
 test("headers and grouping change in place, preserve gang state and restore on Back", async () => {
     const user = userEvent.setup();
     render(<CampaignAssets {...props()} onOpenDialog={vi.fn()} />);

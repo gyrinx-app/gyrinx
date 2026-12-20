@@ -41,4 +41,6 @@ test("the library wrapper sorts numeric cells and groups locally", async () => {
     expect(
         screen.getByRole("rowheader", { name: "Unclaimed · 1" }),
     ).toBeTruthy();
+    expect(screen.getByLabelText("Sort by")).toHaveProperty("value", "income");
+    expect(screen.getByRole("link", { name: "Income" })).toBeTruthy();
 });
