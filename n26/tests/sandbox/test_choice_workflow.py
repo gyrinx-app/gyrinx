@@ -1086,6 +1086,28 @@ def test_reading_finished_questions_is_safe_and_never_redirects_fetch(client, ch
     assert not ModelChoiceReceipt.objects.exists()
 
 
+@pytest.mark.parametrize("revision", ["{", "null", "[]", '{"question": 1}'])
+def test_unreadable_revisions_cannot_disable_the_guard(
+    client, choices, questions, revision
+):
+    client.force_login(choices.owner)
+    page = _read_choice(client, questions)
+    response = client.post(
+        page["commandHref"],
+        {
+            **page["values"],
+            "choice": choices.key,
+            "act": "choose",
+            "thing": option_key(choices.pick),
+            "__choice_revision": revision,
+        },
+    )
+    assert response.status_code == 422
+    assert "latest choices" in response.json()["errors"]["__all__"][0]
+    assert not ModelChoiceReceipt.objects.exists()
+    assert not find_slot(choices.gang, choices.key).slot.picks
+
+
 def test_invalid_follow_up_option_identifies_its_question(client, choices, questions):
     import json
 

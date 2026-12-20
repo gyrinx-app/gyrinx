@@ -689,6 +689,20 @@ def arrival_initial(keys=(), back=""):
     )
 
 
+def _arrival_revisions(raw):
+    import json
+
+    try:
+        revisions = json.loads(raw)
+    except TypeError, ValueError:
+        return None
+    if isinstance(revisions, dict) and all(
+        isinstance(revision, str) for revision in revisions.values()
+    ):
+        return revisions
+    return None
+
+
 def change_arrivals(gang, actor, keys, data, *, back):
     """Settle selected arrival questions atomically through the picker writer."""
     import json
@@ -729,13 +743,11 @@ def change_arrivals(gang, actor, keys, data, *, back):
             form.add_error("asks", "These choices could not be read. Reload the page.")
             return result
         keys = list(dict.fromkeys(values["asks"]))
+    # Cached forms can omit the guard. Never treat an unreadable guard as absent.
     revisions = None
     if "__choice_revision" in data:
-        try:
-            revisions = json.loads(data["__choice_revision"])
-        except TypeError, ValueError:
-            pass
-        if not isinstance(revisions, dict):
+        revisions = _arrival_revisions(data["__choice_revision"])
+        if revisions is None:
             form.add_error(None, "Reload the page to see the latest choices.")
             return result
     selection = values["selection"] or {}
