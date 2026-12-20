@@ -940,9 +940,8 @@ class TestThePreviewFollowsEveryOption:
         """A single-choice group cannot contain two selected sets."""
         profile, rolled = spawn
         client.force_login(hirer)
-        both = card_address(
-            spawn_gang, profile, rolled["WS"], profile.options.first().default_set
-        )
+        other_ws = profile.options.get(default_set__name="WS rolled 2-5").default_set
+        both = card_address(spawn_gang, profile, rolled["WS"], other_ws)
 
         assert client.get(both).status_code == 404
 
