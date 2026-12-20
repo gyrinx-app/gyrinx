@@ -123,18 +123,24 @@ test.each([
     ).toBe(page.cancelUrl);
 });
 
-test("offers only a way back when the campaign has no transferable asset types", () => {
+test("offers setup and a way back when tables need a transferable asset type", () => {
     render(
         <CampaignTables
             {...page}
             sections={[]}
             emptyState={{
-                title: "No tables possible",
-                body: "Each gang has its own assets.",
+                title: "No transferable asset types",
+                body: "Each gang has its own inherent assets.",
+                addHref: "/n26/campaigns/dust/assets/types/add/",
             }}
         />,
     );
-    expect(screen.getByText("No tables possible")).toBeTruthy();
+    expect(screen.getByText("No transferable asset types")).toBeTruthy();
+    expect(
+        screen
+            .getByRole("link", { name: "Add asset type" })
+            .getAttribute("href"),
+    ).toBe("/n26/campaigns/dust/assets/types/add/");
     expect(screen.queryByRole("link", { name: /^(Manage|Create)/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     expect(

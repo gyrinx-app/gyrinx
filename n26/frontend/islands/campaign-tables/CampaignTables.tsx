@@ -8,6 +8,7 @@ import {
     CheckboxCard,
     FormSection,
     InlineGroup,
+    Stack,
     Text,
     UserLink,
     WorkflowPage,
@@ -64,7 +65,7 @@ export type CampaignTablesProps = {
     createHref: string;
     createLabel: string;
     sections: Section[];
-    emptyState: { title: string; body: string } | null;
+    emptyState: { title: string; body: string; addHref: string } | null;
 };
 
 function interpret(
@@ -134,7 +135,15 @@ export function CampaignTables({
                 />
             }
             actions={
-                props.sections.length > 0 && (
+                props.emptyState ? (
+                    <ButtonLink
+                        href={props.emptyState.addHref}
+                        size="sm"
+                        variant={submitLabel ? "default" : "primary"}
+                    >
+                        Add asset type
+                    </ButtonLink>
+                ) : (
                     <InlineGroup>
                         <ButtonLink href={props.manageHref} size="sm">
                             Manage tables
@@ -171,7 +180,7 @@ export function CampaignTables({
                 name="request_key"
                 value={values.request_key}
             />
-            <fieldset disabled={form.frozen} className="contents">
+            <Stack as="fieldset" spacing="roomy" disabled={form.frozen}>
                 {props.emptyState && (
                     <Alert
                         tone="info"
@@ -182,10 +191,14 @@ export function CampaignTables({
                     </Alert>
                 )}
                 {props.sections.map((section) => (
-                    <FormSection key={section.id} boxed title={section.title}>
-                        <Text variant="muted">{section.intro}</Text>
+                    <FormSection
+                        key={section.id}
+                        boxed
+                        title={section.title}
+                        description={section.intro}
+                    >
                         {section.given.length > 0 && (
-                            <div className="flex flex-col gap-2">
+                            <Stack spacing="compact">
                                 {section.given.map((table) => (
                                     <div
                                         key={table.id}
@@ -208,7 +221,7 @@ export function CampaignTables({
                                         </Text>
                                     </div>
                                 ))}
-                            </div>
+                            </Stack>
                         )}
                         {section.offered.length > 0 ? (
                             <fieldset className="min-w-0">
@@ -222,7 +235,7 @@ export function CampaignTables({
                                 <Text variant="muted" className="mb-2">
                                     {section.ticksHelp}
                                 </Text>
-                                <div className="flex flex-col gap-2">
+                                <Stack spacing="compact">
                                     {section.offered.map((table) => (
                                         <CheckboxCard
                                             key={table.value}
@@ -238,7 +251,7 @@ export function CampaignTables({
                                             }
                                         />
                                     ))}
-                                </div>
+                                </Stack>
                             </fieldset>
                         ) : (
                             section.given.length === 0 && (
@@ -249,7 +262,7 @@ export function CampaignTables({
                         )}
                     </FormSection>
                 ))}
-            </fieldset>
+            </Stack>
         </WorkflowPage>
     );
 }

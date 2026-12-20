@@ -453,13 +453,16 @@ def _tables_props(request, campaign):
         None
         if sections
         else {
-            "title": "No tables possible" if asset_types else "No asset types yet",
+            "title": "No transferable asset types"
+            if asset_types
+            else "No asset types yet",
             "body": (
-                f"Every asset type in {campaign.campaign_type} is inherent. "
-                "Each gang has its own assets, so there is nothing to roll for."
+                "Each gang has its own inherent assets. "
+                "Add a transferable asset type to use tables."
             )
             if asset_types
-            else "Add a transferable asset type on the campaign page to use tables.",
+            else "Add a transferable asset type, such as territories, to use tables.",
+            "addHref": reverse("n26-campaign-add-asset-type", args=[campaign.pk]),
         }
     )
     page["breadcrumbs"] = _trail(campaign, ("Tables", ""))
