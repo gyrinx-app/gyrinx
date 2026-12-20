@@ -16,7 +16,7 @@ from n26.core.models import EquipReceipt, Miniature
 from n26.core.operations import operation
 from n26.core.owned_actions import change, owned_payload
 from n26.core.templatetags.richtext import rich_text_nodes
-from n26.core.views.owned import counter_feedback, owned_feedback
+from n26.core.views.owned import counter_feedback, locked_fighter_dialog, owned_feedback
 from n26.library.staged import sees_staged
 
 _COUNTER_ACTION = "counter-amount"
@@ -103,6 +103,7 @@ def card_command(request, miniature, action):
                 model_key=str(miniature.pk),
                 require_key=True,
                 settle_unavailable=True,
+                fighter_panel=locked_fighter_dialog(request),
             )
     except UnavailableEquipment as error:
         return refused(error.public_message)
@@ -117,6 +118,10 @@ def card_command(request, miniature, action):
             data["request_key"], {"__all__": [result.refused]}, **facts
         )
     if result.refused:
+        if not counter and result.field and data.get("equipment_review"):
+            return JsonResponse(
+                {"errors": {result.field: [result.refused]}}, status=422
+            )
         return refused(result.refused, status=409 if result.conflict else 422)
     if counter:
         counter_feedback(request, gang, result)

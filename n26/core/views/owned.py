@@ -97,7 +97,7 @@ def _roster(gang):
     return list(
         Miniature.objects.filter(
             membership__gang=gang, membership__archived=False
-        ).order_by("name")
+        ).order_by("name", "pk")
     )
 
 
@@ -129,7 +129,7 @@ def accessory_catalogue(*, include_staged=False):
     return list(
         WeaponAccessory.objects.selectable(include_staged=include_staged)
         .select_related("fits_category")
-        .order_by("name")
+        .order_by("name", "pk")
     )
 
 
@@ -193,39 +193,88 @@ def panel_response(request, dialog, *, htmx=True):
     return response
 
 
-def accessorise_dialogs(request, host: EquipHost):
-    """Build one accessory panel per owned weapon using a shared catalogue query.
+def _accessory_panel(request, host, node, catalogue):
+    from n26.core.equip_display import owned_description
 
-    The URL selects which panel starts open. Pre-rendered panels avoid rebuilding
-    the listing for each open action; hosts without weapons issue no catalogue read.
-    """
+    panel = _panel(request, node.assignment, "accessorise", host.at)
+    accessories = fitting_accessories(node.assignable, catalogue)
+    panel.update(
+        id=str(node.assignment.pk),
+        title=f"Add an accessory to {panel['name']}",
+        accessories=accessories,
+        submit_label="Add accessory" if accessories else "",
+        submit_variant="success",
+    )
+    return panel | {"lead": owned_description(panel)}
+
+
+def accessorise_dialogs(request, host: EquipHost):
+    """Pre-render the native panels with one shared accessory catalogue."""
     kind, named = _asked(request)
     weapons = weapons_on(host)
     if not weapons:
         return []
-
     catalogue = accessory_catalogue(include_staged=sees_staged(request.user))
-    dialogs = []
-    for node in weapons:
-        pk = str(node.assignment.pk)
-        accessories = fitting_accessories(node.assignable, catalogue)
-        panel = _panel(request, node.assignment, "accessorise", host.at)
-        dialogs.append(
-            panel
-            | {
-                # Use the assignment identifier shared with the panel-opening control.
-                "id": pk,
-                "open": kind == "accessorise" and named == pk,
-                "title": f"Add an accessory to {panel['name']}",
-                "accessories": accessories,
-                # Omit the submit control when there are no compatible accessory suggestions.
-                "submit_label": "Add accessory" if accessories else "",
-                "submit_variant": "success",
-            }
-        )
-    from n26.core.equip_display import owned_description
+    return [
+        _accessory_panel(request, host, node, catalogue)
+        | {"open": kind == "accessorise" and named == str(node.assignment.pk)}
+        for node in weapons
+    ]
 
-    return [dialog | {"lead": owned_description(dialog)} for dialog in dialogs]
+
+def selected_dialog(request, host):
+    """Build just the requested equipment panel for a React page."""
+    kind, named = _asked(request)
+    if not kind:
+        return None
+    return _selected_dialog(request, host, kind, named)
+
+
+def _selected_dialog(request, host, kind, named):
+    from n26.core.equip_display import owned_description
+    from n26.core.equipment_review import contents_of, fighter_revision, load_contents
+
+    item = _held(host, named)
+    if item is None:
+        return None
+    parts = load_contents(item) if not host.is_stash else []
+    if kind == "accessorise":
+        weapon = next(
+            (node for node in weapons_on(host) if node.assignment.pk == item.pk), None
+        )
+        if weapon is None:
+            return None
+        catalogue = accessory_catalogue(include_staged=sees_staged(request.user))
+        panel = _accessory_panel(request, host, weapon, catalogue)
+        panel["open"] = True
+    else:
+        panel = _owned_dialog(request, host, assignment=item, kind=kind)
+        if panel is None:
+            return None
+        panel["lead"] = owned_description(panel)
+    if not host.is_stash:
+        contents, attached = contents_of(item, parts)
+        panel["review"] = fighter_revision(host, item, contents, panel)
+        if attached and kind in {"refund", "remove", "reassign"}:
+            panel["lead"] += f" Includes {', '.join(attached)}."
+    return panel
+
+
+def locked_fighter_dialog(request):
+    """Rebuild the displayed decision from the locked holder, including suppressed rows."""
+    from n26.core.card import build_card
+
+    def read(gang, item, action):
+        model = item.miniature_root
+        card = build_card(model, with_options=True)
+        host = EquipHost.fighter(gang, card, model, at="")
+        if action == "reassign":
+            action = {"weapon": "fit", "held": "detach"}.get(
+                request.POST.get("to"), action
+            )
+        return _selected_dialog(request, host, action, str(item.pk))
+
+    return read
 
 
 def owned_dialog(request, host: EquipHost):
@@ -342,7 +391,7 @@ def _stash_lead(gang, dialog, review):
     return lead
 
 
-def _owned_dialog(request, host: EquipHost, *, assignment=None, review=None):
+def _owned_dialog(request, host: EquipHost, *, assignment=None, review=None, kind=None):
     """Build the URL-selected confirmation for an actionable possession on this host.
 
     Unknown assignments and invalid actions display no panel. Accessory purchase
@@ -356,13 +405,14 @@ def _owned_dialog(request, host: EquipHost, *, assignment=None, review=None):
         trade_points_in,
     )
 
-    kind, named = _asked(request)
+    if kind is None:
+        kind, _ = _asked(request)
     if kind is None or kind == "accessorise":
         return None
 
     gang = host.gang
     if assignment is None:
-        assignment = _held(host, named)
+        assignment = _held(host, request.GET.get(kind))
     if assignment is None:
         return None
     if kind == "reassign" and assignment.pk in host.bound_items:

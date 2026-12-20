@@ -71,8 +71,10 @@ def change(
     settle_unavailable=False,
     review_stash=False,
     equip_holder="",
+    fighter_panel=None,
 ):
     """Recheck access and the current possession under the gang's write lock."""
+    from n26.core.equipment_review import validate_fighter_panel
     from n26.core.gang_sheet_changes import SheetChanged
     from n26.core.models import Assignment, EquipReceipt
     from n26.core.operations import Refusal, operation
@@ -92,6 +94,9 @@ def change(
     from_stash = equip_holder == "stash"
     if equip_holder and not from_stash:
         model_key = equip_holder
+    review = data.get("equipment_review", "")
+    if review and (len(review) > 128 or not fighter_panel or not model_key or not key):
+        return OwnedResult(refused="Review this equipment again.", conflict=True)
     if review_stash:
         revision = data.get("revision", "")
         if not revision or len(revision) > 128:
@@ -181,6 +186,17 @@ def change(
 
             if not is_possession(assignment.assignable):
                 raise UnavailableEquipment("Not something the gang owns")
+            if review and key is not None and fighter_panel is not None:
+                try:
+                    panel = fighter_panel(gang, assignment, action)
+                    validate_fighter_panel(panel, data)
+                except SheetChanged as error:
+                    # A late delivery cannot revive this request if the terms revert.
+                    message = error.public_message
+                    op.record_equip_receipt(
+                        key, payload, {"outcome": "unavailable", "message": message}
+                    )
+                    return OwnedResult(refused=message, terminal=True)
             result = OwnedResult(
                 assignment=assignment,
                 touched=row_behind(assignment),
@@ -457,6 +473,8 @@ def owned_payload(action, assignment_key, data, *, model_key=""):
     payload = {"action": action, "assignment": str(assignment_key)}
     if model_key:
         payload["model"] = model_key
+    if review := data.get("equipment_review"):
+        payload["equipment_review"] = review
     if "selection" in data:
         return {
             **payload,

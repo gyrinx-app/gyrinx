@@ -10,6 +10,7 @@ import type {
     AlertTone,
 } from "../ui";
 export type EquipDialog = {
+    review?: string;
     assignment: string;
     kind: string;
     title: string;

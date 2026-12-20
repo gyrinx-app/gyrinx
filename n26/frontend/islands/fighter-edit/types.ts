@@ -60,6 +60,7 @@ export type CounterDialogData = {
 };
 
 export type EquipmentDialogData = {
+    review?: string;
     assignment: string;
     kind: string;
     title: string;

@@ -690,11 +690,7 @@ def edit_fighter(request, pk):
     from n26.core.render import roster, summarise_roster
     from n26.core.views.gangs import _fighter_named
     from n26.core.views.htmx import is_htmx, stay_or_redirect
-    from n26.core.views.owned import (
-        accessorise_dialogs,
-        owned_dialog,
-        panel_response,
-    )
+    from n26.core.views.owned import panel_response, selected_dialog
     from n26.core.views.skills import apply_ticks, skills_offer
 
     as_json = wants_fighter_json(request)
@@ -1041,18 +1037,7 @@ def edit_fighter(request, pk):
     # Give rename priority over equipment dialogs so only one modal opens.
     dialog = None
     if not renaming and any(request.GET.get(kind) for kind in DIALOGS):
-        dialog = owned_dialog(request, host)
-        if dialog is None:
-            dialog = next(
-                (
-                    panel
-                    for panel in accessorise_dialogs(request, host)
-                    if panel["open"]
-                ),
-                None,
-            )
-        # Return only the requested htmx panel; its submit remains a full-page action
-        # because this surface has no equipment-row update hosts.
+        dialog = selected_dialog(request, host)
         if (panel := panel_response(request, dialog, htmx=False)) is not None:
             return panel
 

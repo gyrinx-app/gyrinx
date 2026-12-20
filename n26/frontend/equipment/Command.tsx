@@ -311,6 +311,13 @@ export function Command({
                 value={page.csrfToken}
             />
             {context}
+            {dialog?.review && (
+                <input
+                    type="hidden"
+                    name="equipment_review"
+                    value={dialog.review}
+                />
+            )}
             {Object.entries(values).map(([name, value]) => (
                 <input
                     key={name}
