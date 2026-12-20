@@ -16,6 +16,8 @@ from n26.core.operations import Refusal
 class Departure:
     anchor: Assignment
     models: tuple[Miniature, ...]
+    covered: tuple[Assignment, ...]
+    after_stash: frozenset
     roots: tuple[Assignment, ...]
     stashable: tuple[Assignment, ...]
     refund: tuple[int, int]
@@ -115,8 +117,45 @@ def departure_for(miniature):
     return Departure(
         anchor=anchor,
         models=tuple(model for pk, model in members.items() if pk in covered),
+        covered=tuple(assignments[pk] for pk in sorted(covered)),
+        after_stash=frozenset(after_stash),
         roots=roots,
         stashable=stashable,
         refund=refund_of(covered),
         stash_refund=refund_of(after_stash),
     )
+
+
+@dataclass(frozen=True)
+class Departed:
+    kind: str
+    paid: int
+    points: int
+    moved: int
+
+
+def apply_departure(op, miniature, departure, kind, kit):
+    """Apply the reviewed choice in the caller's locked operation."""
+    gang = miniature.gang
+    moved = 0
+    if kit == "stash" and departure.stashable:
+        for root in departure.stashable:
+            op.move(root, gang.stash, note=f"{miniature.name} left it behind")
+            moved += 1
+        remaining = departure_for(miniature)
+        if {
+            a.pk for a in remaining.covered
+        } != departure.after_stash or remaining.refund != departure.stash_refund:
+            raise Refusal(
+                "The equipment could not be stashed as shown. Nothing changed."
+            )
+        departure = remaining
+
+    # On unlimited gangs only a return of founding points needs a refund.
+    if kind == "refund" and gang.credits_unlimited and not departure.refund[1]:
+        kind = "delete"
+    paid, points = departure.refund if kind == "refund" else (0, 0)
+    remove = op.refund if kind == "refund" else op.remove
+    for root in departure.roots:
+        remove(root)
+    return Departed(kind, paid, points, moved)

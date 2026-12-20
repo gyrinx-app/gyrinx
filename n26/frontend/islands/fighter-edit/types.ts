@@ -14,6 +14,7 @@ import type { ModelScreenTab } from "../../ui/ModelScreenTabs";
 import type { PickListProps } from "../../ui/PickList";
 import type { RichTextFieldProps } from "../../ui/RichTextField";
 import type { FighterActivityData } from "./Activity";
+import type { DepartureData } from "../../departure/DepartureDialog";
 import type { StatusDialogData } from "../../ui/StatusDialog";
 
 export type EditSection = "notes" | "lore" | "picture" | "details";
@@ -110,6 +111,7 @@ export type FighterEditProps = {
     ratingDialog: RatingDialogData | null;
     equipmentDialog: EquipmentDialogData | null;
     statusDialog: StatusDialogData | null;
+    departureDialog?: DepartureData | null;
     counterDialog: CounterDialogData | null;
     csrfToken: string;
     recoveryKey: string;

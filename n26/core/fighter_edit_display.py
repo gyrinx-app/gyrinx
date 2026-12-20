@@ -5,6 +5,7 @@ from urllib.parse import urlencode
 from django.middleware.csrf import get_token
 from django.urls import reverse
 
+from n26.core.departure_display import editor_departure
 from n26.core.equip_display import choices_data, dialog_data
 from n26.core.fighter_edit_activity import activity_props
 from n26.core.fighter_edit_status import status_dialog_props
@@ -234,6 +235,7 @@ def fighter_edit_props(request, context, host):
         "renameDialog": context["rename_dialog"],
         "ratingDialog": context["rating_dialog"],
         "equipmentDialog": _equipment_dialog(request, context, host),
+        "departureDialog": editor_departure(request, miniature),
         "statusDialog": status_dialog_props(request, miniature),
         "counterDialog": _counter_dialog(request, miniature),
         "csrfToken": get_token(request),

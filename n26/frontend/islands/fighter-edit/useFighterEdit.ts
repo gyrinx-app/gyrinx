@@ -169,6 +169,7 @@ function withoutDialogs(page: FighterEditProps): FighterEditProps {
         renameDialog: null,
         ratingDialog: null,
         statusDialog: null,
+        departureDialog: null,
     };
 }
 
@@ -243,6 +244,10 @@ export function useFighterEdit(initial: FighterEditProps) {
                     !object(payload) ||
                     !object(payload.page) ||
                     payload.page.id !== initial.id ||
+                    (new URL(href, location.href).searchParams.has(
+                        "departure",
+                    ) &&
+                        !object(payload.page.departureDialog)) ||
                     !isModelCard(payload.page.card) ||
                     payload.page.recoveryKey !== initial.recoveryKey ||
                     payload.page.gangId !== initial.gangId ||

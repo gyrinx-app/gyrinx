@@ -32,6 +32,7 @@ import {
     RulePicker,
     SkillPicker,
 } from "./Fields";
+import { DepartureDialog } from "../../departure/DepartureDialog";
 import { StatusDialog } from "../../ui/StatusDialog";
 import type { FighterEditProps } from "./types";
 import { useFighterEdit } from "./useFighterEdit";
@@ -53,6 +54,7 @@ const dialogKeys = [
     "counter",
     "status",
     "ransom",
+    "departure",
     ...equipmentKinds,
 ];
 const labelByAct: Record<string, string> = {
@@ -195,6 +197,17 @@ export function FighterEdit(initial: FighterEditProps) {
             href = here.pathname + here.search;
         } else if (ownHref(page.card.stored.baseRatingHref)) {
             here.searchParams.set("rating", "1");
+            href = here.pathname + here.search;
+        } else if (
+            url.pathname === page.gangHref &&
+            (url.searchParams.get("refund") === page.id ||
+                url.searchParams.get("delete") === page.id)
+        ) {
+            const kind =
+                url.searchParams.get("refund") === page.id
+                    ? "refund"
+                    : "delete";
+            here.searchParams.set("departure", kind);
             href = here.pathname + here.search;
         } else if (
             url.pathname === page.gangHref &&
@@ -664,6 +677,12 @@ export function FighterEdit(initial: FighterEditProps) {
                         returnFocusId={
                             returnFocusId ?? `n26-rating-pencil-${page.id}`
                         }
+                    />
+                ) : page.departureDialog && !recovery ? (
+                    <DepartureDialog
+                        data={page.departureDialog}
+                        onDismiss={dismiss}
+                        returnFocusId={returnFocusId}
                     />
                 ) : page.statusDialog ? (
                     <StatusDialog

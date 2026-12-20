@@ -942,6 +942,26 @@ class TestAGangFoundedWithNoBudget:
         # names no figure rather than promising a zero.
         assert leaving["stash_label"] == "Stash their kit, then refund"
 
+    @pytest.mark.parametrize("kit, spent", [("with", 0), ("stash", 3)])
+    def test_reviewed_model_refund_counts_only_returned_points(
+        self, client, gang, leader, plate, kit, spent
+    ):
+        from n26.core.reconcile import assert_reconciled, trade_points_spent_for
+
+        url = reverse("n26-gang", args=[gang.pk])
+        page = client.get(url, {"refund": str(leader.pk)}).context["leaving"][
+            "workflow"
+        ]
+        assert page["offer"]["full"] == "3 trade points"
+        assert page["offer"]["partial"] == ""
+        body = {"request_key": page["offer"]["requestKey"], "kit": kit}
+        saved = client.post(page["commandHref"], body)
+        assert saved.status_code == 200
+        assert client.post(page["commandHref"], body).json() == saved.json()
+        gang.refresh_from_db()
+        assert trade_points_spent_for(gang.open_activity(FOUNDING)) == spent
+        assert_reconciled(gang)
+
     def test_refunding_the_model_returns_their_trade_points(
         self, client, gang, leader, plate
     ):

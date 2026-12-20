@@ -24,6 +24,7 @@ from n26.core.status import Status
 from n26.core.status import explains as status_explains
 from n26.core.views.changelog import CHANGELOG_TAG, changelog_entries
 from n26.core.views.creation import attempt, complete, creation_page, render_creation
+from n26.core.views.departure import departure_messages, dismiss
 from n26.core.views.permissions import (
     _any_gang_or_404,
     _own_gang_or_404,
@@ -318,7 +319,7 @@ def gang_sheet(request, pk):
     from n26.core.views.skills import link_skills
 
     gang = _any_gang_or_404(request, pk)
-    yours = gang.owner_id == getattr(request.user, "id", None)
+    yours = request.user.is_authenticated and gang.owner_id == request.user.pk
     at = reverse("n26-gang", args=[gang.pk])
     # Use the fixed back=edit destination rather than accepting a submitted status URL.
     status_back = "edit" if request.GET.get("back") == "edit" else ""
@@ -496,6 +497,7 @@ def gang_sheet(request, pk):
             "card_mode": "gang" if yours else "view",
             "renaming": renaming,
             "leaving": leaving,
+            **departure_messages(request, leaving),
             "sheet_confirmation": {
                 "data": status_confirmation,
                 "csrfToken": get_token(request),
@@ -715,142 +717,40 @@ def _kit_roots(miniature):
 
 
 def _leaving(request, gang):
-    """Build delete or refund confirmation from the shared departure calculation.
-
-    Show complete and stash-first returns, including founding trade points.
-    Unlimited-credit gangs with no refundable points use deletion wording.
-    """
-    from n26.core.departure import departure_for
-    from n26.core.operations import Refusal
-    from n26.core.owned_actions import refund_words
+    """Use one confirmation for the editor and existing gang-sheet links."""
+    from n26.core.departure_display import confirmation, departure_props
+    from n26.core.model_choice_recovery import target_for
 
     for kind in ("delete", "refund"):
-        miniature = _fighter_named(request, gang, kind)
-        if miniature is not None:
-            break
-    else:
-        return None
+        if miniature := _fighter_named(request, gang, kind):
+            return confirmation(request, miniature, kind)
 
-    try:
-        departure = departure_for(miniature)
-    except Refusal as refusal:
-        messages.error(request, str(refusal))
-        return None
-    full_paid, full_points = departure.refund
-    fighter_paid, fighter_points = departure.stash_refund
-    # Use deletion wording when an unlimited-credit departure returns no founding points.
-    if kind == "refund" and gang.starting_credits is None and not full_points:
-        kind = "delete"
-
-    return {
-        "kind": kind,
-        "miniature": miniature,
-        "purchase": (
-            str(departure.anchor.assignable)
-            if departure.anchor.pk != miniature.membership_id
-            else ""
-        ),
-        "models": ", ".join(model.name for model in departure.models),
-        # Read refunds before archiving because archived assignments are excluded from refund totals.
-        "full_returned": refund_words(gang, full_paid, full_points),
-        "stash_label": _stash_label(gang, kind, fighter_paid, fighter_points),
-        "stashable": bool(departure.stashable),
-    }
-
-
-def _stash_label(gang, kind, paid, trade_points):
-    """Name the stash-first departure option and any remaining refundable payment."""
-    from n26.core.owned_actions import refund_words, refunded_credits
-
-    if kind != "refund":
-        return "Stash their kit, then delete"
-    if refunded_credits(gang, paid) or trade_points:
-        return f"Stash kit, refund {refund_words(gang, paid, trade_points)}"
-    return "Stash their kit, then refund"
+    # A response lost after removal needs the original request key in this
+    # browser. Never turn a missing member into an editable confirmation.
+    for kind in ("delete", "refund"):
+        if pk := request.GET.get(kind):
+            target = target_for(pk, request.user, action="departure")
+            if target and target.gang.pk == gang.pk:
+                return {
+                    "removed": pk,
+                    "workflow": departure_props(
+                        request,
+                        gang,
+                        pk,
+                        reason="This model has already left the roster.",
+                    ),
+                }
+    return None
 
 
 @login_required
 def delete_fighter(request, pk):
-    """Remove the model through its shared departure flow without refunding payment."""
-    return _dismiss(request, pk, kind="delete")
+    return dismiss(request, pk, "delete")
 
 
 @login_required
 def refund_fighter(request, pk):
-    """Refund the model through its shared departure flow using recorded payments."""
-    return _dismiss(request, pk, kind="refund")
-
-
-def _dismiss(request, pk, kind):
-    """Perform a confirmed departure using its current purchase roots.
-
-    GET redirects to confirmation. Under the gang lock, recalculate departure,
-    optionally stash paid equipment and then remove or refund the remaining roots.
-    Any refusal rolls back the entire move and departure.
-    """
-    from n26.analytics import EventVerb, N26Noun, record
-    from n26.core.departure import departure_for
-    from n26.core.operations import Refusal, operation
-    from n26.core.owned_actions import refund_words, refunded_credits
-    from n26.core.views.permissions import _own_miniature_or_404
-
-    miniature = _own_miniature_or_404(request, pk)
-    gang = miniature.gang
-    sheet_url = reverse("n26-gang", args=[gang.pk])
-    if request.method != "POST":
-        return redirect(f"{sheet_url}?{kind}={miniature.pk}")
-
-    was = miniature.name
-    stash_kit = request.POST.get("kit") == "stash"
-    try:
-        with operation(gang, actor=request.user) as op:
-            # Recalculate the purchase scope under the gang lock before departure.
-            miniature.refresh_from_db()
-            departure = departure_for(miniature)
-            moved = 0
-            if stash_kit:
-                for root in departure.stashable:
-                    op.move(root, gang.stash, note=f"{was} left it behind")
-                    moved += 1
-                departure = departure_for(miniature)
-            # Read refunds before archiving because archived assignments are excluded from refund totals.
-            paid_back = points_back = 0
-            if (
-                kind == "refund"
-                and gang.starting_credits is None
-                and not departure.refund[1]
-            ):
-                kind = "delete"
-            if kind == "refund":
-                paid_back, points_back = departure.refund
-            act = op.refund if kind == "refund" else op.remove
-            for root in departure.roots:
-                act(root)
-    except Refusal as refusal:
-        messages.error(request, str(refusal))
-        return redirect(sheet_url)
-
-    record(
-        request,
-        N26Noun.MODEL,
-        EventVerb.DELETE,
-        miniature,
-        kind=kind,
-        kit="stash" if stash_kit else "with",
-        refunded=paid_back,
-        trade_points=points_back,
-    )
-    stashed = f" Their kit is in the stash ({moved} line{'s' if moved != 1 else ''})."
-    # Calculate the final refund after stashing gear, whose payments remain with the gang.
-    if kind == "refund" and (refunded_credits(gang, paid_back) or points_back):
-        messages.success(
-            request,
-            f"Refunded {was} — {refund_words(gang, paid_back, points_back)} back."
-            + (stashed if moved else ""),
-        )
-    else:
-        messages.success(request, f"Deleted {was}." + (stashed if moved else ""))
-    return redirect(sheet_url)
+    return dismiss(request, pk, "refund")
 
 
 def _confirmation_receipt(request, gang, miniature, kind):

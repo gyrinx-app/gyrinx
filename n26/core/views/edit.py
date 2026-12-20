@@ -704,6 +704,18 @@ def edit_fighter(request, pk):
     except Http404:
         if as_json and request.method == "POST" and act in CARD_ACTIONS:
             return recall_card_command(request, pk, act)
+        if (
+            not as_json
+            and request.method == "GET"
+            and request.GET.get("departure") in ("delete", "refund")
+        ):
+            from n26.core.model_choice_recovery import target_for
+
+            if target := target_for(pk, request.user, action="departure"):
+                kind = "refund" if request.GET["departure"] == "refund" else "delete"
+                return redirect(
+                    reverse("n26-gang", args=[target.gang.pk], query={kind: pk})
+                )
         if not as_json and request.method == "GET" and request.GET.get("recover"):
             return recall_card_receipt(request, pk)
         raise
