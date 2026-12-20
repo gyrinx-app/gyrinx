@@ -868,6 +868,9 @@ def capture(context, server, directory, theme, gang, campaign):
                 page.locator("#demo-menu").get_by_role(
                     "link", name="Cotton", exact=True
                 ).click()
+                # Cotton opens a new document. Its rows can be visible before
+                # the stylesheet lays out the five figures.
+                page.wait_for_load_state()
                 expect(
                     page.locator("#demo-menu [data-record-row]").first
                 ).to_be_visible()
