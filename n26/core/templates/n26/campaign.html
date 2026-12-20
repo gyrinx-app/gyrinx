@@ -1,10 +1,13 @@
 {% extends "n26/layouts/base.html" %}
-{% load navigation action_menu react %}
+{% load navigation action_menu react static %}
 {% comment %}
 Render the campaign sheet from n26.core.render.render_campaign and add permission-
 checked action URLs. The gallery preview uses designsystem/shell/campaign.html.
 {% endcomment %}
 {% block head_title %}{{ campaign.name }}{% endblock head_title %}
+{% block extra_head %}
+    <script src="{% static 'n26/campaign-position.js' %}"></script>
+{% endblock extra_head %}
 {% block nav_switcher %}
     {% campaign_switcher campaign as campaign_switcher_ %}
     <c-n26.quick-switcher.of :switcher="campaign_switcher_" hotkey="f" />
@@ -15,6 +18,8 @@ checked action URLs. The gallery preview uses designsystem/shell/campaign.html.
 {% block content %}
     <c-n26.view.campaign-sheet :sheet="sheet"
                                :activity="activity"
+                               :section_nav="section_nav"
+                               :setup_complete="setup_complete"
                                edit_href="{% if yours %}{% url 'n26-edit-campaign' campaign.pk %}{% endif %}"
                                log_href="{{ log_href }}">
         {% if invitations %}
@@ -36,6 +41,25 @@ checked action URLs. The gallery preview uses designsystem/shell/campaign.html.
         {% if cycle_summary and cycle_summary.name %}
             <c-slot name="cycle_summary">
                 {% include "n26/includes/campaign_cycle_summary.html" %}
+            </c-slot>
+            <c-slot name="cycle_details">
+                <div class="min-w-0 space-y-1 text-sm">
+                    <p class="text-muted">
+                        {% if cycle_summary.mode == "repeating" %}
+                            Repeating schedule
+                        {% else %}
+                            Fixed schedule
+                        {% endif %}
+                        {% if cycle_summary.order and not numbered_cycle %}
+                            · Cycle {{ cycle_summary.order }}{% if cycle_summary.cycle_limit %} of {{ cycle_summary.cycle_limit }}{% endif %}
+                        {% endif %}
+                    </p>
+                    {% if cycle_summary.phase_position and not cycle_summary.complete %}
+                        <p class="tabular-nums">
+                            Cycle {{ cycle_summary.phase_position }}{% if cycle_summary.phase_count %} of {{ cycle_summary.phase_count }}{% endif %} in this phase
+                        </p>
+                    {% endif %}
+                </div>
             </c-slot>
         {% endif %}
         <c-slot name="breadcrumb">
@@ -68,7 +92,7 @@ checked action URLs. The gallery preview uses designsystem/shell/campaign.html.
                                  variant="primary"
                                  href="{% url 'n26-campaign-add-battle' campaign.pk %}">Record a battle</c-ui.button>
                 {% endif %}
-                <c-n26.button-group>
+                <c-n26.button-group class="ml-auto sm:ml-0">
                     {% if yours %}
                         <c-ui.button size="sm"
                                      variant="default"
@@ -192,7 +216,13 @@ checked action URLs. The gallery preview uses designsystem/shell/campaign.html.
                                             class="n26-row-link mr-auto font-medium">{{ battle.title }}</c-n26.link>
                                 <time class="text-xs tabular-nums text-muted"
                                       datetime="{{ battle.date|date:'Y-m-d' }}">{{ battle.date|date:"j M Y" }}</time>
-                                <span class="text-xs text-muted">{{ battle.result_label }}</span>
+                                <span class="text-xs text-muted">
+                                    {% if battle.result == "not_recorded" %}
+                                        No outcome yet
+                                    {% else %}
+                                        {{ battle.result_label }}
+                                    {% endif %}
+                                </span>
                             </div>
                             <ul class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted">
                                 {% for gang, won in battle.gang_outcomes %}

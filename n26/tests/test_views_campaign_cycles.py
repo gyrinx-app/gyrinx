@@ -1111,7 +1111,11 @@ class TestDisplayReads:
             "html.parser",
         )
         card = page.select_one("#campaign-cycle-summary")
-        assert "Cycle 1 of 3 in this phase" in card.get_text(" ", strip=True)
+        assert "Cycle 1 of 7" in card.get_text(" ", strip=True)
+        details = page.select_one("#campaign-overview details")
+        assert not details.has_attr("open")
+        assert "Cycle 1 of 3 in this phase" in details.get_text(" ", strip=True)
+        assert "Fixed schedule" in details.get_text(" ", strip=True)
         assert not card.select_one('[aria-label="Edit campaign schedule"]')
 
     @pytest.mark.parametrize("configured", ["repeating"], indirect=True)

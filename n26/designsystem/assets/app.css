@@ -1358,9 +1358,14 @@ dialog:modal {
 }
 
 /* Override the standalone section offset only inside a page with a
-   section bar. Its height can change with text zoom and orientation. */
+   section bar. A menu scrolls independently of those sticky bars. */
 .n26-section-page
-    :is(section[id], [id][tabindex="-1"], #n26-campaign-state, [id^="model-"]),
+    :is(
+        section[id],
+        [id][tabindex="-1"],
+        #n26-campaign-state,
+        [id^="model-"]
+    ):not([role="menu"] *),
 .n26-section-page
     :is(
         a[href],
@@ -1372,7 +1377,7 @@ dialog:modal {
         [tabindex="0"],
         .overflow-x-auto,
         .overflow-auto
-    ):not(.n26-section-nav *) {
+    ):not(.n26-section-nav *, [role="menu"] *) {
     scroll-margin-top: calc(
         var(--n26-sticky-top, 0px) + var(--n26-section-height, 2.75rem) + 1rem
     );

@@ -22,6 +22,13 @@ test("dismissal stays with its campaign and completion preserves management link
             .getByRole("link", { name: "Set up phases & cycles" })
             .getAttribute("href"),
     ).toBe("/cycles/");
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    const completed = screen.getByRole("button", {
+        name: "1 done. Show completed setup steps",
+    });
+    expect(completed.getAttribute("aria-expanded")).toBe("false");
+    await userEvent.click(completed);
+    expect(completed.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByLabelText("Complete")).toBeTruthy();
     expect(
         screen.getByRole("heading", { name: "Campaign setup", level: 2 }),
@@ -36,15 +43,26 @@ test("dismissal stays with its campaign and completion preserves management link
     await userEvent.click(
         screen.getByRole("button", { name: "Dismiss setup checklist" }),
     );
-    expect(view.container.childElementCount).toBe(0);
+    expect(screen.queryByRole("region", { name: "Campaign setup" })).toBeNull();
+    expect(
+        screen.getByRole("button", { name: "Show campaign setup" }),
+    ).toBeTruthy();
     view.unmount();
     const second = render(
         <CampaignSetup
             {...props}
+            insideDetails
             items={props.items.map((item) => ({ ...item, complete: true }))}
         />,
     );
-    expect(second.container.childElementCount).toBe(0);
+    await userEvent.click(
+        screen.getByRole("button", { name: "Show campaign setup" }),
+    );
+    expect(screen.getAllByRole("listitem")).toHaveLength(props.items.length);
+    expect(localStorage.getItem(props.storageKey)).toBeNull();
+    await userEvent.click(
+        screen.getByRole("button", { name: "Dismiss setup checklist" }),
+    );
     second.rerender(
         <CampaignSetup {...props} key="other" storageKey="actor:campaign-b" />,
     );

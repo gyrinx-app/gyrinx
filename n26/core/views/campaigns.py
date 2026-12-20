@@ -223,6 +223,14 @@ def campaign(request, pk):
     from n26.core.campaign_setup import setup_checklist
 
     cycle_summary = dashboard_summary(found, request.user)
+    setup = setup_checklist(found, sheet, players, cycle_summary, actor=request.user)
+    if setup is not None:
+        setup["insideDetails"] = setup["completed"] == len(setup["items"])
+    cycle_start_format = "j M Y"
+    if cycle_summary and cycle_summary.starts_on and cycle_summary.ends_on:
+        start, end = cycle_summary.starts_on, cycle_summary.ends_on
+        if start.year == end.year:
+            cycle_start_format = "j" if start.month == end.month else "j M"
     return render(
         request,
         "n26/campaign.html",
@@ -232,8 +240,21 @@ def campaign(request, pk):
             "post_cycle_links": post_cycle_links(request.user, campaign=found),
             "post_cycle_open": request.GET.get("post_cycle") == "open",
             "cycle_summary": cycle_summary,
-            "campaign_setup": setup_checklist(
-                found, sheet, players, cycle_summary, actor=request.user
+            "cycle_start_format": cycle_start_format,
+            "campaign_setup": setup,
+            "setup_complete": bool(setup and setup["insideDetails"]),
+            "section_nav": {
+                "label": "Campaign sections",
+                "items": [
+                    {"id": "gangs", "label": "Gangs"},
+                    {"id": "battles", "label": "Battles"},
+                    {"id": "assets", "label": "Assets"},
+                    {"id": "log", "label": "Log"},
+                    {"id": "players", "label": "Players"},
+                ],
+            },
+            "numbered_cycle": bool(
+                cycle_summary and cycle_summary.name == f"Cycle {cycle_summary.order}"
             ),
             "yours": yours,
             "log_href": reverse("n26-campaign-log", args=[found.pk]),

@@ -15,6 +15,7 @@ def test_setup_uses_existing_facts_and_hides_cycle_actions_when_flag_is_closed()
     )
     players = [Facts(state="invited")]
     closed = setup_checklist(campaign, sheet, players, None, actor=actor)
+    assert closed["completed"] == 3
     assert [item["complete"] for item in closed["items"]] == [True, True, True, False]
     assert "Set up phases & cycles" not in [item["label"] for item in closed["items"]]
     cycles = Facts(setup_href="/setup/", schedule_href="/cycles/")

@@ -3,31 +3,38 @@
      class="contents"
      {% if redrawn %}hx-swap-oob="true"{% endif %}>
     {% react_host "campaign-setup" campaign_setup class="md:col-span-2 empty:hidden" %}
-        <c-ui.card>
+        <c-ui.card padding="sm">
             <c-n26.layout element="section" aria-label="Campaign setup">
-                <c-n26.typography element="h2" variant="section">
-                    Campaign setup
-                </c-n26.typography>
-                <ul class="flex flex-col gap-y-2 md:flex-row md:flex-wrap md:gap-x-6">
-                    {% for item in campaign_setup.items %}
-                        <li class="flex items-center gap-2">
-                            {% if item.complete %}
-                                <c-n26.icon name="circle-check"
-                                            class="size-4 shrink-0 text-accent"
-                                            label="Complete" />
-                            {% else %}
-                                <c-n26.icon name="circle" class="size-4 shrink-0 text-muted" label="To do" />
-                            {% endif %}
-                            <c-n26.typography element="span" variant="small">
-                                <c-n26.link href="{{ item.href }}"
-                                            tone="{% if item.complete %}muted{% else %}accent{% endif %}"
-                                            class="inline-flex min-h-6 items-center">
-                                    {{ item.label }}
-                                </c-n26.link>
-                            </c-n26.typography>
-                        </li>
-                    {% endfor %}
-                </ul>
+                <c-n26.layout variant="split">
+                    <c-n26.typography element="h2" variant="section">
+                        Campaign setup
+                    </c-n26.typography>
+                    {% if campaign_setup.completed and not campaign_setup.insideDetails %}
+                        <span class="border border-transparent py-1.5 text-sm text-muted">{{ campaign_setup.completed }} done</span>
+                    {% endif %}
+                </c-n26.layout>
+                {% if not redrawn or campaign_setup.completed < campaign_setup.items|length %}
+                    <ul class="flex flex-col gap-y-2 md:flex-row md:flex-wrap md:gap-x-6">
+                        {% for item in campaign_setup.items %}
+                            <li class="{% if item.complete and not campaign_setup.insideDetails %}hidden{% else %}flex items-center gap-2{% endif %}">
+                                {% if item.complete %}
+                                    <c-n26.icon name="circle-check"
+                                                class="size-4 shrink-0 text-accent"
+                                                label="Complete" />
+                                {% else %}
+                                    <c-n26.icon name="circle" class="size-4 shrink-0 text-muted" label="To do" />
+                                {% endif %}
+                                <c-n26.typography element="span" variant="small">
+                                    <c-n26.link href="{{ item.href }}"
+                                                tone="{% if item.complete %}muted{% else %}accent{% endif %}"
+                                                class="inline-flex min-h-6 items-center">
+                                        {{ item.label }}
+                                    </c-n26.link>
+                                </c-n26.typography>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
             </c-n26.layout>
         </c-ui.card>
     {% endreact_host %}

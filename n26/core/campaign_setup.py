@@ -52,4 +52,5 @@ def setup_checklist(campaign, sheet, players, cycles, *, actor):
     return {
         "storageKey": f"n26:campaign-setup:{actor.pk}:{campaign.pk}",
         "items": items,
+        "completed": sum(1 for item in items if item["complete"]),
     }
