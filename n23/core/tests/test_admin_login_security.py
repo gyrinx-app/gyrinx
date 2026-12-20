@@ -47,6 +47,14 @@ def enable_totp(user):
     return secret
 
 
+@pytest.fixture
+def fixed_totp_time():
+    """Keep code generation and verification in the same 30-second window."""
+    with patch.object(totp_auth, "time") as clock:
+        clock.time.return_value = 1_800_000_000
+        yield
+
+
 def totp_code(secret):
     counter = next(totp_auth.yield_hotp_counters_from_time())
     return totp_auth.format_hotp_value(totp_auth.hotp_value(secret, counter))
@@ -250,7 +258,7 @@ def test_mfa_records_without_a_user_binding_do_not_open_the_admin(staff_user):
 
 @override_settings(ADMIN_REQUIRE_MFA=True)
 @pytest.mark.django_db
-def test_passing_the_challenge_opens_the_admin(staff_user):
+def test_passing_the_challenge_opens_the_admin(staff_user, fixed_totp_time):
     secret = enable_totp(staff_user)
     client = Client()
     client.force_login(staff_user)
@@ -294,7 +302,7 @@ def test_gate_can_be_switched_off_for_local_development(staff_user):
 @override_settings(ADMIN_REQUIRE_MFA=True)
 @pytest.mark.django_db
 def test_signing_in_for_the_admin_goes_through_the_full_allauth_flow(
-    staff_user, pass_captcha
+    staff_user, pass_captcha, fixed_totp_time
 ):
     secret = enable_totp(staff_user)
     client = Client()
