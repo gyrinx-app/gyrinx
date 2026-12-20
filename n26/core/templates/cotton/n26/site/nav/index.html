@@ -96,12 +96,18 @@ The drawer's root is display:contents, so the burger sits in this row. The panel
                                dark:text-ink-300 dark:hover:bg-ink-800">
                     <c-n26.icon name="menu" class="size-5" />
                 </button>
-                <c-slot name="header">
-                    <a href="{{ href }}" class="n26-site-brand focus-ring">
-                        {% if logo %}{{ logo }}{% endif %}
-                        {% if title %}<span>{{ title }}</span>{% endif %}
-                    </a>
-                    {% if brand_actions.strip %}{{ brand_actions }}{% endif %}
+                {# A custom header would replace the title that names the dialog. #}
+                <c-slot name="title">
+                    <span class="sr-only">Navigation menu</span>
+                </c-slot>
+                <c-slot name="description">
+                    <span class="-mt-0.5 flex items-center gap-2 text-base">
+                        <a href="{{ href }}" class="n26-site-brand focus-ring">
+                            {% if logo %}{{ logo }}{% endif %}
+                            {% if title %}<span>{{ title }}</span>{% endif %}
+                        </a>
+                        {% if brand_actions.strip %}{{ brand_actions }}{% endif %}
+                    </span>
                 </c-slot>
                 <c-slot name="content">
 
@@ -112,7 +118,7 @@ The drawer's root is display:contents, so the burger sits in this row. The panel
                                 [&>a]:text-ink-700 dark:[&>a]:text-ink-300
                                 [&>a:hover]:bg-ink-100 dark:[&>a:hover]:bg-ink-800
                                 [&>.is-current]:font-medium
-                                [&>.is-current]:text-accent
+                                [&>.is-current]:text-accent-text dark:[&>.is-current]:text-accent
                                 [&>span]:flex [&>span]:items-center [&>span]:gap-2
                                 [&>span]:px-3 [&>span]:py-2 [&>span]:text-sm
                                 [&>span]:text-ink-400 dark:[&>span]:text-ink-500">{{ slot }}</nav>

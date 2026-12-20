@@ -563,7 +563,9 @@ def check_gallery(page, name):
         trigger.press("Enter")
         # The fixed drawer lives outside the sample. Its last link must fit
         # without scrolling through a strip the height of the closed bar.
-        last = frame.get_by_role("dialog").get_by_role("link").last
+        drawer = frame.get_by_role("dialog")
+        expect(drawer).to_have_accessible_name("Navigation menu")
+        last = drawer.get_by_role("link").last
         expect(last).to_be_in_viewport(ratio=1)
         page.keyboard.press("Escape")
         expect(last).to_be_hidden()
@@ -1001,7 +1003,18 @@ def check_guest_nav_demo(context, server, directory, theme):
         client, content = header.evaluate("el => [el.clientWidth, el.scrollWidth]")
         assert content <= client, (width, client, content)
     header.get_by_role("button", name="Open navigation menu").click()
-    expect(page.get_by_role("link", name="Campaigns", exact=True)).to_be_visible()
+    drawer = page.get_by_role("dialog")
+    expect(drawer.get_by_role("link", name="Campaigns", exact=True)).to_be_visible()
+    expect(drawer.get_by_role("link", name="Gyrinx", exact=True)).to_be_visible()
+    # The drawer opens outside the demo canvas measured on page load.
+    current = drawer.get_by_role("link", name="Home", exact=True)
+    expect(current).to_have_attribute("aria-current", "page")
+    expect(current).to_be_in_viewport(ratio=1)
+    failures = current.evaluate("""async link => {
+        const {violations, incomplete} = await axe.run(link, {runOnly: ["color-contrast"]});
+        return [...violations, ...incomplete].flatMap(v => v.nodes.map(node => node.failureSummary));
+    }""")
+    assert not failures, failures
     page.close()
 
 
