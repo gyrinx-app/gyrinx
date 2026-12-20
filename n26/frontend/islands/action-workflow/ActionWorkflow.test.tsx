@@ -1722,6 +1722,35 @@ test("submits the fighter selected for a model check as a visible form field", (
     ).toBe("mara");
 });
 
+test("a check can require explicit confirmation of the only eligible fighter", () => {
+    render(
+        <ActionWorkflow
+            {...props}
+            fields={["selection"]}
+            hiddenFields={[]}
+            values={{ ...props.values, selection: "" }}
+            facts={{
+                ...props.facts,
+                stage: "choose",
+                roll: null,
+                requireTargetSelection: true,
+                modelChoices: [
+                    {
+                        value: "rook",
+                        label: "Rook",
+                        profile: "Leader",
+                        details: [],
+                    },
+                ],
+            }}
+        />,
+    );
+    const radio = screen.getByRole("radio", { name: /Rook/ });
+    expect((radio as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(radio);
+    expect((radio as HTMLInputElement).checked).toBe(true);
+});
+
 test("medical decisions update the receipt before choosing what happens to equipment", async () => {
     render(
         <ActionWorkflow

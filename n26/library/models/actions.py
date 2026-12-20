@@ -1001,6 +1001,11 @@ class ModelCheck(Content):
     model_type = models.ForeignKey("library.ProfileType", on_delete=models.PROTECT)
     subtypes = models.ManyToManyField("library.Subtype", blank=True)
     exclude_recovery = models.BooleanField(default=False)
+    require_target_selection = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Ask the player to select a fighter even when only one qualifies.",
+    )
     stat = models.ForeignKey("library.Stat", on_delete=models.PROTECT)
     counter = models.ForeignKey(
         "library.Counter", on_delete=models.PROTECT, null=True, blank=True

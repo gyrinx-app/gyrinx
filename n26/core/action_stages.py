@@ -1789,9 +1789,11 @@ def _choose_model(command, fighter, record, *, start=None, start_form=None):
     patients, folds = model_checks.candidates(record, config)
     choices = [(str(patient.pk), patient.name) for patient in patients]
     care = getattr(config, "medical_care", None)
+    deliberate = isinstance(config, ModelCheck) and config.require_target_selection
     if (
         start
         and not care
+        and not deliberate
         and (
             (not command.submitted and len(choices) == 1) or command.data.get("review")
         )
@@ -1812,7 +1814,7 @@ def _choose_model(command, fighter, record, *, start=None, start_form=None):
     form_class = MedicalSelectionForm if care else ActionSelectionForm
     initial = {
         "selection": record.terms.get(
-            "subject", choices[0][0] if len(choices) == 1 else ""
+            "subject", choices[0][0] if not deliberate and len(choices) == 1 else ""
         )
     }
     if care:
@@ -1855,6 +1857,7 @@ def _choose_model(command, fighter, record, *, start=None, start_form=None):
         form=form,
         medical_options=options(record, care) if care else None,
         model_choices=fighter_choices(record, patients, folds=folds),
+        require_target_selection=deliberate,
         submit_label="Review" if choices else "",
         submit_variant="primary",
     )

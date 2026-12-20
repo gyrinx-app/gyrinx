@@ -326,7 +326,12 @@ def _outcome(spec, *, warn_selected_fighter):
     elif kind == "model_check":
         subtypes = spec.get("targetSubtypes", [])
         exclude = spec.get("excludeRecovery", False)
-        if not isinstance(subtypes, list) or not isinstance(exclude, bool):
+        deliberate = spec.get("requireTargetSelection", False)
+        if (
+            not isinstance(subtypes, list)
+            or not isinstance(exclude, bool)
+            or not isinstance(deliberate, bool)
+        ):
             raise ValidationError("Choose valid target fighter requirements.")
         if spec.get("checkMode", "counter") == "fighter":
             changes = {
@@ -359,6 +364,7 @@ def _outcome(spec, *, warn_selected_fighter):
             _choice(Stat, spec.get("checkStat"), "characteristic"),
             subtypes=[_choice(Subtype, key, "subtype") for key in subtypes],
             exclude_recovery=exclude,
+            require_target_selection=deliberate,
             **changes,
         )
     elif kind == "collect_boon":

@@ -56,7 +56,24 @@ def _profile_data(profile):
     )
 
 
-def branch(record, patient, result):
+def _conversion_change(plan, profile, fold, stat, delta):
+    from n26.core.render import _shape_of
+
+    # A retained modifier or a removed injury can change the final value.
+    # Show the signed award alone when we cannot predict the whole stat.
+    if fold is not None and not fold.changes_for(stat.field_name):
+        for column in _shape_of(profile, getattr(profile, "statline", None)):
+            if column.stat_id == stat.pk and str(column.pk) in plan["new_values"]:
+                raw = fold.card.stat_overrides.get(
+                    column.pk, plan["old_values"].get(str(column.pk))
+                )
+                if raw and str(raw).isdigit():
+                    before = int(raw)
+                    return f"{stat.full_name} {before} → {stat.shift(before, delta)}"
+    return f"{stat.full_name} {delta:+d}"
+
+
+def branch(record, patient, result, *, fold=None):
     details = []
     rows = []
     summary = []
@@ -99,9 +116,10 @@ def branch(record, patient, result):
         plan["effects"] = str(result.effects_id)
         configurations = []
         plan["modifiers"] = configurations
-        for modifier in result.effects.modifiers.select_related(
+        modifiers = result.effects.modifiers.select_related(
             "changes_stat__stat"
-        ).order_by("pk"):
+        ).order_by("pk")
+        for modifier in modifiers:
             scope = modifier.scope
             configurations.append(
                 [
@@ -122,7 +140,20 @@ def branch(record, patient, result):
                     )
                     if change.stat.is_inverted:
                         delta = -delta
-                    fact(change.stat.full_name, f"{delta:+d}", separator=" ")
+                    if result.profile_id:
+                        summary.append(
+                            _conversion_change(
+                                plan,
+                                old,
+                                fold if len(modifiers) == 1 else None,
+                                change.stat,
+                                delta,
+                            )
+                            + "."
+                        )
+                        details.append(f"{change.stat.full_name} {delta:+d}")
+                    else:
+                        fact(change.stat.full_name, f"{delta:+d}", separator=" ")
             else:
                 fact("Effect", str(modifier.effect))
     if result.clear_effect_type_id:

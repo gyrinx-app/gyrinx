@@ -5553,13 +5553,20 @@ def test_death_rites_uses_authored_results_once(
             anchor,
             Pickable.objects.get(name="Eye Injury", slot_type=injury_slot.slot_type),
         )
-    review = start(action, actor)
+    choice = start(action, actor)
+    assert choice["facts"]["stage"] == "choose"
+    assert choice["facts"]["requireTargetSelection"]
+    assert not choice["values"].get("selection")
+    chosen = client.post(
+        choice["commandHref"], {**choice["values"], "selection": str(patient.pk)}
+    )
+    review = client.get(chosen.json()["nextUrl"], follow=True).context["action_props"]
     assert review["facts"]["stage"] == "review"
     passed, failed = review["facts"]["reviewChoice"]["groups"]
     assert (passed["label"], failed["label"]) == ("Pass", "Fail")
     assert destination.name in passed["summary"]
     assert failed["summary"] == f"{patient.name} dies."
-    assert {"label": "Toughness", "value": "+2"} in passed["rows"]
+    assert "Toughness 3 → 5" in passed["summary"]
     to_stash = next(
         row["value"] for row in failed["rows"] if row["label"] == "Equipment to stash"
     )
