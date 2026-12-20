@@ -311,9 +311,13 @@ class TestTheSquareOnTheGangPage:
         assert 'value="start"' not in body
         assert 'value="reopen"' not in body
 
-    def test_the_open_activity_is_badged_as_the_current_one(self, client, gang):
-        body = client.get(sheet(gang)).content.decode()
-        assert "Current action" in body
+    def test_the_open_activity_explains_founding_in_disclosure(self, client, gang):
+        page = BeautifulSoup(client.get(sheet(gang)).content, "html.parser")
+        actions = page.select_one('[role="region"][aria-label="Actions"]')
+        help_text = actions.find("details")
+        assert help_text.summary["aria-label"] == "About Spend founding TP"
+        assert "fighters with founding Trade Points" in help_text.get_text()
+        assert "Unspent Trade Points become unavailable." in help_text.get_text()
 
     def test_the_header_holds_the_title_alone(self, client, gang):
         """No menu in the header: the square's header stays the height of

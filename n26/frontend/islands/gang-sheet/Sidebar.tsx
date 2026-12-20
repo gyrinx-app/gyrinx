@@ -1,4 +1,5 @@
 import {
+    HelpPopover,
     InlineGroup,
     Text,
     SectionHeading,
@@ -44,21 +45,24 @@ function RosterActions({
             >
                 <div className="mx-4 divide-y divide-box-border">
                     {founding && (
-                        <div className="space-y-2 py-3">
-                            <SectionHeading
-                                level={3}
-                                variant="compact"
-                                className="flex items-center gap-1.5"
-                            >
-                                <FoundingMark />
-                                {founding.title}
-                            </SectionHeading>
-                            <Text as="p" variant="caption">
-                                {founding.about}
-                            </Text>
-                            <Text as="p" variant="caption">
-                                {founding.help}
-                            </Text>
+                        <div className="n26-founding-row py-3">
+                            <div className="flex min-w-0 items-center">
+                                <SectionHeading
+                                    level={3}
+                                    variant="compact"
+                                    className="flex items-center gap-1"
+                                >
+                                    <FoundingMark />
+                                    {founding.title}
+                                </SectionHeading>
+                                <HelpPopover
+                                    label={`About ${founding.title}`}
+                                    clampHeight
+                                >
+                                    <p>{founding.about}</p>
+                                    <p>{founding.help}</p>
+                                </HelpPopover>
+                            </div>
                             <Button
                                 size="xs"
                                 variant="success"

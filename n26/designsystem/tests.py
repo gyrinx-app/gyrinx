@@ -542,7 +542,7 @@ class TestTheFilterMenuPage:
 class TestTheActivitiesSquarePage:
     def test_the_gallery_page_renders_its_examples(self, reader):
         page = reader.get("/n26/design/c/activities-square/").content.decode()
-        assert "Current action" in page
+        assert "About Spend founding TP" in page
         assert "Nothing open" in page
         assert "The founding open" in page
         assert "A visit open" in page
@@ -585,11 +585,13 @@ class TestTheActivitiesSquarePage:
             ]
             assert len(history) == 1
             assert "Recent history" not in square.get_text()
-        assert "Current action" in combined.get_text()
+        assert combined.find("summary", attrs={"aria-label": "About Spend founding TP"})
         assert "Pay ransom" in combined.get_text()
         assert "Clean House" in combined.get_text()
         for square in (standalone, no_history):
-            assert "Current action" not in square.get_text()
+            assert not square.find(
+                "summary", attrs={"aria-label": "About Spend founding TP"}
+            )
             assert square.find("form") is None
         assert "No history for this gang yet." not in no_history.get_text()
 
