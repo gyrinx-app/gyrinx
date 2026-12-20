@@ -202,8 +202,9 @@ test("a spent action links both fighters to the same result and leaves an except
             name: "Start Train for Mara",
         }).disabled,
     ).toBe(false);
-    await user.click(screen.getByRole("button", { name: "Never mind" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.getByText("View Flint’s result")).toBeTruthy();
 });
 
 test("a fighter keeps all results beside a remaining additional use", async () => {

@@ -991,6 +991,59 @@ def test_repeat_migration_only_matches_the_previous_exception(homebrew):
     assert not Action.objects.get(pk=old.pk).allow_repeat_in_cycle
 
 
+def test_ritual_verdict_migration_leaves_custom_results_alone(
+    default_pack, homebrew, make_profile
+):
+    from importlib import import_module
+    from types import SimpleNamespace
+
+    from django.db import connection
+
+    from gyrinx.historical_state import historical_state
+    from n26.library import authoring
+
+    replacement = make_profile("Spawn")
+
+    def roll(name, pack, key):
+        table = authoring.roll_for_result(
+            "2d6",
+            [],
+            [
+                ("Unworthy", [{"low": None, "high": 2}], [], "clear", replacement, []),
+                ("No answer", [{"low": 3, "high": 8}], [], "", None, []),
+                ("Heeded", [{"low": 9, "high": None}], [], "set", None, []),
+            ],
+            pack=pack,
+        )
+        action = authoring.create_action(
+            name,
+            "post_cycle",
+            pack=pack,
+            outcomes=[authoring.create_outcome(name, table, pack=pack)],
+        )
+        if key:
+            authoring.revise(action, foundation_key=key)
+        return table
+
+    standard = roll("Call the gods", default_pack, "lead-ritual")
+    unrelated = roll("Lead Ritual", default_pack, None)
+    custom = roll("Lead Ritual", homebrew, "lead-ritual")
+    node = "0154_roll_result_verdict"
+    migration = import_module(f"n26.library.migrations.{node}")
+    apps = historical_state([("library", node)]).apps
+    migration.label_ritual_results(apps, SimpleNamespace(connection=connection))
+    assert dict(standard.results.values_list("name", "verdict")) == {
+        "Unworthy": "failure",
+        "No answer": "",
+        "Heeded": "success",
+    }
+    authoring.revise(standard.results.get(name="Heeded"), verdict="failure")
+    migration.label_ritual_results(apps, SimpleNamespace(connection=connection))
+    assert standard.results.get(name="Heeded").verdict == "failure"
+    assert not custom.results.exclude(verdict="").exists()
+    assert not unrelated.results.exclude(verdict="").exists()
+
+
 def test_existing_bionics_and_unseeded_death_rites_with_catalogue(
     default_pack, make_profile
 ):

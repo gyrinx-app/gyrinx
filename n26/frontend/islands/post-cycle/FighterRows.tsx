@@ -198,7 +198,7 @@ export function FighterRows({
                             disabled={pending !== null}
                             onClick={() => showAll(false)}
                         >
-                            Never mind
+                            Cancel
                         </Button>
                     )}
                 </>

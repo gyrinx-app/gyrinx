@@ -240,7 +240,19 @@ Corrupted variant. Its outcome records participation. Authors can use the same
 **Record action only** operation for other actions and supply their own player
 guidance. If the variant is added after the foundation, run the foundation again
 to attach its grant. The foundation key keeps that grant attached to the same
-action after an author renames it. Lead Ritual can still be displayed as a rule until its result is authored.
+action after an author renames it.
+
+The **Lead Ritual** foundation uses **Roll for a result**. Set **Gang choice**
+to Chaos favour, **Match the gang’s slot** to Chaos God and **Match when the
+gang has** to Chaos Corrupted. Use the same god names on both lists. A
+corrupted gang starts with its dedicated god. A Helot Cult chooses each time.
+The roll compares that god with the gang’s current favour. Gaining or losing
+favour leaves the dedication alone.
+
+Use **Ritual Focus** as the previous action. The result can change that
+fighter’s XP or replace them with a Chaos Spawn. Set the result label to
+**Failure** for Unworthy and **Success** for Heeded. Leave No answer on
+**Name only**.
 
 **Counts and bans.** Each is one modifier on the pickable. For "0–2
 Aberrants": targets the gang, *notes a limit*, set to 2, naming the

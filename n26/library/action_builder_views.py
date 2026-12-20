@@ -371,6 +371,11 @@ def new_action(request):
             "builder": {
                 "draft": draft,
                 "counters": _options(Counter),
+                "resultVerdicts": [
+                    {"value": value, "label": label}
+                    for value, label in RollResult.Verdict.choices
+                    if value
+                ],
                 "boonSources": [
                     {"value": value, "label": label}
                     for value, label in RollResult.BoonSource.choices

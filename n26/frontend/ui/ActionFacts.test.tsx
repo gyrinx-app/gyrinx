@@ -46,6 +46,53 @@ test.each([true, false])(
     },
 );
 
+test.each([
+    ["failure", "Failed Unworthy"],
+    ["success", "Succeeded Heeded"],
+    [undefined, "No answer"],
+] as const)(
+    "a rolled result leads with its authored verdict (%s)",
+    (verdict, heading) => {
+        const title = verdict ? heading.split(" ")[1] : heading;
+        render(
+            <ActionFacts
+                facts={{
+                    ...base,
+                    stage: "done",
+                    show_outcome: false,
+                    receipt: [],
+                    reviewChoice: {
+                        ...base.reviewChoice,
+                        title,
+                        rolled: true,
+                        verdict,
+                        description: "Recruit replaced Rune.",
+                        rollContext: [{ label: "Travel pass", value: "North" }],
+                        rolls: [
+                            {
+                                dice: "D6",
+                                faces: [2],
+                                total: 2,
+                                description: "",
+                            },
+                        ],
+                    },
+                }}
+                modelName="Mara"
+                frozen={false}
+                onNavigate={vi.fn()}
+            />,
+        );
+        expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
+        expect(screen.getAllByText(title)).toHaveLength(1);
+        expect(screen.queryByText("Completed")).toBeNull();
+        expect(
+            screen.getByText("Recruit replaced Rune.").closest("details"),
+        ).toBeNull();
+        expect(screen.getByText("North").closest("details")?.open).toBe(false);
+    },
+);
+
 test("a single tally can name an outcome without repeating the heading", () => {
     render(
         <ActionFacts

@@ -6152,6 +6152,118 @@ def test_cycle_roll_context(
 
 
 @pytest.mark.parametrize(
+    "case", ["ungated", "missing", "ambiguous", "stale", "override", "matched"]
+)
+def test_roll_matches_another_gang_slot_without_changing_it(
+    ended_sequence, player, client, homebrew, monkeypatch, case
+):
+    from n26.core.operations import operation
+    from n26.library import authoring
+    from n26.library.models import Dice
+    from n26.library.roll_tables import compile_table
+
+    gang, fighter, start = ended_sequence
+    route = authoring.create_slot_type("Trade route", pack=homebrew)
+    destination = authoring.create_pickable("North", route, pack=homebrew)
+    guild = authoring.create_pickable(
+        "Caravan", authoring.create_slot_type("Guild", pack=homebrew), pack=homebrew
+    )
+    passes = authoring.create_slot_type("Pass", pack=homebrew)
+    north = authoring.create_pickable("NORTH", passes, qualifier="Pass", pack=homebrew)
+    south = authoring.create_pickable("South", passes, pack=homebrew)
+    menu = authoring.create_picklist(
+        "Travel pass", passes, members=[(north, "Northgate"), south], pack=homebrew
+    )
+    if case == "ambiguous":
+        duplicate = authoring.create_pickable(
+            "North", passes, qualifier="Spare", pack=homebrew
+        )
+        authoring.add_picklist_member(menu, duplicate, pack=homebrew)
+    table = compile_table(
+        {
+            "dice": "d6",
+            "picklist": str(menu.pk),
+            "matchSlot": str(route.pk),
+            "matchWhen": str(guild.pk),
+            "modifiers": [
+                {"label": "Familiar", "source": "same", "amount": 3},
+                {"label": "Unfamiliar", "source": "different", "amount": -1},
+            ],
+            "results": [
+                {"name": "Late", "bands": [{"kind": "below", "value": 2}]},
+                {
+                    "name": "Crossed",
+                    "verdict": "success",
+                    "gangEffect": "set",
+                    "bands": [{"kind": "above", "value": 3}],
+                },
+            ],
+        },
+        lambda model, key, label: model.objects.get(pk=key),
+        pack=homebrew,
+    )
+    action = authoring.create_action(
+        "Set out",
+        "post_cycle",
+        pack=homebrew,
+        requires_ended_cycle=True,
+        outcomes=[authoring.create_outcome("Cross the gate", table, pack=homebrew)],
+    )
+    with operation(gang, actor=player) as op:
+        op.assign(action, miniature=fighter)
+        op.assign(south, gang=gang)
+        if case != "ungated":
+            op.assign(guild, gang=gang)
+        if case != "missing":
+            held = op.assign(destination, gang=gang)
+    page = start(action)
+    choice = page["facts"]["reviewChoice"]["choice"]
+    assert choice["current"] == str(south.pk)
+    if case in {"ungated", "missing", "ambiguous"}:
+        assert not page["values"]["roll_choice"] and "matched" not in choice
+        assert ("reminder" in choice) == (case != "ungated")
+        return
+    assert choice["matched"] == {"value": str(north.pk), "label": "North"}
+    assert page["values"]["roll_choice"] == str(north.pk)
+    body = page["values"]
+    if case == "override":
+        body["roll_choice"] = str(south.pk)
+    if case == "stale":
+        with operation(gang, actor=player) as op:
+            op.remove(held)
+    rolls = iter([5, 6])
+    monkeypatch.setattr(Dice, "roll", lambda dice: next(rolls))
+    result = client.post(page["commandHref"], body)
+    if case == "stale":
+        assert result.status_code in (400, 409, 422)
+        assert next(rolls) == 5
+        return
+    assert result.status_code == 200, result.content
+    completed = client.get(result.json()["nextUrl"], follow=True).context[
+        "action_props"
+    ]["facts"]["reviewChoice"]
+    assert completed["verdict"] == "success"
+    assert completed["title"] == "Crossed"
+    if case == "override":
+        assert completed["rollContext"][:2] == [
+            {"label": "Gang’s Trade route", "value": "North"},
+            {"label": "Trade route for this roll", "value": "South"},
+        ]
+    assert completed["rolls"][0]["modifier"] == (3 if case == "override" else -1)
+    assert completed["details"] == (
+        ["Kept Travel pass (South)"]
+        if case == "override"
+        else ["Travel pass: South → Northgate"]
+    )
+    assert Assignment.objects.filter(pk=held.pk, archived=False).exists()
+    assert list(
+        Assignment.objects.filter(
+            gang=gang, pickable__slot_type=passes, archived=False
+        ).values_list("pickable_id", flat=True)
+    ) == [south.pk if case == "override" else north.pk]
+
+
+@pytest.mark.parametrize(
     "faces,result,linked",
     [
         ([1, 1], "Unworthy", False),
@@ -6240,12 +6352,22 @@ def test_lead_ritual_uses_focus_and_does_not_change_dedication(
     assert response.status_code == 200, response.content
     page = start(action)
     review = page["facts"]["reviewChoice"]
-    assert "Blood God" in review["choice"]["reminder"]
+    assert review["choice"]["slotLabel"] == "Chaos God"
+    assert review["choice"]["label"] == "Chaos favour"
+    assert (
+        review["choice"]["matched"]["value"]
+        == page["values"]["roll_choice"]
+        == str(favour.pk)
+    )
+    assert review["choice"]["current"] == (
+        str(favour.pk) if result == "Unworthy" else ""
+    )
+    assert "reminder" not in review["choice"]
     assert review["groups"][0]["replacement"] == "Chaos Spawn"
     before = gang.recompute_credits()
     rolls = iter([*faces, 2, 1, 6, 3, 4, 5, 6])
     monkeypatch.setattr(Dice, "roll", lambda dice: next(rolls))
-    body = {**page["values"], "roll_choice": str(favour.pk)}
+    body = page["values"]
     response = client.post(page["commandHref"], body)
     assert response.status_code == 200, response.content
     completed = client.get(response.json()["nextUrl"], follow=True).context[
@@ -6253,6 +6375,22 @@ def test_lead_ritual_uses_focus_and_does_not_change_dedication(
     ]
     receipt = completed["facts"]["reviewChoice"]
     assert receipt["title"] == result
+    assert receipt.get("verdict") == {"Unworthy": "failure", "Heeded": "success"}.get(
+        result
+    )
+    assert receipt["rollContext"][:2] == [
+        {"label": "Ritual Focus", "value": "Rune"},
+        {"label": "Chaos God for this roll", "value": "Blood God"},
+    ]
+    assert (
+        receipt["details"][0]
+        == {
+            "Unworthy": "Lost Chaos favour (Blood God)",
+            "Heeded": "Gained Chaos favour (Blood God)",
+            "No answer": "No change to Chaos favour",
+        }[result]
+    )
+    assert receipt["rolls"][0]["modifier"] == (2 if result == "Unworthy" else 0)
     history = client.get(completed["postCycleHref"]).context["props"]
     assert history["records"][0]["participation"] == [f"{focus.name}: Rune"]
     assert not history["records"][0]["usesActionOf"]
@@ -6270,10 +6408,12 @@ def test_lead_ritual_uses_focus_and_does_not_change_dedication(
         assert not pet.membership.archived
     if result == "Unworthy" and linked:
         assert "replacementId" not in receipt and len(receipt["rolls"]) == 8
-        assert "Replace Rune with Chaos Spawn manually" in receipt["details"][-1]
+        assert receipt["description"] == "Replace Rune with Chaos Spawn manually."
+        assert "Linked models" in receipt["details"][-1]
         kit.refresh_from_db()
         assert kit.miniature_root_id == participant.pk and not kit.archived
     elif result == "Unworthy":
+        assert receipt["description"] == "Chaos Spawn replaced Rune."
         new = Miniature.objects.get(pk=receipt["replacementId"])
         assert new.membership.profile == spawn and new.rating == 130
         assert new.stat_overrides.count() == 7 and len(receipt["rolls"]) == 8
@@ -6286,6 +6426,7 @@ def test_lead_ritual_uses_focus_and_does_not_change_dedication(
         kit.refresh_from_db()
         assert not kit.archived and kit.stash_root_id == gang.stash.pk
     else:
+        assert receipt["description"] == ""
         held.refresh_from_db()
         assert held.counter_value.value == (5 if result == "Heeded" else 0)
     client.force_login(owner)
