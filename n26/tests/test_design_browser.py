@@ -726,6 +726,19 @@ def check_narrow_card_choices(page):
         page.keyboard.press("Tab")
         expect(dismiss).to_be_focused()
         expect(dismiss).to_be_in_viewport(ratio=1)
+        # Measure the words themselves. The rename link shares the name's line.
+        rename = card.get_by_role("link", name="Rename")
+        for label in (
+            rename.locator(".."),
+            card.get_by_text("Escher Gang Queen", exact=True),
+        ):
+            assert label.evaluate("""el => {
+                el.firstChild.textContent = "Longshanks".repeat(5) + " "
+                const word = document.createRange()
+                word.selectNodeContents(el.firstChild)
+                const column = el.closest("div").getBoundingClientRect()
+                return word.getBoundingClientRect().right <= column.right + 1
+            }"""), side
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
