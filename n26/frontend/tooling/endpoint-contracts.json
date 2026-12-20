@@ -438,15 +438,51 @@
   },
   "Gang sheet / sell stash equipment": {
     "page": "n26-gang",
-    "mount": "n26/core/templates/n26/includes/gang_sheet_content.html#equip",
+    "mount": "n26/core/templates/n26/includes/gang_sheet_content.html#gang-sheet",
     "endpoint": "n26-equip-stash-command#action=sell",
-    "success": "navigate",
+    "success": "in-place",
     "client_sites": [
-      "n26/frontend/islands/equip/Command.tsx#Command form Dialog save",
-      "n26/frontend/islands/equip/Command.tsx#Command useWorkflowForm"
+      "n26/frontend/islands/gang-sheet/StashDialog.tsx#StashDialog form Dialog inline",
+      "n26/frontend/islands/gang-sheet/StashDialog.tsx#StashDialog useWorkflowForm"
     ],
     "django_test": "n26/core/test_views_gang_sheet.py::TestStashActions::test_sheet_sale_uses_the_stash_command_once",
-    "react_test": "n26/frontend/islands/equip/Equip.test.tsx::a confirmed sheet sale returns to the gang"
+    "react_test": "n26/frontend/islands/gang-sheet/GangSheet.test.tsx::sells from the stash and keeps accessories without leaving the sheet"
+  },
+  "Gang sheet / move stash equipment": {
+    "page": "n26-gang",
+    "mount": "n26/core/templates/n26/includes/gang_sheet_content.html#gang-sheet",
+    "endpoint": "n26-equip-stash-command#action=reassign",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/gang-sheet/StashDialog.tsx#StashDialog form Dialog inline",
+      "n26/frontend/islands/gang-sheet/StashDialog.tsx#StashDialog useWorkflowForm"
+    ],
+    "django_test": "n26/tests/test_stash_reviews.py::test_move_from_stash",
+    "react_test": "n26/frontend/islands/gang-sheet/GangSheet.test.tsx::moves an item in place and keeps the selected model tab"
+  },
+  "Gang sheet / refund stash equipment": {
+    "page": "n26-gang",
+    "mount": "n26/core/templates/n26/includes/gang_sheet_content.html#gang-sheet",
+    "endpoint": "n26-equip-stash-command#action=refund",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/gang-sheet/StashDialog.tsx#StashDialog form Dialog inline",
+      "n26/frontend/islands/gang-sheet/StashDialog.tsx#StashDialog useWorkflowForm"
+    ],
+    "django_test": "n26/tests/test_stash_reviews.py::test_refund_from_stash",
+    "react_test": "n26/frontend/islands/gang-sheet/GangSheet.test.tsx::refunds a stashed weapon and refreshes the credits"
+  },
+  "Gang sheet / delete stash equipment": {
+    "page": "n26-gang",
+    "mount": "n26/core/templates/n26/includes/gang_sheet_content.html#gang-sheet",
+    "endpoint": "n26-equip-stash-command#action=remove",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/gang-sheet/StashDialog.tsx#StashDialog form Dialog inline",
+      "n26/frontend/islands/gang-sheet/StashDialog.tsx#StashDialog useWorkflowForm"
+    ],
+    "django_test": "n26/tests/test_stash_reviews.py::test_delete_from_stash",
+    "react_test": "n26/frontend/islands/gang-sheet/GangSheet.test.tsx::deletes the last item and restores focus to the empty stash"
   },
   "Campaign counters / create": {
     "page": "n26-campaign-add-counter",

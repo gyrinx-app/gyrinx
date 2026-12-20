@@ -1,3 +1,4 @@
+import { StashDialog } from "./StashDialog";
 import type { ReactNode } from "react";
 import { CampaignLabelPicker } from "../../ui/CampaignLabelPicker";
 import { CounterAdjustment } from "../../ui/CounterAdjustment";
@@ -241,6 +242,16 @@ export function GangSheet({
                 />
             )}
 
+            {panel?.kind === "stash" && sheet.commands && (
+                <StashDialog
+                    key={panel.data.requestKey}
+                    data={panel.data}
+                    sheet={sheet}
+                    csrfToken={panel.csrfToken}
+                    controls={controls}
+                    onDismiss={dismiss}
+                />
+            )}
             {panel?.kind === "status" && (
                 <StatusDialog
                     {...panel.confirmation}
@@ -267,7 +278,9 @@ export function GangSheet({
                     title={
                         panel.kind === "failed" && panel.saved
                             ? "Saved. Roster unavailable"
-                            : "Review the roster"
+                            : panel.kind === "changed" && panel.equipment
+                              ? "Review equipment"
+                              : "Review the roster"
                     }
                     lead={
                         panel.kind === "failed"
@@ -280,6 +293,10 @@ export function GangSheet({
                     onDismiss={dismiss}
                     onSubmit={(event) => {
                         event.preventDefault();
+                        if (panel.kind === "changed" && panel.equipment) {
+                            window.location.assign(sheet.links.equip);
+                            return;
+                        }
                         void refresh(panel.kind === "failed" && panel.saved);
                     }}
                 >
@@ -294,7 +311,9 @@ export function GangSheet({
                                 ? "Retry loading"
                                 : panel.unreadable
                                   ? "Clear and review"
-                                  : "Review roster"}
+                                  : panel.equipment
+                                    ? "Review in Equip"
+                                    : "Review roster"}
                         </Button>
                     </FormActions>
                 </Dialog>

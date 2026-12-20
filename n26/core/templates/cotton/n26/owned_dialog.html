@@ -39,6 +39,11 @@ A page that draws one panel per weapon must pass a distinct id. The accessory fi
     <c-slot name="lead">{{ dialog.lead }}</c-slot>
 
     {{ slot }}
+    {% if dialog.revision %}
+        <input type="hidden" name="stash_review" value="1">
+        <input type="hidden" name="revision" value="{{ dialog.revision }}">
+        <input type="hidden" name="request_key" value="{{ dialog.request_key }}">
+    {% endif %}
 
     <input type="hidden" name="return" value="{{ dialog.cancel_url }}">
     {% if dialog.list %}<input type="hidden" name="list" value="{{ dialog.list }}">{% endif %}
@@ -91,7 +96,7 @@ A page that draws one panel per weapon must pass a distinct id. The accessory fi
         {% if dialog.weapons %}
             <input type="hidden" name="to" value="weapon">
             <c-ui.field label="Weapon" for="reassign-weapon">
-                <c-ui.select.native name="weapon" id="reassign-weapon" placeholder="">
+                <c-ui.select.native name="weapon" id="reassign-weapon" :required="dialog.revision" :placeholder="dialog.prompt">
                     {% for weapon in dialog.weapons %}
                         <c-ui.select.option value="{{ weapon.pk }}">
                             {{ weapon.label }}
@@ -103,8 +108,9 @@ A page that draws one panel per weapon must pass a distinct id. The accessory fi
 
         {% elif dialog.models %}
 
+            {% if dialog.revision %}<input type="hidden" name="to" value="model">{% endif %}
             <c-ui.field label="To" for="reassign-to">
-                <c-ui.select.native name="miniature" id="reassign-to" placeholder="">
+                <c-ui.select.native name="miniature" id="reassign-to" :required="dialog.revision" :placeholder="dialog.prompt">
                     {% for model in dialog.models %}
                         <c-ui.select.option value="{{ model.pk }}">{{ model.name }}</c-ui.select.option>
                     {% endfor %}

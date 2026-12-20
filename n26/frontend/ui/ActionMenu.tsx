@@ -5,6 +5,7 @@ import {
     useRef,
     useState,
     type KeyboardEvent,
+    type MouseEvent as LinkEvent,
 } from "react";
 import cotton from "../generated/cotton.json";
 import { buttonClasses } from "./Button";
@@ -25,10 +26,17 @@ export type ActionMenuProps = {
     label: string;
     /** Entries in display order. */
     items: ActionMenuItem[];
+    /** Intercept plain link clicks for an in-page action. The trigger receives focus first. */
+    onFollow?: (
+        event: LinkEvent<HTMLAnchorElement>,
+        trigger: HTMLButtonElement,
+    ) => void;
     /** Action menus show dots and a chevron. Inline triggers use the compact ghost control. */
     trigger?: "ellipsis" | "inline-ellipsis" | "chevron" | "inline-chevron";
     variant?: "default" | "ghost";
     align?: "start" | "end";
+    /** A command selected here is loading its confirmation. */
+    busy?: boolean;
     /** A CSS length. */
     minWidth?: string;
 };
@@ -59,6 +67,8 @@ export function isVirtualClick(event: MouseEvent) {
 export function ActionMenu({
     label,
     items,
+    onFollow,
+    busy = false,
     trigger = "ellipsis",
     variant = "default",
     align = "start",
@@ -67,7 +77,7 @@ export function ActionMenu({
     const inline =
         trigger === "inline-ellipsis" || trigger === "inline-chevron";
     const showDots = trigger === "ellipsis" || trigger === "inline-ellipsis";
-    const busyProps = useBusyControl();
+    const busyProps = useBusyControl(busy);
     const triggerId = useId();
     const panelId = useId();
     const root = useRef<HTMLDivElement>(null);
@@ -286,9 +296,11 @@ export function ActionMenu({
                                         preventScroll: true,
                                     })
                                 }
-                                onClick={() => {
+                                onClick={(event) => {
                                     button.current?.focus();
                                     setOpen(false);
+                                    if (button.current)
+                                        onFollow?.(event, button.current);
                                 }}
                             >
                                 <span className={cotton.actionMenu.itemLabel}>

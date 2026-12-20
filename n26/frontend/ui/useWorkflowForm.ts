@@ -10,15 +10,18 @@ export type WorkflowResult =
     | { kind: "conflict"; errors: FormErrors };
 
 const REJECTED_DRAFT = "__workflow_rejected";
+const REJECTED_SCOPE = "__workflow_scope";
 const RECOVERY_LABELS = "__workflow_labels";
-function recover(key: string, fields: string[]) {
+function recover(key: string, fields: string[], scope = "") {
     try {
         const stored = sessionStorage.getItem(key);
         if (!stored) return null;
         const data = new URLSearchParams(stored);
         if (!fields.every((name) => data.has(name))) return null;
         const rejected = data.get(REJECTED_DRAFT) === "1";
+        if (rejected && (data.get(REJECTED_SCOPE) ?? "") !== scope) return null;
         data.delete(REJECTED_DRAFT);
+        data.delete(REJECTED_SCOPE);
         const labels = new URLSearchParams(data.get(RECOVERY_LABELS) ?? "");
         data.delete(RECOVERY_LABELS);
         return { body: data, rejected, labels };
@@ -50,6 +53,8 @@ export function useWorkflowForm<
     csrfToken: string;
     recoveryKey: string;
     optionalRecoveryFields?: ReadonlyArray<keyof V>;
+    /** Only restore an editable rejected draft to this exact review. Unknown saves still own the whole workflow. */
+    rejectedDraftScope?: string;
     interpret: (
         status: number,
         data: Record<string, unknown>,
@@ -65,7 +70,7 @@ export function useWorkflowForm<
         ),
     );
     const [recovery, setRecovery] = useState(() =>
-        recover(options.recoveryKey, fields),
+        recover(options.recoveryKey, fields, options.rejectedDraftScope),
     );
     const [values, setValues] = useState<Values<V>>(
         () =>
@@ -116,13 +121,23 @@ export function useWorkflowForm<
         const restore = (event: PageTransitionEvent) => {
             if (
                 event.persisted &&
-                (saved.current || recover(options.recoveryKey, fields))
+                (saved.current ||
+                    recover(
+                        options.recoveryKey,
+                        fields,
+                        options.rejectedDraftScope,
+                    ))
             )
                 (options.onReload ?? (() => window.location.reload()))();
         };
         window.addEventListener("pageshow", restore);
         return () => window.removeEventListener("pageshow", restore);
-    }, [options.onReload, options.recoveryKey, fields]);
+    }, [
+        options.onReload,
+        options.recoveryKey,
+        options.rejectedDraftScope,
+        fields,
+    ]);
     useEffect(() => {
         if (failure) summary.current?.focus();
     }, [failure]);
@@ -286,7 +301,11 @@ export function useWorkflowForm<
         retained.delete(REJECTED_DRAFT);
         if (unknownOutcome.current && submittedLabels.current?.size)
             retained.set(RECOVERY_LABELS, submittedLabels.current.toString());
-        if (!unknownOutcome.current) retained.set(REJECTED_DRAFT, "1");
+        if (!unknownOutcome.current) {
+            retained.set(REJECTED_DRAFT, "1");
+            if (options.rejectedDraftScope)
+                retained.set(REJECTED_SCOPE, options.rejectedDraftScope);
+        }
         try {
             if (
                 new URL(url, window.location.href).origin !==

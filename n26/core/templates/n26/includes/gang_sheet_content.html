@@ -1,16 +1,12 @@
 {% load navigation badge_tags react %}
 <div id="n26-gang-sheet" {% if redrawn %}hx-swap-oob="true"{% endif %}>
-    {% if equipment_panel %}
-        {% react_host "equip" equipment_panel %}
-            {% if dialog %}
-                <c-n26.owned-dialog :dialog="dialog">
-                    {% csrf_token %}
-                </c-n26.owned-dialog>
-            {% endif %}
-        {% endreact_host %}
-    {% endif %}
     {% react_host "gang-sheet" gang_sheet %}
         {% static_fallback %}
+        {% if dialog %}
+            <c-n26.owned-dialog :dialog="dialog">
+                {% csrf_token %}
+            </c-n26.owned-dialog>
+        {% endif %}
         {% badge_for gang.owner as owner_badge %}
         <c-n26.view.gang-sheet :sheet="sheet"
                                trade_points_href="{{ trade_points_href }}"
@@ -268,80 +264,80 @@
             {% include "n26/includes/status_form.html" %}
         {% endif %}
     {% endstatic_fallback %}
-{% endreact_host %}
-{% if leaving %}
-    {% react_host "model-departure" leaving.workflow %}
-        {% if leaving.miniature %}
-            {% if leaving.kind == "delete" %}
-                <c-n26.dialog :modal="False"
-                              title="Delete {{ leaving.miniature.name }}?"
-                              action="{% url 'n26-delete-fighter' leaving.miniature.pk %}"
-                              cancel_url="{% url 'n26-gang' gang.pk %}"
-                              submit_label="Delete everything"
-                              submit_variant="danger">
-                    {% csrf_token %}
-                    <input type="hidden"
-                           name="request_key"
-                           value="{{ leaving.workflow.offer.requestKey }}">
-                    {% if leaving.purchase %}
-                        <p class="text-sm text-muted">
-                            This also deletes {{ leaving.purchase }}.
-                            Models leaving the roster: {{ leaving.models }}.
-                        </p>
-                    {% endif %}
-                    {% if leaving.stashable %}
-                        <c-slot name="actions">
-                            <c-ui.button type="submit" name="kit" value="stash" size="md">
-                                {{ leaving.stash_label }}
-                            </c-ui.button>
-                        </c-slot>
-                    {% endif %}
-                </c-n26.dialog>
-            {% else %}
-                <c-n26.dialog :modal="False"
-                              title="Refund {{ leaving.miniature.name }}?"
-                              action="{% url 'n26-refund-fighter' leaving.miniature.pk %}"
-                              cancel_url="{% url 'n26-gang' gang.pk %}"
-                              submit_label="Refund {{ leaving.full_returned }}">
-                    {% csrf_token %}
-                    <input type="hidden"
-                           name="request_key"
-                           value="{{ leaving.workflow.offer.requestKey }}">
-                    {% if leaving.purchase %}
-                        <p class="text-sm text-muted">
-                            This also refunds {{ leaving.purchase }}.
-                            Models leaving the roster: {{ leaving.models }}.
-                        </p>
-                    {% endif %}
-                    {% if leaving.stashable %}
-                        <c-slot name="actions">
-                            <c-ui.button type="submit" name="kit" value="stash" size="md">
-                                {{ leaving.stash_label }}
-                            </c-ui.button>
-                        </c-slot>
-                    {% endif %}
-                </c-n26.dialog>
-            {% endif %}
-        {% elif leaving.workflow.reason %}
-            <p role="alert">{{ leaving.workflow.reason }}</p>
-        {% endif %}
     {% endreact_host %}
-{% endif %}
-{% if renaming %}
-    <c-n26.dialog title="Rename {{ renaming.name }}"
-                  action="{% url 'n26-rename-fighter' renaming.pk %}"
-                  cancel_url="{% url 'n26-gang' gang.pk %}"
-                  submit_label="Rename">
-        {% csrf_token %}
-        <c-ui.field label="Name" for="model-name">
-            <c-ui.input id="model-name"
-                        name="name"
-                        required
-                        maxlength="200"
-                        autocomplete="off"
-                        autofocus="autofocus"
-                        value="{{ renaming.name }}" />
-        </c-ui.field>
-    </c-n26.dialog>
-{% endif %}
+    {% if leaving %}
+        {% react_host "model-departure" leaving.workflow %}
+            {% if leaving.miniature %}
+                {% if leaving.kind == "delete" %}
+                    <c-n26.dialog :modal="False"
+                                  title="Delete {{ leaving.miniature.name }}?"
+                                  action="{% url 'n26-delete-fighter' leaving.miniature.pk %}"
+                                  cancel_url="{% url 'n26-gang' gang.pk %}"
+                                  submit_label="Delete everything"
+                                  submit_variant="danger">
+                        {% csrf_token %}
+                        <input type="hidden"
+                               name="request_key"
+                               value="{{ leaving.workflow.offer.requestKey }}">
+                        {% if leaving.purchase %}
+                            <p class="text-sm text-muted">
+                                This also deletes {{ leaving.purchase }}.
+                                Models leaving the roster: {{ leaving.models }}.
+                            </p>
+                        {% endif %}
+                        {% if leaving.stashable %}
+                            <c-slot name="actions">
+                                <c-ui.button type="submit" name="kit" value="stash" size="md">
+                                    {{ leaving.stash_label }}
+                                </c-ui.button>
+                            </c-slot>
+                        {% endif %}
+                    </c-n26.dialog>
+                {% else %}
+                    <c-n26.dialog :modal="False"
+                                  title="Refund {{ leaving.miniature.name }}?"
+                                  action="{% url 'n26-refund-fighter' leaving.miniature.pk %}"
+                                  cancel_url="{% url 'n26-gang' gang.pk %}"
+                                  submit_label="Refund {{ leaving.full_returned }}">
+                        {% csrf_token %}
+                        <input type="hidden"
+                               name="request_key"
+                               value="{{ leaving.workflow.offer.requestKey }}">
+                        {% if leaving.purchase %}
+                            <p class="text-sm text-muted">
+                                This also refunds {{ leaving.purchase }}.
+                                Models leaving the roster: {{ leaving.models }}.
+                            </p>
+                        {% endif %}
+                        {% if leaving.stashable %}
+                            <c-slot name="actions">
+                                <c-ui.button type="submit" name="kit" value="stash" size="md">
+                                    {{ leaving.stash_label }}
+                                </c-ui.button>
+                            </c-slot>
+                        {% endif %}
+                    </c-n26.dialog>
+                {% endif %}
+            {% elif leaving.workflow.reason %}
+                <p role="alert">{{ leaving.workflow.reason }}</p>
+            {% endif %}
+        {% endreact_host %}
+    {% endif %}
+    {% if renaming %}
+        <c-n26.dialog title="Rename {{ renaming.name }}"
+                      action="{% url 'n26-rename-fighter' renaming.pk %}"
+                      cancel_url="{% url 'n26-gang' gang.pk %}"
+                      submit_label="Rename">
+            {% csrf_token %}
+            <c-ui.field label="Name" for="model-name">
+                <c-ui.input id="model-name"
+                            name="name"
+                            required
+                            maxlength="200"
+                            autocomplete="off"
+                            autofocus="autofocus"
+                            value="{{ renaming.name }}" />
+            </c-ui.field>
+        </c-n26.dialog>
+    {% endif %}
 </div>

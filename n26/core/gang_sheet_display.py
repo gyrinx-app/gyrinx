@@ -225,6 +225,7 @@ def sheet_props(request, context):
         "gangId": str(gang.pk),
         "href": at,
         "readHref": reverse("n26-gang-sheet-data", args=[gang.pk]),
+        "signInHref": reverse("account_login"),
         "viewer": str(request.user.pk) if request.user.is_authenticated else "",
         "csrfToken": get_token(request) if yours else "",
         "name": sheet.name,
@@ -280,10 +281,13 @@ def sheet_props(request, context):
         ],
         "commands": {
             "clean": reverse("n26-clean-house", args=[gang.pk]),
+            "stash": reverse("n26-equip-stash-command", args=[gang.pk])
+            + "?display=sheet",
             "budget": reverse("n26-use-campaign-budget", args=[gang.pk]),
             "founding": reverse("n26-gang-founding-action", args=[gang.pk]),
         }
         if yours
         else None,
         "confirmation": context["sheet_confirmation"],
+        "stashConfirmation": context["stash_confirmation"],
     }

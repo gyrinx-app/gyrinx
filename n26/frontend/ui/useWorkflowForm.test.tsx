@@ -103,9 +103,11 @@ test("Back preserves an unsent edit after an in-place save", async () => {
 function RecoveryExample({
     navigate,
     csrf = "old-csrf",
+    scope,
 }: {
     navigate: (url: string) => void;
     csrf?: string;
+    scope?: string;
 }) {
     const form = useWorkflowForm({
         values: { name: "", request_key: "original-key" },
@@ -113,6 +115,7 @@ function RecoveryExample({
         commandHref: "/save/",
         csrfToken: csrf,
         recoveryKey: "example",
+        rejectedDraftScope: scope,
         onNavigate: navigate,
         interpret: (status, data) =>
             status === 200 && typeof data.nextUrl === "string"
@@ -158,6 +161,37 @@ function RecoveryExample({
         </form>
     );
 }
+
+test("an editable sign-in draft belongs only to its original reviewed item", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValueOnce(new Response("", { status: 401 })),
+    );
+    const navigate = vi.fn();
+    const initial = render(
+        <RecoveryExample navigate={navigate} scope="sight" />,
+    );
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Pip");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Sign in again to save this change.");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    initial.unmount();
+    for (const scope of ["boltgun", undefined]) {
+        const other = render(
+            <RecoveryExample navigate={navigate} scope={scope} />,
+        );
+        expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe(
+            "",
+        );
+        other.unmount();
+    }
+    render(
+        <RecoveryExample navigate={navigate} scope="sight" csrf="rotated" />,
+    );
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("Pip");
+    expect(sessionStorage.getItem("example")).toBeNull();
+});
 
 test("sign-in recovery preserves an editable rejected draft and uses fresh CSRF", async () => {
     const user = userEvent.setup();

@@ -1,3 +1,7 @@
+import {
+    EquipmentDestination,
+    SaleAccessories,
+} from "../../ui/EquipmentDecisions";
 import { replacementPrice } from "../../ui/equipmentPrice";
 import { useEffect, useId, useRef, useState } from "react";
 import { fieldErrors } from "../../http/command";
@@ -14,8 +18,6 @@ import {
     FieldErrors,
     FormActions,
     NativeSelect,
-    RadioCard,
-    RadioCards,
     Tally,
     StatusText,
     useWorkflowForm,
@@ -49,7 +51,6 @@ export function Command({
     onInlinePending,
     onQueueBlocked,
     queueNotice,
-    sheet = false,
 }: {
     page: EquipProps;
     draft: EquipDraft | null;
@@ -60,7 +61,6 @@ export function Command({
     onInlinePending: (pending: boolean) => void;
     onQueueBlocked: () => void;
     queueNotice: string;
-    sheet?: boolean;
 }) {
     const element = useRef<HTMLFormElement>(null);
     const started = useRef(false);
@@ -258,7 +258,7 @@ export function Command({
                         dialog?.title ||
                         `${values.action === "buy" ? "Buy" : "Change"} ${values.display_name}`
             }
-            lead={question?.lead ?? (sheet ? dialog?.lead : undefined)}
+            lead={question?.lead}
             onSubmit={form.save}
             pending={frozen}
             onDismiss={() => {
@@ -424,7 +424,7 @@ export function Command({
                 )}
                 {dialog && (
                     <>
-                        {!sheet && <p>{dialog.lead}</p>}
+                        <p>{dialog.lead}</p>
                         {dialog.kind === "rechoose" && (
                             <>
                                 <EquipmentChoices
@@ -450,30 +450,20 @@ export function Command({
                             </>
                         )}
                         {dialog.kind === "sell" && dialog.keepable && (
-                            <RadioCards
-                                legend={`Accessories: ${dialog.keepable}`}
-                            >
-                                <RadioCard
-                                    name="ui-accessories"
-                                    value="stash"
-                                    label={dialog.keep_label!}
-                                    description={dialog.keep_detail}
-                                    checked={values.accessories === "stash"}
-                                    onChange={() =>
-                                        change("accessories", "stash")
-                                    }
-                                />
-                                <RadioCard
-                                    name="ui-accessories"
-                                    value="sell"
-                                    label={dialog.sell_all_label!}
-                                    description={dialog.sell_all_detail}
-                                    checked={values.accessories === "sell"}
-                                    onChange={() =>
-                                        change("accessories", "sell")
-                                    }
-                                />
-                            </RadioCards>
+                            <SaleAccessories
+                                sale={{
+                                    keepable: dialog.keepable,
+                                    keep_label: dialog.keep_label!,
+                                    keep_detail: dialog.keep_detail,
+                                    sell_all_label: dialog.sell_all_label!,
+                                    sell_all_detail: dialog.sell_all_detail,
+                                }}
+                                value={values.accessories}
+                                onChange={(value) =>
+                                    change("accessories", value)
+                                }
+                                errors={form.errors.accessories}
+                            />
                         )}
                         {dialog.kind === "accessorise" &&
                             (dialog.accessories?.length ? (
@@ -507,49 +497,29 @@ export function Command({
                         {(dialog.kind === "reassign" ||
                             dialog.kind === "fit") &&
                             (dialog.weapons?.length ? (
-                                <Field label="Weapon" htmlFor={`${id}-weapon`}>
-                                    <NativeSelect
-                                        id={`${id}-weapon`}
-                                        aria-label="Weapon"
-                                        value={values.weapon}
-                                        onChange={(event) =>
-                                            change("weapon", event.target.value)
-                                        }
-                                    >
-                                        {dialog.weapons.map((weapon) => (
-                                            <option
-                                                key={weapon.pk}
-                                                value={weapon.pk}
-                                            >
-                                                {weapon.label}
-                                            </option>
-                                        ))}
-                                    </NativeSelect>
-                                </Field>
+                                <EquipmentDestination
+                                    label="Weapon"
+                                    choices={dialog.weapons}
+                                    value={values.weapon}
+                                    onChange={(value) =>
+                                        change("weapon", value)
+                                    }
+                                    errors={form.errors.weapon}
+                                />
                             ) : dialog.kind === "fit" ? null : dialog.models
                                   .length ? (
-                                <Field label="To" htmlFor={`${id}-model`}>
-                                    <NativeSelect
-                                        id={`${id}-model`}
-                                        aria-label="To"
-                                        value={values.miniature}
-                                        onChange={(event) =>
-                                            change(
-                                                "miniature",
-                                                event.target.value,
-                                            )
-                                        }
-                                    >
-                                        {dialog.models.map((model) => (
-                                            <option
-                                                key={model.key}
-                                                value={model.key}
-                                            >
-                                                {model.name}
-                                            </option>
-                                        ))}
-                                    </NativeSelect>
-                                </Field>
+                                <EquipmentDestination
+                                    label="To"
+                                    choices={dialog.models.map((m) => ({
+                                        pk: m.key,
+                                        label: m.name,
+                                    }))}
+                                    value={values.miniature}
+                                    onChange={(value) =>
+                                        change("miniature", value)
+                                    }
+                                    errors={form.errors.miniature}
+                                />
                             ) : (
                                 <p>
                                     There is no model to move this equipment to.
@@ -562,15 +532,6 @@ export function Command({
                 )}
             </fieldset>
             <FormActions>
-                {sheet && (
-                    <Button
-                        variant="ghost"
-                        disabled={frozen}
-                        onClick={onDismiss}
-                    >
-                        Cancel
-                    </Button>
-                )}
                 {hasStashDestination && (
                     <Button
                         busy={pending && values.to === "stash"}
@@ -599,9 +560,7 @@ export function Command({
                                     values.action,
                                 ))
                                 ? "danger"
-                                : sheet && dialog?.submit_variant === "primary"
-                                  ? "primary"
-                                  : "success"
+                                : "success"
                         }
                         disabled={pending}
                         busy={
@@ -616,15 +575,9 @@ export function Command({
                               : label}
                     </Button>
                 )}
-                {!sheet && (
-                    <Button
-                        variant="ghost"
-                        disabled={frozen}
-                        onClick={onDismiss}
-                    >
-                        Cancel
-                    </Button>
-                )}
+                <Button variant="ghost" disabled={frozen} onClick={onDismiss}>
+                    Cancel
+                </Button>
             </FormActions>
             {(uncertain || notice) && (
                 <div className="flex flex-wrap gap-3">

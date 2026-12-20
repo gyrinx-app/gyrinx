@@ -48,6 +48,14 @@ class OwnedResult:
     replayed: bool = False
     conflict: bool = False
     terminal: bool = False
+    field: str = ""
+
+
+class _Recalled(Exception):
+    """Exit the transaction before operation settlement can touch the gang."""
+
+    def __init__(self, result):
+        self.result = result
 
 
 def change(
@@ -61,19 +69,29 @@ def change(
     require_key=False,
     model_key="",
     settle_unavailable=False,
+    review_stash=False,
 ):
     """Recheck access and the current possession under the gang's write lock."""
+    from n26.core.gang_sheet_changes import SheetChanged
     from n26.core.models import Assignment, EquipReceipt
     from n26.core.operations import Refusal, operation
+    from n26.core.stash_review import review_for
 
     raw_key = data.get("request_key", "")
     try:
         key = UUID(raw_key) if raw_key else None
     except ValueError, AttributeError:
         return OwnedResult(refused="Reload this page before changing equipment.")
-    if key is None and require_key:
+    if key is None and (require_key or review_stash):
         return OwnedResult(refused="Reload this page before changing equipment.")
     payload = owned_payload(action, assignment_key, data, model_key=model_key)
+    if review_stash:
+        revision = data.get("revision", "")
+        if not revision or len(revision) > 128:
+            return OwnedResult(
+                refused="Review this item in the stash again.", conflict=True
+            )
+        payload["stash"] = revision
     can_settle = settle_unavailable and key is not None and model_key and assignment_key
     try:
         with operation(gang, actor=user) as op:
@@ -87,11 +105,13 @@ def change(
                 ).first()
                 if previous is not None:
                     if previous.actor_id != user.pk or previous.payload != payload:
-                        return OwnedResult(
-                            refused="This form was already used for a different equipment change. Reload the page.",
-                            conflict=True,
+                        raise _Recalled(
+                            OwnedResult(
+                                refused="This form was already used for a different equipment change. Reload the page.",
+                                conflict=True,
+                            )
                         )
-                    return recall_owned(previous.result)
+                    raise _Recalled(recall_owned(previous.result))
             try:
                 assignment = (
                     Assignment.objects.select_related(
@@ -106,6 +126,17 @@ def change(
             except ValidationError:
                 raise UnavailableEquipment("No such possession") from None
 
+            if review_stash and key is not None:
+                try:
+                    review_for(gang, assignment, action).validate(data)
+                except SheetChanged as error:
+                    # An earlier delivery can still be waiting for the same lock.
+                    # Settle this key so a later move back cannot revive the command.
+                    message = error.public_message
+                    op.record_equip_receipt(
+                        key, payload, {"outcome": "unavailable", "message": message}
+                    )
+                    return OwnedResult(refused=message, terminal=True)
             if assignment is None or (
                 model_key
                 and (
@@ -172,10 +203,14 @@ def change(
             if key is not None:
                 op.record_equip_receipt(key, payload, owned_record(result))
             return result
+    except _Recalled as replay:
+        return replay.result
     except Refusal as error:
         gang.refresh_from_db()
         gang.forget_open_activities()
-        return OwnedResult(refused=error.public_message)
+        return OwnedResult(
+            refused=error.public_message, field=getattr(error, "field", "")
+        )
 
 
 def _sell(op, assignment, data, result):

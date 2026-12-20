@@ -238,7 +238,49 @@ def stash_command(request, pk):
             {"error": "Sign in again to change this equipment."}, status=401
         )
     gang = _own_gang_or_404(request, pk)
+    if request.GET.get("display") == "sheet":
+        return _sheet_command(request, gang)
     return equipment_command(request, gang)
+
+
+def _sheet_command(request, gang):
+    """Return just the result. The sheet reads its full projection separately."""
+    from n26.core.stash_review import ACTIONS
+
+    data = request.POST
+    action = data.get("action")
+    if action not in ACTIONS:
+        return JsonResponse(
+            {"errors": {"__all__": ["Choose a stash action."]}}, status=422
+        )
+    try:
+        result = change(
+            gang,
+            request.user,
+            action,
+            data.get("assignment", ""),
+            data,
+            review_stash=True,
+        )
+    except UnavailableEquipment as error:
+        return JsonResponse({"errors": {"__all__": [error.public_message]}}, status=422)
+    if result.refused:
+        if result.terminal or result.conflict:
+            return JsonResponse(
+                {"error": result.refused, "code": "sheet_changed"}, status=409
+            )
+        return JsonResponse(
+            {"errors": {result.field or "__all__": [result.refused]}},
+            status=422,
+        )
+    owned_feedback(request, result, notify=False)
+    return JsonResponse(
+        {
+            "message": result.message,
+            "replay": result.replayed,
+            "requestKey": data["request_key"],
+        }
+    )
 
 
 def equipment_command(request, gang, miniature=None):
