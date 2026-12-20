@@ -35,15 +35,12 @@ retotal subtracts base from each ticked total. A group's default is already in t
            }"
     class="{{ class }}">
 
-    {% if limited %}
-        <c-slot name="meta">
-            <span class="text-xs text-muted"
-                  title="Counts against the Champion, Brute and Hanger-on limit">limited</span>
-        </c-slot>
-    {% endif %}
-
     <c-slot name="price_control">
         <span class="tabular-nums" x-text="total + '¢'">{{ entry.base_price }}¢</span>
+        {% if limited %}
+            <span class="block text-xs text-muted"
+                  title="Counts against the Champion, Brute and Hanger-on limit">limited</span>
+        {% endif %}
     </c-slot>
 
     <c-slot name="actions">

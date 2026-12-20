@@ -485,6 +485,15 @@ def check_gallery(page, name):
         if name in ("galleries/compare-button", "galleries/compare-primitives"):
             check_button_pairs(page)
             check_paired_source(page)
+    elif name == "galleries/patterns":
+        # An inline example must not scroll the reader down to the hire form.
+        assert page.evaluate("window.scrollY") == 0
+        picker = page.get_by_title("profile-picker · Hiring a fighter").content_frame
+        for profile in ("Matriarch", "Death Maiden", "Sharpshooter"):
+            label = picker.get_by_text(profile, exact=True)
+            expect(label).to_be_visible()
+            # Text can paint over Show card even when the row itself still fits.
+            assert label.evaluate("el => el.scrollWidth <= el.clientWidth"), profile
     elif name == "galleries/primitives":
         expect(frames).to_have_count(catalog.PRIMITIVES.count)
         page.get_by_label("Example for button", exact=True).select_option(label="Sizes")

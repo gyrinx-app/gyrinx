@@ -66,8 +66,10 @@ Details bring their own inset. This pane does not indent, because a card with it
     {% else %}
     <div class="flex min-h-9 items-center gap-2">
 
-    <span class="flex min-w-0 flex-1 items-center gap-2 text-sm text-ink-900 dark:text-ink-100">
-        <span class="n26-cp-rail" aria-hidden="true"></span>
+    {# A wrapped disclosure needs the same inset as the name on the first line. #}
+    <span class="flex min-w-0 flex-1 items-center gap-x-2 text-sm text-ink-900 dark:text-ink-100
+                 has-[button]:flex-wrap has-[button]:pl-3 has-[button]:wrap-anywhere">
+        <span class="n26-cp-rail has-[~button]:hidden" aria-hidden="true"></span>
 
         <span class="min-w-0 font-semibold sm:truncate">{{ name }}</span>
 
@@ -75,7 +77,7 @@ Details bring their own inset. This pane does not indent, because a card with it
 
         {% if details and disclosure %}
             <button type="button" @click="expanded = !expanded" :aria-expanded="expanded"
-                    class="flex shrink-0 items-center gap-1 rounded-control px-1.5 py-0.5 text-xs
+                    class="-ml-1.5 flex min-h-7 max-w-full shrink-0 items-center gap-1 rounded-control px-1.5 py-0.5 text-xs
                            text-muted hover:bg-ink-500/10 hover:text-ink-900 focus-ring
                            dark:hover:text-ink-100">
                 <span x-text="expanded ? 'Hide {{ details_label }}' : 'Show {{ details_label }}'">Show {{ details_label }}</span>
