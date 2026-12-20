@@ -57,7 +57,9 @@ describe("authoring list", () => {
         const { user, search } = setup();
         await user.type(search, "  RIFLE  ");
         expect(screen.getAllByRole("row")).toHaveLength(1);
-        expect(screen.getByRole("status").textContent).toBe("1 of 3 weapons");
+        expect(
+            screen.getByRole("status", { name: "Search results" }).textContent,
+        ).toBe("1 of 3 weapons");
         await user.click(screen.getByRole("button", { name: "Clear search" }));
         expect(document.activeElement).toBe(search);
         expect(screen.getAllByRole("row")).toHaveLength(3);
@@ -66,6 +68,33 @@ describe("authoring list", () => {
         expect(
             screen.getByRole("link", { name: "Lasgun" }).getAttribute("href"),
         ).toBe("/weapons/2/");
+    });
+
+    it("disables attachment until a selection can be reviewed", async () => {
+        const { user } = setup();
+        const attach = screen.getByRole<HTMLButtonElement>("button", {
+            name: "Attach a modifier",
+        });
+        expect(attach.disabled).toBe(true);
+        expect(
+            screen.queryByRole("button", { name: "Clear selection" }),
+        ).toBeNull();
+        const shown = screen.getByRole("checkbox", {
+            name: "Select all shown",
+        });
+        shown.focus();
+        await user.keyboard(" ");
+        expect(attach.disabled).toBe(false);
+        await user.tab();
+        expect(document.activeElement).toBe(
+            screen.getByRole("button", { name: "Clear selection" }),
+        );
+        await user.keyboard("{Enter}");
+        expect(document.activeElement).toBe(shown);
+        expect(attach.disabled).toBe(true);
+        expect(
+            screen.getByRole("status", { name: "Selection" }).textContent,
+        ).toBe("0 selected");
     });
 
     it("submits selected IDs even after a filter hides those rows", async () => {
@@ -79,11 +108,49 @@ describe("authoring list", () => {
         );
         const form = container.querySelector("form")!;
         expect(form.method).toBe("get");
+        expect(form.getAttribute("action")).toBe("/attach/");
+        const count = screen.getByRole("status", { name: "Selection" });
+        expect(count.textContent).toContain("2 selected");
+        expect(count.textContent).toContain("1 hidden by search");
         expect(new FormData(form).getAll("pk")).toEqual(["3", "1"]);
         await user.click(
             screen.getByRole("checkbox", { name: "Select all shown" }),
         );
         expect(new FormData(form).getAll("pk")).toEqual(["3"]);
+        expect(count.textContent).toContain("1 selected");
+        expect(count.textContent).toContain("1 hidden by search");
+        await user.click(screen.getByRole("button", { name: "Clear search" }));
+        expect(count.textContent).toBe("1 selected");
+        expect(new FormData(form).getAll("pk")).toEqual(["3"]);
+    });
+
+    it("can review or clear hidden selections with no matches and keep the search", async () => {
+        const { user, search, container } = setup();
+        const shown = screen.getByRole<HTMLInputElement>("checkbox", {
+            name: "Select all shown",
+        });
+        const attach = screen.getByRole<HTMLButtonElement>("button", {
+            name: "Attach a modifier",
+        });
+        await user.click(shown);
+        await user.type(search, "missing");
+        expect(shown.disabled).toBe(true);
+        expect(attach.disabled).toBe(false);
+        expect(
+            screen.getByRole("status", { name: "Selection" }).textContent,
+        ).toContain("3 hidden by search");
+        const form = container.querySelector("form")!;
+        expect(new FormData(form).getAll("pk")).toEqual(["1", "2", "3"]);
+        await user.click(
+            screen.getByRole("button", { name: "Clear selection" }),
+        );
+        expect(new FormData(form).getAll("pk")).toEqual([]);
+        expect(attach.disabled).toBe(true);
+        expect(
+            screen.queryByRole("button", { name: "Clear selection" }),
+        ).toBeNull();
+        expect(document.activeElement).toBe(search);
+        expect(screen.getByText("No weapons match that.")).toBeTruthy();
     });
 
     it("keeps duplicate names independent and reports partial selection", async () => {

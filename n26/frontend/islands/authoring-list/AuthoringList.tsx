@@ -35,10 +35,12 @@ export function AuthoringList({
 }: AuthoringListProps) {
     const [query, setQuery] = useState("");
     const [selected, setSelected] = useState<Set<string>>(new Set());
+    const list = useRef<HTMLDivElement>(null);
     const all = useRef<HTMLInputElement>(null);
     const wanted = query.trim().toLowerCase();
     const shown = rows.filter((row) => !wanted || row.search.includes(wanted));
     const checked = shown.filter((row) => selected.has(row.pk)).length;
+    const hiddenCount = selected.size - checked;
 
     useEffect(() => {
         if (all.current)
@@ -54,6 +56,16 @@ export function AuthoringList({
             });
             return next;
         });
+    }
+
+    function clearSelection() {
+        setSelected(new Set());
+        // Clearing removes the button. With no matches, the checkbox is disabled too.
+        if (shown.length) all.current?.focus();
+        else
+            list.current
+                ?.querySelector<HTMLInputElement>('input[type="search"]')
+                ?.focus();
     }
 
     const table = (
@@ -100,13 +112,13 @@ export function AuthoringList({
     );
 
     return (
-        <div className="flex flex-col gap-3">
+        <div ref={list} className="flex flex-col gap-3">
             <SearchBar
                 value={query}
                 onChange={setQuery}
                 label={`Search ${pluralLabel}`}
             />
-            <StatusText>
+            <StatusText aria-label="Search results">
                 <Text as="span" variant="name" className="tabular-nums">
                     {shown.length}
                 </Text>{" "}
@@ -116,9 +128,24 @@ export function AuthoringList({
                 <form method="get" action={bulkActionUrl}>
                     <ActionBar
                         trailing={
-                            <Button type="submit" variant="primary">
-                                Attach a modifier
-                            </Button>
+                            <>
+                                {selected.size > 0 && (
+                                    <Button
+                                        variant="text"
+                                        size="sm"
+                                        onClick={clearSelection}
+                                    >
+                                        Clear selection
+                                    </Button>
+                                )}
+                                <Button
+                                    type="submit"
+                                    variant="primary"
+                                    disabled={!selected.size}
+                                >
+                                    Attach a modifier
+                                </Button>
+                            </>
                         }
                     >
                         <Text
@@ -141,7 +168,11 @@ export function AuthoringList({
                             />
                             Select all shown
                         </Text>
-                        <Text as="span" variant="supporting">
+                        <StatusText
+                            as="span"
+                            variant="small"
+                            aria-label="Selection"
+                        >
                             <Text
                                 as="span"
                                 variant="name"
@@ -150,7 +181,9 @@ export function AuthoringList({
                                 {selected.size}
                             </Text>{" "}
                             selected
-                        </Text>
+                            {hiddenCount > 0 &&
+                                ` (${hiddenCount} hidden by search)`}
+                        </StatusText>
                     </ActionBar>
                     {/* Selections hidden by the filter still belong to the submitted form. */}
                     {Array.from(selected).map((id) => (
