@@ -1,0 +1,52 @@
+[
+  {
+    "id": "choir",
+    "name": "The Ashen Choir",
+    "type": "Escher (HoB)",
+    "models": 4,
+    "rating": 360,
+    "credits": 1037,
+    "equipment": 100,
+    "colour": "violet"
+  },
+  {
+    "id": "rust",
+    "name": "Rust in Peace",
+    "type": "Goliath (HoC)",
+    "models": 11,
+    "rating": 1240,
+    "credits": 85,
+    "equipment": 0,
+    "colour": "amber"
+  },
+  {
+    "id": "ledger",
+    "name": "The Silent Ledger and the Long Count",
+    "type": "Delaque (HoS)",
+    "models": 9,
+    "rating": 980,
+    "credits": 210,
+    "equipment": 45,
+    "colour": ""
+  },
+  {
+    "id": "rats",
+    "name": "Sump City Rats",
+    "type": "Underhive Outcasts",
+    "models": 15,
+    "rating": 1475,
+    "credits": 12,
+    "equipment": 260,
+    "colour": "teal"
+  },
+  {
+    "id": "coil",
+    "name": "Cog and Coil",
+    "type": "Goliath (HoC)",
+    "models": 8,
+    "rating": 1105,
+    "credits": 430,
+    "equipment": 75,
+    "colour": ""
+  }
+]

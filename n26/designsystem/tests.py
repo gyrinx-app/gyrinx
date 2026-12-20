@@ -10,7 +10,8 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 
 from n26.core.forms import EditCampaignForm
-from n26.designsystem import catalog, introspect
+from n26.core.listing_display import artwork_node
+from n26.designsystem import catalog, introspect, sampledata
 from n26.designsystem.catalog import COMPONENTS, FAMILIES, LEVELS
 from n26.designsystem.demos import REACT_ROOT
 
@@ -1104,6 +1105,10 @@ class TestVisualGallery:
             "?component=input&compare=1",
         ]
 
+    def test_gang_row_examples_use_the_same_artwork(self):
+        shield = json.loads((REACT_ROOT / "record-table" / "shield.json").read_text())
+        assert shield == artwork_node(sampledata.SAMPLE_GANG_ICON)
+
     def test_react_is_the_starting_point_but_cotton_is_one_click_away(self, reader):
         (group,) = self.groups(reader, component="button")
         example = group["entries"][0]
@@ -1144,9 +1149,11 @@ class TestVisualGallery:
             ("pick-list", "grouped", "PickList"),
             ("form-page", "frame", "WorkflowPage"),
             ("form-section", "groups", "FormSection"),
+            ("record-table", "campaigns", "CampaignListRow"),
+            ("record-table", "menu", "GangListRow"),
         ],
     )
-    def test_form_examples_open_with_their_react_source(
+    def test_paired_examples_open_with_their_react_source(
         self, reader, slug, example, component
     ):
         path = f"/n26/design/c/{slug}/"
