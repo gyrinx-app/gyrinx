@@ -550,3 +550,23 @@ def test_another_tabs_removal_cannot_be_claimed_as_this_refund(client, gang, arm
     gang.refresh_from_db()
     assert gang.credits == 915
     assert_reconciled(gang)
+
+
+def test_guest_never_gets_a_departure_offer_for_an_ownerless_gang(
+    rf, gang_type, make_profile, make_statline
+):
+    from django.contrib.auth.models import AnonymousUser
+    from django.contrib.sessions.backends.db import SessionStore
+
+    from n26.core.views.gangs import gang_sheet
+
+    gang = found_gang("The Drifters", gang_type, owner=None, budget=1000)
+    profile = make_profile("Ganger", price=HIRE_PRICE)
+    make_statline(profile)
+    model = hire(gang, profile, "Vex", paid=HIRE_PRICE)
+    request = rf.get(reverse("n26-gang", args=[gang.pk]), {"refund": str(model.pk)})
+    request.user = AnonymousUser()
+    request.session = SessionStore()
+    context = gang_sheet(request, gang.pk).context_data
+    assert context["leaving"] is None
+    assert context["yours"] is False

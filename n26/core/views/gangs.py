@@ -319,7 +319,7 @@ def gang_sheet(request, pk):
     from n26.core.views.skills import link_skills
 
     gang = _any_gang_or_404(request, pk)
-    yours = gang.owner_id == getattr(request.user, "id", None)
+    yours = request.user.is_authenticated and gang.owner_id == request.user.pk
     at = reverse("n26-gang", args=[gang.pk])
     # Use the fixed back=edit destination rather than accepting a submitted status URL.
     status_back = "edit" if request.GET.get("back") == "edit" else ""
