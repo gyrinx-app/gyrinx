@@ -543,6 +543,20 @@ class RollResult(Content):
         RollForResult, on_delete=models.CASCADE, related_name="results"
     )
     name = models.CharField(max_length=200)
+
+    class Verdict(models.TextChoices):
+        NEUTRAL = "", "Name only"
+        SUCCESS = "success", "Success"
+        FAILURE = "failure", "Failure"
+
+    verdict = models.CharField(
+        max_length=7,
+        choices=Verdict.choices,
+        blank=True,
+        default="",
+        db_default="",
+        help_text="Show whether the action succeeded or failed alongside the result name.",
+    )
     bands = models.JSONField()
     replacement_profile = models.ForeignKey(
         "library.Profile",

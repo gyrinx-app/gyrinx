@@ -748,6 +748,10 @@ class TestAuthoringPages:
         assert page.status_code == 200
         assert b"An action takes a fighter through a sequence of steps" in page.content
         assert b"action-builder" in page.content
+        assert page.context["builder"]["resultVerdicts"] == [
+            {"value": "success", "label": "Success"},
+            {"value": "failure", "label": "Failure"},
+        ]
         assert page.context["builder"]["boonSources"] == [
             {"value": value, "label": label}
             for value, label in RollResult.BoonSource.choices

@@ -358,7 +358,11 @@ Where the slot type does not allow repeats, the picker marks the pickables alrea
 
 An **action** is an assignable capability a model may use at recruitment or after a cycle. Its inherited price is the price of acquiring the capability. Its **use price** is a separate ordered list: every component is paid together. A component spends either gang credits or an identified counter on the gang or fighter. An empty list means there is no fixed use price.
 
-An action lists one or more **outcomes** in order. Each outcome has one typed operation: augment one carried item's tier ladder, resolve an advancement slot, remove selected lasting effects, or apply an ordered set of counter changes, pick removals and gang credit payments. Several actions may list the same outcome.
+An action lists one or more **outcomes** in order. Each outcome has one operation. It can change a carried item, resolve an advancement, remove lasting effects, roll for a result or apply a set of changes. Several actions may list the same outcome.
+
+**Roll for a result** uses the dice, conditions and modifiers you choose. Each result has a name and can show a **Success** or **Failure** label. Choose **Name only** for a neutral result. The label explains the result to the player and leaves the roll and its changes alone.
+
+**Match the gang’s slot** suggests a roll option from the gang’s existing pick. The same pick takes priority. Across two lists, give the matching pickables the same name. Display labels can differ. If there is no single match, the player chooses. **Match when the gang has** limits the suggestion to gangs with that pick. The player can still choose another option for one roll.
 
 An outcome that adds to a single fighter counter can be undone from its completed receipt. The action must have no use price, earned allowance or other changes. Undo removes the recorded amount from the current balance. If that would put a completed advancement below its threshold, undo the advancement first. Unused earned actions wait until the fighter reaches their thresholds again.
 

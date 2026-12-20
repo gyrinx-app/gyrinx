@@ -193,6 +193,46 @@ def test_refused_table_leaves_no_partial_changes(homebrew):
     assert not GiveGangCredits.objects.filter(pack=homebrew).exists()
 
 
+def test_historical_rolls_keep_their_own_result_without_inventing_a_verdict():
+    from n26.core.rolled_results import summary
+
+    recorded = {
+        "title": "Storm",
+        "details": ["The bridge closed."],
+        "rolls": [
+            {"total": 5, "dice": "2D6", "faces": [2, 3], "description": "5 -1 = 4."}
+        ],
+    }
+    shown = summary({}, recorded)
+    assert shown["rolled"] and "verdict" not in shown
+    assert shown["title"] == "Storm" and shown["details"] == recorded["details"]
+    assert shown["rolls"][0]["modifier"] == -1
+    assert "modifier" not in recorded["rolls"][0]
+
+
+def test_unknown_result_labels_are_rejected_without_saving_the_table(homebrew):
+    from n26.library.models import RollForResult
+    from n26.library.roll_tables import compile_table
+
+    with pytest.raises(ValidationError, match="label the roll result"):
+        compile_table(
+            {
+                "dice": "d3",
+                "results": [
+                    {"name": "Low", "bands": [{"kind": "below", "value": 1}]},
+                    {
+                        "name": "High",
+                        "verdict": "unexpected",
+                        "bands": [{"kind": "above", "value": 2}],
+                    },
+                ],
+            },
+            None,
+            pack=homebrew,
+        )
+    assert not RollForResult.objects.filter(pack=homebrew).exists()
+
+
 def test_roll_rejects_changes_that_need_a_separate_workflow(homebrew):
     from n26.core.rolled_results import definition
     from n26.library.models import RollForResult
