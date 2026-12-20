@@ -169,35 +169,28 @@ def catalogue_data(catalogue, section=""):
 
 def confirmation_data(profile, offered, key, data):
     """Prepare the quote and stable selection for a confirmation URL."""
-    entry = build_hire_entry(profile, with_cards=False)
     if "selection" in data:
         keys = (
             hire_workflow.SelectionField(required=False).clean(data.get("selection"))
             or []
         )
     else:
+        entry = build_hire_entry(profile, with_cards=False)
         keys = [
             pick.option.option_key
             for pick in hire_workflow.resolve_picks(data, profile, entry, key=key)
             if pick.option.option_key
         ]
-    known = {
-        option.option_key
-        for group in entry.groups
-        for option in group.options
-        if option.option_key
-    }
-    if set(keys) - known:
-        raise hire_workflow.UnavailableHire("No such option")
     selected = set(keys)
     choices = []
-    for group in entry.groups:
-        picked = [option for option in group.options if option.option_key in selected]
-        if not picked and group.choose == "one":
-            picked = [option for option in group.options if option.is_default]
-            keys.extend(option.option_key for option in picked if option.option_key)
-        if group.offers_a_choice:
-            choices.extend(option.name for option in picked if option.default_set)
+    for group, options in profile.grouped_offers():
+        picked = [option for option in options if str(option.pk) in selected]
+        required = group is None or group.choose == "one"
+        if not picked and required:
+            picked = options[:1]
+            keys.extend(str(option.pk) for option in picked)
+        if not required or len(options) > 1:
+            choices.extend(option.name for option in picked)
     return {
         "key": key,
         "profileName": profile.name,

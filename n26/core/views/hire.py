@@ -15,8 +15,10 @@ from django.urls import reverse
 from django.utils.text import slugify
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
+from django.views.decorators.vary import vary_on_headers
 
 from n26.core import hire_workflow
+from n26.core.arrivals import onward
 from n26.core.hire_display import (
     HIRE_SCOPES,
     HireCatalogue,
@@ -117,7 +119,7 @@ def _preview(request, pk, profile):
     return card
 
 
-def hire_feedback(request, gang, result):
+def hire_feedback(request, gang, result, *, notify=True):
     """Record one analytics event and keep one unread success for a hire."""
     if result.applied:
         from n26.analytics import EventVerb, N26Noun, record
@@ -131,6 +133,8 @@ def hire_feedback(request, gang, result):
             profile=result.receipt.profile_name,
             paid=result.receipt.paid,
         )
+    if not notify:
+        return
     tag = f"hire-{result.receipt.request_key}"
     storage = messages.get_messages(request)
     assert isinstance(storage, BaseStorage)
@@ -180,12 +184,8 @@ def hire_preview(request, pk, profile):
     return response
 
 
-def _props(request, gang, catalogue, form, back, confirmation, notice=""):
-    from n26.core.people import person_link
-
-    badges = {}
-    owner = person_link(gang.owner, badges)
-    owner["badge"] = badges.get(owner.get("badge"))
+def _decision(request, gang, catalogue, form, back, confirmation):
+    """Render the same offer for the deep link and the open catalogue."""
     data = request.POST if request.method == "POST" else request.GET
     confirmed = confirmation or {}
     values = {
@@ -204,31 +204,10 @@ def _props(request, gang, catalogue, form, back, confirmation, notice=""):
         "profile_name": confirmed.get("profileName", ""),
         "choice_names": dumps(confirmed.get("choices", [])),
         "quoted": str(confirmed.get("quote", 0)),
+        "review": confirmed.get("review", ""),
     }
     return {
-        **catalogue_data(catalogue, _section(request)),
-        "gangName": gang.name,
-        "gangHref": reverse("n26-gang", args=[gang.pk]),
-        "owner": owner,
-        "figures": figures_data(
-            gang,
-            catalogue.summary,
-            trade_points_href=trade_points_href(gang, request.user),
-            credits_href=credits_href(gang, request.user),
-        ),
         "values": values,
-        "errors": dict(form.errors),
-        "confirmation": confirmation is not None,
-        "notice": notice,
-        "messages": [
-            {
-                "text": str(message),
-                "tone": message.level_tag
-                if message.level_tag in {"success", "error", "warning"}
-                else "info",
-            }
-            for message in messages.get_messages(request)
-        ],
         "csrfToken": get_token(request),
         "action": back,
         "commandHref": reverse("n26-hire-command", args=[gang.pk]),
@@ -242,26 +221,64 @@ def _props(request, gang, catalogue, form, back, confirmation, notice=""):
     }
 
 
+def _props(request, gang, catalogue, form, back, confirmation, notice=""):
+    from n26.core.people import person_link
+
+    badges = {}
+    owner = person_link(gang.owner, badges)
+    owner["badge"] = badges.get(owner.get("badge"))
+    return {
+        **catalogue_data(catalogue, _section(request)),
+        "gangName": gang.name,
+        "gangHref": reverse("n26-gang", args=[gang.pk]),
+        "owner": owner,
+        "figures": figures_data(
+            gang,
+            catalogue.summary,
+            trade_points_href=trade_points_href(gang, request.user),
+            credits_href=credits_href(gang, request.user),
+        ),
+        **_decision(request, gang, catalogue, form, back, confirmation),
+        "errors": dict(form.errors),
+        "confirmation": confirmation is not None,
+        "initialSelection": (
+            {confirmation["key"]: confirmation["selection"]} if confirmation else {}
+        ),
+        "notice": notice,
+        "messages": [
+            {
+                "text": str(message),
+                "tone": message.level_tag
+                if message.level_tag in {"success", "error", "warning"}
+                else "info",
+            }
+            for message in messages.get_messages(request)
+        ],
+    }
+
+
 @login_required
 @never_cache
+@vary_on_headers("Accept")
 @require_http_methods(["GET", "POST"])
 def hire_fighter(request, pk):
     """Render the complete Hire owner, retaining the native command adapter."""
-    from n26.core.arrivals import onward
-
     gang = _own_gang_or_404(request, pk)
     scope, section = _scope(request), _section(request)
     back = listing_url(gang, scope, section)
     form = HireSubmissionForm(initial={"request_key": uuid4()})
     if request.method == "POST" and "profile" in request.POST:
         try:
-            result = hire_workflow.change(gang, request.user, request.POST)
+            result = hire_workflow.change(
+                gang, request.user, request.POST, reviewed="after" in request.POST
+            )
         except UnavailableHire as error:
             raise Http404(str(error)) from None
         form = result.form
         if result.saved:
             hire_feedback(request, gang, result)
-            return redirect(onward(request, gang, result, back))
+            target = _after_hire(request, gang, result, back)
+            return redirect(onward(request, gang, result, target))
         if result.refused:
             messages.error(request, result.refused)
             return redirect(back)
@@ -278,12 +295,31 @@ def hire_fighter(request, pk):
             )
             if profile is not None:
                 confirmation = confirmation_data(profile, offer, key, data)
+                confirmation["review"] = hire_workflow.offer_review(
+                    gang,
+                    profile,
+                    offer,
+                    confirmation["selection"],
+                    confirmation["quote"],
+                )
             else:
                 notice = "This profile is no longer available. Choose another."
         except ValidationError, UnavailableHire:
             if "selection" not in data:
                 raise Http404("No such option") from None
             notice = "These model options are no longer available. Choose them again."
+    if (
+        request.method == "GET"
+        and request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    ):
+        if confirmation is None:
+            return JsonResponse(
+                {"error": notice or "Choose a profile to hire."}, status=404
+            )
+        return JsonResponse(
+            _decision(request, gang, catalogue, form, back, confirmation)
+        )
     if request.method == "POST" and "profile" not in data and confirmation:
         query = [("hire", key)]
         if "selection" in data:
@@ -315,17 +351,31 @@ def hire_fighter(request, pk):
     )
 
 
+def _after_hire(request, gang, result, back):
+    """Choose where to return after the new model's questions."""
+    from n26.core.models import Miniature
+
+    if request.POST.get("after") == "equip":
+        model = result.receipt.miniature_key
+        # The receipt survives refund or deletion. Do not send a retry to
+        # a missing fighter, or to one that now belongs to a different gang.
+        if Miniature.objects.filter(
+            pk=model, membership__gang=gang, membership__archived=False
+        ).exists():
+            back = reverse("n26-equip", args=[model])
+    return back
+
+
 @never_cache
 @require_POST
 def hire_command(request, pk):
     """Apply the same validated, retry-safe hire as the native POST adapter."""
-    from n26.core.arrivals import onward
-
     if not request.user.is_authenticated:
         return JsonResponse({"error": "Sign in again to save this change."}, status=401)
     gang = _own_gang_or_404(request, pk)
+    live = "after" in request.POST
     try:
-        result = hire_workflow.change(gang, request.user, request.POST)
+        result = hire_workflow.change(gang, request.user, request.POST, reviewed=live)
     except UnavailableHire:
         gang = _own_gang_or_404(request, pk)
         return JsonResponse(
@@ -337,22 +387,37 @@ def hire_command(request, pk):
                 },
                 "figures": _figures(gang, request.user),
             },
-            status=422,
+            status=409 if live else 422,
         )
     if result.saved:
-        hire_feedback(request, gang, result)
+        back = listing_url(gang, _scope(request), _section(request))
+        target = _after_hire(request, gang, result, back)
+        destination = onward(request, gang, result, target)
+        staying = live and destination == back
+        hire_feedback(request, gang, result, notify=not staying)
+        if not live:
+            # Retained submissions from before the two choices still navigate.
+            return JsonResponse({"nextUrl": destination})
+        message = result.message
+        if staying and request.POST.get("after") == "equip":
+            message += " This fighter is no longer on the roster."
         return JsonResponse(
             {
-                "nextUrl": onward(
-                    request,
-                    gang,
-                    result,
-                    listing_url(gang, _scope(request), _section(request)),
-                )
+                "requestKey": str(result.receipt.request_key),
+                "message": message,
+                "nextUrl": "" if staying else destination,
+                "figures": _figures(_own_gang_or_404(request, pk), request.user)
+                if staying
+                else None,
             }
         )
     gang = _own_gang_or_404(request, pk)
+    errors = dict(result.form.errors)
+    response = {"errors": errors, "figures": _figures(gang, request.user)}
+    # A price or name rejection is final for this reviewed request, even after a lost response.
+    if live and ("paid" in errors or "name" in errors):
+        response["rejectedKey"] = request.POST.get("request_key", "")
     return JsonResponse(
-        {"errors": dict(result.form.errors), "figures": _figures(gang, request.user)},
+        response,
         status=409 if result.conflict else 422,
     )

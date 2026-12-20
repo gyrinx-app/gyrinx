@@ -1,6 +1,9 @@
 import {
     Breadcrumbs,
     Alert,
+    Button,
+    Dialog,
+    FormActions,
     GangFigures,
     UserLink,
     WorkflowPage,
@@ -8,10 +11,15 @@ import {
 import type { HireProps } from "./types";
 import { Catalogue } from "./Catalogue";
 import { Confirmation } from "./Confirmation";
-import { useState } from "react";
+import { useHire } from "./useHire";
 
-export function Hire(props: HireProps) {
-    const [figures, setFigures] = useState(props.figures);
+export function Hire(
+    props: HireProps & {
+        onReload?: () => void;
+        onNavigate?: (url: string) => void;
+    },
+) {
+    const hire = useHire(props, props.onReload);
     return (
         <>
             <WorkflowPage
@@ -29,16 +37,52 @@ export function Hire(props: HireProps) {
                 footer={null}
                 onSubmit={(event) => event.preventDefault()}
             >
-                <GangFigures data={figures} />
+                <GangFigures data={hire.figures} />
                 {props.notice && <Alert tone="warning">{props.notice}</Alert>}
                 {props.messages.map((message, index) => (
                     <Alert key={index} tone={message.tone}>
                         {message.text}
                     </Alert>
                 ))}
-                <Catalogue {...props} />
+                <Catalogue
+                    {...props}
+                    onHire={hire.open}
+                    pendingHref={hire.pendingHref}
+                />
             </WorkflowPage>
-            <Confirmation {...props} onFigures={setFigures} />
+            {hire.failure ? (
+                <Dialog
+                    title="Could not load this hire"
+                    lead="The profile or its options may have changed. Retry or return to the catalogue."
+                    onDismiss={hire.dismiss}
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        hire.retry();
+                    }}
+                >
+                    <FormActions>
+                        <Button variant="ghost" onClick={hire.dismiss}>
+                            Cancel
+                        </Button>
+                        <Button type="submit">Retry</Button>
+                    </FormActions>
+                </Dialog>
+            ) : (
+                hire.question && (
+                    <Confirmation
+                        {...hire.question}
+                        key={hire.question.values.request_key}
+                        onFigures={hire.setFigures}
+                        onFrozen={hire.freeze}
+                        onSaved={hire.saved}
+                        onLeaving={hire.leaving}
+                        onDismiss={hire.dismiss}
+                        onNavigate={props.onNavigate}
+                        onReview={hire.review}
+                        reviewing={!!hire.pendingHref}
+                    />
+                )
+            )}
         </>
     );
 }

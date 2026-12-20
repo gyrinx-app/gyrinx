@@ -1,18 +1,23 @@
-import { useEffect, useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { fieldErrors } from "../../http/command";
 import {
     Button,
+    ButtonLink,
     CheckboxCard,
     Dialog,
     Field,
-    FieldDescription,
     FieldErrorSummary,
     FormActions,
+    FormSection,
+    InlineGroup,
     Input,
+    Stack,
     useWorkflowForm,
     type GangFiguresData,
+    LiveRegion,
+    type WorkflowResult,
 } from "../../ui";
-import type { HireProps } from "./types";
+import type { HireDecision, HireProps, HireValues } from "./types";
 
 function record(value: unknown): value is Record<string, unknown> {
     return !!value && typeof value === "object" && !Array.isArray(value);
@@ -67,25 +72,56 @@ function names(raw: string): string[] {
 }
 
 export function Confirmation(
-    props: HireProps & {
-        onFigures: (data: GangFiguresData) => void;
-        onNavigate?: (url: string) => void;
-        onReload?: () => void;
-    },
+    props: HireDecision &
+        Pick<HireProps, "errors" | "confirmation"> & {
+            onFigures: (data: GangFiguresData) => void;
+            onNavigate?: (url: string) => void;
+            onReload?: () => void;
+            onSaved?: (message: string) => void;
+            onDismiss?: () => void;
+            onLeaving?: () => void;
+            onFrozen?: (locked: boolean) => void;
+            onReview?: (draft: HireValues) => void;
+            reviewing?: boolean;
+        },
 ) {
     const nameId = useId();
     const paidId = useId();
-    const rateHelpId = useId();
+    const [equip, setEquip] = useState(false);
+    const [nextUrl, setNextUrl] = useState("");
+    const message = useRef("");
+    const element = useRef<HTMLFormElement>(null);
     const form = useWorkflowForm({
         ...props,
-        interpret(status, data) {
+        optionalRecoveryFields: ["review"],
+        rejectedDraftScope: JSON.stringify([
+            props.values.profile,
+            props.values.selection,
+        ]),
+        interpret(status, data): WorkflowResult | null {
             if (status === 200 && typeof data.nextUrl === "string") {
-                try {
-                    const target = new URL(data.nextUrl, window.location.href);
-                    if (target.origin === window.location.origin)
-                        return { kind: "saved", nextUrl: data.nextUrl };
-                } catch {
+                // Older interrupted hires have a destination but no inline result.
+                const legacy =
+                    form.recoveredSubmission &&
+                    !form.recoveredSubmission.body.has("after");
+                if (!legacy && data.requestKey !== form.values.request_key)
                     return null;
+                if (data.nextUrl) {
+                    const destination = new URL(data.nextUrl, location.href);
+                    if (destination.origin === location.origin) {
+                        props.onLeaving?.();
+                        setNextUrl(data.nextUrl);
+                        return { kind: "saved", nextUrl: data.nextUrl };
+                    }
+                } else if (
+                    data.requestKey === form.values.request_key &&
+                    typeof data.message === "string" &&
+                    data.message &&
+                    figures(data.figures)
+                ) {
+                    props.onFigures(data.figures);
+                    message.current = data.message;
+                    return { kind: "completed" };
                 }
             }
             if (
@@ -94,49 +130,171 @@ export function Confirmation(
                 figures(data.figures)
             ) {
                 props.onFigures(data.figures);
-                return { kind: "invalid", errors: data.errors };
+                if (status === 409)
+                    return { kind: "conflict", errors: data.errors };
+                return {
+                    kind: "invalid",
+                    errors: data.errors,
+                    terminal: data.rejectedKey === form.values.request_key,
+                };
             }
             return null;
         },
+        onComplete: () => props.onSaved?.(message.current),
     });
-    const { values, setValues, errors, pending, uncertain, frozen } = form;
-    const [pendingNotice, setPendingNotice] = useState("");
-    const notice = form.notice || (pending ? pendingNotice : "");
-    useEffect(() => {
-        if (!pending) setPendingNotice(form.notice);
-    }, [pending, form.notice]);
-    const quote = Number.isFinite(Number(values.quoted))
-        ? Number(values.quoted)
-        : 0;
+    const { values, errors, pending, uncertain, conflicted, notice } = form;
+    const frozen = form.frozen || !!nextUrl;
+    const { onFrozen } = props;
+    useLayoutEffect(() => {
+        onFrozen?.(frozen);
+    }, [frozen, onFrozen]);
+    useLayoutEffect(() => {
+        element.current
+            ?.querySelector('[aria-invalid="true"]')
+            ?.scrollIntoView?.({ block: "nearest" });
+    }, [errors]);
+    if (
+        !props.confirmation &&
+        !nextUrl &&
+        !uncertain &&
+        !(notice && values.profile)
+    )
+        return null;
+    const quote = Number(values.quoted);
     const choices = names(values.choice_names);
     const profile = values.profile_name || "model";
     const rawPaid = values.paid.trim();
-    const amount = /^-?[0-9]+$/.test(rawPaid) ? Number(rawPaid) : quote;
+    const amount = rawPaid ? Number(rawPaid) : quote;
+    const rateAtPaid = values.rate === "paid";
+    const showAmount =
+        !rawPaid || (/^-?\d+$/.test(rawPaid) && Number.isSafeInteger(amount));
     const difference =
-        rawPaid && amount !== quote
+        showAmount && amount !== quote
             ? `${amount > quote ? "+" : "−"}${Math.abs(amount - quote)}¢`
             : "";
-    const topErrors = Object.entries(errors)
+    const issues = ["name", "paid"].filter(
+        (field) => errors[field]?.length,
+    ).length;
+    const otherErrors = Object.entries(errors)
         .filter(([field]) => field !== "name" && field !== "paid")
         .flatMap(([, messages]) => messages);
-    if (!props.confirmation && !uncertain && !(notice && values.profile))
-        return null;
-    const navigate =
-        props.onNavigate ?? ((url: string) => window.location.assign(url));
+
+    function change(name: "name" | "paid" | "rate", value: string) {
+        if (notice) form.clearFeedback();
+        else form.clearFieldError(name);
+        form.setValues((previous) => ({ ...previous, [name]: value }));
+    }
+
+    function cancel() {
+        if (frozen) return;
+        if (props.onDismiss) props.onDismiss();
+        else (props.onNavigate ?? ((url) => location.assign(url)))(props.back);
+    }
     return (
         <Dialog
             title={
-                uncertain
+                uncertain && !conflicted
                     ? `Confirm earlier hire: ${profile}`
                     : `Hire ${profile}`
             }
-            lead={`${quote}¢${choices.length ? ` — ${choices.join(", ")}` : ""}`}
-            onSubmit={form.save}
-            pending={pending}
-            formProps={{ method: "post", action: props.action }}
-            onDismiss={() => {
-                if (!frozen) navigate(props.back);
+            lead={[`Quoted price ${quote}¢`, ...choices].join(" · ")}
+            onSubmit={(event) => {
+                event.preventDefault();
+                if (pending || props.reviewing || nextUrl) return;
+                if (conflicted) {
+                    form.review(
+                        props.onReview
+                            ? () => props.onReview!(values)
+                            : props.back,
+                    );
+                    return;
+                }
+                const button = (event.nativeEvent as SubmitEvent).submitter;
+                const equipment =
+                    button instanceof HTMLButtonElement &&
+                    button.value === "equip";
+                setEquip(equipment);
+                void form.submit(
+                    new URLSearchParams({
+                        ...values,
+                        after: equipment ? "equip" : "another",
+                    }),
+                );
             }}
+            pending={form.frozen}
+            formProps={{
+                ref: element,
+                method: "post",
+                action: props.action,
+                noValidate: true,
+            }}
+            onDismiss={cancel}
+            footer={
+                nextUrl ? (
+                    <FormActions>
+                        <LiveRegion>Hire saved.</LiveRegion>
+                        <ButtonLink variant="primary" href={nextUrl} autoFocus>
+                            Continue
+                        </ButtonLink>
+                    </FormActions>
+                ) : (
+                    <Stack spacing="compact">
+                        {(notice || otherErrors.length > 0) && (
+                            <FieldErrorSummary
+                                ref={form.summary}
+                                aria-label="Hire errors"
+                                messages={[otherErrors, notice]}
+                            />
+                        )}
+                        <FormActions
+                            issueCount={issues}
+                            issueRef={form.summary}
+                        >
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={frozen}
+                                onClick={cancel}
+                            >
+                                Cancel
+                            </Button>
+                            {conflicted || uncertain ? (
+                                <Button
+                                    type="submit"
+                                    size="sm"
+                                    busy={pending || props.reviewing}
+                                >
+                                    {conflicted ? "Review hire" : "Retry hire"}
+                                </Button>
+                            ) : (
+                                <InlineGroup>
+                                    <Button
+                                        type="submit"
+                                        name="after"
+                                        value="another"
+                                        size="sm"
+                                        variant="success"
+                                        disabled={pending}
+                                        busy={pending && !equip}
+                                    >
+                                        Hire &amp; add another
+                                    </Button>
+                                    <Button
+                                        type="submit"
+                                        name="after"
+                                        value="equip"
+                                        size="sm"
+                                        disabled={pending}
+                                        busy={pending && equip}
+                                    >
+                                        Hire &amp; equip
+                                    </Button>
+                                </InlineGroup>
+                            )}
+                        </FormActions>
+                    </Stack>
+                )
+            }
         >
             <input
                 type="hidden"
@@ -153,18 +311,11 @@ export function Confirmation(
                         value={value}
                     />
                 ))}
-            {(form.hasErrors || notice) && (
-                <FieldErrorSummary
-                    ref={form.summary}
-                    aria-label="Hire errors"
-                    messages={[topErrors, notice]}
-                />
-            )}
-            <fieldset disabled={frozen} className="min-w-0 space-y-4">
+            <Stack as="fieldset" disabled={frozen}>
                 <Field
                     htmlFor={nameId}
                     label="Name"
-                    description="Optional — you can name them later."
+                    description="Optional. You can name them later."
                     errors={errors.name}
                 >
                     <Input
@@ -173,99 +324,70 @@ export function Confirmation(
                         value={values.name}
                         autoComplete="off"
                         autoFocus
-                        onChange={(event) =>
-                            setValues({ ...values, name: event.target.value })
-                        }
+                        onChange={(event) => change("name", event.target.value)}
                     />
                 </Field>
-                <Field
-                    htmlFor={paidId}
-                    label="Price"
-                    description={`Leave blank to pay the quoted ${quote}¢. Enter 0 for a free model.`}
-                    errors={errors.paid}
-                >
-                    <Input
-                        id={paidId}
-                        type="number"
-                        name="paid"
-                        value={values.paid}
-                        min={Math.min(0, quote)}
-                        max={100000}
-                        step={1}
-                        inputMode="numeric"
-                        rightAddon={
-                            <span className="inline-block w-20 whitespace-nowrap text-right tabular-nums">
-                                {difference ? `(${difference})` : "¢"}
-                            </span>
-                        }
-                        onChange={(event) =>
-                            setValues({ ...values, paid: event.target.value })
-                        }
-                    />
-                </Field>
-                {/* Always post rating mode so an unchecked draft survives recovery. */}
-                <CheckboxCard
-                    label="Match rating to price"
-                    checked={values.rate === "paid"}
-                    checkboxDescribedBy={rateHelpId}
-                    onCheckedChange={(checked) =>
-                        setValues({ ...values, rate: checked ? "paid" : "" })
-                    }
-                />
-                <FieldDescription id={rateHelpId}>
-                    Untick to keep the quoted rating of {quote}¢ when paying a
-                    different price.
-                </FieldDescription>
-            </fieldset>
-            <FormActions>
-                <Button
-                    type="submit"
-                    variant="success"
-                    disabled={pending}
-                    busy={pending}
-                >
-                    {uncertain ? "Retry hire" : "Hire"}
-                </Button>
-                <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={frozen}
-                    onClick={() => navigate(props.back)}
-                >
-                    Cancel
-                </Button>
-            </FormActions>
-            {(uncertain || !!notice) && (
-                <div className="flex flex-wrap gap-3">
-                    <Button
-                        type="button"
-                        size="sm"
-                        disabled={pending}
-                        onClick={(event) => {
-                            if (event.currentTarget.form)
-                                form.recoverAt(
-                                    window.location.href,
-                                    event.currentTarget.form,
-                                );
-                        }}
+                <FormSection boxed>
+                    <Field
+                        htmlFor={paidId}
+                        label="Price"
+                        description={`Leave blank to pay ${quote}¢ or enter 0 for a free hire.`}
+                        errors={errors.paid}
                     >
-                        Reload page
-                    </Button>
-                    <Button
-                        type="button"
-                        size="sm"
-                        disabled={pending}
-                        onClick={(event) => {
-                            if (event.currentTarget.form)
-                                form.recoverAt(
-                                    props.signInHref,
-                                    event.currentTarget.form,
-                                );
-                        }}
-                    >
-                        Sign in again
-                    </Button>
-                </div>
+                        <Input
+                            id={paidId}
+                            name="paid"
+                            value={values.paid}
+                            placeholder={String(quote)}
+                            inputMode="numeric"
+                            autoComplete="off"
+                            rightAddon={difference ? `(${difference})` : "¢"}
+                            onChange={(event) =>
+                                change("paid", event.target.value)
+                            }
+                        />
+                    </Field>
+                    <LiveRegion>
+                        <CheckboxCard
+                            label="Use price paid for rating"
+                            wrap
+                            description={
+                                rateAtPaid
+                                    ? showAmount
+                                        ? amount === quote
+                                            ? `Rating ${quote}¢. It changes with the price.`
+                                            : `Rating ${amount}¢. Untick to keep ${quote}¢.`
+                                        : "Enter a whole number of credits."
+                                    : `Rating ${quote}¢, whatever you pay.`
+                            }
+                            checked={rateAtPaid}
+                            disabled={frozen}
+                            onCheckedChange={(checked) =>
+                                change("rate", checked ? "paid" : "")
+                            }
+                        />
+                    </LiveRegion>
+                </FormSection>
+            </Stack>
+            {!conflicted && (uncertain || !!notice) && (
+                <InlineGroup>
+                    {[
+                        ["Reload page", location.href],
+                        ["Sign in again", props.signInHref],
+                    ].map(([label, href]) => (
+                        <Button
+                            key={label}
+                            size="sm"
+                            disabled={pending}
+                            onClick={() => {
+                                if (element.current)
+                                    form.recoverAt(href, element.current);
+                            }}
+                        >
+                            {label}
+                        </Button>
+                    ))}
+                </InlineGroup>
             )}
         </Dialog>
     );

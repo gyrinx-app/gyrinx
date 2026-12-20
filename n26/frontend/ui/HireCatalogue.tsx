@@ -1,4 +1,11 @@
-import { memo, useCallback, useId, useState, type ReactNode } from "react";
+import {
+    memo,
+    useCallback,
+    useId,
+    useState,
+    type MouseEvent,
+    type ReactNode,
+} from "react";
 import cotton from "../generated/cotton.json";
 import { ButtonLink, Icon } from "./index";
 import { CatalogueFrame } from "./CatalogueFrame";
@@ -31,6 +38,7 @@ export type HireSection = {
 export type CatalogueData = {
     scope: string;
     scopeLabel: string;
+    initialSelection?: Record<string, string[]>;
     scopeTabs: Array<{ key: string; label: string; href: string }>;
     section: string;
     listingHref: string;
@@ -60,6 +68,11 @@ const defaults = (entry: HireEntry) =>
             .map((option) => option.key),
     );
 
+export type HireControls = {
+    onHire?: (event: MouseEvent<HTMLAnchorElement>) => void;
+    pendingHref?: string;
+};
+
 const Row = memo(function Row({
     entry,
     selected,
@@ -67,7 +80,9 @@ const Row = memo(function Row({
     renderPreview,
     onSelect,
     onExpand,
-}: {
+    onHire,
+    pendingHref,
+}: HireControls & {
     entry: HireEntry;
     selected: string[];
     expanded: boolean;
@@ -141,7 +156,9 @@ const Row = memo(function Row({
                     href={href}
                     size="sm"
                     variant="primary"
-                    data-busy="off"
+                    data-busy={pendingHref === href ? "on" : "off"}
+                    busy={pendingHref === href}
+                    onClick={onHire}
                     aria-label={`Hire ${entry.name}`}
                 >
                     Hire
@@ -234,9 +251,11 @@ const Row = memo(function Row({
 });
 
 export function HireCatalogue(
-    props: CatalogueData & { renderPreview: PreviewRenderer },
+    props: CatalogueData & HireControls & { renderPreview: PreviewRenderer },
 ) {
-    const [selected, setSelected] = useState<Record<string, string[]>>({});
+    const [selected, setSelected] = useState<Record<string, string[]>>(
+        () => props.initialSelection ?? {},
+    );
     const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
     const select = useCallback(
         (key: string, values: string[]) =>
@@ -304,6 +323,8 @@ export function HireCatalogue(
                     renderPreview={props.renderPreview}
                     onSelect={select}
                     onExpand={expand}
+                    onHire={props.onHire}
+                    pendingHref={props.pendingHref}
                 />
             )}
         />
