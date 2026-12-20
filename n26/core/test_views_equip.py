@@ -1513,9 +1513,7 @@ def panel_for(response, assignment):
 
 
 class TestTheAccessoryDialog:
-    """A weapon the fighter owns is somewhere to bolt something onto. The
-    panel is on the page before it is asked for, and the address still
-    says which one is open."""
+    """Only the requested weapon needs its list of compatible accessories."""
 
     def test_an_owned_weapon_draws_the_way_to_one_beside_its_name(
         self, client, tester, fighter, gun_list, owned_gun
@@ -1532,11 +1530,9 @@ class TestTheAccessoryDialog:
         )
         assert page_of(response)["dialog"] is None
 
-    def test_the_click_opens_the_panel_the_page_is_already_holding(
+    def test_the_link_opens_the_same_weapon_in_the_live_panel(
         self, client, tester, fighter, gun_list, owned_gun, accessories
     ):
-        """The link and the click reach one state. The click does it
-        without asking for a catalogue of several hundred rows again."""
         client.force_login(tester)
         page = page_of(client.get(equip_url(fighter, gun_list)))
         assert page["dialog"] is None
@@ -1550,11 +1546,9 @@ class TestTheAccessoryDialog:
         assert panel["kind"] == "accessorise"
         assert panel["accessories"][0]["name"] == "Telescopic sight"
 
-    def test_every_gun_carries_its_own_panel_on_a_plain_visit(
+    def test_identical_weapons_have_distinct_accessory_links(
         self, client, tester, gang, fighter, gun_list, owned_gun, accessories
     ):
-        """Nothing is asked for, and every gun's question is answered
-        anyway — that is what makes the click instant."""
         from n26.library.models import Weapon
 
         with operation(gang, actor=tester) as op:
@@ -1604,11 +1598,9 @@ class TestTheAccessoryDialog:
         assert offered[0]["price"] == 25
         assert panel_for(response, owned_gun)["kind"] == "accessorise"
 
-    def test_the_guns_cost_one_read_of_the_accessories_between_them(
+    def test_read_accessories_once_and_only_when_opening_the_panel(
         self, client, tester, gang, fighter, gun_list, owned_gun, accessories
     ):
-        """The panels are precomputed, which is only worth having if the
-        precomputing is flat: a second gun must not be a second read."""
         from django.db import connection
         from django.test.utils import CaptureQueriesContext
 
@@ -1620,12 +1612,15 @@ class TestTheAccessoryDialog:
         # session and only updated on the rest.
         client.get(url)
 
-        with CaptureQueriesContext(connection) as one_gun:
+        panel = f"{url}&accessorise={owned_gun.pk}"
+        with CaptureQueriesContext(connection) as closed:
             assert client.get(url).status_code == 200
+        with CaptureQueriesContext(connection) as one_gun:
+            assert client.get(panel).status_code == 200
         with operation(gang, actor=tester) as op:
             op.buy(fighter, thing=Weapon.objects.get(name="Autogun"), paid=20)
         with CaptureQueriesContext(connection) as two_guns:
-            assert client.get(url).status_code == 200
+            assert client.get(panel).status_code == 200
 
         def accessory_reads(captured):
             return [
@@ -1634,6 +1629,7 @@ class TestTheAccessoryDialog:
                 if "library_weaponaccessory" in query["sql"]
             ]
 
+        assert not accessory_reads(closed)
         assert len(accessory_reads(one_gun)) == 1
         assert len(accessory_reads(two_guns)) == 1
 

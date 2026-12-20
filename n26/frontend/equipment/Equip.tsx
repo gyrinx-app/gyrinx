@@ -35,6 +35,7 @@ import { useInlineChanges } from "../card-actions/useInlineChanges";
 import { Command } from "./Command";
 import {
     blankValues,
+    equipmentKinds,
     panelDraft,
     type EquipDraft,
     type EquipOutcome,
@@ -54,17 +55,6 @@ export type EquipmentMemory = {
     query: string;
 };
 const keyFor = (page: EquipProps) => page.recoveryKey + ":" + page.scope;
-
-const kinds = [
-    "sell",
-    "reassign",
-    "fit",
-    "detach",
-    "refund",
-    "remove",
-    "accessorise",
-    "rechoose",
-];
 
 function sameCard(page: EquipProps, next: EquipProps) {
     return (
@@ -480,7 +470,7 @@ export function Equip({
             url.origin !== window.location.origin ||
             url.pathname !==
                 new URL(page.action, window.location.href).pathname ||
-            !kinds.some((kind) => url.searchParams.has(kind))
+            !equipmentKinds.some((kind) => url.searchParams.has(kind))
         )
             return;
         event.preventDefault();

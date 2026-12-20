@@ -924,7 +924,7 @@ the private rejected-draft marker is stripped before posting.
 
 ### Equipment decisions and payments
 
-Fighter Edit and Equip mount `islands/fighter-edit` at either URL. The gang stash
+Edit, Options and Equip mount `islands/fighter-edit` at their respective URLs. The gang stash
 has its own `islands/equip` root. Both use `frontend/equipment` for catalogue
 filters, purchase drafts, owned-item panels and mutable figures.
 
@@ -942,6 +942,21 @@ text. Keep unconfirmed commands in the existing recovery flow across reloads.
 Keep prices and purchase options with the original holder and list. The
 switching, conflict and retry tests in `fighter-edit/ModelScreens.test.tsx`
 exercise the mounted workflow.
+
+For actions on an owned item, start with `ReviewedEquipment.tsx` and
+`ReviewedEquipment.test.tsx`. Edit and Options open the same shareable Edit
+link over the current tab. Post to the assignment URL supplied by the dialog.
+The six routes in `views/owned.py` accept JSON requests and still handle the
+original HTML forms. Fit and Detach use the move route. Equip uses the same
+`OwnedFields` controls and returns its updated catalogue with the command.
+
+Include the original holder, assignment and signed `equipment_review`. Build
+the review from the costs, attachments and destinations the player sees.
+Rebuild it under the gang lock after checking for an existing receipt. If the
+terms changed, settle that request as refused so a delayed retry cannot apply
+it later. Retain the original choice labels for recovery, even when the item
+has moved or disappeared. After a confirmed change, retry only the card read
+if it fails. See `n26/tests/sandbox/test_fighter_equipment.py` for examples.
 
 `core/equip_display.py` projects plain data from the existing listing structures.
 `views/equip_react.py` uses that projection for the initial page and later JSON

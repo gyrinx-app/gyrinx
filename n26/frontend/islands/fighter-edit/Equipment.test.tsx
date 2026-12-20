@@ -233,7 +233,7 @@ test("selling, refunding and removing gear refresh the current fighter", async (
         const view = render(
             <ModelScreens
                 {...rook}
-                dialog={{ ...sell, kind, submit_label: label }}
+                dialog={{ ...sell, kind, submit_label: label, review: "terms" }}
             />,
         );
         await userEvent.click(screen.getByRole("button", { name: label }));
@@ -245,6 +245,7 @@ test("selling, refunding and removing gear refresh the current fighter", async (
             action: kind,
             assignment: sell.assignment,
             recovery_key: rook.recoveryKey,
+            equipment_review: "terms",
         });
         expect(screen.queryByRole("dialog")).toBeNull();
         expect(
@@ -252,6 +253,46 @@ test("selling, refunding and removing gear refresh the current fighter", async (
         ).toBeTruthy();
         view.unmount();
     }
+});
+
+test("only a matching receipt can take Equip back to the gang after the model leaves", async () => {
+    const navigate = vi.fn();
+    vi.stubGlobal("location", {
+        href: location.href,
+        origin: location.origin,
+        pathname: location.pathname,
+        assign: navigate,
+    });
+    const send = vi
+        .fn()
+        .mockImplementationOnce(() =>
+            response({
+                requestKey: "wrong",
+                outcome: "completed",
+                reviewHref: rook.gangHref,
+            }),
+        )
+        .mockImplementationOnce((_url, request) =>
+            response({
+                requestKey: request.body.get("request_key"),
+                outcome: "completed",
+                reviewHref: rook.gangHref,
+            }),
+        );
+    vi.stubGlobal("fetch", send);
+    render(<ModelScreens {...rook} dialog={{ ...sell, review: "terms" }} />);
+    await userEvent.click(screen.getByRole("button", { name: "Sell" }));
+    const retry = await screen.findByRole("button", { name: "Retry change" });
+    expect(navigate).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(rook.recoveryKey)).toContain(
+        "equipment_review=terms",
+    );
+    await userEvent.click(retry);
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith(rook.gangHref));
+    expect(send.mock.calls[0][1].body.toString()).toBe(
+        send.mock.calls[1][1].body.toString(),
+    );
+    expect(sessionStorage.getItem(rook.recoveryKey)).toBeNull();
 });
 
 test("changing options and adding accessories submit to the holder on the page", async () => {

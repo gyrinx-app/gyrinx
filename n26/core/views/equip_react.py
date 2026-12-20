@@ -34,10 +34,10 @@ from n26.core.views.equip import (
     purchase_feedback,
 )
 from n26.core.views.owned import (
-    accessorise_dialogs,
     counter_feedback,
-    owned_dialog,
+    locked_fighter_dialog,
     owned_feedback,
+    selected_dialog,
 )
 from n26.core.views.permissions import (
     _own_gang_or_404,
@@ -109,10 +109,7 @@ def equipment_read(request, gang, miniature=None, *, default_scope="", sheet=Fal
         ((kind, request.GET[kind]) for kind in DIALOGS if request.GET.get(kind)),
         ("", ""),
     )
-    panel = owned_dialog(request, host)
-    accessories = accessorise_dialogs(request, host)
-    if named_kind == "accessorise":
-        panel = next((panel for panel in accessories if panel["id"] == named_key), None)
+    panel = selected_dialog(request, host)
     choices = None
     if panel is not None and named_kind == "rechoose":
         from n26.core.views.owned import _held
@@ -340,6 +337,7 @@ def _equipment_command(request, gang, miniature=None):
                 include_staged=sees_staged(request.user),
                 require_key=True,
                 equip_holder=str(miniature.pk) if miniature else "stash",
+                fighter_panel=locked_fighter_dialog(request) if miniature else None,
             )
         else:
             raise UnavailableEquipment("Choose an equipment action again.")
@@ -407,10 +405,17 @@ def fighter_command(request, pk):
         return JsonResponse(
             {"error": "Sign in again to change this equipment."}, status=401
         )
-    miniature = _own_miniature_or_404(request, pk)
+    data = request.POST
+    try:
+        miniature = _own_miniature_or_404(request, pk)
+    except Http404:
+        if data.get("equipment_review"):
+            from n26.core.fighter_edit_commands import recall_card_command
+
+            return recall_card_command(request, pk, data.get("action"), equip=True)
+        raise
     gang = miniature.gang
     _check_holder(request, gang, miniature)
-    data = request.POST
     if data.get("action") == "tally":
         from n26.core.model_card_commands import tally_step
 

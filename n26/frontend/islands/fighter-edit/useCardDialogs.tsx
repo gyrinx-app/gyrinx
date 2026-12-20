@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { equipmentKinds } from "../../equipment/types";
 import type {
     ModelDialogScreen,
     ModelNavigation,
@@ -12,7 +13,13 @@ import { readEditor } from "./useFighterEdit";
 
 type Visit = {
     target: URL;
-    kind: "rename" | "rating" | "status" | "ransom";
+    kind:
+        | "rename"
+        | "rating"
+        | "status"
+        | "ransom"
+        | (typeof equipmentKinds)[number];
+    assignment?: string;
     id: string;
     from: string;
     trigger: HTMLElement;
@@ -33,7 +40,7 @@ export function useCardDialogs(
     const [visit, setVisit] = useState<Visit>();
     const restore = useRef<Visit | undefined>(undefined);
     const warning = useRef<HTMLDivElement>(null);
-    const frozen = useRef(false);
+    const frozen = useRef<string | undefined>(undefined);
     const closing = useRef<Visit | undefined>(undefined);
     const entry = useRef<Visit | undefined>(undefined);
 
@@ -83,7 +90,14 @@ export function useCardDialogs(
         }
         const matches = (href?: string) =>
             href && new URL(href, location.href).href === url.href;
-        let kind: Visit["kind"] | undefined;
+        const equipment =
+            url.pathname === target.pathname && link.closest('[role="menu"]')
+                ? equipmentKinds.find((name) => url.searchParams.get(name))
+                : undefined;
+        const assignment = equipment
+            ? url.searchParams.get(equipment)!
+            : undefined;
+        let kind: Visit["kind"] | undefined = equipment;
         if (
             matches(renameHref) &&
             (url.searchParams.get("rename") === id ||
@@ -106,7 +120,10 @@ export function useCardDialogs(
         if (visit || screen.blocked()) return;
         if (edit.current && "here" in model && typeof model.here === "string")
             target.search = new URL(model.here, location.href).search;
-        target.searchParams.set(kind, kind === "rating" ? "1" : id);
+        target.searchParams.set(
+            kind,
+            assignment ?? (kind === "rating" ? "1" : id),
+        );
         const menu = link
             .closest('[role="menu"]')
             ?.getAttribute("aria-labelledby");
@@ -118,6 +135,7 @@ export function useCardDialogs(
             id,
             target,
             kind,
+            assignment,
             refresh: screen.refresh,
         };
         // Back must cancel even the first read without replacing the earlier tab.
@@ -144,16 +162,20 @@ export function useCardDialogs(
             }
             const page = await readEditor(request.target.href, signal);
             if (signal.aborted) return;
-            const confirmation =
-                request.kind === "rename"
-                    ? page.renameDialog
-                    : request.kind === "rating"
-                      ? page.ratingDialog
-                      : page.statusDialog?.kind === request.kind;
+            const confirmation = request.assignment
+                ? !page.equipmentDialog ||
+                  (page.equipmentDialog.kind === request.kind &&
+                      page.equipmentDialog.assignment === request.assignment)
+                : request.kind === "rename"
+                  ? page.renameDialog
+                  : request.kind === "rating"
+                    ? page.ratingDialog
+                    : page.statusDialog?.kind === request.kind;
             if (
                 page.navigationKey !== navigationKey ||
                 page.gangHref !== gangHref ||
                 page.id !== request.id ||
+                new URL(page.here, location.href).origin !== location.origin ||
                 new URL(page.here, location.href).pathname !==
                     request.target.pathname ||
                 !confirmation
@@ -179,11 +201,13 @@ export function useCardDialogs(
         const pencil = previous.kind === "rename" ? "name" : previous.kind;
         const link = previous.trigger.isConnected
             ? previous.trigger
-            : document.getElementById(
-                  pencil === "name" || pencil === "rating"
-                      ? `n26-${pencil}-pencil-${previous.id}`
-                      : `n26-status-${previous.id}`,
-              );
+            : previous.assignment
+              ? document.getElementById(`n26-name-pencil-${previous.id}`)
+              : document.getElementById(
+                    pencil === "name" || pencil === "rating"
+                        ? `n26-${pencil}-pencil-${previous.id}`
+                        : `n26-status-${previous.id}`,
+                );
         if (link) {
             const top = link.getBoundingClientRect().top - previous.top;
             if (top) window.scrollBy({ top, behavior: "instant" });
@@ -193,7 +217,7 @@ export function useCardDialogs(
 
     function finish(request: Visit) {
         closing.current = undefined;
-        frozen.current = false;
+        frozen.current = undefined;
         if (location.href !== request.from)
             history.replaceState(
                 { ...history.state, htmx: false, cardDialog: undefined },
@@ -250,7 +274,7 @@ export function useCardDialogs(
                     cardDialog: visit.page ? visit.from : undefined,
                 },
                 "",
-                visit.page ? visit.target : visit.from,
+                visit.page ? (frozen.current ?? visit.target) : visit.from,
             );
         } else finish(visit);
         return true;
@@ -258,10 +282,11 @@ export function useCardDialogs(
     const dialog = visit?.page ? (
         <ReviewedDialog
             page={visit.page}
+            resumeEquipment={!!visit.assignment}
             onDismiss={() => close()}
             onRefresh={(revision) => close(true, revision)}
             onFrozen={(value) => {
-                frozen.current = value;
+                frozen.current = value ? location.href : undefined;
             }}
             returnFocusId={visit.trigger.id || undefined}
         />

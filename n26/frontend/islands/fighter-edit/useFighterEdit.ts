@@ -5,7 +5,8 @@ import {
     postForm,
     type FormErrors,
 } from "../../http/command";
-import { SignInRequired } from "../../equipment/equipmentRead";
+import { setReceiptKey, SignInRequired } from "../../equipment/equipmentRead";
+import { isEquipDialog } from "../../equipment/validate";
 import type { SavedDetail } from "../../equipment/types";
 import { isModelCard } from "../../ui/ModelCard";
 import type { PictureCheckResult } from "../../ui/PictureEditor";
@@ -154,18 +155,15 @@ function gangReviewHref(value: unknown) {
 }
 
 function setReceiptAddress(here: string, recovery: Recovery | null) {
-    const url = new URL(location.href);
     const retry = recovery?.retry;
     const key =
         recovery?.receiptKey ??
         (retry &&
-        new URL(retry.url, url).pathname === new URL(here, url).pathname
+        new URL(retry.url, location.href).pathname ===
+            new URL(here, location.href).pathname
             ? retry.key
             : null);
-    if (key) url.searchParams.set("recover", key);
-    else url.searchParams.delete("recover");
-    if (url.href !== location.href)
-        history.replaceState(history.state, "", url.href);
+    setReceiptKey(key);
 }
 
 function withoutDialogs(page: FighterEditProps): FighterEditProps {
@@ -181,6 +179,16 @@ function withoutDialogs(page: FighterEditProps): FighterEditProps {
 }
 
 function matchesDialog(page: Record<string, unknown>, target: URL) {
+    if (page.equipmentDialog) {
+        const equipment = page.equipmentDialog;
+        return (
+            isEquipDialog(equipment) &&
+            !page.renameDialog &&
+            !page.ratingDialog &&
+            !page.statusDialog &&
+            target.searchParams.get(equipment.kind) === equipment.assignment
+        );
+    }
     const detail = page.renameDialog || page.ratingDialog;
     const status = page.statusDialog;
     if (!detail && !status) return true;

@@ -427,7 +427,14 @@ def equip(request, pk):
     from n26.core.views.choose import SHOW_DISMISSED, SHOWING, showing_dismissed
     from n26.core.views.equip_react import equipment_read
 
-    miniature = _own_miniature_or_404(request, pk)
+    try:
+        miniature = _own_miniature_or_404(request, pk)
+    except Http404:
+        if request.method == "GET" and request.GET.get("recover"):
+            from n26.core.fighter_edit_commands import recall_card_receipt
+
+            return recall_card_receipt(request, pk, equip=True)
+        raise
     gang = miniature.gang
     if request.method != "POST":
         if is_htmx(request):

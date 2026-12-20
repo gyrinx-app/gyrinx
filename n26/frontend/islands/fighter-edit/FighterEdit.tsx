@@ -30,7 +30,10 @@ import { ModelCard } from "../../ui/ModelCard";
 import type { CardChoiceControl } from "../../ui/ModelPreview";
 import { PictureEditor, type PictureEditorProps } from "../../ui/PictureEditor";
 import { FighterActivity, FighterHistory } from "./Activity";
-import { CounterEditor, EquipmentEditor } from "./CardDialogs";
+import { CounterEditor } from "./CardDialogs";
+import { equipmentKinds } from "../../equipment/types";
+import { workflowRecoveryLabels } from "../../ui/useWorkflowForm";
+import { equipmentRecoveryKey } from "./ReviewedEquipment";
 import {
     Characteristics,
     FighterTextField,
@@ -43,16 +46,6 @@ import type { FighterEditProps } from "./types";
 import { useFighterEdit } from "./useFighterEdit";
 import { useActivityChanges } from "./ActivityChanges";
 
-const equipmentKinds = [
-    "sell",
-    "reassign",
-    "fit",
-    "detach",
-    "refund",
-    "remove",
-    "accessorise",
-    "rechoose",
-];
 const dialogKeys = [
     "rename",
     "rating",
@@ -123,6 +116,9 @@ export function FighterEdit({
     const { page, pending, recovery, loading, errors, failed } = editor;
     const [versions, setVersions] = useState<Record<string, number>>({});
     const [returnFocusId, setReturnFocusId] = useState<string>();
+    const [resumeEquipment, setResumeEquipment] = useState(
+        () => !!workflowRecoveryLabels(equipmentRecoveryKey(initial)),
+    );
     const [pendingCounter, setPendingCounter] = useState("");
     const blocked =
         !!pending || !!loading || !!recovery || editor.refreshFailed;
@@ -244,6 +240,7 @@ export function FighterEdit({
     }, []);
 
     function dismiss() {
+        setResumeEquipment(false);
         history.replaceState(history.state, "", withoutDialog(location.href));
         editor.discardDialogs();
     }
@@ -423,9 +420,9 @@ export function FighterEdit({
         event.preventDefault();
         if (blocked) return;
         const data = plainParams(event.currentTarget, event);
-        const selected = page.equipmentDialog ?? page.counterDialog;
+        const selected = page.counterDialog;
         if (!selected) return;
-        const act = "kind" in selected ? selected.kind : "counter-amount";
+        const act = "counter-amount";
         const key = crypto.randomUUID();
         data.set("act", act);
         data.set("assignment", selected.assignment);
@@ -434,7 +431,6 @@ export function FighterEdit({
             label: selected.name,
             key,
             close: true,
-            pendingAs: data.get("to") === "stash" ? "stash" : act,
         });
     }
 
@@ -844,6 +840,7 @@ export function FighterEdit({
                 </div>
                 {actions.dialog}
                 {page.departureDialog &&
+                !resumeEquipment &&
                 !recovery &&
                 !page.renameDialog &&
                 !page.ratingDialog ? (
@@ -852,11 +849,18 @@ export function FighterEdit({
                         onDismiss={dismiss}
                         returnFocusId={returnFocusId}
                     />
-                ) : page.renameDialog ||
-                  page.ratingDialog ||
-                  page.statusDialog ? (
+                ) : !recovery &&
+                  (resumeEquipment ||
+                      page.equipmentDialog ||
+                      page.renameDialog ||
+                      page.ratingDialog ||
+                      page.statusDialog) ? (
                     <ReviewedDialog
                         page={page}
+                        resumeEquipment={resumeEquipment}
+                        onFrozen={() => {
+                            address.current = location.href;
+                        }}
                         onDismiss={dismiss}
                         onRefresh={refreshModel}
                         returnFocusId={returnFocusId}
@@ -866,12 +870,6 @@ export function FighterEdit({
                         data={page.counterDialog}
                         {...modal}
                         key={page.counterDialog.assignment}
-                    />
-                ) : page.equipmentDialog ? (
-                    <EquipmentEditor
-                        data={page.equipmentDialog}
-                        {...modal}
-                        key={`${page.equipmentDialog.kind}:${page.equipmentDialog.assignment}`}
                     />
                 ) : null}
             </div>

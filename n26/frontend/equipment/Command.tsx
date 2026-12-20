@@ -1,8 +1,4 @@
-import {
-    EquipmentDestination,
-    SaleAccessories,
-} from "../ui/EquipmentDecisions";
-import { replacementPrice } from "../ui/equipmentPrice";
+import { keys, OwnedFields, selectedTerms } from "./OwnedFields";
 import { useEffect, useId, useRef, useState, useLayoutEffect } from "react";
 import { fieldErrors } from "../http/command";
 import {
@@ -11,16 +7,12 @@ import {
     Button,
     CheckboxCard,
     Dialog,
-    EquipmentChoices,
-    Field,
     FieldDescription,
     FieldErrorSummary,
     Alert,
     FieldErrors,
     FormActions,
-    NativeSelect,
     Tally,
-    StatusText,
     useWorkflowForm,
 } from "../ui";
 import {
@@ -30,19 +22,8 @@ import {
     type EquipProps,
 } from "./types";
 import { isEquipOutcome, isEquipPage } from "./validate";
-import { sameHolder } from "./equipmentRead";
+import { sameHolder, setReceiptKey } from "./equipmentRead";
 
-function keys(raw: string): string[] {
-    try {
-        const value: unknown = JSON.parse(raw);
-        return Array.isArray(value) &&
-            value.every((key) => typeof key === "string")
-            ? value
-            : [];
-    } catch {
-        return [];
-    }
-}
 export function Command({
     page,
     draft,
@@ -83,6 +64,18 @@ export function Command({
         recoveryKey: page.recoveryKey,
         optionalRecoveryFields: ["display_details", "change", "dismissed"],
         interpret(status, data) {
+            // A removed fighter has no catalogue to refresh. Only its own
+            // settled receipt can send the player back to the gang.
+            if (
+                page.model &&
+                data.reviewHref === page.gangHref &&
+                data.requestKey === currentValues.current.request_key &&
+                ((status === 200 && data.outcome === "completed") ||
+                    (status === 409 &&
+                        data.terminal === true &&
+                        data.code === "target_unavailable"))
+            )
+                return { kind: "saved", nextUrl: page.gangHref };
             if (status === 200 && isEquipOutcome(data)) {
                 if (
                     data.requestKey !== currentValues.current.request_key ||
@@ -159,9 +152,13 @@ export function Command({
         }
     }, [destination, values.to, frozen]);
     currentValues.current = values;
+    const hasReceipt =
+        (!!page.model && !!draft?.dialog?.review) ||
+        !!form.recoveredSubmission?.body.has("equipment_review");
     useLayoutEffect(() => {
+        if (hasReceipt) setReceiptKey(frozen ? values.request_key : null);
         onFrozen(frozen);
-    }, [frozen, onFrozen]);
+    }, [frozen, hasReceipt, values.request_key, onFrozen]);
     useEffect(() => {
         if (values.action === "tally" && (uncertain || form.hasErrors))
             onQueueBlocked();
@@ -200,11 +197,6 @@ export function Command({
             accessorise: "Add an accessory",
             tally: "Change counter",
         }[values.action] || "Change";
-    const selection = keys(values.selection);
-    const difference =
-        dialog?.kind === "rechoose"
-            ? replacementPrice(dialog, selection)
-            : null;
     const label =
         question?.confirm_label ||
         dialog?.submit_label ||
@@ -225,34 +217,9 @@ export function Command({
         change("to", to);
         setDestination(to);
     };
-    let details = keys(values.display_details);
-    if (dialog) {
-        details = [dialog.lead];
-        if (dialog.kind === "rechoose")
-            details.push(
-                ...dialog.choices
-                    .flatMap((group) => group.options)
-                    .filter((option) => selection.includes(option.key))
-                    .map((option) => option.name),
-            );
-        if (dialog.kind === "accessorise") {
-            const accessory = dialog.accessories?.find(
-                (accessory) => accessory.pk === values.accessory,
-            );
-            if (accessory)
-                details.push(`${accessory.name} — ${accessory.price}¢`);
-        }
-        if (values.to === "weapon")
-            details.push(
-                `To: ${dialog.weapons?.find((weapon) => weapon.pk === values.weapon)?.label || "selected weapon"}`,
-            );
-        if (values.to === "model")
-            details.push(
-                `To: ${dialog.models.find((model) => model.key === values.miniature)?.name || "selected model"}`,
-            );
-        if (dialog.kind === "reassign" && values.to === "stash")
-            details.push("To: stash");
-    }
+    const details = dialog
+        ? selectedTerms(dialog, values, values.to)
+        : keys(values.display_details);
     const context = (
         <input type="hidden" name="recovery_key" value={page.recoveryKey} />
     );
@@ -311,6 +278,13 @@ export function Command({
                 value={page.csrfToken}
             />
             {context}
+            {dialog?.review && (
+                <input
+                    type="hidden"
+                    name="equipment_review"
+                    value={dialog.review}
+                />
+            )}
             {Object.entries(values).map(([name, value]) => (
                 <input
                     key={name}
@@ -464,115 +438,13 @@ export function Command({
                     </>
                 )}
                 {dialog && (
-                    <>
-                        {dialog.kind === "rechoose" && (
-                            <>
-                                <EquipmentChoices
-                                    groups={dialog.choices}
-                                    selected={selection}
-                                    label={dialog.name}
-                                    onChange={(selected) =>
-                                        change(
-                                            "selection",
-                                            JSON.stringify(selected),
-                                        )
-                                    }
-                                />
-                                <StatusText variant="inherit">
-                                    {difference === null
-                                        ? "Price preview unavailable."
-                                        : difference > 0
-                                          ? `Options charge ${difference}¢`
-                                          : difference < 0
-                                            ? `Options refund ${-difference}¢`
-                                            : "No price change"}
-                                </StatusText>
-                            </>
-                        )}
-                        {dialog.kind === "sell" && dialog.keepable && (
-                            <SaleAccessories
-                                sale={{
-                                    keepable: dialog.keepable,
-                                    keep_label: dialog.keep_label!,
-                                    keep_detail: dialog.keep_detail,
-                                    sell_all_label: dialog.sell_all_label!,
-                                    sell_all_detail: dialog.sell_all_detail,
-                                }}
-                                value={values.accessories}
-                                onChange={(value) =>
-                                    change("accessories", value)
-                                }
-                                errors={form.errors.accessories}
-                            />
-                        )}
-                        {dialog.kind === "accessorise" &&
-                            (dialog.accessories?.length ? (
-                                <Field
-                                    label="Accessory"
-                                    htmlFor={`${id}-accessory`}
-                                    errors={form.errors.accessory}
-                                >
-                                    <NativeSelect
-                                        id={`${id}-accessory`}
-                                        aria-label="Accessory"
-                                        aria-invalid={
-                                            !!form.errors.accessory?.length ||
-                                            undefined
-                                        }
-                                        value={values.accessory}
-                                        onChange={(event) =>
-                                            change(
-                                                "accessory",
-                                                event.target.value,
-                                            )
-                                        }
-                                    >
-                                        {dialog.accessories.map((accessory) => (
-                                            <option
-                                                key={accessory.pk}
-                                                value={accessory.pk}
-                                            >
-                                                {accessory.name} —{" "}
-                                                {accessory.price}¢
-                                            </option>
-                                        ))}
-                                    </NativeSelect>
-                                </Field>
-                            ) : null)}
-                        {(dialog.kind === "reassign" ||
-                            dialog.kind === "fit") &&
-                            (dialog.weapons?.length ? (
-                                <EquipmentDestination
-                                    label="Weapon"
-                                    choices={dialog.weapons}
-                                    value={values.weapon}
-                                    onChange={(value) =>
-                                        change("weapon", value)
-                                    }
-                                    errors={form.errors.weapon}
-                                />
-                            ) : dialog.kind === "fit" ? null : dialog.models
-                                  .length ? (
-                                <EquipmentDestination
-                                    label="To"
-                                    choices={dialog.models.map((m) => ({
-                                        pk: m.key,
-                                        label: m.name,
-                                    }))}
-                                    value={values.miniature}
-                                    onChange={(value) =>
-                                        change("miniature", value)
-                                    }
-                                    errors={form.errors.miniature}
-                                />
-                            ) : (
-                                <p>
-                                    {page.model
-                                        ? "There is no other model to move this equipment to."
-                                        : "There is no model to move this equipment to."}
-                                </p>
-                            ))}
-                    </>
+                    <OwnedFields
+                        dialog={dialog}
+                        values={values}
+                        errors={form.errors}
+                        change={change}
+                        fromStash={!page.model}
+                    />
                 )}
                 {!recovered && !question && !dialog && (
                     <p>Retry this change to confirm its result.</p>
