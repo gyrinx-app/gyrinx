@@ -1175,6 +1175,92 @@ def test_campaign_names_fit_and_different_statuses_keep_the_counts_aligned(
         browser.close()
 
 
+@pytest.mark.skipif(not CAPTURE, reason="requires the design browser and stylesheet")
+@pytest.mark.django_db(transaction=True)
+def test_site_navigation_with_enlarged_text(live_server, client, gang_type):
+    owner = User.objects.create_user("OverseerOfTheNorthernPromethiumExchange")
+    gang = found_gang("Industrial District Ferrymen", gang_type, owner=owner)
+    client.force_login(owner)
+    cookie = settings.SESSION_COOKIE_NAME
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 375, "height": 812})
+        page.route("**/*", lambda route: local_asset(route, live_server.url))
+        gang_path = reverse("n26-gang", args=[gang.pk])
+        for signed_in, path in (
+            (False, gang_path),
+            (False, reverse("changelog")),
+            (True, gang_path),
+        ):
+            if signed_in:
+                page.context.add_cookies(
+                    [
+                        {
+                            "url": live_server.url,
+                            "name": cookie,
+                            "value": client.cookies[cookie].value,
+                        }
+                    ]
+                )
+            page.goto(live_server.url + path)
+            header = page.locator(".n26-site-nav")
+            drawer = header.get_by_role("button", name="Open navigation menu")
+            expect(drawer).to_be_visible()
+            page.evaluate("document.documentElement.style.fontSize = '200%'")
+            page.evaluate("document.fonts.ready")
+            for width in (320, 375, 640, 768, 1440):
+                page.set_viewport_size({"width": width, "height": 812})
+                assert header.evaluate("e => e.scrollWidth <= e.clientWidth"), (
+                    signed_in,
+                    width,
+                )
+                if signed_in:
+                    expect(header.get_by_role("group", name="Edition")).to_be_visible()
+                    expect(
+                        header.get_by_label("Switch to another gang")
+                    ).to_be_visible()
+                    expect(header.get_by_label("Open account menu")).to_be_visible()
+                else:
+                    expect(header.get_by_label("Toggle dark mode")).to_be_visible()
+                    for label in ("Sign In", "Sign Up"):
+                        expect(
+                            header.get_by_role("link", name=label, exact=True)
+                        ).to_be_visible()
+                # Neighbouring members of a button group share one border.
+                assert header.locator("a:visible, button:visible").evaluate_all("""items => {
+                    const boxes = items.map(el => el.getBoundingClientRect());
+                    const bar = items[0].closest("header").getBoundingClientRect();
+                    return boxes.every((a, i) => a.left >= 0 && a.right <= innerWidth
+                        && a.top >= bar.top && a.bottom <= bar.bottom
+                        && items[i].contains(document.elementFromPoint(a.x+a.width/2, a.y+a.height/2))
+                        && boxes.every((b,j) => i===j || a.left >= b.right-1 || b.left >= a.right-1
+                            || a.top >= b.bottom || b.top >= a.bottom));
+                }"""), (signed_in, width)
+                expect(drawer).to_be_in_viewport(ratio=1)
+            page.set_viewport_size({"width": 320, "height": 812})
+            if signed_in:
+                account = header.get_by_label("Open account menu")
+                account.press("Enter")
+                menu = header.get_by_role("menu")
+                expect(menu).to_be_visible()
+                assert menu.evaluate("el => el.scrollWidth <= el.clientWidth")
+                page.keyboard.press("Escape")
+                expect(account).to_be_focused()
+            drawer.click()
+            dialog = page.get_by_role("dialog", name="Navigation menu")
+            expect(dialog).to_be_visible()
+            brand = dialog.get_by_role("link", name="Gyrinx", exact=True)
+            dice = dialog.get_by_role("link", name="Dice roller", exact=True)
+            expect(brand).to_be_visible()
+            assert (
+                brand.bounding_box()["x"] + brand.bounding_box()["width"]
+                <= dice.bounding_box()["x"]
+            )
+            page.keyboard.press("Escape")
+            expect(drawer).to_be_focused()
+        browser.close()
+
+
 @pytest.mark.skipif(not CAPTURE, reason="set N26_DESIGN_CAPTURE to capture the gallery")
 @pytest.mark.django_db(transaction=True)
 def test_n26_examples_and_player_workflows_render_in_both_themes(

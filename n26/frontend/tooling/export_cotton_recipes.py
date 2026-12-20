@@ -2013,7 +2013,7 @@ def site_nav_trigger_recipe():
     (mobile_icon,) = (
         attrs
         for tag, attrs in elements[at:badge_at]
-        if tag == "svg" and "sm:hidden" in class_name(attrs).split()
+        if tag == "svg" and "@min-[40rem]/site:hidden" in class_name(attrs).split()
     )
     pill = count_badge_recipe()["root"].split()
     return {

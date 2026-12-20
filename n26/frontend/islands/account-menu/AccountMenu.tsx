@@ -67,7 +67,7 @@ export function AccountMenu(props: AccountMenuProps) {
                         key={key}
                         className="flex items-center gap-2 px-4 pt-2 pb-1 text-sm font-medium text-ink-900 dark:text-ink-100"
                     >
-                        {name}
+                        <UserLink name={props.person.name} badge={badge} wrap />
                     </div>
                 );
             case "separator":

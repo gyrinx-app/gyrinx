@@ -1208,6 +1208,7 @@ class TestVisualGallery:
         ("slug", "example", "component"),
         [
             ("pick-list", "grouped", "PickList"),
+            ("share", "share", "Share"),
             ("form-page", "frame", "WorkflowPage"),
             ("form-section", "groups", "FormSection"),
             ("record-table", "campaigns", "CampaignListRow"),
