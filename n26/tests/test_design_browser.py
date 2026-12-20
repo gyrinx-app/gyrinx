@@ -370,7 +370,9 @@ def credit_states(page, directory, command):
     assert edge and bounds
     assert abs(edge["x"] + edge["width"] - bounds["x"] - bounds["width"]) <= 1
     page.get_by_text("Remove credits", exact=True).click()
-    page.locator("#credits-amount").fill("101")
+    amount = page.locator("#credits-amount")
+    neutral = amount.evaluate("el => getComputedStyle(el).borderColor")
+    amount.fill("101")
     save = page.get_by_role("button", name="Save", exact=True)
     initial = save.bounding_box()
     # Hold the real request until the pending state has been inspected.
@@ -401,12 +403,19 @@ def credit_states(page, directory, command):
     issues = page.get_by_role("alert", name="Form issues")
     expect(issues).to_be_focused()
     expect(issues).to_contain_text("1 issue")
-    expect(page.locator("#credits-amount")).to_have_attribute("aria-invalid", "true")
+    expect(amount).to_have_attribute("aria-invalid", "true")
+    expect(amount).not_to_have_css("border-color", neutral)
     expect(save).to_be_enabled()
     expect(add).to_have_css("cursor", "pointer")
     screenshot(page, directory / "invalid")
     invalid = page.evaluate("measureDesign()")
-    page.locator("#credits-amount").fill("25")
+    error_border = amount.evaluate("el => getComputedStyle(el).borderColor")
+    amount.focus()
+    expect(amount).to_have_css("border-color", error_border)
+    amount.fill("25")
+    amount.press("Tab")
+    expect(amount).not_to_have_attribute("aria-invalid", "true")
+    expect(amount).to_have_css("border-color", neutral)
     expect(issues).to_have_count(0)
     expect(page.get_by_text("75¢ after saving", exact=True)).to_be_visible()
     return invalid
