@@ -456,12 +456,11 @@ function DetailPart({ part }: { part: Part }) {
                     <ButtonLink
                         href={part.control.adjustHref}
                         size="xs"
+                        className="n26-edit-link"
                         variant="text"
                         aria-label={`Edit ${part.control.name}`}
                     >
-                        <span className="n26-icon-inline">
-                            <Icon name="pencil" className="" />
-                        </span>
+                        <Icon name="pencil" className="" />
                     </ButtonLink>
                 )}
                 {controls?.onTally &&
@@ -824,7 +823,8 @@ export function ModelPreview(
         presentation?: {
             id?: string;
             label: string;
-            nameAction: ReactNode;
+            renameAction: ReactNode;
+            ownerAction: ReactNode;
             profileExtra: ReactNode;
             figures: ReactNode;
             actions: ReactNode;
@@ -844,8 +844,9 @@ export function ModelPreview(
                 <div className={recipe.headerGrid}>
                     <div className={recipe.heading}>
                         <div className={recipe.name}>
+                            {props.presentation?.renameAction}
                             {props.name}
-                            {props.presentation?.nameAction}
+                            {props.presentation?.ownerAction}
                         </div>
                     </div>
                     <div className={recipe.profilePosition}>
@@ -983,21 +984,16 @@ export function ModelCardBody(props: ModelPreviewProps) {
                         <dt className={recipe.detailLabel}>
                             {row.label}
                             {row.editHref && (
-                                <>
-                                    {" "}
-                                    <ButtonLink
-                                        href={row.editHref}
-                                        variant="text"
-                                        size="xs"
-                                        className={cotton.modelCard.editLink}
-                                        aria-label="Edit skills & powers"
-                                        title="Edit skills & powers"
-                                    >
-                                        <span className="n26-icon-inline">
-                                            <Icon name="pencil" className="" />
-                                        </span>
-                                    </ButtonLink>
-                                </>
+                                <ButtonLink
+                                    href={row.editHref}
+                                    variant="text"
+                                    size="xs"
+                                    className="n26-edit-link"
+                                    aria-label="Edit skills & powers"
+                                    title="Edit skills & powers"
+                                >
+                                    <Icon name="pencil" className="" />
+                                </ButtonLink>
                             )}
                         </dt>
                         <dd className={recipe.detailValue}>

@@ -72,7 +72,7 @@ function Choice({
                     variant="text"
                     href={choice.href}
                     aria-label={edit}
-                    className="ms-1 shrink-0 py-0!"
+                    className="n26-edit-link"
                     busy={controls.busy === choice.href}
                     onClick={
                         part.holding
@@ -80,9 +80,7 @@ function Choice({
                             : (event) => controls.onEdit(event, "label")
                     }
                 >
-                    <span className="n26-icon-inline">
-                        <Icon name="pencil" className="" />
-                    </span>
+                    <Icon name="pencil" className="" />
                 </ButtonLink>
             )}
         </span>
@@ -153,11 +151,9 @@ function Counter({
                     onClick={(event) => controls.onEdit(event, "counter")}
                     busy={controls.busy === part.adjustHref}
                     aria-label={`Edit ${part.name}`}
-                    className="ms-1 shrink-0 py-0!"
+                    className="n26-edit-link"
                 >
-                    <span className="n26-icon-inline">
-                        <Icon name="pencil" className="" />
-                    </span>
+                    <Icon name="pencil" className="" />
                 </ButtonLink>
             )}
         </span>

@@ -6,26 +6,22 @@ dialog into its host; other pages navigate to Edit.
 {% if rename_dialog_href %}
     <c-ui.button variant="text"
                  size="xs"
-                 class="ms-1 py-0!"
+                 class="n26-edit-link"
                  id="n26-name-pencil-{{ miniature.pk }}"
                  href="{{ rename_dialog_href }}"
                  hx-get="{{ rename_dialog_href }}"
                  hx-swap="none"
                  aria-label="Rename {{ miniature.name }}"
                  title="Rename">
-        <span class="n26-icon-inline">
-            <c-n26.icon name="pencil" />
-        </span>
+        <c-n26.icon name="pencil" />
     </c-ui.button>
 {% else %}
     <c-ui.button variant="text"
                  size="xs"
-                 class="ms-1 py-0!"
+                 class="n26-edit-link"
                  href="{% url 'n26-edit-fighter' miniature.pk %}?rename={{ miniature.pk }}"
                  aria-label="Rename {{ miniature.name }}"
                  title="Rename">
-        <span class="n26-icon-inline">
-            <c-n26.icon name="pencil" />
-        </span>
+        <c-n26.icon name="pencil" />
     </c-ui.button>
 {% endif %}

@@ -1,6 +1,6 @@
 <title>{{ miniature.name }} | Gyrinx</title>
 <span id="n26-model-name-{{ miniature.pk }}" hx-swap-oob="true">
-    {{ miniature.name }}{% include "n26/includes/model_name_action.html" %}
+    {% include "n26/includes/model_name_action.html" %}{{ miniature.name }}
 </span>
 <div id="n26-model-profile-name-{{ miniature.pk }}"
      class="text-sm text-muted"
