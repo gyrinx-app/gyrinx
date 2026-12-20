@@ -1,13 +1,14 @@
 {% comment %}
-<c-n26.gang-figures> — Roster count beside the gang's wealth strip.
+<c-n26.gang-figures> — Roster count and the gang's wealth strip.
 
+Let the five figures move together below the count when the row is too narrow.
 Keep the count outside the wealth wrapper. A purchase replaces the money figures and must not rebuild the model count.
 Pass gang as any object with the wealth field names. A Gang and a GangSheet both work.
 {% endcomment %}
 
 <c-vars :gang="None" :summary="None" trade_points_href="" credits_href="" class="" />
 
-<div {{ attrs }} class="flex min-w-0 max-w-full items-center gap-3 max-sm:w-full {{ class }}">
+<div {{ attrs }} class="flex min-w-0 max-w-full flex-wrap items-center gap-3 gap-y-1 max-sm:w-full {{ class }}">
     <c-n26.roster-summary :summary="summary" />
     <c-n26.gang-figures.wealth :sheet="gang" trade_points_href="{{ trade_points_href }}" credits_href="{{ credits_href }}" />
 </div>

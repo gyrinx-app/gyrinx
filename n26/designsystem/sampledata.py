@@ -1987,7 +1987,7 @@ def gang_sheet():
         gang_type="Escher (HoB)",
         rating=360,
         credits=1037,
-        wealth=1397,
+        wealth=1512,
         visiting_trading_post=True,
         trade_points_left=3,
         colour="violet",

@@ -2617,18 +2617,15 @@ def _by_slug() -> dict[str, Component]:
                 tag="c-n26.gang-figures",
                 template="n26/gang_figures/index.html",
                 react_adapters=("GangFigures",),
-                summary=("The roster count beside a gang's wealth strip."),
+                summary="Open the roster breakdown and check a gang’s balances.",
                 needs=(ALPINE, KIT_JS),
                 notes=(
-                    "Draw it wherever a spending decision is being made: the "
-                    "gang sheet, above the hire list, and in the corner of the "
-                    "model screens' header. The count is c-n26.roster-summary "
-                    "rather than a figure cell, so it is a control, and a rule "
-                    "separates it from the money. It takes the tally and reads "
-                    "the count off it, so a call site cannot state a count the "
-                    "breakdown disagrees with. Keep the count outside the "
-                    "wealth wrapper, so a purchase that replaces the money "
-                    "figures does not rebuild it."
+                    "Use GangFigures on the gang sheet and wherever a player may "
+                    "spend credits, including Hire and Equip. The roster button "
+                    "takes its count from the breakdown it opens. When space is "
+                    "tight the five figures move together below the button. "
+                    "Keep the button outside the wealth section so a purchase "
+                    "can replace the balances without closing the breakdown."
                 ),
             ),
             Component(
