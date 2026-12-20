@@ -79,7 +79,7 @@ def fields(gang=None, **changes):
 @pytest.mark.parametrize(
     "result,expected",
     [
-        ("not_recorded", "Not recorded"),
+        ("not_recorded", "No outcome yet"),
         ("draw", "Draw"),
         ("winners", "Won by The Ashen Choir"),
     ],
@@ -375,7 +375,8 @@ class TestBattlePages:
         campaign_page = client.get(f"/n26/campaigns/{campaign.pk}/").content.decode()
         assert address(campaign, legacy) in campaign_page
         assert 'aria-label="Winner"' not in campaign_page
-        assert ">Draw<" not in campaign_page
+        battles = BeautifulSoup(campaign_page, "html.parser").find(id="battles")
+        assert "Draw" not in battles.stripped_strings
 
     def test_campaign_battles_mark_winners_and_draws(
         self, client, campaign, arbitrator, gang
@@ -393,7 +394,8 @@ class TestBattlePages:
             )
         campaign_page = client.get(f"/n26/campaigns/{campaign.pk}/").content.decode()
         assert campaign_page.count('aria-label="Winner"') == 1
-        assert ">Draw<" in campaign_page
+        battles = BeautifulSoup(campaign_page, "html.parser").find(id="battles")
+        assert "Draw" in battles.stripped_strings
         assert f'href="{address(campaign, won)}"' in campaign_page
         assert "n26-row-link" in campaign_page
 
