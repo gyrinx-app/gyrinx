@@ -228,6 +228,33 @@ def check_gang_rows(page):
         }""")
 
 
+def check_pinned_tooltip(page):
+    # The kit places the bubble under body. Code panels must not move the
+    # trigger away from it or leave the bubble outside the photographed area.
+    canvas = page.locator("#demo-options .demo-canvas")
+    pinned = canvas.get_by_role("button", name="Pinned open")
+    tooltip = page.get_by_role("tooltip", name="Always visible")
+
+    def check_position():
+        bounds = canvas.bounding_box()
+        trigger = pinned.bounding_box()
+        bubble = tooltip.bounding_box()
+        assert bounds and trigger and bubble
+        assert bounds["y"] <= bubble["y"]
+        # The kit leaves its 4px offset plus 4px for the arrow.
+        gap = trigger["y"] - (bubble["y"] + bubble["height"])
+        assert gap == 8, (trigger, bubble)
+        assert bounds["x"] <= bubble["x"]
+        assert bubble["x"] + bubble["width"] <= bounds["x"] + bounds["width"]
+
+    expect(tooltip).to_be_visible()
+    check_position()
+    positions = page.locator("#demo-basic")
+    positions.get_by_role("button", name="Code", exact=True).press("Enter")
+    expect(positions.locator("[data-demo-code]")).to_be_visible()
+    check_position()
+
+
 def button_states(page, directory):
     sizes = page.locator("#demo-sizes .demo-canvas button")
     heights = sizes.evaluate_all("buttons => buttons.map(b => b.offsetHeight)")
@@ -768,6 +795,8 @@ def capture(context, server, directory, theme, gang, campaign):
                 screenshot(canvas, destination / demo.slug)
             if component.slug == "button":
                 button_states(page, destination)
+            elif component.slug == "tooltip":
+                check_pinned_tooltip(page)
             elif component.slug == "record-table":
                 check_gang_rows(page)
             elif component.slug == "filter-form":
