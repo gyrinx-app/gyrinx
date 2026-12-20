@@ -1068,6 +1068,8 @@ def _save_choices(op, record, *, outcome, terms, folds=None):
     if isinstance(configured, (ModelCheck, TreatModel)):
         if isinstance(configured, TreatModel) and configured.medical_care_id:
             return record
+        if isinstance(configured, ModelCheck) and configured.require_target_selection:
+            return record
         available, folds = model_checks.candidates(record, configured, folds=folds)
         if len(available) == 1:
             patient = available[0]

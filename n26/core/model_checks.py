@@ -140,10 +140,10 @@ def preview_check(record, config, patient, folds):
             "conflicts": fighter_check_results.ids(config.conflicting_actions),
             "branches": {
                 "pass": fighter_check_results.branch(
-                    record, patient, config.pass_result
+                    record, patient, config.pass_result, fold=folds[patient.pk]
                 ),
                 "fail": fighter_check_results.branch(
-                    record, patient, config.fail_result
+                    record, patient, config.fail_result, fold=folds[patient.pk]
                 ),
             },
         }

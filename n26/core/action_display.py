@@ -111,6 +111,7 @@ def page_data(request, page, target, *, errors=None, conflict=False):
             "weaponProfiles": context.get("weapon_profiles"),
             "wholeWeapons": context.get("whole_weapons", False),
             "modelChoices": context.get("model_choices"),
+            "requireTargetSelection": context.get("require_target_selection", False),
             "effectSelection": context.get("effect_selection"),
             "items": [
                 {

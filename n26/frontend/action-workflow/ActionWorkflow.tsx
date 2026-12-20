@@ -107,6 +107,7 @@ type Facts = ActionFactsData & {
     fittings?: FittingOptions | null;
     weaponProfiles?: WeaponProfileChoice[] | null;
     modelChoices?: FighterChoice[] | null;
+    requireTargetSelection?: boolean;
     tacticTables?:
         | { value: string; label: string; description: string; full: boolean }[]
         | null;
@@ -626,6 +627,7 @@ function WeaponProfiles({
 
 function FighterChoices({
     choices,
+    deliberate = false,
     value,
     name,
     legend,
@@ -634,6 +636,7 @@ function FighterChoices({
     onChange,
 }: {
     choices: FighterChoice[];
+    deliberate?: boolean;
     value: string;
     name: string;
     legend: string;
@@ -659,7 +662,10 @@ function FighterChoices({
                               ))
                             : undefined
                     }
-                    checked={choices.length === 1 || value === choice.value}
+                    checked={
+                        (!deliberate && choices.length === 1) ||
+                        value === choice.value
+                    }
                     disabled={frozen}
                     onChange={() => onChange(choice.value)}
                 />
@@ -1831,6 +1837,9 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
     const rollReview = f.stage === "review" ? f.reviewChoice : null;
     const inputs = rollReview && rollInputs(rollReview, values);
     const missingChoice =
+        (f.stage === "choose" &&
+            f.requireTargetSelection &&
+            !values.selection) ||
         (rollReview?.boon &&
             (!inputs?.boon ||
                 (inputs.boon.unrecorded &&
@@ -2538,6 +2547,9 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                             {f.modelChoices.length ? (
                                                 <FighterChoices
                                                     choices={f.modelChoices}
+                                                    deliberate={
+                                                        f.requireTargetSelection
+                                                    }
                                                     value={
                                                         values.selection || ""
                                                     }

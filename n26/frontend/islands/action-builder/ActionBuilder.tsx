@@ -117,6 +117,7 @@ type Outcome = {
     failAmount?: string;
     targetSubtypes?: string[];
     excludeRecovery?: boolean;
+    requireTargetSelection?: boolean;
     unitPrice?: string;
     boonType?: string;
     boonSource?: string;
@@ -2213,6 +2214,7 @@ export function readOutcome(value: unknown): Outcome | null {
               )
             : [],
         excludeRecovery: outcome.excludeRecovery === true,
+        requireTargetSelection: outcome.requireTargetSelection === true,
         otherModelType: string(outcome.otherModelType),
         discountCounter: string(outcome.discountCounter),
         excludeCritical: outcome.excludeCritical === true,
@@ -3685,6 +3687,30 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                                     index,
                                                                     {
                                                                         excludeRecovery:
+                                                                            event
+                                                                                .target
+                                                                                .checked,
+                                                                    },
+                                                                )
+                                                            }
+                                                        />
+                                                    </Field>
+                                                    <Field
+                                                        variant="toggle"
+                                                        htmlFor={`target-selection-${index}`}
+                                                        label="Require explicit fighter selection"
+                                                        description="Ask the player to select a fighter even when only one qualifies."
+                                                    >
+                                                        <Checkbox
+                                                            id={`target-selection-${index}`}
+                                                            checked={
+                                                                !!outcome.requireTargetSelection
+                                                            }
+                                                            onChange={(event) =>
+                                                                editOutcome(
+                                                                    index,
+                                                                    {
+                                                                        requireTargetSelection:
                                                                             event
                                                                                 .target
                                                                                 .checked,

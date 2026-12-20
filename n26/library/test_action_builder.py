@@ -223,6 +223,7 @@ class TestCreatingAnAction:
             "otherModelType": str(ProfileType.objects.get(name="Fighter").pk),
             "targetSubtypes": [str(rank.pk)],
             "excludeRecovery": True,
+            "requireTargetSelection": True,
             "checkStat": str(Stat.objects.get(field_name="willpower").pk),
             "checkCounter": str(Counter.objects.get(name="XP").pk),
             "fighterDetails": [str(Counter.objects.get(name="XP").pk), "condition"],
@@ -238,6 +239,7 @@ class TestCreatingAnAction:
             )
         )
         check = action.outcomes.get().outcome.model_check
+        assert check.require_target_selection
         assert (check.pass_amount, check.fail_amount, check.exclude_recovery) == (
             3,
             -2,

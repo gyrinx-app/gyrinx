@@ -156,6 +156,7 @@ def create():
             stats.get(field_name="intelligence"),
             pass_result=success,
             fail_result=failure,
+            require_target_selection=True,
             excluded_profiles=[destination],
             subtypes=[
                 _find(Subtype, name) or authoring.create_subtype(name)
