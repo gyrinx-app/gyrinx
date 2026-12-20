@@ -94,6 +94,26 @@ def screenshot(target, path):
         target.screenshot(**options, style=ISOLATE)
 
 
+def check_share_confirmation(page):
+    page.evaluate("""() => {
+        Object.defineProperties(navigator, {
+            share: { value: undefined },
+            clipboard: { value: { writeText: async () => {} } }
+        })
+    }""")
+    share = page.get_by_role("link", name="Share", exact=True)
+    share.focus()
+    button = share.bounding_box()
+    heading = page.get_by_role("heading", level=1)
+    title = heading.bounding_box()
+    share.press("Enter")
+    notice = page.get_by_role("status").filter(has_text="Link copied.")
+    expect(notice).to_be_in_viewport(ratio=1)
+    expect(share).to_be_focused()
+    assert share.bounding_box() == button
+    assert heading.bounding_box() == title
+
+
 def check_gang_values(row):
     # The icon and text labels should put all five values on the same line.
     tops = row.locator("dl dd").evaluate_all(
@@ -958,6 +978,8 @@ def capture(context, server, directory, theme, gang, campaign):
                     link.getBoundingClientRect().right
                 """)
                 assert abs(inset) <= 1, ("Post-battle", inset)
+            if name in ("campaign", "gang"):
+                check_share_confirmation(page)
             if name == "campaign":
                 # A link to a section must leave its title below the sticky header.
                 for target in ("gangs", "battles", "assets", "log", "players"):

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
+import cotton from "../generated/cotton.json";
 import { useQueryHref } from "../runtime/useQueryHref";
 import {
     Button,
@@ -11,6 +12,7 @@ import {
     Icon,
     Textarea,
 } from ".";
+import { useAnchoredPlacement } from "./anchoredPanel";
 import { StatusText } from "./Typography";
 
 export type ShareProps = {
@@ -59,6 +61,17 @@ export function Share({
     const latest = useRef(0);
     const [copied, setCopied] = useState(false);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const trigger = useRef<HTMLAnchorElement>(null);
+    const notice = useRef<HTMLSpanElement>(null);
+    const position = useAnchoredPlacement({
+        open: copied,
+        trigger,
+        panel: notice,
+        width: "content",
+        align: "end",
+        preferredSide: "top",
+        gap: 8,
+    });
 
     useEffect(
         () => () => {
@@ -139,6 +152,7 @@ export function Share({
     return (
         <>
             <ButtonLink
+                ref={trigger}
                 id={triggerId}
                 href={href}
                 size={size}
@@ -152,17 +166,20 @@ export function Share({
                     {label}
                 </span>
             </ButtonLink>
-            {/*
-             * Mount the live region before its content changes so screen readers announce
-             * the result.
-             */}
-            <StatusText
-                as="span"
-                variant="caption"
-                className={copied ? undefined : "sr-only"}
+            {/* Keep the live region mounted and out of the breadcrumb layout. */}
+            <span
+                ref={notice}
+                className={
+                    copied
+                        ? `${cotton.tooltip.small} pointer-events-none fixed wrap-anywhere whitespace-normal`
+                        : "sr-only"
+                }
+                style={copied ? position : undefined}
             >
-                {copied ? message : ""}
-            </StatusText>
+                <StatusText as="span" variant="fine">
+                    {copied ? message : ""}
+                </StatusText>
+            </span>
             {manualUrl && (
                 <Dialog
                     title={label}
