@@ -1505,6 +1505,12 @@ a[data-busy="on"] {
     content: none;
 }
 
+/* Wait for a reported error. A new required field can already match :invalid.
+   Keep the focus outline visible while the player corrects the value. */
+:is(input, select, textarea).rounded-control[aria-invalid="true"] {
+    border-color: var(--color-red-500);
+}
+
 textarea.rounded-control.text-base {
     @apply text-sm;
 }
