@@ -1467,10 +1467,6 @@ dialog:modal {
         gap: 4px;
     }
 
-    .n26-nav-bar {
-        padding-inline: min(1rem, 4cqw);
-    }
-
     .n26-nav-auth {
         padding-inline: 0.25rem;
     }
@@ -1486,8 +1482,10 @@ dialog:modal {
         height: auto;
     }
 
+    /* Keep the unread count next to the icon, clear of the page selector. */
     .n26-nav-icon {
         min-width: 36px;
+        gap: 4px;
         padding-inline: 4px;
         justify-content: center;
     }
@@ -1519,13 +1517,16 @@ dialog:modal {
         grid-template-columns: auto minmax(0, 1fr);
         grid-template-rows: repeat(2, minmax(0, 1fr));
         row-gap: 0;
-        padding-inline: 8px;
+    }
+
+    .n26-nav-with-switcher .n26-nav-heading {
+        display: inline;
     }
 
     .n26-nav-with-switcher .n26-nav-actions {
         grid-column: 1 / -1;
         width: 100%;
-        gap: 12px;
+        gap: 8px;
     }
 
     .n26-nav-edition {
@@ -1555,6 +1556,15 @@ dialog:modal {
         max-width: 2.75rem;
         line-height: 1.125;
         padding-block: 0.25rem;
+    }
+
+    .n26-nav-with-switcher .n26-nav-icon {
+        min-width: 32px;
+        padding-inline: 2px;
+    }
+
+    .n26-nav-with-switcher .n26-nav-actions:has(.n26-nav-auth) {
+        gap: 2px;
     }
 
     .n26-nav-with-switcher .n26-nav-auth {

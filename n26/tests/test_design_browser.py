@@ -1202,7 +1202,11 @@ def test_site_navigation_with_enlarged_text(live_server, client, gang_type):
                         }
                     ]
                 )
-            page.goto(live_server.url + path)
+            with patch(
+                "gyrinx.context_processors.Notification.objects.unread_count_for",
+                return_value=103,
+            ):
+                page.goto(live_server.url + path)
             header = page.locator(".n26-site-nav")
             drawer = header.get_by_role("button", name="Open navigation menu")
             expect(drawer).to_be_visible()
@@ -1219,7 +1223,20 @@ def test_site_navigation_with_enlarged_text(live_server, client, gang_type):
                     expect(
                         header.get_by_label("Switch to another gang")
                     ).to_be_visible()
-                    expect(header.get_by_label("Open account menu")).to_be_visible()
+                    account = header.get_by_label("Open account menu")
+                    expect(account).to_be_visible()
+                    badge = account.get_by_text("99+", exact=True)
+                    expect(badge).to_be_visible()
+                    # The count belongs to the account, even on two rows.
+                    assert badge.evaluate("""badge => {
+                        const a = badge.getBoundingClientRect();
+                        const controls = badge.closest("header").querySelectorAll("a, button");
+                        return [...controls].every(el => {
+                            const b = el.getBoundingClientRect();
+                            return el.contains(badge) || !b.width || a.right <= b.left
+                                || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
+                        });
+                    }"""), width
                 else:
                     expect(header.get_by_label("Toggle dark mode")).to_be_visible()
                     for label in ("Sign In", "Sign Up"):
@@ -1251,10 +1268,11 @@ def test_site_navigation_with_enlarged_text(live_server, client, gang_type):
             expect(dialog).to_be_visible()
             brand = dialog.get_by_role("link", name="Gyrinx", exact=True)
             dice = dialog.get_by_role("link", name="Dice roller", exact=True)
-            expect(brand).to_be_visible()
-            assert (
-                brand.bounding_box()["x"] + brand.bounding_box()["width"]
-                <= dice.bounding_box()["x"]
+            expect(dice).to_be_in_viewport(ratio=1)
+            # Compare both boxes in one frame while the drawer slides in.
+            assert brand.evaluate(
+                "(brand, dice) => brand.getBoundingClientRect().right <= dice.getBoundingClientRect().left",
+                dice.element_handle(),
             )
             page.keyboard.press("Escape")
             expect(drawer).to_be_focused()
