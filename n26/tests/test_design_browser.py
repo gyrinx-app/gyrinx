@@ -726,6 +726,25 @@ def check_narrow_figures(page, name, gang):
         expect(wealth).to_be_focused()
 
 
+def check_long_gang_names(page):
+    # A single unbroken name must fit beside the share and switcher buttons.
+    def check(label):
+        assert label.evaluate("""el => {
+            el.textContent = "Longshanks".repeat(5);
+            const box = el.closest("nav") || el.parentElement;
+            return box.scrollWidth <= box.clientWidth + 1;
+        }"""), label
+
+    trail = page.get_by_role("navigation", name="Breadcrumb")
+    check(trail.locator('[aria-current="page"]'))
+    check(page.get_by_role("heading", level=1))
+    page.get_by_role("link", name="Active", exact=True).click()
+    dialog = page.get_by_role("dialog")
+    check(dialog.get_by_role("heading", level=2))
+    check(dialog.locator("h2 + p"))
+    page.keyboard.press("Escape")
+
+
 def check_narrow_card_choices(page):
     page.set_viewport_size({"width": 320, "height": 900})
     pair = page.locator('[data-stored-example="vesna-krail-equip-crowded"]')
@@ -869,6 +888,8 @@ def capture(context, server, directory, theme, gang, campaign):
                 check_gallery(page, name)
             if name in ("gang", "hire") and page.viewport_size["width"] == 375:
                 check_narrow_figures(page, name, gang)
+                if name == "gang":
+                    check_long_gang_names(page)
             if name == "hire":
                 check_live_search(page)
             if name == "credits":

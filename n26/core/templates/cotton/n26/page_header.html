@@ -27,14 +27,14 @@ Keep sm:flex-1 on the title column. Sized to its content, a long lead pushes the
 
     {% if breadcrumb.strip or breadcrumb_actions.strip %}
         <div class="mb-1 flex items-start justify-between gap-2">
-            <div class="min-w-0">{{ breadcrumb }}</div>
+            <div class="min-w-0 wrap-anywhere">{{ breadcrumb }}</div>
             {% if breadcrumb_actions.strip %}<div class="flex shrink-0">{{ breadcrumb_actions }}</div>{% endif %}
         </div>
     {% endif %}
 
     <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-x-4">
 
-        <div class="min-w-0 w-full sm:w-auto sm:flex-1">
+        <div class="min-w-0 w-full wrap-anywhere sm:w-auto sm:flex-1">
 
             {% if trailing.strip %}
 

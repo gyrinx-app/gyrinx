@@ -1893,7 +1893,9 @@ function WorkflowContents({
                             >
                                 {title}
                             </h1>
-                            {trailing}
+                            {trailing && (
+                                <div className="shrink-0">{trailing}</div>
+                            )}
                         </div>
                         {lead && <p className={h[6]}>{lead}</p>}
                     </div>
