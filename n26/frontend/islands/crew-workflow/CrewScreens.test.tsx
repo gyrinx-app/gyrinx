@@ -155,6 +155,7 @@ afterEach(() => {
 });
 
 test("keeps the filter and shows the chosen names after a draw", async () => {
+    const toasts = captureSuccessToasts();
     const api = network(receipt("draw"), editor(3, "reserve"));
     const user = open();
     await user.type(search(), "mar");
@@ -164,6 +165,7 @@ test("keeps the filter and shows the chosen names after a draw", async () => {
     expect(search().value).toBe("mar");
     expect(document.activeElement).toBe(draw());
     expect(screen.queryByLabelText("Select Nell")).toBeNull();
+    expect(toasts).toEqual(["Draw saved."]);
     expect(writes(api)[0].get("random_role")).toBe("reserve");
     expect(writes(api)[0].get("action")).toBe("draw");
     expect(writes(api)[0].get("role_b")).toBe("out");
@@ -177,6 +179,7 @@ test("keeps the filter and shows the chosen names after a draw", async () => {
 });
 
 test("saves successive drafts with fresh keys and the current revision", async () => {
+    const toasts = captureSuccessToasts();
     const api = network(
         receipt(),
         editor(3, "starting"),
@@ -200,6 +203,7 @@ test("saves successive drafts with fresh keys and the current revision", async (
         ["key-3", "3", "out"],
     ]);
     expect(select("Nell").checked).toBe(false);
+    expect(toasts).toEqual(["Crew draft saved.", "Crew draft saved."]);
     expect(sessionStorage.getItem(start.recoveryKey)).toBeNull();
 });
 
@@ -270,6 +274,7 @@ test.each([
 ])(
     "retries only the read after a saved draw when the response is %s",
     async (_, failure) => {
+        const toasts = captureSuccessToasts();
         const api = network(receipt("draw"), failure, editor(3, "starting"));
         const user = open();
         await user.click(draw());
@@ -290,6 +295,7 @@ test.each([
             start.displayHref,
         ]);
         expect(writes(api)).toHaveLength(1);
+        expect(toasts).toEqual(["Draw saved."]);
         expect(select("Nell").checked).toBe(true);
     },
 );

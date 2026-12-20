@@ -316,6 +316,12 @@ def crew_sheet(request, pk, battle_pk, gang_pk):
     # The fetched gang is reused so drawing the crew needs no lazy FK query.
     crew.gang = gang
     sheet = build_crew_sheet(crew)
+    # A draft can replace a confirmed crew between the access check and
+    # loading its members. Never serve members from a different revision.
+    if not BattleCrew.objects.filter(
+        pk=crew.pk, revision=crew.revision, confirmed=crew.confirmed
+    ).exists():
+        raise Http404("Crew changed")
     if request.GET.get("print") == "1":
         # These cards already use the saved equipment snapshot. The general
         # print picker keeps all wargear, so rebuilding through it would change

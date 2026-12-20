@@ -27,6 +27,7 @@ import {
     NativeSelect,
     WorkflowLayout,
     useWorkflowForm,
+    showSuccessToast,
     Stack,
 } from "../../ui";
 import { CrewPicker, isCrewModel, type CrewModel } from "./CrewPicker";
@@ -288,6 +289,14 @@ export function CrewWorkflow(
                         !data.message
                     )
                         return null;
+                    // Keep the confirmation clear of the sticky picker actions.
+                    // Retrying the following read must not repeat this toast.
+                    showSuccessToast(
+                        data.message,
+                        receipt.action === "save"
+                            ? "bottom-right"
+                            : "top-right",
+                    );
                     if (data.newer || data.readOnly) {
                         setArchived(data.readOnly);
                         setAcknowledged(receipt);

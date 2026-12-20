@@ -1924,6 +1924,39 @@ def test_live_sheet_respects_draft_access_and_saved_equipment(client, table):
     assert b'data-react-name="crew-workflow"' not in printed.content
 
 
+@pytest.mark.parametrize("view", ["json", "html", "print"])
+def test_a_sheet_read_cannot_mix_a_confirmation_with_a_later_draft(
+    client, table, monkeypatch, view
+):
+    from n26.core.views import crews
+
+    assert client.post(address(table), fields(table)).status_code == 302
+    client.force_login(User.objects.create_user("crew-reader"))
+    original = crews.build_crew_sheet
+
+    def save_between_reads(crew):
+        # Another request replaces the confirmation after the access check,
+        # before the sheet loads the crew members.
+        save_crew(
+            battle=table.battle,
+            gang=table.gang,
+            actor=table.owner,
+            revision=1,
+            selections=[CrewSelection(str(table.models[1].pk), "starting")],
+        )
+        return original(crew)
+
+    monkeypatch.setattr(crews, "build_crew_sheet", save_between_reads)
+    response = client.get(
+        address(table, sheet=True),
+        {"print": "1"} if view == "print" else {},
+        HTTP_ACCEPT="application/json" if view == "json" else "text/html",
+    )
+    assert response.status_code == 404
+    assert BattleCrew.objects.get().revision == 2
+    assert not BattleCrew.objects.get().confirmed
+
+
 def test_live_crew_reads_keep_query_count_flat(client, table):
     from n26.core.models import CrewCommandReceipt
 

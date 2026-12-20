@@ -13,7 +13,6 @@ import {
     Callout,
     InlineGroup,
     Stack,
-    showSuccessToast,
 } from "../../ui";
 import { CrewSheet, isSheet, type CrewSheetProps } from "./CrewSheet";
 import {
@@ -226,13 +225,9 @@ export function CrewScreens(initial: CrewPage) {
                     message =
                         savedMessage(saved) +
                         " The crew has since changed. You’re viewing the latest revision.";
-                } else {
-                    if (fresh.kind === "cards")
-                        showSuccessToast(savedMessage(saved));
-                    else {
-                        fresh.values.random_count = saved.count;
-                        fresh.values.random_role = saved.role;
-                    }
+                } else if (fresh.kind !== "cards") {
+                    fresh.values.random_count = saved.count;
+                    fresh.values.random_role = saved.role;
                 }
             } else if (
                 fresh.kind !== "cards" &&
