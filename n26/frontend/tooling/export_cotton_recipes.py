@@ -179,8 +179,6 @@ def gang_figures_recipe():
         ),
         "firstFigure": find("div", "flex-col", "items-center", "border-r"),
         "label": find("dt"),
-        "shortLabel": find("span", "@max-[20.5rem]/figures:inline"),
-        "wideLabel": find("span", "@max-[20.5rem]/figures:hidden"),
         "value": find("dd", "tabular-nums"),
         "absent": find("dd", "text-muted"),
         "rosterGrid": find("span", "grid", "grid-rows-2"),

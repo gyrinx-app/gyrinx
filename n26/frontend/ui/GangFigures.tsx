@@ -22,25 +22,13 @@ const explanations: Record<string, string> = {
 };
 
 function FigureLabel({ item }: { item: GangFiguresData["items"][number] }) {
-    const recipe = cotton.gangFigures;
-    const tradePoints = item.short === "TP";
-    const label = item.short === "Eq" ? "Stash" : item.label;
     return (
         <HelpPopover
             placement="top"
-            label={tradePoints ? `${label}, ${item.short}` : label}
-            triggerContent={
-                tradePoints ? (
-                    <>
-                        <span className={recipe.shortLabel}>{item.short}</span>
-                        <span className={recipe.wideLabel}>{label}</span>
-                    </>
-                ) : (
-                    label
-                )
-            }
+            label={`${item.short} (${item.label})`}
+            triggerContent={item.short}
         >
-            <p>{item.absent || explanations[item.short] || label}</p>
+            <p>{item.absent || explanations[item.short] || item.label}</p>
         </HelpPopover>
     );
 }

@@ -1,7 +1,6 @@
 {% comment %}
 <c-n26.gang-figures> — Roster count and the gang's wealth strip.
 
-Use the room in the header to choose the labels, including when text is enlarged.
 On wide screens leave the figures at their natural width. If the amounts are unusually
 large, keep all five balances together below the count.
 Keep the count outside the wealth wrapper. A purchase replaces the money figures and must not rebuild the model count.
@@ -10,7 +9,7 @@ Pass gang as any object with the wealth field names. A Gang and a GangSheet both
 
 <c-vars :gang="None" :summary="None" trade_points_href="" credits_href="" class="" />
 
-<div {{ attrs }} class="flex min-w-0 max-w-[min(100%,calc(100vw-2rem))] flex-wrap items-center gap-2 max-lg:@container/figures max-sm:w-full sm:max-lg:w-96 {{ class }}">
+<div {{ attrs }} class="flex min-w-0 max-w-[min(100%,calc(100vw-2rem))] flex-wrap items-center gap-2 max-sm:w-full sm:max-lg:w-96 {{ class }}">
     <c-n26.roster-summary :summary="summary" />
     <c-n26.gang-figures.wealth :sheet="gang" trade_points_href="{{ trade_points_href }}" credits_href="{{ credits_href }}" />
 </div>

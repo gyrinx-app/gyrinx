@@ -41,14 +41,14 @@ def strip(**overrides) -> str:
 
 
 class TestTheFigures:
-    def test_the_sheet_names_the_balances_and_lists_keep_their_compact_labels(self):
+    def test_the_sheet_and_lists_use_compact_labels(self):
         def labels(html):
             document = BeautifulSoup(html, "html.parser")
             return [
                 item.get_text(strip=True) for item in document.select("dt .cursor-help")
             ]
 
-        assert labels(strip())[1:] == ["Rating", "Credits", "Stash", "Wealth"]
+        assert labels(strip()) == ["TP", "R", "Cr", "Eq", "W"]
         listing = render(
             '<c-n26.wealth :sheet="sheet" lead="models" />', sheet=gang(model_count=1)
         )
