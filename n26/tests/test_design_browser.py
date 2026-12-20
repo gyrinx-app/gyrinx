@@ -1330,9 +1330,15 @@ def test_roster_precedes_management_and_keeps_models_comparable(
                         return heading.top >= box.bottom || heading.bottom <= box.top;
                     });
                 }"""), label
-            expect(page.get_by_role("link", name="Hire Fighters")).to_be_in_viewport(
+            roster = page.locator("#roster")
+            expect(roster).to_be_focused()
+            expect(roster).to_have_css("outline-style", "solid")
+            expect(roster).to_have_css("animation-name", "none")
+            expect(first.get_by_role("tab", name="Card", exact=True)).to_be_in_viewport(
                 ratio=1
             )
+            nav.get_by_role("link", name="Stash").click()
+            expect(page.locator("#roster-stash")).to_have_css("outline-style", "none")
 
             # Reverse keyboard travel from the last section must not put the
             # previous control under either sticky bar.

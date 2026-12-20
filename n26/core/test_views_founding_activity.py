@@ -347,9 +347,9 @@ class TestTheSquareOnTheGangPage:
         assert "Equip the gang using founding Trade Points" not in body
         assert 'value="start"' not in body
 
-    def test_the_square_leads_the_grid(self, client, gang):
+    def test_the_square_follows_the_stash(self, client, gang):
         body = client.get(sheet(gang)).content.decode()
-        assert body.index("Spend founding TP") < body.index("Nothing in the stash")
+        assert body.index('id="roster-stash"') < body.index('id="roster-activities"')
 
     def test_a_reader_who_does_not_own_it_gets_no_square(self, client, gang):
         """The roster is theirs to read; the gang's actions are not."""

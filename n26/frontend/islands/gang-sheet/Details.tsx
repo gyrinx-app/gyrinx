@@ -264,7 +264,7 @@ export function Details({
             id="gang-details"
             tabIndex={-1}
             role="region"
-            aria-label="Gang details"
+            aria-label="Gang info"
         >
             <Card
                 flush
@@ -274,7 +274,7 @@ export function Details({
                         variant="compact"
                         className="n26-sheet-heading"
                     >
-                        Gang details
+                        Gang info
                     </SectionHeading>
                 }
             >
