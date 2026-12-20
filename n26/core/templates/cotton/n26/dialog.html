@@ -101,7 +101,7 @@ footer False leaves Cancel and the submit to the slot. Its Cancel must link to c
           action="{{ action }}"
           {% if htmx %}hx-post="{{ action }}" hx-swap="none"{% endif %}
           class="space-y-5 p-6">
-        <div class="space-y-1.5">
+        <div class="space-y-1.5 wrap-anywhere">
             <h2 id="{{ id }}-title"
                 class="text-lg font-semibold tracking-tight text-ink-900 dark:text-ink-100">
                 {{ title }}
