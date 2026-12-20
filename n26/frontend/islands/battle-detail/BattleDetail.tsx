@@ -139,10 +139,19 @@ type Props = {
     onReview: (page: BattlePage) => void;
     onNavigate?: (href: string) => void;
     reviewed: boolean;
+    loading?: boolean;
+    onEdit?: (page: BattlePage, pop: boolean) => void;
 };
 
-function Workspace({ initial, onReview, onNavigate, reviewed }: Props) {
-    const state = useBattle(initial, onReview);
+function Workspace({
+    initial,
+    onReview,
+    onNavigate,
+    reviewed,
+    onEdit,
+    loading,
+}: Props) {
+    const state = useBattle(initial, onReview, onEdit, loading);
     const { page, action, form, disabled } = state;
     const { cycle, recorded } = page;
     const heading = useRef<HTMLHeadingElement>(null);
@@ -172,8 +181,29 @@ function Workspace({ initial, onReview, onNavigate, reviewed }: Props) {
                     <InlineGroup>
                         <ButtonLink
                             id="battle-edit"
+                            busy={loading}
                             size="sm"
                             href={page.editHref}
+                            aria-disabled={disabled || undefined}
+                            onClick={(event) => {
+                                if (
+                                    event.button !== 0 ||
+                                    event.defaultPrevented ||
+                                    event.metaKey ||
+                                    event.altKey ||
+                                    event.ctrlKey ||
+                                    event.shiftKey
+                                )
+                                    return;
+                                if (disabled) {
+                                    event.preventDefault();
+                                    return;
+                                }
+                                if (onEdit) {
+                                    event.preventDefault();
+                                    onEdit(page, false);
+                                }
+                            }}
                         >
                             Edit battle
                         </ButtonLink>
@@ -274,7 +304,10 @@ function Workspace({ initial, onReview, onNavigate, reviewed }: Props) {
 }
 
 export function BattleDetail(
-    props: BattlePage & { onNavigate?: (href: string) => void },
+    props: BattlePage &
+        Pick<Props, "onEdit" | "onNavigate" | "loading"> & {
+            focusHeading?: boolean;
+        },
 ) {
     const [reviewed, setReviewed] = useState<BattlePage | null>(null);
     const page = reviewed ?? props;
@@ -282,7 +315,9 @@ export function BattleDetail(
         <Workspace
             key={page.requestKey}
             initial={page}
-            reviewed={!!reviewed}
+            loading={props.loading}
+            reviewed={!!reviewed || !!props.focusHeading}
+            onEdit={props.onEdit}
             onReview={setReviewed}
             onNavigate={props.onNavigate}
         />

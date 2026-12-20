@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import {
+    useEffect,
+    useEffectEvent,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
+import { savedBattle, type BattleReceipt } from "./readBattle";
 import { fieldErrors } from "../../http/command";
 import {
     CycleNavigator,
@@ -16,9 +23,11 @@ import {
     Button,
     Checkbox,
     Field,
-    FieldErrors,
+    FieldErrorSummary,
+    FormActions,
     FormSection,
     Input,
+    InlineGroup,
     NativeSelect,
     WorkflowPage,
     useWorkflowForm,
@@ -27,6 +36,8 @@ import {
 
 type Choice = { value: string; label: string };
 export type BattleEditorProps = {
+    pageTitle: string;
+    detailKey: string;
     campaignName: string;
     campaignHref: string;
     heading: string;
@@ -37,6 +48,7 @@ export type BattleEditorProps = {
     back: string;
     csrfToken: string;
     values: Record<string, string>;
+    draft?: Record<string, string>;
     choices: Record<string, Choice[]>;
     labels: Record<string, string>;
     errors: Record<string, string[]>;
@@ -60,18 +72,34 @@ function identities(value: string | undefined): string[] {
         return [];
     }
 }
-export function BattleEditor(props: BattleEditorProps) {
-    useEffect(() => {
+export function BattleEditor(
+    props: BattleEditorProps & {
+        onSaved: (receipt: BattleReceipt) => void;
+        onBack?: (draft: BattleEditorProps["values"]) => void;
+        focusHeading?: boolean;
+        loading?: boolean;
+        saved?: boolean;
+    },
+) {
+    const heading = useRef<HTMLHeadingElement>(null);
+    const receipt = useRef<BattleReceipt | null>(null);
+    useLayoutEffect(() => {
+        if (props.focusHeading) heading.current?.focus({ preventScroll: true });
         const id = window.location.hash.slice(1);
         if (id === "outcome" || id === "stakes")
             document.getElementById(id)?.scrollIntoView?.();
-    }, []);
+    }, [props.focusHeading]);
     const [current, setCurrent] = useState(props.current);
     const [reviewUrl, setReviewUrl] = useState(props.action);
     const [scenarioBusy, setScenarioBusy] = useState(false);
     const [cycleBusy, setCycleBusy] = useState(false);
     const form = useWorkflowForm({
         ...props,
+        values: props.draft ?? props.values,
+        commandHref: props.commandHref + "?inline=1",
+        onComplete() {
+            if (receipt.current) props.onSaved(receipt.current);
+        },
         optionalRecoveryFields: Object.keys(props.values).filter(
             (name) =>
                 ![
@@ -83,8 +111,13 @@ export function BattleEditor(props: BattleEditorProps) {
                 ].includes(name),
         ),
         interpret(status, data) {
-            if (status === 200 && typeof data.nextUrl === "string")
-                return { kind: "saved", nextUrl: data.nextUrl };
+            if (
+                status === 200 &&
+                savedBattle(data, props, form.values.request_key)
+            ) {
+                receipt.current = data;
+                return { kind: "completed" };
+            }
             if (
                 status === 409 &&
                 data.code === "revision_conflict" &&
@@ -105,6 +138,29 @@ export function BattleEditor(props: BattleEditorProps) {
         },
     });
     const { values, errors, setValues } = form;
+    const back = useEffectEvent(() => {
+        if (
+            props.loading ||
+            !props.editing ||
+            location.pathname !== props.back ||
+            !props.onBack
+        )
+            return;
+        if (form.frozen) {
+            // A browser Back must not detach the only retry for an unresolved edit.
+            history.pushState(
+                { ...history.state, htmx: false, battleFrom: props.back },
+                "",
+                props.action,
+            );
+            return;
+        }
+        props.onBack(values);
+    });
+    useEffect(() => {
+        window.addEventListener("popstate", back);
+        return () => window.removeEventListener("popstate", back);
+    }, []);
     const [navigatorOptions, setNavigatorOptions] = useState(props.cycles);
     const [matchedOptions, setMatchedOptions] = useState(
         values.date === props.values.date ? props.cycles : null,
@@ -121,7 +177,7 @@ export function BattleEditor(props: BattleEditorProps) {
         date: string;
         follow: boolean;
     } | null>(() =>
-        form.recovered &&
+        (form.recovered || props.draft) &&
         props.cycles?.configured &&
         values.date &&
         values.date !== props.values.date
@@ -166,8 +222,10 @@ export function BattleEditor(props: BattleEditorProps) {
         return () => controller.abort();
     }, [lookup, form.frozen, props.cycleOptionsHref, setValues]);
 
-    const change = (name: string, value: string) =>
+    function change(name: string, value: string) {
+        form.clearFieldError(name);
         setValues((current) => ({ ...current, [name]: value }));
+    }
 
     function changeDate(date: string) {
         change("date", date);
@@ -202,20 +260,66 @@ export function BattleEditor(props: BattleEditorProps) {
         "stake",
         "stake_awarded_to",
     ]);
+    const count = Object.values(errors).flat().length;
+    const grouped = ["gangs", "winners"];
+    const general = Object.entries(errors)
+        .filter(
+            ([name]) =>
+                !(
+                    (fields.has(name) && name in values) ||
+                    grouped.includes(name) ||
+                    (name === "cycle" && navigatorOptions?.configured)
+                ),
+        )
+        .flatMap(([, messages]) => messages);
+    const globalFeedback = !!(general.length || form.notice);
+    const firstGroup = globalFeedback
+        ? undefined
+        : grouped.find((key) => errors[key]?.length);
+    useEffect(() => {
+        if (globalFeedback || firstGroup) return;
+        const name = Object.keys(errors).find((key) => errors[key]?.length);
+        if (name) {
+            const input = document.getElementById("battle-" + name);
+            input?.focus({ preventScroll: true });
+            input?.scrollIntoView?.({ block: "center" });
+        }
+    }, [errors, globalFeedback, firstGroup]);
+    const participants = identities(values.gangs);
     function checkboxList(name: "gangs" | "winners", label: string) {
         const selected = identities(values[name]);
+        // A removed participant must remain visible until cleared as a winner.
+        const choices = (props.choices[name] ?? []).filter(
+            (choice) =>
+                name === "gangs" ||
+                participants.includes(choice.value) ||
+                selected.includes(choice.value),
+        );
+        const problem = errors[name]?.length
+            ? "battle-" + name + "-errors"
+            : undefined;
         return (
             <Stack spacing="compact" as="fieldset">
                 <Text as="legend" variant="emphasis">
                     {label}
                 </Text>
-                <FieldErrors errors={errors[name] ?? []} />
-                {(props.choices[name] ?? []).map((choice) => (
+                {problem && (
+                    <FieldErrorSummary
+                        aria-label="Battle save errors"
+                        ref={firstGroup === name ? form.summary : undefined}
+                        id={problem}
+                        className="scroll-mt-24"
+                        messages={[errors[name]]}
+                    />
+                )}
+                {choices.map((choice) => (
                     <label
                         key={choice.value}
                         className="flex min-h-11 items-center gap-3"
                     >
                         <Checkbox
+                            aria-describedby={problem}
+                            aria-invalid={problem ? true : undefined}
                             checked={selected.includes(choice.value)}
                             onChange={(event) =>
                                 change(
@@ -231,11 +335,19 @@ export function BattleEditor(props: BattleEditorProps) {
                             }
                         />
                         {choice.label}
+                        {name === "winners" &&
+                            !participants.includes(choice.value) && (
+                                <Text as="span" variant="supporting">
+                                    No longer participating
+                                </Text>
+                            )}
                     </label>
                 ))}
-                {!props.choices[name]?.length && (
+                {!choices.length && (
                     <Text variant="supporting">
-                        No gangs in this campaign yet.
+                        {name === "gangs"
+                            ? "No gangs in this campaign yet."
+                            : "Choose participants above to name a winner."}
                     </Text>
                 )}
             </Stack>
@@ -254,11 +366,22 @@ export function BattleEditor(props: BattleEditorProps) {
                         value={values[name]}
                         onChange={(event) => change(name, event.target.value)}
                     >
-                        {(props.choices[name] ?? []).map((choice) => (
-                            <option key={choice.value} value={choice.value}>
-                                {choice.label}
-                            </option>
-                        ))}
+                        {(props.choices[name] ?? []).map((choice) => {
+                            const removed =
+                                name === "stake_awarded_to" &&
+                                choice.value !== "" &&
+                                !participants.includes(choice.value);
+                            if (removed && choice.value !== values[name])
+                                return null;
+                            return (
+                                <option key={choice.value} value={choice.value}>
+                                    {removed
+                                        ? choice.label +
+                                          " (no longer participating)"
+                                        : choice.label}
+                                </option>
+                            );
+                        })}
                     </NativeSelect>
                 </Field>
             )
@@ -267,7 +390,9 @@ export function BattleEditor(props: BattleEditorProps) {
     return (
         <WorkflowPage
             title={props.heading}
+            headingRef={heading}
             method="post"
+            noValidate
             action={props.action}
             lead={
                 props.editing
@@ -285,6 +410,7 @@ export function BattleEditor(props: BattleEditorProps) {
             }
             onSubmit={(event) => {
                 if (
+                    props.loading ||
                     scenarioBusy ||
                     cycleBusy ||
                     matching ||
@@ -295,48 +421,75 @@ export function BattleEditor(props: BattleEditorProps) {
                 }
                 void form.save(event);
             }}
-            aria-busy={form.pending}
+            inert={props.loading}
+            aria-busy={form.pending || props.loading}
             footer={
-                <div className="flex flex-wrap items-center justify-end gap-3">
-                    {form.conflicted ? (
+                <FormActions issueCount={form.frozen ? 0 : count}>
+                    <InlineGroup>
+                        {form.notice && (
+                            <Button
+                                variant="ghost"
+                                disabled={form.pending || props.loading}
+                                onClick={(event) => {
+                                    const element = event.currentTarget.form;
+                                    if (element)
+                                        form.recoverAt(location.href, element);
+                                }}
+                            >
+                                Reload form
+                            </Button>
+                        )}
                         <Button
-                            variant="primary"
-                            onClick={() => form.review(reviewUrl)}
-                        >
-                            Review current battle
-                        </Button>
-                    ) : (
-                        <Button
-                            type="submit"
-                            busy={form.pending}
-                            variant="success"
+                            variant="ghost"
+                            busy={
+                                !!props.loading &&
+                                !props.saved &&
+                                !form.conflicted
+                            }
                             disabled={
+                                props.loading ||
                                 form.pending ||
-                                scenarioBusy ||
-                                cycleBusy ||
-                                matching ||
-                                (props.archived && !form.uncertain)
+                                (form.uncertain && !form.conflicted)
+                            }
+                            onClick={() =>
+                                form.conflicted
+                                    ? form.review(props.back)
+                                    : navigate(props.back)
                             }
                         >
-                            {form.uncertain
-                                ? "Retry save"
-                                : props.editing
-                                  ? "Save changes"
-                                  : "Record battle"}
+                            Cancel
                         </Button>
-                    )}
-                    <Button
-                        variant="ghost"
-                        disabled={form.pending || form.uncertain}
-                        onClick={() =>
-                            form.conflicted
-                                ? form.review(props.back)
-                                : navigate(props.back)
-                        }
-                    >
-                        Cancel
-                    </Button>
-                </div>
+                        {form.conflicted ? (
+                            <Button
+                                variant="primary"
+                                busy={props.loading}
+                                onClick={() => form.review(reviewUrl)}
+                            >
+                                Review current battle
+                            </Button>
+                        ) : (
+                            <Button
+                                type="submit"
+                                busy={form.pending || props.saved}
+                                variant="success"
+                                disabled={
+                                    props.loading ||
+                                    form.pending ||
+                                    scenarioBusy ||
+                                    cycleBusy ||
+                                    matching ||
+                                    (props.archived && !form.uncertain)
+                                }
+                            >
+                                {form.uncertain
+                                    ? "Retry save"
+                                    : props.editing
+                                      ? "Save changes"
+                                      : "Record battle"}
+                            </Button>
+                        )}
+                    </InlineGroup>
+                </FormActions>
             }
         >
             <input
@@ -352,7 +505,7 @@ export function BattleEditor(props: BattleEditorProps) {
                 .map(([name, value]) => (
                     <input key={name} type="hidden" name={name} value={value} />
                 ))}
-            {form.hasErrors && (
+            {globalFeedback && (
                 <Alert
                     tone="error"
                     dismissible={false}
@@ -360,12 +513,11 @@ export function BattleEditor(props: BattleEditorProps) {
                     tabIndex={-1}
                     aria-label="Battle save errors"
                 >
-                    <FieldErrors
-                        errors={[
-                            ...Object.values(errors).flat(),
-                            ...(form.notice ? [form.notice] : []),
-                        ]}
-                    />
+                    {[...general, ...(form.notice ? [form.notice] : [])].map(
+                        (message, index) => (
+                            <p key={index}>{message}</p>
+                        ),
+                    )}
                 </Alert>
             )}
             {form.conflicted && current && (
@@ -386,9 +538,10 @@ export function BattleEditor(props: BattleEditorProps) {
                     Restore the battle before making another change.
                 </Alert>
             )}
-            <fieldset
-                disabled={form.frozen || props.archived}
-                className="min-w-0 space-y-6"
+            <Stack
+                as="fieldset"
+                spacing="spacious"
+                disabled={form.frozen || props.archived || props.loading}
             >
                 <FormSection boxed title="Battle">
                     <Field
@@ -498,16 +651,16 @@ export function BattleEditor(props: BattleEditorProps) {
                                 </Text>
                                 {select("result")}
                                 <Text variant="supporting">
-                                    Select winning participants for “Winner or
-                                    winners”. Leave clear for a draw or an
-                                    outcome not yet recorded.
+                                    Choose the winning gangs. Leave these boxes
+                                    clear for a draw or an outcome you have yet
+                                    to record.
                                 </Text>
                                 {checkboxList("winners", "Winning gangs")}
                             </FormSection>
                         </div>
                     </>
                 )}
-            </fieldset>
+            </Stack>
         </WorkflowPage>
     );
 }

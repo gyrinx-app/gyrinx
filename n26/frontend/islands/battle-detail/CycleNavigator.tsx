@@ -7,6 +7,7 @@ import {
     FieldErrors,
     Icon,
     LiveRegion,
+    Stack,
 } from "../../ui";
 
 export type CycleChoice = {
@@ -91,16 +92,13 @@ export function CycleNavigator({
     const [error, setError] = useState("");
     const selected = options.choices.find((choice) => key(choice) === value);
     const unassigned = !value || value === "null";
+    const missing = !unassigned && !selected;
     useEffect(() => {
         onBusyChange?.(moving !== null);
         return () => onBusyChange?.(false);
     }, [moving, onBusyChange]);
     useEffect(() => {
-        if (
-            unassigned ||
-            options.choices.some((choice) => key(choice) === value)
-        )
-            return;
+        if (!missing) return;
         const controller = new AbortController();
         setError("");
         void readCycleOptions(readUrl, { selected: value }, controller.signal)
@@ -112,7 +110,7 @@ export function CycleNavigator({
                     setError("The cycle could not be loaded. Try again.");
             });
         return () => controller.abort();
-    }, [readUrl, value]);
+    }, [readUrl, value, missing]);
 
     const neighbour = (data: CycleOptions, direction: number) =>
         data.adjacent && data.adjacent.anchor === selected?.order
@@ -160,8 +158,13 @@ export function CycleNavigator({
         }
     }
     return (
-        <fieldset
-            className="min-w-0 space-y-2"
+        <Stack
+            as="fieldset"
+            spacing="compact"
+            id="battle-cycle"
+            tabIndex={-1}
+            aria-invalid={errors.length ? true : undefined}
+            aria-describedby={errors.length ? "battle-cycle-errors" : undefined}
             aria-label="Campaign cycle"
             aria-busy={matching}
             disabled={matching}
@@ -169,7 +172,7 @@ export function CycleNavigator({
             <Text as="legend" variant="emphasis" className="mb-2">
                 Campaign cycle
             </Text>
-            <div className="flex h-48 flex-col gap-2">
+            <div className="grid h-48 grid-rows-[1fr_auto] gap-2">
                 <div className="flex min-h-0 flex-1 items-center gap-3">
                     <Button
                         size="sm"
@@ -298,7 +301,7 @@ export function CycleNavigator({
                         <Button
                             size="sm"
                             disabled={moving !== null}
-                            className="min-w-0 whitespace-normal leading-tight"
+                            className="min-w-0 whitespace-normal"
                             onClick={onResetToMatch}
                         >
                             Reset to matching cycle
@@ -309,7 +312,7 @@ export function CycleNavigator({
                             size="sm"
                             variant="default"
                             disabled={moving !== null}
-                            className="min-w-0 whitespace-normal leading-tight"
+                            className="min-w-0 whitespace-normal"
                             onClick={() =>
                                 onChange(JSON.stringify(options.currentValue))
                             }
@@ -322,7 +325,7 @@ export function CycleNavigator({
                             size="sm"
                             variant="ghost"
                             disabled={moving !== null}
-                            className="min-w-0 whitespace-normal leading-tight"
+                            className="min-w-0 whitespace-normal"
                             onClick={() => onChange("null")}
                         >
                             Leave unassigned
@@ -334,7 +337,7 @@ export function CycleNavigator({
                 variant="small"
                 className="h-16 overflow-y-auto space-y-1"
             >
-                <FieldErrors errors={errors} />
+                <FieldErrors id="battle-cycle-errors" errors={errors} />
                 {matching ? (
                     <p>Checking the battle date…</p>
                 ) : (
@@ -347,6 +350,6 @@ export function CycleNavigator({
                     </Alert>
                 )}
             </LiveRegion>
-        </fieldset>
+        </Stack>
     );
 }

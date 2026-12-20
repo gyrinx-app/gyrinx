@@ -1,11 +1,13 @@
 """Battle pages, explicit results, permissions and fixed query growth."""
 
+import json
 from datetime import date
 from uuid import uuid4
 
 import pytest
 from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
+from django.contrib.messages import get_messages
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
@@ -427,8 +429,6 @@ class TestBattlePages:
         assert "winners" in form.errors
         assert list(form["gangs"])[0].data["selected"]
         assert list(form["winners"])[0].data["selected"]
-        import json
-
         values = response.context["battle_editor"]["values"]
         assert json.loads(values["gangs"]) == [str(gang.pk)]
         assert json.loads(values["winners"]) == [str(gang.pk)]
@@ -594,6 +594,122 @@ class TestBattlePermissions:
         assert "/accounts/login/" in response["Location"]
 
 
+class TestInlineBattleEditor:
+    def read(self, client, url):
+        response = client.get(url, HTTP_ACCEPT="application/json")
+        assert response.status_code == 200
+        assert "Accept" in response["Vary"]
+        assert "no-store" in response["Cache-Control"]
+        return response.json()
+
+    def test_record_and_read_the_battle_as_a_player(
+        self, client, campaign, arbitrator, gang, endpoint_result
+    ):
+        player = User.objects.create_user("player")
+        url = f"/n26/campaigns/{campaign.pk}/battles/new/"
+        client.force_login(player)
+        assert client.get(url, HTTP_ACCEPT="application/json").status_code == 404
+        with campaign_operation(campaign, actor=arbitrator) as act:
+            act.invite(player)
+        with campaign_operation(campaign, actor=player) as act:
+            act.answer_invitation(player, accepted=True)
+        editor = self.read(client, url)
+        assert editor["action"] == url
+        assert not editor["detailKey"]
+        assert editor["csrfToken"]
+        assert editor["scenario"] is not None
+        values = {
+            **editor["values"],
+            "date": "2026-08-03",
+            "scenario": "The Toll Gate",
+            "gangs": json.dumps([str(gang.pk)]),
+        }
+        command = editor["commandHref"] + "?inline=1"
+        first = client.post(command, values)
+        assert first.status_code == 200
+        receipt = endpoint_result(first)
+        battle = Battle.objects.get(campaign=campaign)
+        detail = self.read(client, receipt["nextUrl"])
+        assert receipt == {
+            "requestKey": values["request_key"],
+            "editorKey": editor["recoveryKey"],
+            "nextUrl": address(campaign, battle),
+            "detailKey": detail["recoveryKey"],
+            "version": battle.revision,
+            "message": "Battle saved.",
+            "replayed": False,
+        }
+        assert detail["title"] == "The Toll Gate"
+        assert [p["id"] for p in detail["participants"]] == [str(gang.pk)]
+        assert not detail["editHref"] and not detail["editorKey"]
+        assert not list(get_messages(first.wsgi_request))
+        assert client.post(command, values).json() == {**receipt, "replayed": True}
+        assert (
+            client.post(command, {**values, "scenario": "Another"}).status_code == 422
+        )
+        assert Battle.objects.filter(campaign=campaign).count() == 1
+        assert battle.commands.count() == 1
+        edit = address(campaign, battle, "edit/")
+        assert client.get(edit, HTTP_ACCEPT="application/json").status_code == 404
+        assert client.post(edit + "save/?inline=1", values).status_code == 404
+        client.logout()
+        assert client.post(command, values).status_code == 401
+
+    def test_edit_and_review_the_current_battle(
+        self, client, campaign, battle, gang, endpoint_result
+    ):
+        details = address(campaign, battle)
+        page = self.read(client, details)
+        editor = self.read(client, page["editHref"])
+        assert editor["recoveryKey"] == page["editorKey"]
+        assert editor["detailKey"] == page["recoveryKey"]
+        assert editor["pageTitle"] == "Edit Stand-off"
+        assert editor["back"] == details
+        values = {**editor["values"], "result": "winners"}
+        command = editor["commandHref"] + "?inline=1"
+        invalid = client.post(command, values)
+        assert invalid.status_code == 422
+        assert invalid.json()["errors"] == {
+            "winners": ["Select at least one winning gang."]
+        }
+        assert not battle.commands.exists()
+        values["winners"] = json.dumps([str(gang.pk)])
+        first = client.post(command, values)
+        assert first.status_code == 200
+        receipt = endpoint_result(first)
+        assert receipt["editorKey"] == editor["recoveryKey"]
+        assert receipt["detailKey"] == page["recoveryKey"]
+        assert receipt["requestKey"] == values["request_key"]
+        assert receipt["version"] == page["revision"] + 1
+        assert not receipt["replayed"]
+        assert not list(get_messages(first.wsgi_request))
+        winner = self.read(client, receipt["nextUrl"])
+        assert winner["resultLabel"] == "Won by The Ashen Choir"
+        assert winner["revision"] == receipt["version"]
+        current = self.read(client, winner["editHref"])
+        assert current["values"]["request_key"] != receipt["requestKey"]
+        changed = client.post(command, {**current["values"], "scenario": "Breakout"})
+        assert changed.json()["version"] == receipt["version"] + 1
+        replay = client.post(command, values)
+        assert replay.json() == {**receipt, "replayed": True}
+        assert self.read(client, replay.json()["nextUrl"])["title"] == "Breakout"
+        stale = client.post(command, {**values, "request_key": str(uuid4())})
+        assert stale.status_code == 409
+        assert stale.json()["current"]["scenario"] == "Breakout"
+        assert battle.commands.count() == 2
+
+    def test_legacy_command_still_queues_one_message(self, client, campaign, battle):
+        page = self.read(client, address(campaign, battle, "edit/"))
+        response = client.post(page["commandHref"], page["values"])
+        assert response.json() == {"nextUrl": page["back"]}
+        self.read(client, page["back"])
+        self.read(client, page["action"])
+        replay = client.post(page["commandHref"] + "?inline=1", page["values"])
+        assert replay.json()["replayed"]
+        assert [str(m) for m in get_messages(replay.wsgi_request)] == ["Battle saved."]
+        assert battle.commands.count() == 1
+
+
 class TestBattleQueryGrowth:
     def test_more_saved_crews_and_members_add_no_queries(
         self,
@@ -652,7 +768,10 @@ class TestBattleQueryGrowth:
             (20, 40),
         ]
 
-    @pytest.mark.parametrize("screen", ["detail", "json", "edit", "create", "campaign"])
+    @pytest.mark.parametrize(
+        "screen",
+        ["detail", "json", "edit", "create", "campaign", "edit_json", "create_json"],
+    )
     def test_participants_and_winners_add_no_queries(
         self, client, campaign, battle, gang, gang_type, arbitrator, screen
     ):
@@ -666,8 +785,8 @@ class TestBattleQueryGrowth:
         battle.result = "winners"
         battle.save(update_fields=["result"])
         battle.winners.add(gang)
-        url = urls[screen]
-        headers = {"HTTP_ACCEPT": "application/json"} if screen == "json" else {}
+        url = urls[screen.removesuffix("_json")]
+        headers = {"HTTP_ACCEPT": "application/json"} if screen.endswith("json") else {}
         client.get(url, **headers)
         with CaptureQueriesContext(connection) as few:
             assert client.get(url, **headers).status_code == 200
@@ -682,6 +801,8 @@ class TestBattleQueryGrowth:
         if screen == "json":
             assert len(response.json()["participants"]) == 4
             assert all(row["winner"] for row in response.json()["participants"])
+        if screen.endswith("_json"):
+            assert len(response.json()["choices"]["gangs"]) == 4
         assert len(many) == len(few)
 
     def test_campaign_battle_rows_add_no_queries(

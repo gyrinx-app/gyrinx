@@ -9,7 +9,19 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { BattleEditor, type BattleEditorProps } from "./BattleEditor";
 
-const props: BattleEditorProps = {
+const receipt = {
+    nextUrl: "/campaign/battle/",
+    editorKey: "battle:actor:campaign:new",
+    detailKey: "battle:actor:one",
+    version: 1,
+    replayed: false,
+    message: "Battle saved.",
+    requestKey: "command-one",
+};
+const props: BattleEditorProps & { onSaved: () => void } = {
+    onSaved: vi.fn(),
+    pageTitle: "Record a battle",
+    detailKey: "",
     campaignName: "Ash Road",
     campaignHref: "/campaign/",
     heading: "Record a battle",
@@ -140,7 +152,7 @@ test("recovered projection remains visibly selected after materialisation and re
         .fn()
         .mockRejectedValueOnce(new Error("Lost response"))
         .mockResolvedValueOnce(json(resolved))
-        .mockResolvedValueOnce(json({ nextUrl: "/battle/" }));
+        .mockResolvedValueOnce(json(receipt));
     vi.stubGlobal("fetch", fetch);
     const first = render(<BattleEditor {...props} />);
     for (let i = 0; i < 3; i++)
@@ -157,7 +169,7 @@ test("recovered projection remains visibly selected after materialisation and re
     render(
         <BattleEditor
             {...props}
-            onNavigate={navigate}
+            onSaved={navigate}
             cycles={{
                 ...props.cycles!,
                 choices: [
@@ -180,26 +192,48 @@ test("recovered projection remains visibly selected after materialisation and re
     const retried = new URLSearchParams(fetch.mock.calls[2][1].body);
     retried.delete("csrfmiddlewaretoken");
     expect(retried.toString()).toBe(payload);
-    expect(navigate).toHaveBeenCalledWith("/battle/");
+    expect(navigate).toHaveBeenCalledWith(receipt);
 });
 
 test("archived recovery permits exact retry while fresh archived edits stay disabled", async () => {
     const fetch = vi
         .fn()
         .mockRejectedValueOnce(new Error("Lost response"))
-        .mockResolvedValueOnce(json({ nextUrl: "/battle/" }));
+        .mockResolvedValueOnce(json(receipt));
     vi.stubGlobal("fetch", fetch);
-    const first = render(<BattleEditor {...props} editing />);
+    const first = render(
+        <BattleEditor
+            {...props}
+            editing
+            back={receipt.nextUrl}
+            detailKey={receipt.detailKey}
+        />,
+    );
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByText(/The save may have completed/);
     first.unmount();
     const recovered = render(
-        <BattleEditor {...props} editing archived onNavigate={vi.fn()} />,
+        <BattleEditor
+            {...props}
+            editing
+            back={receipt.nextUrl}
+            detailKey={receipt.detailKey}
+            archived
+            onNavigate={vi.fn()}
+        />,
     );
     await userEvent.click(screen.getByRole("button", { name: "Retry save" }));
     expect(fetch).toHaveBeenCalledTimes(2);
     recovered.unmount();
-    render(<BattleEditor {...props} editing archived />);
+    render(
+        <BattleEditor
+            {...props}
+            editing
+            back={receipt.nextUrl}
+            detailKey={receipt.detailKey}
+            archived
+        />,
+    );
     expect(
         screen
             .getByRole("button", { name: "Save changes" })
@@ -258,10 +292,10 @@ test("scenario generation has its own section after the battle metadata", () => 
 });
 
 test("records participant identities and an explicitly selected projected cycle", async () => {
-    const fetch = vi.fn().mockResolvedValue(json({ nextUrl: "/battle/" }));
+    const fetch = vi.fn().mockResolvedValue(json(receipt));
     vi.stubGlobal("fetch", fetch);
     const navigate = vi.fn();
-    render(<BattleEditor {...props} onNavigate={navigate} />);
+    render(<BattleEditor {...props} onSaved={navigate} />);
     await userEvent.click(
         screen.getByRole("checkbox", { name: "Ash Walkers" }),
     );
@@ -289,7 +323,7 @@ test("records participant identities and an explicitly selected projected cycle"
         plan_id: "plan",
         index: 3,
     });
-    expect(navigate).toHaveBeenCalledWith("/battle/");
+    expect(navigate).toHaveBeenCalledWith(receipt);
 });
 
 test("scenario generation stays in the parent form and its results are saved", async () => {
@@ -302,7 +336,7 @@ test("scenario generation stays in the parent form and its results are saved", a
                     resolve = done;
                 }),
         )
-        .mockResolvedValueOnce(json({ nextUrl: "/battle/" }));
+        .mockResolvedValueOnce(json(receipt));
     vi.stubGlobal("fetch", fetch);
     render(<BattleEditor {...props} onNavigate={vi.fn()} />);
     await userEvent.click(
@@ -330,10 +364,10 @@ test("an uncertain save survives reload with the exact selections and fresh cred
     const fetch = vi
         .fn()
         .mockRejectedValueOnce(new Error("Lost response"))
-        .mockResolvedValueOnce(json({ nextUrl: "/battle/" }));
+        .mockResolvedValueOnce(json(receipt));
     vi.stubGlobal("fetch", fetch);
     const navigate = vi.fn();
-    const first = render(<BattleEditor {...props} onNavigate={navigate} />);
+    const first = render(<BattleEditor {...props} onSaved={navigate} />);
     await userEvent.click(
         screen.getByRole("checkbox", { name: "Ash Walkers" }),
     );
@@ -348,11 +382,7 @@ test("an uncertain save survives reload with the exact selections and fresh cred
     expect(retained).not.toContain("csrf");
     first.unmount();
     render(
-        <BattleEditor
-            {...props}
-            csrfToken="rotated-csrf"
-            onNavigate={navigate}
-        />,
+        <BattleEditor {...props} csrfToken="rotated-csrf" onSaved={navigate} />,
     );
     expect(
         screen.getByRole("checkbox", { name: "Ash Walkers" }),
@@ -362,7 +392,7 @@ test("an uncertain save survives reload with the exact selections and fresh cred
     expect(sent.get("csrfmiddlewaretoken")).toBe("rotated-csrf");
     sent.delete("csrfmiddlewaretoken");
     expect(sent.toString()).toBe(retained);
-    expect(navigate).toHaveBeenCalledWith("/battle/");
+    expect(navigate).toHaveBeenCalledWith(receipt);
 });
 
 test("a specific revision conflict freezes the draft beside current facts", async () => {
@@ -536,7 +566,7 @@ test.each([false, true])(
             initiallyEnabled ? props.values : withoutCycle,
         );
         sessionStorage.setItem(props.recoveryKey, original.toString());
-        const fetch = vi.fn().mockResolvedValue(json({ nextUrl: "/battle/" }));
+        const fetch = vi.fn().mockResolvedValue(json(receipt));
         vi.stubGlobal("fetch", fetch);
         const navigate = vi.fn();
         render(
@@ -544,7 +574,7 @@ test.each([false, true])(
                 {...props}
                 values={initiallyEnabled ? withoutCycle : props.values}
                 cycles={initiallyEnabled ? null : props.cycles}
-                onNavigate={navigate}
+                onSaved={navigate}
             />,
         );
         expect(
@@ -556,7 +586,7 @@ test.each([false, true])(
         const body = new URLSearchParams(fetch.mock.calls[0][1].body);
         body.delete("csrfmiddlewaretoken");
         expect(body.toString()).toBe(original.toString());
-        expect(navigate).toHaveBeenCalledWith("/battle/");
+        expect(navigate).toHaveBeenCalledWith(receipt);
     },
 );
 
@@ -710,7 +740,7 @@ test.each(["automatic", "manual", "undated"])(
         const fetch = vi
             .fn()
             .mockResolvedValueOnce(json({ ...initial, matchingValue: null }))
-            .mockResolvedValueOnce(json({ nextUrl: "/battle/" }));
+            .mockResolvedValueOnce(json(receipt));
         vi.stubGlobal("fetch", fetch);
         render(
             <BattleEditor {...props} cycles={initial} onNavigate={vi.fn()} />,

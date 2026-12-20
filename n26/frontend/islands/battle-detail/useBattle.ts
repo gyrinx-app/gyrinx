@@ -19,6 +19,8 @@ function address(href: string, push = false) {
 export function useBattle(
     initial: BattlePage,
     onReview: (latest: BattlePage) => void,
+    onEdit?: (page: BattlePage, pop: boolean) => void,
+    loading = false,
 ) {
     const [page, setPage] = useState(initial);
     const [latest, setLatest] = useState<BattlePage | null>(null);
@@ -131,7 +133,7 @@ export function useBattle(
     const dialog =
         (action === "outcome" && page.outcome) ||
         (action === "archive" && page.archiveHref);
-    const disabled = form.frozen || reportPending;
+    const disabled = form.frozen || reportPending || loading;
     useEffect(() => {
         if (!focus) return;
         const id =
@@ -173,8 +175,13 @@ export function useBattle(
         }
     }
     const pop = useEffectEvent(() => {
-        if (processing.current || form.frozen) {
+        if (loading) return;
+        if (processing.current || disabled) {
             if (location.pathname !== page.href) address(page.href);
+            return;
+        }
+        if (onEdit && location.pathname === page.editHref) {
+            onEdit(page, true);
             return;
         }
         form.clearFeedback();

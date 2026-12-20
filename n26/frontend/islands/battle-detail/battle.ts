@@ -52,6 +52,7 @@ export type BattlePage = {
     canRestore: boolean;
     archiveHref: string;
     editHref: string;
+    editorKey: string;
     outcome: Outcome | null;
     resultLabel: string;
     stake: {
@@ -75,7 +76,7 @@ export type Action = BattlePage["task"] | "restore" | "scenario";
 
 export function currentPage(
     value: unknown,
-    page: BattlePage,
+    page: Pick<BattlePage, "href" | "recoveryKey" | "revision">,
 ): value is BattlePage {
     const next = value as BattlePage | null;
     return (
@@ -90,7 +91,14 @@ export function currentPage(
         typeof next.title === "string" &&
         typeof next.archived === "boolean" &&
         Array.isArray(next.participants) &&
+        next.participants.every(
+            (person) =>
+                typeof person?.id === "string" &&
+                typeof person.name === "string" &&
+                typeof person.href === "string",
+        ) &&
         Array.isArray(next.breadcrumbs) &&
+        next.breadcrumbs.every((item) => typeof item?.label === "string") &&
         typeof next.resultLabel === "string" &&
         Array.isArray(next.results) &&
         (next.scenario === null || Array.isArray(next.scenario?.tables)) &&

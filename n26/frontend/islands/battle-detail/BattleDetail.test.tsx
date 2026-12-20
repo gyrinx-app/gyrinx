@@ -61,6 +61,7 @@ const page: BattlePage = {
     csrfToken: "token",
     requestKey: "first",
     recoveryKey: "battle:1:gate",
+    editorKey: "",
     title: "Stand-off",
     date: "8 September 2026",
     campaign: "Dust Falls",

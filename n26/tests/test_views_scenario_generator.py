@@ -431,7 +431,7 @@ class TestRecordingTheResult:
         assert props["values"]["crew"] == "2"
         assert props["scenario"]["rolls"]["deployment"] == "6"
         assert not response.context["form"]["scenario"].value()
-        assert 'data-react-name="battle-editor"' in response.content.decode()
+        assert 'data-react-name="battle-detail"' in response.content.decode()
 
     def test_recording_saves_the_rolls_with_the_battle(self, client, campaign, player):
         response = client.post(
