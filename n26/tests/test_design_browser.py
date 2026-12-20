@@ -1216,6 +1216,55 @@ def check_public_headers(context, server, directory, theme, gang):
 
 @pytest.mark.skipif(not CAPTURE, reason="requires the design browser and stylesheet")
 @pytest.mark.django_db(transaction=True)
+def test_sign_in_and_home_search_use_larger_text_only_on_touch_screens(
+    live_server, client
+):
+    owner = User.objects.create_user("design-reader", is_staff=True)
+    client.force_login(owner)
+    cookie = settings.SESSION_COOKIE_NAME
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        for touch, size in ((True, "16px"), (False, "14px")):
+            page = browser.new_page(
+                viewport={"width": 375, "height": 812}, has_touch=touch
+            )
+            page.route("**/*", lambda route: local_asset(route, live_server.url))
+            page.goto(live_server.url + reverse("account_login"))
+            for name in ("login", "password"):
+                field = page.locator(f'input[name="{name}"]')
+                expect(field).to_have_css("font-size", size)
+                expect(field).to_have_css("line-height", "20px")
+
+            page.context.add_cookies(
+                [
+                    {
+                        "url": live_server.url,
+                        "name": cookie,
+                        "value": client.cookies[cookie].value,
+                    }
+                ]
+            )
+            page.goto(live_server.url + reverse("n26-dashboard"))
+            search = page.get_by_role("searchbox", name="Search gangs")
+            expect(search).to_have_css("font-size", size)
+            expect(search).to_have_css("line-height", "20px")
+            button = page.get_by_role("button", name="Search", exact=True)
+            expect(button).to_have_css("font-size", "14px")
+            page.goto(
+                live_server.url + reverse("designsystem:component", args=["input"])
+            )
+            compact = page.get_by_placeholder("xs", exact=True)
+            expect(compact).to_have_css("font-size", "16px" if touch else "12px")
+            expect(compact).to_have_css("height", "26px")
+            expect(page.get_by_placeholder("xl", exact=True)).to_have_css(
+                "font-size", "18px"
+            )
+            page.context.close()
+        browser.close()
+
+
+@pytest.mark.skipif(not CAPTURE, reason="requires the design browser and stylesheet")
+@pytest.mark.django_db(transaction=True)
 def test_roster_precedes_management_and_keeps_models_comparable(
     live_server,
     client,
