@@ -3,7 +3,12 @@ import cotton from "../generated/cotton.json";
 import { Button, ButtonLink, FieldErrors, Icon, Spinner } from "./index";
 import { ActionMenu } from "./ActionMenu";
 import { StatusText, Text } from "./Typography";
-import { linePayment, maxPayment, purchaseTotal } from "./equipmentPrice";
+import {
+    linePayment,
+    maxPayment,
+    paymentRangeError,
+    purchaseTotal,
+} from "./equipmentPrice";
 
 export type EquipmentChoice = {
     choose: "one" | "one-or-none" | "any";
@@ -263,20 +268,36 @@ export function EquipmentRow({
     // A number input exposes both a partial value (such as "-") and an
     // intentional blank as "". Only a blank should buy at the listed price.
     const [partial, setPartial] = useState<string[]>([]);
-    const invalid = partial.filter(
-        (key) => key === purchase?.key || Object.hasOwn(parts, key),
-    );
+    const invalid = new Set<string>();
+    if (purchase) {
+        if (
+            partial.includes(purchase.key) ||
+            linePayment(paid, purchase.price, "base") === null
+        )
+            invalid.add(purchase.key);
+        for (const part of purchase.parts) {
+            if (
+                Object.hasOwn(parts, part.key) &&
+                (partial.includes(part.key) ||
+                    linePayment(parts[part.key], part.price, "profile") ===
+                        null)
+            )
+                invalid.add(part.key);
+        }
+    }
     const baseQuote =
-        purchase &&
-        !invalid.includes(purchase.key) &&
-        blankQuote(paid, purchase);
+        purchase && !invalid.has(purchase.key) && blankQuote(paid, purchase);
     function priceError(part: EquipmentPart) {
-        if (!invalid.includes(part.key)) return null;
+        if (!invalid.has(part.key)) return null;
         return (
             <div className="col-span-full text-right">
                 <FieldErrors
                     id={`${id}-price-${part.key}`}
-                    errors={["Enter a whole number of credits."]}
+                    errors={[
+                        partial.includes(part.key)
+                            ? "Enter a whole number of credits."
+                            : paymentRangeError(part.price),
+                    ]}
                 />
             </div>
         );
@@ -288,7 +309,7 @@ export function EquipmentRow({
             selection.length > 0 ||
             Object.keys(parts).length > 0);
     const total =
-        showTotal && !invalid.length ? purchaseTotal(purchase, draft) : null;
+        showTotal && !invalid.size ? purchaseTotal(purchase, draft) : null;
     function price(
         part: EquipmentPart,
         raw: string,
@@ -298,7 +319,7 @@ export function EquipmentRow({
         const payment = linePayment(raw, part.price, kind);
         const base = kind === "base" && purchase?.choices.length;
         const incomplete = partial.includes(part.key);
-        const error = invalid.includes(part.key);
+        const error = invalid.has(part.key);
         const placeholder = incomplete ? undefined : blankQuote(raw, part);
         return (
             <div className="n26-cp-price flex shrink-0 items-center justify-end gap-1.5 text-sm text-ink-900 dark:text-ink-100 @max-sm:flex-col-reverse @max-sm:items-end @max-sm:gap-0">
@@ -356,7 +377,7 @@ export function EquipmentRow({
         <Button
             size="sm"
             variant="success"
-            disabled={disabled || invalid.length > 0}
+            disabled={disabled || invalid.size > 0}
             aria-label={`Buy ${entry.name}`}
             aria-describedby={showTotal ? `${id}-total` : undefined}
             onClick={() =>

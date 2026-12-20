@@ -6,6 +6,10 @@ import type {
 
 export const maxPayment = 100_000;
 
+export function paymentRangeError(quote: number) {
+    return `Enter a whole number from ${Math.min(0, quote).toLocaleString("en-GB")} to ${maxPayment.toLocaleString("en-GB")}.`;
+}
+
 // Keep the preview within the same whole-credit bounds as n26/core/prices.py.
 // Only a blank field falls back to its quoted price. Zero is a real payment.
 export function linePayment(

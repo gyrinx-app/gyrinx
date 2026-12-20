@@ -1398,6 +1398,53 @@ test.each([
     },
 );
 
+test("invalid amounts block a single-price purchase until corrected, including a negative quote", async () => {
+    const fetcher = vi.fn().mockImplementation(completeFetch);
+    vi.stubGlobal("fetch", fetcher);
+    const item = {
+        ...gun,
+        count: 0,
+        copies: [],
+        purchase: { ...gun.purchase!, price: -20, parts: [] },
+    };
+    render(
+        <Equip
+            {...page}
+            sections={[
+                {
+                    name: "Gear",
+                    categories: [{ name: "Equipment", entries: [item] }],
+                },
+            ]}
+        />,
+    );
+    const row = within(
+        screen.getByRole("group", { name: "Autogun equipment" }),
+    );
+    const price = row.getByRole("spinbutton", { name: "Price for Autogun" });
+    const buy = row.getByRole("button", { name: "Buy Autogun" });
+    for (const value of ["-21", "4.5", "100001"]) {
+        fireEvent.change(price, { target: { value } });
+        expect(price.getAttribute("aria-invalid")).toBe("true");
+        expect(
+            row.getByRole("spinbutton", {
+                description: "Enter a whole number from -20 to 100,000.",
+            }),
+        ).toBe(price);
+        expect(buy.hasAttribute("disabled")).toBe(true);
+        await userEvent.click(buy);
+    }
+    expect(fetcher).not.toHaveBeenCalled();
+    for (const value of ["-20", "-8", "100000", "", "0"]) {
+        fireEvent.change(price, { target: { value } });
+        expect(price.hasAttribute("aria-invalid")).toBe(false);
+        expect(buy.hasAttribute("disabled")).toBe(false);
+    }
+    await userEvent.click(buy);
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+    expect(fetcher.mock.calls[0][1].body.get("paid")).toBe("0");
+});
+
 test("the total includes the option once and declines to quote invalid prices", async () => {
     const rounds = gun.purchase!.parts[0];
     const combined = {
@@ -1472,10 +1519,24 @@ test("the total includes the option once and declines to quote invalid prices", 
     fireEvent.change(price, { target: { value: "0" } });
     expect(row.queryByText(/Blank means/)).toBeNull();
     expect(total.textContent).toBe("Total 25¢");
+    const buy = row.getByRole("button", { name: "Buy Harness" });
+    const profile = row.getByRole("checkbox", { name: "Warp rounds" });
     for (const value of ["-1", "100001", "1e2"]) {
         fireEvent.change(extra, { target: { value } });
         expect(total.textContent).toBe("Total —");
+        expect(extra.getAttribute("aria-invalid")).toBe("true");
+        expect(buy.hasAttribute("disabled")).toBe(true);
     }
+    await userEvent.click(profile);
+    expect(extra.hasAttribute("aria-invalid")).toBe(false);
+    expect(total.textContent).toBe("Total 15¢");
+    expect(buy.hasAttribute("disabled")).toBe(false);
+    await userEvent.click(profile);
+    expect(extra.getAttribute("aria-invalid")).toBe("true");
+    expect(buy.hasAttribute("disabled")).toBe(true);
+    fireEvent.change(extra, { target: { value: "5" } });
+    expect(total.textContent).toBe("Total 20¢");
+    expect(buy.hasAttribute("disabled")).toBe(false);
     fireEvent.change(price, { target: { value: "0.5" } });
     fireEvent.change(extra, { target: { value: "1.5" } });
     expect(total.textContent).toBe("Total —");
