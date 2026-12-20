@@ -364,12 +364,12 @@ export function Sidebar({
 }) {
     return (
         <>
-            {sheet.activities && (
-                <RosterActions square={sheet.activities} controls={controls} />
-            )}
             <section id="roster-stash" aria-label="Stash" tabIndex={-1}>
                 <Stash sheet={sheet} controls={controls} />
             </section>
+            {sheet.activities && (
+                <RosterActions square={sheet.activities} controls={controls} />
+            )}
         </>
     );
 }

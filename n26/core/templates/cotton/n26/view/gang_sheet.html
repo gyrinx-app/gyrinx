@@ -91,7 +91,6 @@ The budget_notice slot holds campaign budget guidance below the header.
     {% if current_work.strip %}{{ current_work }}{% endif %}
     <div id="{{ id_prefix }}roster-controls" tabindex="-1"
          class="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <h2 class="n26-roster-heading text-lg font-semibold">Roster</h2>
         <div class="n26-roster-actions">
             {% if members.strip and actions.strip %}
                 <div class="flex flex-wrap items-center gap-2">{{ actions }}</div>
@@ -102,11 +101,11 @@ The budget_notice slot holds campaign budget guidance below the header.
         </div>
     </div>
     <c-n26.section-nav label="Gang sections" class="n26-roster-shortcuts">
-        <a class="focus-ring" href="#{{ id_prefix }}roster-controls">Roster</a>
-        {% if activities_square.strip %}<a class="focus-ring" href="#{{ id_prefix }}roster-activities">Actions</a>{% endif %}
+        <a class="focus-ring" href="#{{ id_prefix }}roster">Roster</a>
+        {% if details.strip %}<a class="focus-ring" href="#{{ id_prefix }}gang-details">Info</a>{% endif %}
         <a class="focus-ring" href="#{{ id_prefix }}roster-stash">Stash</a>
+        {% if activities_square.strip %}<a class="focus-ring" href="#{{ id_prefix }}roster-activities">Actions</a>{% endif %}
         {% if campaign_state.strip %}<a class="focus-ring" href="#n26-campaign-state">Campaign</a>{% endif %}
-        {% if details.strip %}<a class="focus-ring" href="#{{ id_prefix }}gang-details">Details</a>{% endif %}
     </c-n26.section-nav>
     <a class="n26-skip-management" href="#{{ id_prefix }}gang-management">Skip to gang management</a>
 
@@ -127,8 +126,15 @@ The budget_notice slot holds campaign budget guidance below the header.
             {% endif %}
         </section>
         <aside id="{{ id_prefix }}gang-management" tabindex="-1" class="n26-sheet-management" aria-label="Gang management">
-            {% if activities_square.strip %}
-                <div id="{{ id_prefix }}roster-activities" tabindex="-1">{{ activities_square }}</div>
+            {% if details.strip %}
+                <section id="{{ id_prefix }}gang-details" tabindex="-1" aria-label="Gang info">
+                    <c-ui.card padding="none">
+                        <c-slot name="header">
+                            <h2 class="n26-sheet-heading text-sm font-semibold">Gang info</h2>
+                        </c-slot>
+                        {{ details }}
+                    </c-ui.card>
+                </section>
             {% endif %}
             <section id="{{ id_prefix }}roster-stash" tabindex="-1" aria-label="Stash">
                 <c-n26.stash :lines="sheet.stash" :total="sheet.stash_rating" :credits="sheet.credits" :credits_unlimited="sheet.credits_unlimited">
@@ -138,17 +144,10 @@ The budget_notice slot holds campaign budget guidance below the header.
                     {% if stash_notice %}<c-slot name="notice">{{ stash_notice }}</c-slot>{% endif %}
                 </c-n26.stash>
             </section>
-            {% if campaign_state.strip %}{{ campaign_state }}{% endif %}
-            {% if details.strip %}
-                <section id="{{ id_prefix }}gang-details" tabindex="-1" aria-label="Gang details">
-                    <c-ui.card padding="none">
-                        <c-slot name="header">
-                            <h2 class="n26-sheet-heading text-sm font-semibold">Gang details</h2>
-                        </c-slot>
-                        {{ details }}
-                    </c-ui.card>
-                </section>
+            {% if activities_square.strip %}
+                <div id="{{ id_prefix }}roster-activities" tabindex="-1">{{ activities_square }}</div>
             {% endif %}
+            {% if campaign_state.strip %}{{ campaign_state }}{% endif %}
         </aside>
     </div>
 </div>

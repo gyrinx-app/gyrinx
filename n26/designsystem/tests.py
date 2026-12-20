@@ -791,7 +791,7 @@ class TestTheShellStillDraws:
         management = page.select_one('aside[aria-label="Gang management"]')
         labels = list(management.stripped_strings)
         assert "Complete action" in labels
-        assert labels.index("Spend founding TP") < labels.index("Stash")
+        assert labels.index("Stash") < labels.index("Spend founding TP")
 
     def test_a_range_menu_with_two_thumbs_binds_both(self, reader):
         page = reader.get("/n26/design/c/range-menu/").content.decode()

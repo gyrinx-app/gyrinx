@@ -251,7 +251,12 @@ dialog:modal {
         @apply outline-2 outline-offset-2 outline-accent;
     }
 
-    .n26-section-page :is(section[id], #n26-campaign-state):target {
+    .n26-section-page [data-pointer-jump]:target:focus-visible {
+        outline: none;
+    }
+
+    .n26-section-page
+        :is(section[id], #n26-campaign-state):target:not(.n26-roster-grid) {
         @apply motion-safe:animate-[n26-destination_1s_ease-out];
     }
 
@@ -1437,7 +1442,6 @@ dialog:modal {
     }
 }
 
-.n26-roster-heading,
 .n26-skip-management {
     @apply hidden;
 }
@@ -1555,20 +1559,12 @@ dialog:modal {
         @apply hidden;
     }
 
-    .n26-roster-heading {
-        @apply block;
-    }
-
     .n26-skip-management {
         @apply sr-only block;
     }
 
     .n26-skip-management:focus {
         @apply not-sr-only fixed top-3 left-3 z-50 rounded-control bg-accent px-3 py-2 text-accent-foreground;
-    }
-
-    .n26-roster-actions {
-        @apply flex-none;
     }
 
     .n26-sheet-layout {

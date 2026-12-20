@@ -120,14 +120,13 @@ function OpenWork({ sheet }: { sheet: Sheet }) {
 }
 
 function Sections({ sheet }: { sheet: Sheet }) {
-    const items = [{ id: "roster-controls", label: "Roster" }];
+    const items = [{ id: "roster", label: "Roster" }];
+    if (sheet.details.length) items.push({ id: "gang-details", label: "Info" });
+    items.push({ id: "roster-stash", label: "Stash" });
     if (sheet.activities)
         items.push({ id: "roster-activities", label: "Actions" });
-    items.push({ id: "roster-stash", label: "Stash" });
     if (sheet.campaign)
         items.push({ id: "n26-campaign-state", label: "Campaign" });
-    if (sheet.details.length)
-        items.push({ id: "gang-details", label: "Details" });
     return (
         <SectionNav
             label="Gang sections"
@@ -289,12 +288,6 @@ export function GangSheet({
                                 tabIndex={-1}
                                 className="flex min-w-0 flex-wrap items-center justify-between gap-2"
                             >
-                                <SectionHeading
-                                    level={2}
-                                    className="n26-roster-heading"
-                                >
-                                    Roster
-                                </SectionHeading>
                                 <Actions sheet={sheet} />
                             </div>
                             <Sections sheet={sheet} />
@@ -326,6 +319,10 @@ export function GangSheet({
                                     className="n26-sheet-management"
                                     aria-label="Gang management"
                                 >
+                                    <Details
+                                        rows={sheet.details}
+                                        controls={details.controls}
+                                    />
                                     <Sidebar sheet={sheet} controls={actions} />
                                     {campaign && (
                                         <CampaignBlock
@@ -333,10 +330,6 @@ export function GangSheet({
                                             controls={details.controls}
                                         />
                                     )}
-                                    <Details
-                                        rows={sheet.details}
-                                        controls={details.controls}
-                                    />
                                 </aside>
                             </div>
                         </CardControlsContext.Provider>

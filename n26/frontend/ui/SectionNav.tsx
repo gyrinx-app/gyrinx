@@ -87,6 +87,25 @@ export function SectionNav({ label, items, className = "" }: SectionNavProps) {
                 <a
                     key={id}
                     href={`#${id}`}
+                    onClick={(event) => {
+                        // WebKit can match :focus-visible after a tap. Keep native
+                        // fragment focus, but only show the brief highlight.
+                        const target = document.getElementById(id);
+                        if (!target) return;
+                        const pointer =
+                            event.detail > 0 ||
+                            Boolean(
+                                (event.nativeEvent as PointerEvent).pointerType,
+                            );
+                        target.toggleAttribute("data-pointer-jump", pointer);
+                        if (pointer)
+                            target.addEventListener(
+                                "blur",
+                                () =>
+                                    target.removeAttribute("data-pointer-jump"),
+                                { once: true },
+                            );
+                    }}
                     className="focus-ring"
                     aria-current={id === current ? "location" : undefined}
                 >

@@ -772,7 +772,7 @@ class TestALabel:
         campaign_state = page.find(id="n26-campaign-state")
         assert campaign.name in campaign_state.find("h2").get_text()
         assert len(page.find_all("dt", string="Faction")) == 2
-        details = page.find("section", attrs={"aria-label": "Gang details"})
+        details = page.find("section", attrs={"aria-label": "Gang info"})
         personal_row = details.find("dt", string="Faction").parent
         campaign_row = campaign_state.find("dt", string="Faction").parent
         assert "Guild" in personal_row.get_text()

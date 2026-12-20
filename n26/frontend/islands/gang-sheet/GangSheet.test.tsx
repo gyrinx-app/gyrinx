@@ -123,6 +123,7 @@ function sheet(...members: Member[]): Sheet {
 
 it("puts the roster first and links only to the sections available to this player", () => {
     const initial = sheet();
+    initial.details = [{ label: "Archetype", grouped: false, parts: [] }];
     const { rerender } = render(<GangSheet initial={initial} />);
     const links = () =>
         within(
@@ -130,9 +131,21 @@ it("puts the roster first and links only to the sections available to this playe
         ).getAllByRole("link");
     expect(links().map((el) => el.textContent)).toEqual([
         "Roster",
-        "Actions",
+        "Info",
         "Stash",
+        "Actions",
     ]);
+    expect(links()[0].getAttribute("href")).toBe("#roster");
+    expect(
+        Array.from(
+            document.querySelectorAll("#gang-management > [id]"),
+            (el) => "#" + el.id,
+        ),
+    ).toEqual(
+        links()
+            .slice(1)
+            .map((link) => link.getAttribute("href")),
+    );
     for (const link of links()) {
         const id = link.getAttribute("href")!.slice(1);
         expect(document.getElementById(id)?.tabIndex).toBe(-1);
@@ -152,6 +165,7 @@ it("puts the roster first and links only to the sections available to this playe
             initial={{
                 ...initial,
                 activities: null,
+                details: [],
                 links: { ...initial.links, hire: "", edit: "" },
             }}
         />,
