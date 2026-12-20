@@ -128,6 +128,7 @@ export function ModelOptions(
                 "",
                 props.recoveryHref,
             );
+        workflow.clearFeedback();
         return workflow.save(event);
     }
     if (props.recoveryOnly) {
@@ -250,48 +251,36 @@ export function ModelOptions(
     }
     const groups = props.groups.filter((group) => group.visible);
     return (
-        <div data-busy="off">
-            <ModelHeader
-                title={props.name}
-                tabs={props.tabs}
-                lead={props.role || undefined}
-                trailing={
-                    props.switcher ? (
-                        <QuickSwitcher {...props.switcher} />
-                    ) : undefined
-                }
-                breadcrumb={
-                    <Breadcrumbs
-                        items={[
-                            { label: <UserLink {...props.owner} /> },
-                            { label: props.gangName, href: props.gangHref },
-                            { label: props.name },
-                        ]}
-                    />
-                }
-                actions={
-                    props.figures ? (
-                        <GangFigures data={props.figures} />
-                    ) : undefined
-                }
-            >
-                {props.card && (
-                    <div className="n26-model-overview">
-                        <ModelCard
-                            card={props.card}
-                            csrfToken={props.csrfToken}
-                            frozen={workflow.frozen}
-                        />
-                    </div>
-                )}
-            </ModelHeader>
+        <ModelHeader
+            title={props.name}
+            tabs={props.tabs}
+            lead={props.role || undefined}
+            trailing={
+                props.switcher ? (
+                    <QuickSwitcher {...props.switcher} />
+                ) : undefined
+            }
+            breadcrumb={
+                <Breadcrumbs
+                    items={[
+                        { label: <UserLink {...props.owner} /> },
+                        { label: props.gangName, href: props.gangHref },
+                        { label: props.name },
+                    ]}
+                />
+            }
+            actions={
+                props.figures ? <GangFigures data={props.figures} /> : undefined
+            }
+        >
             {props.messages.map((message, index) => (
                 <Alert key={index} tone={message.tone}>
                     {message.text}
                 </Alert>
             ))}
-            <div className="mt-4 grid auto-rows-min grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="n26-model-overview">
                 <Card
+                    className="min-w-0"
                     header={
                         <SectionHeading level={2} variant="strong">
                             Options
@@ -475,36 +464,7 @@ export function ModelOptions(
                                     </div>
                                 ))}
                             </fieldset>
-                            <div className="mt-3 flex justify-end gap-2">
-                                {workflow.conflicted ? (
-                                    <Button
-                                        type="button"
-                                        variant="primary"
-                                        onClick={() =>
-                                            workflow.review(
-                                                removed
-                                                    ? props.gangHref
-                                                    : props.action,
-                                            )
-                                        }
-                                    >
-                                        {removed
-                                            ? "Return to gang"
-                                            : "Review current options"}
-                                    </Button>
-                                ) : (
-                                    <Button
-                                        type="submit"
-                                        variant="success"
-                                        size="sm"
-                                        busy={workflow.pending}
-                                        disabled={workflow.pending}
-                                    >
-                                        {workflow.uncertain
-                                            ? "Retry save"
-                                            : "Save options"}
-                                    </Button>
-                                )}
+                            <FormActions className="mt-3">
                                 {workflow.notice && (
                                     <ButtonLink
                                         href={props.signInHref}
@@ -544,7 +504,36 @@ export function ModelOptions(
                                         Reload form
                                     </ButtonLink>
                                 )}
-                            </div>
+                                {workflow.conflicted ? (
+                                    <Button
+                                        type="button"
+                                        variant="primary"
+                                        onClick={() =>
+                                            workflow.review(
+                                                removed
+                                                    ? props.gangHref
+                                                    : props.action,
+                                            )
+                                        }
+                                    >
+                                        {removed
+                                            ? "Return to gang"
+                                            : "Review current options"}
+                                    </Button>
+                                ) : (
+                                    <Button
+                                        type="submit"
+                                        variant="success"
+                                        size="sm"
+                                        busy={workflow.pending}
+                                        disabled={workflow.pending}
+                                    >
+                                        {workflow.uncertain
+                                            ? "Retry save"
+                                            : "Save options"}
+                                    </Button>
+                                )}
+                            </FormActions>
                         </form>
                     ) : (
                         <Text variant="muted">
@@ -552,7 +541,17 @@ export function ModelOptions(
                         </Text>
                     )}
                 </Card>
+                {/* On wide screens the fighter stays in the same column as Edit and Equip. */}
+                {props.card && (
+                    <div className="min-w-0 lg:order-first">
+                        <ModelCard
+                            card={props.card}
+                            csrfToken={props.csrfToken}
+                            frozen={workflow.frozen}
+                        />
+                    </div>
+                )}
             </div>
-        </div>
+        </ModelHeader>
     );
 }
