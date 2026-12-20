@@ -38,7 +38,7 @@ from n26.tests.sandbox.actions import (
     targets_every_model,
     targets_model,
 )
-from n26.tests.test_react_helpers import fighter_edit_props
+from n26.tests.test_react_helpers import equip_props, fighter_edit_props, island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -783,11 +783,11 @@ class TestMovingOneWithoutReloading:
 
         for route in ("n26-equip", "n26-fighter-options"):
             response = client.get(reverse(route, args=[yolanda.pk]))
-            soup = BeautifulSoup(response.content, "html.parser")
-            name = "equip" if route == "n26-equip" else "model-options"
-            host = soup.select_one(f'[data-react-name="{name}"]')
-            page = json.loads(soup.find(id=host["data-react-props"]).string)
-            card = page["model"]["card"] if route == "n26-equip" else page["card"]
+            card = (
+                equip_props(response)["model"]["card"]
+                if route == "n26-equip"
+                else island_props(response, "model-options")["card"]
+            )
             parts = [
                 part
                 for row in card["details"]
