@@ -45,6 +45,7 @@ it.each([false, true])(
                 {...state}
                 data={{
                     actionUrl: "/rating/",
+                    review: "rating-review",
                     value: "100",
                     defaultRating: 100,
                     description: "",

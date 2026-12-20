@@ -1498,7 +1498,10 @@ def roll_for_result(
         match_slot_type=match_slot_type,
         **kwargs,
     )
-    for name, bands, changes, gang_effect, replacement, rolls in results:
+
+    def add_result(name, bands, changes, gang_effect, replacement, rolls, verdict=""):
+        if verdict not in RollResult.Verdict.values:
+            raise ValidationError("Choose how to label the roll result.")
         effects = apply_changes(**kwargs)
         for position, (change, reward_dice, participant) in enumerate(changes):
             validate_reward(
@@ -1515,6 +1518,7 @@ def roll_for_result(
         RollResult.objects.create(
             table=table,
             name=name,
+            verdict=verdict,
             bands=bands,
             effects=effects,
             gang_effect=gang_effect,
@@ -1522,6 +1526,9 @@ def roll_for_result(
             replacement_rolls=rolls or None,
             **kwargs,
         )
+
+    for result in results:
+        add_result(*result)
     return table
 
 

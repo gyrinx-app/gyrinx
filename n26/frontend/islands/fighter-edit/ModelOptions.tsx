@@ -8,6 +8,7 @@ import {
     type Ref,
     type ComponentProps,
     type FormEvent,
+    type MouseEvent,
 } from "react";
 import { fieldErrors } from "../../http/command";
 import {
@@ -211,6 +212,7 @@ export function ModelOptions(
         onReload?: () => void;
         live?: {
             reading?: "saved" | "review" | "switch" | "card";
+            onCardLink: (event: MouseEvent) => void;
             cardControls: Pick<
                 ComponentProps<typeof ModelCard>,
                 | "onTally"
@@ -673,7 +675,10 @@ export function ModelOptions(
                 </Card>
                 {/* On wide screens the fighter stays in the same column as Edit and Equip. */}
                 {props.card && (
-                    <div className="min-w-0 lg:order-first">
+                    <div
+                        className="min-w-0 lg:order-first"
+                        onClick={live?.onCardLink}
+                    >
                         <ModelCard
                             card={props.card}
                             csrfToken={props.csrfToken}

@@ -430,9 +430,9 @@ export function CampaignGangs(
                                                 }}
                                                 id={`${gangId}-counter-${index}`}
                                                 href={href}
-                                                size="sm"
+                                                size="xs"
                                                 variant="text"
-                                                className="py-0!"
+                                                className="n26-edit-link"
                                                 aria-label={`Edit ${counter.name} for ${gang.name}`}
                                                 aria-disabled={pending === href}
                                                 onClick={(event) =>
@@ -441,7 +441,7 @@ export function CampaignGangs(
                                             >
                                                 <Icon
                                                     name="pencil"
-                                                    className="size-3.5"
+                                                    className=""
                                                 />
                                             </ButtonLink>
                                         )}
@@ -526,9 +526,9 @@ export function CampaignGangs(
                                             <ButtonLink
                                                 id={id + "-label-" + detail.key}
                                                 href={detail.edit}
-                                                size="sm"
+                                                size="xs"
                                                 variant="text"
-                                                className="py-0!"
+                                                className="n26-edit-link"
                                                 aria-label={`Edit ${detail.label} for ${gang.name}`}
                                                 onClick={(event) =>
                                                     openLabel(event, detail.key)
@@ -536,7 +536,7 @@ export function CampaignGangs(
                                             >
                                                 <Icon
                                                     name="pencil"
-                                                    className="size-3.5"
+                                                    className=""
                                                 />
                                             </ButtonLink>
                                         )}

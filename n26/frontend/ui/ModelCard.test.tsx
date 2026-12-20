@@ -116,6 +116,36 @@ test("stored cards keep workflow links and hand dismissal to their owner", async
     expect(screen.queryByText("Lore")).toBeNull();
 });
 
+test("the owner link replaces Rename without hiding the rating and skills actions", async () => {
+    const stored = { ...card.stored, baseRatingHref: "/rating/" };
+    render(
+        <ModelCard
+            card={{ ...card, stored }}
+            csrfToken="fresh"
+            frozen={false}
+            ownerAction={<a href="/owner/">Owned by Nell</a>}
+        />,
+    );
+    expect(screen.queryByRole("link", { name: "Rename Vex" })).toBeNull();
+    const owner = screen.getByRole("link", { name: "Owned by Nell" });
+    expect(owner.parentElement?.textContent).toContain("Vex");
+    owner.focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(
+        screen.getByRole("link", { name: "Active" }),
+    );
+    expect(
+        screen
+            .getByRole("link", { name: "Override Vex's base rating" })
+            .getAttribute("href"),
+    ).toBe("/rating/");
+    expect(
+        screen
+            .getByRole("link", { name: "Edit skills & powers" })
+            .getAttribute("href"),
+    ).toBe("/skills/");
+});
+
 test("counter decrement uses recorded tally and frozen cards block writes", async () => {
     const onTally = vi.fn();
     const view = render(

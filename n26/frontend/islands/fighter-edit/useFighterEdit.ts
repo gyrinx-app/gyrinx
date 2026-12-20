@@ -6,6 +6,7 @@ import {
     type FormErrors,
 } from "../../http/command";
 import { SignInRequired } from "../../equipment/equipmentRead";
+import type { SavedDetail } from "../../equipment/types";
 import { isModelCard } from "../../ui/ModelCard";
 import type { PictureCheckResult } from "../../ui/PictureEditor";
 import type {
@@ -179,6 +180,42 @@ function withoutDialogs(page: FighterEditProps): FighterEditProps {
     };
 }
 
+function matchesDialog(page: Record<string, unknown>, target: URL) {
+    const detail = page.renameDialog || page.ratingDialog;
+    const status = page.statusDialog;
+    if (!detail && !status) return true;
+    const dialog = detail || status;
+    if (!object(dialog)) return false;
+    const kind = page.renameDialog
+        ? "rename"
+        : page.ratingDialog
+          ? "rating"
+          : dialog.kind;
+    if (
+        kind !== "rename" &&
+        kind !== "rating" &&
+        kind !== "status" &&
+        kind !== "ransom"
+    )
+        return false;
+    const expected = kind === "rating" ? "1" : page.id;
+    const action = detail ? dialog.actionUrl : dialog.action;
+    const revision = detail ? dialog.review : dialog.revision;
+    if (
+        target.searchParams.get(kind) !== expected ||
+        typeof action !== "string" ||
+        (!(kind === "ransom" && dialog.recoveryOnly === true) &&
+            !(typeof revision === "string" && revision))
+    )
+        return false;
+    const endpoint = new URL(action, target);
+    return (
+        endpoint.origin === target.origin &&
+        endpoint.pathname === target.pathname.replace(/edit\/$/, kind + "/") &&
+        (kind !== "rename" || endpoint.searchParams.get("back") === "edit")
+    );
+}
+
 export async function readEditor(
     href: string,
     signal: AbortSignal,
@@ -221,6 +258,7 @@ export async function readEditor(
         !Array.isArray(data.tabs) ||
         !object(data.switcher) ||
         !object(data.editRevisions) ||
+        !matchesDialog(data, target) ||
         (target.searchParams.has("departure") && !object(data.departureDialog))
     )
         throw new Error();
@@ -760,10 +798,17 @@ export function useFighterEdit(
         pending,
         readCurrent,
         readPage,
-        async refreshCard(signal: AbortSignal, dirty: boolean) {
+        async refreshCard(
+            signal: AbortSignal,
+            dirty: boolean,
+            saved?: SavedDetail,
+        ) {
             const next = await readSameEditor(location.href, signal);
             if (signal.aborted) return;
             if (!dirty) revisions.current.details = next.editRevisions.details;
+            // Advance only drafts based on the exact revision we changed.
+            else if (saved && revisions.current.details === saved.before)
+                revisions.current.details = saved.after;
             setPage(next);
         },
         recovery,

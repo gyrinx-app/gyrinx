@@ -29,10 +29,8 @@
                      variant="text"
                      href="{{ choice.href }}"
                      aria-label="Edit {{ choice.kind_label }} for {{ choice.holding_name }}"
-                     class="shrink-0 py-0!">
-            <span class="n26-icon-inline">
-                <c-n26.icon name="pencil" />
-            </span>
+                     class="n26-edit-link">
+            <c-n26.icon name="pencil" />
         </c-ui.button>
     {% else %}
         <c-ui.button size="xs"
@@ -41,10 +39,8 @@
                      hx-get="{{ choice.href }}"
                      hx-swap="none"
                      aria-label="Edit {{ choice.kind_label }}"
-                     class="shrink-0 py-0!">
-            <span class="n26-icon-inline">
-                <c-n26.icon name="pencil" />
-            </span>
+                     class="n26-edit-link">
+            <c-n26.icon name="pencil" />
         </c-ui.button>
     {% endif %}
 {% endif %}

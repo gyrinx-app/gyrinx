@@ -1,7 +1,8 @@
 import { useWorkflowForm } from "./useWorkflowForm";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
     Button,
+    ButtonLink,
     Dialog,
     FormActions,
     InlineError,
@@ -87,8 +88,11 @@ export function StatusDialog({
         id: string;
         recoveryKey: string;
         onSaved: (message: string) => void;
-        onFrozen: (frozen: boolean) => void;
+        onFrozen?: (frozen: boolean) => void;
         review: () => void;
+        reviewLabel?: string;
+        refreshSession?: () => Promise<string>;
+        signInHref?: string;
     };
 }) {
     const message = useRef("");
@@ -105,8 +109,13 @@ export function StatusDialog({
         optionalRecoveryFields: ["status", "kit", "credits", "to"],
         errors: {},
         commandHref: data.action,
+        refreshSession: sheet?.refreshSession,
         csrfToken,
         recoveryKey: sheet?.recoveryKey ?? statusRecoveryKey(data),
+        uncertainNotice:
+            sheet && data.kind === "ransom"
+                ? "Retry to confirm the ransom. Your gang won’t pay twice."
+                : undefined,
         onComplete: () => sheet?.onSaved(message.current),
         interpret(code, response) {
             if (sheet) {
@@ -166,10 +175,22 @@ export function StatusDialog({
                       ?.closest("fieldset")
                 : null);
         focus?.scrollIntoView?.({ block: "nearest" });
+        if (focus && !form.frozen && Object.keys(form.errors).length) {
+            const control =
+                focus.querySelector<HTMLInputElement>("input:checked") ??
+                focus.querySelector<HTMLInputElement>("input");
+            control?.focus();
+        }
         wasDead.current = dead;
-    }, [form.values.status, form.errors]);
+    }, [form.values.status, form.errors, form.frozen]);
+    useLayoutEffect(() => {
+        if (!form.pending && form.uncertain)
+            formRef.current
+                ?.querySelector<HTMLButtonElement>('button[type="submit"]')
+                ?.focus();
+    }, [form.pending, form.uncertain, form.conflicted]);
     const onFrozen = sheet?.onFrozen;
-    useEffect(() => {
+    useLayoutEffect(() => {
         onFrozen?.(form.frozen);
     }, [onFrozen, form.frozen]);
     const pending = form.pending ? action : "";
@@ -202,8 +223,24 @@ export function StatusDialog({
             returnFocusId={returnFocusId}
             footer={
                 <>
-                    {error && <InlineError>{error}</InlineError>}
+                    {error && (
+                        <InlineError>
+                            {form.needsSession
+                                ? "Sign in with the same account, then try saving again."
+                                : error}
+                        </InlineError>
+                    )}
                     <FormActions issueCount={issues}>
+                        {form.needsSession && sheet?.signInHref && (
+                            <ButtonLink
+                                variant="ghost"
+                                href={sheet.signInHref}
+                                target="_blank"
+                                rel="noopener"
+                            >
+                                Sign in again
+                            </ButtonLink>
+                        )}
                         <Button
                             variant="ghost"
                             onClick={onDismiss}
@@ -212,7 +249,9 @@ export function StatusDialog({
                             Cancel
                         </Button>
                         {form.conflicted && sheet ? (
-                            <Button type="submit">Review roster</Button>
+                            <Button type="submit">
+                                {sheet.reviewLabel ?? "Review roster"}
+                            </Button>
                         ) : form.uncertain ? (
                             <Button type="submit" busy={form.pending}>
                                 Retry save

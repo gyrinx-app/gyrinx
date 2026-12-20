@@ -1,4 +1,6 @@
-import { card } from "../../test/modelCard";
+import { card, model } from "../../test/modelCard";
+import { page } from "../../test/equipment";
+import type { ModelOptionsProps } from "./ModelOptions";
 import type { FighterEditProps } from "./types";
 export const here = "/n26/fighters/vex/edit/";
 export const recoveryKey = "fighter-edit:player:vex";
@@ -94,4 +96,97 @@ export function json(value: unknown, status = 200) {
         status,
         headers: { "Content-Type": "application/json" },
     });
+}
+
+export const equip = "/n26/fighters/vex/equip/";
+export const equipment = {
+    ...page,
+    model: {
+        ...model,
+        tabs: props().tabs.map((tab) => ({
+            ...tab,
+            current: tab.href === equip,
+        })),
+    },
+    action: equip,
+    listingHref: equip + "?list=house",
+    commandHref: equip + "command/",
+    displayHref: equip + "display/",
+    gangHref: props().gangHref,
+    navigationKey: props().navigationKey,
+    recoveryKey: "equip-fighter:player:vex",
+};
+
+export const optionsHref = "/n26/fighters/vex/options/";
+const allTabs = [
+    ...props().tabs,
+    { label: "Options", href: optionsHref, current: false },
+];
+export const allScreens = { ...props(), tabs: allTabs };
+export const allGear = {
+    ...equipment,
+    model: {
+        ...equipment.model,
+        tabs: allTabs.map((tab) => ({ ...tab, current: tab.href === equip })),
+    },
+};
+
+export function optionsPage(
+    version: number,
+    checked = false,
+): ModelOptionsProps {
+    const {
+        id,
+        name,
+        role,
+        owner,
+        gangName,
+        gangHref,
+        navigationKey,
+        figures,
+        card,
+    } = allScreens;
+    return {
+        modelKey: id,
+        name,
+        role,
+        owner,
+        gangName,
+        gangHref,
+        navigationKey,
+        figures,
+        card: { ...card, rating: checked ? 60 : 35 },
+        tabs: allTabs.map((tab) => ({
+            ...tab,
+            current: tab.href === optionsHref,
+        })),
+        switcher: { ...model.switcher, current: optionsHref, items: [] },
+        groups: [
+            {
+                key: "gear",
+                visible: true,
+                choose: "any",
+                options: [
+                    { key: "blade", name: "Chainsword", price: 25, checked },
+                ],
+            },
+        ],
+        values: {
+            gang: "gang",
+            selection: checked ? '["blade"]' : "[]",
+            selection_label: checked ? "Chainsword" : "",
+            snapshot: "snapshot-" + version,
+            request_key: "request-" + version,
+        },
+        action: optionsHref,
+        commandHref: optionsHref + "command/",
+        back: here,
+        recoveryHref: optionsHref + "?recover=1",
+        recoveryKey: "model-options:player:gang:vex",
+        signInHref: "/accounts/login/",
+        csrfToken: "token-" + version,
+        conflict: null,
+        errors: {},
+        messages: [],
+    };
 }

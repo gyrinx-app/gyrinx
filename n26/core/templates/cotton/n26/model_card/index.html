@@ -39,8 +39,9 @@ status_hx needs the host in n26/includes/status_dialogs.html.
         <div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3">
 
             <div class="min-w-0">
-                <div class="font-semibold wrap-anywhere">
-                    <span id="n26-model-name-{{ card.id }}">{{ card.name }}{% if name_action %}{{ name_action }}{% endif %}</span>
+                {# Reserve room for Rename on the first line only. Long names use the whole column below it. #}
+                <div class="flow-root w-fit max-w-full font-semibold wrap-anywhere [&_.n26-edit-link]:float-end">
+                    <span id="n26-model-name-{{ card.id }}">{% if name_action %}{{ name_action }}{% endif %}{{ card.name }}</span>
 
                     {% if owner_href and card.owned_by %}
                         <c-ui.tooltip size="sm">
@@ -82,7 +83,7 @@ status_hx needs the host in n26/includes/status_dialogs.html.
             </div>
 
             <div class="contents">
-                <div class="col-start-2 row-start-1 flex min-w-0 items-baseline justify-end gap-1 whitespace-nowrap text-sm font-medium tabular-nums">
+                <div class="col-start-2 row-start-1 flex min-w-0 items-baseline justify-end gap-1 whitespace-nowrap text-sm font-medium tabular-nums has-[.n26-edit-link]:items-center">
 
                         {% if status_href %}
                             {% model_status_props card status_href status_hx as status %}

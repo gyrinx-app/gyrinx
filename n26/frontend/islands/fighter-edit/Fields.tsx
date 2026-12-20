@@ -252,7 +252,7 @@ export function SkillPicker({
                 </SectionHeading>
             }
         >
-            <div id="n26-skills-box" className="scroll-mt-32">
+            <div id="n26-skills-box" tabIndex={-1} className="scroll-mt-32">
                 <TabLinks
                     label="Which sets"
                     tabs={skills.tabs}

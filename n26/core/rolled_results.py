@@ -53,6 +53,7 @@ def definition(table):
         results.append(
             {
                 "name": result.name,
+                **({"verdict": result.verdict} if result.verdict else {}),
                 "bands": result.bands,
                 "changes": effects,
                 "gangEffect": result.gang_effect,
@@ -95,6 +96,11 @@ def definition(table):
                 {
                     "value": str(m.pickable_id),
                     "label": m.label_override or m.pickable.name,
+                    **(
+                        {"name": m.pickable.name}
+                        if table.match_slot_type_id and m.label_override
+                        else {}
+                    ),
                 }
                 for m in picklist.available_members()
                 .filter(
@@ -124,6 +130,36 @@ def definition(table):
         "modifiers": table.adjustments,
         "results": results,
     }
+
+
+def _match_choice(gang, match, choice):
+    picks = Assignment.objects.filter(gang=gang, archived=False)
+    if match["when"] and not picks.filter(pickable_id=match["when"]).exists():
+        return
+    held = list(
+        picks.filter(pickable__slot_type_id=match["slot"])
+        .order_by("pk")
+        .values_list("pickable_id", "pickable__name")
+    )
+    if len(held) == 1:
+        # Two slot types can represent different facts about the same options.
+        # Only match their underlying names, never a picklist's display labels.
+        key, name = held[0]
+        options = choice["options"]
+        matches = [o for o in options if o["value"] == str(key)] or [
+            o
+            for o in options
+            if o.get("name", o["label"]).casefold() == name.casefold()
+        ]
+        if len(matches) == 1:
+            choice["matched"] = {"value": matches[0]["value"], "label": name}
+            return
+    choices = ", ".join(name for _, name in held)
+    choice["reminder"] = (
+        f"Check your gang’s {match['label']} ({choices}) before choosing."
+        if held
+        else f"Your gang has no {match['label']}. Check before choosing."
+    )
 
 
 def preview(record, table):
@@ -162,22 +198,11 @@ def preview(record, table):
             or a.ledger_entry.paid
             for a in held
         ):
-            raise Refusal("Check the gang’s current selection before rolling.")
+            raise Refusal(f"Check the gang’s current {choice['label']} before rolling.")
         choice["current"] = str(held[0].pickable_id) if held else ""
         choice["assignment"] = str(held[0].pk) if held else ""
     if match := target.get("match"):
-        picks = Assignment.objects.filter(gang=record.gang, archived=False)
-        if not match["when"] or picks.filter(pickable_id=match["when"]).exists():
-            labels = list(
-                picks.filter(pickable__slot_type_id=match["slot"])
-                .order_by("pk")
-                .values_list("pickable__name", flat=True)
-            )
-            target["choice"]["reminder"] = (
-                f"Choose the option that matches your gang’s {match['label']} selection ({', '.join(labels)})."
-                if labels
-                else f"Check your gang’s {match['label']} selection before choosing."
-            )
+        _match_choice(record.gang, match, target["choice"])
     participants = {}
     if previous := target.get("previous"):
         if not record.cycle_id:
@@ -301,7 +326,7 @@ def _departure(record, participant):
     return fighter, departure
 
 
-def _replace(op, record, participant, departure, replacement, details):
+def _replace(op, record, departure, replacement, details):
     from n26.core.departure import departure_for
 
     fighter, leaving = departure
@@ -318,17 +343,13 @@ def _replace(op, record, participant, departure, replacement, details):
     for root in leaving.roots:
         op.remove(root, note=record.action.name, action_record=record)
     profile = Profile.objects.get(pk=replacement["id"])
-    incoming = op.hire(
+    return op.hire(
         profile,
         profile.name,
         paid=0,
         rating=profile.reference_price(),
         action_record=record,
     )
-    details.append(
-        f"{participant['label']} left the roster. {profile.name} joined for free."
-    )
-    return incoming
 
 
 def _roll_characteristics(op, record, replacement, rolls):
@@ -409,14 +430,20 @@ def apply(op, record, target, selected):
         rolls.append(roll)
     else:
         (result,) = target["results"]
-    details = [f"{m['label']} {m['amount']:+}" for m in modifiers]
+    details = []
+    context = [{"label": m["label"], "value": f"{m['amount']:+}"} for m in modifiers]
     if chosen:
         choice = target["choice"]
         effect = result["gangEffect"]
-        details.insert(0, f"Selected {chosen['label']}")
+        label = choice["label"]
+        kind = target.get("match", {}).get("label", label)
+        context.insert(0, {"label": f"{kind} for this roll", "value": chosen["label"]})
+        if (matched := choice.get("matched")) and matched["value"] != chosen["value"]:
+            context.insert(0, {"label": f"Gang’s {kind}", "value": matched["label"]})
+        names = {o["value"]: o["label"] for o in choice["options"]}
+        after = current
         if effect:
             after = chosen["value"] if effect == "set" else ""
-            names = {o["value"]: o["label"] for o in choice["options"]}
             if after != current:
                 if current:
                     op.remove(
@@ -431,13 +458,18 @@ def apply(op, record, target, selected):
                         gang=op.gang,
                         action_record=record,
                     )
-            if current != after:
-                details.append(
-                    f"{names.get(current, 'None')} → {names.get(after, 'None')}"
-                )
+        if current and after and current != after:
+            details.append(f"{label}: {names[current]} → {names[after]}")
+        elif current and not after:
+            details.append(f"Lost {label} ({names[current]})")
+        elif after:
+            verb = "Kept" if current else "Gained"
+            details.append(f"{verb} {label} ({names[after]})")
+        else:
+            details.append(f"No change to {label}")
     if participant:
-        details.append(
-            f"{participant['label']} completed {target['previous']['label']} this cycle."
+        context.insert(
+            0, {"label": target["previous"]["label"], "value": participant["label"]}
         )
     for change in result["changes"]:
         if change["participant"] and not participant:
@@ -480,6 +512,8 @@ def apply(op, record, target, selected):
             prefix = participant["label"] + "’s " if change["participant"] else ""
             details.append(f"{prefix}{change['name']} {before} → {before + delta}")
     receipt = {"title": result["name"], "details": details, "rolls": rolls}
+    if result.get("verdict"):
+        receipt["verdict"] = result["verdict"]
     if boon:
         asset_rewards.resolve(
             op, record, target["boon"], boon, receipt, awarded=bool(result.get("boon"))
@@ -488,19 +522,22 @@ def apply(op, record, target, selected):
         departure = _departure(record, participant)
         incoming = None
         if departure:
-            incoming = _replace(
-                op, record, participant, departure, replacement, details
-            )
+            incoming = _replace(op, record, departure, replacement, details)
             receipt["replacementId"] = str(incoming.pk)
+            receipt["description"] = f"{incoming.name} replaced {participant['label']}."
         else:
+            receipt["description"] = (
+                f"Replace {participant['label']} with {replacement['name']} manually."
+            )
             details.append(
-                f"Replace {participant['label']} with {replacement['name']} manually. "
                 "Linked models prevented automatic replacement. The fighter and their equipment remain on the roster."
             )
         if replacement["rolls"]:
             changes = _roll_characteristics(op, record, replacement, rolls)
             if incoming:
                 op.set_stats(incoming, changes)
+    if context:
+        receipt["rollContext"] = context
     return receipt
 
 
@@ -528,8 +565,8 @@ def _change(change):
         )
     if change.get("participant"):
         if change["mode"] == "set":
-            return f"sets {change['name']} to {amount}"
-        verb = "gains" if change["mode"] == "add" else "loses"
+            return f"set {change['name']} to {amount}"
+        verb = "gain" if change["mode"] == "add" else "lose"
         return f"{verb} {amount} {change['name']}"
     sign = {"set": "→", "add": "+", "subtract": "−"}[change["mode"]]
     return f"{change['name']} {sign}{amount}"
@@ -552,14 +589,19 @@ def summary(target, result):
                 and int(match[1]) + int(match[2]) == int(match[3])
             ):
                 first = {**first, "modifier": int(match[2]), "description": match[4]}
-        return {**base, **result, "rolls": [first, *rest]}
+        return {**base, **result, "rolled": True, "rolls": [first, *rest]}
     return {
         **base,
         "title": "Roll " + target["dice"].upper() if target["dice"] else "Extra boon",
         "boon": target.get("boon"),
         "dice": target["dice"].upper(),
         "modifiers": target["modifiers"],
-        "choice": target.get("choice"),
+        "choice": {
+            **target["choice"],
+            "slotLabel": target.get("match", {}).get("label", ""),
+        }
+        if target.get("choice")
+        else None,
         "previous": target.get("previous"),
         "groups": [
             {
@@ -572,7 +614,7 @@ def summary(target, result):
                 if row.get("replacement") and target["previous"]["options"]
                 else "",
                 "participantItems": [
-                    i + int(bool(row.get("gangEffect")))
+                    i
                     for i, c in enumerate(row["changes"])
                     if c.get("participant") and target["previous"]["options"]
                 ],
@@ -585,12 +627,6 @@ def summary(target, result):
 
 def _items(target, row):
     items = []
-    if effect := row.get("gangEffect"):
-        items.append(
-            "Set the gang’s selection"
-            if effect == "set"
-            else "Clear the gang’s selection"
-        )
     for change in row["changes"]:
         if change.get("participant"):
             if target["previous"]["options"]:
@@ -599,6 +635,8 @@ def _items(target, row):
             items.append(_change(change))
     if boon := row.get("boon"):
         items.append(asset_rewards.description(boon))
-    if row.get("replacement") and target["previous"]["options"]:
+    if target.get("choice") or (
+        row.get("replacement") and target["previous"]["options"]
+    ):
         return items
     return items or ["No change."]

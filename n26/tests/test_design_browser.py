@@ -22,6 +22,7 @@ from gyrinx.accounts.models import UserProfile
 from n26.core.models import Campaign
 from n26.core.reconcile import assert_reconciled
 from n26.designsystem import catalog, pages
+from n26.library.authoring import create_category
 from n26.tests.sandbox.actions import (
     found_campaign,
     found_gang,
@@ -576,7 +577,9 @@ def check_gallery(page, name):
         trigger.press("Enter")
         # The fixed drawer lives outside the sample. Its last link must fit
         # without scrolling through a strip the height of the closed bar.
-        last = frame.get_by_role("dialog").get_by_role("link").last
+        drawer = frame.get_by_role("dialog")
+        expect(drawer).to_have_accessible_name("Navigation menu")
+        last = drawer.get_by_role("link").last
         expect(last).to_be_in_viewport(ratio=1)
         page.keyboard.press("Escape")
         expect(last).to_be_hidden()
@@ -715,6 +718,19 @@ def check_workflow(name, theme, result):
     assert not findings - allowed, (name, findings - allowed)
 
 
+def check_short_category_menu(page):
+    # The menu can be inside the viewport but behind the site header after rotation.
+    trigger = page.get_by_role("button", name="Category", exact=True)
+    trigger.press("Enter")
+    panel = page.get_by_role("group", name="Filter: Category")
+    expect(panel).to_be_visible()
+    page.set_viewport_size({"width": 568, "height": 210})
+    panel.get_by_role("button", name="None", exact=True).click()
+    panel.get_by_role("button", name="All", exact=True).click()
+    page.keyboard.press("Escape")
+    expect(trigger).to_be_focused()
+
+
 def check_live_search(page):
     field = page.get_by_role("searchbox")
     clear = page.get_by_role("button", name="Clear search")
@@ -829,16 +845,27 @@ def check_narrow_card_choices(page):
         expect(dismiss).to_be_in_viewport(ratio=1)
         # Measure the words themselves. The rename link shares the name's line.
         rename = card.get_by_role("link", name="Rename")
+        for pencil in (rename, card.get_by_role("link", name="Edit skills & powers")):
+            assert pencil.evaluate("""el => {
+                const box = el.getBoundingClientRect()
+                return box.width >= 24 && box.height >= 24
+            }"""), side
         for label in (
             rename.locator(".."),
             card.get_by_text("Escher Gang Queen", exact=True),
         ):
             assert label.evaluate("""el => {
-                el.firstChild.textContent = "Longshanks".repeat(5) + " "
+                const name = [...el.childNodes].find(node =>
+                    node.nodeType === Node.TEXT_NODE && node.textContent.trim()
+                )
+                name.textContent = "Longshanks".repeat(5)
                 const word = document.createRange()
-                word.selectNodeContents(el.firstChild)
+                word.selectNodeContents(name)
                 const column = el.closest("div").getBoundingClientRect()
-                return word.getBoundingClientRect().right <= column.right + 1
+                const edit = el.querySelector("a")?.getBoundingClientRect()
+                const first = word.getClientRects()[0]
+                return word.getBoundingClientRect().right <= column.right + 1 &&
+                    (!edit || (first.right <= edit.left + 1 && edit.top < first.bottom))
             }"""), side
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
@@ -876,6 +903,9 @@ def capture(context, server, directory, theme, gang, campaign):
                 page.locator("#demo-menu").get_by_role(
                     "link", name="Cotton", exact=True
                 ).click()
+                # Cotton opens a new document. Its rows can be visible before
+                # the stylesheet lays out the five figures.
+                page.wait_for_load_state()
                 expect(
                     page.locator("#demo-menu [data-record-row]").first
                 ).to_be_visible()
@@ -956,6 +986,7 @@ def capture(context, server, directory, theme, gang, campaign):
                     check_long_gang_names(page)
             if name == "hire":
                 check_live_search(page)
+                check_short_category_menu(page)
             if name == "credits":
                 command = reverse("n26-gang-credits-command", args=[gang.pk])
                 results["credits/invalid"] = credit_states(
@@ -1013,7 +1044,18 @@ def check_guest_nav_demo(context, server, directory, theme):
         client, content = header.evaluate("el => [el.clientWidth, el.scrollWidth]")
         assert content <= client, (width, client, content)
     header.get_by_role("button", name="Open navigation menu").click()
-    expect(page.get_by_role("link", name="Campaigns", exact=True)).to_be_visible()
+    drawer = page.get_by_role("dialog")
+    expect(drawer.get_by_role("link", name="Campaigns", exact=True)).to_be_visible()
+    expect(drawer.get_by_role("link", name="Gyrinx", exact=True)).to_be_visible()
+    # The drawer opens outside the demo canvas measured on page load.
+    current = drawer.get_by_role("link", name="Home", exact=True)
+    expect(current).to_have_attribute("aria-current", "page")
+    expect(current).to_be_in_viewport(ratio=1)
+    failures = current.evaluate("""async link => {
+        const {violations, incomplete} = await axe.run(link, {runOnly: ["color-contrast"]});
+        return [...violations, ...incomplete].flatMap(v => v.nodes.map(node => node.failureSummary));
+    }""")
+    assert not failures, failures
     page.close()
 
 
@@ -1127,8 +1169,11 @@ def test_n26_examples_and_player_workflows_render_in_both_themes(
     with patch("django.utils.timezone.now", return_value=INSTANT):
         campaign = found_campaign("Dust Falls", campaign_type, owner=owner)
         gang = found_gang("Ashen Choir", gang_type, owner=owner, budget=235)
-        hire_with_option(gang, make_profile("Gang Queen", price=135), "Yolanda")
-        make_profile("Sister", price=50)
+        leader = create_category("Fighters", "Leader")
+        ganger = create_category("Fighters", "Ganger")
+        queen = make_profile("Gang Queen", price=135, category=leader)
+        hire_with_option(gang, queen, "Yolanda")
+        make_profile("Sister", price=50, category=ganger)
         join_campaign(gang, campaign)
     client.force_login(owner)
     cookie = settings.SESSION_COOKIE_NAME

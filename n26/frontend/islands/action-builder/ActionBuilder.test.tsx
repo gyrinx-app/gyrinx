@@ -672,6 +672,9 @@ it("retains shared conditions and independent reward dice after review", async (
         <ActionBuilder
             {...props}
             postCycleActions={[{ value: "scout", label: "Scout" }]}
+            resultVerdicts={[{ value: "failure", label: "Failure" }]}
+            gangPicklists={[{ value: "routes", label: "Routes" }]}
+            gangPicks={[{ value: "road", label: "Road crew" }]}
             profiles={[{ value: "recruit", label: "Recruit" }]}
             stats={[{ value: "strength", label: "Strength" }]}
             draft={JSON.stringify({
@@ -688,6 +691,19 @@ it("retains shared conditions and independent reward dice after review", async (
     );
     await user.click(screen.getByText("Add result"));
     await user.type(screen.getByLabelText("Result 1"), "Empty");
+    await user.selectOptions(
+        screen.getByLabelText("Result 1 label"),
+        "failure",
+    );
+    await user.selectOptions(screen.getByLabelText("Gang choice"), "routes");
+    await user.selectOptions(
+        screen.getByLabelText("Match the gang’s slot"),
+        "tier",
+    );
+    await user.selectOptions(
+        screen.getByLabelText("Match when the gang has"),
+        "road",
+    );
     await user.selectOptions(
         screen.getByRole("combobox", { name: "Previous action" }),
         "scout",
@@ -713,7 +729,12 @@ it("retains shared conditions and independent reward dice after review", async (
     const draft = container.querySelector<HTMLInputElement>(
         'input[name="draft"]',
     )!.value;
-    const results = JSON.parse(draft).outcomes[0].table.results;
+    const table = JSON.parse(draft).outcomes[0].table;
+    expect(table.matchSlot).toBe("tier");
+    expect(table.matchWhen).toBe("road");
+    const results = table.results;
+    expect(results[0].verdict).toBe("failure");
+    expect(screen.getByText(/Empty \(Failure\)/)).toBeTruthy();
     expect(results[0].bands).toHaveLength(2);
     expect(results[0].replacement).toBe("recruit");
     expect(results[0].statRolls).toEqual([

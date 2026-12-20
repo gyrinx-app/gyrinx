@@ -156,6 +156,7 @@ export type ActionBuilderProps = {
     injuryResults?: Option[];
     gangPicklists?: Option[];
     gangPicks?: Option[];
+    resultVerdicts?: Option[];
     postCycleActions?: Option[];
     boonTypes?: Option[];
     boonSources?: Option[];
@@ -881,6 +882,7 @@ type RollTable = {
     dice: string;
     modifiers: { label: string; amount: string; source?: string }[];
     results: {
+        verdict?: string;
         gangEffect?: string;
         replacement?: string;
         statRolls?: { stat: string; values: string[] }[];
@@ -914,6 +916,7 @@ function readTable(value: unknown): RollTable | undefined {
             amount: string(m?.amount),
         })),
         results: table.results.map((r) => ({
+            verdict: string(r?.verdict),
             gangEffect: string(r?.gangEffect),
             replacement: string(r?.replacement),
             statRolls: Array.isArray(r?.statRolls)
@@ -1065,14 +1068,15 @@ function RollEditor({
             </Field>
             {table.picklist && (
                 <Field
-                    label="Remind the player to match"
+                    label="Match the gang’s slot"
                     htmlFor={prefix + "-match"}
+                    description="Preselect the option that matches the gang’s pick by name. Players can choose another option for this roll."
                 >
                     <Select
                         id={prefix + "-match"}
-                        labelText="Remind the player to match"
+                        labelText="Match the gang’s slot"
                         value={table.matchSlot || ""}
-                        placeholder="No reminder"
+                        placeholder="No match"
                         options={options.slotTypes}
                         onChange={(matchSlot) =>
                             save({
@@ -1086,14 +1090,14 @@ function RollEditor({
             )}
             {table.picklist && table.matchSlot && (
                 <Field
-                    label="Show reminder when the gang has"
+                    label="Match when the gang has"
                     htmlFor={prefix + "-when"}
                 >
                     <Select
                         id={prefix + "-when"}
-                        labelText="Show reminder when the gang has"
+                        labelText="Match when the gang has"
                         value={table.matchWhen || ""}
-                        placeholder="Always show"
+                        placeholder="Always match"
                         options={options.gangPicks || []}
                         onChange={(matchWhen) => save({ ...table, matchWhen })}
                     />
@@ -1265,20 +1269,37 @@ function RollEditor({
                         className="rounded-box border border-box-border p-3"
                     >
                         <Stack>
-                            <Field
-                                label={"Result " + (i + 1)}
-                                htmlFor={`${prefix}-result-${i}`}
-                            >
-                                <Input
-                                    id={`${prefix}-result-${i}`}
-                                    aria-label={"Result " + (i + 1)}
-                                    value={r.name}
-                                    maxLength={200}
-                                    onChange={(e) =>
-                                        edit({ name: e.target.value })
-                                    }
-                                />
-                            </Field>
+                            <div className="grid gap-2 sm:grid-cols-2">
+                                <Field
+                                    label={"Result " + (i + 1)}
+                                    htmlFor={`${prefix}-result-${i}`}
+                                >
+                                    <Input
+                                        id={`${prefix}-result-${i}`}
+                                        aria-label={"Result " + (i + 1)}
+                                        value={r.name}
+                                        maxLength={200}
+                                        onChange={(e) =>
+                                            edit({ name: e.target.value })
+                                        }
+                                    />
+                                </Field>
+                                <Field
+                                    label="Result label"
+                                    htmlFor={`${prefix}-verdict-${i}`}
+                                >
+                                    <Select
+                                        id={`${prefix}-verdict-${i}`}
+                                        labelText={`Result ${i + 1} label`}
+                                        value={r.verdict || ""}
+                                        placeholder="Name only"
+                                        options={options.resultVerdicts || []}
+                                        onChange={(verdict) =>
+                                            edit({ verdict })
+                                        }
+                                    />
+                                </Field>
+                            </div>
                             {r.bands.map((b, j) => {
                                 const update = (p: Partial<Band>) =>
                                     edit({
@@ -2294,8 +2315,14 @@ function outcomeDetail(outcome: Outcome, props: ActionBuilderProps): string {
             "Roll " +
             (outcome.table?.dice || "d6").toUpperCase() +
             " · " +
-            (outcome.table?.results.map((r) => r.name).join(", ") ||
-                "Add results")
+            (outcome.table?.results
+                .map((r) => {
+                    const label = props.resultVerdicts?.find(
+                        (v) => v.value === r.verdict,
+                    )?.label;
+                    return label ? `${r.name} (${label})` : r.name;
+                })
+                .join(", ") || "Add results")
         );
     if (outcome.operation === "collect_boon") {
         const kind =

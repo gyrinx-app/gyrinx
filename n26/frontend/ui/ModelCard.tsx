@@ -109,12 +109,14 @@ export function ModelPicture({ href }: { href: string }) {
 }
 
 export function StatusTrigger({
+    id,
     href,
     label,
     colour,
     pending,
     open,
 }: {
+    id?: string;
     href: string;
     label: string;
     colour: StoredFacts["statusColour"];
@@ -125,6 +127,7 @@ export function StatusTrigger({
     return label ? (
         <a
             {...busyProps}
+            id={id}
             href={href}
             onClick={open}
             className={cotton.modelCard.status[colour]}
@@ -134,6 +137,7 @@ export function StatusTrigger({
     ) : (
         <ButtonLink
             busy={pending}
+            id={id}
             href={href}
             onClick={open}
             size="xs"
@@ -146,11 +150,13 @@ export function StatusTrigger({
 }
 
 export function ModelStatusLink({
+    id,
     href,
     label,
     colour,
     sheetDialog = false,
 }: {
+    id?: string;
     href: string;
     label: string;
     colour: StoredFacts["statusColour"];
@@ -234,6 +240,7 @@ export function ModelStatusLink({
     return (
         <>
             <StatusTrigger
+                id={id}
                 href={href}
                 label={label}
                 colour={colour}
@@ -284,26 +291,20 @@ export function ModelCard({
                     id: stored.id ? `model-${stored.id}` : undefined,
                     label: label ?? `${card.name} model card`,
                     dead: stored.status === "dead",
-                    nameAction:
-                        ownerAction ??
-                        (stored.renameHref && (
-                            <>
-                                {" "}
-                                <ButtonLink
-                                    href={stored.renameHref}
-                                    id={`n26-name-pencil-${stored.id}`}
-                                    size="xs"
-                                    variant="text"
-                                    className={cotton.modelCard.editLink}
-                                    aria-label={`Rename ${card.name}`}
-                                    title="Rename"
-                                >
-                                    <span className="n26-icon-inline">
-                                        <Icon name="pencil" className="" />
-                                    </span>
-                                </ButtonLink>
-                            </>
-                        )),
+                    ownerAction,
+                    renameAction: ownerAction == null && stored.renameHref && (
+                        <ButtonLink
+                            href={stored.renameHref}
+                            id={`n26-name-pencil-${stored.id}`}
+                            size="xs"
+                            variant="text"
+                            className="n26-edit-link"
+                            aria-label={`Rename ${card.name}`}
+                            title="Rename"
+                        >
+                            <Icon name="pencil" className="" />
+                        </ButtonLink>
+                    ),
                     profileExtra: !!stored.rankTitles.length && (
                         <div className="mt-1 space-y-0.5 text-xs text-muted">
                             {stored.rankTitles.map((title) => (
@@ -325,6 +326,11 @@ export function ModelCard({
                             {statusAction ??
                                 (stored.statusHref && (
                                     <ModelStatusLink
+                                        id={
+                                            stored.id
+                                                ? `n26-status-${stored.id}`
+                                                : undefined
+                                        }
                                         href={stored.statusHref}
                                         label={stored.statusLabel}
                                         colour={stored.statusColour}
@@ -408,13 +414,11 @@ export function ModelCard({
                                     id={`n26-rating-pencil-${stored.id}`}
                                     size="xs"
                                     variant="text"
-                                    className={cotton.modelCard.editLink}
+                                    className="n26-edit-link"
                                     aria-label={`Override ${card.name}'s base rating`}
                                     title="Override base rating"
                                 >
-                                    <span className="n26-icon-inline">
-                                        <Icon name="pencil" className="" />
-                                    </span>
+                                    <Icon name="pencil" className="" />
                                 </ButtonLink>
                             )}
                         </>
