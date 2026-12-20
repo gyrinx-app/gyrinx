@@ -304,6 +304,32 @@ def test_another_hire_returns_the_updated_roster(
     assert_reconciled(gang)
 
 
+def test_a_live_retry_recognises_a_receipt_saved_before_deployment(
+    client, owner, gang, profile
+):
+    client.force_login(owner)
+    offer = live_offer(client, gang, profile)["values"]
+    previous = {key: value for key, value in offer.items() if key != "review"}
+    assert client.post(address(gang), previous).status_code == 200
+    original = HireReceipt.objects.get(gang=gang)
+    assert "review" not in original.payload
+    gang.refresh_from_db()
+    before = gang.modified
+    retry = client.post(address(gang), {**offer, "after": "equip"})
+    assert retry.status_code == 200
+    assert retry.json()["nextUrl"] == reverse(
+        "n26-equip", args=[original.miniature_key]
+    )
+    assert "already hired" in retry.json()["message"]
+    changed = client.post(address(gang), {**offer, "after": "equip", "paid": "1"})
+    assert changed.status_code == 409
+    gang.refresh_from_db()
+    assert gang.credits == 40
+    assert gang.modified == before
+    assert HireReceipt.objects.filter(gang=gang).count() == 1
+    assert_reconciled(gang)
+
+
 def test_equip_uses_the_saved_fighter_until_it_leaves(
     client, owner, gang, profile, endpoint_result
 ):

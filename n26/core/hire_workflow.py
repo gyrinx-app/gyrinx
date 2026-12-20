@@ -180,7 +180,9 @@ def command_payload(data, name, selection=None):
     """Retain submitted intent independently of later catalogue changes.
 
     Blank payment remains different from zero. UI destinations and credentials
-    do not identify the acquisition. Legacy option fields retain their indices;
+    do not identify the acquisition. The review token guards a new write, but
+    a receipt from an earlier server must still match the same submitted hire.
+    Legacy option fields retain their indices;
     stable selections retain the library option identifiers.
     """
     raw = data.get("profile", "")
@@ -191,8 +193,6 @@ def command_payload(data, name, selection=None):
         "paid": data.get("paid", "").strip(),
         "rateAtPaid": data.get("rate") == "paid",
     }
-    if data.get("review"):
-        payload["review"] = data["review"]
     if "selection" in data:
         return {**payload, "version": 2, "selection": sorted(selection or [])}
     return {
