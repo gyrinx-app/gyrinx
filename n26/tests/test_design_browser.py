@@ -164,12 +164,15 @@ def check_gang_rows(page):
         if not action.count():
             action = row.get_by_role("link", name="View gang", exact=True).locator("..")
         assert strip.evaluate("el => el.scrollWidth <= el.clientWidth")
-        bounds = row.bounding_box()
-        numbers = strip.bounding_box()
-        target = action.bounding_box()
-        right = numbers["x"] + numbers["width"]
-        assert right <= bounds["x"] + bounds["width"]
-        assert right < target["x"] or numbers["y"] >= target["y"] + target["height"]
+        # The page can shift to #demo-menu between separate browser calls.
+        # Compare the figures and actions in the same frame.
+        bounds, numbers, target = action.evaluate("""action => {
+            const row = action.closest(".n26-gang-row")
+            const strip = row.querySelector("dl").parentElement
+            return [row, strip, action].map(el => el.getBoundingClientRect().toJSON())
+        }""")
+        assert numbers["right"] <= bounds["right"]
+        assert numbers["right"] < target["left"] or numbers["top"] >= target["bottom"]
 
     menu = page.locator("#demo-menu .n26-gang-row")
     if page.viewport_size["width"] == 1440:
