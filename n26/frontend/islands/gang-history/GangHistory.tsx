@@ -44,12 +44,10 @@ export type GangHistoryProps = {
     kindField: FilterChoiceField;
     modelField: FilterChoiceField;
     clearHref: string;
-    showAllLabel: string;
     narrowed: boolean;
     summary: string;
     days: Array<{ label: string; acts: Act[] }>;
     empty: string;
-    showAll: boolean;
     pages: PaginationData | null;
 };
 
@@ -178,17 +176,7 @@ export function GangHistory(props: GangHistoryProps) {
                     ))}
                 </ol>
             ) : (
-                <Text variant="muted">
-                    {props.empty}
-                    {props.showAll && (
-                        <>
-                            {" "}
-                            <Link href={props.clearHref}>
-                                {props.showAllLabel}
-                            </Link>
-                        </>
-                    )}
-                </Text>
+                <Text variant="muted">{props.empty}</Text>
             )}
             {props.pages && <Pagination pages={props.pages} />}
         </PageFrame>
