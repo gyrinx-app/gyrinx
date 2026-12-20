@@ -157,6 +157,15 @@ def page_data(request, page, target, *, errors=None, conflict=False):
             fields.append("roll_modifiers")
         if review.get("choice"):
             fields.append("roll_choice")
+            if review["choice"].get("fixed"):
+                fields.append("roll_status")
+                if request.method == "GET":
+                    values["roll_status"] = (
+                        "yes"
+                        if review["choice"]["current"]
+                        == review["choice"]["matched"]["value"]
+                        else "no"
+                    )
             if request.method == "GET" and (matched := review["choice"].get("matched")):
                 values["roll_choice"] = matched["value"]
         if review.get("previous"):

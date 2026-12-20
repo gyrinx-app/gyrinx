@@ -115,6 +115,7 @@ def definition(table):
     if table.match_slot_type_id:
         inputs["match"] = {
             "slot": str(table.match_slot_type_id),
+            **({"fixed": True} if table.fixed_match else {}),
             "label": table.match_slot_type.name,
             "when": str(table.match_when_id) if table.match_when_id else "",
         }
@@ -153,6 +154,8 @@ def _match_choice(gang, match, choice):
         ]
         if len(matches) == 1:
             choice["matched"] = {"value": matches[0]["value"], "label": name}
+            if match.get("fixed"):
+                choice["fixed"] = True
             return
     choices = ", ".join(name for _, name in held)
     choice["reminder"] = (
@@ -403,6 +406,21 @@ def apply(op, record, target, selected):
         if current and chosen
         else None
     )
+    # A correction describes the comparison for this roll only. The result
+    # still applies to the assignment actually held by the gang.
+    status = selected.get("status")
+    fixed = target.get("choice", {}).get("fixed")
+    if fixed:
+        if (
+            not chosen
+            or chosen["value"] != target["choice"]["matched"]["value"]
+            or status not in (None, "", "yes", "no")
+        ):
+            raise Refusal("Review the matching gang selection before rolling.")
+        active = status == "yes" if status else chosen["value"] == current
+        comparison = "same" if active else None
+    elif status:
+        raise Refusal("Review the roll conditions again.")
     manual = selected.get("modifiers", "")
     keys = manual.split(",") if manual else []
     available = {
@@ -440,6 +458,14 @@ def apply(op, record, target, selected):
         context.insert(0, {"label": f"{kind} for this roll", "value": chosen["label"]})
         if (matched := choice.get("matched")) and matched["value"] != chosen["value"]:
             context.insert(0, {"label": f"Gang’s {kind}", "value": matched["label"]})
+        if fixed:
+            context.insert(
+                1,
+                {
+                    "label": f"{label} for this roll",
+                    "value": "Yes" if comparison else "No",
+                },
+            )
         names = {o["value"]: o["label"] for o in choice["options"]}
         after = current
         if effect:

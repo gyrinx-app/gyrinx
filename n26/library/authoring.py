@@ -1483,6 +1483,7 @@ def roll_for_result(
     participant_action=None,
     match_when=None,
     match_slot_type=None,
+    fixed_match=False,
     **kwargs,
 ):
     """Create each named result and its ordered changes in the table’s pack."""
@@ -1496,6 +1497,7 @@ def roll_for_result(
         participant_action=participant_action,
         match_when=match_when,
         match_slot_type=match_slot_type,
+        fixed_match=fixed_match,
         **kwargs,
     )
 

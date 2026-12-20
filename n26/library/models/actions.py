@@ -517,6 +517,11 @@ class RollForResult(Content):
         on_delete=models.PROTECT,
         related_name="+",
     )
+    fixed_match = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Use a unique matching gang pick and let the player confirm its current status for this roll.",
+    )
     match_slot_type = models.ForeignKey(
         "library.SlotType",
         null=True,

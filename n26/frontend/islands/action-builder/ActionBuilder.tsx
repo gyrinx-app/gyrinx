@@ -876,6 +876,7 @@ export function ImprovementFields({
 type Band = { kind: string; value: string; end: string };
 type RollTable = {
     matchSlot?: string;
+    fixedMatch?: boolean;
     matchWhen?: string;
     previous?: string;
     picklist?: string;
@@ -909,6 +910,7 @@ function readTable(value: unknown): RollTable | undefined {
         previous: string(table.previous),
         picklist: string(table.picklist),
         matchSlot: string(table.matchSlot),
+        fixedMatch: table.fixedMatch === true,
         matchWhen: string(table.matchWhen),
         modifiers: table.modifiers.map((m) => ({
             source: string(m?.source) || "manual",
@@ -1060,7 +1062,11 @@ function RollEditor({
                             ...table,
                             picklist,
                             ...(!picklist
-                                ? { matchSlot: "", matchWhen: "" }
+                                ? {
+                                      matchSlot: "",
+                                      matchWhen: "",
+                                      fixedMatch: false,
+                                  }
                                 : {}),
                         })
                     }
@@ -1070,7 +1076,7 @@ function RollEditor({
                 <Field
                     label="Match the gang’s slot"
                     htmlFor={prefix + "-match"}
-                    description="Preselect the option that matches the gang’s pick by name. Players can choose another option for this roll."
+                    description="Preselect the option that matches the gang’s pick by name."
                 >
                     <Select
                         id={prefix + "-match"}
@@ -1083,6 +1089,9 @@ function RollEditor({
                                 ...table,
                                 matchSlot,
                                 matchWhen: matchSlot ? table.matchWhen : "",
+                                fixedMatch: matchSlot
+                                    ? table.fixedMatch
+                                    : false,
                             })
                         }
                     />
@@ -1100,6 +1109,22 @@ function RollEditor({
                         placeholder="Always match"
                         options={options.gangPicks || []}
                         onChange={(matchWhen) => save({ ...table, matchWhen })}
+                    />
+                </Field>
+            )}
+            {table.picklist && table.matchSlot && (
+                <Field
+                    variant="toggle"
+                    label="Fix the matched option"
+                    htmlFor={prefix + "-fixed"}
+                    description="When one option matches, players confirm whether the gang has it for this roll. Leave this off to let them choose another option."
+                >
+                    <Checkbox
+                        id={prefix + "-fixed"}
+                        checked={!!table.fixedMatch}
+                        onChange={(event) =>
+                            save({ ...table, fixedMatch: event.target.checked })
+                        }
                     />
                 </Field>
             )}

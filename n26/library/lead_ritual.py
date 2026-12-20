@@ -163,7 +163,7 @@ def _table(profile, focus, xp, menu, variant, slot):
         ],
     }
     if variant and slot:
-        spec.update(matchWhen=str(variant.pk), matchSlot=str(slot.pk))
+        spec.update(fixedMatch=True, matchWhen=str(variant.pk), matchSlot=str(slot.pk))
     return compile_table(spec, _choice)
 
 
@@ -215,7 +215,9 @@ def create():
         for member in action.outcomes.select_related("outcome__roll_for_result"):
             table = member.outcome.roll_for_result
             if table and not table.match_slot_type_id and table.gang_picklist_id:
-                authoring.revise(table, match_slot_type=slot, match_when=variant)
+                authoring.revise(
+                    table, match_slot_type=slot, match_when=variant, fixed_match=True
+                )
     for carrier in (cult, variant if slot else None):
         if (
             not carrier
