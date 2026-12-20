@@ -929,6 +929,7 @@ def context():
         "activity_author": SampleUser("TheAshWasteArbitratorForDistrictTwentyTwoEast"),
         "sortable_table": inventory,
         "empty_sortable_table": inventory | {"rows": []},
+        "single_sortable_table": inventory | {"rows": inventory["rows"][-1:]},
         "campaign_sheet": campaign_sheet(),
         "sample_miniature": sample_miniature(),
         "sample_roster_summary": roster_summary(),

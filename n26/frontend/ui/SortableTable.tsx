@@ -50,7 +50,13 @@ export function SortableTable<Row>({
     error?: string;
     empty?: string;
 }) {
-    const hasRows = groups.some((group) => group.rows.length > 0);
+    const rowCount = groups.reduce(
+        (count, group) => count + group.rows.length,
+        0,
+    );
+    const hasRows = rowCount > 0;
+    const canSort = rowCount > 1;
+    const canGroup = hasRows && groupOptions.length > 0;
     const groupRecipe = mobileCards
         ? cotton.sortableGroup.mobile
         : cotton.sortableGroup.default;
@@ -60,35 +66,40 @@ export function SortableTable<Row>({
     );
     return (
         <div role="region" aria-label={label}>
-            {hasRows && (
+            {(canSort || canGroup) && (
                 <div className="flex flex-wrap items-end gap-3 border-b border-box-border px-4 py-3">
-                    <label className="flex min-w-0 max-w-full flex-col gap-1 text-xs text-muted">
-                        Sort by
-                        <NativeSelect
-                            controlSize="sm"
-                            disabled={disabled}
-                            value={view.sort}
-                            onChange={(event) =>
-                                onViewChange({
-                                    ...view,
-                                    sort: event.target.value,
-                                })
-                            }
-                        >
-                            {sortOptions.flatMap((column) => [
-                                <option key={column.token} value={column.token}>
-                                    {column.label} (ascending)
-                                </option>,
-                                <option
-                                    key={`-${column.token}`}
-                                    value={`-${column.token}`}
-                                >
-                                    {column.label} (descending)
-                                </option>,
-                            ])}
-                        </NativeSelect>
-                    </label>
-                    {groupOptions.length > 0 && (
+                    {canSort && (
+                        <label className="flex min-w-0 max-w-full flex-col gap-1 text-xs text-muted">
+                            Sort by
+                            <NativeSelect
+                                controlSize="sm"
+                                disabled={disabled}
+                                value={view.sort}
+                                onChange={(event) =>
+                                    onViewChange({
+                                        ...view,
+                                        sort: event.target.value,
+                                    })
+                                }
+                            >
+                                {sortOptions.flatMap((column) => [
+                                    <option
+                                        key={column.token}
+                                        value={column.token}
+                                    >
+                                        {column.label} (ascending)
+                                    </option>,
+                                    <option
+                                        key={`-${column.token}`}
+                                        value={`-${column.token}`}
+                                    >
+                                        {column.label} (descending)
+                                    </option>,
+                                ])}
+                            </NativeSelect>
+                        </label>
+                    )}
+                    {canGroup && (
                         <label className="flex min-w-0 max-w-full flex-col gap-1 text-xs text-muted">
                             View groups by
                             <NativeSelect
@@ -129,6 +140,8 @@ export function SortableTable<Row>({
                     <thead className={mobileCards ? "max-md:hidden" : ""}>
                         <tr>
                             {columns.map((column, index) => {
+                                const sortable =
+                                    canSort && column.sortable !== false;
                                 const selected =
                                     view.sort.replace(/^-/, "") ===
                                     column.token;
@@ -152,7 +165,7 @@ export function SortableTable<Row>({
                                                 : column.className
                                         }
                                         aria-sort={
-                                            column.sortable === false
+                                            !sortable
                                                 ? undefined
                                                 : selected
                                                   ? descending
@@ -161,7 +174,7 @@ export function SortableTable<Row>({
                                                   : "none"
                                         }
                                     >
-                                        {column.sortable === false ? (
+                                        {!sortable ? (
                                             <span
                                                 className={
                                                     column.hiddenLabel
@@ -256,13 +269,12 @@ export function SortableTable<Row>({
             ) : (
                 <p className="p-4 text-sm text-muted">{empty}</p>
             )}
-            {hasRows && (
+            {(canSort || canGroup) && (
                 <p className="sr-only" role="status" aria-live="polite">
-                    Sorted by {sorted?.label},{" "}
-                    {view.sort.startsWith("-") ? "descending" : "ascending"}.
-                    {grouped
-                        ? ` Grouped by ${grouped.label}.`
-                        : " No grouping."}
+                    {canSort &&
+                        sorted &&
+                        `Sorted by ${sorted.label}, ${view.sort.startsWith("-") ? "descending" : "ascending"}. `}
+                    {grouped ? `Grouped by ${grouped.label}.` : "No grouping."}
                 </p>
             )}
         </div>

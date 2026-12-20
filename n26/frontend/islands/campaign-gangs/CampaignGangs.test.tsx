@@ -166,6 +166,16 @@ test("empty asset groups keep the existing dash without an empty list", () => {
     ).toContain("—");
 });
 
+test("one gang without groups needs no table controls", () => {
+    const data = props();
+    data.gangs = [data.gangs[0]];
+    render(<CampaignGangs {...data} labels={[]} onOpenDialog={vi.fn()} />);
+    expect(gangNames()).toEqual(["Beta"]);
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Rating" })).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+});
+
 test("sorts in place, writes the URL and keeps keyboard focus on the same heading", async () => {
     const user = userEvent.setup();
     const push = vi.spyOn(window.history, "pushState");

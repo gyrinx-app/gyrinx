@@ -107,13 +107,24 @@ test("sorting and grouping follow the rows without resetting the selected view",
     expect(screen.queryByRole("status")).toBeNull();
 
     rerender(<Example rows={["One"]} />);
+    expect(screen.queryByRole("combobox", { name: "Sort by" })).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(
+        screen
+            .getByRole("columnheader", { name: "Income" })
+            .hasAttribute("aria-sort"),
+    ).toBe(false);
+    expect(screen.getByRole("status").textContent).toBe("Grouped by Status.");
+    await user.selectOptions(screen.getByLabelText("View groups by"), "");
+
+    rerender(<Example />);
     expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveProperty(
         "value",
         "-income",
     );
     expect(
         screen.getByRole("combobox", { name: "View groups by" }),
-    ).toHaveProperty("value", "status");
+    ).toHaveProperty("value", "");
     expect(screen.getByRole("status").textContent).toContain(
         "Sorted by Income, descending.",
     );

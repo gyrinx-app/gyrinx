@@ -3,7 +3,7 @@
 
 Pass JSON-safe columns and rows through table. Each row has an id, values by column token and optional group labels.
 React's SortableTable adapter also accepts custom row renderers, as the campaign gang and territory tables use.
-Empty tables show the empty message. Sorting and grouping return with the first row.
+Pass the full set of entries. Grouping is available from the first entry and sorting from the second.
 This wrapper keeps its view local; pages with shareable state control the React adapter from their URL.
 {% endcomment %}
 {% load react %}
