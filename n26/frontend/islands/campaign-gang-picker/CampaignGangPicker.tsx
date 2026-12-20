@@ -116,7 +116,9 @@ function Picker({
     onReview: (picker: CampaignGangPickerProps) => void;
 }) {
     const [props, setProps] = useState(initial);
-    const [filters, setFilters] = useState(readFilters);
+    const [filters, setFilters] = useState(() =>
+        readFilters(initial.playerOptions),
+    );
     // Only reset the menu's draft when replacing the filters from outside it.
     const [filterReset, setFilterReset] = useState(0);
     const { hidePlaying } = filters;
@@ -167,7 +169,8 @@ function Picker({
             return false;
         const changed = joined ?? removeId;
         const index = shown.findIndex((row) => row.pk === changed);
-        const available = matchingGangs(data.picker, filters);
+        const nextFilters = readFilters(data.picker.playerOptions);
+        const available = matchingGangs(data.picker, nextFilters);
         const target =
             available.find((row) => row.pk === changed) ??
             available[index] ??
@@ -180,6 +183,7 @@ function Picker({
             ),
         });
         setProps(data.picker);
+        setFilters(nextFilters);
         setSelected("");
         workflow.setValues({ request_key: data.picker.requestKey });
         showSuccessToast(data.notice);
@@ -261,14 +265,14 @@ function Picker({
                 history.pushState({ picker: true }, "", url);
                 return;
             }
-            setFilters(readFilters());
+            setFilters(readFilters(props.playerOptions));
             setFilterReset((n) => n + 1);
             setRemoveId(url.searchParams.get("remove"));
             setRemoving(null);
         }
         window.addEventListener("popstate", restore);
         return () => window.removeEventListener("popstate", restore);
-    }, [removeId]);
+    }, [removeId, props.playerOptions]);
     useEffect(() => {
         if (!removeId) return;
         const href = props.gangs.find(
