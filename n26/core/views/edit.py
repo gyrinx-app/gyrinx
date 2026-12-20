@@ -712,8 +712,10 @@ def edit_fighter(request, pk):
             from n26.core.model_choice_recovery import target_for
 
             if target := target_for(pk, request.user, action="departure"):
-                sheet = reverse("n26-gang", args=[target.gang.pk])
-                return redirect(f"{sheet}?{request.GET['departure']}={pk}")
+                kind = "refund" if request.GET["departure"] == "refund" else "delete"
+                return redirect(
+                    reverse("n26-gang", args=[target.gang.pk], query={kind: pk})
+                )
         if not as_json and request.method == "GET" and request.GET.get("recover"):
             return recall_card_receipt(request, pk)
         raise

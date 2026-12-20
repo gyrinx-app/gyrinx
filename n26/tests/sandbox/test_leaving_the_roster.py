@@ -336,14 +336,17 @@ def test_confirm_departure(client, gang, armed, editor, kind, kit, endpoint_resu
     assert_reconciled(gang)
 
 
-def test_recover_only_an_owned_departure(client, gang, armed):
+@pytest.mark.parametrize("kind", ["delete", "refund"])
+def test_recover_only_an_owned_departure(client, gang, armed, kind):
     client.force_login(gang.owner)
     edit = reverse("n26-edit-fighter", args=[armed.pk])
-    link = f"{edit}?departure=refund"
+    link = f"{edit}?departure={kind}"
     page = fighter_edit_props(client.get(link))["departureDialog"]
     assert _confirm(client, page).status_code == 200
     assert client.get(edit).status_code == 404
     response = client.get(link, follow=True)
+    assert response.redirect_chain == [(f"{page['sheetHref']}?{kind}={armed.pk}", 302)]
+    assert client.get(edit, {"departure": "other"}).status_code == 404
     recovery = island_props(response, "model-departure")
     assert recovery["offer"] is None
     assert recovery["recoveryKey"] == page["recoveryKey"]
@@ -353,7 +356,7 @@ def test_recover_only_an_owned_departure(client, gang, armed):
     assert client.get(link).status_code == 404
     assert (
         b'data-react-name="model-departure"'
-        not in client.get(page["sheetHref"], {"refund": str(armed.pk)}).content
+        not in client.get(page["sheetHref"], {kind: str(armed.pk)}).content
     )
     assert _confirm(client, page).status_code == 404
     client.force_login(gang.owner)
