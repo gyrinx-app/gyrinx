@@ -255,6 +255,8 @@ export function EquipmentRow({
     const id = useId();
     const purchase = entry.purchase;
     const { paid, selection, parts, partPrices } = draft;
+    const baseQuote =
+        purchase && paid.trim() === "" ? String(purchase.price) : undefined;
     const showTotal =
         purchase &&
         (purchase.choices.length > 0 ||
@@ -270,6 +272,7 @@ export function EquipmentRow({
     ) {
         const payment = linePayment(raw, part.price, kind);
         const base = kind === "base" && purchase?.choices.length;
+        const placeholder = kind === "base" ? baseQuote : undefined;
         return (
             <div className="n26-cp-price flex shrink-0 items-center justify-end gap-1.5 text-sm text-ink-900 dark:text-ink-100 @max-sm:flex-col-reverse @max-sm:items-end @max-sm:gap-0">
                 {payment !== null && payment !== part.price && (
@@ -285,7 +288,7 @@ export function EquipmentRow({
                 )}
                 <input
                     className={
-                        raw.length >= 5
+                        (placeholder ?? raw).length >= 5
                             ? `${equip.priceInput} w-20!`
                             : equip.priceInput
                     }
@@ -295,6 +298,8 @@ export function EquipmentRow({
                     step={1}
                     inputMode="numeric"
                     aria-label={`${base ? "Base price" : "Price"} for ${part.name}`}
+                    aria-describedby={placeholder ? `${id}-quote` : undefined}
+                    placeholder={placeholder}
                     value={raw}
                     onChange={(event) => change(event.target.value)}
                 />
@@ -357,6 +362,16 @@ export function EquipmentRow({
                 )}
             </div>
             {!showTotal && action}
+            {baseQuote && (
+                <Text
+                    id={`${id}-quote`}
+                    variant="caption"
+                    className="col-start-1 text-right text-balance @max-xs:col-span-full"
+                >
+                    Blank means {baseQuote}¢.
+                    {purchase.price !== 0 && " Enter 0 for no base charge."}
+                </Text>
+            )}
             {purchase.choices.length > 0 && (
                 <div className={`${recipe.inset} col-span-full`}>
                     <EquipmentChoices

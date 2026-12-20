@@ -1272,11 +1272,13 @@ test("shows the whole purchase before Buy, including only selected profiles", as
 });
 
 test.each([
-    ["1e2", "115"],
-    ["1.0", "16"],
+    ["1e2", "115", "115"],
+    ["1.0", "16", "16"],
+    ["", "45", ""],
+    ["0", "15", "15"],
 ])(
-    "the quote matches the posted base payment for %s with an option",
-    async (raw, expected) => {
+    "quotes and submits base price %j with an option",
+    async (raw, total, posted) => {
         const fetcher = vi.fn().mockImplementation(completeFetch);
         vi.stubGlobal("fetch", fetcher);
         render(<Equip {...page} />);
@@ -1290,10 +1292,10 @@ test.each([
                 target: { value: raw },
             },
         );
-        expect(row.getByRole("status").textContent).toBe(`Total ${expected}¢`);
+        expect(row.getByRole("status").textContent).toBe(`Total ${total}¢`);
         await userEvent.click(row.getByRole("button", { name: "Buy Harness" }));
         await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
-        expect(fetcher.mock.calls[0][1].body.get("paid")).toBe(expected);
+        expect(fetcher.mock.calls[0][1].body.get("paid")).toBe(posted);
     },
 );
 
@@ -1306,7 +1308,7 @@ test("the total includes the option once and declines to quote invalid prices", 
         ...gun,
         count: 0,
         copies: [],
-        purchase: { ...gun.purchase!, parts: [] },
+        purchase: { ...gun.purchase!, price: 20, parts: [] },
     };
     render(
         <Equip
@@ -1324,6 +1326,12 @@ test("the total includes the option once and declines to quote invalid prices", 
     const plain = within(
         screen.getByRole("group", { name: "Autogun equipment" }),
     );
+    const single = plain.getByRole("spinbutton", { name: "Price for Autogun" });
+    fireEvent.change(single, { target: { value: "" } });
+    expect(single.getAttribute("placeholder")).toBe("20");
+    expect(
+        plain.getByRole("spinbutton", { description: /Blank means 20¢/ }),
+    ).toBe(single);
     expect(plain.queryByRole("status")).toBeNull();
     const row = within(
         screen.getByRole("group", { name: "Harness equipment" }),
@@ -1340,7 +1348,14 @@ test("the total includes the option once and declines to quote invalid prices", 
     expect(total.textContent).toBe("Total 55¢");
     fireEvent.change(price, { target: { value: "" } });
     expect(total.textContent).toBe("Total 55¢");
+    expect(price.getAttribute("placeholder")).toBe("30");
+    expect(
+        row.getByRole("spinbutton", {
+            description: "Blank means 30¢. Enter 0 for no base charge.",
+        }),
+    ).toBe(price);
     fireEvent.change(price, { target: { value: "0" } });
+    expect(row.queryByText(/Blank means/)).toBeNull();
     expect(total.textContent).toBe("Total 25¢");
     for (const value of ["-1", "100001", "1e2"]) {
         fireEvent.change(extra, { target: { value } });
