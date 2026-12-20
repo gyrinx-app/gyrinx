@@ -1178,12 +1178,19 @@ def check_public_headers(context, server, directory, theme, gang):
 @pytest.mark.skipif(not CAPTURE, reason="requires the design browser and stylesheet")
 @pytest.mark.django_db(transaction=True)
 def test_roster_precedes_management_and_keeps_models_comparable(
-    live_server, client, gang_type, campaign_type, counter_tracking, make_profile
+    live_server,
+    client,
+    gang_type,
+    campaign_type,
+    counter_tracking,
+    make_profile,
+    make_statline,
 ):
     owner = User.objects.create_user("roster-owner")
     campaign = found_campaign("Dust Falls", campaign_type, owner=owner)
     gang = found_gang("Ashen Choir", gang_type, owner=owner, budget=1000)
     profile = make_profile("Sister", price=50)
+    make_statline(profile)
     for name in ("Aster", "Briar of the Northern Industrial District Exchange", "Cleo"):
         hire_with_option(gang, profile, name)
     join_campaign(gang, campaign)

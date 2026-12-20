@@ -16,6 +16,15 @@ export function initialPanels(element: HTMLElement) {
 }
 
 export function mount(element: HTMLElement, props: Sheet) {
+    // WebKit clamps the page scroll position when React clears the Cotton
+    // sheet. Reserve its height until the replacement lands, so deep links
+    // and Back from Manage credits keep their place.
+    element.style.minHeight = element.offsetHeight + "px";
+    const observer = new MutationObserver(() => {
+        observer.disconnect();
+        requestAnimationFrame(() => element.style.removeProperty("min-height"));
+    });
+    observer.observe(element, { childList: true });
     return mountRoot(element, GangSheet, {
         initial: props,
         panels: initialPanels(element),
