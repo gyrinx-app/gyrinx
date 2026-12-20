@@ -1266,6 +1266,62 @@ test("complete row drafts survive filtering and section switches", async () => {
     ).toBe("4");
 });
 
+test.each(["Autogun", "Warp rounds"])(
+    "an incomplete price for %s is not a request to pay the quote",
+    async (name) => {
+        const fetcher = vi.fn().mockImplementation(completeFetch);
+        vi.stubGlobal("fetch", fetcher);
+        render(<Equip {...page} />);
+        await userEvent.click(
+            screen.getByRole("button", { name: "Show Autogun in stash (1)" }),
+        );
+        const row = within(
+            screen.getByRole("group", { name: "Autogun equipment" }),
+        );
+        const profile = row.getByRole("checkbox", { name: "Warp rounds" });
+        const input = row.getByRole("spinbutton", {
+            name: `Price for ${name}`,
+        });
+        const buy = row.getByRole("button", { name: "Buy Autogun" });
+        await userEvent.click(profile);
+        await userEvent.clear(input);
+        // Browsers expose "-" and an empty number field as the same string.
+        const validity = { badInput: true };
+        Object.defineProperty(input, "validity", { value: validity });
+        fireEvent.input(input);
+        await userEvent.click(buy);
+        expect(fetcher).not.toHaveBeenCalled();
+        expect(row.getByRole("status").textContent).toBe("Total —");
+        expect(input.getAttribute("aria-invalid")).toBe("true");
+        expect(input.getAttribute("placeholder")).toBeNull();
+        expect(row.queryByText(/Blank means/)).toBeNull();
+        expect(
+            row.getByRole("spinbutton", {
+                description: "Enter a whole number of credits.",
+            }),
+        ).toBe(input);
+        if (name === "Warp rounds") {
+            await userEvent.click(profile);
+            expect(row.getByRole("status").textContent).toBe("Total 35¢");
+            expect(buy.hasAttribute("disabled")).toBe(false);
+            expect(input.hasAttribute("aria-invalid")).toBe(false);
+            await userEvent.click(profile);
+            expect(row.getByRole("status").textContent).toBe("Total —");
+        }
+        validity.badInput = false;
+        fireEvent.input(input);
+        expect(input.hasAttribute("aria-invalid")).toBe(false);
+        expect(row.getByRole("status").textContent).toBe("Total 45¢");
+        await userEvent.click(buy);
+        await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+        const body = fetcher.mock.calls[0][1].body as URLSearchParams;
+        expect(body.get("paid")).toBe(name === "Autogun" ? "" : "35");
+        expect(JSON.parse(body.get("parts")!)).toEqual([
+            { key: "warp", paid: name === "Warp rounds" ? "" : "10" },
+        ]);
+    },
+);
+
 test("shows the whole purchase before Buy, including only selected profiles", async () => {
     const fetcher = vi.fn().mockImplementation(completeFetch);
     vi.stubGlobal("fetch", fetcher);

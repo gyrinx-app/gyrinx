@@ -1,6 +1,6 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import cotton from "../generated/cotton.json";
-import { Button, ButtonLink, Icon, Spinner } from "./index";
+import { Button, ButtonLink, FieldErrors, Icon, Spinner } from "./index";
 import { ActionMenu } from "./ActionMenu";
 import { StatusText, Text } from "./Typography";
 import { linePayment, maxPayment, purchaseTotal } from "./equipmentPrice";
@@ -260,14 +260,35 @@ export function EquipmentRow({
     const id = useId();
     const purchase = entry.purchase;
     const { paid, selection, parts, partPrices } = draft;
-    const baseQuote = purchase && blankQuote(paid, purchase);
+    // A number input exposes both a partial value (such as "-") and an
+    // intentional blank as "". Only a blank should buy at the listed price.
+    const [partial, setPartial] = useState<string[]>([]);
+    const invalid = partial.filter(
+        (key) => key === purchase?.key || Object.hasOwn(parts, key),
+    );
+    const baseQuote =
+        purchase &&
+        !invalid.includes(purchase.key) &&
+        blankQuote(paid, purchase);
+    function priceError(part: EquipmentPart) {
+        if (!invalid.includes(part.key)) return null;
+        return (
+            <div className="col-span-full text-right">
+                <FieldErrors
+                    id={`${id}-price-${part.key}`}
+                    errors={["Enter a whole number of credits."]}
+                />
+            </div>
+        );
+    }
     const showTotal =
         purchase &&
         (purchase.choices.length > 0 ||
             purchase.parts.length > 0 ||
             selection.length > 0 ||
             Object.keys(parts).length > 0);
-    const total = showTotal ? purchaseTotal(purchase, draft) : null;
+    const total =
+        showTotal && !invalid.length ? purchaseTotal(purchase, draft) : null;
     function price(
         part: EquipmentPart,
         raw: string,
@@ -276,7 +297,9 @@ export function EquipmentRow({
     ) {
         const payment = linePayment(raw, part.price, kind);
         const base = kind === "base" && purchase?.choices.length;
-        const placeholder = blankQuote(raw, part);
+        const incomplete = partial.includes(part.key);
+        const error = invalid.includes(part.key);
+        const placeholder = incomplete ? undefined : blankQuote(raw, part);
         return (
             <div className="n26-cp-price flex shrink-0 items-center justify-end gap-1.5 text-sm text-ink-900 dark:text-ink-100 @max-sm:flex-col-reverse @max-sm:items-end @max-sm:gap-0">
                 {payment !== null && payment !== part.price && (
@@ -302,13 +325,28 @@ export function EquipmentRow({
                     step={1}
                     inputMode="numeric"
                     aria-label={`${base ? "Base price" : "Price"} for ${part.name}`}
+                    aria-invalid={error || undefined}
                     aria-describedby={
-                        kind === "base" && placeholder
-                            ? `${id}-quote`
-                            : undefined
+                        error
+                            ? `${id}-price-${part.key}`
+                            : kind === "base" && placeholder
+                              ? `${id}-quote`
+                              : undefined
                     }
                     placeholder={placeholder}
                     value={raw}
+                    onInput={(event) => {
+                        // Clearing a partial number leaves value unchanged, so
+                        // React's onChange alone cannot detect the correction.
+                        const bad = event.currentTarget.validity.badInput;
+                        if (bad !== incomplete) {
+                            setPartial((keys) =>
+                                bad
+                                    ? [...keys, part.key]
+                                    : keys.filter((key) => key !== part.key),
+                            );
+                        }
+                    }}
                     onChange={(event) => change(event.target.value)}
                 />
             </div>
@@ -318,7 +356,7 @@ export function EquipmentRow({
         <Button
             size="sm"
             variant="success"
-            disabled={disabled}
+            disabled={disabled || invalid.length > 0}
             aria-label={`Buy ${entry.name}`}
             aria-describedby={showTotal ? `${id}-total` : undefined}
             onClick={() =>
@@ -370,6 +408,7 @@ export function EquipmentRow({
                 )}
             </div>
             {!showTotal && action}
+            {priceError(purchase)}
             {baseQuote && (
                 <Text
                     id={`${id}-quote`}
@@ -457,6 +496,7 @@ export function EquipmentRow({
                             },
                         )}
                     </div>
+                    {priceError(part)}
                     <Notes notes={part.notes} />
                 </div>
             ))}
