@@ -576,8 +576,10 @@ React replaces the list's Alpine search and bulk selection. It preserves name
 links, qualifiers outside links, prices, author notes and staged markers. Search
 uses the server's prepared search text. Select-all applies to shown rows, has an
 indeterminate state, and does not discard selections hidden by a later filter.
-Hidden inputs submit the selected IDs to the existing bulk-attach GET route.
-No authoring operation or database schema changes.
+Short selections open a shareable GET link. When that link would exceed the
+authoring URL budget, the same route accepts a CSRF-protected POST with
+`intent=review` and a single JSON `selection` field. Only the subsequent
+confirmation attaches the chosen modifier.
 
 `/n26/authoring/modifiers/` is the second working migration. Its populated list
 uses a separate `modifier-list` island for search, scope/effect/carried facets,

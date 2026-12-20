@@ -20,7 +20,7 @@ from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.http import Http404
+from django.http import Http404, HttpResponseBadRequest
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.defaultfilters import capfirst
@@ -1694,6 +1694,7 @@ def leaf(request, kind):
             }
         )
 
+    bulk_attach = _carries_modifiers(kind)
     return render(
         request,
         "authoring/leaf.html",
@@ -1705,16 +1706,18 @@ def leaf(request, kind):
             "rows": rows,
             "count": len(rows),
             # Offer bulk selection only for kinds that can accept a modifier.
-            "bulk_attach": _carries_modifiers(kind),
+            "bulk_attach": bulk_attach,
             "retired": kind in RETIRED_KINDS,
             "authoring_list": {
                 "rows": [{**row, "pk": str(row["pk"])} for row in rows],
                 "pluralLabel": model._meta.verbose_name_plural,
                 "bulkActionUrl": (
                     reverse("authoring-attach-modifier", args=[kind])
-                    if _carries_modifiers(kind)
+                    if bulk_attach
                     else None
                 ),
+                "csrfToken": get_token(request) if bulk_attach else "",
+                "maxGetLength": MAX_CARRIED_ADDRESS,
             },
         },
     )
@@ -1722,10 +1725,10 @@ def leaf(request, kind):
 
 @staff_member_required
 def attach_modifier(request, kind):
-    """Attach a modifier to the content selected in the URL.
+    """Review selected content, then attach the chosen modifier once.
 
-    POST carries the same selection in hidden fields. Already-attached content
-    is counted and left unchanged, making repeated submissions harmless.
+    Short reviews use a shareable URL. Large selections travel in one POST
+    field with an explicit intent so reviewing them never attaches anything.
     """
     from n26.library import authoring
     from n26.library.models import Modifier
@@ -1738,10 +1741,38 @@ def attach_modifier(request, kind):
     plural = model._meta.verbose_name_plural
 
     asked = request.POST if request.method == "POST" else request.GET
+    confirm = request.method == "POST"
+    pks = asked.getlist("pk")
+    packed = "selection" in asked or "intent" in asked
+    if "selection" in request.GET or "intent" in request.GET:
+        return HttpResponseBadRequest()
+    if packed:
+        review = asked.getlist("intent") == ["review"] and "modifier" not in asked
+        confirm = (
+            asked.getlist("intent") == ["attach"]
+            and len(asked.getlist("modifier")) == 1
+        )
+        if (
+            "pk" in request.GET
+            or pks
+            or len(asked.getlist("selection")) != 1
+            or not (review or confirm)
+        ):
+            return HttpResponseBadRequest()
+        try:
+            pks = json.loads(asked["selection"])
+        except ValueError, RecursionError:
+            return HttpResponseBadRequest()
+        if (
+            not isinstance(pks, list)
+            or not pks
+            or not all(isinstance(pk, str) for pk in pks)
+        ):
+            return HttpResponseBadRequest()
     # Load packs with selected carriers to avoid a query for each compatibility check.
-    things = list(
-        _selected(_rows(model, kind).select_related("pack"), asked.getlist("pk"))
-    )
+    things = list(_selected(_rows(model, kind).select_related("pack"), pks))
+    if packed and len(things) != len(pks):
+        return HttpResponseBadRequest()
     if not things:
         messages.error(request, f"Select at least one {singular} first.")
         return redirect("authoring-leaf", kind=kind)
@@ -1749,11 +1780,14 @@ def attach_modifier(request, kind):
         messages.error(request, "No modifiers to attach yet. Create one first.")
         return redirect("authoring-leaf", kind=kind)
 
-    if request.method == "POST":
-        modifier = get_object_or_404(
-            Modifier.objects.outside_campaign_packs().select_related("pack"),
-            pk=request.POST.get("modifier", ""),
-        )
+    if confirm:
+        try:
+            modifier = get_object_or_404(
+                Modifier.objects.outside_campaign_packs().select_related("pack"),
+                pk=asked.get("modifier", ""),
+            )
+        except ValidationError:
+            return HttpResponseBadRequest()
         # Validate the complete selection before attaching; partial attachment would
         # violate the submitted bulk operation.
         refusals = [
@@ -1816,6 +1850,9 @@ def attach_modifier(request, kind):
             "rows": rows,
             "count": len(rows),
             "attachable_modifiers": attachable,
+            "selection": json.dumps([str(thing.pk) for thing in things])
+            if packed
+            else None,
         },
     )
 
@@ -3896,9 +3933,7 @@ _COMPOSER_PREFIXES = ("who-", "what-", f"{CONDITION_PREFIX}-")
 #: Submit-control keys excluded when encoding reloadable composer form state.
 _NOT_CARRIED = ("csrfmiddlewaretoken", "act", "drop_condition")
 
-#: How long an address carrying a half-filled composer may get. A single
-#: condition may name any number of weapons, and a request line runs into
-#: server limits long before the same values would trouble a post body.
+#: Keep both composer state and modifier selections below request line limits.
 MAX_CARRIED_ADDRESS = 2000
 
 
