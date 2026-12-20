@@ -86,7 +86,7 @@ it("uses the selected model as the default equipment destination", async () => {
                 title: "Move armour",
                 lead: "",
                 submit_label: "Move",
-                submit_variant: "success",
+                submit_variant: "primary",
                 choices: [],
                 pricePreview: null,
                 models: [
@@ -103,17 +103,54 @@ it("uses the selected model as the default equipment destination", async () => {
     const move = screen.getByRole<HTMLButtonElement>("button", {
         name: "Move",
     });
-    // The first submit button is the browser’s default for implicit submission.
-    expect(move.form!.querySelector('button[type="submit"]')).toBe(move);
-    move.focus();
-    await user.keyboard("{Enter}");
+    expect(
+        screen.getAllByRole("button").map((button) => button.textContent),
+    ).toEqual(["Cancel", "To the stash", "Move"]);
+    expect(move.className).toContain("n26-button-primary");
+    // The browser activates the first submit button on implicit submission.
+    move.form!.querySelector<HTMLButtonElement>(
+        'button[type="submit"]',
+    )!.click();
     expect(posted).toHaveBeenCalledExactlyOnceWith({
         to: "model",
         miniature: "two",
     });
 
+    move.focus();
+    await user.keyboard("{Enter}");
+    expect(posted).toHaveBeenCalledTimes(2);
+    expect(posted).toHaveBeenLastCalledWith({ to: "model", miniature: "two" });
+
     await user.click(screen.getByRole("button", { name: "To the stash" }));
     expect(posted).toHaveBeenLastCalledWith({ to: "stash", miniature: "two" });
+});
+
+it("makes the stash the main destination when no other model is available", async () => {
+    const { posted, state } = submission();
+    render(
+        <EquipmentEditor
+            {...state}
+            data={{
+                kind: "reassign",
+                assignment: "armor",
+                name: "Armour",
+                title: "Move armour",
+                lead: "",
+                submit_label: "To the stash",
+                submit_variant: "primary",
+                choices: [],
+                pricePreview: null,
+                models: [],
+            }}
+        />,
+    );
+    const stash = screen.getByRole("button", { name: "To the stash" });
+    expect(
+        screen.getAllByRole("button").map((button) => button.textContent),
+    ).toEqual(["Cancel", "To the stash"]);
+    expect(stash.className).toContain("n26-button-primary");
+    await userEvent.click(stash);
+    expect(posted).toHaveBeenCalledExactlyOnceWith({ to: "stash" });
 });
 
 it("explains why a counter with contributions cannot be reduced below its zero recorded value", async () => {

@@ -196,6 +196,8 @@ export function Command({
         !!page.model &&
         !!dialog.models.length &&
         !dialog.weapons?.length;
+    const chooseDestination = hasStashDestination && !uncertain;
+    const movingToStash = chooseDestination && values.to === "stash";
     const submitTo = (to: "model" | "stash") => {
         change("to", to);
         setDestination(to);
@@ -258,7 +260,7 @@ export function Command({
                         dialog?.title ||
                         `${values.action === "buy" ? "Buy" : "Change"} ${values.display_name}`
             }
-            lead={question?.lead}
+            lead={question?.lead ?? dialog?.lead}
             onSubmit={form.save}
             pending={frozen}
             onDismiss={() => {
@@ -424,7 +426,6 @@ export function Command({
                 )}
                 {dialog && (
                     <>
-                        <p>{dialog.lead}</p>
                         {dialog.kind === "rechoose" && (
                             <>
                                 <EquipmentChoices
@@ -522,7 +523,9 @@ export function Command({
                                 />
                             ) : (
                                 <p>
-                                    There is no model to move this equipment to.
+                                    {page.model
+                                        ? "There is no other model to move this equipment to."
+                                        : "There is no model to move this equipment to."}
                                 </p>
                             ))}
                     </>
@@ -532,9 +535,12 @@ export function Command({
                 )}
             </fieldset>
             <FormActions>
+                <Button variant="ghost" disabled={frozen} onClick={onDismiss}>
+                    Cancel
+                </Button>
                 {hasStashDestination && (
                     <Button
-                        busy={pending && values.to === "stash"}
+                        busy={pending && movingToStash}
                         disabled={frozen}
                         onClick={() => submitTo("stash")}
                     >
@@ -543,13 +549,9 @@ export function Command({
                 )}
                 {canSubmit && (
                     <Button
-                        type={
-                            hasStashDestination && !uncertain
-                                ? "button"
-                                : "submit"
-                        }
+                        type={chooseDestination ? "button" : "submit"}
                         onClick={
-                            hasStashDestination && !uncertain
+                            chooseDestination
                                 ? () => submitTo("model")
                                 : undefined
                         }
@@ -560,13 +562,12 @@ export function Command({
                                     values.action,
                                 ))
                                 ? "danger"
-                                : "success"
+                                : dialog?.submit_variant === "primary"
+                                  ? "primary"
+                                  : "success"
                         }
                         disabled={pending}
-                        busy={
-                            pending &&
-                            (!hasStashDestination || values.to !== "stash")
-                        }
+                        busy={pending && !movingToStash}
                     >
                         {uncertain
                             ? "Retry change"
@@ -575,9 +576,6 @@ export function Command({
                               : label}
                     </Button>
                 )}
-                <Button variant="ghost" disabled={frozen} onClick={onDismiss}>
-                    Cancel
-                </Button>
             </FormActions>
             {(uncertain || notice) && (
                 <div className="flex flex-wrap gap-3">

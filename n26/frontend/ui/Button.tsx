@@ -84,8 +84,14 @@ export function ButtonLink({
     return <a {...props} {...busyProps} className={`${styles} ${className}`} />;
 }
 
-/** @internal Place before a named reset so Enter activates the form's unnamed Save. */
-export function SaveOnEnter() {
+/** @internal Route implicit submission to the main action after alternate submits. */
+export function SaveOnEnter({
+    name = "",
+    value,
+}: {
+    name?: string;
+    value?: string;
+}) {
     function save(event: MouseEvent<HTMLButtonElement>) {
         event.preventDefault();
         const { form } = event.currentTarget;
@@ -94,7 +100,8 @@ export function SaveOnEnter() {
             (control): control is HTMLButtonElement =>
                 control instanceof HTMLButtonElement &&
                 control.type === "submit" &&
-                !control.name &&
+                control.name === name &&
+                (value === undefined || control.value === value) &&
                 !control.closest("[hidden]"),
         );
         // The visible button owns validation, disabled and busy behaviour.
