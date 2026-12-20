@@ -18,6 +18,7 @@ const props: BaseRatingPageProps = {
         "Equipment and advancements add to this figure. Credits paid stay the same.",
     cancelUrl: "/fighters/vex/edit/",
     defaultRating: 100,
+    hasOverride: false,
     csrfToken: "token",
 };
 
@@ -34,7 +35,7 @@ test("boxes the rating field and leaves the heading and actions outside the card
     });
     expect(card?.contains(heading)).toBe(false);
     const save = screen.getByRole("button", { name: "Save" });
-    const remove = screen.getByRole("button", { name: "Remove Override" });
+    const remove = screen.getByRole("button", { name: "Remove override" });
     const cancel = screen.getByRole("link", { name: "Cancel" });
     expect(card?.contains(save)).toBe(false);
     expect(card?.contains(remove)).toBe(false);
@@ -57,7 +58,23 @@ test("boxes the rating field and leaves the heading and actions outside the card
     ).toBe("token");
 });
 
-test("Enter saves the entered rating and only Remove Override clears it", async () => {
+test("Remove override stays disabled until an override is saved", async () => {
+    const user = userEvent.setup();
+    render(<BaseRatingPage {...props} />);
+    const remove = screen.getByRole("button", { name: "Remove override" });
+    expect(remove.hasAttribute("disabled")).toBe(true);
+    const input = screen.getByRole("spinbutton");
+    await user.clear(input);
+    await user.type(input, "145");
+    expect(remove.hasAttribute("disabled")).toBe(true);
+    await user.tab();
+    await user.tab();
+    expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Save" }),
+    );
+});
+
+test("Enter saves the entered rating and only Remove override clears it", async () => {
     const user = userEvent.setup();
     const submit = vi.fn();
     render(
@@ -71,16 +88,16 @@ test("Enter saves the entered rating and only Remove Override clears it", async 
                 );
             }}
         >
-            <BaseRatingPage {...props} />
+            <BaseRatingPage {...props} rating="145" hasOverride />
         </form>,
     );
 
     const input = screen.getByRole("spinbutton");
     await user.clear(input);
-    await user.type(input, "150{Enter}");
+    await user.type(input, "100{Enter}");
     const save = screen.getByRole("button", { name: "Save" });
-    const remove = screen.getByRole("button", { name: "Remove Override" });
-    const fields = { csrfmiddlewaretoken: "token", rating: "150" };
+    const remove = screen.getByRole("button", { name: "Remove override" });
+    const fields = { csrfmiddlewaretoken: "token", rating: "100" };
     expect(submit).toHaveBeenCalledExactlyOnceWith(save, fields);
 
     await user.tab();

@@ -25,6 +25,7 @@ export type BaseRatingPageProps = {
     description: string;
     cancelUrl: string;
     defaultRating: number;
+    hasOverride: boolean;
     csrfToken: string;
 };
 
@@ -87,9 +88,10 @@ export function BaseRatingPage(props: BaseRatingPageProps) {
                         type="submit"
                         name="act"
                         value="remove-override"
+                        disabled={!props.hasOverride}
                         formNoValidate
                     >
-                        Remove Override
+                        Remove override
                     </Button>
                     <Button type="submit" variant="success">
                         Save

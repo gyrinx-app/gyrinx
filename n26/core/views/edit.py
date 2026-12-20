@@ -594,6 +594,8 @@ def _base_rating_page(request, miniature, form, back):
     from django.middleware.csrf import get_token
 
     field = form["rating"]
+    entry = miniature.membership.ledger_entry
+    default_rating = entry.rating_without_override
     gang = miniature.gang
     return {
         "title": "Override base rating",
@@ -608,7 +610,8 @@ def _base_rating_page(request, miniature, form, back):
         "formErrors": [str(error) for error in form.non_field_errors()],
         "description": str(field.help_text),
         "cancelUrl": back,
-        "defaultRating": miniature.membership.ledger_entry.rating_without_override,
+        "defaultRating": default_rating,
+        "hasOverride": entry.rating_contribution != default_rating,
         "csrfToken": get_token(request),
     }
 

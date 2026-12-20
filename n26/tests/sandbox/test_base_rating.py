@@ -93,6 +93,7 @@ class TestTheRatingPencil:
         props = island_props(response.content, "base-rating")
         assert props["rating"] == "100"
         assert props["defaultRating"] == 100
+        assert not props["hasOverride"]
         assert props["sectionTitle"] == "Base rating"
         form = BeautifulSoup(response.content, "html.parser").find("form")
         assert "max-w-3xl" in form["class"]
@@ -326,9 +327,28 @@ class TestSavingBaseRating:
         props = island_props(response.content, "base-rating")
         assert props["errors"]
         assert props["rating"] == rating
+        assert not props["hasOverride"]
         assert not gang.ledger_events.filter(kind=LedgerEvent.Kind.RATING_SET).exists()
         vex.refresh_from_db()
         assert vex.rating == 120
+        assert_reconciled(gang)
+
+    def test_a_refused_edit_still_allows_removing_the_saved_override(
+        self, client, gang, vex
+    ):
+        client.force_login(gang.owner)
+        url = rating_url(vex)
+        client.post(url, {"rating": "145"})
+        saved = island_props(client.get(url).content, "base-rating")
+        assert saved["rating"] == "145"
+        assert saved["defaultRating"] == 100
+        assert saved["hasOverride"]
+
+        refused = island_props(client.post(url, {"rating": ""}).content, "base-rating")
+        assert refused["errors"]
+        assert refused["rating"] == ""
+        assert refused["hasOverride"]
+        gang.refresh_from_db()
         assert_reconciled(gang)
 
     def test_a_change_larger_than_a_ledger_delta_is_refused(self, gang, vex):
