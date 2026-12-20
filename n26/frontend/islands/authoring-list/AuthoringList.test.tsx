@@ -36,13 +36,15 @@ const rows: AuthoringRow[] = [
     },
 ];
 
-function setup(bulkActionUrl: string | null = "/attach/") {
+function setup(bulkActionUrl: string | null = "/attach/", maxGetLength = 2000) {
     const user = userEvent.setup();
     const view = render(
         <AuthoringList
             rows={rows}
             pluralLabel="weapons"
             bulkActionUrl={bulkActionUrl}
+            maxGetLength={maxGetLength}
+            csrfToken="masked-token"
         />,
     );
     return {
@@ -124,6 +126,32 @@ describe("authoring list", () => {
         expect(new FormData(form).getAll("pk")).toEqual(["3"]);
     });
 
+    it("posts one complete selection only when the review link would be too long", async () => {
+        const { user, container, search } = setup(
+            "/attach/",
+            "/attach/?pk=1&pk=2".length,
+        );
+        const form = container.querySelector("form")!;
+        await user.click(
+            screen.getByRole("checkbox", { name: "Select all shown" }),
+        );
+        await user.type(search, "pistol");
+        expect(form.method).toBe("post");
+        expect(Object.fromEntries(new FormData(form))).toEqual({
+            csrfmiddlewaretoken: "masked-token",
+            intent: "review",
+            selection: JSON.stringify(["1", "2", "3"]),
+        });
+        await user.click(
+            screen.getByRole("checkbox", { name: "Select Autopistol" }),
+        );
+        expect(form.method).toBe("get");
+        expect([...new FormData(form)]).toEqual([
+            ["pk", "1"],
+            ["pk", "2"],
+        ]);
+    });
+
     it("can review or clear hidden selections with no matches and keep the search", async () => {
         const { user, search, container } = setup();
         const shown = screen.getByRole<HTMLInputElement>("checkbox", {
@@ -189,6 +217,8 @@ describe("authoring list", () => {
                 rows={[{ ...rows[0], label }]}
                 pluralLabel="weapons"
                 bulkActionUrl={null}
+                csrfToken=""
+                maxGetLength={2000}
             />,
         );
         expect(screen.getByRole("link", { name: label }).textContent).toBe(

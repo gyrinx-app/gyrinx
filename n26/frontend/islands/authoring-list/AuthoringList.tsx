@@ -26,12 +26,16 @@ export type AuthoringListProps = {
     rows: AuthoringRow[];
     pluralLabel: string;
     bulkActionUrl: string | null;
+    csrfToken: string;
+    maxGetLength: number;
 };
 
 export function AuthoringList({
     rows,
     pluralLabel,
     bulkActionUrl,
+    csrfToken,
+    maxGetLength,
 }: AuthoringListProps) {
     const [query, setQuery] = useState("");
     const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -41,6 +45,12 @@ export function AuthoringList({
     const shown = rows.filter((row) => !wanted || row.search.includes(wanted));
     const checked = shown.filter((row) => selected.has(row.pk)).length;
     const hiddenCount = selected.size - checked;
+    // Keep small reviews shareable. Larger selections can exceed both the
+    // request line limit and Django's limit on the number of form fields.
+    const ids = Array.from(selected);
+    const params = new URLSearchParams(ids.map((id) => ["pk", id]));
+    const postReview =
+        bulkActionUrl && `${bulkActionUrl}?${params}`.length > maxGetLength;
 
     useEffect(() => {
         if (all.current)
@@ -125,7 +135,10 @@ export function AuthoringList({
                 of {rows.length} {pluralLabel}
             </StatusText>
             {bulkActionUrl ? (
-                <form method="get" action={bulkActionUrl}>
+                <form
+                    method={postReview ? "post" : "get"}
+                    action={bulkActionUrl}
+                >
                     <ActionBar
                         trailing={
                             <>
@@ -186,9 +199,30 @@ export function AuthoringList({
                         </StatusText>
                     </ActionBar>
                     {/* Selections hidden by the filter still belong to the submitted form. */}
-                    {Array.from(selected).map((id) => (
-                        <input key={id} type="hidden" name="pk" value={id} />
-                    ))}
+                    {postReview ? (
+                        <>
+                            <input
+                                type="hidden"
+                                name="csrfmiddlewaretoken"
+                                value={csrfToken}
+                            />
+                            <input type="hidden" name="intent" value="review" />
+                            <input
+                                type="hidden"
+                                name="selection"
+                                value={JSON.stringify(ids)}
+                            />
+                        </>
+                    ) : (
+                        ids.map((id) => (
+                            <input
+                                key={id}
+                                type="hidden"
+                                name="pk"
+                                value={id}
+                            />
+                        ))
+                    )}
                     {table}
                 </form>
             ) : (

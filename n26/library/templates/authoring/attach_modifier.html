@@ -1,5 +1,4 @@
 {% extends "authoring/base.html" %}
-{# GET identifies the selected content; POST resubmits those identifiers as hidden fields. #}
 {% block head_title %}
     Attach a modifier
 {% endblock head_title %}
@@ -21,9 +20,14 @@
             </c-ui.breadcrumbs>
         </c-slot>
         {% csrf_token %}
-        {% for row in rows %}
-            <input type="hidden" name="pk" value="{{ row.pk }}">
-        {% endfor %}
+        {% if selection %}
+            <input type="hidden" name="intent" value="attach">
+            <input type="hidden" name="selection" value="{{ selection }}">
+        {% else %}
+            {% for row in rows %}
+                <input type="hidden" name="pk" value="{{ row.pk }}">
+            {% endfor %}
+        {% endif %}
         <c-n26.form-section title="What to attach" :boxed="True">
             <c-ui.field data-field label="Modifier" for="attach-modifier">
                 <c-n26.filter-select placeholder="Type to filter modifiers">

@@ -7217,9 +7217,7 @@ class TestTheAboutColumn:
 
 
 class TestAttachingAModifierToSeveral:
-    """Bulk attachment retains selected content in the URL and leaves existing
-    attachments unchanged.
-    """
+    """Review the complete selection before attaching a modifier once."""
 
     @pytest.fixture
     def gang_types(self, default_pack):
@@ -7275,6 +7273,110 @@ class TestAttachingAModifierToSeveral:
         assert "Goliath" in body
         assert "Orlock" not in body
         assert "Everyone is Agile" in body
+
+    def test_a_large_review_and_confirmation_each_carry_one_selection(
+        self, author, grant, settings
+    ):
+        from django.test import Client
+
+        from n26.library.authoring import create_gang_type
+        from n26.library.models import GangType
+
+        browser = Client(enforce_csrf_checks=True)
+        browser.force_login(author)
+        # Exceed the link budget and field cap without seeding a thousand rows.
+        settings.DATA_UPLOAD_MAX_NUMBER_FIELDS = 4
+        ids = [str(create_gang_type(f"House {i}").pk) for i in range(70)]
+        props = island_props(browser.get("/n26/authoring/gang-type/").content.decode())
+        address = props["bulkActionUrl"]
+        assert len(address) + len(ids) * len(f"?pk={ids[0]}") > props["maxGetLength"]
+        review = {"intent": "review", "selection": json.dumps(ids)}
+        # Native forms with no CSRF token redirect to the site root.
+        assert browser.post(address, review).url == "/"
+        review["csrfmiddlewaretoken"] = props["csrfToken"]
+        response = browser.post(address, review)
+        assert response.status_code == 200
+        form = BeautifulSoup(response.content, "html.parser").find(
+            "form", action=address
+        )
+        assert not form.select("[name=pk]")
+        fields = {
+            el["name"]: el["value"] for el in form.select("input[type=hidden][name]")
+        }
+        assert sorted(json.loads(fields["selection"])) == sorted(ids)
+        attached = GangType.objects.filter(modifiers=grant)
+        assert not attached.exists()
+        fields["modifier"] = str(grant.pk)
+        assert browser.post(address, fields | {"csrfmiddlewaretoken": ""}).url == "/"
+        assert not attached.exists()
+        for _ in range(2):
+            assert browser.post(address, fields).url == "/n26/authoring/gang-type/"
+            assert attached.count() == len(ids)
+
+    def test_malformed_or_ambiguous_submissions_attach_nothing(
+        self, author, client, gang_types, grant
+    ):
+        from n26.library.models import GangType
+
+        pk = str(gang_types[0].pk)
+        selection = json.dumps([pk])
+        data = {"selection": selection, "modifier": str(grant.pk), "intent": "attach"}
+        for invalid in [
+            {"selection": "not json"},
+            {"selection": json.dumps([pk, 1])},
+            {"selection": json.dumps([pk, pk])},
+            {"selection": json.dumps([pk, str(grant.pk)])},
+            {"selection": [selection, selection]},
+            {"modifier": "not-a-pk"},
+            {"modifier": [str(grant.pk), str(grant.pk)]},
+            {"pk": pk},
+            {"intent": "review"},
+            {"intent": ["review", "attach"]},
+            {"intent": "unknown"},
+        ]:
+            response = client.post(
+                "/n26/authoring/gang-type/attach-modifier/", data | invalid
+            )
+            assert response.status_code == 400
+        response = client.post(
+            f"/n26/authoring/gang-type/attach-modifier/?pk={pk}", data
+        )
+        assert response.status_code == 400
+        assert not GangType.objects.filter(modifiers=grant).exists()
+
+    def test_a_selection_in_one_field_still_requires_staff_and_compatible_packs(
+        self, author, client, gang_types
+    ):
+        from n26.library.authoring import (
+            create_gang_type,
+            create_pack,
+            create_subtype,
+            ef_adds,
+            modifier,
+            targets_every_model,
+        )
+        from n26.library.models import GangType
+
+        pack = create_pack("House rules", owner=author)
+        mine = create_gang_type("My house", pack=pack)
+        grant = modifier(
+            "Scout",
+            targets_every_model(),
+            ef_adds(create_subtype("Scout", pack=pack)),
+            pack=pack,
+        )
+        address = "/n26/authoring/gang-type/attach-modifier/"
+        data = {"selection": json.dumps([str(mine.pk), str(gang_types[0].pk)])}
+        client.force_login(User.objects.create_user("reader"))
+        assert client.post(address, data | {"intent": "review"}).url.startswith(
+            "/admin/login/"
+        )
+        client.force_login(author)
+        response = client.post(
+            address, data | {"intent": "attach", "modifier": str(grant.pk)}, follow=True
+        )
+        assert "can only reference" in str(next(iter(response.context["messages"])))
+        assert not GangType.objects.filter(modifiers=grant).exists()
 
     def test_posting_hangs_it_on_each_and_counts_those_that_had_it(
         self, author, client, gang_types, grant
