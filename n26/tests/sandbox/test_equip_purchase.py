@@ -545,8 +545,9 @@ def test_stable_option_changes_are_paid_once_and_replay_after_the_offer_is_remov
 
 
 @pytest.mark.parametrize("scope", ["stash", "list"])
+@pytest.mark.parametrize("route", ["n26-equip-gang", "n26-equip-stash-display"])
 def test_owned_option_descriptions_do_not_add_queries_per_copy(
-    client, gang, owner, scope
+    client, gang, owner, scope, route
 ):
     from django.db import connection
     from django.test.utils import CaptureQueriesContext
@@ -564,7 +565,7 @@ def test_owned_option_descriptions_do_not_add_queries_per_copy(
         op.buy(gang.stash, thing=harness)
     client.force_login(owner)
     at = (
-        reverse("n26-equip-gang", args=[gang.pk])
+        reverse(route, args=[gang.pk])
         + f"?list={collection.pk if scope == 'list' else 'stash'}"
     )
 
@@ -673,8 +674,227 @@ def test_a_keyed_native_removal_replays_after_the_assignment_is_archived(
     assert_reconciled(gang)
 
 
+def _equip_page(client, holder, *, stash=False):
+    from django.urls import reverse
+
+    route = "n26-equip-stash-display" if stash else "n26-equip-fighter-display"
+    response = client.get(
+        reverse(route, args=[holder.pk]), {"list": "stash"} if stash else {}
+    )
+    assert response.status_code == 200
+    return response.json()["page"]
+
+
+def _owned_command(page, item, action, **values):
+    return {
+        "action": action,
+        "request_key": str(uuid4()),
+        "recovery_key": page["recoveryKey"],
+        "list": page["scope"],
+        "assignment": str(item.pk),
+        **values,
+    }
+
+
+def _submit_twice(client, page, item, action, **values):
+    command = _owned_command(page, item, action, **values)
+    first = client.post(page["commandHref"], command)
+    assert first.status_code == 200, first.content[:300]
+    reply = first.json()
+    assert reply["outcome"] == "completed"
+    assert reply["requestKey"] == command["request_key"]
+    assert reply["page"]["recoveryKey"] == page["recoveryKey"]
+    count = LedgerEvent.objects.filter(gang=item.gang_root).count()
+    retry = client.post(page["commandHref"], command)
+    assert retry.status_code == 200
+    assert retry.json()["outcome"] == "completed"
+    assert retry.json()["requestKey"] == command["request_key"]
+    assert LedgerEvent.objects.filter(gang=item.gang_root).count() == count
+    return first
+
+
+def test_fighter_sales_removals_and_moves_refresh_the_card(
+    client, gang, owner, make_profile, endpoint_result
+):
+    from n26.core.operations import operation
+    from n26.tests.sandbox.actions import hire
+
+    fighter = hire(gang, make_profile("Ganger", price=0), "Vex")
+    other = hire(gang, make_profile("Leader", price=0), "Mara")
+    kit = create_wargear("Gloves", price=10)
+    with operation(gang, actor=owner) as op:
+        items = [op.buy(fighter, thing=kit) for _ in range(4)]
+    client.force_login(owner)
+    page = _equip_page(client, fighter)
+    for action, item, rating in zip(
+        ("sell", "refund", "remove", "reassign"), items, (30, 20, 10, 0), strict=True
+    ):
+        values = (
+            {"to": "model", "miniature": str(other.pk)} if action == "reassign" else {}
+        )
+        response = _submit_twice(client, page, item, action, **values)
+        page = endpoint_result(response)["page"]
+        assert page["model"]["card"]["rating"] == rating
+    recipient = _equip_page(client, other)
+    assert recipient["navigationKey"] == page["navigationKey"]
+    assert recipient["recoveryKey"] != page["recoveryKey"]
+    assert recipient["model"]["card"]["rating"] == 10
+    items[-1].refresh_from_db()
+    assert items[-1].miniature_root_id == other.pk
+    gang.refresh_from_db()
+    assert gang.credits == 75 and gang.rating == 10
+    assert EquipReceipt.objects.filter(gang=gang).count() == 4
+    assert_reconciled(gang)
+
+
+def test_changing_options_and_fitting_accessories_on_models_and_in_the_stash(
+    client, gang, owner, make_profile, default_pack, endpoint_result
+):
+    import json
+
+    from n26.core.operations import operation
+    from n26.library.authoring import (
+        create_weapon,
+        create_weapon_accessory,
+        offer_option,
+    )
+    from n26.tests.sandbox.actions import hire
+
+    fighter = hire(gang, make_profile("Ganger", price=0), "Vex")
+    gun = create_weapon("Pistol", price=5)
+    sight = create_weapon_accessory("Sight", price=10, staged=False)
+    harness = create_wargear("Harness", price=10)
+    offer_option(harness, "Plain", price=0)
+    armed = offer_option(harness, "Armed", price=5)
+    client.force_login(owner)
+    for host in (fighter, gang.stash):
+        with operation(gang, actor=owner) as op:
+            weapon = op.buy(host, thing=gun)
+            gear = op.buy(host, thing=harness)
+        page = (
+            _equip_page(client, fighter)
+            if host == fighter
+            else _equip_page(client, gang, stash=True)
+        )
+        upgraded = _submit_twice(
+            client, page, weapon, "accessorise", accessory=str(sight.pk)
+        )
+        page = endpoint_result(upgraded)["page"]
+        assert (
+            Assignment.objects.filter(parent=weapon, weapon_accessory=sight).count()
+            == 1
+        )
+        changed = _submit_twice(
+            client, page, gear, "rechoose", selection=json.dumps([str(armed.pk)])
+        )
+        page = endpoint_result(changed)["page"]
+        if host == fighter:
+            assert page["model"]["card"]["rating"] == 30
+        else:
+            assert page["model"] is None and page["scope"] == "stash"
+    gang.refresh_from_db()
+    assert gang.credits == 40 and gang.stash_rating == 30 and gang.rating == 30
+    assert EquipReceipt.objects.filter(gang=gang).count() == 4
+    assert_reconciled(gang)
+
+
+@pytest.mark.parametrize("from_stash", [True, False])
+def test_a_move_invalidates_an_open_sale_even_if_the_item_later_returns(
+    client, gang, owner, make_profile, from_stash
+):
+    from n26.core.operations import operation
+    from n26.tests.sandbox.actions import hire, move
+
+    fighter = hire(gang, make_profile("Ganger", price=0), "Vex")
+    holder, elsewhere = (gang.stash, fighter) if from_stash else (fighter, gang.stash)
+    kit = create_wargear("Gloves", price=10)
+    with operation(gang, actor=owner) as op:
+        item = op.buy(holder, thing=kit)
+    client.force_login(owner)
+    fighter_page = _equip_page(client, fighter)
+    stash_page = _equip_page(client, gang, stash=True)
+    page, other = (
+        (stash_page, fighter_page) if from_stash else (fighter_page, stash_page)
+    )
+    sale = _owned_command(page, item, "sell")
+    assert client.post(other["commandHref"], sale).status_code == 404
+    assert not EquipReceipt.objects.filter(gang=gang).exists()
+    move(item, elsewhere)
+    first = client.post(page["commandHref"], sale)
+    assert first.status_code == 409
+    assert first.json()["requestKey"] == sale["request_key"]
+    assert first.json()["terminal"] is True
+    assert first.json()["page"]["recoveryKey"] == page["recoveryKey"]
+    retargeted = client.post(
+        other["commandHref"], {**sale, "recovery_key": other["recoveryKey"]}
+    )
+    assert retargeted.status_code == 409
+    assert retargeted.json()["terminal"] is False
+    item.refresh_from_db()
+    move(item, holder)
+    retry = client.post(page["commandHref"], sale)
+    assert retry.status_code == 409
+    assert retry.json()["terminal"] is True
+    assert retry.json()["errors"] == first.json()["errors"]
+    assert EquipReceipt.objects.filter(gang=gang).count() == 1
+    item.refresh_from_db()
+    assert not item.archived
+    gang.refresh_from_db()
+    assert gang.credits == 90
+    assert_reconciled(gang)
+
+
+def test_a_missing_move_target_marks_the_destination_and_preserves_the_item(
+    client, gang, owner, make_profile
+):
+    from n26.core.operations import operation
+    from n26.tests.sandbox.actions import hire
+
+    fighter = hire(gang, make_profile("Ganger", price=0), "Vex")
+    kit = create_wargear("Gloves", price=10)
+    with operation(gang, actor=owner) as op:
+        item = op.buy(fighter, thing=kit)
+    client.force_login(owner)
+    page = _equip_page(client, fighter)
+    request = _owned_command(page, item, "reassign", to="model", miniature="missing")
+    response = client.post(page["commandHref"], request)
+    assert response.status_code == 422
+    assert response.json()["errors"] == {
+        "miniature": ["There is nowhere to move Gloves to."]
+    }
+    assert not EquipReceipt.objects.filter(gang=gang).exists()
+    item.refresh_from_db()
+    assert item.miniature_root_id == fighter.pk
+    assert_reconciled(gang)
+
+
+def test_equip_display_queries_do_not_grow_per_fighter(
+    client, gang, owner, make_profile
+):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from n26.tests.sandbox.actions import hire
+
+    profile = make_profile("Ganger", price=0)
+    fighter = hire(gang, profile, "Vex")
+    hire(gang, profile, "Mara")
+    client.force_login(owner)
+
+    def measured():
+        _equip_page(client, fighter)
+        with CaptureQueriesContext(connection) as captured:
+            _equip_page(client, fighter)
+        return len(captured)
+
+    few = measured()
+    for name in ("Petra", "Yelena", "Cole"):
+        hire(gang, profile, name)
+    assert measured() == few
+
+
 def test_a_fighter_purchase_refreshes_the_complete_card_and_replays_once(
-    client, gang, owner, kit, make_profile
+    client, gang, owner, kit, make_profile, endpoint_result
 ):
     from django.urls import reverse
 
@@ -694,10 +914,13 @@ def test_a_fighter_purchase_refreshes_the_complete_card_and_replays_once(
             "personal_activity": "",
         }
     )
+    initial = _equip_page(client, fighter)
+    data["recovery_key"] = initial["recoveryKey"]
     at = reverse("n26-equip-fighter-command", args=[fighter.pk])
     first = client.post(at, data)
     assert first.status_code == 200
-    page = first.json()["page"]
+    page = endpoint_result(first)["page"]
+    assert page["navigationKey"] == initial["navigationKey"]
     assert page["model"]["card"]["rating"] == 35
     gear = next(
         row for row in page["model"]["card"]["details"] if row["label"] == "Gear"

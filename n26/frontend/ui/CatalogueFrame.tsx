@@ -1,4 +1,11 @@
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+    Fragment,
+    useEffect,
+    useEffectEvent,
+    useMemo,
+    useState,
+    type ReactNode,
+} from "react";
 import cotton from "../generated/cotton.json";
 import {
     FilterMenu,
@@ -21,9 +28,18 @@ export type CatalogueSection<T> = {
     name: string;
     categories: Array<{ name: string; entries: T[] }>;
 };
+export type CatalogueFilters = {
+    query: string;
+    categories?: string[];
+    range?: [number, number];
+    maxPoints?: number;
+};
 export type CatalogueFrameProps<T extends CatalogueEntry> = {
+    initialFilters?: CatalogueFilters;
+    onFiltersChange?: (filters: CatalogueFilters) => void;
     scopeLabel: string;
     section: string;
+    onSectionChange?: (name: string) => void;
     priceFloor: number;
     priceCeiling: number;
     categories: string[];
@@ -45,13 +61,45 @@ const recipe = cotton.hireCatalogue;
 export function CatalogueFrame<T extends CatalogueEntry>(
     props: CatalogueFrameProps<T>,
 ) {
-    const [query, setQuery] = useState("");
-    const [categories, setCategories] = useState(props.categories);
-    const [range, setRange] = useState<[number, number]>([
-        props.priceFloor,
-        props.priceCeiling,
-    ]);
-    const [maxPoints, setMaxPoints] = useState(props.tradePointsCeiling ?? 0);
+    const previous = props.initialFilters;
+    const [query, setQuery] = useState(previous?.query ?? "");
+    const [categories, setCategories] = useState(
+        () =>
+            previous?.categories?.filter((name) =>
+                props.categoryOptions.includes(name),
+            ) ?? props.categories,
+    );
+    const [range, setRange] = useState<[number, number]>(() => {
+        const [low, high] = previous?.range ?? [
+            props.priceFloor,
+            props.priceCeiling,
+        ];
+        return low >= props.priceFloor && high <= props.priceCeiling
+            ? [low, high]
+            : [props.priceFloor, props.priceCeiling];
+    });
+    const [maxPoints, setMaxPoints] = useState(
+        Math.min(
+            previous?.maxPoints ?? Infinity,
+            props.tradePointsCeiling ?? 0,
+        ),
+    );
+    const reportFilters = useEffectEvent(() => {
+        props.onFiltersChange?.({
+            query,
+            categories:
+                categories.length === props.categories.length
+                    ? undefined
+                    : categories,
+            range:
+                range[0] === props.priceFloor && range[1] === props.priceCeiling
+                    ? undefined
+                    : range,
+            maxPoints:
+                maxPoints === props.tradePointsCeiling ? undefined : maxPoints,
+        });
+    });
+    useEffect(() => reportFilters(), [query, categories, range, maxPoints]);
     const [chosen, setChosen] = useState(props.section);
     const [reset, setReset] = useState(0);
     const [openCategories, setOpenCategories] = useState<
@@ -116,7 +164,9 @@ export function CatalogueFrame<T extends CatalogueEntry>(
     // Filtering down to one match must not replace the section navigation.
     const onlySection = allSections.length === 1 ? allSections[0] : null;
     const live = allSections.filter((section) => section.count > 0);
-    const active = live.find((section) => section.name === chosen) ?? live[0];
+    const selectedSection = props.onSectionChange ? props.section : chosen;
+    const active =
+        live.find((section) => section.name === selectedSection) ?? live[0];
     const visibleCategories =
         active?.categories.filter(
             (category) => category.selected && category.matches.length > 0,
@@ -157,12 +207,15 @@ export function CatalogueFrame<T extends CatalogueEntry>(
         );
     }
     function chooseSection(name: string) {
-        setChosen(name);
+        if (props.onSectionChange) props.onSectionChange(name);
+        else setChosen(name);
         const url = new URL(window.location.href);
         url.searchParams.set("section", name);
         window.history.replaceState(window.history.state, "", url);
     }
     useEffect(() => {
+        // A controlled catalogue restores its section with the page.
+        if (props.onSectionChange) return;
         const restore = () =>
             setChosen(
                 new URLSearchParams(window.location.search).get("section") ||
@@ -170,7 +223,7 @@ export function CatalogueFrame<T extends CatalogueEntry>(
             );
         window.addEventListener("popstate", restore);
         return () => window.removeEventListener("popstate", restore);
-    }, [props.section]);
+    }, [props.section, props.onSectionChange]);
     function stickyControls(strip: ReactNode) {
         return (
             <div
@@ -193,6 +246,11 @@ export function CatalogueFrame<T extends CatalogueEntry>(
                                         key={reset}
                                         label="Category"
                                         options={categoryOptions}
+                                        selected={
+                                            props.initialFilters
+                                                ? categories
+                                                : undefined
+                                        }
                                         onApply={setCategories}
                                     />
                                 )}

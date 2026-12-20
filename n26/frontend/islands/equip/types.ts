@@ -95,6 +95,7 @@ export type EquipProps = {
     displayHref: string;
     commandHref: string;
     recoveryKey: string;
+    navigationKey: string;
     signInHref: string;
 };
 export type EquipValues = {

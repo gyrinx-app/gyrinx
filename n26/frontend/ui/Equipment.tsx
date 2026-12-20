@@ -1,6 +1,6 @@
 import { useId } from "react";
 import cotton from "../generated/cotton.json";
-import { Button, ButtonLink, Icon } from "./index";
+import { Button, ButtonLink, Icon, Spinner } from "./index";
 import { ActionMenu } from "./ActionMenu";
 import { StatusText, Text } from "./Typography";
 import { linePayment, maxPayment, purchaseTotal } from "./equipmentPrice";
@@ -617,7 +617,13 @@ export function Tally({
 
 export function EquipmentRail({
     tabs,
+    onFollow,
+    pending,
+    disabled,
 }: {
+    onFollow?: (href: string) => void;
+    pending?: string;
+    disabled?: boolean;
     tabs: Array<{
         key: string;
         label: string;
@@ -628,19 +634,49 @@ export function EquipmentRail({
 }) {
     const recipe = cotton.equipmentRail;
     return (
-        <nav aria-label="Which list" className={recipe.root}>
-            {tabs.map((tab) => (
-                <a
-                    key={tab.key}
-                    href={tab.href}
-                    title={tab.title}
-                    aria-current={tab.current ? "page" : undefined}
-                    data-busy="off"
-                    className={tab.current ? recipe.active : recipe.inactive}
-                >
-                    {tab.label}
-                </a>
-            ))}
+        <nav
+            aria-label="Which list"
+            data-equip-lists=""
+            className={recipe.root}
+        >
+            {tabs.map((tab) => {
+                const loading =
+                    !!pending &&
+                    pending === new URL(tab.href, location.href).href;
+                return (
+                    <a
+                        key={tab.key}
+                        href={tab.href}
+                        title={tab.title}
+                        aria-disabled={disabled || undefined}
+                        aria-busy={loading || undefined}
+                        onClick={(event) => {
+                            if (
+                                !onFollow ||
+                                event.defaultPrevented ||
+                                event.button !== 0 ||
+                                event.metaKey ||
+                                event.ctrlKey ||
+                                event.shiftKey ||
+                                event.altKey ||
+                                event.currentTarget.origin !== location.origin
+                            )
+                                return;
+                            event.preventDefault();
+                            if (!disabled && !tab.current)
+                                onFollow(event.currentTarget.href);
+                        }}
+                        aria-current={tab.current ? "page" : undefined}
+                        data-busy="off"
+                        className={
+                            tab.current ? recipe.active : recipe.inactive
+                        }
+                    >
+                        {tab.label}
+                        {loading && <Spinner label={`Loading ${tab.label}`} />}
+                    </a>
+                );
+            })}
         </nav>
     );
 }

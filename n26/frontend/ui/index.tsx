@@ -2101,6 +2101,7 @@ export {
     CatalogueFrame,
     type CatalogueEntry,
     type CatalogueSection,
+    type CatalogueFilters,
 } from "./CatalogueFrame";
 
 export {

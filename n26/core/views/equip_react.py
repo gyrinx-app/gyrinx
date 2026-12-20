@@ -4,7 +4,7 @@ from urllib.parse import urlencode
 from uuid import uuid4
 
 from django.contrib import messages
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.middleware.csrf import get_token
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -46,6 +46,12 @@ from n26.core.views.permissions import (
     trade_points_href,
 )
 from n26.library.staged import sees_staged
+
+
+def _recovery_key(request, gang, miniature):
+    if miniature is not None:
+        return f"equip-fighter:{request.user.pk}:{miniature.pk}"
+    return f"equip-stash:{request.user.pk}:{gang.pk}"
 
 
 def equipment_read(request, gang, miniature=None, *, default_scope="", sheet=False):
@@ -195,9 +201,8 @@ def equipment_read(request, gang, miniature=None, *, default_scope="", sheet=Fal
         if miniature
         else reverse("n26-equip-stash-command", args=[gang.pk])
         + ("?return=sheet" if sheet else ""),
-        "recoveryKey": f"equip-fighter:{request.user.pk}:{miniature.pk}"
-        if miniature
-        else f"equip-stash:{request.user.pk}:{gang.pk}",
+        "recoveryKey": _recovery_key(request, gang, miniature),
+        "navigationKey": f"equip:{request.user.pk}:{gang.pk}",
         "signInHref": reverse("account_login")
         + "?"
         + urlencode(
@@ -240,7 +245,8 @@ def stash_command(request, pk):
     gang = _own_gang_or_404(request, pk)
     if request.GET.get("display") == "sheet":
         return _sheet_command(request, gang)
-    return equipment_command(request, gang)
+    _check_holder(request, gang)
+    return _equipment_command(request, gang)
 
 
 def _sheet_command(request, gang):
@@ -283,8 +289,16 @@ def _sheet_command(request, gang):
     )
 
 
-def equipment_command(request, gang, miniature=None):
-    sheet = miniature is None and request.GET.get("return") == "sheet"
+def _check_holder(request, gang, miniature=None):
+    data = request.POST
+    # Older tabs and retained requests predate the context check.
+    if "recovery_key" in data and data["recovery_key"] != _recovery_key(
+        request, gang, miniature
+    ):
+        raise Http404
+
+
+def _equipment_command(request, gang, miniature=None):
     data = request.POST
     action = data.get("action", "")
     path = (
@@ -308,17 +322,6 @@ def equipment_command(request, gang, miniature=None):
                 },
                 require_key=True,
             )
-        elif action == "tally" and miniature is not None:
-            from n26.core.model_card_commands import tally_step
-
-            result = tally_step(
-                gang,
-                request.user,
-                data.get("assignment", ""),
-                data,
-                require_key=True,
-                model_key=str(miniature.pk),
-            )
         elif action in {
             "sell",
             "refund",
@@ -335,19 +338,29 @@ def equipment_command(request, gang, miniature=None):
                 data,
                 include_staged=sees_staged(request.user),
                 require_key=True,
+                equip_holder=str(miniature.pk) if miniature else "stash",
             )
         else:
             raise UnavailableEquipment("Choose an equipment action again.")
     except UnavailableEquipment as error:
         return JsonResponse({"errors": {"__all__": [error.public_message]}}, status=422)
+    return _command_response(request, gang, miniature, action, result)
+
+
+def _command_response(request, gang, miniature, action, result):
+    data = request.POST
+    sheet = miniature is None and request.GET.get("return") == "sheet"
+    gang = _own_gang_or_404(request, gang.pk)
     if result.refused:
-        gang = _own_gang_or_404(request, gang.pk)
+        terminal = getattr(result, "terminal", False)
         return JsonResponse(
             {
-                "errors": {"__all__": [result.refused]},
+                "errors": {getattr(result, "field", "") or "__all__": [result.refused]},
                 "page": equipment_read(request, gang, miniature, sheet=sheet),
+                "requestKey": data.get("request_key", ""),
+                "terminal": terminal,
             },
-            status=409 if result.conflict else 422,
+            status=409 if result.conflict or terminal else 422,
         )
     question = result.confirmation if action == "buy" else None
     if question is None:
@@ -361,7 +374,6 @@ def equipment_command(request, gang, miniature=None):
             counter_feedback(request, gang, result)
         else:
             owned_feedback(request, result)
-    gang = _own_gang_or_404(request, gang.pk)
     return JsonResponse(
         {
             "outcome": "confirmation" if question is not None else "completed",
@@ -395,4 +407,25 @@ def fighter_command(request, pk):
             {"error": "Sign in again to change this equipment."}, status=401
         )
     miniature = _own_miniature_or_404(request, pk)
-    return equipment_command(request, miniature.gang, miniature)
+    gang = miniature.gang
+    _check_holder(request, gang, miniature)
+    data = request.POST
+    if data.get("action") == "tally":
+        from n26.core.model_card_commands import tally_step
+
+        try:
+            result = tally_step(
+                gang,
+                request.user,
+                data.get("assignment", ""),
+                data,
+                require_key=True,
+                model_key=str(miniature.pk),
+                settle_unavailable="recovery_key" in data,
+            )
+        except UnavailableEquipment as error:
+            return JsonResponse(
+                {"errors": {"__all__": [error.public_message]}}, status=422
+            )
+        return _command_response(request, gang, miniature, "tally", result)
+    return _equipment_command(request, gang, miniature)

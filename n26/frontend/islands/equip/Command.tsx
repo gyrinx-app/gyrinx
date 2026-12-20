@@ -3,7 +3,7 @@ import {
     SaleAccessories,
 } from "../../ui/EquipmentDecisions";
 import { replacementPrice } from "../../ui/equipmentPrice";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useLayoutEffect } from "react";
 import { fieldErrors } from "../../http/command";
 import {
     Text,
@@ -29,6 +29,7 @@ import {
     type EquipProps,
 } from "./types";
 import { isEquipOutcome, isEquipPage } from "./validate";
+import { sameHolder } from "./equipmentRead";
 
 function keys(raw: string): string[] {
     try {
@@ -71,6 +72,7 @@ export function Command({
         null,
     );
     const [showDialog, setShowDialog] = useState(false);
+    const [terminal, setTerminal] = useState(false);
     const [pendingNotice, setPendingNotice] = useState("");
     const form = useWorkflowForm({
         values: draft?.values ?? blankValues(page),
@@ -81,7 +83,10 @@ export function Command({
         optionalRecoveryFields: ["display_details", "change", "dismissed"],
         interpret(status, data) {
             if (status === 200 && isEquipOutcome(data)) {
-                if (data.requestKey !== currentValues.current.request_key)
+                if (
+                    data.requestKey !== currentValues.current.request_key ||
+                    !sameHolder(page, data.page)
+                )
                     return null;
                 if (data.confirmation) {
                     const carry = new URLSearchParams(data.confirmation.carry);
@@ -114,11 +119,26 @@ export function Command({
                 (status === 409 || status === 422) &&
                 fieldErrors(data.errors)
             ) {
+                if (
+                    data.requestKey !== undefined &&
+                    data.requestKey !== currentValues.current.request_key
+                )
+                    return null;
                 if (data.page !== undefined) {
-                    if (!isEquipPage(data.page)) return null;
+                    if (!isEquipPage(data.page) || !sameHolder(page, data.page))
+                        return null;
                     onPage(data.page);
                 }
-                return { kind: "invalid", errors: data.errors };
+                const settled =
+                    data.terminal === true &&
+                    !!data.page &&
+                    data.requestKey === currentValues.current.request_key;
+                setTerminal(settled);
+                return {
+                    kind: "invalid",
+                    errors: data.errors,
+                    terminal: settled,
+                };
             }
             return null;
         },
@@ -138,7 +158,7 @@ export function Command({
         }
     }, [destination, values.to, frozen]);
     currentValues.current = values;
-    useEffect(() => {
+    useLayoutEffect(() => {
         onFrozen(frozen);
     }, [frozen, onFrozen]);
     useEffect(() => {
@@ -189,8 +209,10 @@ export function Command({
         dialog?.submit_label ||
         (values.action === "buy" ? "Buy" : "Save");
     const canSubmit = uncertain || !dialog || !!dialog.submit_label;
-    const change = (name: keyof typeof values, value: string) =>
+    const change = (name: keyof typeof values, value: string) => {
+        form.clearFieldError(name);
         setValues((previous) => ({ ...previous, [name]: value }));
+    };
     const hasStashDestination =
         dialog?.kind === "reassign" &&
         !!page.model &&
@@ -230,6 +252,9 @@ export function Command({
         if (dialog.kind === "reassign" && values.to === "stash")
             details.push("To: stash");
     }
+    const context = (
+        <input type="hidden" name="recovery_key" value={page.recoveryKey} />
+    );
     if (inlineCommand)
         return (
             <form
@@ -244,6 +269,7 @@ export function Command({
                     name="csrfmiddlewaretoken"
                     value={page.csrfToken}
                 />
+                {context}
                 {Object.entries(values).map(([name, value]) => (
                     <input key={name} type="hidden" name={name} value={value} />
                 ))}
@@ -252,15 +278,21 @@ export function Command({
     return (
         <Dialog
             title={
-                uncertain
-                    ? `Confirm earlier change: ${values.display_name || "equipment"}`
-                    : recovered
-                      ? `Review earlier change: ${values.display_name || "equipment"}`
-                      : question?.title ||
-                        dialog?.title ||
-                        `${values.action === "buy" ? "Buy" : "Change"} ${values.display_name}`
+                terminal
+                    ? "Equipment changed"
+                    : uncertain
+                      ? `Confirm earlier change: ${values.display_name || "equipment"}`
+                      : recovered
+                        ? `Review earlier change: ${values.display_name || "equipment"}`
+                        : question?.title ||
+                          dialog?.title ||
+                          `${values.action === "buy" ? "Buy" : "Change"} ${values.display_name}`
             }
-            lead={question?.lead ?? dialog?.lead}
+            lead={
+                terminal
+                    ? values.display_name
+                    : (question?.lead ?? dialog?.lead)
+            }
             onSubmit={form.save}
             pending={frozen}
             onDismiss={() => {
@@ -277,6 +309,7 @@ export function Command({
                 name="csrfmiddlewaretoken"
                 value={page.csrfToken}
             />
+            {context}
             {Object.entries(values).map(([name, value]) => (
                 <input
                     key={name}
@@ -304,7 +337,8 @@ export function Command({
             )}
             {queueNotice && <p role="alert">{queueNotice}</p>}
             <fieldset
-                disabled={frozen}
+                hidden={terminal}
+                disabled={frozen || terminal}
                 className="min-w-0 space-y-4 empty:hidden"
             >
                 {recovered && (
@@ -471,10 +505,15 @@ export function Command({
                                 <Field
                                     label="Accessory"
                                     htmlFor={`${id}-accessory`}
+                                    errors={form.errors.accessory}
                                 >
                                     <NativeSelect
                                         id={`${id}-accessory`}
                                         aria-label="Accessory"
+                                        aria-invalid={
+                                            !!form.errors.accessory?.length ||
+                                            undefined
+                                        }
                                         value={values.accessory}
                                         onChange={(event) =>
                                             change(
@@ -534,11 +573,18 @@ export function Command({
                     <p>Retry this change to confirm its result.</p>
                 )}
             </fieldset>
-            <FormActions>
+            <FormActions
+                issueCount={
+                    Object.entries(form.errors).filter(
+                        ([name, errors]) =>
+                            name !== "__all__" && errors.length > 0,
+                    ).length
+                }
+            >
                 <Button variant="ghost" disabled={frozen} onClick={onDismiss}>
-                    Cancel
+                    {terminal ? "Close" : "Cancel"}
                 </Button>
-                {hasStashDestination && (
+                {!terminal && hasStashDestination && (
                     <Button
                         busy={pending && movingToStash}
                         disabled={frozen}
@@ -547,7 +593,7 @@ export function Command({
                         To the stash
                     </Button>
                 )}
-                {canSubmit && (
+                {!terminal && canSubmit && (
                     <Button
                         type={chooseDestination ? "button" : "submit"}
                         onClick={

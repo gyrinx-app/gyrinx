@@ -137,6 +137,7 @@ export function isEquipPage(value: unknown): value is EquipProps {
         "displayHref",
         "commandHref",
         "recoveryKey",
+        "navigationKey",
         "signInHref",
         "tradePointsHref",
     ];
@@ -228,6 +229,8 @@ export function isEquipPage(value: unknown): value is EquipProps {
                 [tab.key, tab.label, tab.title, tab.href].every(
                     (text) => typeof text === "string",
                 ) &&
+                typeof tab.href === "string" &&
+                sameOrigin(tab.href) &&
                 typeof tab.current === "boolean",
         )
     )

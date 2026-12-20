@@ -149,7 +149,7 @@ def test_a_rolled_back_counter_step_leaves_no_receipt(
 
 
 def test_native_and_json_retries_share_the_same_counter_command(
-    client, gang, fighter, counter
+    client, gang, fighter, counter, endpoint_result
 ):
     client.force_login(gang.owner)
     data = step()
@@ -158,15 +158,56 @@ def test_native_and_json_retries_share_the_same_counter_command(
     data.update({"action": "tally", "assignment": str(counter.pk)})
     replay = client.post(reverse("n26-equip-fighter-command", args=[fighter.pk]), data)
     assert replay.status_code == 200
-    assert replay.json()["outcome"] == "completed"
+    result = endpoint_result(replay)
+    assert result["outcome"] == "completed"
     assert CounterValue.objects.get(assignment=counter).value == 1
     assert EquipReceipt.objects.filter(gang=gang).count() == 1
     shown = next(
         row
-        for row in replay.json()["page"]["model"]["card"]["details"]
+        for row in result["page"]["model"]["card"]["details"]
         if row["label"] == "Marks"
     )
     assert shown["parts"][0]["value"] == 1
+    assert_reconciled(gang)
+
+
+def test_equip_stash_does_not_accept_a_fighter_counter_step(client, gang, counter):
+    client.force_login(gang.owner)
+    data = step()
+    data.update({"action": "tally", "assignment": str(counter.pk)})
+    reply = client.post(reverse("n26-equip-stash-command", args=[gang.pk]), data)
+    assert reply.status_code == 422
+    assert not EquipReceipt.objects.filter(gang=gang).exists()
+    assert not CounterValue.objects.filter(assignment=counter, value=1).exists()
+    assert_reconciled(gang)
+
+
+def test_an_equip_step_on_a_removed_counter_has_a_final_receipt(
+    client, gang, fighter, counter
+):
+    client.force_login(gang.owner)
+    page = client.get(reverse("n26-equip-fighter-display", args=[fighter.pk])).json()[
+        "page"
+    ]
+    data = step()
+    data.update(
+        {
+            "action": "tally",
+            "assignment": str(counter.pk),
+            "recovery_key": page["recoveryKey"],
+        }
+    )
+    remove(counter)
+    for _ in range(2):
+        response = client.post(page["commandHref"], data)
+        assert response.status_code == 409
+        result = response.json()
+        assert result["terminal"] and result["requestKey"] == data["request_key"]
+        assert result["page"]["recoveryKey"] == page["recoveryKey"]
+    assert EquipReceipt.objects.filter(gang=gang).count() == 1
+    assert not LedgerEvent.objects.filter(
+        gang=gang, kind=LedgerEvent.Kind.TALLIED
+    ).exists()
     assert_reconciled(gang)
 
 
