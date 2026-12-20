@@ -486,6 +486,9 @@ def _prefetch_present(rows, paths):
     """
     from django.db.models import prefetch_related_objects
 
+    if not rows:
+        return
+
     by_field = {}
     for path in paths:
         lookup = path if isinstance(path, str) else path.prefetch_through
@@ -1224,18 +1227,12 @@ def build_modifier_index(assignables, max_depth=3):
         "requires_companions__for_each",
         "requires_companions__of",
         *(f"allows_at_most__{name}" for name in COUNTABLE_FIELDS),
-        *(f"adds_assignable__{name}" for name in GRANTABLE_FIELDS),
-        # A granted slot's starting pick is also a modifier carrier.
-        "adds_assignable__with_pick",
-        *(f"removes_assignable__{name}" for name in GRANTABLE_FIELDS),
         "changes_stat__stat",
         "action_credit_bonus__action",
         "action_limit_bonus__action",
         "contributes_to_counter__counter",
         "contributes_to_counter__per_counter",
         "excludes_campaign_assets__asset_type",
-        "adds_assignable__asset__asset_type",
-        "removes_assignable__asset__asset_type",
     )
     #: Reverse condition relations require prefetches; select_related
     #: cannot load them for query-free scope evaluation.
@@ -1252,19 +1249,24 @@ def build_modifier_index(assignables, max_depth=3):
         "targets_miniature__has_status",
         "targets_gang__has_gang_pickable__pickables",
         "targets_weapons__has_traits__traits",
-        # Granted slots need their type and picklist loaded before computation
-        # and picker rendering.
-        "adds_assignable__slot__slot_type",
-        "adds_assignable__slot__picklist",
-        "adds_assignable__action__usable_by_profile_types",
-        "adds_assignable__action__usable_by_subtypes",
-        "adds_assignable__action__usable_by_profiles",
         "targets_weapons__in_categories__categories",
         "targets_weapons__is_one_of__weapons",
+    )
+    # Grants and removals each name a single content kind. Only follow
+    # relations of the kinds present, just as for stored assignments.
+    grantable = (*GRANTABLE_FIELDS, "asset__asset_type")
+    grants = (
+        *grantable,
+        "with_pick",
+        "slot__slot_type",
+        "slot__picklist",
+        "action__usable_by_profile_types",
+        "action__usable_by_subtypes",
+        "action__usable_by_profiles",
         # Load profiles and printed values for granted weapons before compute.
-        "adds_assignable__weapon__profiles__traits",
-        "adds_assignable__weapon__profiles__statline__stats__statline_type_stat__stat",
-        "adds_assignable__weapon__statline_type__stats__stat",
+        "weapon__profiles__traits",
+        "weapon__profiles__statline__stats__statline_type_stat__stat",
+        "weapon__statline_type__stats__stat",
     )
 
     index = ModifierIndex()
@@ -1284,6 +1286,14 @@ def build_modifier_index(assignables, max_depth=3):
 
         attached, instances = _attachments(by_model)
         _prefetch_present(instances, (*related, *also_prefetch))
+        _prefetch_present(
+            [m.adds_assignable for m in instances if m.adds_assignable_id],
+            grants,
+        )
+        _prefetch_present(
+            [m.removes_assignable for m in instances if m.removes_assignable_id],
+            grantable,
+        )
 
         granted = []
         for things in by_model.values():
