@@ -91,7 +91,7 @@ export function BattleScreens(initial: BattleScreen) {
             if (!visit.edit) setVisit({ target, edit: true });
         } else replaceAddress(visit.edit ? target.editHref : target.href);
     });
-    useEffect(() => {
+    useLayoutEffect(() => {
         window.addEventListener("popstate", duringRead);
         return () => window.removeEventListener("popstate", duringRead);
     }, []);

@@ -6,6 +6,7 @@ import {
     waitFor,
     within,
 } from "@testing-library/react";
+import { Profiler } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { BattleScreens } from "./BattleScreens";
 import type { BattlePage } from "./battle";
@@ -307,6 +308,52 @@ test("a stale edit keeps the draft until review and uses new signed values", asy
     expect(new FormData(form()).get("request_key")).toBe("another");
     expect(sessionStorage.getItem(edit.recoveryKey)).toBeNull();
 });
+
+test.each(["Back", "Forward"])(
+    "%s works as soon as the destination heading has focus",
+    async (direction) => {
+        const back = direction === "Back";
+        history.replaceState({}, "", back ? href : action);
+        request.mockImplementation(async (url) =>
+            json(url === href ? page : edit),
+        );
+        let moved = false;
+        render(
+            <Profiler
+                id="battle"
+                onRender={() => {
+                    const heading = document.activeElement;
+                    if (
+                        moved ||
+                        heading?.tagName !== "H1" ||
+                        heading.textContent !==
+                            (back ? "Edit battle" : page.title)
+                    )
+                        return;
+                    // Browser navigation is available as soon as the new screen is visible.
+                    moved = true;
+                    history.replaceState(
+                        { htmx: false },
+                        "",
+                        back ? href : action,
+                    );
+                    window.dispatchEvent(new PopStateEvent("popstate"));
+                }}
+            >
+                <BattleScreens {...(back ? page : edit)} />
+            </Profiler>,
+        );
+        if (back) fireEvent.click(link());
+        else visit(href);
+        await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+        expect(moved).toBe(true);
+        await expectHeader(back ? page.title : "Edit battle");
+        expect(location.pathname).toBe(back ? href : action);
+        expect(request.mock.calls.map(([url]) => url)).toEqual(
+            back ? [action, href] : [href, action],
+        );
+    },
+);
 
 test("Back keeps the draft for Forward and Cancel clears it", async () => {
     request.mockImplementation(async (url) => json(url === href ? page : edit));
