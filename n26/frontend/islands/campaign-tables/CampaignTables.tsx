@@ -1,18 +1,14 @@
 import { useState } from "react";
 import { fieldErrors, type FormErrors } from "../../http/command";
+import { CommandActions } from "../../ui/CommandFormPage";
 import {
     Alert,
     Breadcrumbs,
-    Button,
     ButtonLink,
     CheckboxCard,
-    Divider,
-    FieldErrorSummary,
-    FormActions,
     FormSection,
-    Icon,
     InlineGroup,
-    Link,
+    Stack,
     Text,
     UserLink,
     WorkflowPage,
@@ -45,7 +41,6 @@ type Section = {
     title: string;
     intro: string;
     legend: string;
-    manageLabel: string;
     ticksHelp: string;
     empty: string;
     included: string;
@@ -70,7 +65,7 @@ export type CampaignTablesProps = {
     createHref: string;
     createLabel: string;
     sections: Section[];
-    emptyState: { title: string; body: string } | null;
+    emptyState: { title: string; body: string; addHref: string } | null;
 };
 
 function interpret(
@@ -97,16 +92,12 @@ export function CampaignTables({
         onNavigate,
         interpret,
     });
-    const {
-        values,
-        errors,
-        pending,
-        uncertain,
-        notice,
-        summary,
-        hasErrors,
-        save,
-    } = form;
+    const { values, pending, uncertain, save } = form;
+    const submitLabel = uncertain
+        ? "Retry save"
+        : props.sections.some((section) => section.offered.length > 0)
+          ? props.submitLabel
+          : "";
     const stored = form.recoveredSubmission
         ? form.recoveredSubmission.body.getAll("open")
         : null;
@@ -117,6 +108,7 @@ export function CampaignTables({
     const selected = new Set(picked ?? stored ?? initial);
 
     function toggle(value: string, checked: boolean) {
+        form.clearFieldError("open");
         setPicked((current) => {
             const next = new Set(current ?? stored ?? initial);
             if (checked) next.add(value);
@@ -143,33 +135,39 @@ export function CampaignTables({
                 />
             }
             actions={
-                <InlineGroup>
-                    <ButtonLink href={props.manageHref} size="sm">
-                        Manage tables
-                    </ButtonLink>
+                props.emptyState ? (
                     <ButtonLink
-                        href={props.createHref}
+                        href={props.emptyState.addHref}
                         size="sm"
-                        variant="primary"
+                        variant={submitLabel ? "default" : "primary"}
                     >
-                        {props.createLabel}
+                        Add asset type
                     </ButtonLink>
-                </InlineGroup>
+                ) : (
+                    <InlineGroup>
+                        <ButtonLink href={props.manageHref} size="sm">
+                            Manage tables
+                        </ButtonLink>
+                        <ButtonLink
+                            href={props.createHref}
+                            size="sm"
+                            variant={submitLabel ? "default" : "primary"}
+                        >
+                            {props.createLabel}
+                        </ButtonLink>
+                    </InlineGroup>
+                )
             }
             footer={
-                <FormActions>
-                    <ButtonLink href={props.cancelUrl} variant="ghost">
-                        {props.cancelLabel}
-                    </ButtonLink>
-                    <Button
-                        type="submit"
-                        variant={props.submitVariant}
-                        busy={pending}
-                        disabled={pending}
-                    >
-                        {uncertain ? "Retry save" : props.submitLabel}
-                    </Button>
-                </FormActions>
+                <CommandActions
+                    workflow={form}
+                    variant={props.submitVariant}
+                    cancelUrl={props.cancelUrl}
+                    cancelLabel={
+                        submitLabel ? props.cancelLabel : "Back to campaign"
+                    }
+                    submitLabel={submitLabel}
+                />
             }
         >
             <input
@@ -182,19 +180,7 @@ export function CampaignTables({
                 name="request_key"
                 value={values.request_key}
             />
-            {hasErrors && (
-                <FieldErrorSummary
-                    ref={summary}
-                    aria-label="Save errors"
-                    messages={[
-                        errors.__all__,
-                        errors.request_key,
-                        errors.open,
-                        notice,
-                    ]}
-                />
-            )}
-            <fieldset disabled={form.frozen} className="contents">
+            <Stack as="fieldset" spacing="roomy" disabled={form.frozen}>
                 {props.emptyState && (
                     <Alert
                         tone="info"
@@ -205,10 +191,14 @@ export function CampaignTables({
                     </Alert>
                 )}
                 {props.sections.map((section) => (
-                    <FormSection key={section.id} boxed title={section.title}>
-                        <Text variant="muted">{section.intro}</Text>
+                    <FormSection
+                        key={section.id}
+                        boxed
+                        title={section.title}
+                        description={section.intro}
+                    >
                         {section.given.length > 0 && (
-                            <div className="flex flex-col gap-2">
+                            <Stack spacing="compact">
                                 {section.given.map((table) => (
                                     <div
                                         key={table.id}
@@ -231,7 +221,7 @@ export function CampaignTables({
                                         </Text>
                                     </div>
                                 ))}
-                            </div>
+                            </Stack>
                         )}
                         {section.offered.length > 0 ? (
                             <fieldset className="min-w-0">
@@ -245,7 +235,7 @@ export function CampaignTables({
                                 <Text variant="muted" className="mb-2">
                                     {section.ticksHelp}
                                 </Text>
-                                <div className="flex flex-col gap-2">
+                                <Stack spacing="compact">
                                     {section.offered.map((table) => (
                                         <CheckboxCard
                                             key={table.value}
@@ -261,15 +251,7 @@ export function CampaignTables({
                                             }
                                         />
                                     ))}
-                                </div>
-                                <Divider className="my-3" />
-                                <Link
-                                    href={props.manageHref}
-                                    className="inline-flex items-center gap-1"
-                                    trailing={<Icon name="arrow-right" />}
-                                >
-                                    {section.manageLabel}
-                                </Link>
+                                </Stack>
                             </fieldset>
                         ) : (
                             section.given.length === 0 && (
@@ -280,7 +262,7 @@ export function CampaignTables({
                         )}
                     </FormSection>
                 ))}
-            </fieldset>
+            </Stack>
         </WorkflowPage>
     );
 }

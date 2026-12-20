@@ -400,7 +400,6 @@ def _tables_props(request, campaign):
                     f"unclaimed {plural}."
                 ),
                 "legend": f"Optional {label} tables",
-                "manageLabel": f"Manage {label} tables",
                 "ticksHelp": (
                     "Tick a table to make it available to every gang. Untick to "
                     f"withdraw it. {asset_type.plural} already rolled stay in the "
@@ -440,12 +439,12 @@ def _tables_props(request, campaign):
             if holding == ["Territory"]
             else "Available tables"
         ),
-        lead=_tables_lead(asset_types),
+        lead=_tables_lead(asset_types) if offered else "",
         action=_tables_url(campaign),
         submit_label="Save",
         cancel_url=_assets_anchor(campaign),
     )
-    page["submitVariant"] = "primary"
+    page["submitVariant"] = "success"
     page["manageHref"] = _manage_tables_url(campaign)
     page["createHref"] = reverse("n26-campaign-new-table", args=[campaign.pk])
     page["createLabel"] = "Create table"
@@ -454,11 +453,16 @@ def _tables_props(request, campaign):
         None
         if sections
         else {
-            "title": "No tables possible",
+            "title": "No transferable asset types"
+            if asset_types
+            else "No asset types yet",
             "body": (
-                f"Every asset type in {campaign.campaign_type} is inherent. "
-                "Each gang has its own assets, so there is nothing to roll for."
-            ),
+                "Each gang has its own inherent assets. "
+                "Add a transferable asset type to use tables."
+            )
+            if asset_types
+            else "Add a transferable asset type, such as territories, to use tables.",
+            "addHref": reverse("n26-campaign-add-asset-type", args=[campaign.pk]),
         }
     )
     page["breadcrumbs"] = _trail(campaign, ("Tables", ""))
