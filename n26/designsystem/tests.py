@@ -239,6 +239,7 @@ class TestTheReactMarks:
         for link in links:
             name = link.code.get_text()
             component = catalog.REACT_COMPONENTS[name]
+            assert link["id"] == name
             assert link["href"] == f"/n26/design/c/{component.slug}/#{name}"
         assert page.select_one("#ReorderItem")
         assert set(catalog.standalone_react_names()) == {
@@ -279,7 +280,9 @@ class TestTheReactMarks:
         page = BeautifulSoup(reader.get("/n26/design/c/button/").content, "html.parser")
         nav = page.select_one('[data-react-name="gallery-nav"]')
         props = json.loads(page.find(id=nav["data-react-props"]).string)
-        assert any(link["label"] == "BulkSelection" for link in props["standalone"])
+        assert [link["label"] for link in props["standalone"]] == (
+            catalog.standalone_react_names()
+        )
         button = next(
             item
             for level in props["levels"]
@@ -1163,8 +1166,22 @@ class TestVisualGallery:
         seen = [demo.react_example for item in COMPONENTS for demo in item.react_demos]
         assert files and sorted(seen) == sorted(files)
 
-    def test_react_component_has_its_own_page_without_a_cotton_template(self, reader):
-        path = "/n26/design/c/filter-form/"
+    @pytest.mark.parametrize(
+        ("slug", "demo", "exports"),
+        [
+            ("filter-form", "search-and-filter", ("FilterForm", "FilterChoice")),
+            ("bulk-selection", "campaign-assets", ("BulkSelection",)),
+            (
+                "counter-adjustment",
+                "at-the-minimum",
+                ("CounterAdjustment", "CounterChangeField"),
+            ),
+        ],
+    )
+    def test_react_component_has_its_own_page_without_a_cotton_template(
+        self, reader, slug, demo, exports
+    ):
+        path = f"/n26/design/c/{slug}/"
         response = reader.get(path)
         assert response.status_code == 200
         page = BeautifulSoup(response.content, "html.parser")
@@ -1173,13 +1190,13 @@ class TestVisualGallery:
         assert not page.select(
             "#api, a[href='#api'], a[href*='cotton='], a[href*='compare=1']"
         )
-        assert page.select_one("#FilterForm")
-        assert page.select_one("#FilterChoice")
-        assert page.select_one(
-            "#demo-search-and-filter [data-react-name='gallery-examples']"
-        )
-        assert reader.get(path, {"cotton": "search-and-filter"}).status_code == 404
-        (group,) = self.groups(reader, component="filter-form")
+        for name in exports:
+            assert page.select_one(f"#react-api #{name}")
+            assert name not in catalog.standalone_react_names()
+            assert catalog.REACT_COMPONENTS[name].slug == slug
+        assert page.select_one(f"#demo-{demo} [data-react-name='gallery-examples']")
+        assert reader.get(path, {"cotton": demo}).status_code == 404
+        (group,) = self.groups(reader, component=slug)
         assert group["entries"]
         for entry in group["entries"]:
             (example,) = entry["examples"]
@@ -1187,8 +1204,6 @@ class TestVisualGallery:
             preview = reader.get(example["preview"])
             assert preview.status_code == 200
             assert b"gallery-examples" in preview.content
-        assert "FilterForm" not in catalog.standalone_react_names()
-        assert catalog.REACT_COMPONENTS["FilterChoice"].slug == "filter-form"
 
     def test_a_react_example_can_stand_alone(self, reader):
         path = "/n26/design/c/search-bar/"
