@@ -489,11 +489,19 @@ def _prefetch_present(rows, paths):
     by_field = {}
     for path in paths:
         lookup = path if isinstance(path, str) else path.prefetch_through
-        by_field.setdefault(lookup.partition("__")[0], []).append(path)
-    for name, lookups in by_field.items():
+        name, _, child = lookup.partition("__")
+        direct, nested = by_field.setdefault(name, ([], []))
+        (nested if child else direct).append(path)
+    for name, (direct, nested) in by_field.items():
         present = [row for row in rows if getattr(row, f"{name}_id") is not None]
-        if present:
-            prefetch_related_objects(present, *lookups)
+        if not present:
+            continue
+        # Some modifiers arrive with a joined scope and others without.
+        # In one pass Django only descends into the scopes it just fetched,
+        # leaving conditions on the joined scopes to load one at a time.
+        prefetch_related_objects(present, *direct)
+        if nested:
+            prefetch_related_objects(present, *nested)
 
 
 def hydrate_rows(rows, with_statlines=False, with_options=False):
