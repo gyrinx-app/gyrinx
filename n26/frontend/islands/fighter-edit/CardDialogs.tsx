@@ -11,6 +11,7 @@ import {
     RadioCard,
     RadioCards,
     RatingBaseline,
+    SaveOnEnter,
     StatusText,
     Text,
 } from "../../ui";
@@ -252,6 +253,10 @@ export function EquipmentEditor({
         data.kind === "rechoose" ? replacementPrice(data, selection) : null;
     const reassign = data.kind === "reassign" && !data.weapons?.length;
     const moveToModel = reassign && !!data.models.length;
+    const variant =
+        data.submit_variant === "danger" || data.submit_variant === "primary"
+            ? data.submit_variant
+            : "success";
     const destination =
         data.kind === "detach"
             ? "held"
@@ -265,31 +270,31 @@ export function EquipmentEditor({
             {...state}
             actions={
                 <>
-                    {data.submit_label && (!reassign || moveToModel) && (
-                        <Button
-                            type="submit"
-                            name="to"
-                            value={destination}
-                            variant={
-                                data.submit_variant === "danger"
-                                    ? "danger"
-                                    : "success"
-                            }
-                            disabled={state.blocked}
-                            busy={!!state.pending && state.pending !== "stash"}
-                        >
-                            {data.submit_label}
-                        </Button>
+                    {moveToModel && data.submit_label && (
+                        <SaveOnEnter name="to" value="model" />
                     )}
                     {reassign && (
                         <Button
                             type="submit"
                             name="to"
                             value="stash"
+                            variant={moveToModel ? "default" : variant}
                             disabled={state.blocked}
                             busy={state.pending === "stash"}
                         >
                             To the stash
+                        </Button>
+                    )}
+                    {data.submit_label && (!reassign || moveToModel) && (
+                        <Button
+                            type="submit"
+                            name="to"
+                            value={destination}
+                            variant={variant}
+                            disabled={state.blocked}
+                            busy={!!state.pending && state.pending !== "stash"}
+                        >
+                            {data.submit_label}
                         </Button>
                     )}
                 </>

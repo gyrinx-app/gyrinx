@@ -682,6 +682,7 @@ test("fighter equipment can move directly to the stash when another model is off
                 kind: "reassign",
                 title: "Move Autogun",
                 submit_label: "Move",
+                submit_variant: "primary",
                 models: [{ key: "rook", name: "Rook" }],
             }}
         />,
@@ -690,7 +691,16 @@ test("fighter equipment can move directly to the stash when another model is off
         (screen.getByRole("combobox", { name: "To" }) as HTMLSelectElement)
             .value,
     ).toBe("rook");
-    await userEvent.click(screen.getByRole("button", { name: "To the stash" }));
+    const actions = within(screen.getByRole("dialog"));
+    expect(
+        actions.getAllByRole("button").map((button) => button.textContent),
+    ).toEqual(["Cancel", "To the stash", "Move"]);
+    expect(actions.getByRole("button", { name: "Move" }).className).toContain(
+        "n26-button-primary",
+    );
+    await userEvent.click(
+        actions.getByRole("button", { name: "To the stash" }),
+    );
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
     expect(Object.fromEntries(fetcher.mock.calls[0][1].body)).toMatchObject({
         action: "reassign",
@@ -786,6 +796,45 @@ test.each([
         );
     },
 );
+
+test("retrying a stash move shows progress on Retry change", async () => {
+    let finish!: (response: Response) => void;
+    const fetcher = vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError("lost"))
+        .mockImplementationOnce(
+            () =>
+                new Promise<Response>((resolve) => {
+                    finish = resolve;
+                }),
+        );
+    vi.stubGlobal("fetch", fetcher);
+    render(
+        <Equip
+            {...page}
+            model={model}
+            dialog={{
+                ...sell,
+                kind: "reassign",
+                title: "Move Autogun",
+                submit_label: "Move",
+                submit_variant: "primary",
+                models: [{ key: "rook", name: "Rook" }],
+            }}
+        />,
+    );
+    const stash = screen.getByRole("button", { name: "To the stash" });
+    await userEvent.click(stash);
+    const retry = await screen.findByRole("button", { name: "Retry change" });
+    await userEvent.click(retry);
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+    expect(retry.getAttribute("aria-busy")).toBe("true");
+    expect(stash.getAttribute("aria-busy")).toBeNull();
+    const original = fetcher.mock.calls[0][1].body;
+    expect([...fetcher.mock.calls[1][1].body]).toEqual([...original]);
+    await act(async () => finish(completed(original.get("request_key"))));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
 
 test.each(["stash", "model"])(
     "a lost %s move restores the clicked destination rather than a fresh model pick",
