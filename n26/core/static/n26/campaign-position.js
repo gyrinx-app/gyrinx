@@ -2,17 +2,26 @@
 // restore the scroll offset while the server-rendered table host is still empty.
 (() => {
     const selector = '[data-react-name="campaign-gangs"]';
-    const detailsSelector = "#campaign-overview details";
+    // Each disclosure owns a stable host. The post-cycle table also renders
+    // without a disclosure when only a single gang needs attention.
+    const details = () =>
+        document.getElementById("n26-campaign-figures")?.closest("details");
+    const postCycle = () =>
+        document.getElementById("post-cycle")?.closest("details");
     const navigation = performance.getEntriesByType("navigation")[0]?.type;
     const saved =
         navigation === "back_forward" ? history.state?.campaignLayout : null;
-    if (saved?.detailsOpen) {
+    if (saved) {
         // Some browsers close native disclosures on Back.
         document.addEventListener(
             "readystatechange",
             () => {
-                const details = document.querySelector(detailsSelector);
-                if (details) details.open = true;
+                const info = details();
+                const sequence = postCycle();
+                if (info && typeof saved.detailsOpen === "boolean")
+                    info.open = saved.detailsOpen;
+                if (sequence && typeof saved.postCycleOpen === "boolean")
+                    sequence.open = saved.postCycleOpen;
             },
             { once: true },
         );
@@ -56,23 +65,33 @@
         )
             return;
         const host = document.querySelector(selector);
-        const detailsOpen = Boolean(
-            document.querySelector(detailsSelector)?.open,
-        );
+        const detailsOpen = details()?.open;
+        const postCycleOpen = postCycle()?.open;
         const height = host?.querySelector("table")
             ? host.getBoundingClientRect().height
             : 0;
-        if (!detailsOpen && !height && !history.state?.campaignLayout) return;
+        if (
+            !detailsOpen &&
+            postCycleOpen === undefined &&
+            !height &&
+            !history.state?.campaignLayout
+        )
+            return;
+        // Once the reader leaves from a section below the post-cycle handoff,
+        // its fragment would send WebKit back to the table and reopen it.
+        const staleFragment = location.hash === "#post-cycle";
         history.replaceState(
             {
                 ...history.state,
                 campaignLayout: {
                     detailsOpen,
+                    postCycleOpen,
                     width: window.innerWidth,
                     height,
                 },
             },
             "",
+            staleFragment ? location.pathname + location.search : location.href,
         );
     });
 

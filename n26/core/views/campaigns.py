@@ -224,6 +224,8 @@ def campaign(request, pk):
 
     cycle_summary = dashboard_summary(found, request.user)
     setup = setup_checklist(found, sheet, players, cycle_summary, actor=request.user)
+    if setup is not None:
+        setup["insideDetails"] = setup["completed"] == len(setup["items"])
     cycle_start_format = "j M Y"
     if cycle_summary and cycle_summary.starts_on and cycle_summary.ends_on:
         start, end = cycle_summary.starts_on, cycle_summary.ends_on
@@ -240,7 +242,7 @@ def campaign(request, pk):
             "cycle_summary": cycle_summary,
             "cycle_start_format": cycle_start_format,
             "campaign_setup": setup,
-            "setup_complete": bool(setup and setup["completed"] == len(setup["items"])),
+            "setup_complete": bool(setup and setup["insideDetails"]),
             "section_nav": {
                 "label": "Campaign sections",
                 "items": [

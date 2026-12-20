@@ -51,6 +51,7 @@ test("dismissal stays with its campaign and completion preserves management link
     const second = render(
         <CampaignSetup
             {...props}
+            insideDetails
             items={props.items.map((item) => ({ ...item, complete: true }))}
         />,
     );

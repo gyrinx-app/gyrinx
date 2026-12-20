@@ -14,11 +14,13 @@ import {
 
 export type CampaignSetupProps = {
     storageKey: string;
+    insideDetails?: boolean;
     items: { label: string; href: string; complete: boolean }[];
 };
 
 export function CampaignSetup({
     storageKey,
+    insideDetails = false,
     items: initial,
 }: CampaignSetupProps) {
     const [items, setItems] = useState(initial);
@@ -37,7 +39,8 @@ export function CampaignSetup({
     const [showAll, setShowAll] = useState(false);
     const remaining = items.filter((item) => !item.complete);
     const completed = items.length - remaining.length;
-    const partlyDone = completed > 0 && remaining.length > 0;
+    // Above play, finishing a roll must not expand the whole checklist.
+    const canFold = completed > 0 && !insideDetails;
 
     function dismiss(next: boolean) {
         setDismissed(next);
@@ -56,19 +59,21 @@ export function CampaignSetup({
             </Button>
         );
     }
-    const visible = partlyDone && !showAll ? remaining : items;
+    const visible = canFold && !showAll ? remaining : items;
     return (
         <Card>
             <Stack as="section" aria-label="Campaign setup">
                 <SplitRow>
                     <SectionHeading level={2}>Campaign setup</SectionHeading>
                     <InlineGroup>
-                        {partlyDone && (
+                        {canFold && (
                             <Button
                                 size="sm"
                                 variant="text"
                                 aria-expanded={showAll}
-                                aria-controls={listId}
+                                aria-controls={
+                                    visible.length ? listId : undefined
+                                }
                                 aria-label={
                                     showAll
                                         ? "Hide completed setup steps"
@@ -96,33 +101,41 @@ export function CampaignSetup({
                         </Button>
                     </InlineGroup>
                 </SplitRow>
-                <ul
-                    id={listId}
-                    className="flex flex-col gap-y-2 md:flex-row md:flex-wrap md:gap-x-6"
-                >
-                    {visible.map((item) => (
-                        <li
-                            key={item.label}
-                            className="flex items-center gap-2"
-                        >
-                            <Icon
-                                name={item.complete ? "circle-check" : "circle"}
-                                className="size-4 shrink-0"
-                                tone={item.complete ? "accent" : "muted"}
-                                label={item.complete ? "Complete" : "To do"}
-                            />
-                            <Text as="span" variant="small">
-                                <Link
-                                    href={item.href}
-                                    className="inline-flex min-h-6 items-center"
-                                    tone={item.complete ? "muted" : "accent"}
-                                >
-                                    {item.label}
-                                </Link>
-                            </Text>
-                        </li>
-                    ))}
-                </ul>
+                {visible.length > 0 && (
+                    <ul
+                        id={listId}
+                        className="flex flex-col gap-y-2 md:flex-row md:flex-wrap md:gap-x-6"
+                    >
+                        {visible.map((item) => (
+                            <li
+                                key={item.label}
+                                className="flex items-center gap-2"
+                            >
+                                <Icon
+                                    name={
+                                        item.complete
+                                            ? "circle-check"
+                                            : "circle"
+                                    }
+                                    className="size-4 shrink-0"
+                                    tone={item.complete ? "accent" : "muted"}
+                                    label={item.complete ? "Complete" : "To do"}
+                                />
+                                <Text as="span" variant="small">
+                                    <Link
+                                        href={item.href}
+                                        className="inline-flex min-h-6 items-center"
+                                        tone={
+                                            item.complete ? "muted" : "accent"
+                                        }
+                                    >
+                                        {item.label}
+                                    </Link>
+                                </Text>
+                            </li>
+                        ))}
+                    </ul>
+                )}
             </Stack>
         </Card>
     );
