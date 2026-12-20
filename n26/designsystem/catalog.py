@@ -440,14 +440,12 @@ def _by_slug() -> dict[str, Component]:
                     "the link."
                 ),
                 notes=(
-                    "url is the href of a real link, so the control still navigates "
-                    "with no script. React takes the click and calls "
-                    "navigator.share where the browser has it, and "
-                    "navigator.clipboard.writeText otherwise, then shows the message "
-                    "for a few seconds. The clipboard API needs a secure origin, so "
-                    "over plain http, or when the write fails, the browser follows "
-                    "the link instead. The padding holds the control to 20px so it "
-                    "fits on a breadcrumb line; changing size requires re-tuning the padding."
+                    "Without JavaScript, Share follows the link. With JavaScript it "
+                    "opens the device’s share sheet or copies the link. Cancelling "
+                    "the share sheet does nothing. If copying fails, Share selects "
+                    "the link in a dialog when it points to the current origin and "
+                    "path. Other links still open their destination. The compact "
+                    "control is 20px tall so it fits beside breadcrumbs."
                 ),
             ),
             Component(
