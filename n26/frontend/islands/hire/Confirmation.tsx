@@ -12,6 +12,7 @@ import {
     InlineGroup,
     Input,
     Stack,
+    Text,
     useWorkflowForm,
     type GangFiguresData,
     LiveRegion,
@@ -275,6 +276,7 @@ export function Confirmation(
                                         type="submit"
                                         name="after"
                                         value="another"
+                                        className="whitespace-normal!"
                                         size="sm"
                                         variant="success"
                                         disabled={pending || amount === null}
@@ -286,6 +288,7 @@ export function Confirmation(
                                         type="submit"
                                         name="after"
                                         value="equip"
+                                        className="whitespace-normal!"
                                         size="sm"
                                         disabled={pending || amount === null}
                                         busy={pending && equip}
@@ -331,33 +334,44 @@ export function Confirmation(
                     />
                 </Field>
                 <FormSection boxed>
-                    <Field
-                        htmlFor={paidId}
-                        label="Price"
-                        description={
-                            amount === null
-                                ? undefined
-                                : `Leave blank to pay ${quote}¢ or enter 0 for a free hire.`
-                        }
-                        errors={priceErrors}
-                    >
-                        <Input
-                            id={paidId}
-                            name="paid"
-                            value={values.paid}
-                            placeholder={String(quote)}
-                            inputMode="numeric"
-                            autoComplete="off"
-                            className="pr-26!"
-                            rightAddon={difference ? `(${difference})` : "¢"}
-                            onChange={(event) =>
-                                change("paid", event.target.value)
+                    <div className="@container/price @max-sm/dialog:[&>div>:last-child]:min-h-10">
+                        <Field
+                            htmlFor={paidId}
+                            label="Price"
+                            description={
+                                amount === null
+                                    ? undefined
+                                    : `Leave blank to pay ${quote}¢ or enter 0 for a free hire.`
                             }
-                        />
-                    </Field>
+                            errors={priceErrors}
+                        >
+                            <div className="grid items-center gap-x-2 gap-y-1 @min-[15rem]/price:grid-cols-[minmax(0,1fr)_6rem]">
+                                <Input
+                                    id={paidId}
+                                    name="paid"
+                                    rightAddon="¢"
+                                    value={values.paid}
+                                    placeholder={String(quote)}
+                                    inputMode="numeric"
+                                    autoComplete="off"
+                                    onChange={(event) =>
+                                        change("paid", event.target.value)
+                                    }
+                                />
+                                <Text
+                                    as="span"
+                                    variant="supporting"
+                                    className="min-h-[1lh] text-right tabular-nums"
+                                >
+                                    {difference && `(${difference})`}
+                                </Text>
+                            </div>
+                        </Field>
+                    </div>
                     <LiveRegion>
                         <CheckboxCard
                             label="Use price paid for rating"
+                            className="@max-sm/dialog:[&_.text-muted]:min-h-[2lh] @max-[15rem]/dialog:p-2! @max-[15rem]/dialog:[&_label]:gap-2!"
                             wrap
                             description={
                                 rateAtPaid

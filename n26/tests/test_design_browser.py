@@ -751,6 +751,43 @@ def check_short_category_menu(page):
     expect(trigger).to_be_focused()
 
 
+def check_hire_price(page):
+    page.get_by_role("link", name="Hire Sister", exact=True).first.click()
+    price = page.get_by_role("textbox", name="Price", exact=True)
+    expect(price).to_be_visible()
+    page.evaluate("document.documentElement.style.fontSize = '200%'")
+    for width in (320, 375):
+        page.set_viewport_size({"width": width, "height": 812})
+        price.fill("100000")
+        # The difference from the quote must leave room for the full payment.
+        assert price.evaluate("""input => {
+            const style = getComputedStyle(input)
+            const ctx = document.createElement('canvas').getContext('2d')
+            ctx.font = style.fontSize + ' ' + style.fontFamily
+            const space = input.getBoundingClientRect().width -
+                parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 2
+            return space >= ctx.measureText(input.value).width
+        }"""), width
+        dialog = page.get_by_role("dialog")
+        assert dialog.evaluate("e => e.scrollWidth <= e.clientWidth"), width
+        assert price.evaluate("""input => {
+            const field = input.getBoundingClientRect()
+            if (field.left < 0 || field.right > window.innerWidth) return false
+            // A sibling can be wider than its container in a fallback font.
+            // Check whether any scrollport actually clips the price.
+            for (let el = input.parentElement; el; el = el.parentElement) {
+                if (getComputedStyle(el).overflowX !== 'visible') {
+                    const left = el.getBoundingClientRect().left + el.clientLeft
+                    if (field.left < left - 1 ||
+                        field.right > left + el.clientWidth + 1) return false
+                }
+                if (el.tagName === 'DIALOG') break
+            }
+            return input.scrollLeft === 0
+        }"""), width
+        price.fill("")
+
+
 def check_live_search(page):
     field = page.get_by_role("searchbox")
     clear = page.get_by_role("button", name="Clear search")
@@ -1051,6 +1088,8 @@ def capture(context, server, directory, theme, gang, campaign):
             if name == "hire":
                 check_live_search(page)
                 check_short_category_menu(page)
+                if directory.name == "375-light":
+                    check_hire_price(page)
             if name == "credits":
                 command = reverse("n26-gang-credits-command", args=[gang.pk])
                 results["credits/invalid"] = credit_states(
