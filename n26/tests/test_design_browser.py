@@ -719,6 +719,16 @@ def check_narrow_figures(page, name, gang):
     ), name
     if name == "hire":
         figures = page.locator('dl[aria-label="Gang figures"]')
+        # A page can fit while the last figure is hidden in an inner scroller.
+        # A normal four-digit balance should be readable before any interaction.
+        figures.locator("dd").evaluate_all("""values => {
+            const balances = ["3", "1120¢", "1255¢", "125¢", "2500¢"]
+            values.forEach((dd, i) => {
+                (dd.querySelector("a") ?? dd).textContent = balances[i]
+            })
+        }""")
+        viewport = figures.locator("..")
+        assert viewport.evaluate("el => el.scrollWidth <= el.clientWidth")
         for label, route in (
             ("TP (Trade points)", "n26-gang-trade-points"),
             ("Cr (Credits)", "n26-gang-credits"),

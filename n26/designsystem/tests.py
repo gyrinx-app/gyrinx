@@ -835,6 +835,13 @@ class TestTheViewPreview:
         assert "n26/menu-position.js" in page
 
 
+def test_the_gang_sheet_example_includes_stashed_equipment_in_wealth():
+    from n26.designsystem import sampledata
+
+    sheet = sampledata.gang_sheet()
+    assert sheet.wealth == sheet.rating + sheet.credits + sheet.stash_rating
+
+
 class TestCounterLinesInTheGallery:
     def test_the_base_sample_offers_nothing_to_click(self):
         from n26.designsystem import sampledata

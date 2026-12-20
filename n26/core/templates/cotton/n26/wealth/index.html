@@ -17,7 +17,7 @@ Gang lists use it. The gang page shows Trade Points, because its roster count si
 The record table manages navigation between rows.{% endcomment %}
 <div class="overflow-x-auto scroll-px-8 focus-ring {{ class }}"
      {% if lead != "models" and not trade_points_href and not credits_href %}role="group" aria-label="Gang figures" tabindex="0"{% endif %}>
-    <dl class="flex w-max items-stretch {% if lead != 'models' %}max-sm:min-w-full max-sm:[&>div]:grow max-sm:[&>div]:px-1.5{% endif %}">
+    <dl class="flex w-max items-stretch {% if lead != 'models' %}max-sm:min-w-full max-sm:[&>div]:grow max-sm:[&>div]:px-1{% endif %}">
         {% if lead == "models" %}
             <c-n26.wealth.figure icon="users"
                                  full="Models in the gang"
