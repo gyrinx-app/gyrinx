@@ -32,7 +32,7 @@ gangs; submitting search opens the full gangs page.
                 <nav aria-label="Home sections" class="flex flex-wrap gap-x-1">
                     {% for name in dashboard_panels.tabs %}
                         <a href="?tab={{ name|urlencode }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}"
-                           class="border-b-2 px-2 py-1.5 text-sm font-medium focus-ring sm:px-3 {% if name == dashboard_tab %}border-accent text-accent{% else %}border-box-border text-muted{% endif %}"
+                           class="border-b-2 px-2 py-1.5 text-sm font-medium focus-ring sm:px-3 {% if name == dashboard_tab %}border-accent text-accent-text{% else %}border-box-border text-muted{% endif %}"
                            {% if name == dashboard_tab %}aria-current="page"{% endif %}>
                             {% if name == "Campaigns" and waiting_invitations %}
                                 <span aria-hidden="true"

@@ -111,7 +111,7 @@ class="w-full space-y-4"
 
                         :class="{
                             {% if accent %}
-                                'border-accent text-accent': isActive(tab.name),
+                                'border-accent text-accent-text': isActive(tab.name),
                             {% else %}
                                 'border-ink-900 text-ink-900 dark:border-ink-100 dark:text-ink-100': isActive(tab.name),
                             {% endif %}
@@ -140,7 +140,7 @@ class="w-full space-y-4"
                         "
                         :class="{
                             {% if accent %}
-                                'border-accent text-accent': isActive(tab.name),
+                                'border-accent text-accent-text': isActive(tab.name),
                             {% else %}
                                 'border-ink-900 text-ink-900 dark:border-ink-100 dark:text-ink-100': isActive(tab.name),
                             {% endif %}
