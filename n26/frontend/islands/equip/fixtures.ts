@@ -157,6 +157,7 @@ export const page: EquipProps = {
     displayHref: "/equip/display/",
     commandHref: "/equip/command/",
     recoveryKey: "equip:owner:gang",
+    navigationKey: "equip:owner:family",
     signInHref: "/sign-in/?next=/equip/",
 };
 export const sell: EquipDialog = {

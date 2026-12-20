@@ -1,6 +1,8 @@
 import {
     useCallback,
     useEffect,
+    useEffectEvent,
+    useLayoutEffect,
     useRef,
     useState,
     type MouseEvent,
@@ -14,6 +16,7 @@ import {
     ButtonLink,
     BusyControlScope,
     CatalogueFrame,
+    type CatalogueFilters,
     EquipmentRow,
     equipmentDraft,
     type EquipmentDraft,
@@ -35,7 +38,15 @@ import {
     type EquipOutcome,
     type EquipProps,
 } from "./types";
-import { isEquipPage } from "./validate";
+import { readEquipment, SignInRequired, type Visit } from "./equipmentRead";
+
+type RememberedCatalogue = {
+    drafts: Record<string, EquipmentDraft>;
+    rows: Set<string>;
+    filters?: CatalogueFilters;
+};
+const keyFor = (page: EquipProps) => page.recoveryKey + ":" + page.scope;
+
 const kinds = [
     "sell",
     "reassign",
@@ -65,12 +76,22 @@ export function Equip(initial: EquipProps) {
     const tallyActive = useRef(false);
     const tallyQueue = useRef<EquipDraft[]>([]);
     const [queueNotice, setQueueNotice] = useState("");
-    const [loading, setLoading] = useState(false);
+    const [visit, setVisit] = useState<Visit | null>(null);
+    const loading = !!visit;
+    const catalogue = useRef(new Map<string, RememberedCatalogue>());
+    const filters = useRef<CatalogueFilters | undefined>(undefined);
+    const lastSearch = useRef("");
+    const [initialFilters, setInitialFilters] = useState<CatalogueFilters>();
+    const address = useRef(location.href);
+    const focusOnRead = useRef<Visit["mode"] | null>(null);
+    const feedback = useRef<HTMLDivElement>(null);
     const [inlinePending, setInlinePending] = useState(false);
     const [busyControl, setBusyControl] = useState<string | null>(null);
-    const [notice, setNotice] = useState("");
-    const [retry, setRetry] = useState("");
-    const read = useRef<AbortController | null>(null);
+    const [failure, setFailure] = useState<{
+        visit: Visit;
+        signIn: boolean;
+    } | null>(null);
+    const [section, setSection] = useState(initial.section);
     const root = useRef<HTMLDivElement>(null);
     const trigger = useRef<HTMLElement | null>(null);
     const clicked = useRef<HTMLElement | null>(null);
@@ -138,83 +159,155 @@ export function Equip(initial: EquipProps) {
         else if (trigger.current?.isConnected) trigger.current.focus();
         else heading.current?.focus();
     }, [generation, cardHidden, cardId]);
-    const refreshPanel = useCallback(
-        async (url: string, control: string | null = null) => {
-            read.current?.abort();
-            const controller = new AbortController();
-            read.current = controller;
-            setLoading(true);
-            setBusyControl(control);
-            setRetry(url);
-            try {
-                const target = new URL(url, window.location.href);
-                const endpoint = new URL(
-                    initial.displayHref,
-                    window.location.href,
+    function updatePage(next: EquipProps) {
+        const different = keyFor(page) !== keyFor(next);
+        if (different) {
+            // Never share a payment, selected profile or option with another
+            // fighter or price list, even when the row keys match.
+            catalogue.current.set(keyFor(page), {
+                drafts: purchaseDrafts,
+                rows: openRows,
+                filters: filters.current,
+            });
+            const remembered = catalogue.current.get(keyFor(next));
+            const nextFilters =
+                next.scope === "stash"
+                    ? undefined
+                    : (remembered?.filters ?? { query: lastSearch.current });
+            filters.current = nextFilters;
+            setInitialFilters(nextFilters);
+            setPurchaseDrafts(remembered?.drafts ?? {});
+            setOpenRows(
+                new Set([
+                    ...(remembered?.rows ?? []),
+                    ...(next.owned ? [next.owned] : []),
+                ]),
+            );
+            if (page.recoveryKey !== next.recoveryKey) {
+                setCardOpen(
+                    !!next.dialog ||
+                        location.hash ===
+                            "#model-" + next.model?.card.stored.id,
                 );
-                endpoint.search = target.search;
-                const response = await fetch(endpoint, {
-                    credentials: "same-origin",
-                    headers: { Accept: "application/json" },
-                    signal: controller.signal,
-                });
-                if (!response.ok)
-                    throw new Error(
-                        response.status === 401
-                            ? "Sign in again to view this equipment."
-                            : "The equipment details could not be loaded. Try again.",
-                    );
-                const data: unknown = await response.json();
-                if (
-                    !data ||
-                    typeof data !== "object" ||
-                    !("page" in data) ||
-                    !isEquipPage(data.page)
-                )
-                    throw new Error(
-                        "The equipment details could not be loaded. Try again.",
-                    );
-                if (controller.signal.aborted) return;
-                setNotice("");
-                setPage(data.page);
-                setDraft(
-                    data.page.dialog
-                        ? panelDraft(data.page, data.page.dialog)
-                        : null,
-                );
-                setGeneration((value) => value + 1);
-                window.history.replaceState(window.history.state, "", target);
-                setRetry("");
-            } catch (error) {
-                if (!controller.signal.aborted)
-                    setNotice(
-                        error instanceof Error &&
-                            error.message ===
-                                "Sign in again to view this equipment."
-                            ? error.message
-                            : "The equipment details could not be loaded. Try again.",
-                    );
-            } finally {
-                if (!controller.signal.aborted) setLoading(false);
             }
-        },
-        [initial.displayHref],
-    );
-    useEffect(() => () => read.current?.abort(), []);
+            setQueueNotice("");
+        }
+        setPage(next);
+        setSection(next.section);
+    }
+    const applyRead = useEffectEvent((next: EquipProps, visit: Visit) => {
+        updatePage(next);
+        if (visit.mode !== "panel") {
+            setExpanded(next.owned);
+            if (next.owned)
+                setOpenRows((previous) => new Set([...previous, next.owned]));
+            trigger.current = null;
+            focusOnRead.current = visit.mode;
+        }
+        setDraft(next.dialog ? panelDraft(next, next.dialog) : null);
+        setGeneration((value) => value + 1);
+        const state = { ...history.state, htmx: false };
+        const target = new URL(visit.href, location.href);
+        // An unavailable list can fall back to a different catalogue.
+        if (
+            target.searchParams.has("list") &&
+            target.searchParams.get("list") !== next.scope
+        ) {
+            if (next.scope) target.searchParams.set("list", next.scope);
+            else target.searchParams.delete("list");
+        }
+        if (visit.mode === "panel" || visit.mode === "history")
+            history.replaceState(state, "", target);
+        else history.pushState(state, "", target);
+        window.dispatchEvent(new Event("n26:location-changed"));
+        document.title = next.model
+            ? `Equip ${next.model.name} | Gyrinx`
+            : "Equip | Gyrinx";
+        address.current = location.href;
+        setFailure(null);
+        setVisit(null);
+    });
     useEffect(() => {
-        const restore = () => {
-            if (!frozen) {
-                const owned =
-                    new URLSearchParams(window.location.search).get("owned") ||
-                    "";
-                setExpanded(owned);
-                setOpenRows(new Set(owned ? [owned] : []));
-                void refreshPanel(window.location.href);
-            }
-        };
+        if (!visit) return;
+        const controller = new AbortController();
+        const target = new URL(visit.href, location.href);
+        void readEquipment(page, target, controller.signal)
+            .then((next) => {
+                if (!controller.signal.aborted) applyRead(next, visit);
+            })
+            .catch((error) => {
+                if (controller.signal.aborted) return;
+                // A failed Back must not leave the previous fighter's controls
+                // active under a different fighter's URL.
+                if (visit.mode === "history")
+                    history.replaceState(
+                        { ...history.state, htmx: false },
+                        "",
+                        address.current,
+                    );
+                setFailure({ visit, signIn: error instanceof SignInRequired });
+                setVisit(null);
+            });
+        return () => controller.abort();
+    }, [visit, page]);
+    useLayoutEffect(() => {
+        if (!visit) address.current = location.href;
+    }, [visit, page, generation, section, expanded, frozen, tallyMode]);
+    useLayoutEffect(() => {
+        if (visit) return;
+        if (failure) {
+            feedback.current?.focus();
+            return;
+        }
+        const mode = focusOnRead.current;
+        if (!mode) return;
+        focusOnRead.current = null;
+        if (page.dialog) return;
+        if (mode === "list")
+            root.current
+                ?.querySelector<HTMLElement>(
+                    "[data-equip-lists] [aria-current=page]",
+                )
+                ?.focus();
+        else {
+            heading.current?.focus({ preventScroll: true });
+            if (mode === "fighter" && (window.scrollX || window.scrollY))
+                window.scrollTo(0, 0);
+        }
+    }, [visit, page, failure]);
+    const restore = useEffectEvent(() => {
+        if (frozen || tallyActive.current) {
+            history.pushState(
+                { ...history.state, htmx: false },
+                "",
+                address.current,
+            );
+            return;
+        }
+        if (
+            location.href.split("#")[0] === address.current.split("#")[0] &&
+            !visit
+        )
+            return;
+        setBusyControl(null);
+        setVisit({ href: location.href, mode: "history" });
+    });
+    useEffect(() => {
         window.addEventListener("popstate", restore);
         return () => window.removeEventListener("popstate", restore);
-    }, [frozen, refreshPanel]);
+    }, []);
+    function navigate(
+        href: string,
+        mode: Visit["mode"],
+        control: string | null = null,
+    ) {
+        if (loading || frozen || tallyActive.current || draft) return;
+        const target = new URL(href, location.href);
+        if (target.origin !== location.origin) return;
+        address.current = location.href;
+        setBusyControl(control);
+        setVisit({ mode, href: target.href });
+    }
     function open(event: MouseEvent<HTMLDivElement>) {
         if (
             event.defaultPrevented ||
@@ -252,7 +345,7 @@ export function Equip(initial: EquipProps) {
             menu?.parentElement?.querySelector<HTMLButtonElement>(
                 'button[aria-haspopup="menu"]',
             ) || anchor;
-        void refreshPanel(url.href, trigger.current.dataset.busyId || null);
+        navigate(url.href, "panel", trigger.current.dataset.busyId || null);
     }
     function navigationValues() {
         const params = new URLSearchParams(window.location.search);
@@ -306,7 +399,7 @@ export function Equip(initial: EquipProps) {
         setGeneration((value) => value + 1);
     }
     function settled(outcome: EquipOutcome) {
-        setPage(outcome.page);
+        updatePage(outcome.page);
         if (tallyActive.current && tallyQueue.current.length) {
             setDraft(tallyQueue.current.shift()!);
             setGeneration((value) => value + 1);
@@ -315,12 +408,14 @@ export function Equip(initial: EquipProps) {
         tallyActive.current = false;
         setTallyMode(false);
         setFrozen(false);
-        setNotice("");
+        setFailure(null);
         if (outcome.confirmation) {
             const question = outcome.confirmation;
             const values = {
                 ...navigationValues(),
-                ...Object.fromEntries(question.carry),
+                ...Object.fromEntries(
+                    question.carry.filter(([name]) => name !== "recovery_key"),
+                ),
                 confirmed: question.confirm_value,
                 rate: question.checkbox
                     ? question.checkbox.checked
@@ -353,7 +448,7 @@ export function Equip(initial: EquipProps) {
             page={page}
             draft={draft}
             onSettled={settled}
-            onPage={setPage}
+            onPage={updatePage}
             onDismiss={dismiss}
             onFrozen={setFrozen}
             onInlinePending={setInlinePending}
@@ -365,6 +460,7 @@ export function Equip(initial: EquipProps) {
     const content = (
         <div
             ref={root}
+            inert={visit?.mode === "history"}
             onClick={open}
             onClickCapture={(event) => {
                 clicked.current = (
@@ -407,7 +503,13 @@ export function Equip(initial: EquipProps) {
                 title={page.model?.name || "Equip"}
                 trailing={
                     page.model ? (
-                        <QuickSwitcher {...page.model.switcher} />
+                        <QuickSwitcher
+                            key={page.recoveryKey}
+                            {...page.model.switcher}
+                            onFollow={(href) => navigate(href, "fighter")}
+                            busy={visit?.mode === "fighter"}
+                            disabled={loading || frozen || tallyMode || !!draft}
+                        />
                     ) : undefined
                 }
                 headingRef={heading}
@@ -481,27 +583,34 @@ export function Equip(initial: EquipProps) {
                 {queueNotice && !draft && (
                     <Alert tone="warning">{queueNotice}</Alert>
                 )}
-                {notice && (
-                    <Alert tone="error">
-                        {notice}{" "}
-                        {retry && (
-                            <Button
-                                size="sm"
-                                disabled={loading}
-                                onClick={(event) =>
-                                    void refreshPanel(
-                                        retry,
-                                        event.currentTarget.dataset.busyId ||
-                                            null,
-                                    )
-                                }
-                            >
-                                Try again
-                            </Button>
-                        )}{" "}
-                        <ButtonLink href={page.signInHref} size="sm">
-                            Sign in
-                        </ButtonLink>
+                {failure && (
+                    <Alert
+                        tone="error"
+                        dismissible={false}
+                        ref={feedback}
+                        tabIndex={-1}
+                    >
+                        {failure.signIn
+                            ? "Sign in again to view this equipment."
+                            : "The equipment details could not be loaded. Try again."}{" "}
+                        <Button
+                            size="sm"
+                            disabled={loading}
+                            onClick={(event) =>
+                                navigate(
+                                    failure.visit.href,
+                                    failure.visit.mode,
+                                    event.currentTarget.dataset.busyId || null,
+                                )
+                            }
+                        >
+                            Try again
+                        </Button>{" "}
+                        {failure.signIn && (
+                            <ButtonLink href={page.signInHref} size="sm">
+                                Sign in
+                            </ButtonLink>
+                        )}
                     </Alert>
                 )}
                 <StatusText as="span" variant="inherit" className="sr-only">
@@ -509,7 +618,14 @@ export function Equip(initial: EquipProps) {
                 </StatusText>
                 <div className="mt-6 grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-[11rem_minmax(0,1fr)]">
                     <aside className="flex min-w-0 w-full flex-col gap-4 self-start">
-                        <EquipmentRail tabs={page.scopeTabs} />
+                        <EquipmentRail
+                            tabs={page.scopeTabs}
+                            disabled={frozen || loading || tallyMode || !!draft}
+                            pending={
+                                visit?.mode === "list" ? visit.href : undefined
+                            }
+                            onFollow={(href) => navigate(href, "list")}
+                        />
                         {page.model && (
                             <EquipmentBudget
                                 model={page.model}
@@ -587,7 +703,15 @@ export function Equip(initial: EquipProps) {
                     </aside>
                     <CatalogueFrame
                         {...page}
-                        key={page.scope}
+                        key={keyFor(page)}
+                        section={section}
+                        onSectionChange={setSection}
+                        initialFilters={initialFilters}
+                        onFiltersChange={(view) => {
+                            filters.current = view;
+                            if (page.scope !== "stash")
+                                lastSearch.current = view.query;
+                        }}
                         noun="item"
                         plural="items"
                         sectionLabel="Equipment sections"
@@ -606,6 +730,7 @@ export function Equip(initial: EquipProps) {
                                 expanded={openRows.has(entry.key)}
                                 disabled={frozen || loading}
                                 onExpand={() => {
+                                    if (loading) return;
                                     const opening = !openRows.has(entry.key);
                                     setOpenRows((previous) => {
                                         const next = new Set(previous);

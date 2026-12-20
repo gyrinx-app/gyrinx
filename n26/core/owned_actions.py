@@ -70,6 +70,7 @@ def change(
     model_key="",
     settle_unavailable=False,
     review_stash=False,
+    equip_holder="",
 ):
     """Recheck access and the current possession under the gang's write lock."""
     from n26.core.gang_sheet_changes import SheetChanged
@@ -85,6 +86,12 @@ def change(
     if key is None and (require_key or review_stash):
         return OwnedResult(refused="Reload this page before changing equipment.")
     payload = owned_payload(action, assignment_key, data, model_key=model_key)
+    if equip_holder and "recovery_key" in data:
+        # Older Equip tabs retry with receipts that predate holder identity.
+        payload["holder"] = equip_holder
+    from_stash = equip_holder == "stash"
+    if equip_holder and not from_stash:
+        model_key = equip_holder
     if review_stash:
         revision = data.get("revision", "")
         if not revision or len(revision) > 128:
@@ -92,7 +99,11 @@ def change(
                 refused="Review this item in the stash again.", conflict=True
             )
         payload["stash"] = revision
-    can_settle = settle_unavailable and key is not None and model_key and assignment_key
+    can_settle = (
+        key is not None
+        and assignment_key
+        and (equip_holder or (model_key and settle_unavailable))
+    )
     try:
         with operation(gang, actor=user) as op:
             gang.refresh_from_db()
@@ -137,14 +148,18 @@ def change(
                         key, payload, {"outcome": "unavailable", "message": message}
                     )
                     return OwnedResult(refused=message, terminal=True)
-            if assignment is None or (
-                model_key
-                and (
-                    str(assignment.miniature_root_id) != model_key
-                    or assignment.miniature_root is None
-                    or assignment.miniature_root.membership is None
-                    or assignment.miniature_root.membership.archived
-                    or assignment.miniature_root.membership.gang_id != gang.pk
+            if (
+                assignment is None
+                or (from_stash and not assignment.stash_root_id)
+                or (
+                    model_key
+                    and (
+                        str(assignment.miniature_root_id) != model_key
+                        or assignment.miniature_root is None
+                        or assignment.miniature_root.membership is None
+                        or assignment.miniature_root.membership.archived
+                        or assignment.miniature_root.membership.gang_id != gang.pk
+                    )
                 )
             ):
                 refusal = (
@@ -153,7 +168,11 @@ def change(
                     else "That equipment is not on this model."
                 )
                 if can_settle:
-                    message = "That equipment is no longer on this model. This change was not saved."
+                    message = (
+                        "That equipment is no longer in the stash. This change was not saved."
+                        if from_stash
+                        else "That equipment is no longer on this model. This change was not saved."
+                    )
                     op.record_equip_receipt(
                         key, payload, {"outcome": "unavailable", "message": message}
                     )
@@ -241,7 +260,7 @@ def _sell(op, assignment, data, result):
 
 def _reassign(op, assignment, data, result):
     from n26.core.models import Assignment, Miniature
-    from n26.core.operations import Refusal
+    from n26.core.operations import FieldRefusal, Refusal
 
     name = str(assignment.assignable)
     came_from = assignment.miniature_root
@@ -290,7 +309,10 @@ def _reassign(op, assignment, data, result):
         except ValidationError:
             destination = None
     if destination is None:
-        raise Refusal(f"There is nowhere to move {name} to.")
+        message = f"There is nowhere to move {name} to."
+        if wanted in {"weapon", "model"}:
+            raise FieldRefusal("weapon" if wanted == "weapon" else "miniature", message)
+        raise Refusal(message)
     if wanted == "held":
         result.also = thing_key(assignment.assignable)
     elif isinstance(destination, Assignment):
@@ -353,7 +375,7 @@ def _rechoose(op, assignment, data, result):
 
 
 def _accessorise(op, assignment, data, result, *, include_staged):
-    from n26.core.operations import Refusal
+    from n26.core.operations import FieldRefusal
     from n26.library.models import Weapon, WeaponAccessory
 
     if not isinstance(assignment.assignable, Weapon):
@@ -363,7 +385,9 @@ def _accessorise(op, assignment, data, result, *, include_staged):
             include_staged=include_staged
         ).get(pk=data.get("accessory", ""))
     except WeaponAccessory.DoesNotExist, ValidationError, ValueError:
-        raise Refusal("That accessory does not fit this weapon.") from None
+        raise FieldRefusal(
+            "accessory", "That accessory does not fit this weapon."
+        ) from None
     bought = op.buy(assignment, thing=accessory)
     result.assignment = bought
     result.changed = True

@@ -688,10 +688,14 @@ test("a confirmation uses its own key and an explicitly unchecked rating value",
         within(dialog).getByRole("button", { name: "Buy Harness" }),
     );
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+    expect(fetcher.mock.calls[1][1].body.getAll("recovery_key")).toEqual([
+        page.recoveryKey,
+    ]);
     expect(Object.fromEntries(fetcher.mock.calls[1][1].body)).toMatchObject({
         paid: "0",
         request_key: "confirmation-key",
         confirmed: "1",
+        recovery_key: page.recoveryKey,
         rate: "",
     });
 });
