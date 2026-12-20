@@ -43,6 +43,7 @@ from n26.core.action_records import (
     credit_only_receipt,
     credit_undo_snapshot,
     eligible_outcomes,
+    outcome_members,
     preview_changes_review,
     quote_for,
     record_only_receipt,
@@ -209,21 +210,7 @@ def split_action_panels(panels):
 
 
 def _outcomes(action):
-    return [
-        member.outcome
-        for member in action.outcomes.select_related(
-            "outcome__augment_carried_item__slot_type",
-            "outcome__resolve_advancement__slot",
-            "outcome__apply_changes",
-            "outcome__change_fittings",
-            "outcome__remove_selected_effects",
-            "outcome__model_check",
-            "outcome__treat_model",
-            "outcome__generate_gang_tactic",
-            "outcome__roll_for_result",
-            "outcome__record_action",
-        )
-    ]
+    return [member.outcome for member in outcome_members(action)]
 
 
 def draft_step(record):
@@ -2041,6 +2028,13 @@ def _choose_augmentation(
 def _review(command, fighter, record, *, correction, start_form=None, start=None):
     from n26.core.post_cycle import PostCycleActionReview, action_review
 
+    members = outcome_members(record.action)
+    # Reuse the selected operation for the preview when it still belongs to
+    # this action. Old drafts can refer to an outcome the author removed.
+    selected = next((m for m in members if m.outcome_id == record.outcome_id), None)
+    record = copy(record)
+    if selected is not None:
+        record.outcome = selected.outcome
     rolls_result = isinstance(record.outcome.operation, RollForResult)
     record_only = isinstance(record.outcome.operation, RecordAction)
     applies_changes = isinstance(record.outcome.operation, ApplyChanges)
@@ -2067,7 +2061,6 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         )
     ):
         try:
-            record = copy(record)
             target = None
             if generates_tactic:
                 from n26.core.tactics import preview_develop
@@ -2077,7 +2070,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
                 )
                 record.terms = {**record.terms, "table": target["table"]}
             record.review = preview_changes_review(
-                record, target=target, actor=command.actor
+                record, target=target, actor=command.actor, members=members
             )
         except Refusal as refusal:
             if (
@@ -2099,7 +2092,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         return navigate(
             flow_url(fighter, record, "correct" if correction else "outcome")
         )
-    outcomes = eligible_outcomes(record.action, fighter)
+    outcomes = eligible_outcomes(record.action, fighter, members=members)
     change_href = ""
     if applies_changes or record_only or rolls_result:
         if start is None and _has_outcome_choice(outcomes, record):
@@ -2121,7 +2114,9 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         review_record = copy(record)
         review_record.review = reviewed["review"]
     cycle_review = (
-        action_review(review_record)
+        action_review(
+            review_record, additional_use=bool(selected and selected.additional_use)
+        )
         if not correction and flags.post_cycle_enabled(command.actor)
         else PostCycleActionReview()
     )

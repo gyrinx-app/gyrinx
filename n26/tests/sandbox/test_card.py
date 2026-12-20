@@ -54,14 +54,14 @@ def yolanda(gang_type, player, library):
 
 
 class TestBuildingACard:
-    def test_it_costs_two_row_queries_and_a_fixed_hydration(
+    def test_it_costs_one_assignment_query_and_a_fixed_hydration(
         self, yolanda, django_assert_num_queries
     ):
         """Fetch model and gang assignments, hydrate only relations present on the card,
         and load campaign holdings. Pin this fixture's query total separately from the
         growth test below.
         """
-        with django_assert_num_queries(12):
+        with django_assert_num_queries(7):
             card = build_card(yolanda)
             # Walking hydrated nodes and reading ratings must issue no extra query.
             assert sum(node.rating for node in card.all_nodes()) == 255

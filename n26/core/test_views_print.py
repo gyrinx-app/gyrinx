@@ -432,9 +432,7 @@ class TestThePrintPage:
         assert measure() == few
 
     def test_the_page_fetches_the_gangs_rows_once(self, client, tester, gang, roster):
-        """One derivation serves the header, the stash and every card:
-        the gang's assignments are fetched exactly twice — its own and
-        its stash's — not once per block that draws them."""
+        """One assignment fetch serves the header, the stash and every fighter."""
         from django.db import connection
         from django.test.utils import CaptureQueriesContext
 
@@ -448,7 +446,7 @@ class TestThePrintPage:
             if query["sql"].startswith("SELECT")
             and 'FROM "n26_assignment"' in query["sql"]
         ]
-        assert len(row_fetches) == 2
+        assert len(row_fetches) == 1
 
     def test_someone_elses_config_is_ignored(self, client, tester, gang, roster):
         """A config id belonging to another gang falls back to printing

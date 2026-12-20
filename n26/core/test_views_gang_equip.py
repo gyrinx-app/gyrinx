@@ -616,7 +616,7 @@ class TestTheQueryBudget:
         client.force_login(tester)
 
         # Include one batched option-selection read rather than a read for each copy.
-        assert self.measure(client, equip_url(gang, house_list)) == 36
+        assert self.measure(client, equip_url(gang, house_list)) == 32
 
     def test_the_library_costs_a_fixed_number(self, client, tester, gang, house_list):
         create_wargear("Mesh Armour", price=15)
@@ -625,7 +625,7 @@ class TestTheQueryBudget:
         client.force_login(tester)
 
         # Library kinds and held-list pricing add fixed reads, including selected options.
-        assert self.measure(client, equip_url(gang, scope="all")) == 41
+        assert self.measure(client, equip_url(gang, scope="all")) == 37
 
     def test_the_library_costs_the_same_however_much_it_holds(
         self, client, tester, gang, house_list

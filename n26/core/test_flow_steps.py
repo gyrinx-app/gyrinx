@@ -8,19 +8,17 @@ from n26.library.models import ApplyChanges, ResolveAdvancement
 pytestmark = pytest.mark.django_db
 
 
-def advancement_record(*, target=None):
+def advancement_steps(*, stage, target=None, links=None):
     outcome = SimpleNamespace(operation=ResolveAdvancement())
     other = SimpleNamespace(operation=ApplyChanges())
-    members = [SimpleNamespace(outcome=choice) for choice in (outcome, other)]
-    return SimpleNamespace(
-        action=SimpleNamespace(
-            outcomes=SimpleNamespace(select_related=lambda *_: members)
-        ),
+    record = SimpleNamespace(
+        action=None,
         outcome_id="outcome",
         outcome=outcome,
         review={"target": target or {}},
         skill_selection=None,
     )
+    return _steps(record, outcomes=[outcome, other], stage=stage, links=links)
 
 
 def shape(steps):
@@ -42,8 +40,7 @@ def no_promotion(monkeypatch):
 
 
 def test_a_promotion_skips_the_roll_and_review_keeps_its_number(promotion):
-    steps = _steps(
-        advancement_record(),
+    steps = advancement_steps(
         stage="review",
         links={"roll": "/roll/", "advancement": "/choose/", "done": "/done/"},
     )
@@ -60,7 +57,7 @@ def test_a_promotion_skips_the_roll_and_review_keeps_its_number(promotion):
 
 
 def test_a_result_that_grants_a_skill_takes_the_skill_step(no_promotion):
-    steps = _steps(advancement_record(target={"skill": "catfall"}), stage="review")
+    steps = advancement_steps(target={"skill": "catfall"}, stage="review")
 
     assert [step.label for step in steps] == [
         "Choice",
@@ -75,13 +72,13 @@ def test_a_result_that_grants_a_skill_takes_the_skill_step(no_promotion):
 
 
 def test_before_the_result_is_known_nothing_is_skipped(no_promotion):
-    steps = _steps(advancement_record(), stage="roll")
+    steps = advancement_steps(stage="roll")
 
     assert not any(step.skipped for step in steps)
     assert [step.current for step in steps].index(True) == 1
 
 
 def test_a_page_outside_the_steps_marks_none_current(no_promotion):
-    steps = _steps(advancement_record(), stage="cancel")
+    steps = advancement_steps(stage="cancel")
 
     assert not any(step.current or step.complete for step in steps)

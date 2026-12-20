@@ -1141,7 +1141,7 @@ class TestTheRosterReadInOneGo:
 
     #: Total query budget for this owner-rendered roster, held constant as models are
     #: added.
-    SHEET = 37
+    SHEET = 28
 
     def test_the_allowances_use_four_reads_without_a_prepared_roster(
         self, gang, hire_into, leader, django_assert_num_queries

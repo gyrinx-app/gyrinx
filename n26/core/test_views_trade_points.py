@@ -336,7 +336,7 @@ class TestWhatThePageCosts:
 
     # Only the picker needs contribution calculations. The receipt reads
     # recorded attendance and spending directly from the gang's journal.
-    BUDGET = 35
+    BUDGET = 30
     WITH_A_VISIT = 16
 
     @pytest.fixture

@@ -415,7 +415,7 @@ def advancement_rated():
     )
 
 
-def _flat_rows(*, with_status=False, **filters):
+def _flat_rows(*conditions, with_status=False, rating_only=False, **filters):
     """Fetch assignments and their ledger entries in one query.
 
     Batch builds also join membership status. Load assignables separately
@@ -437,7 +437,9 @@ def _flat_rows(*, with_status=False, **filters):
         .annotate(total=Sum("rating_delta"))
         .values("total")
     )
-    rows = Assignment.objects.filter(archived=False, **filters)
+    rows = Assignment.objects.filter(*conditions, archived=False, **filters)
+    if not rating_only:
+        rows = rows.select_related("profile_role", "counter_value")
     if with_status:
         # Only the membership row joins a model; two scalar facts keep the
         # batched card usable without loading a second roster.
@@ -472,7 +474,37 @@ def _flat_rows(*, with_status=False, **filters):
 
 def rating_assignments(miniature):
     """Recorded rating contributions without loading the library content."""
-    return _flat_rows(miniature_root=miniature, removes=False)
+    return _flat_rows(miniature_root=miniature, removes=False, rating_only=True)
+
+
+def _prefetch_present(rows, paths):
+    """Hydrate only the rows that name each foreign key.
+
+    Assignments name one kind. Modifiers name one scope and one effect.
+    Prefetching every nullable column across every row also compiles queries
+    for empty branches, even when Django ultimately skips the SQL.
+    """
+    from django.db.models import prefetch_related_objects
+
+    if not rows:
+        return
+
+    by_field = {}
+    for path in paths:
+        lookup = path if isinstance(path, str) else path.prefetch_through
+        name, _, child = lookup.partition("__")
+        direct, nested = by_field.setdefault(name, ([], []))
+        (nested if child else direct).append(path)
+    for name, (direct, nested) in by_field.items():
+        present = [row for row in rows if getattr(row, f"{name}_id") is not None]
+        if not present:
+            continue
+        # Some modifiers arrive with a joined scope and others without.
+        # In one pass Django only descends into the scopes it just fetched,
+        # leaving conditions on the joined scopes to load one at a time.
+        prefetch_related_objects(present, *direct)
+        if nested:
+            prefetch_related_objects(present, *nested)
 
 
 def hydrate_rows(rows, with_statlines=False, with_options=False):
@@ -490,58 +522,57 @@ def hydrate_rows(rows, with_statlines=False, with_options=False):
     from django.apps import apps
     from django.db.models import Prefetch, prefetch_related_objects
 
+    from n26.library.models import StatlineStat, StatlineTypeStat
+
+    # Join each kind to its own single-valued relations. A card without
+    # slots, for example, pays nothing for slot types or picklists.
+    joins: dict[str, tuple[str, ...]] = {
+        "profile": ("profile_type",),
+        "weapon_profile": ("weapon__category",),
+        "asset": ("asset_type", "base_income_modifier"),
+        "pickable": ("category", "slot_type"),
+        "slot": ("slot_type", "picklist"),
+        **{name: ("category__section",) for name in GEAR_WITH_A_CATEGORY},
+    }
+    if with_statlines:
+        joins["profile"] += ("statline", "profile_type__statline_type")
+        joins["weapon_profile"] += ("statline", "weapon__statline_type")
     paths = [
-        *ASSIGNABLE_FIELDS,
-        "profile_role",
-        "counter_value",
-        "profile__profile_type",
-        # Load chosen categories and slot types before query-free computation.
-        "asset__asset_type",
-        "asset__base_income_modifier",
-        "pickable__category",
-        "pickable__slot_type",
-        # Choice notes read the slot type's repeat policy without querying.
-        # The picker also needs the preloaded picklist.
-        "slot__slot_type",
-        "slot__picklist",
+        Prefetch(
+            name,
+            queryset=apps.get_model(ASSIGNABLE_FIELDS[name]).objects.select_related(
+                *joins[name]
+            ),
+        )
+        if name in joins
+        else name
+        for name in ASSIGNABLE_FIELDS
+    ]
+    paths += [
         "action__usable_by_profile_types",
         "action__usable_by_subtypes",
         "action__usable_by_profiles",
-        # Weapon-scoped category selectors need each profile's weapon preloaded.
-        Prefetch(
-            "weapon_profile__weapon",
-            queryset=apps.get_model("library.Weapon").objects.select_related(
-                "category"
-            ),
-        ),
-    ]
-    # These Gear kinds read category display settings. Join the category
-    # within their hydration pass instead of querying it per card.
-    paths = [
-        Prefetch(
-            field,
-            queryset=apps.get_model(ASSIGNABLE_FIELDS[field]).objects.select_related(
-                # Category ordering reads its section's name; preload sections to avoid
-                # one query per category.
-                "category__section",
-            ),
-        )
-        if isinstance(field, str) and field in GEAR_WITH_A_CATEGORY
-        else field
-        for field in paths
     ]
     if with_statlines:
-        paths += [
-            "profile__statline__stats__statline_type_stat__stat",
-            "weapon_profile__statline__stats__statline_type_stat__stat",
-            "weapon_profile__traits",
-            # Preload all type stats so incomplete statlines can be padded without
-            # querying per profile.
-            "profile__profile_type__statline_type__stats__stat",
-            "weapon_profile__weapon__statline_type__stats__stat",
-        ]
+        paths.append("weapon_profile__traits")
+        # The printed stats can be incomplete. Load both their values and
+        # the type's full list so a missing value still has a column.
+        for kind, source in (("profile", "profile_type"), ("weapon_profile", "weapon")):
+            paths += [
+                Prefetch(
+                    f"{kind}__statline__stats",
+                    queryset=StatlineStat.objects.select_related(
+                        "statline_type_stat__stat"
+                    ),
+                ),
+                Prefetch(
+                    f"{kind}__{source}__statline_type__stats",
+                    queryset=StatlineTypeStat.objects.select_related("stat"),
+                ),
+            ]
     if with_options:
-        paths += ["chosen_options", *_option_offer_paths()]
+        prefetch_related_objects(rows, "chosen_options")
+        paths.extend(_option_offer_paths())
     # Only equipped profiles can carry an action result. Load all such results
     # together, including when assembling every fighter for a gang.
     profiles = [
@@ -560,7 +591,7 @@ def hydrate_rows(rows, with_statlines=False, with_options=False):
                 to_attr="active_profile_changes",
             ),
         )
-    prefetch_related_objects(rows, *paths)
+    _prefetch_present(rows, paths)
     return rows
 
 
@@ -603,22 +634,6 @@ def card_rows(with_statlines=False, **filters):
     them together instead — one pass covers any number of fetches.
     """
     return hydrate_rows(_flat_rows(**filters), with_statlines=with_statlines)
-
-
-def gang_rows(gang):
-    """Fetch gang-hosted assignments without hydrating them.
-
-    Their modifiers can affect every member, but they contribute no member
-    rating. Hydrate them with the rest of the build's assignments.
-    """
-    if gang is None:
-        return []
-    return _flat_rows(
-        gang_root=gang,
-        miniature_root__isnull=True,
-        # Stash equipment must not broadcast modifiers to member cards.
-        stash_root__isnull=True,
-    )
 
 
 def held_assets(gang):
@@ -802,19 +817,27 @@ def build_card(
 ):
     """Build one model's card, optionally filtering its equipment selection.
 
-    Fetch the model's assignments and the gang's assignments separately,
-    then hydrate them together. Load campaign holdings in another query.
-    Assemble the gang's own card from the same assignments so its computed
-    grants can affect the model without another fetch.
+    Fetch the model's assignments and the gang's shared assignments together.
+    The stash never broadcasts modifiers to a fighter. Load holdings separately
+    because they aren't assignments.
     """
+    from django.db.models import Q
+
     membership = miniature.membership if miniature is not None else None
     gang = membership.gang if membership else None
-    own = _flat_rows(miniature_root=miniature)
-    shared = gang_rows(gang)
+    roots = Q(miniature_root=miniature)
+    if gang is not None:
+        roots |= Q(gang_root=gang, miniature_root__isnull=True, stash_root__isnull=True)
+    rows = _flat_rows(roots)
     holdings = held_assets(gang)
-    hydrate_rows(
-        [*own, *shared], with_statlines=with_statlines, with_options=with_options
-    )
+    hydrate_rows(rows, with_statlines=with_statlines, with_options=with_options)
+    own = []
+    shared = []
+    for row in rows:
+        if gang is not None and row.miniature_root_id is None:
+            shared.append(row)
+        else:
+            own.append(row)
     return assemble(
         miniature,
         own,
@@ -839,12 +862,7 @@ def build_card(
 
 
 def build_cards_for_gang(gang, with_statlines=True):
-    """Build member cards keyed by miniature ID from two assignment fetches.
-
-    Fetch roster and gang-hosted assignments together, then stash assignments.
-    Hydrate the combined rows once. Gang-hosted rows become broadcast nodes
-    on every member card.
-    """
+    """Build member cards keyed by miniature ID from one assignment fetch."""
     return build_gang_card(gang, with_statlines=with_statlines).members
 
 
@@ -868,8 +886,8 @@ def build_gang_card(
 ):
     """Build the gang card, stash and member cards with shared hydration.
 
-    Fetch roster and gang-hosted assignments together, with stash contents
-    separate so stored equipment cannot broadcast modifiers to fighters.
+    Partition one assignment fetch by root so equipment in the stash
+    cannot broadcast modifiers to fighters.
     Load campaign holdings separately because they are not assignments.
 
     ``assignment_set`` filters equipment roots through the same assembly
@@ -877,21 +895,14 @@ def build_gang_card(
     """
     grouped = {}
     shared = []
-    rows = _flat_rows(gang_root=gang, stash_root__isnull=True, with_status=True)
-    # Hydrate stash and roster assignments together to share narrow queries.
-    stash_rows = _flat_rows(gang_root=gang, stash_root__isnull=False)
-    hydrate_rows(
-        [*rows, *stash_rows], with_statlines=with_statlines, with_options=with_options
-    )
+    stash_rows = []
+    rows = _flat_rows(gang_root=gang, with_status=True)
+    hydrate_rows(rows, with_statlines=with_statlines, with_options=with_options)
     holdings = held_assets(gang)
-    active = {
-        row.pk
-        for row in _without_inactive_holding_choices([*rows, *stash_rows], holdings)
-    }
-    rows = [row for row in rows if row.pk in active]
-    stash_rows = [row for row in stash_rows if row.pk in active]
-    for row in rows:
-        if row.miniature_root_id is None:
+    for row in _without_inactive_holding_choices(rows, holdings):
+        if row.stash_root_id is not None:
+            stash_rows.append(row)
+        elif row.miniature_root_id is None:
             shared.append(row)
         else:
             grouped.setdefault(row.miniature_root_id, []).append(row)
@@ -1094,15 +1105,93 @@ def build_card_from_profile(profile, option=None, base=None):
     return card
 
 
+def _attachment_links(model, things):
+    """Each kind has its own link table. Union only keys, keeping the
+    scope and effect joins out of the individual branches.
+    """
+    from django.db.models import Value
+
+    field = model._meta.get_field("modifiers")
+    source = field.m2m_field_name()
+    return (
+        field.remote_field.through.objects.filter(**{f"{source}__in": things})
+        .order_by()
+        .values_list(Value(model._meta.label_lower), source, "modifier_id")
+    )
+
+
+def _attachments(by_model):
+    """Load one frontier's attachments, preserving each carrier's ordering."""
+    from collections import defaultdict
+
+    from django.db.models import prefetch_related_objects
+
+    from n26.library.models import Modifier
+
+    links = []
+    attached = {}
+    instances = []
+    for model, things in by_model.items():
+        # Income readers also use the asset's own relation. Keep every
+        # prefetched copy hydrated, including the replaced base amount.
+        assets = hasattr(model, "base_income_modifier_id") or getattr(
+            model, "carries_modifiers_of", None
+        )
+        if assets:
+            prefetch_related_objects(things, _modifiers_path(model))
+            if hasattr(model, "income_override"):
+                prefetch_related_objects(things, "income_override")
+            prefetch_related_objects(
+                [_modifier_carrier(thing) for thing in things], "base_income_modifier"
+            )
+
+        unloaded = []
+        for thing in things:
+            key = ModifierIndex.key(thing)
+            if not assets and "modifiers" not in getattr(
+                thing, "_prefetched_objects_cache", {}
+            ):
+                attached[key] = []
+                unloaded.append(thing)
+                continue
+            attached[key] = _modifiers_of(thing)
+            instances.extend(attached[key])
+            base = getattr(_modifier_carrier(thing), "base_income_modifier", None)
+            if base is not None:
+                instances.append(base)
+                if getattr(thing, "income_override_id", None):
+                    instances.append(thing.income_override)
+        if unloaded:
+            links.append(_attachment_links(model, unloaded))
+
+    if links:
+        carriers_for = defaultdict(list)
+        for kind, key, modifier_id in links[0].union(*links[1:], all=True):
+            carriers_for[modifier_id].append((kind, key))
+
+        # Iterate in catalogue order, sharing one instance across all
+        # ordinary carriers even when the same rule reaches several kinds.
+        for modifier in Modifier.objects.filter(pk__in=carriers_for).select_related(
+            "targets_miniature",
+            "targets_gang",
+            "places_category__category",
+            "places_category__section__collection",
+        ):
+            instances.append(modifier)
+            for key in carriers_for[modifier.pk]:
+                attached[key].append(modifier)
+    return attached, instances
+
+
 def build_modifier_index(assignables, max_depth=3):
     """Load modifiers and recursively granted content before computation.
 
-    Each level uses one narrow query per assignable kind, plus queries for
-    relations used by modifiers. ``compute`` then runs without database access.
+    Batch each level by carrier and relation, including grants shared by
+    several kinds. ``compute`` then runs without database access.
     """
-    from django.db.models import Prefetch, prefetch_related_objects
+    from django.db.models import Prefetch
 
-    from n26.library.models import CounterAtLeast
+    from n26.library.models import AddsAssignable, CounterAtLeast
     from n26.library.models.modifier import (
         COUNTABLE_FIELDS,
         EFFECT_FIELDS,
@@ -1112,7 +1201,21 @@ def build_modifier_index(assignables, max_depth=3):
 
     related = (
         *SCOPE_FIELDS,
-        *EFFECT_FIELDS,
+        # Load common grants along with their choice. Keep the other
+        # kinds as conditional prefetches to bound join planning time.
+        Prefetch(
+            "adds_assignable",
+            queryset=AddsAssignable.objects.select_related(
+                "collection",
+                "hidden",
+                "slot__slot_type",
+                "slot__picklist",
+                "asset_table",
+                "action",
+                "rank_table",
+            ),
+        ),
+        *(name for name in EFFECT_FIELDS if name != "adds_assignable"),
         # Without these, naming a choice's kind or a placed category
         # queries once per slot or placement.
         "offers_choice__of_kind",
@@ -1124,18 +1227,12 @@ def build_modifier_index(assignables, max_depth=3):
         "requires_companions__for_each",
         "requires_companions__of",
         *(f"allows_at_most__{name}" for name in COUNTABLE_FIELDS),
-        *(f"adds_assignable__{name}" for name in GRANTABLE_FIELDS),
-        # A granted slot's starting pick is also a modifier carrier.
-        "adds_assignable__with_pick",
-        *(f"removes_assignable__{name}" for name in GRANTABLE_FIELDS),
         "changes_stat__stat",
         "action_credit_bonus__action",
         "action_limit_bonus__action",
         "contributes_to_counter__counter",
         "contributes_to_counter__per_counter",
         "excludes_campaign_assets__asset_type",
-        "adds_assignable__asset__asset_type",
-        "removes_assignable__asset__asset_type",
     )
     #: Reverse condition relations require prefetches; select_related
     #: cannot load them for query-free scope evaluation.
@@ -1152,19 +1249,24 @@ def build_modifier_index(assignables, max_depth=3):
         "targets_miniature__has_status",
         "targets_gang__has_gang_pickable__pickables",
         "targets_weapons__has_traits__traits",
-        # Granted slots need their type and picklist loaded before computation
-        # and picker rendering.
-        "adds_assignable__slot__slot_type",
-        "adds_assignable__slot__picklist",
-        "adds_assignable__action__usable_by_profile_types",
-        "adds_assignable__action__usable_by_subtypes",
-        "adds_assignable__action__usable_by_profiles",
         "targets_weapons__in_categories__categories",
         "targets_weapons__is_one_of__weapons",
+    )
+    # Grants and removals each name a single content kind. Only follow
+    # relations of the kinds present, just as for stored assignments.
+    grantable = (*GRANTABLE_FIELDS, "asset__asset_type")
+    grants = (
+        *grantable,
+        "with_pick",
+        "slot__slot_type",
+        "slot__picklist",
+        "action__usable_by_profile_types",
+        "action__usable_by_subtypes",
+        "action__usable_by_profiles",
         # Load profiles and printed values for granted weapons before compute.
-        "adds_assignable__weapon__profiles__traits",
-        "adds_assignable__weapon__profiles__statline__stats__statline_type_stat__stat",
-        "adds_assignable__weapon__statline_type__stats__stat",
+        "weapon__profiles__traits",
+        "weapon__profiles__statline__stats__statline_type_stat__stat",
+        "weapon__statline_type__stats__stat",
     )
 
     index = ModifierIndex()
@@ -1182,53 +1284,21 @@ def build_modifier_index(assignables, max_depth=3):
         if not by_model:
             break
 
-        # Fetch attachments per kind, then hydrate modifiers across the whole
-        # level. Combining every path in one join increases planning overhead.
-        for model, things in by_model.items():
-            prefetch_related_objects(things, _modifiers_path(model))
-            if hasattr(model, "income_override"):
-                prefetch_related_objects(things, "income_override")
-            via = getattr(model, "carries_modifiers_of", None)
-            assets = [getattr(thing, via) if via else thing for thing in things]
-            assets = [
-                asset for asset in assets if hasattr(asset, "base_income_modifier_id")
-            ]
-            if assets:
-                # The catalogue amount remains available when its Income
-                # option is unanswered or another option is selected.
-                prefetch_related_objects(assets, "base_income_modifier")
-        hydrated = {}
-        modifier_instances = []
-        for things in by_model.values():
-            for thing in things:
-                modifiers = _modifiers_of(thing)
-                asset = _modifier_carrier(thing)
-                base = getattr(asset, "base_income_modifier", None)
-                if base is not None:
-                    modifiers.append(base)
-                if getattr(thing, "income_override_id", None) and getattr(
-                    asset, "base_income_modifier_id", None
-                ):
-                    modifiers.append(thing.income_override)
-                for modifier in modifiers:
-                    hydrated.setdefault(modifier.pk, modifier)
-                    modifier_instances.append(modifier)
-        # An M2M attachment can return separate instances of one modifier
-        # for different assets. Hydrate every copy: catalogue Income
-        # readers use the carrier's own prefetched attachments, including
-        # the base figure replaced by a holding's override.
-        prefetch_related_objects(modifier_instances, *related, *also_prefetch)
+        attached, instances = _attachments(by_model)
+        _prefetch_present(instances, (*related, *also_prefetch))
+        _prefetch_present(
+            [m.adds_assignable for m in instances if m.adds_assignable_id],
+            grants,
+        )
+        _prefetch_present(
+            [m.removes_assignable for m in instances if m.removes_assignable_id],
+            grantable,
+        )
 
         granted = []
         for things in by_model.values():
             for thing in things:
-                # Reuse the fully hydrated instance when multiple kinds reach one
-                # carrier, preventing lazy queries during compute.
-                modifiers = [
-                    row
-                    for row in (hydrated[m.pk] for m in _modifiers_of(thing))
-                    if row is not None
-                ]
+                modifiers = attached[ModifierIndex.key(thing)]
                 if getattr(thing, "income_override_id", None) and not getattr(
                     _modifier_carrier(thing), "base_income_modifier_id", None
                 ):

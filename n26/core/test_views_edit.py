@@ -1105,7 +1105,7 @@ class TestTheQueryBudget:
         # One read checks the built-in visit's default visibility.
         # Notes, lore, picture and their revisions share one bounded snapshot.
         # An unchanged client updates its session's last seen in one query.
-        assert self.measure(client, edit_url(vex)) == 48
+        assert self.measure(client, edit_url(vex)) == 41
 
     def test_the_rest_of_the_gang_costs_nothing(
         self, client, tester, gang, vex, make_profile, make_statline
