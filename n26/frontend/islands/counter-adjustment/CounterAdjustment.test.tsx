@@ -110,7 +110,43 @@ it("edits the income total and updates its adjustment underneath", async () => {
     await user.clear(input);
     await user.type(input, "19");
     expect((input as HTMLInputElement).validity.rangeUnderflow).toBe(true);
+    expect(
+        screen.getByText("Contributions 20¢ · manual adjustment —"),
+    ).toBeTruthy();
 });
+
+it.each([
+    ["32", "—"],
+    ["33", "3¢"],
+    ["35.0", "5¢"],
+    ["35.5", "—"],
+    ["4e1", "—"],
+    ["2147483677", "2147483647¢"],
+    ["2147483678", "—"],
+])(
+    "previews only a valid manual adjustment for income %s",
+    (value, preview) => {
+        render(
+            <CounterAdjustment
+                {...props}
+                isIncome
+                value={33}
+                recorded={1}
+                minimum={3}
+            />,
+        );
+        const input = screen.getByRole<HTMLInputElement>("spinbutton");
+        fireEvent.change(input, { target: { value } });
+        expect(input.value).toBe(value);
+        expect(input.min).toBe("33");
+        expect(input.max).toBe("2147483677");
+        expect(
+            screen.getByText(
+                `Contributions 30¢ · manual adjustment ${preview}`,
+            ),
+        ).toBeTruthy();
+    },
+);
 
 it("retains the entered income total and server errors", () => {
     render(
@@ -126,6 +162,15 @@ it("retains the entered income total and server errors", () => {
     );
     expect(
         screen.getByText("Income must be at least 20¢ from held assets."),
+    ).toBeTruthy();
+    expect(
+        screen.getByText("Contributions 3¢ · manual adjustment —"),
+    ).toBeTruthy();
+    const input = screen.getByRole("spinbutton");
+    fireEvent.change(input, { target: { value: "22" } });
+    expect(input.hasAttribute("aria-invalid")).toBe(false);
+    expect(
+        screen.getByText("Contributions 3¢ · manual adjustment 19¢"),
     ).toBeTruthy();
 });
 
@@ -614,4 +659,8 @@ it("includes the counter minimum when reviewing changed income", async () => {
             "Current income 33¢ · contributions 30¢ · manual adjustment 3¢",
         ),
     ).toBeTruthy();
+    expect(
+        screen.getByText("Contributions 20¢ · manual adjustment —"),
+    ).toBeTruthy();
+    expect(screen.getByRole("spinbutton")).toHaveProperty("value", "25");
 });
