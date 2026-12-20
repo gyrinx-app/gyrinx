@@ -7,17 +7,14 @@ export type FilterMenuIslandProps = {
     options: FilterOption[];
     selected: string[];
     selectAll: boolean;
-    applyLabel: string;
-    cancelLabel: string;
+    applyLabel?: string;
+    cancelLabel?: string;
     size: FilterMenuSize;
     align: "start" | "end";
     width: number;
 };
 
-/**
- * Apply selected filters on OK and restore all options on a matching reset
- * event.
- */
+/** Notify the Cotton listener only when the user applies their selection. */
 export function FilterMenuIsland({ name, ...props }: FilterMenuIslandProps) {
     const root = useRef<HTMLDivElement>(null);
     return (

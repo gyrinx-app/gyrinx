@@ -155,8 +155,66 @@ describe("campaign gang picker", () => {
         await user.click(
             screen.getByRole("button", { name: "Select only: vex" }),
         );
-        await user.click(screen.getByRole("button", { name: "OK" }));
+        const apply = screen.getByRole("button", { name: "Apply filters" });
+        apply.focus();
+        await user.keyboard("{Enter}");
         expect(rows()).toEqual(["Slag Kings", "Free Spirits"]);
+        expect(document.activeElement).toBe(
+            screen.getByRole("button", { name: /^Player\s*1$/ }),
+        );
+        expect(location.search).toBe("?player=vex");
+    });
+
+    it.each(["gone", "vex"])(
+        "keeps results and choices together when a saved link also contains %s",
+        async (extra) => {
+            const user = userEvent.setup();
+            history.replaceState(
+                null,
+                "",
+                props.action + "?player=vex&player=" + extra,
+            );
+            render(<CampaignGangPicker {...props} />);
+            await user.click(screen.getByRole("button", { name: /Player/ }));
+            await user.click(
+                screen.getByRole("button", { name: "Apply filters" }),
+            );
+            expect(rows()).toEqual(["Slag Kings", "Free Spirits"]);
+            expect(location.search).toBe("?player=vex");
+            await user.click(
+                screen.getByRole("button", { name: /^Player\s*1$/ }),
+            );
+            expect(
+                screen.getByRole("checkbox", { name: "vex", checked: true }),
+            ).toBeTruthy();
+            expect(
+                screen.getByRole("checkbox", { name: "kesh", checked: false }),
+            ).toBeTruthy();
+        },
+    );
+
+    it("restores the Player menu from history and clears it with Show all gangs", async () => {
+        const user = userEvent.setup();
+        render(<CampaignGangPicker {...props} />);
+        history.replaceState(null, "", props.action + "?player=vex");
+        fireEvent.popState(window);
+        await user.click(screen.getByRole("button", { name: /^Player\s*1$/ }));
+        expect(
+            screen.getByRole("checkbox", { name: "vex", checked: true }),
+        ).toBeTruthy();
+        expect(
+            screen.getByRole("checkbox", { name: "kesh", checked: false }),
+        ).toBeTruthy();
+        await user.click(screen.getByRole("button", { name: "None" }));
+        await user.click(screen.getByRole("button", { name: "Apply filters" }));
+        await user.click(
+            screen.getByRole("button", { name: "Show all gangs" }),
+        );
+        expect(rows()).toHaveLength(4);
+        await user.click(screen.getByRole("button", { name: "Player" }));
+        expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(
+            2,
+        );
     });
 
     it("narrows to the wealth range", async () => {

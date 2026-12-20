@@ -117,6 +117,8 @@ function Picker({
 }) {
     const [props, setProps] = useState(initial);
     const [filters, setFilters] = useState(readFilters);
+    // Only reset the menu's draft when replacing the filters from outside it.
+    const [filterReset, setFilterReset] = useState(0);
     const { hidePlaying } = filters;
     const [result, setResult] = useState<Result | null>(null);
     const [removing, setRemoving] = useState<Removal | null>(null);
@@ -260,6 +262,7 @@ function Picker({
                 return;
             }
             setFilters(readFilters());
+            setFilterReset((n) => n + 1);
             setRemoveId(url.searchParams.get("remove"));
             setRemoving(null);
         }
@@ -360,6 +363,7 @@ function Picker({
                 <Stack spacing="standard">
                     <GangFilters
                         filters={filters}
+                        reset={filterReset}
                         picker={props}
                         onChange={filter}
                     />
@@ -496,15 +500,16 @@ function Picker({
                                 <Button
                                     variant="ghost"
                                     size="sm"
-                                    onClick={() =>
+                                    onClick={() => {
                                         filter({
                                             query: "",
                                             people: null,
                                             min: 0,
                                             max: null,
                                             hidePlaying: false,
-                                        })
-                                    }
+                                        });
+                                        setFilterReset((n) => n + 1);
+                                    }}
                                 >
                                     Show all gangs
                                 </Button>

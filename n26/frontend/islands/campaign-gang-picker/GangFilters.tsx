@@ -75,15 +75,24 @@ export function matchingGangs(
 
 export function GangFilters({
     filters,
+    reset,
     picker: props,
     onChange: filter,
 }: {
     filters: Filters;
+    reset: number;
     picker: CampaignGangPickerProps;
     onChange: (patch: Partial<Filters>) => void;
 }) {
     const { query, people, hidePlaying } = filters;
     const { wealth, wealthTop } = range(props, filters);
+    // Saved links can name the same player twice or one who has since left.
+    const selected =
+        people === null
+            ? undefined
+            : props.playerOptions
+                  .map(({ value }) => value)
+                  .filter((value) => people.includes(value));
     return (
         <>
             {" "}
@@ -97,8 +106,8 @@ export function GangFilters({
                     <FilterMenu
                         label="Player"
                         options={props.playerOptions}
-                        key={JSON.stringify([props.playerOptions, people])}
-                        selected={people ?? undefined}
+                        key={JSON.stringify([props.playerOptions, reset])}
+                        selected={selected}
                         selectAll={people === null}
                         onApply={(ids) =>
                             filter({
