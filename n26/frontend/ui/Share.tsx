@@ -1,10 +1,15 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { useQueryHref } from "../runtime/useQueryHref";
 import {
+    Button,
     ButtonLink,
     type ButtonLinkSize,
     type ButtonLinkVariant,
+    Dialog,
+    Field,
+    FormActions,
     Icon,
+    Textarea,
 } from ".";
 import { StatusText } from "./Typography";
 
@@ -47,15 +52,28 @@ export function Share({
     queryKeys,
 }: ShareProps) {
     const href = useQueryHref(url, queryKeys);
+    const triggerId = useId();
+    const fieldId = useId();
+    const [manualUrl, setManualUrl] = useState<string | null>(null);
+    const selectedLink = useRef<HTMLTextAreaElement>(null);
+    const latest = useRef(0);
     const [copied, setCopied] = useState(false);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(
         () => () => {
+            latest.current++;
             if (timer.current !== null) clearTimeout(timer.current);
         },
         [],
     );
+
+    useEffect(() => {
+        if (manualUrl) {
+            selectedLink.current?.focus();
+            selectedLink.current?.select();
+        }
+    }, [manualUrl]);
 
     function showCopied() {
         setCopied(true);
@@ -63,37 +81,42 @@ export function Share({
         timer.current = setTimeout(() => setCopied(false), COPIED_FOR_MS);
     }
 
-    function follow(absoluteUrl: string) {
-        shareNavigation.assign(absoluteUrl);
-    }
-
-    function copy(absoluteUrl: string) {
-        const clipboard = navigator.clipboard;
-        if (!clipboard) {
-            follow(absoluteUrl);
-            return;
-        }
-        clipboard.writeText(absoluteUrl).then(
-            () => showCopied(),
-            () => follow(absoluteUrl),
-        );
-    }
-
-    function share(absoluteUrl: string) {
-        const opened = navigator.share?.bind(navigator);
-        const canShare = navigator.canShare?.bind(navigator);
-        const rejected = (error: unknown) => {
-            if (!isAbort(error)) copy(absoluteUrl);
-        };
-        if (opened && (!canShare || canShare({ url: absoluteUrl }))) {
-            try {
-                opened({ url: absoluteUrl }).catch(rejected);
-            } catch (error) {
-                rejected(error);
+    async function share(absoluteUrl: string) {
+        const attempt = ++latest.current;
+        setCopied(false);
+        const data = { url: absoluteUrl };
+        try {
+            const open = navigator.share?.bind(navigator);
+            if (open && navigator.canShare?.(data) !== false) {
+                await open(data);
+                return;
             }
-            return;
+        } catch (error) {
+            if (isAbort(error)) return;
         }
-        copy(absoluteUrl);
+        if (attempt !== latest.current) return;
+
+        try {
+            const clipboard = navigator.clipboard;
+            if (clipboard?.writeText) {
+                await clipboard.writeText(absoluteUrl);
+                if (attempt === latest.current) showCopied();
+                return;
+            }
+        } catch {
+            // Clipboard access can be blocked even when the API is available.
+        }
+        if (attempt !== latest.current) return;
+
+        const target = new URL(absoluteUrl);
+        if (
+            target.origin === location.origin &&
+            target.pathname === location.pathname
+        ) {
+            setManualUrl(absoluteUrl);
+        } else {
+            shareNavigation.assign(absoluteUrl);
+        }
     }
 
     function onClick(event: MouseEvent<HTMLAnchorElement>) {
@@ -110,12 +133,13 @@ export function Share({
         if (link.target && link.target !== "_self") return;
         event.preventDefault();
         // Use the browser-resolved absolute URL for sharing and clipboard fallback.
-        share(link.href);
+        void share(link.href);
     }
 
     return (
         <>
             <ButtonLink
+                id={triggerId}
                 href={href}
                 size={size}
                 variant={variant}
@@ -139,6 +163,34 @@ export function Share({
             >
                 {copied ? message : ""}
             </StatusText>
+            {manualUrl && (
+                <Dialog
+                    title={label}
+                    returnFocusId={triggerId}
+                    onDismiss={() => setManualUrl(null)}
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        setManualUrl(null);
+                    }}
+                >
+                    <Field
+                        htmlFor={fieldId}
+                        label="Link"
+                        description="Copy this link to share it."
+                    >
+                        <Textarea
+                            ref={selectedLink}
+                            rows={3}
+                            className="h-auto! resize-none"
+                            value={manualUrl}
+                            readOnly
+                        />
+                    </Field>
+                    <FormActions>
+                        <Button type="submit">Close</Button>
+                    </FormActions>
+                </Dialog>
+            )}
         </>
     );
 }
