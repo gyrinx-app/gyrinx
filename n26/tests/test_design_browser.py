@@ -1007,7 +1007,14 @@ def test_n26_examples_and_player_workflows_render_in_both_themes(
                     gang,
                     campaign,
                 )
-                for name in ("gang", "credits", "credits/invalid", "campaign", "hire"):
+                for name in (
+                    "dashboard",
+                    "gang",
+                    "credits",
+                    "credits/invalid",
+                    "campaign",
+                    "hire",
+                ):
                     workflows.append((name, theme, reports[theme][name]))
                 context.close()
             for name, light in reports["light"].items():
