@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { departure } from "../../test/departure";
 import { card } from "../../test/modelCard";
 import { Characteristics } from "./Fields";
 import { FighterEdit } from "./FighterEdit";
@@ -1069,3 +1070,64 @@ test.each(["account", "actions"])(
         ).toHaveLength(1);
     },
 );
+
+test("opens a fresh refund without leaving the editor or losing a notes draft", async () => {
+    const initial = props();
+    history.replaceState({}, "", here);
+    initial.menu = [
+        {
+            label: "Refund",
+            href: initial.gangHref + "?refund=vex",
+            tone: "default",
+            separatorBefore: false,
+        },
+    ];
+    const request = vi
+        .fn()
+        .mockResolvedValueOnce(
+            json({ page: { ...initial, departureDialog: departure } }),
+        )
+        .mockResolvedValueOnce(
+            json(
+                {
+                    outcome: "refused",
+                    requestKey: "issued",
+                    errors: { kit: ["Choose what to do with the equipment."] },
+                    offer: { ...departure.offer, requestKey: "again" },
+                },
+                422,
+            ),
+        );
+    vi.stubGlobal("fetch", request);
+    render(<FighterEdit {...initial} />);
+    const notes = screen.getByRole<HTMLTextAreaElement>("textbox", {
+        name: "Notes",
+    });
+    fireEvent.change(notes, { target: { value: "Keep this draft." } });
+    const menu = screen.getByRole("button", { name: "More actions" });
+    fireEvent.click(menu);
+    const item = await screen.findByRole("menuitem", { name: "Refund" });
+    expect(item.getAttribute("href")).toBe("/n26/gangs/gang/?refund=vex");
+    fireEvent.click(item);
+    const dialog = await screen.findByRole("dialog", { name: "Refund Vex?" });
+    expect(location.pathname + location.search).toBe(
+        here + "?departure=refund",
+    );
+    expect(request.mock.calls[0][0]).toBe(here + "?departure=refund");
+    expect(within(dialog).queryByRole("radio", { checked: true })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Refund" }));
+    expect(
+        await within(dialog).findByText(
+            "Choose what to do with the equipment.",
+        ),
+    ).toBeTruthy();
+    expect(
+        within(dialog).getByText("Please fix 1 issue in the form."),
+    ).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(location.pathname + location.search).toBe(here);
+    expect(screen.getByRole("textbox", { name: "Notes" })).toBe(notes);
+    expect(notes.value).toBe("Keep this draft.");
+    expect(document.activeElement).toBe(menu);
+});

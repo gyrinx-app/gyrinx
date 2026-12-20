@@ -9,6 +9,7 @@ from n26.core import views
 from n26.core.views import (
     battle_editing,
     cycle_planning,
+    departure,
     options,
     phase_credits,
     post_cycle,
@@ -536,6 +537,11 @@ urlpatterns = [
     path("fighters/<str:pk>/status/", views.mark_fighter, name="n26-mark-fighter"),
     path("fighters/<str:pk>/ransom/", views.pay_ransom, name="n26-pay-ransom"),
     path("gangs/<str:pk>/clean-house/", views.clean_house, name="n26-clean-house"),
+    path(
+        "fighters/<str:pk>/departure/command/",
+        departure.departure_command,
+        name="n26-model-departure-command",
+    ),
     path("fighters/<str:pk>/delete/", views.delete_fighter, name="n26-delete-fighter"),
     path("fighters/<str:pk>/refund/", views.refund_fighter, name="n26-refund-fighter"),
     path(

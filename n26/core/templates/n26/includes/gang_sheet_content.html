@@ -256,56 +256,63 @@
             {% endif %}
         </c-slot>
     </c-n26.view.gang-sheet>
-    {% comment %}
-    Render the rename dialog selected by the URL so reloads retain its state.
-    {% endcomment %}
-    {% comment %}
-    Offer stashing purchased equipment only when eligible assignments exist. Moving
-    preserves their pinned ratings; built-in equipment remains with the model.
-    {% endcomment %}
     {% if leaving %}
-        {% if leaving.kind == "delete" %}
-            <c-n26.dialog title="Delete {{ leaving.miniature.name }}?"
-                          action="{% url 'n26-delete-fighter' leaving.miniature.pk %}"
-                          cancel_url="{% url 'n26-gang' gang.pk %}"
-                          submit_label="Delete everything"
-                          submit_variant="danger">
-                {% csrf_token %}
-                {% if leaving.purchase %}
-                    <p class="text-sm text-muted">
-                        This also deletes {{ leaving.purchase }}.
-                        Models leaving the roster: {{ leaving.models }}.
-                    </p>
+        {% react_host "model-departure" leaving.workflow %}
+            {% if leaving.miniature %}
+                {% if leaving.kind == "delete" %}
+                    <c-n26.dialog :modal="False"
+                                  title="Delete {{ leaving.miniature.name }}?"
+                                  action="{% url 'n26-delete-fighter' leaving.miniature.pk %}"
+                                  cancel_url="{% url 'n26-gang' gang.pk %}"
+                                  submit_label="Delete everything"
+                                  submit_variant="danger">
+                        {% csrf_token %}
+                        <input type="hidden"
+                               name="request_key"
+                               value="{{ leaving.workflow.offer.requestKey }}">
+                        {% if leaving.purchase %}
+                            <p class="text-sm text-muted">
+                                This also deletes {{ leaving.purchase }}.
+                                Models leaving the roster: {{ leaving.models }}.
+                            </p>
+                        {% endif %}
+                        {% if leaving.stashable %}
+                            <c-slot name="actions">
+                                <c-ui.button type="submit" name="kit" value="stash" size="md">
+                                    {{ leaving.stash_label }}
+                                </c-ui.button>
+                            </c-slot>
+                        {% endif %}
+                    </c-n26.dialog>
+                {% else %}
+                    <c-n26.dialog :modal="False"
+                                  title="Refund {{ leaving.miniature.name }}?"
+                                  action="{% url 'n26-refund-fighter' leaving.miniature.pk %}"
+                                  cancel_url="{% url 'n26-gang' gang.pk %}"
+                                  submit_label="Refund {{ leaving.full_returned }}">
+                        {% csrf_token %}
+                        <input type="hidden"
+                               name="request_key"
+                               value="{{ leaving.workflow.offer.requestKey }}">
+                        {% if leaving.purchase %}
+                            <p class="text-sm text-muted">
+                                This also refunds {{ leaving.purchase }}.
+                                Models leaving the roster: {{ leaving.models }}.
+                            </p>
+                        {% endif %}
+                        {% if leaving.stashable %}
+                            <c-slot name="actions">
+                                <c-ui.button type="submit" name="kit" value="stash" size="md">
+                                    {{ leaving.stash_label }}
+                                </c-ui.button>
+                            </c-slot>
+                        {% endif %}
+                    </c-n26.dialog>
                 {% endif %}
-                {% if leaving.stashable %}
-                    <c-slot name="actions">
-                        <c-ui.button type="submit" name="kit" value="stash" size="md">
-                            {{ leaving.stash_label }}
-                        </c-ui.button>
-                    </c-slot>
-                {% endif %}
-            </c-n26.dialog>
-        {% else %}
-            <c-n26.dialog title="Refund {{ leaving.miniature.name }}?"
-                          action="{% url 'n26-refund-fighter' leaving.miniature.pk %}"
-                          cancel_url="{% url 'n26-gang' gang.pk %}"
-                          submit_label="Refund {{ leaving.full_returned }}">
-                {% csrf_token %}
-                {% if leaving.purchase %}
-                    <p class="text-sm text-muted">
-                        This also refunds {{ leaving.purchase }}.
-                        Models leaving the roster: {{ leaving.models }}.
-                    </p>
-                {% endif %}
-                {% if leaving.stashable %}
-                    <c-slot name="actions">
-                        <c-ui.button type="submit" name="kit" value="stash" size="md">
-                            {{ leaving.stash_label }}
-                        </c-ui.button>
-                    </c-slot>
-                {% endif %}
-            </c-n26.dialog>
-        {% endif %}
+            {% elif leaving.workflow.reason %}
+                <p role="alert">{{ leaving.workflow.reason }}</p>
+            {% endif %}
+        {% endreact_host %}
     {% endif %}
     {% include "n26/includes/status_dialogs.html" with redrawn=False %}
     {% if renaming %}

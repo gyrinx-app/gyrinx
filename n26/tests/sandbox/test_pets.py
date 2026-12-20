@@ -1606,3 +1606,45 @@ class TestPetsAreNamedInTheOrderTheirCardsDraw:
         )
 
         assert drawn(render_gang(gang)) == (("Rex", "Fang"), ("Rex", "Fang"))
+
+
+def test_confirming_a_companion_purchase_checks_every_model(
+    client, gang, bought, yolanda
+):
+    pet = pet_of(gang)
+    client.force_login(gang.owner)
+    sheet = reverse("n26-gang", args=[gang.pk])
+
+    def review(model):
+        return client.get(sheet, {"refund": str(model.pk)}).context["leaving"][
+            "workflow"
+        ]
+
+    linked = review(pet)["offer"]
+    assert linked["purchase"] == "Cyber-mastiff (pet)"
+    page = review(yolanda)
+    assert page["offer"]["staying"] == [pet.name]
+    assert page["offer"]["leaving"] == [yolanda.name]
+    assert page["offer"]["full"] == "155¢"
+    assert page["offer"]["partial"] == "55¢"
+    with operation(gang, actor=gang.owner) as op:
+        op.rename(pet, "Rex")
+    changed = client.post(
+        page["commandHref"],
+        {"kit": "stash", "request_key": page["offer"]["requestKey"]},
+    )
+    assert changed.status_code == 409
+    assert changed.json()["offer"]["staying"] == ["Rex"]
+    assert (
+        client.post(
+            page["commandHref"],
+            {"kit": "stash", "request_key": changed.json()["offer"]["requestKey"]},
+        ).status_code
+        == 200
+    )
+    gang.refresh_from_db()
+    pet.refresh_from_db()
+    bought.refresh_from_db()
+    assert not pet.membership.archived and bought.stash_id == gang.stash.pk
+    assert gang.credits == 900
+    assert_reconciled(gang)
