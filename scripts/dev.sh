@@ -13,6 +13,7 @@
 #                                   # child worktrees if missing.
 #   ./scripts/dev.sh --no-watch     # Skip npm watch (CSS already built)
 #   ./scripts/dev.sh --background   # Persist beyond the launching tool call
+#   ./scripts/dev.sh --keep-alive   # Disable idle expiry for this launch
 #   ./scripts/dev.sh --status       # Show this worktree's server and owner
 #   ./scripts/dev.sh --stop         # Stop this worktree's server and watchers
 #   ./scripts/dev.sh --prune        # Clean abandoned managed servers in this repo
@@ -60,6 +61,7 @@ SETUP_ONLY=false
 for arg in "$@"; do
   case "$arg" in
     --no-watch) NO_WATCH=true ;;
+    --keep-alive) export GYRINX_DEV_IDLE_MINUTES=0 ;;
     --setup-only) SETUP_ONLY=true ;;
     --reset-db) RESET_DB=true ;;
     --reset-venv) RESET_VENV=true ;;
@@ -373,4 +375,5 @@ echo
 # Start Django runserver (foreground)
 # ---------------------------------------------------------------------------
 printf '%s\n' "$DJANGO_PORT" > "$LOG_DIR/dev-ready"
+export GYRINX_DEV_READY_FILE="$LOG_DIR/dev-ready"
 manage runserver "0.0.0.0:${DJANGO_PORT}" 2>&1 | tee "$LOG_DIR/runserver.log"

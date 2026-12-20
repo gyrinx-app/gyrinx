@@ -415,7 +415,13 @@ def main(args):
             status(root)
             return 0
         return stop(root) if action == "--stop" else prune(root)
-    allowed = {"--background", "--no-watch", "--reset-db", "--reset-venv"}
+    allowed = {
+        "--background",
+        "--keep-alive",
+        "--no-watch",
+        "--reset-db",
+        "--reset-venv",
+    }
     if unknown := set(args) - allowed:
         raise ValueError(f"Unknown startup flags: {', '.join(sorted(unknown))}")
     return start(

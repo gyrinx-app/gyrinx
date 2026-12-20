@@ -39,7 +39,7 @@ supervisor has registered; provisioning may still be running. Use `--status`
 until the state is `running`, confirm `CSS ready:` and `CSS file:` in
 `logs/dev-supervisor.log`, then share the printed URL. Do not keep the preview
 inside a foreground tool session, and do not stop it just because your turn
-has finished. Returning hours later should work while the owning process lives.
+has finished. Restart an expired preview with the same command.
 
 The supervisor records the worktree, owner PID and process start time, available
 session identifier, selected port and process-group member identities in
@@ -172,11 +172,12 @@ lsof -i :$PORT -sTCP:LISTEN
   Claude Code is found through `CLAUDE_PID`, Codex among the process's ancestors.
   The PID and process start time must still match. A saved chat can outlive this
   process; closing the owning process also closes its preview.
-- A live agent owner's server has **no idle cutoff**. Ending a turn or leaving
-  the browser idle for several hours does not stop it.
-- Without a verified agent owner, it stops after 1,440 minutes (24 hours)
-  without requests. Set `GYRINX_DEV_IDLE_MINUTES` to change this fallback, or `0`
-  to turn it off. This also bounds directly launched, unowned servers.
+- Agent previews expire after 60 minutes without requests, even while the
+  agent is running. Unowned servers default to 24 hours. Active requests
+  finish before expiry and Django reloads preserve the timer under `dev.sh`.
+  Set `GYRINX_DEV_IDLE_MINUTES` to override the default. Use `--keep-alive`
+  (equivalent to setting the limit to `0`) for a requested extended preview.
+  Owner exit still stops it.
 
 The supervisor stops the whole Django and frontend watcher process group on
 owner exit, explicit stop, worktree removal, or server exit. It escalates from
