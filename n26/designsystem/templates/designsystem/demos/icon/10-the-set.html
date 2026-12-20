@@ -2,17 +2,29 @@
 {# note: Search the full installed library by canonical name. The approved brand marks are labelled separately. #}
 {# layout: full #}
 <div class="space-y-5">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <c-n26.search-bar action="{% url 'designsystem:component' 'icon' %}"
-                          name="q"
-                          value="{{ icon_query }}"
-                          placeholder="Search icons"
-                          class="w-full max-w-xl" />
-        <p class="shrink-0 text-sm text-muted">{{ icon_result_count }} of {{ icon_total }} icon{{ icon_total|pluralize }}</p>
-    </div>
-    {% if icon_page.object_list %}
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2">
-            {% for name in icon_page.object_list %}
+    {% if icon_page is None %}
+        <c-n26.link href="{% url 'designsystem:component' 'icon' %}#demo-the-set"
+                    target="_blank"
+                    rel="noopener"
+                    class="inline-flex items-center gap-1 py-1 text-sm">
+            Search all icons
+            <c-slot name="trailing">
+                <c-n26.icon name="external-link" label="Opens in a new tab" class="size-4" />
+            </c-slot>
+        </c-n26.link>
+    {% else %}
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <c-n26.search-bar action="{% url 'designsystem:component' 'icon' %}"
+                              name="q"
+                              value="{{ icon_query }}"
+                              placeholder="Search icons"
+                              class="w-full max-w-xl" />
+            <p class="shrink-0 text-sm text-muted">{{ icon_result_count }} of {{ icon_total }} icon{{ icon_total|pluralize }}</p>
+        </div>
+    {% endif %}
+    {% if icon_names %}
+        <div class="grid gap-2 {% if icon_page is None %}grid-cols-2{% else %}grid-cols-[repeat(auto-fill,minmax(8rem,1fr))]{% endif %}">
+            {% for name in icon_names %}
                 <div class="flex flex-col items-center gap-2 rounded-box border border-box-border px-2 py-4">
                     <c-n26.icon :name="name" class="size-6" />
                     <code class="text-center text-xs text-ink-900 dark:text-ink-100">{{ name }}</code>
