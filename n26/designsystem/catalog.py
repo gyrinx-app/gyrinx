@@ -1358,15 +1358,13 @@ def _by_slug() -> dict[str, Component]:
                 ),
                 needs=(ALPINE,),
                 notes=(
-                    "React draws the menu. OK dispatches filter-apply with name and "
-                    "values, and the event bubbles, so a listener on the component "
-                    "or on the window both hear it. A parent must listen or the "
-                    "ticks do nothing. name must match that listener and any "
-                    "filter-reset. With :select_all, an empty :selected becomes "
-                    "every option on init, so the menu cannot open on none. Cancel "
-                    "restores the snapshot taken when the panel opened, not the "
-                    "last applied set. Ticked values post under name, including "
-                    "while the panel is closed."
+                    "Use this menu to apply several choices together. Cancel restores "
+                    "the choices from when the menu opened. Escape keeps the draft. "
+                    "Apply filters updates the count and calls onApply in React. "
+                    "In Cotton, listen for the bubbling filter-apply event with "
+                    "name and values. Use the same name for filter-reset. Ticked "
+                    "values post under name even when the menu is closed. With "
+                    ":select_all, an empty :selected starts with every option ticked."
                 ),
             ),
             Component(
@@ -1380,9 +1378,8 @@ def _by_slug() -> dict[str, Component]:
                     "model, model_min and model_max are Alpine names in an "
                     "ancestor scope, not numbers. Pass model_min and model_max "
                     "together for a two-thumb range; if either is empty the "
-                    "single-thumb path runs. Unlike c-n26.filter-menu there is "
-                    "no OK or Cancel, because the list updates while the user "
-                    "drags. The trigger states the bound rather than the label, "
+                    "single-thumb path runs. The list updates as the user drags. "
+                    "The trigger states the bound rather than the label, "
                     "and at_min_label and at_max_label replace the figure at "
                     "either end where the number alone is not clear."
                 ),

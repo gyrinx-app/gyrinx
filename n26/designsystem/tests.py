@@ -522,10 +522,14 @@ class TestTheFilterMenuPage:
         )
         hosts = soup.select("[data-react-name='filter-menu']")
         assert len(hosts) >= 4
+        labels = set()
         for host in hosts:
             assert host.select("[x-data], [x-show], [x-model]") == []
             props = json.loads(soup.find(id=host["data-react-props"]).string)
             assert props["options"]
+            labels.add((props.get("cancelLabel"), props.get("applyLabel")))
+        assert (None, None) in labels
+        assert ("Discard", "Update") in labels
         apply = soup.find(attrs={"@filter-apply": True})
         assert apply is not None
         assert apply.select_one("[data-react-name='filter-menu']") is not None

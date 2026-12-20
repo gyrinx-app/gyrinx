@@ -1,11 +1,10 @@
 {% comment %}
 <c-n26.filter-menu> — A dropdown of checkboxes that applies a named set of values.
 
-OK dispatches filter-apply with name and values. The event bubbles, so a listener on this component or on the window both hear it.
-A parent must listen or the ticks do nothing.
+Apply filters dispatches filter-apply with name and values. Listen for the bubbling event to update the results.
 name must match that listener and any filter-reset.
 With select_all, an empty selected list becomes every option on init. You cannot open on none.
-Cancel restores the snapshot taken when the panel opened, not the last applied set.
+Cancel restores the choices from when the menu opened. Escape keeps the draft.
 Ticked values post under name, including while the panel is closed.
 The panel opens from the trigger and flips to stay on screen.
 Without script the trigger is a button that does not open.
@@ -18,8 +17,8 @@ Without script the trigger is a button that does not open.
     :options="[]"
     :selected="[]"
     :select_all="True"
-    apply_label="OK"
-    cancel_label="Cancel"
+    apply_label=""
+    cancel_label=""
     size="sm"
     align="start"
     position="bottom"

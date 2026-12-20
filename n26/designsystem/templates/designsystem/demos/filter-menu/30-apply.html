@@ -1,5 +1,5 @@
 {# title: Apply and cancel #}
-{# note: OK dispatches filter-apply with {name, values} and closes. Cancel puts back whatever was selected when you opened the panel — reopen, change things, then cancel to see it revert. #}
+{# note: Apply filters sends filter-apply with {name, values}. Cancel restores the choices from when the menu opened. #}
 {# layout: col #}
 <div x-data="{ applied: null }" class="space-y-3">
     <c-n26.filter-menu label="House"

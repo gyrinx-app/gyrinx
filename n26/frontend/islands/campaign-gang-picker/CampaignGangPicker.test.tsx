@@ -155,7 +155,7 @@ describe("campaign gang picker", () => {
         await user.click(
             screen.getByRole("button", { name: "Select only: vex" }),
         );
-        await user.click(screen.getByRole("button", { name: "OK" }));
+        await user.click(screen.getByRole("button", { name: "Apply filters" }));
         expect(rows()).toEqual(["Slag Kings", "Free Spirits"]);
     });
 

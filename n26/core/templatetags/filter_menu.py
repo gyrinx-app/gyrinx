@@ -65,8 +65,8 @@ def filter_menu_props(
     options=None,
     selected=None,
     select_all=True,
-    apply_label="OK",
-    cancel_label="Cancel",
+    apply_label="",
+    cancel_label="",
     size="sm",
     align="start",
     min_width="20rem",
@@ -79,15 +79,18 @@ def filter_menu_props(
     """
     chosen_size = size if size in SIZES else "sm"
     chosen_align = align if align in ALIGNS else "start"
-    return {
+    props = {
         "label": _text(label) or "Filter",
         "name": _text(name),
         "options": _options(options),
         "selected": [_text(item) for item in selected or []],
         "selectAll": _flag(select_all, True),
-        "applyLabel": _text(apply_label) or "OK",
-        "cancelLabel": _text(cancel_label) or "Cancel",
         "size": chosen_size,
         "align": chosen_align,
         "width": _width(min_width),
     }
+    if apply_label:
+        props["applyLabel"] = _text(apply_label)
+    if cancel_label:
+        props["cancelLabel"] = _text(cancel_label)
+    return props

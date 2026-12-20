@@ -1388,15 +1388,7 @@ def radio_cards_recipe():
 
 
 def filter_menu_recipe():
-    """Extract the static presentation of the composed filter menu.
-
-    Alpine supplies the Cotton component's state and positioning, so React owns
-    those behaviours. The element sequence still comes from the real component:
-    a structural change fails this build instead of silently drifting the
-    adapter.
-    """
-    # The live component is a React island, so the class strings come from this
-    # face: the same kit pieces the menu used to draw, with one option.
+    """Render the kit pieces behind the React filter menu with one option."""
     source = """
 <c-ui.checkbox.group name="filter" :values="[]" class="contents">
     <div class="inline-block">
@@ -1425,10 +1417,7 @@ def filter_menu_recipe():
                         </div>
                     {% endfor %}
                 </div>
-                <div class="mt-3 flex items-center gap-2 border-t border-box-border pt-3">
-                    <c-ui.button size="sm" variant="primary">OK</c-ui.button>
-                    <c-ui.button size="sm" variant="text">Cancel</c-ui.button>
-                </div>
+                <div class="mt-3 border-t border-box-border pt-3"></div>
             </div>
         </c-ui.dropdown>
     </div>
@@ -1468,8 +1457,6 @@ def filter_menu_recipe():
         "span",
         "button",
         "div",
-        "button",
-        "button",
     )
     if tuple(tag for tag, _ in elements) != expected:
         raise ValueError(f"Cotton filter-menu structure changed: {elements}")
@@ -1529,8 +1516,6 @@ def filter_menu_recipe():
         "checkboxText": at(25),
         "only": at(27),
         "actions": at(28),
-        "apply": at(29),
-        "cancel": at(30),
         "triggerXs": classes(
             '<c-ui.button size="xs" variant="default">Filter</c-ui.button>',
             "button",

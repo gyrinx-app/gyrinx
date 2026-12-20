@@ -15,15 +15,13 @@ const props = {
     options,
     selected: [] as string[],
     selectAll: true,
-    applyLabel: "OK",
-    cancelLabel: "Cancel",
     size: "sm" as const,
     align: "start" as const,
     width: 320,
 };
 
 describe("filter menu island", () => {
-    it("posts the ticked values and tells the page when OK is pressed", async () => {
+    it("posts the ticked values and tells the page when filters are applied", async () => {
         const user = userEvent.setup();
         const applied: Array<{ name: string; values: string[] }> = [];
         const { container } = render(
@@ -48,7 +46,7 @@ describe("filter menu island", () => {
         await user.click(screen.getByRole("checkbox", { name: "House" }));
         expect(new FormData(form).getAll("category")).toEqual(["outlaw"]);
 
-        await user.click(screen.getByRole("button", { name: "OK" }));
+        await user.click(screen.getByRole("button", { name: "Apply filters" }));
         expect(applied).toEqual([{ name: "category", values: ["outlaw"] }]);
         expect(new FormData(form).getAll("category")).toEqual(["outlaw"]);
     });

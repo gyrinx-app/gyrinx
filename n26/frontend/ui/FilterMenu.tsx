@@ -1,6 +1,7 @@
 import { createElement, useEffect, useId, useRef, useState } from "react";
 import cotton from "../generated/cotton.json";
 import { useAnchoredPlacement, useDismiss } from "./anchoredPanel";
+import { Button, FormActions } from "./index";
 
 export type FilterOption = {
     value: string;
@@ -77,7 +78,7 @@ export function FilterMenu({
     name,
     selected,
     selectAll = true,
-    applyLabel = "OK",
+    applyLabel = "Apply filters",
     cancelLabel = "Cancel",
     size = "sm",
     align = "start",
@@ -327,10 +328,20 @@ export function FilterMenu({
                                 </div>
                             ))}
                         </div>
-                        <div className={cotton.filterMenu.actions}>
-                            <button
-                                type="button"
-                                className={cotton.filterMenu.apply}
+                        <FormActions className={cotton.filterMenu.actions}>
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => {
+                                    setValues(snapshot.current);
+                                    closeAndFocus();
+                                }}
+                            >
+                                {cancelLabel}
+                            </Button>
+                            <Button
+                                size="sm"
+                                variant="primary"
                                 onClick={() => {
                                     setAppliedCount(values.length);
                                     onApply(values);
@@ -338,18 +349,8 @@ export function FilterMenu({
                                 }}
                             >
                                 {applyLabel}
-                            </button>
-                            <button
-                                type="button"
-                                className={cotton.filterMenu.cancel}
-                                onClick={() => {
-                                    setValues(snapshot.current);
-                                    closeAndFocus();
-                                }}
-                            >
-                                {cancelLabel}
-                            </button>
-                        </div>
+                            </Button>
+                        </FormActions>
                     </div>
                 </div>
             )}

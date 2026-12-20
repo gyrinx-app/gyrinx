@@ -87,7 +87,7 @@ describe("modifier list", () => {
                 name: "Select only: Changes a stat",
             }),
         );
-        await user.click(screen.getByRole("button", { name: "OK" }));
+        await user.click(screen.getByRole("button", { name: "Apply filters" }));
 
         expect(screen.getAllByRole("row")).toHaveLength(1);
         expect(
@@ -106,7 +106,7 @@ describe("modifier list", () => {
                 name: "Select only: The model carrying it",
             }),
         );
-        await user.click(screen.getByRole("button", { name: "OK" }));
+        await user.click(screen.getByRole("button", { name: "Apply filters" }));
 
         await user.click(screen.getByRole("button", { name: "Does" }));
         await user.click(
@@ -114,7 +114,7 @@ describe("modifier list", () => {
                 name: "Select only: Changes a stat",
             }),
         );
-        await user.click(screen.getByRole("button", { name: "OK" }));
+        await user.click(screen.getByRole("button", { name: "Apply filters" }));
 
         await user.click(screen.getByRole("button", { name: "Carried" }));
         await user.click(
@@ -122,7 +122,7 @@ describe("modifier list", () => {
                 name: "Select only: Carried by nothing",
             }),
         );
-        await user.click(screen.getByRole("button", { name: "OK" }));
+        await user.click(screen.getByRole("button", { name: "Apply filters" }));
 
         await user.clear(search);
         expect(screen.getAllByRole("row")).toHaveLength(1);
@@ -136,7 +136,7 @@ describe("modifier list", () => {
         const { user } = setup();
         await user.click(screen.getByRole("button", { name: "Carried" }));
         await user.click(screen.getByRole("button", { name: "None" }));
-        await user.click(screen.getByRole("button", { name: "OK" }));
+        await user.click(screen.getByRole("button", { name: "Apply filters" }));
 
         expect(screen.getByText("No modifiers match that.")).toBeTruthy();
         expect(screen.queryAllByRole("row")).toHaveLength(0);

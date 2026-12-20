@@ -45,6 +45,49 @@ describe("filter menu", () => {
         ).toBeNull();
     });
 
+    it("tabs from the last option to Cancel then Apply filters without submitting the form", async () => {
+        const user = userEvent.setup();
+        const onApply = vi.fn();
+        const submit = vi.fn((event: Event) => event.preventDefault());
+        render(
+            <form onSubmit={(event) => submit(event.nativeEvent)}>
+                <FilterMenu
+                    label="Reaches"
+                    options={options}
+                    onApply={onApply}
+                />
+                <button type="submit">Search</button>
+            </form>,
+        );
+
+        const trigger = screen.getByRole("button", { name: "Reaches" });
+        await user.click(trigger);
+        await user.click(
+            screen.getByRole("button", {
+                name: "Select only: The model's weapons",
+            }),
+        );
+        await user.tab();
+        expect(document.activeElement).toBe(
+            screen.getByRole("button", { name: "Cancel" }),
+        );
+        await user.tab();
+        expect(document.activeElement).toBe(
+            screen.getByRole("button", { name: "Apply filters" }),
+        );
+        await user.keyboard("{Enter}");
+        expect(onApply).toHaveBeenCalledExactlyOnceWith(["weapons"]);
+        expect(document.activeElement).toBe(trigger);
+
+        await user.click(trigger);
+        await user.click(screen.getByRole("button", { name: "None" }));
+        screen.getByRole("button", { name: "Cancel" }).focus();
+        await user.keyboard(" ");
+        expect(document.activeElement).toBe(trigger);
+        expect(onApply).toHaveBeenCalledTimes(1);
+        expect(submit).not.toHaveBeenCalled();
+    });
+
     it("applies All, None, and one option while returning focus", async () => {
         const user = userEvent.setup();
         const onApply = vi.fn();
@@ -59,7 +102,7 @@ describe("filter menu", () => {
                 name: "Select only: The model's weapons",
             }),
         );
-        await user.click(screen.getByRole("button", { name: "OK" }));
+        await user.click(screen.getByRole("button", { name: "Apply filters" }));
         expect(onApply).toHaveBeenLastCalledWith(["weapons"]);
         expect(trigger.textContent).toBe("Reaches1");
         expect(document.activeElement).toBe(trigger);
@@ -67,13 +110,13 @@ describe("filter menu", () => {
         await user.click(trigger);
         await user.click(screen.getByRole("button", { name: "None" }));
         expect(trigger.textContent).toBe("Reaches1");
-        await user.click(screen.getByRole("button", { name: "OK" }));
+        await user.click(screen.getByRole("button", { name: "Apply filters" }));
         expect(onApply).toHaveBeenLastCalledWith([]);
         expect(trigger.textContent).toBe("Reaches0");
 
         await user.click(trigger);
         await user.click(screen.getByRole("button", { name: "All" }));
-        await user.click(screen.getByRole("button", { name: "OK" }));
+        await user.click(screen.getByRole("button", { name: "Apply filters" }));
         expect(onApply).toHaveBeenLastCalledWith(["model", "weapons"]);
         expect(trigger.textContent).toBe("Reaches");
     });
