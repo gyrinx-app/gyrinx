@@ -66,7 +66,9 @@ describe("Independent listing filters", () => {
         const user = await listings();
         await user.click(screen.getByRole("button", { name: "Type" }));
         await user.click(screen.getByRole("checkbox", { name: "Escher" }));
-        await user.click(screen.getByRole("button", { name: "OK" }));
+        await user.click(
+            screen.getByRole("button", { name: "Filter this page" }),
+        );
         expect(visibleRows("gangs")).toEqual(["Rust Kings"]);
         expect(visibleRows("campaigns")).toEqual(["Dust Falls"]);
         expect(
@@ -79,13 +81,17 @@ describe("Independent listing filters", () => {
         expect(screen.getByText("Invitation to Sump City").hidden).toBe(false);
         await user.click(screen.getByRole("button", { name: /Type/ }));
         await user.click(screen.getByRole("button", { name: "None" }));
-        await user.click(screen.getByRole("button", { name: "OK" }));
+        await user.click(
+            screen.getByRole("button", { name: "Filter this page" }),
+        );
         expect(visibleRows("gangs")).toEqual([]);
         expect(screen.getByText("No gangs match.").hidden).toBe(false);
         expect(visibleRows("campaigns")).toEqual(["Dust Falls"]);
         await user.click(screen.getByRole("button", { name: /Type/ }));
         await user.click(screen.getByRole("button", { name: "All" }));
-        await user.click(screen.getByRole("button", { name: "OK" }));
+        await user.click(
+            screen.getByRole("button", { name: "Filter this page" }),
+        );
         expect(visibleRows("gangs")).toEqual(["Rust Kings", "Ashen Choir"]);
         expect(visibleRows("campaigns")).toEqual(["Dust Falls"]);
     });

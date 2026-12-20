@@ -81,6 +81,7 @@ export function RecordTableControls({
                     {typeOptions.length > 1 && (
                         <FilterMenu
                             label="Type"
+                            applyLabel="Filter this page"
                             options={typeOptions}
                             onApply={(values) => {
                                 setTypes(values);
