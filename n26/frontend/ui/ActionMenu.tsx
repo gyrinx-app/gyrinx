@@ -9,7 +9,7 @@ import {
 } from "react";
 import cotton from "../generated/cotton.json";
 import { buttonClasses } from "./Button";
-import { useAnchoredPlacement, useDismiss } from "./anchoredPanel";
+import { useDismiss, useMenuPlacement } from "./anchoredPanel";
 import { Glyph } from "./glyph";
 import { useBusyControl } from "./Busy";
 
@@ -88,15 +88,12 @@ export function ActionMenu({
     const [open, setOpen] = useState(false);
 
     useDismiss(root, button, open, () => setOpen(false));
-    const placement = useAnchoredPlacement({
+    const placement = useMenuPlacement({
         open,
         trigger: button,
         panel,
         align,
-        width: "content",
         minWidth,
-        gap: 4,
-        margin: 8,
     });
 
     function shown() {

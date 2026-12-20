@@ -11,7 +11,7 @@ import {
 import cotton from "../generated/cotton.json";
 import { buttonClasses } from "./Button";
 import { isVirtualClick } from "./ActionMenu";
-import { useAnchoredPlacement, useDismiss } from "./anchoredPanel";
+import { useDismiss, useMenuPlacement } from "./anchoredPanel";
 
 // Include links, submit buttons and radio options in keyboard navigation.
 const ITEMS =
@@ -62,15 +62,12 @@ export function MenuButton({
     const [open, setOpen] = useState(false);
 
     useDismiss(root, button, open, () => setOpen(false));
-    const placement = useAnchoredPlacement({
+    const placement = useMenuPlacement({
         open,
         trigger: button,
         panel,
         align,
-        width: "content",
         minWidth,
-        gap: 4,
-        margin: 8,
     });
 
     function items() {

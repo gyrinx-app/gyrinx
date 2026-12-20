@@ -45,6 +45,9 @@ function stubPanelSize(width: number, height: number) {
     vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(
         height,
     );
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(
+        height,
+    );
     vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(
         height,
     );
