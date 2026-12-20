@@ -1,4 +1,14 @@
-import { useState, type ComponentProps, type FormEvent } from "react";
+import {
+    Fragment,
+    useState,
+    useEffect,
+    useId,
+    useRef,
+    type ReactNode,
+    type Ref,
+    type ComponentProps,
+    type FormEvent,
+} from "react";
 import { fieldErrors } from "../../http/command";
 import {
     SectionHeading,
@@ -31,6 +41,7 @@ type Group = {
 };
 type Current = { name: string; options: string[] };
 export type ModelOptionsProps = {
+    modelKey?: string;
     name: string;
     role: string;
     owner: ComponentProps<typeof UserLink>;
@@ -73,7 +84,7 @@ function currentOptions(value: unknown): value is Current {
         data.options.every((name) => typeof name === "string")
     );
 }
-function selectedKeys(raw: string): string[] {
+export function selectedKeys(raw: string): string[] {
     try {
         const value: unknown = JSON.parse(raw);
         return Array.isArray(value) &&
@@ -84,21 +95,169 @@ function selectedKeys(raw: string): string[] {
         return [];
     }
 }
+function ChoiceGroup({
+    group,
+    first,
+    selected,
+    toggle,
+    invalid,
+    problemKey,
+    feedback,
+    issuesId,
+}: {
+    group: Group;
+    first: boolean;
+    selected: string[];
+    toggle: (group: Group, key: string, checked: boolean) => void;
+    invalid: boolean;
+    problemKey?: string;
+    feedback: ReactNode;
+    issuesId: string;
+}) {
+    const options =
+        group.choose === "one-or-none"
+            ? [
+                  ...group.options,
+                  {
+                      key: "",
+                      name: "None",
+                      price: 0,
+                      checked: !group.options.some((o) => o.checked),
+                  },
+              ]
+            : group.options;
+    return (
+        <div className={first ? "" : "mt-2 border-t border-box-border pt-3"}>
+            <fieldset>
+                <Text
+                    as="legend"
+                    variant="eyebrow"
+                    className={first ? "mb-1 py-1" : "py-1"}
+                >
+                    {group.choose === "one"
+                        ? "Choose one"
+                        : group.choose === "any"
+                          ? "Choose any"
+                          : "Choose one, or none"}
+                </Text>
+                <div className="flex flex-col gap-1">
+                    {options.map((option) => {
+                        const checked = option.key
+                            ? selected.includes(option.key)
+                            : !group.options.some((o) =>
+                                  selected.includes(o.key),
+                              );
+                        const problem = invalid && option.checked !== checked;
+                        return (
+                            <Fragment key={option.key}>
+                                <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-control py-0.5 hover:bg-ink-500/5">
+                                    <ChoiceInput
+                                        type={
+                                            group.choose === "any"
+                                                ? "checkbox"
+                                                : "radio"
+                                        }
+                                        name={`option-${group.key}`}
+                                        value={option.key}
+                                        checked={checked}
+                                        aria-invalid={problem || undefined}
+                                        aria-describedby={
+                                            problem ? issuesId : undefined
+                                        }
+                                        onChange={(event) =>
+                                            toggle(
+                                                group,
+                                                option.key,
+                                                event.target.checked,
+                                            )
+                                        }
+                                    />
+                                    <Text
+                                        as="span"
+                                        variant={
+                                            option.key
+                                                ? "small-strong"
+                                                : "small"
+                                        }
+                                        className="min-w-0"
+                                    >
+                                        {option.name}
+                                    </Text>
+                                    {!!option.price && (
+                                        <Text
+                                            as="span"
+                                            variant="caption"
+                                            className="shrink-0"
+                                        >
+                                            {option.price > 0 ? "+" : ""}
+                                            {option.price}¢
+                                        </Text>
+                                    )}
+                                </label>
+                                {problemKey === option.key && feedback}
+                            </Fragment>
+                        );
+                    })}
+                </div>
+            </fieldset>
+        </div>
+    );
+}
+
 export function ModelOptions(
     props: ModelOptionsProps & {
         onNavigate?: (url: string) => void;
         onReload?: () => void;
+        live?: {
+            reading?: "saved" | "review" | "history" | "switch";
+            busy: boolean;
+            error: ReactNode;
+            message: string;
+            focusSave: Ref<HTMLButtonElement>;
+            open: (href: string) => void;
+            onSaved: (
+                message: string,
+                submitted: ModelOptionsProps["values"],
+            ) => void;
+            review: () => void;
+            editing: (
+                locked: boolean,
+                draft: ModelOptionsProps["values"] | null,
+            ) => void;
+        };
     },
 ) {
     const [current, setCurrent] = useState(props.conflict);
     const [removed, setRemoved] = useState(!!props.removed);
+    const { live } = props;
+    const submitted = useRef(props.values);
+    const confirmation = useRef("");
+    const issuesId = useId();
     const workflow = useWorkflowForm({
         ...props,
+        commandHref: live ? props.commandHref + "?inline=1" : props.commandHref,
+        onComplete: () =>
+            live?.onSaved(confirmation.current, submitted.current),
         initialConflict: !!props.conflict || !!props.removed,
         optionalRecoveryFields: ["selection_label"],
         interpret(status, data) {
-            if (status === 200 && typeof data.nextUrl === "string")
-                return { kind: "saved", nextUrl: data.nextUrl };
+            if (status === 200 && typeof data.nextUrl === "string") {
+                if (!live) return { kind: "saved", nextUrl: data.nextUrl };
+                if (
+                    data.modelKey !== props.modelKey ||
+                    data.gang !== props.values.gang ||
+                    data.requestKey !== submitted.current.request_key ||
+                    typeof data.message !== "string" ||
+                    !data.message ||
+                    typeof data.replayed !== "boolean"
+                )
+                    return null;
+                if (data.nextUrl === props.gangHref)
+                    return { kind: "saved", nextUrl: props.gangHref };
+                if (data.nextUrl !== props.action.split("?")[0]) return null;
+                confirmation.current = data.message;
+                return { kind: "completed" };
+            }
             if (
                 status === 409 &&
                 data.code === "model_removed" &&
@@ -121,7 +280,42 @@ export function ModelOptions(
             return null;
         },
     });
+    const selected = selectedKeys(workflow.values.selection);
+    const groups = props.groups.filter((group) => group.visible);
+    const changed = groups
+        .flatMap((group) => group.options)
+        .filter((option) => selected.includes(option.key) !== option.checked);
+    const dirty = changed.length > 0;
+    const issues = Object.values(workflow.errors).flat();
+    const invalid = issues.length > 0 && !workflow.frozen;
+    // Django validates the combination. Point to the first addition (or
+    // removal), and associate the reason with every changed choice.
+    const problemKey = invalid
+        ? (changed.find((option) => !option.checked) ?? changed[0])?.key
+        : undefined;
+    const feedback = workflow.hasErrors ? (
+        <FieldErrorSummary
+            ref={workflow.summary}
+            id={issuesId}
+            aria-label="Save errors"
+            className="scroll-mt-24"
+            onFocus={(event) =>
+                event.currentTarget.scrollIntoView?.({ block: "center" })
+            }
+            messages={[issues, workflow.notice]}
+        />
+    ) : null;
+    const frozen = workflow.frozen || !!live?.reading;
+    const saving = workflow.pending || (live?.reading === "saved" && live.busy);
+    useEffect(() => {
+        live?.editing(workflow.frozen, dirty ? workflow.values : null);
+    }, [live, workflow.frozen, workflow.values, dirty]);
     function save(event: FormEvent<HTMLFormElement>) {
+        if (live?.reading) {
+            event.preventDefault();
+            return;
+        }
+        submitted.current = workflow.values;
         if (props.recoveryHref)
             window.history.replaceState(
                 window.history.state,
@@ -229,8 +423,8 @@ export function ModelOptions(
             </WorkflowPage>
         );
     }
-    const selected = selectedKeys(workflow.values.selection);
     function toggle(group: Group, key: string, checked: boolean) {
+        workflow.clearFeedback();
         const exclusive = group.choose !== "any";
         const existing = exclusive
             ? selected.filter(
@@ -249,7 +443,6 @@ export function ModelOptions(
                 .join(", "),
         });
     }
-    const groups = props.groups.filter((group) => group.visible);
     return (
         <ModelHeader
             title={props.name}
@@ -257,7 +450,16 @@ export function ModelOptions(
             lead={props.role || undefined}
             trailing={
                 props.switcher ? (
-                    <QuickSwitcher {...props.switcher} />
+                    <QuickSwitcher
+                        {...props.switcher}
+                        onFollow={live?.open}
+                        busy={
+                            live?.busy &&
+                            (live.reading === "switch" ||
+                                live.reading === "history")
+                        }
+                        disabled={frozen}
+                    />
                 ) : undefined
             }
             breadcrumb={
@@ -295,7 +497,7 @@ export function ModelOptions(
                             method="post"
                             action={props.action}
                             onSubmit={save}
-                            aria-busy={workflow.pending}
+                            aria-busy={saving}
                         >
                             <input
                                 type="hidden"
@@ -312,23 +514,7 @@ export function ModelOptions(
                                     />
                                 ),
                             )}
-                            {workflow.hasErrors && (
-                                <FieldErrorSummary
-                                    ref={workflow.summary}
-                                    aria-label="Save errors"
-                                >
-                                    <FieldErrors
-                                        errors={[
-                                            ...Object.values(
-                                                workflow.errors,
-                                            ).flat(),
-                                            ...(workflow.notice
-                                                ? [workflow.notice]
-                                                : []),
-                                        ]}
-                                    />
-                                </FieldErrorSummary>
-                            )}
+                            {!problemKey && feedback}
                             {workflow.uncertain &&
                                 workflow.values.selection_label && (
                                     <Text variant="supporting" className="mb-3">
@@ -351,120 +537,45 @@ export function ModelOptions(
                                 </Text>
                             )}
                             <fieldset
-                                disabled={workflow.frozen}
+                                disabled={frozen}
+                                aria-invalid={invalid || undefined}
+                                aria-describedby={
+                                    invalid ? issuesId : undefined
+                                }
                                 className="contents"
                             >
                                 {groups.map((group, index) => (
-                                    <div
+                                    <ChoiceGroup
                                         key={group.key}
-                                        className={
-                                            index
-                                                ? "mt-2 border-t border-box-border pt-3"
-                                                : ""
-                                        }
-                                    >
-                                        <fieldset>
-                                            <Text
-                                                as="legend"
-                                                variant="eyebrow"
-                                                className={
-                                                    index === 0
-                                                        ? "mb-1 py-1"
-                                                        : "py-1"
-                                                }
-                                            >
-                                                {group.choose === "one"
-                                                    ? "Choose one"
-                                                    : group.choose === "any"
-                                                      ? "Choose any"
-                                                      : "Choose one, or none"}
-                                            </Text>
-                                            <div className="flex flex-col gap-1">
-                                                {group.options.map((option) => (
-                                                    <label
-                                                        key={option.key}
-                                                        className="flex min-h-9 cursor-pointer items-center gap-2 rounded-control py-0.5 hover:bg-ink-500/5"
-                                                    >
-                                                        <ChoiceInput
-                                                            type={
-                                                                group.choose ===
-                                                                "any"
-                                                                    ? "checkbox"
-                                                                    : "radio"
-                                                            }
-                                                            name={`option-${group.key}`}
-                                                            value={option.key}
-                                                            checked={selected.includes(
-                                                                option.key,
-                                                            )}
-                                                            onChange={(event) =>
-                                                                toggle(
-                                                                    group,
-                                                                    option.key,
-                                                                    event.target
-                                                                        .checked,
-                                                                )
-                                                            }
-                                                        />
-                                                        <Text
-                                                            as="span"
-                                                            variant="small-strong"
-                                                            className="min-w-0"
-                                                        >
-                                                            {option.name}
-                                                        </Text>
-                                                        {!!option.price && (
-                                                            <Text
-                                                                as="span"
-                                                                variant="caption"
-                                                                className="shrink-0"
-                                                            >
-                                                                {option.price >
-                                                                0
-                                                                    ? "+"
-                                                                    : ""}
-                                                                {option.price}¢
-                                                            </Text>
-                                                        )}
-                                                    </label>
-                                                ))}
-                                                {group.choose ===
-                                                    "one-or-none" && (
-                                                    <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-control py-0.5 hover:bg-ink-500/5">
-                                                        <ChoiceInput
-                                                            type="radio"
-                                                            name={`option-${group.key}`}
-                                                            value=""
-                                                            checked={
-                                                                !group.options.some(
-                                                                    (option) =>
-                                                                        selected.includes(
-                                                                            option.key,
-                                                                        ),
-                                                                )
-                                                            }
-                                                            onChange={() =>
-                                                                toggle(
-                                                                    group,
-                                                                    "",
-                                                                    false,
-                                                                )
-                                                            }
-                                                        />
-                                                        <Text
-                                                            as="span"
-                                                            variant="small"
-                                                        >
-                                                            None
-                                                        </Text>
-                                                    </label>
-                                                )}
-                                            </div>
-                                        </fieldset>
-                                    </div>
+                                        group={group}
+                                        first={index === 0}
+                                        selected={selected}
+                                        toggle={toggle}
+                                        invalid={invalid}
+                                        problemKey={problemKey}
+                                        feedback={feedback}
+                                        issuesId={issuesId}
+                                    />
                                 ))}
                             </fieldset>
-                            <FormActions className="mt-3">
+                            {live?.error}
+                            <FormActions
+                                className="mt-3 border-t border-box-border pt-3"
+                                issueCount={invalid ? issues.length : 0}
+                            >
+                                {live &&
+                                    !workflow.hasErrors &&
+                                    !live.error &&
+                                    (dirty || live.message) && (
+                                        <Text
+                                            variant="supporting"
+                                            className="mr-auto flex min-h-10 min-w-24 flex-1 items-center"
+                                        >
+                                            {dirty
+                                                ? "Unsaved choices"
+                                                : live.message}
+                                        </Text>
+                                    )}
                                 {workflow.notice && (
                                     <ButtonLink
                                         href={props.signInHref}
@@ -508,11 +619,17 @@ export function ModelOptions(
                                     <Button
                                         type="button"
                                         variant="primary"
+                                        busy={
+                                            live?.reading === "review" &&
+                                            !live.error
+                                        }
+                                        disabled={!!live?.reading}
                                         onClick={() =>
                                             workflow.review(
                                                 removed
                                                     ? props.gangHref
-                                                    : props.action,
+                                                    : (live?.review ??
+                                                          props.action),
                                             )
                                         }
                                     >
@@ -525,8 +642,11 @@ export function ModelOptions(
                                         type="submit"
                                         variant="success"
                                         size="sm"
-                                        busy={workflow.pending}
-                                        disabled={workflow.pending}
+                                        ref={live?.focusSave}
+                                        busy={saving}
+                                        disabled={
+                                            workflow.pending || !!live?.reading
+                                        }
                                     >
                                         {workflow.uncertain
                                             ? "Retry save"
@@ -547,7 +667,7 @@ export function ModelOptions(
                         <ModelCard
                             card={props.card}
                             csrfToken={props.csrfToken}
-                            frozen={workflow.frozen}
+                            frozen={frozen}
                         />
                     </div>
                 )}

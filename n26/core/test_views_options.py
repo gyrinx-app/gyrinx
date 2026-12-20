@@ -381,7 +381,10 @@ class TestReplay:
         assert props(client, vex)["messages"] == []
 
 
-def test_option_count_does_not_add_display_queries(client, tester, gang, ganger, vex):
+@pytest.mark.parametrize("live", [False, True])
+def test_option_count_does_not_add_display_queries(
+    client, tester, gang, ganger, vex, live
+):
     from django.db import connection
     from django.test.utils import CaptureQueriesContext
 
@@ -390,7 +393,10 @@ def test_option_count_does_not_add_display_queries(client, tester, gang, ganger,
 
     def count():
         with CaptureQueriesContext(connection) as queries:
-            assert client.get(options_url(vex)).status_code == 200
+            response = (
+                read_options(client, vex) if live else client.get(options_url(vex))
+            )
+            assert response.status_code == 200
         return len(queries)
 
     small = count()
@@ -406,6 +412,13 @@ def test_option_count_does_not_add_display_queries(client, tester, gang, ganger,
             position=number + 10,
         )
     assert count() <= small
+    if live:
+        with operation(gang, actor=tester) as op:
+            for number in range(7):
+                op.hire(ganger, f"Mate {number}", paid=0)
+        assert read_options(client, vex).json()["figures"]["roster"]["count"] == 8
+        assert count() <= small
+        assert_reconciled(gang)
 
 
 def test_a_stale_tab_cannot_restore_its_old_selection(
@@ -694,3 +707,126 @@ def test_an_actor_bound_receipt_identifies_a_hard_removed_recovery_target(
     assert response.context["options_props"]["name"] == "Removed review model"
     client.force_login(User.objects.create_user("receipt-stranger"))
     assert client.get(here, {"recover": "1"}).status_code == 404
+
+
+def read_options(client, miniature, **params):
+    return client.get(options_url(miniature), params, HTTP_ACCEPT="application/json")
+
+
+def test_save_and_review_current_options(
+    client, tester, gang, ganger, armament, vex, endpoint_result
+):
+    from django.contrib.messages import get_messages
+
+    from n26.core.models import ModelChoiceReceipt
+
+    client.force_login(tester)
+    previous = props(client, vex)
+    url = command_url(vex) + "?inline=1"
+    for option, charge, credits, rating in (
+        (armament[1], "25¢ charged.", 120, 80),
+        (armament[0], "25¢ returned.", 145, 55),
+    ):
+        selected = [option_key(ganger, option)]
+        body = previous["values"] | {"selection": json.dumps(selected)}
+        response = client.post(url, body)
+        saved = endpoint_result(response)
+        assert saved["message"] == "Options saved. " + charge
+        assert not saved["replayed"]
+        assert saved["modelKey"] == str(vex.pk) and saved["gang"] == str(gang.pk)
+        assert saved["requestKey"] == body["request_key"]
+        assert saved["nextUrl"] == options_url(vex)
+        assert not list(get_messages(response.wsgi_request))
+        replay = endpoint_result(client.post(url, body))
+        assert replay["replayed"] and "already saved" in replay["message"]
+        page = read_options(client, vex)
+        assert page.status_code == 200 and "Accept" in page["Vary"]
+        assert "no-store" in page["Cache-Control"]
+        fresh = page.json()
+        assert fresh["modelKey"] == saved["modelKey"]
+        assert fresh["recoveryKey"] == previous["recoveryKey"]
+        assert fresh["values"]["request_key"] != saved["requestKey"]
+        assert fresh["values"]["snapshot"] != body["snapshot"]
+        assert json.loads(fresh["values"]["selection"]) == selected
+        assert fresh["card"]["rating"] == rating
+        assert fresh["figures"]["roster"]["rating"] == rating
+        figures = {item["short"]: item["value"] for item in fresh["figures"]["items"]}
+        assert figures["Cr"] == f"{credits}¢" and figures["R"] == f"{rating}¢"
+        assert fresh["messages"] == []
+        assert props(client, vex)["messages"] == []
+        previous = fresh
+    assert ModelChoiceReceipt.objects.filter(gang=gang).count() == 2
+    assert_reconciled(gang)
+
+
+def test_live_options_charge_accounts_for_refunded_accessories(
+    client, tester, gang, ganger, default_pack
+):
+    from n26.core.models import Assignment
+    from n26.tests.sandbox.actions import (
+        attach,
+        create_weapon,
+        create_weapon_accessory,
+        offer_option,
+    )
+
+    weapon = create_weapon("Option gun", profiles=[("Standard", 0)], is_exclusive=True)
+    offer_option(ganger, "Gun", thing=weapon)
+    other = offer_option(ganger, "Blade", price=5)
+    with operation(gang, actor=tester) as op:
+        fighter = op.hire(ganger, "Vex")
+    gun = Assignment.objects.get(miniature_root=fighter, weapon=weapon, archived=False)
+    sight = attach(gun, create_weapon_accessory("Option sight", price=20), paid=20)
+    client.force_login(tester)
+    values = submission(client, fighter, [str(other.pk)])
+    gang.refresh_from_db()
+    before = gang.credits
+    url = command_url(fighter) + "?inline=1"
+    saved = client.post(url, values)
+    assert saved.status_code == 200
+    assert saved.json()["message"] == "Options saved. 15¢ returned."
+    assert (
+        client.post(url, values).json()["message"]
+        == "Options already saved. 15¢ returned."
+    )
+    gang.refresh_from_db()
+    sight.refresh_from_db()
+    assert sight.archived and gang.credits == before + 15
+    assert_reconciled(gang)
+
+
+def test_switch_read_is_owner_only_and_keeps_document_messages(
+    client, tester, gang, vex
+):
+    client.force_login(User.objects.create_user(username="options-reader"))
+    assert read_options(client, vex).status_code == 404
+    assert read_options(client, vex, recover="1").status_code == 404
+    client.force_login(tester)
+    client.post(options_url(vex), submission(client, vex))
+    assert read_options(client, vex).json()["messages"] == []
+    assert props(client, vex)["messages"] == [
+        {"text": "Options saved.", "tone": "success"}
+    ]
+
+
+def test_confirmed_retry_of_a_removed_model_returns_to_the_original_gang(
+    client, tester, gang, ganger, armament, vex, endpoint_result
+):
+    client.force_login(tester)
+    body = submission(client, vex, [option_key(ganger, armament[1])])
+    url = command_url(vex) + "?inline=1"
+    endpoint_result(client.post(url, body))
+    with operation(gang, actor=tester) as op:
+        op.remove(vex.membership)
+    assert read_options(client, vex).status_code == 404
+    recovery = read_options(client, vex, recover="1").json()
+    assert recovery["recoveryOnly"] and recovery["card"] is None
+    assert not recovery["groups"]
+    saved = endpoint_result(client.post(url, body))
+    assert saved["replayed"] and saved["requestKey"] == body["request_key"]
+    assert saved["nextUrl"] == recovery["gangHref"]
+    assert saved["message"].startswith("Options already saved.")
+    destination = client.get(options_url(vex), {"recover": "1"})
+    notices = destination.context["options_props"]["messages"]
+    assert notices == [{"text": saved["message"], "tone": "success"}]
+    assert_reconciled(gang)

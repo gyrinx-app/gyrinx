@@ -10,6 +10,7 @@ import {
     type KeyboardEvent,
 } from "react";
 import cotton from "../generated/cotton.json";
+import { useBusyControl } from "./Busy";
 import { useDismiss } from "./anchoredPanel";
 
 const recipe = cotton.quickSwitcher;
@@ -56,6 +57,10 @@ export type QuickSwitcherProps = {
      * the panel.
      */
     onChoose?: (value: string) => void;
+    /** Handle ordinary visits within the current page. Modified clicks stay links. */
+    onFollow?: (href: string) => void;
+    busy?: boolean;
+    disabled?: boolean;
 };
 
 export function rowKey(row: SwitcherRow) {
@@ -131,7 +136,12 @@ export function QuickSwitcher({
     source = "",
     next = null,
     onChoose,
+    onFollow,
+    busy = false,
+    disabled = false,
 }: QuickSwitcherProps) {
+    const progress = useBusyControl(busy);
+    const locked = busy || disabled;
     const panelId = useId();
     const listId = useId();
     const root = useRef<HTMLDivElement>(null);
@@ -275,7 +285,7 @@ export function QuickSwitcher({
     }
 
     useEffect(() => {
-        if (!hotkey) return;
+        if (!hotkey || locked) return;
         const letter = hotkey.toUpperCase();
         function chord(event: globalThis.KeyboardEvent) {
             if (
@@ -307,7 +317,7 @@ export function QuickSwitcher({
         }
         window.addEventListener("keydown", chord, true);
         return () => window.removeEventListener("keydown", chord, true);
-    }, [hotkey]);
+    }, [hotkey, locked]);
 
     useEffect(() => {
         if (open) input.current?.focus({ preventScroll: true });
@@ -473,6 +483,8 @@ export function QuickSwitcher({
                 )}
                 <button
                     ref={trigger}
+                    {...progress}
+                    disabled={locked}
                     type="button"
                     className={
                         triggerWords ? recipe.chevronWords : recipe.chevron
@@ -594,7 +606,24 @@ export function QuickSwitcher({
                                         href={row.href}
                                         aria-current={here ? "page" : undefined}
                                         className={`${recipe.row} ${state}`}
-                                        onClick={close}
+                                        onClick={(event) => {
+                                            close();
+                                            if (
+                                                !onFollow ||
+                                                !row.href ||
+                                                event.defaultPrevented ||
+                                                event.button !== 0 ||
+                                                event.altKey ||
+                                                event.ctrlKey ||
+                                                event.metaKey ||
+                                                event.shiftKey ||
+                                                event.currentTarget.origin !==
+                                                    location.origin
+                                            )
+                                                return;
+                                            event.preventDefault();
+                                            if (!locked) onFollow(row.href);
+                                        }}
                                     >
                                         {content}
                                     </a>

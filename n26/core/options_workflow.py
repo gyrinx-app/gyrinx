@@ -10,7 +10,7 @@ from uuid import uuid4
 from django import forms
 from django.core import signing
 from django.core.exceptions import ValidationError
-from django.db.models import Prefetch, prefetch_related_objects
+from django.db.models import Prefetch, Sum, prefetch_related_objects
 
 from n26.core.hire import build_hire_entry
 from n26.core.hire_workflow import (
@@ -195,7 +195,7 @@ class OptionsResult:
 
 
 def change(gang, actor, model_key, data):
-    from n26.core.models import Miniature, ModelChoiceReceipt
+    from n26.core.models import LedgerEvent, Miniature, ModelChoiceReceipt
 
     form = OptionsForm(data)
     result = OptionsResult(form)
@@ -367,13 +367,12 @@ def change(gang, actor, model_key, data):
                 }
             if indexed_reordered or (not same and snapshot != compared):
                 return conflict()
-            before = current["payment"] or 0
             op.rechoose(miniature.membership, option=selected)  # ty: ignore[invalid-argument-type]  # the query filters membership__gang, so the membership is present
-            entry = getattr(miniature.membership, "ledger_entry", None)
-            if entry:
-                entry.refresh_from_db()
-            after = entry.paid if entry else 0
-            result.delta = after - before
+            # Include refunds for paid accessories removed with a weapon.
+            # This operation's batch records the entire change for the gang.
+            result.delta = LedgerEvent.objects.filter(
+                gang=gang, batch=op.batch
+            ).aggregate(total=Sum("credits_delta", default=0))["total"]
             result.changed = not same
             result.model_name = miniature.name
             result.subject = miniature

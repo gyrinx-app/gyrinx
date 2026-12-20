@@ -13,6 +13,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.vary import vary_on_headers
 
 from n26.core import options_workflow
 from n26.core.views.permissions import (
@@ -27,6 +28,29 @@ from n26.core.views.permissions import (
 
 def data_selection_label(data):
     return str(data.get("selection_label", ""))[:2000]
+
+
+def _read(request):
+    return (
+        request.method == "GET"
+        and request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    )
+
+
+def _notices(request):
+    # Reading another fighter must not drain messages for the next document.
+    if _read(request):
+        return []
+    return [
+        {
+            "text": str(message),
+            "tone": message.level_tag
+            if message.level_tag in {"success", "error", "warning"}
+            else "info",
+        }
+        for message in messages.get_messages(request)
+    ]
 
 
 def _display(request, miniature, form, groups, *, conflict=None):
@@ -109,6 +133,7 @@ def _display(request, miniature, form, groups, *, conflict=None):
         "errors": dict(form.errors),
         "conflict": conflict,
         "action": here,
+        "modelKey": str(miniature.pk),
         "recoveryHref": here + "?recover=1",
         "back": edit,
         "commandHref": reverse("n26-fighter-options-command", args=[miniature.pk]),
@@ -117,36 +142,31 @@ def _display(request, miniature, form, groups, *, conflict=None):
         + urlencode({"next": here + "?recover=1"}),
         "csrfToken": get_token(request),
         "recoveryKey": f"model-options:{request.user.pk}:{gang.pk}:{miniature.pk}",
-        "messages": [
-            {
-                "text": str(message),
-                "tone": message.level_tag
-                if message.level_tag in {"success", "error", "warning"}
-                else "info",
-            }
-            for message in messages.get_messages(request)
-        ],
+        "messages": _notices(request),
     }
     return {"gang": gang, "miniature": miniature, "card": card, "options_props": props}
 
 
-def _feedback(request, result):
+def _feedback(request, result, *, inline=False):
     if result.saved and not result.replayed:
         from n26.analytics import EventVerb, N26Noun, record
 
         record(request, N26Noun.MODEL, EventVerb.UPDATE, result.subject, **result.facts)
+    message = (
+        result.message.replace("Options saved.", "Options already saved.", 1)
+        if result.replayed
+        else result.message
+    )
+    if inline:
+        return message
     tag = f"model-options-{result.form.cleaned_data['request_key']}"
     storage = messages.get_messages(request)
     assert isinstance(storage, BaseStorage)
     queued = any(tag in (message.extra_tags or "").split() for message in storage)
     storage.used = False
     if not queued:
-        message = (
-            result.message.replace("Options saved.", "Options already saved.", 1)
-            if result.replayed
-            else result.message
-        )
         messages.success(request, message, extra_tags=tag)
+    return message
 
 
 def _destination(gang, model_key):
@@ -201,27 +221,21 @@ def _recovery_display(request, pk, result=None):
         "errors": dict(result.form.errors) if result else {},
         "conflict": None,
         "action": recovery,
+        "modelKey": str(pk),
         "recoveryHref": recovery,
         "back": reverse("n26-gang", args=[gang.pk]),
         "commandHref": reverse("n26-fighter-options-command", args=[pk]),
         "signInHref": reverse("account_login") + "?" + urlencode({"next": recovery}),
         "csrfToken": get_token(request),
         "recoveryKey": f"model-options:{request.user.pk}:{gang.pk}:{pk}",
-        "messages": [
-            {
-                "text": str(message),
-                "tone": message.level_tag
-                if message.level_tag in {"success", "error", "warning"}
-                else "info",
-            }
-            for message in messages.get_messages(request)
-        ],
+        "messages": _notices(request),
     }
     return {"gang": gang, "recovery_name": target.name, "options_props": props}
 
 
 @login_required
 @never_cache
+@vary_on_headers("Accept")
 @require_http_methods(["GET", "POST"])
 def fighter_options(request, pk):
     """Only the signed-in gang owner may inspect or replace a model's options."""
@@ -244,11 +258,11 @@ def fighter_options(request, pk):
     except Http404:
         if request.GET.get("recover") != "1":
             raise
+        context = _recovery_display(request, pk, result)
+        if _read(request):
+            return JsonResponse(context["options_props"])
         return render(
-            request,
-            "n26/fighter_options.html",
-            _recovery_display(request, pk, result),
-            status=409 if result else 200,
+            request, "n26/fighter_options.html", context, status=409 if result else 200
         )
     form, groups = options_workflow.initial(miniature, request.user)
     if result is not None:
@@ -256,6 +270,8 @@ def fighter_options(request, pk):
     context = _display(
         request, miniature, form, groups, conflict=result.current if result else None
     )
+    if _read(request):
+        return JsonResponse(context["options_props"])
     return render(
         request,
         "n26/fighter_options.html",
@@ -275,8 +291,21 @@ def options_command(request, pk):
     gang = _own_gang_or_404(request, request.POST.get("gang", ""))
     result = options_workflow.change(gang, request.user, pk, request.POST)
     if result.saved:
-        _feedback(request, result)
-        return JsonResponse({"nextUrl": _destination(gang, pk)})
+        destination = _destination(gang, pk)
+        inline = request.GET.get("inline") == "1" and destination != reverse(
+            "n26-gang", args=[gang.pk]
+        )
+        message = _feedback(request, result, inline=inline)
+        return JsonResponse(
+            {
+                "nextUrl": destination,
+                "modelKey": str(pk),
+                "gang": str(gang.pk),
+                "requestKey": str(result.form.cleaned_data["request_key"]),
+                "replayed": result.replayed,
+                "message": message,
+            }
+        )
     if result.removed:
         return JsonResponse(
             {"code": "model_removed", "errors": dict(result.form.errors)}, status=409

@@ -1,5 +1,6 @@
 import { mount as mountRoot } from "../../runtime/mount";
-import { ModelOptions, type ModelOptionsProps } from "./ModelOptions";
+import type { ModelOptionsProps } from "./ModelOptions";
+import { OptionsScreen } from "./OptionsScreen";
 export function mount(element: HTMLElement, props: ModelOptionsProps) {
-    return mountRoot(element, ModelOptions, props);
+    return mountRoot(element, OptionsScreen, props);
 }
