@@ -4,13 +4,14 @@ from dataclasses import dataclass
 from typing import NamedTuple
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
+from django.views.decorators.vary import vary_on_headers
 
+from n26.core.views.gangs import _confirmation_login
 from n26.core.views.permissions import (
     _own_miniature_or_404,
     credits_href,
@@ -493,21 +494,25 @@ def render_card_update(
     return with_toasts(request, response)
 
 
-@login_required
+@never_cache
+@vary_on_headers("Accept")
+@_confirmation_login
 def base_rating(request, pk):
     """Edit the owned model's hire-rating contribution or remove its override."""
     from n26.analytics import EventVerb, N26Noun, record
-    from n26.core.fighter_edit_commands import completed, wants_fighter_json
-    from n26.core.fighter_edit_versions import (
-        save_fighter_details_version,
-        stale_fighter_details,
-    )
+    from n26.core.fighter_details import change_detail, recall_removed_detail
+    from n26.core.fighter_edit_commands import wants_fighter_json
     from n26.core.forms import BaseRatingForm
-    from n26.core.operations import Refusal, operation
+    from n26.core.operations import Refusal
     from n26.core.views.htmx import is_htmx, with_toasts
 
     as_json = wants_fighter_json(request)
-    miniature = _own_miniature_or_404(request, pk)
+    try:
+        miniature = _own_miniature_or_404(request, pk)
+    except Http404:
+        if as_json and request.method == "POST":
+            return recall_removed_detail(request, pk, "rating")
+        raise
     gang = miniature.gang
     addresses = request_edit_dialog_addresses(request, miniature)
     back = addresses.back
@@ -518,18 +523,19 @@ def base_rating(request, pk):
     removing = request.POST.get("act") == "remove-override"
     if request.method == "POST" and (removing or form.is_valid()):
         try:
-            with operation(gang, actor=request.user) as op:
-                miniature = _own_miniature_or_404(request, pk)
-                if conflict := stale_fighter_details(
-                    request, miniature, as_json=as_json
-                ):
-                    return conflict
-                changed = op.set_base_rating(
-                    miniature, None if removing else form.cleaned_data["rating"]
-                )
-                revision = save_fighter_details_version(miniature)
+            change = change_detail(
+                request,
+                miniature,
+                field="rating",
+                value=None if removing else form.cleaned_data["rating"],
+                as_json=as_json,
+            )
+            if isinstance(change, JsonResponse):
+                return change
+            miniature = change.miniature
+            changed = change.changed
         except Refusal as refusal:
-            form.add_error(None, str(refusal))
+            form.add_error("rating" if as_json and not removing else None, str(refusal))
         else:
             if changed:
                 record(request, N26Noun.MODEL, EventVerb.UPDATE, miniature, rating=True)
@@ -540,7 +546,7 @@ def base_rating(request, pk):
                 else "Nothing changed.",
             )
             if as_json:
-                return completed(request, revision=revision)
+                return change.response(request)
             if is_htmx(request):
                 from n26.core.rating import read_rating_receipt
                 from n26.core.render import roster, summarise_roster
@@ -621,6 +627,7 @@ def _base_rating_dialog(request, miniature, form=None):
     """Build controls for the editable hire contribution, excluding equipment rating."""
     from django.middleware.csrf import get_token
 
+    from n26.core.fighter_details import detail_review
     from n26.core.forms import BaseRatingForm
 
     if form is None:
@@ -637,6 +644,7 @@ def _base_rating_dialog(request, miniature, form=None):
         "formErrors": list(form.non_field_errors()),
         "description": str(field.help_text),
         "actionUrl": addresses.rating,
+        "review": detail_review(miniature, "rating"),
         "cancelUrl": addresses.back,
         "csrfToken": get_token(request),
         "returnFocusId": f"n26-rating-pencil-{miniature.pk}",

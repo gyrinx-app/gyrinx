@@ -131,29 +131,36 @@ export function OptionsScreen({
     const returning = useRef(false);
     const showCard = useCallback(
         (fresh: ModelOptionsProps) => {
-            setFormKey(fresh.values.request_key);
+            const draft = drafts.get(fresh.recoveryKey);
+            const current = restore(fresh, draft);
+            // Keep a draft's controls mounted until the quote needs replacing.
+            if (!draft || current.conflict || current.removed)
+                setFormKey(fresh.values.request_key);
             setMessage("");
-            setPage(restore(fresh, drafts.get(fresh.recoveryKey)));
+            setPage(current);
         },
         [drafts],
     );
-    const choices = useModelPicker({
+    const screen = {
         page,
         href: page.action,
         title: page.name + " options",
         tabs: page.tabs,
         blocked: () =>
             locked.current || !!visit || !!changes.job || navigation.pending,
-        async refresh(signal) {
+        async refresh(signal: AbortSignal) {
             const fresh = await readCurrent(page, formKey, signal);
             if (signal.aborted) return;
             returning.current = true;
             showCard(fresh);
+            document.title = fresh.name + " options | Gyrinx";
         },
         openScreen: navigation.open,
-    });
+    };
+    const choices = useModelPicker(screen);
     const back = useEffectEvent(() => {
-        if (choices.handleHistory()) return;
+        if (navigation.dialogs.handleHistory(screen) || choices.handleHistory())
+            return;
         if (locked.current || visit || changes.job) {
             history.pushState(
                 { ...history.state, htmx: false },
@@ -337,7 +344,7 @@ export function OptionsScreen({
             </Alert>
         ) : null;
     return (
-        <ChoiceHost choices={choices}>
+        <ChoiceHost choices={choices} busyControl={navigation.dialogs.control}>
             {problemLoading}
             {changes.dialog}
             <ModelOptions
@@ -345,6 +352,14 @@ export function OptionsScreen({
                 {...page}
                 tabs={navigation.tabs(page.tabs, open)}
                 live={{
+                    onCardLink(event) {
+                        if (page.card)
+                            navigation.dialogs.open(
+                                event,
+                                { card: page.card, tabs: page.tabs },
+                                screen,
+                            );
+                    },
                     cardControls: {
                         onTally(assignment, change, name, href) {
                             changes.send({

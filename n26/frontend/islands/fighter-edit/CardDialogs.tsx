@@ -1,10 +1,17 @@
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import {
+    useId,
+    useLayoutEffect,
+    useRef,
+    useState,
+    type FormEvent,
+    type ReactNode,
+} from "react";
 import {
     Button,
     Dialog,
     EquipmentChoices,
     Field,
-    FieldErrors,
+    InlineError,
     FormActions,
     Input,
     NativeSelect,
@@ -39,6 +46,9 @@ type DialogProps = {
     actions: ReactNode;
     defaultButton?: string;
     disableDefault?: boolean;
+    recoveryAction?: ReactNode;
+    signIn?: ReactNode;
+    clearError?: (name: string) => void;
 };
 
 function EditDialog({
@@ -49,22 +59,63 @@ function EditDialog({
     errors,
     defaultButton,
     disableDefault = false,
+    recoveryAction,
+    signIn,
+    clearError,
     ...dialog
 }: DialogProps) {
+    const form = useRef<HTMLFormElement>(null);
+    const recovering = !!recoveryAction;
+    useLayoutEffect(() => {
+        if (pending) return;
+        if (recovering || errors.__all__?.length) {
+            form.current
+                ?.querySelector<HTMLElement>(
+                    'button[type="submit"]:not(:disabled)',
+                )
+                ?.focus();
+        } else if (Object.keys(errors).length) {
+            form.current
+                ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+                ?.focus();
+        }
+    }, [pending, errors, recovering]);
     return (
         <Dialog
             title={dialog.title}
             lead={dialog.lead}
-            pending={!!pending}
+            pending={!!pending || recovering}
+            formProps={
+                clearError
+                    ? {
+                          ref: form,
+                          noValidate: true,
+                          onChange: (event) => {
+                              if (event.target instanceof HTMLInputElement)
+                                  clearError(event.target.name);
+                          },
+                      }
+                    : undefined
+            }
             onDismiss={dialog.onDismiss}
             returnFocusId={dialog.returnFocusId}
             onSubmit={dialog.onSave}
         >
-            <FieldErrors errors={errors.__all__ ?? []} />
             <fieldset disabled={blocked} className="min-w-0 space-y-3">
                 {children}
             </fieldset>
-            <FormActions>
+            {errors.__all__?.map((message) => (
+                <InlineError key={message}>{message}</InlineError>
+            ))}
+            <FormActions
+                issueCount={
+                    Object.entries(errors).filter(
+                        ([name, issues]) =>
+                            name !== "__all__" && issues?.length,
+                    ).length
+                }
+            >
+                {signIn}
                 <Button
                     variant="ghost"
                     onClick={dialog.onDismiss}
@@ -72,17 +123,21 @@ function EditDialog({
                 >
                     Cancel
                 </Button>
-                {defaultButton && (
-                    <Button
-                        type="submit"
-                        variant="success"
-                        busy={!!pending}
-                        disabled={blocked || disableDefault}
-                    >
-                        {defaultButton}
-                    </Button>
+                {recoveryAction ?? (
+                    <>
+                        {defaultButton && (
+                            <Button
+                                type="submit"
+                                variant="success"
+                                busy={!!pending}
+                                disabled={blocked || disableDefault}
+                            >
+                                {defaultButton}
+                            </Button>
+                        )}
+                        {actions}
+                    </>
                 )}
-                {actions}
             </FormActions>
         </Dialog>
     );

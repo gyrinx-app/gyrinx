@@ -1,5 +1,5 @@
 import type { EquipmentReplacementPreview } from "../ui/equipmentPrice";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, MouseEvent, ReactNode } from "react";
 import type {
     EquipmentModelData,
     EquipmentChoice,
@@ -56,7 +56,22 @@ export type EquipQuestion = {
         checked: boolean;
     } | null;
 };
+export type SavedDetail = { before: string; after: string };
+export type ModelDialogScreen = {
+    blocked: () => boolean;
+    refresh: (signal: AbortSignal, saved?: SavedDetail) => Promise<void>;
+    openScreen: (href: string) => void;
+};
 export type ModelNavigation = {
+    dialogs: {
+        open: (
+            event: MouseEvent,
+            model: Pick<EquipmentModelData, "card" | "tabs">,
+            screen: ModelDialogScreen,
+        ) => void;
+        handleHistory: (screen: ModelDialogScreen) => boolean;
+        control?: string;
+    };
     pending: boolean;
     switching: boolean;
     tabs: (

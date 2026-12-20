@@ -7,7 +7,7 @@ from n26.core.views.permissions import may_mark_status
 
 def status_dialog_props(request, miniature):
     """Use the already resolved model and show only its requested confirmation."""
-    from n26.core.views.gangs import _marking_for, _ransoming_for
+    from n26.core.views.gangs import _marking_for, _ransoming_for, _sheet_status
 
     key = str(miniature.pk)
     mark = request.GET.get("status") == key
@@ -17,9 +17,9 @@ def status_dialog_props(request, miniature):
         return None
 
     if mark:
-        return confirmation_props(marking=_marking_for(miniature), back="edit")
-    return confirmation_props(
-        ransoming=_ransoming_for(gang, miniature), back="edit"
+        return _sheet_status(gang, _marking_for(miniature), None, "edit")
+    return _sheet_status(
+        gang, None, _ransoming_for(gang, miniature), "edit"
     ) or ransom_recovery_props(gang, miniature, back="edit")
 
 

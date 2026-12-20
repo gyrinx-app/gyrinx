@@ -13,6 +13,7 @@ import { readOptions } from "./readOptions";
 import type { EditorDraft } from "./drafts";
 import type { FighterEditProps } from "./types";
 import { readEditor } from "./useFighterEdit";
+import { useCardDialogs } from "./useCardDialogs";
 
 export type ModelPage = FighterEditProps | EquipProps | ModelOptionsProps;
 type Visit = { target: URL; previous?: string };
@@ -32,6 +33,7 @@ export function ModelScreens(initial: ModelPage) {
     const feedback = useRef<HTMLDivElement>(null);
     const [generation, setGeneration] = useState(0);
     const { navigationKey, gangHref } = initial;
+    const dialogs = useCardDialogs(navigationKey, gangHref, initial.signInHref);
 
     useEffect(() => {
         if (!visit) return;
@@ -122,7 +124,8 @@ export function ModelScreens(initial: ModelPage) {
     }, [visit, failure, generation]);
 
     const navigation: ModelNavigation = {
-        pending: !!visit,
+        pending: !!visit || dialogs.pending,
+        dialogs,
         switching:
             !!visit &&
             visit.target.pathname.endsWith(
@@ -194,7 +197,12 @@ export function ModelScreens(initial: ModelPage) {
             <StatusText as="span" variant="inherit" className="sr-only">
                 {visit ? "Loading model…" : ""}
             </StatusText>
-            <div inert={!!visit} aria-busy={!!visit} key={generation}>
+            {dialogs.dialog}
+            <div
+                inert={navigation.pending}
+                aria-busy={navigation.pending}
+                key={generation}
+            >
                 {"here" in page ? (
                     <FighterEdit
                         {...page}

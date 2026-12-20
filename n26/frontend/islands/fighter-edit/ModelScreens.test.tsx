@@ -8,32 +8,20 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { page } from "../../test/equipment";
 import { model } from "../../test/modelCard";
 import { here, json, props, recoveryKey } from "./fixtures";
 import { ModelScreens } from "./ModelScreens";
 import type { FighterEditProps } from "./types";
-import type { ModelOptionsProps } from "./ModelOptions";
+import {
+    allGear,
+    allScreens,
+    equip,
+    equipment,
+    optionsHref,
+    optionsPage,
+} from "./fixtures";
 
-const equip = "/n26/fighters/vex/equip/";
 const other = "/n26/fighters/rook/edit/";
-const equipment = {
-    ...page,
-    model: {
-        ...model,
-        tabs: props().tabs.map((tab) => ({
-            ...tab,
-            current: tab.href === equip,
-        })),
-    },
-    action: equip,
-    listingHref: equip + "?list=house",
-    commandHref: equip + "command/",
-    displayHref: equip + "display/",
-    gangHref: props().gangHref,
-    navigationKey: props().navigationKey,
-    recoveryKey: "equip-fighter:player:vex",
-};
 
 beforeEach(() => {
     history.replaceState({}, "", here);
@@ -584,77 +572,6 @@ test("a slow equipment read cannot replace a more recent history visit", async (
     expect(location.pathname).toBe(other);
     expect(screen.queryByRole("searchbox")).toBeNull();
 });
-
-const optionsHref = "/n26/fighters/vex/options/";
-const allTabs = [
-    ...props().tabs,
-    { label: "Options", href: optionsHref, current: false },
-];
-const allScreens = { ...props(), tabs: allTabs };
-const allGear = {
-    ...equipment,
-    model: {
-        ...equipment.model,
-        tabs: allTabs.map((tab) => ({ ...tab, current: tab.href === equip })),
-    },
-};
-
-function optionsPage(version: number, checked = false): ModelOptionsProps {
-    const {
-        id,
-        name,
-        role,
-        owner,
-        gangName,
-        gangHref,
-        navigationKey,
-        figures,
-        card,
-    } = allScreens;
-    return {
-        modelKey: id,
-        name,
-        role,
-        owner,
-        gangName,
-        gangHref,
-        navigationKey,
-        figures,
-        card: { ...card, rating: checked ? 60 : 35 },
-        tabs: allTabs.map((tab) => ({
-            ...tab,
-            current: tab.href === optionsHref,
-        })),
-        switcher: { ...model.switcher, current: optionsHref, items: [] },
-        groups: [
-            {
-                key: "gear",
-                visible: true,
-                choose: "any",
-                options: [
-                    { key: "blade", name: "Chainsword", price: 25, checked },
-                ],
-            },
-        ],
-        values: {
-            gang: "gang",
-            selection: checked ? '["blade"]' : "[]",
-            selection_label: checked ? "Chainsword" : "",
-            snapshot: "snapshot-" + version,
-            request_key: "request-" + version,
-        },
-        action: optionsHref,
-        commandHref: optionsHref + "command/",
-        back: here,
-        recoveryHref: optionsHref + "?recover=1",
-        recoveryKey: "model-options:player:gang:vex",
-        signInHref: "/accounts/login/",
-        csrfToken: "token-" + version,
-        conflict: null,
-        errors: {},
-        messages: [],
-    };
-}
 
 const blade = () =>
     screen.getByRole<HTMLInputElement>("checkbox", { name: /Chainsword/ });

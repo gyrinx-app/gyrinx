@@ -385,14 +385,14 @@ export function Equip({
         rememberCatalogue();
         navigation.open(href, previous);
     }
-    const picker = useModelPicker({
+    const screen = {
         page,
         href: page.listingHref,
         title: "Equip " + page.model?.name,
         tabs: navigation && page.model ? page.model.tabs : [],
         blocked: () =>
             frozen || loading || tallyActive.current || !!draft || !!failure,
-        async refresh(signal) {
+        async refresh(signal: AbortSignal) {
             const next = await readEquipment(
                 page,
                 new URL(location.href),
@@ -401,9 +401,12 @@ export function Equip({
             if (signal.aborted) return;
             if (!sameCard(page, next)) throw new Error();
             updatePage(next);
+            if (next.model)
+                document.title = `Equip ${next.model.name} | Gyrinx`;
         },
         openScreen,
-    });
+    };
+    const picker = useModelPicker(screen);
     useLayoutEffect(() => {
         if (!loading && !picker.showing) address.current = location.href;
     }, [
@@ -417,7 +420,8 @@ export function Equip({
         tallyMode,
     ]);
     const restore = useEffectEvent(() => {
-        if (picker.handleHistory()) return;
+        if (navigation?.dialogs.handleHistory(screen) || picker.handleHistory())
+            return;
         const anotherTab = /\/(edit|options)\/$/.test(location.pathname);
         if (frozen || tallyActive.current || (draft && anotherTab)) {
             history.pushState(
@@ -456,6 +460,7 @@ export function Equip({
         setVisit({ mode, href: target.href });
     }
     function open(event: MouseEvent<HTMLDivElement>) {
+        if (page.model) navigation?.dialogs.open(event, page.model, screen);
         if (
             event.defaultPrevented ||
             event.button !== 0 ||
@@ -956,7 +961,8 @@ export function Equip({
         <ChoiceHost
             choices={picker}
             busyControl={
-                loading || (inlinePending && !tallyMode) ? busyControl : null
+                navigation?.dialogs.control ??
+                (loading || (inlinePending && !tallyMode) ? busyControl : null)
             }
         >
             {content}
