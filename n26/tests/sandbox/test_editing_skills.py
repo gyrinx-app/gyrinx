@@ -525,6 +525,33 @@ class TestSkillsPencil:
 class TestSavingTheSquare:
     """Save additions and removals through the owner's edit endpoint."""
 
+    def test_saving_the_open_skill_list_updates_the_card(
+        self, client, player, gang, yolanda, library, endpoint_result
+    ):
+        client.force_login(player)
+        url = edit_url(yolanda)
+        headers = {"Accept": "application/json"}
+        page = client.get(url, headers=headers).json()["page"]
+        skill = key_of(library["skills"]["Catfall"])
+        saved = endpoint_result(
+            client.post(
+                url,
+                {
+                    "act": "skills",
+                    "tab": page["skills"]["tab"],
+                    "skills": [skill],
+                    "revision": page["editRevisions"]["details"],
+                    "recovery_key": page["recoveryKey"],
+                },
+                headers=headers,
+            )
+        )
+        assert saved["outcome"] == "completed"
+        fresh = client.get(url, headers=headers).json()["page"]
+        assert fresh["editRevisions"]["details"] == saved["revision"]
+        assert "Catfall" in held_by(yolanda)
+        assert_reconciled(gang)
+
     def test_a_ticked_skill_lands_on_the_card(
         self, client, player, gang, yolanda, library
     ):

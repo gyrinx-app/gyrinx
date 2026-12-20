@@ -5,6 +5,7 @@ import type {
     EquipmentChoice,
     GangFiguresData,
     QuickSwitcherProps,
+    RichTextNode,
     UserLink,
 } from "../../ui";
 import type { ActionMenuItem } from "../../ui/ActionMenu";
@@ -78,6 +79,12 @@ export type EquipmentDialogData = {
     pricePreview: EquipmentReplacementPreview | null;
 };
 
+export type TextConflict = {
+    revision: string;
+    value: string;
+    content: RichTextNode[];
+};
+
 export type FighterEditProps = {
     id: string;
     gangId: string;
@@ -115,6 +122,7 @@ export type FighterEditProps = {
     counterDialog: CounterDialogData | null;
     csrfToken: string;
     recoveryKey: string;
+    navigationKey: string;
     here: string;
     signInHref: string;
 };

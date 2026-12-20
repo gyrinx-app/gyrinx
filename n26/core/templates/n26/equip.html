@@ -1,15 +1,8 @@
-{% extends "n26/layouts/base.html" %}
-{% load navigation react %}
+{% extends "n26/fighter_edit.html" %}
+{% load react %}
 {% block head_title %}Equip {{ miniature.name }}{% endblock head_title %}
-{% block nav_switcher %}
-    {% gang_switcher gang as gang_switcher_ %}
-    <c-n26.quick-switcher.of :switcher="gang_switcher_" hotkey="f" />
-{% endblock nav_switcher %}
-{% block nav_items %}
-    {% include "n26/_nav.html" with here="gangs" %}
-{% endblock nav_items %}
 {% block messages %}
 {% endblock messages %}
 {% block content %}
-    {% react_island "equip" equip_props %}
+    {% react_island "fighter-edit" equip_props %}
 {% endblock content %}

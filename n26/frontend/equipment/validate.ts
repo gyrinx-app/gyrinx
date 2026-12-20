@@ -1,4 +1,4 @@
-import { isEquipmentModel } from "../../ui";
+import { isEquipmentModel } from "../ui";
 import type { EquipOutcome, EquipProps, EquipQuestion } from "./types";
 const object = (value: unknown): value is Record<string, unknown> =>
     !!value && typeof value === "object" && !Array.isArray(value);

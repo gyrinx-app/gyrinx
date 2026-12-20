@@ -1,0 +1,584 @@
+import {
+    act,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { page } from "../../test/equipment";
+import { model } from "../../test/modelCard";
+import { here, json, props, recoveryKey } from "./fixtures";
+import { ModelScreens } from "./ModelScreens";
+import type { FighterEditProps } from "./types";
+
+const equip = "/n26/fighters/vex/equip/";
+const other = "/n26/fighters/rook/edit/";
+const equipment = {
+    ...page,
+    model: {
+        ...model,
+        tabs: props().tabs.map((tab) => ({
+            ...tab,
+            current: tab.href === equip,
+        })),
+    },
+    action: equip,
+    listingHref: equip + "?list=house",
+    commandHref: equip + "command/",
+    displayHref: equip + "display/",
+    gangHref: props().gangHref,
+    navigationKey: props().navigationKey,
+    recoveryKey: "equip-fighter:player:vex",
+};
+
+beforeEach(() => {
+    history.replaceState({}, "", here);
+    sessionStorage.clear();
+});
+afterEach(() => {
+    vi.unstubAllGlobals();
+    history.replaceState({}, "", "/");
+});
+
+const button = (name: string) =>
+    screen.getByRole<HTMLButtonElement>("button", { name });
+const field = (name: string) =>
+    screen.getByRole<HTMLInputElement>("textbox", { name });
+const link = (name: string) => screen.getByRole("link", { name });
+const change = (name: string, value: string) =>
+    fireEvent.change(field(name), { target: { value } });
+const display = (data: unknown) => json({ page: data });
+const saved = (revision = "1") =>
+    json({ outcome: "completed", revision, messages: [] });
+
+function visit(href: string) {
+    act(() => {
+        history.replaceState({}, "", href);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+}
+
+async function visitEquipmentAndReturn() {
+    await userEvent.click(link("Equip"));
+    await screen.findByRole("searchbox");
+    await userEvent.click(link("Edit"));
+    await screen.findByRole("textbox", { name: "Notes" });
+    expect(document.activeElement).toBe(
+        screen.getByRole("heading", { level: 1 }),
+    );
+}
+
+function responder(...responses: Response[]) {
+    const mock = vi.fn((_url: string, _init: RequestInit) => {
+        const next = responses.shift();
+        if (!next) throw new Error("Unexpected fetch");
+        return Promise.resolve(next);
+    });
+    vi.stubGlobal("fetch", mock);
+    return mock;
+}
+
+function rook(): FighterEditProps {
+    const base = props();
+    return {
+        ...base,
+        id: "rook",
+        here: other,
+        name: "Rook",
+        recoveryKey: "fighter-edit:player:rook",
+        card: {
+            ...base.card,
+            name: "Rook",
+            stored: { ...base.card.stored, id: "rook" },
+        },
+        tabs: base.tabs.map((tab) => ({
+            ...tab,
+            href: tab.href.replace("/vex/", "/rook/"),
+        })),
+        activity: {
+            ...base.activity,
+            commandHref: base.activity.commandHref.replace("/vex/", "/rook/"),
+        },
+    };
+}
+
+test("keeps both text drafts on the right model and saves with current credentials", async () => {
+    const first = props();
+    first.switcher.items = [{ label: "Rook", href: other }];
+    const current = { ...first, csrfToken: "current-token" };
+    const recorded = {
+        ...current,
+        notes: { ...current.notes, initialValue: "Scout" },
+        lore: { ...current.lore, initialValue: "Underhive" },
+    };
+    const fetcher = responder(
+        display(equipment),
+        display(current),
+        display(rook()),
+        display(current),
+        saved(),
+        display({ ...recorded, lore: current.lore }),
+        saved(),
+        display(recorded),
+    );
+    render(<ModelScreens {...first} />);
+    change("Notes", "Scout");
+    change("Lore", "Underhive");
+    await visitEquipmentAndReturn();
+    expect(field("Notes").value).toBe("Scout");
+    await userEvent.click(button("Other models"));
+    await userEvent.click(
+        await screen.findByRole("menuitem", { name: /Rook/ }),
+    );
+    await screen.findByRole("heading", { name: "Rook", level: 1 });
+    expect(field("Notes").value).toBe("");
+    expect(field("Lore").value).toBe("");
+    change("Notes", "Rook only");
+    visit(here);
+    await screen.findByRole("heading", { name: "Vex", level: 1 });
+    for (const [title, value, index] of [
+        ["Notes", "Scout", 4],
+        ["Lore", "Underhive", 6],
+    ] as const) {
+        expect(field(title).value).toBe(value);
+        await userEvent.click(button("Save " + title.toLowerCase()));
+        await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(index + 2));
+        const [href, options] = fetcher.mock.calls[index];
+        expect(href).toBe(here);
+        expect(options.headers).toMatchObject({
+            "X-CSRFToken": "current-token",
+        });
+        const act = title.toLowerCase();
+        expect(Object.fromEntries(options.body as URLSearchParams)).toEqual({
+            act,
+            [act]: value,
+            revision: "0",
+            recovery_key: recoveryKey,
+        });
+    }
+});
+
+test("keeps a characteristic through a tab change and clears only the corrected error", async () => {
+    const initial = props();
+    initial.stats.push({
+        ...initial.stats[0],
+        name: "statline-wounds",
+        description: "Wounds",
+        label: "W",
+    });
+    const fetcher = responder(
+        display(equipment),
+        display(initial),
+        json(
+            {
+                errors: {
+                    movement: ["Check movement."],
+                    wounds: ["Check wounds."],
+                },
+            },
+            422,
+        ),
+        saved(),
+        display(initial),
+    );
+    render(<ModelScreens {...initial} />);
+    change("Movement", "?");
+    change("Wounds", "W");
+    await visitEquipmentAndReturn();
+    expect(field("Movement").value).toBe("?");
+    await userEvent.click(button("Save characteristics"));
+    await screen.findByText("Please fix 2 issues in the form.");
+    for (const name of ["Movement", "Wounds"]) {
+        const node = field(name);
+        expect(node.getAttribute("aria-invalid")).toBe("true");
+        expect(
+            document.getElementById(node.getAttribute("aria-describedby")!)
+                ?.textContent,
+        ).toContain("Check " + name.toLowerCase() + ".");
+    }
+    change("Movement", "5");
+    expect(screen.queryByText("Check movement.")).toBeNull();
+    expect(screen.getByText("Check wounds.")).toBeTruthy();
+    expect(screen.getByText("Please fix 1 issue in the form.")).toBeTruthy();
+    change("Wounds", "2");
+    expect(screen.queryByLabelText("Form issues")).toBeNull();
+    await userEvent.click(button("Save characteristics"));
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(5));
+    expect(
+        Object.fromEntries(fetcher.mock.calls[3][1].body as URLSearchParams),
+    ).toMatchObject({
+        act: "statline",
+        "statline-movement": "5",
+        "statline-wounds": "2",
+        revision: "0",
+    });
+});
+
+test("checks the submitted notes revision after an interrupted save", async () => {
+    const original = props();
+    const fetcher = vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError("lost"))
+        .mockResolvedValueOnce(json({ revision: "1", unchanged: true }))
+        .mockResolvedValueOnce(display(original))
+        .mockResolvedValueOnce(display(equipment))
+        .mockResolvedValueOnce(display(original))
+        .mockResolvedValueOnce(saved("2"))
+        .mockResolvedValueOnce(display(original));
+    vi.stubGlobal("fetch", fetcher);
+    render(<ModelScreens {...original} />);
+    change("Notes", "Keep this");
+    await userEvent.click(button("Save notes"));
+    const check = await screen.findByRole("button", {
+        name: "Check saved model",
+    });
+    visit(equip);
+    expect(location.pathname).toBe(here);
+    await userEvent.click(link("Equip"));
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await userEvent.click(check);
+    await waitFor(() => expect(check.isConnected).toBe(false));
+    expect(Object.fromEntries(fetcher.mock.calls[1][1].body)).toMatchObject({
+        act: "check-edit",
+        field: "notes",
+        revision: "0",
+    });
+    await visitEquipmentAndReturn();
+    expect(field("Notes").value).toBe("Keep this");
+    await userEvent.click(button("Save notes"));
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(7));
+    expect(fetcher.mock.calls[5][1].body.get("revision")).toBe("1");
+});
+
+function pick(name: string, label: string) {
+    const option = {
+        key: label.toLowerCase(),
+        name: label,
+        picked: false,
+        detail: "",
+        fixedBecause: "",
+        grantedBy: "",
+    };
+    return {
+        name,
+        groups: [{ name: "", caption: "", options: [option] }],
+        addable: [],
+        addLabel: "",
+        placeholder: "",
+        grouped: false,
+        addedLabel: "",
+        save: "Save " + name,
+        resetForm: name === "skills" ? "" : "reset-" + name,
+    };
+}
+
+test("saves and resets model lists in place after switching tabs", async () => {
+    const first = props();
+    first.skills = {
+        ...pick("skills", "Dodge"),
+        tabs: [],
+        tab: "own",
+        empty: false,
+    };
+    first.subtypes = pick("subtypes", "Mounted");
+    first.rules = pick("rules", "Grim");
+    const fetcher = vi
+        .fn()
+        .mockResolvedValueOnce(display(equipment))
+        .mockResolvedValueOnce(display(first));
+    const current = structuredClone(first);
+    for (const [i, name] of (
+        ["skills", "subtypes", "rules", "rules"] as const
+    ).entries()) {
+        current[name]!.groups[0].options[0].picked = i !== 3;
+        current.editRevisions.details = String(i + 1);
+        fetcher
+            .mockResolvedValueOnce(saved(String(i + 1)))
+            .mockResolvedValueOnce(display(current));
+    }
+    vi.stubGlobal("fetch", fetcher);
+    render(<ModelScreens {...first} />);
+    for (const name of ["Dodge", "Mounted", "Grim"])
+        await userEvent.click(screen.getByRole("checkbox", { name }));
+    await visitEquipmentAndReturn();
+    for (const [i, [name, option]] of [
+        ["skills", "Dodge"],
+        ["subtypes", "Mounted"],
+        ["rules", "Grim"],
+    ].entries()) {
+        expect(
+            screen.getByRole<HTMLInputElement>("checkbox", { name: option })
+                .checked,
+        ).toBe(true);
+        await userEvent.click(button("Save " + name));
+        await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(4 + 2 * i));
+        expect(
+            Object.fromEntries(fetcher.mock.calls[2 + 2 * i][1].body),
+        ).toMatchObject({
+            act: name,
+            [name]: option.toLowerCase(),
+            revision: String(i),
+        });
+    }
+    await userEvent.click(
+        screen
+            .getAllByRole("button", { name: "Reset" })
+            .find((node) => node.getAttribute("form") === "reset-rules")!,
+    );
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(10));
+    expect(Object.fromEntries(fetcher.mock.calls[8][1].body)).toMatchObject({
+        act: "reset-edits",
+        kind: "rule",
+        revision: "3",
+    });
+    await waitFor(() =>
+        expect(
+            screen.getByRole<HTMLInputElement>("checkbox", { name: "Grim" })
+                .checked,
+        ).toBe(false),
+    );
+    expect(
+        screen.getByRole<HTMLInputElement>("checkbox", { name: "Mounted" })
+            .checked,
+    ).toBe(true);
+});
+
+test("keeps an uncertain picture change on its model until checked", async () => {
+    const initial = props();
+    const fetcher = vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError("lost"))
+        .mockResolvedValueOnce(json({ revision: "2", unchanged: false }))
+        .mockResolvedValueOnce(display(initial))
+        .mockResolvedValueOnce(display(equipment));
+    vi.stubGlobal("fetch", fetcher);
+    render(
+        <ModelScreens
+            {...initial}
+            picture={{ ...initial.picture, imageUrl: "/vex.png" }}
+        />,
+    );
+    await userEvent.click(button("Remove picture"));
+    const check = await screen.findByRole("button", {
+        name: "Check saved picture",
+    });
+    expect(Object.fromEntries(fetcher.mock.calls[0][1].body)).toMatchObject({
+        act: "picture",
+        remove_image: "on",
+        revision: "0",
+        recovery_key: recoveryKey,
+    });
+    await userEvent.click(link("Equip"));
+    visit(equip);
+    expect(location.pathname).toBe(here);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await userEvent.click(check);
+    await waitFor(() => expect(check.isConnected).toBe(false));
+    expect(screen.queryByAltText("Picture of Vex")).toBeNull();
+    await userEvent.click(link("Equip"));
+    await screen.findByRole("searchbox");
+    expect(fetcher).toHaveBeenCalledTimes(4);
+});
+
+test("starts a missing progression counter and keeps the text draft", async () => {
+    const base = props();
+    const fetcher = responder(saved(), display(base));
+    render(
+        <ModelScreens
+            {...base}
+            activity={{
+                ...base.activity,
+                missingCounters: [{ id: "xp", name: "XP" }],
+            }}
+        />,
+    );
+    change("Notes", "Keep this");
+    await userEvent.click(button("Track XP"));
+    await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Track XP" })).toBeNull(),
+    );
+    expect(
+        Object.fromEntries(fetcher.mock.calls[0][1].body as URLSearchParams),
+    ).toMatchObject({
+        act: "track-progression",
+        counter: "xp",
+        revision: "0",
+        recovery_key: recoveryKey,
+    });
+    expect(field("Notes").value).toBe("Keep this");
+});
+
+test("compares both versions and can keep the saved text without writing", async () => {
+    const first = props();
+    const changed = json(
+        {
+            errors: { __all__: ["The saved notes changed."] },
+            revision: "2",
+            savedText: {
+                value: "<p>Report to Vex.</p>",
+                content: ["Report to Vex."],
+            },
+        },
+        409,
+    );
+    const fetcher = responder(changed);
+    render(<ModelScreens {...first} />);
+    change("Notes", "Escort Cole.");
+    await userEvent.click(button("Save notes"));
+    await screen.findByText("Report to Vex.");
+    expect(field("Notes").value).toBe("Escort Cole.");
+    expect(button("Replace saved notes")).toBeTruthy();
+    await userEvent.click(button("Use saved notes"));
+    expect(field("Notes").value).toBe("<p>Report to Vex.</p>");
+    expect(button("Save notes")).toBeTruthy();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+test("leaving a comparison cannot silently authorise replacing the saved text", async () => {
+    const refused = () =>
+        json(
+            {
+                errors: { __all__: ["The saved lore changed."] },
+                revision: "2",
+                savedText: {
+                    value: "Earlier story",
+                    content: ["Earlier story"],
+                },
+            },
+            409,
+        );
+    const current = props();
+    current.lore.initialValue = "Earlier story";
+    current.editRevisions.lore = "2";
+    const fetcher = responder(
+        refused(),
+        display(equipment),
+        display(current),
+        refused(),
+        saved("3"),
+        display(current),
+    );
+    render(<ModelScreens {...props()} />);
+    change("Lore", "New story");
+    await userEvent.click(button("Save lore"));
+    await screen.findByText("Earlier story");
+    await visitEquipmentAndReturn();
+    await userEvent.click(button("Save lore"));
+    await screen.findByText("Earlier story");
+    expect(
+        (fetcher.mock.calls[3][1].body as URLSearchParams).get("revision"),
+    ).toBe("0");
+    await userEvent.click(button("Replace saved lore"));
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(6));
+    expect(
+        (fetcher.mock.calls[4][1].body as URLSearchParams).get("revision"),
+    ).toBe("2");
+    expect(button("Save lore")).toBeTruthy();
+});
+
+test("a draft cannot inherit a later revision from a return visit", async () => {
+    const first = props();
+    const later = props();
+    later.notes.initialValue = "Saved elsewhere";
+    later.editRevisions.notes = "2";
+    later.editRevisions.details = "3";
+    const fetcher = responder(
+        display(equipment),
+        display(later),
+        json(
+            {
+                errors: { __all__: ["The saved notes changed."] },
+                revision: "2",
+            },
+            409,
+        ),
+        json(
+            {
+                errors: { __all__: ["Check the current model."] },
+                revision: "3",
+            },
+            409,
+        ),
+        display(later),
+    );
+    render(<ModelScreens {...first} />);
+    change("Notes", "Mine");
+    change("Movement", "4");
+    await visitEquipmentAndReturn();
+    await userEvent.click(button("Save notes"));
+    await screen.findByText("The saved notes changed.");
+    expect(field("Notes").value).toBe("Mine");
+    await userEvent.click(button("Save characteristics"));
+    await screen.findByText("Check the current model.");
+    expect(field("Movement").value).toBe("4");
+    for (const index of [2, 3])
+        expect(
+            (fetcher.mock.calls[index][1].body as URLSearchParams).get(
+                "revision",
+            ),
+        ).toBe("0");
+});
+
+test("an unreadable history entry keeps the draft and offers a read-only retry", async () => {
+    const base = props();
+    const fetcher = responder(
+        display({ ...equipment, navigationKey: "another-owner" }),
+        display({
+            ...equipment,
+            model: {
+                ...equipment.model,
+                card: {
+                    ...model.card,
+                    stored: { ...model.card.stored, id: "rook" },
+                },
+            },
+        }),
+        display(equipment),
+    );
+    render(<ModelScreens {...base} />);
+    change("Lore", "Vex only");
+    visit(equip);
+    for (let i = 0; i < 2; i++) {
+        const retry = await screen.findByRole("button", { name: "Try again" });
+        expect(location.pathname).toBe(here);
+        expect(field("Lore").value).toBe("Vex only");
+        await userEvent.click(retry);
+    }
+    await screen.findByRole("searchbox");
+    expect(location.pathname).toBe(equip);
+    expect(fetcher.mock.calls.map(([, init]) => init.method)).toEqual([
+        undefined,
+        undefined,
+        undefined,
+    ]);
+});
+
+test("a slow equipment read cannot replace a more recent history visit", async () => {
+    let finish!: (value: Response) => void;
+    const fetcher = vi
+        .fn()
+        .mockReturnValueOnce(
+            new Promise<Response>((resolve) => {
+                finish = resolve;
+            }),
+        )
+        .mockResolvedValueOnce(display(rook()));
+    vi.stubGlobal("fetch", fetcher);
+    render(<ModelScreens {...props()} />);
+    await userEvent.click(link("Edit"));
+    expect(fetcher).not.toHaveBeenCalled();
+    await userEvent.click(link("Equip"));
+    expect(link("Equip").getAttribute("aria-busy")).toBe("true");
+    visit(other);
+    const heading = await screen.findByRole("heading", {
+        level: 1,
+        name: "Rook",
+    });
+    await act(async () => finish(display(equipment)));
+    expect(fetcher.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(document.activeElement).toBe(heading);
+    expect(location.pathname).toBe(other);
+    expect(screen.queryByRole("searchbox")).toBeNull();
+});

@@ -22,7 +22,8 @@ def founding_key(client):
 
 
 def equip_props(response):
-    return island_props(response, "equip")
+    fighter = response.wsgi_request.resolver_match.url_name == "n26-equip"
+    return island_props(response, "fighter-edit" if fighter else "equip")
 
 
 def equipment_rows(props):

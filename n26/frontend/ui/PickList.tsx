@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import {
     Button,
+    FieldErrors,
+    FormActions,
     PickBox,
     PickLegend,
     QuickSwitcher,
@@ -28,7 +30,11 @@ export type PickListProps = {
     /** Form ID submitted by Reset; empty hides Reset. */
     resetForm: string;
     busy?: boolean;
+    resetting?: boolean;
     disabled?: boolean;
+    initialEdits?: Map<string, boolean>;
+    onEditsChange?: (edits: Map<string, boolean>) => void;
+    errors?: string[];
 };
 
 function isFixed(option: PickOption) {
@@ -50,9 +56,21 @@ export function PickList({
     save,
     resetForm,
     busy,
+    resetting,
     disabled,
+    initialEdits,
+    onEditsChange,
+    errors,
 }: PickListProps) {
-    const [edits, setEdits] = useState(() => new Map<string, boolean>());
+    const [edits, setEdits] = useState(
+        () => initialEdits ?? new Map<string, boolean>(),
+    );
+    const remember = useEffectEvent((next: Map<string, boolean>) =>
+        onEditsChange?.(next),
+    );
+    useEffect(() => {
+        remember(edits);
+    }, [edits]);
     const offeredByKey = new Map(
         [...addable, ...groups.flatMap((group) => group.options)].map(
             (option) => [option.key, option],
@@ -139,11 +157,13 @@ export function PickList({
                 </div>
             )}
             {save && (
-                <div className="mt-3 flex items-center justify-end gap-2">
+                <FormActions className="mt-3 border-t border-box-border pt-3">
+                    {errors?.length ? <FieldErrors errors={errors} /> : null}
                     {resetForm && (
                         <Button
                             type="submit"
                             form={resetForm}
+                            busy={resetting}
                             variant="subtle"
                             size="sm"
                         >
@@ -159,7 +179,7 @@ export function PickList({
                     >
                         {save}
                     </Button>
-                </div>
+                </FormActions>
             )}
         </fieldset>
     );

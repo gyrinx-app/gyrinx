@@ -346,6 +346,44 @@ class TestTheEditPage:
         assert rule["key"] == f"library.rule:{gaunt.pk}"
         assert rule["picked"]
 
+    def test_each_list_saves_and_resets_on_the_current_card(
+        self, client, yolanda, endpoint_result
+    ):
+        from django.urls import reverse
+
+        url = reverse("n26-edit-fighter", args=[yolanda.pk])
+        client.force_login(yolanda.membership.gang.owner)
+        headers = {"Accept": "application/json"}
+        mounted = create_subtype("Mounted")
+        gaunt = create_rule("Gaunt")
+
+        def save(act, **fields):
+            page = client.get(url, headers=headers).json()["page"]
+            payload = endpoint_result(
+                client.post(
+                    url,
+                    {
+                        "act": act,
+                        **fields,
+                        "revision": page["editRevisions"]["details"],
+                        "recovery_key": page["recoveryKey"],
+                    },
+                    headers=headers,
+                )
+            )
+            assert payload["outcome"] == "completed"
+            assert payload["revision"] != page["editRevisions"]["details"]
+
+        save("subtypes", subtypes=[f"library.subtype:{mounted.pk}"])
+        save("rules", rules=[f"library.rule:{gaunt.pk}"])
+        assert card_for(yolanda).type_line == "Fighter (Mounted)"
+        assert [r.name for r in card_for(yolanda).rules] == ["Gaunt"]
+        save("reset-edits", kind="subtype")
+        assert card_for(yolanda).type_line == "Fighter"
+        assert [r.name for r in card_for(yolanda).rules] == ["Gaunt"]
+        save("reset-edits", kind="rule")
+        assert not card_for(yolanda).rules
+
     def test_ticking_a_subtype_from_the_list_adds_it(self, client, yolanda):
         mounted = create_subtype("Mounted")
         client.force_login(yolanda.membership.gang.owner)

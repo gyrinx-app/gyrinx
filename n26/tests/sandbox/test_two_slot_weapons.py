@@ -39,7 +39,7 @@ AT = "/n26/fighters/vex/equip/?list=1"
 
 def equip_props(response):
     soup = BeautifulSoup(response.content, "html.parser")
-    host = soup.select_one('[data-react-name="equip"]')
+    host = soup.select_one('[data-react-name="fighter-edit"]')
     assert host is not None
     return json.loads(soup.find(id=host["data-react-props"]).string)
 

@@ -29,7 +29,7 @@ import {
     EquipmentBudget,
     QuickSwitcher,
     type EquipmentPurchase,
-} from "../../ui";
+} from "../ui";
 import { Command } from "./Command";
 import {
     blankValues,
@@ -37,6 +37,7 @@ import {
     type EquipDraft,
     type EquipOutcome,
     type EquipProps,
+    type ModelNavigation,
 } from "./types";
 import { readEquipment, SignInRequired, type Visit } from "./equipmentRead";
 
@@ -44,6 +45,11 @@ type RememberedCatalogue = {
     drafts: Record<string, EquipmentDraft>;
     rows: Set<string>;
     filters?: CatalogueFilters;
+};
+export type EquipmentMemory = {
+    catalogues: Map<string, RememberedCatalogue>;
+    addresses: Map<string, string>;
+    query: string;
 };
 const keyFor = (page: EquipProps) => page.recoveryKey + ":" + page.scope;
 
@@ -58,18 +64,33 @@ const kinds = [
     "rechoose",
 ];
 
-export function Equip(initial: EquipProps) {
+export function Equip({
+    navigation,
+    memory,
+    ...initial
+}: EquipProps & {
+    navigation?: ModelNavigation;
+    memory?: EquipmentMemory;
+}) {
+    const [catalogue] = useState(
+        () => memory?.catalogues ?? new Map<string, RememberedCatalogue>(),
+    );
+    const [saved] = useState(() => catalogue.get(keyFor(initial)));
     const [page, setPage] = useState(initial);
     const [purchaseDrafts, setPurchaseDrafts] = useState<
         Record<string, EquipmentDraft>
-    >({});
+    >(saved?.drafts ?? {});
     const [draft, setDraft] = useState<EquipDraft | null>(() =>
         initial.dialog ? panelDraft(initial, initial.dialog) : null,
     );
     const [generation, setGeneration] = useState(0);
     const [expanded, setExpanded] = useState(initial.owned);
     const [openRows, setOpenRows] = useState<Set<string>>(
-        () => new Set(initial.owned ? [initial.owned] : []),
+        () =>
+            new Set([
+                ...(saved?.rows ?? []),
+                ...(initial.owned ? [initial.owned] : []),
+            ]),
     );
     const [frozen, setFrozen] = useState(false);
     const [tallyMode, setTallyMode] = useState(false);
@@ -77,11 +98,18 @@ export function Equip(initial: EquipProps) {
     const tallyQueue = useRef<EquipDraft[]>([]);
     const [queueNotice, setQueueNotice] = useState("");
     const [visit, setVisit] = useState<Visit | null>(null);
-    const loading = !!visit;
-    const catalogue = useRef(new Map<string, RememberedCatalogue>());
-    const filters = useRef<CatalogueFilters | undefined>(undefined);
-    const lastSearch = useRef("");
-    const [initialFilters, setInitialFilters] = useState<CatalogueFilters>();
+    const loading = !!visit || !!navigation?.pending;
+    const lastSearch = useRef(memory?.query ?? "");
+    const [initialFilters, setInitialFilters] = useState<
+        CatalogueFilters | undefined
+    >(
+        () =>
+            saved?.filters ??
+            (memory?.query && initial.scope !== "stash"
+                ? { query: memory.query }
+                : undefined),
+    );
+    const filters = useRef(initialFilters);
     const address = useRef(location.href);
     const focusOnRead = useRef<Visit["mode"] | null>(null);
     const feedback = useRef<HTMLDivElement>(null);
@@ -159,17 +187,29 @@ export function Equip(initial: EquipProps) {
         else if (trigger.current?.isConnected) trigger.current.focus();
         else heading.current?.focus();
     }, [generation, cardHidden, cardId]);
+    function rememberCatalogue() {
+        // Payments, profiles and options belong to one fighter and price list.
+        catalogue.set(keyFor(page), {
+            drafts: purchaseDrafts,
+            rows: openRows,
+            filters: filters.current,
+        });
+        if (!memory) return;
+        memory.query = lastSearch.current;
+        const listing = new URL(page.listingHref, location.href);
+        const params = new URL(address.current).searchParams;
+        for (const key of ["section", "owned"]) {
+            const value = params.get(key);
+            if (value) listing.searchParams.set(key, value);
+            else listing.searchParams.delete(key);
+        }
+        memory.addresses.set(listing.pathname, listing.href);
+    }
     function updatePage(next: EquipProps) {
         const different = keyFor(page) !== keyFor(next);
         if (different) {
-            // Never share a payment, selected profile or option with another
-            // fighter or price list, even when the row keys match.
-            catalogue.current.set(keyFor(page), {
-                drafts: purchaseDrafts,
-                rows: openRows,
-                filters: filters.current,
-            });
-            const remembered = catalogue.current.get(keyFor(next));
+            rememberCatalogue();
+            const remembered = catalogue.get(keyFor(next));
             const nextFilters =
                 next.scope === "stash"
                     ? undefined
@@ -251,8 +291,8 @@ export function Equip(initial: EquipProps) {
         return () => controller.abort();
     }, [visit, page]);
     useLayoutEffect(() => {
-        if (!visit) address.current = location.href;
-    }, [visit, page, generation, section, expanded, frozen, tallyMode]);
+        if (!loading) address.current = location.href;
+    }, [loading, page, generation, section, expanded, frozen, tallyMode]);
     useLayoutEffect(() => {
         if (visit) return;
         if (failure) {
@@ -275,13 +315,38 @@ export function Equip(initial: EquipProps) {
                 window.scrollTo(0, 0);
         }
     }, [visit, page, failure]);
+    function openScreen(href: string, previous?: string) {
+        if (
+            !navigation ||
+            frozen ||
+            tallyActive.current ||
+            draft ||
+            (!previous && loading)
+        )
+            return;
+        setVisit(null);
+        setFailure(null);
+        rememberCatalogue();
+        navigation.open(href, previous);
+    }
     const restore = useEffectEvent(() => {
-        if (frozen || tallyActive.current) {
+        if (
+            frozen ||
+            tallyActive.current ||
+            (draft && location.pathname.endsWith("/edit/"))
+        ) {
             history.pushState(
                 { ...history.state, htmx: false },
                 "",
                 address.current,
             );
+            return;
+        }
+        if (
+            navigation &&
+            (location.pathname.endsWith("/edit/") || navigation.pending)
+        ) {
+            openScreen(location.href, address.current);
             return;
         }
         if (
@@ -321,8 +386,9 @@ export function Equip(initial: EquipProps) {
         const anchor = (event.target as Element).closest<HTMLAnchorElement>(
             "a[href]",
         );
-        if (!anchor) return;
+        if (!anchor || anchor.target || anchor.hasAttribute("download")) return;
         const url = new URL(anchor.href, window.location.href);
+
         if (
             url.origin !== window.location.origin ||
             url.pathname !==
@@ -483,7 +549,11 @@ export function Equip(initial: EquipProps) {
             }}
         >
             <Layout
-                tabs={page.model?.tabs}
+                tabs={
+                    page.model && navigation
+                        ? navigation.tabs(page.model.tabs, openScreen)
+                        : page.model?.tabs
+                }
                 tabActions={
                     canFold &&
                     page.model && (
@@ -574,6 +644,11 @@ export function Equip(initial: EquipProps) {
                             setGeneration((value) => value + 1);
                         }}
                     />
+                )}
+                {navigation?.feedback(
+                    loading || frozen || tallyMode || !!draft,
+                    openScreen,
+                    page.signInHref,
                 )}
                 {page.messages.map((message, index) => (
                     <Alert key={`${generation}:${index}`} tone={message.tone}>

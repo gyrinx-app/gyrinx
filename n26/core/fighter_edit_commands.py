@@ -15,6 +15,7 @@ from n26.core.model_card_commands import counter_payload, tally_step
 from n26.core.models import EquipReceipt, Miniature
 from n26.core.operations import operation
 from n26.core.owned_actions import change, owned_payload
+from n26.core.templatetags.richtext import rich_text_nodes
 from n26.core.views.owned import counter_feedback, owned_feedback
 from n26.library.staged import sees_staged
 
@@ -68,6 +69,9 @@ def stale_detail(snapshot, action):
     if action == "picture":
         image = snapshot.subject.image
         fields["imageUrl"] = image.url if image else ""
+    else:
+        value = getattr(snapshot.subject, action)
+        fields["savedText"] = {"value": value, "content": rich_text_nodes(value)}
     return JsonResponse(fields, status=409)
 
 

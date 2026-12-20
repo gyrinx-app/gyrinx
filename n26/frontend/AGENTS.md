@@ -146,9 +146,11 @@ input, so recovery can describe the original action even on another panel.
 Add presentation-only fields through `optionalRecoveryFields` to keep older
 retained commands recoverable.
 
-Fighter and stash Equip share the `equip` island. Compose the stored `ModelCard`
-adapter inside that root; independent Edit, Options and action-flow screens stay
-ordinary links. Use `WorkflowLayout` when card controls include native forms,
+Fighter Edit and Equip share the `fighter-edit` island. Keep unfinished edits
+and their original revisions with the actor and fighter. Stash Equip mounts
+`equip`. Both use `frontend/equipment` for the catalogue and commands.
+Options and action screens have their own links. Use `WorkflowLayout` when
+card controls include native forms,
 so they are not nested inside a page form. Its busy-script opt-out is required.
 Keep counter steps in sequence with one request key per deliberate click; stop
 unsent steps visibly on uncertainty while retaining the active command.

@@ -240,6 +240,7 @@ def fighter_edit_props(request, context, host):
         "counterDialog": _counter_dialog(request, miniature),
         "csrfToken": get_token(request),
         "recoveryKey": f"fighter-edit:{request.user.pk}:{miniature.pk}",
+        "navigationKey": f"equip:{request.user.pk}:{gang.pk}",
         "here": at,
         "signInHref": reverse("account_login")
         + "?"

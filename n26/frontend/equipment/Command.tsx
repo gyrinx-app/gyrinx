@@ -1,10 +1,10 @@
 import {
     EquipmentDestination,
     SaleAccessories,
-} from "../../ui/EquipmentDecisions";
-import { replacementPrice } from "../../ui/equipmentPrice";
+} from "../ui/EquipmentDecisions";
+import { replacementPrice } from "../ui/equipmentPrice";
 import { useEffect, useId, useRef, useState, useLayoutEffect } from "react";
-import { fieldErrors } from "../../http/command";
+import { fieldErrors } from "../http/command";
 import {
     Text,
     SectionHeading,
@@ -15,13 +15,14 @@ import {
     Field,
     FieldDescription,
     FieldErrorSummary,
+    Alert,
     FieldErrors,
     FormActions,
     NativeSelect,
     Tally,
     StatusText,
     useWorkflowForm,
-} from "../../ui";
+} from "../ui";
 import {
     blankValues,
     type EquipDraft,
@@ -335,7 +336,11 @@ export function Command({
                     />
                 </FieldErrorSummary>
             )}
-            {queueNotice && <p role="alert">{queueNotice}</p>}
+            {queueNotice && (
+                <Alert tone="warning" dismissible={false}>
+                    {queueNotice}
+                </Alert>
+            )}
             <fieldset
                 hidden={terminal}
                 disabled={frozen || terminal}

@@ -924,8 +924,25 @@ the private rejected-draft marker is stripped before posting.
 
 ### Equipment decisions and payments
 
-Gang-stash and fighter Equip mount `islands/equip` once. The root owns
-catalogue filters, purchase drafts, owned-item panels and mutable figures.
+Fighter Edit and Equip mount `islands/fighter-edit` at either URL. The gang stash
+has its own `islands/equip` root. Both use `frontend/equipment` for catalogue
+filters, purchase drafts, owned-item panels and mutable figures.
+
+`ModelScreens` switches between the model editor's JSON response and the
+fighter's equipment display. Only apply a read for the requested model,
+signed-in player and gang. During a save, keep Back on the model that owns
+the command. When a read fails, offer another read with the same destination.
+The previous controls and address must agree before they become active.
+
+Keep ordinary drafts in the current document. Scope text, characteristics
+and checkbox changes to the player and fighter. Retain the version that the
+player edited alongside the draft. A newer display can refresh the card and
+untouched values, but only an explicit replacement can overwrite changed
+text. Keep unconfirmed commands in the existing recovery flow across reloads.
+Keep prices and purchase options with the original holder and list. The
+switching, conflict and retry tests in `fighter-edit/ModelScreens.test.tsx`
+exercise the mounted workflow.
+
 `core/equip_display.py` projects plain data from the existing listing structures.
 `views/equip_react.py` uses that projection for the initial page and later JSON
 reads. Successful commands refresh those facts within the existing root so that
