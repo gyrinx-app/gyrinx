@@ -7,7 +7,7 @@ A Cotton example can mount React for just one control. See
 [React workflows](react.md) for commands and recovery and
 [form hierarchy](n26-form-hierarchy.md) for editing screens.
 
-The last full [coverage run](n26-design-scorecard.md) used `cd515f256`.
+The last full [coverage run](n26-design-scorecard.md) used `c87a0d601`.
 The priorities below also reflect later releases linked in each row.
 Earlier reviews used synthetic data for 38 player and authoring screens
 and states at 320, 375, 768, 1024 and 1440px in both themes. They also
@@ -32,33 +32,64 @@ make the task different.
 
 | Player task | Reuse | Check on a real screen |
 | --- | --- | --- |
-| Know where I am | Keep the current gang or campaign in [site navigation](https://gyrinx.app/n26/design/c/site-nav/). Use `PageFrame`, breadcrumbs and one title. Keep links between tasks near the identity. | Campaign Log, Battles and [Phases & cycles](https://github.com/gyrinx-app/gyrinx/pull/3835) keep the campaign switcher. Check the current task above a long fighter card. |
+| Know where I am | Keep the current gang or campaign in [site navigation](https://gyrinx.app/n26/design/c/site-nav/). Use `PageFrame`, breadcrumbs and one title. Keep links between tasks near the identity. | Campaign Log, Battles and [Phases & cycles](https://github.com/gyrinx-app/gyrinx/pull/3835) keep the campaign switcher. On [Home](https://github.com/gyrinx-app/gyrinx/pull/3898), the active label and underline identify the current list. |
 | Act on a page | Lead with one primary action if there is one. Group neutral shortcuts in `ButtonGroup` with More last. Let the group wrap together. See [Action bar](https://gyrinx.app/n26/design/c/action-bar/). | A gang owner can Hire, Edit and Print. A signed-in reader can Print. [Create gang](https://github.com/gyrinx-app/gyrinx/pull/3845) takes precedence over Search on the list. |
 | Act on a section or row | Put a section action by its heading. Put row actions at the end of the row or beside the name when stacked. Use [Action menu](https://gyrinx.app/n26/design/c/action-menu/) for remaining choices. | [Record a battle](https://github.com/gyrinx-app/gyrinx/pull/3849) comes before More. Keep a [regrouped holding](https://github.com/gyrinx-app/gyrinx/pull/3837) visible after saving. Check permissions and the focus destination after removal. |
 | Finish a form | For an ordinary form give [FormActions](https://gyrinx.app/n26/design/c/form-actions/) a submit label, pending state and optional Cancel destination. Use `CommandActions` for a command with errors and recovery. Keep the main submit last. | [Manage credits](https://github.com/gyrinx-app/gyrinx/pull/3850) keeps the summary with Save. Use Back for an earlier step. Preserve Review or Retry after an uncertain save, even when the original choices have disappeared. |
 | Change a number | For a total, use [Field](https://gyrinx.app/n26/design/c/field/) and `Input` with the unit. For a change, show the starting value and result. Enter should save. Reset or removal needs an explicit choice. | Test blank, zero, bounds and the submitted button in [Base rating and Income](https://github.com/gyrinx-app/gyrinx/pull/3836). Distinguish immediate increments from edits that need saving. Keep an Equip line price beside the total and Buy. |
-| Find a record | Use `RecordIndex` with `RecordTableControls` for [search, scope, count and rows](https://gyrinx.app/n26/design/c/record-table/). Keep Create separate. Offer one way to clear a failed search. | [Home, Gangs and Campaigns](https://github.com/gyrinx-app/gyrinx/pull/3863) share the count. Typing previews loaded rows. Search covers the index. Check one result, no matches and a later page. |
+| Find a record | Use `RecordIndex` with `RecordTableControls` for [search, scope, count and rows](https://gyrinx.app/n26/design/c/record-table/). Keep Create separate. Offer one way to clear a failed search. | On [Home, Gangs and Campaigns](https://github.com/gyrinx-app/gyrinx/pull/3902), typing previews loaded rows. Search covers the index. The count names the applied query. Check one result, no matches and a later page. |
 | Filter several fields together | Use [FilterForm and FilterChoice](https://gyrinx.app/n26/design/c/filter-form/) above the list. Label fields, then show Apply filters, conditional Clear filters and a count. Keep the submitted state in the URL. | [Gang History, Campaign Log and Battles](https://github.com/gyrinx-app/gyrinx/pull/3855) share this order. Check date bounds and Back. Omit Apply when the list updates immediately. |
 | Act on several records | Use `ActionBar` to keep selection, count and actions together above the rows. Use `BulkSelection` for a single scope. Name the scope and account for selections hidden by search. | Authoring lists select shown rows. Notifications select a page. Staged content spans groups. Keep the confirmation tied to the records actually submitted. |
 
+### Where the arrangement changes
+
+- **At the page edge** use the available space in the list. On
+  [Home and Gangs](https://github.com/gyrinx-app/gyrinx/pull/3880), keep the
+  name and the menu together. The five figures share columns beside the name
+  or a full row under it. The sidebar can make Home narrower than the
+  viewport. Compare long balances, an unlimited balance and long gang names.
+- **Inside a section** put the action beside its description. On the
+  [gang sheet](https://github.com/gyrinx-app/gyrinx/pull/3903), Post-battle,
+  Pay ransom and Clean House share one right edge. Hire Fighters stays
+  prominent. On [Edit and Equip](https://github.com/gyrinx-app/gyrinx/pull/3901),
+  Move uses the selected fighter. To the stash becomes the main action if
+  there is no other fighter.
+- **At a decision** give the player one next action. On
+  [Available tables](https://github.com/gyrinx-app/gyrinx/pull/3888), that
+  action depends on whether the player can save a selection, create a first
+  table or add a missing asset type. Keep Manage in one place.
+- **At a price** show what will be charged. A blank amount can mean the
+  [starting budget](https://github.com/gyrinx-app/gyrinx/pull/3866) or the
+  [listed price](https://github.com/gyrinx-app/gyrinx/pull/3897).
+  Preserve an explicit zero. Keep the total beside the action.
+- **After filtering** distinguish the visible rows from the whole
+  [selection](https://github.com/gyrinx-app/gyrinx/pull/3881). Show how many
+  picks are hidden. Clear selection affects them too. A
+  [large review](https://github.com/gyrinx-app/gyrinx/pull/3894) must keep
+  every selected record through confirmation.
+
 ### Next changes, in order
 
-1. **Location.** Compare Edit, Equip and Options on a fully equipped fighter.
-   The task links follow a variable amount of content. Switching fighters on
-   Options can leave no current link. Keep these routes distinct from the
-   Card, Lore and Notes panels on the gang sheet.
-2. **Selection scope.** Select a weapon in Authoring, search for another,
-   then clear the shown rows. The hidden item still submits. Make the
-   remaining scope visible and easy to clear. Preserve the review step.
-3. **One primary action.** Compare Available tables with optional tables,
-   included tables only and no eligible asset types. Create and Save
-   currently compete. Each extra Manage link goes to the same place.
-4. **Number and action placement.** Compare Hire and Equip footers on a
-   page and in a sheet. Check price entry, Enter, Cancel, errors and retry
-   together. Inspect counter steps beside the quantities they change.
+1. **Fit the task.** A fighter's [task links](https://github.com/gyrinx-app/gyrinx/pull/3885)
+   stay by the name. [Options](https://github.com/gyrinx-app/gyrinx/pull/3892)
+   and [Equip](https://github.com/gyrinx-app/gyrinx/pull/3905) put choices
+   before a long card on phones. Test long names against the rating and
+   actions. Follow the name into page titles, breadcrumbs and dialogs.
+2. **Search and selection.** Compare Player on Add a gang with Type on
+   Gangs. Return focus to the trigger after Apply. Check saved links with
+   stale options. Keep an immediate range change distinct from a choice
+   that needs Apply.
+3. **Number editing.** Compare gang and fighter counter dialogs. Separate
+   the recorded amount from points contributed by rules. Show the actual
+   change at the minimum. Preserve the destination of Enter when Reset
+   or Remove is available.
+4. **Remove dead ends.** Check a single result on the campaign gang and
+   asset tables. Compare pending choices on Manage credits with enabled
+   ones. Keep unavailable actions quiet. Mark a rejected field beside its
+   explanation and clear the indication when the player corrects it.
 
-Compare each change with a similar screen at phone and desktop widths in
-both themes. Check a reader and an owner when permissions differ.
+Check the same task in both themes, at phone and desktop widths, as a
+reader and an owner where permissions differ.
 
 ## First priorities
 
@@ -72,7 +103,7 @@ unverified state. **Duplicated** marks a repeated decision worth sharing.
 | **Hierarchy and layout · incomplete** | [Section](https://gyrinx.app/n26/design/c/section/) is Cotton. React has `SectionHeading`, `Stack` and `InlineGroup`. [Campaign headings](https://github.com/gyrinx-app/gyrinx/pull/3789) now separate sections from child groups and clear the fixed header. | Compare a new campaign with an active one. Keep the next setup step obvious. Check the empty description panel, competing invitations and setup guidance at phone width. |
 | **Data tables · incomplete** | [Sortable table](https://gyrinx.app/n26/design/c/sortable-table/) uses React. The gang table keeps names beside menus. [Holdings](https://github.com/gyrinx-app/gyrinx/pull/3828) now stack on small screens. [Empty tables](https://github.com/gyrinx-app/gyrinx/pull/3778) hide sorting and grouping. | Check whether sorting is useful on a single complete result. Preserve pagination and grouping. Test long names, keyboard access, grouping, ownership changes and Back. Preserve owner-only actions. |
 | **Colour, type and focus · incomplete** | [Tokens](https://gyrinx.app/n26/design/tokens/) and [typography](https://gyrinx.app/n26/design/c/typography/) underpin both implementations. Light Lore and Notes tabs on gang cards measured 4.39 to 1. The dark Save fix already covers resting, hover and pressed fills. | Check each fill before changing global colours. Compare tabs on Edit fighter. Follow keyboard focus through buttons, filled links and dark menus. |
-| **Fighter decisions · incomplete** | [Model previews](https://gyrinx.app/n26/design/react/model-preview/) compare Cotton cards and React `ModelPreview`. [Narrow labels](https://github.com/gyrinx-app/gyrinx/pull/3795) now leave room for the selected skill and its dismiss control. | Keep dismissal beside its choice and XP beside its target. Test long skills, empty gear, stored and unsaved models, and print layout. |
+| **Fighter decisions · incomplete** | [Model previews](https://gyrinx.app/n26/design/react/model-preview/) compare Cotton cards and React `ModelPreview`. [Narrow labels](https://github.com/gyrinx-app/gyrinx/pull/3795) now leave room for the selected skill and its dismiss control. | Keep dismissal beside its choice. [Keep XP with its target](https://github.com/gyrinx-app/gyrinx/pull/3889). Test long skills, empty gear, stored and unsaved models, and print layout. |
 | **Search and selection · incomplete** | [Filter menu](https://gyrinx.app/n26/design/c/filter-menu/) mounts React. Hire and Equip share `CatalogueFrame`, `SearchBar` and `RangeMenu`. The [count reflects applied choices](https://github.com/gyrinx-app/gyrinx/pull/3785) here and on gang lists. | Compare draft and applied choices beside Price and Clear filters. Check Escape, empty results, disabled choices and returning to a group. |
 | **Save and recovery · incomplete** | [Six forms](https://github.com/gyrinx-app/gyrinx/pull/3815) now use `FieldErrorSummary` for field-only failures. The crew editor adds a specific recovery message. | Check the primary action in long forms and dialogs. Preserve inline errors, focus, local edits, Django validation and retry after an uncertain save. |
 | **Lists and totals · incomplete** | Dashboard and My gangs use [GangListFigures](https://gyrinx.app/n26/design/c/wealth/) for five read-only values. Tap a label or the unlimited balance for its meaning. Use `GangFigures` for linked values and the roster breakdown on a gang sheet. | Check long balances beside long names. Keep the gang link prominent and keep artwork, ownership and actions with the row. |
@@ -93,9 +124,11 @@ unverified state. **Duplicated** marks a repeated decision worth sharing.
 
 ## Evidence to collect on real screens
 
-- **Gang sheets.** A campaign card with a single link takes the same height
-  as a populated neighbour on desktop. Compare a pre-campaign gang with
-  active cycle and asset controls before changing the shared card layout.
+- **Gang sheets.** The first row aligns fighter cards with the sidebar.
+  Preserve the column width when there is one fighter. Check empty, one,
+  two and five fighters, a long equipment list, and an active campaign.
+  Verify the [live stash](https://github.com/gyrinx-app/gyrinx/pull/3896)
+  returns focus after the last item leaves.
 - **Hire and Equip.** Check the [available budget](https://github.com/gyrinx-app/gyrinx/pull/3759)
   beside the [total price](https://github.com/gyrinx-app/gyrinx/pull/3810).
   Include unlimited credits, alternate payment sources and discounts.
@@ -118,9 +151,10 @@ unverified state. **Duplicated** marks a repeated decision worth sharing.
   [Action bar](https://gyrinx.app/n26/design/gallery/?component=action-bar),
   [Form actions](https://gyrinx.app/n26/design/gallery/?component=form-actions)
   or [list figures](https://gyrinx.app/n26/design/gallery/?component=wealth).
-  The next gap is seeing React compositions together in full patterns
-  and pages. Add a matching Cotton preview when it helps explain an
-  existing implementation.
+  Compare [choice lists](https://gyrinx.app/n26/design/gallery/?level=patterns&compare=1)
+  and [form pages](https://gyrinx.app/n26/design/gallery/?level=pages&compare=1)
+  side by side. The next useful examples are selecting several items and
+  adjusting a counter with contributed points.
 - **Intentionally unsupported.** Gallery examples do not exercise real player
   saves. Check permissions, validation and retries in a disposable test
   database.
