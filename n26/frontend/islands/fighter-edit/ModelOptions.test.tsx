@@ -308,15 +308,12 @@ test("an interrupted new save replaces the previous rejection with recovery acti
     expect(retry.parentElement?.classList.contains("flex-wrap")).toBe(true);
 });
 
-test("the card's independent counter forms do not nest inside the options form", () => {
+test("the Options card requires a live handler for independent counter steps", () => {
     render(<ModelOptions {...props} />);
     expect(document.querySelector("form form")).toBeNull();
     expect(
-        screen
-            .getByRole("button", { name: "Add one to Ammo" })
-            .closest("form")
-            ?.getAttribute("action"),
-    ).toBe("/counter/");
+        screen.queryByRole("button", { name: "Add one to Ammo" }),
+    ).toBeNull();
     const tabs = screen.getByRole("navigation", {
         name: "This model's screens",
     });

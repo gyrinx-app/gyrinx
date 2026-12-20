@@ -51,6 +51,8 @@ export function useWorkflowForm<
     initialConflict?: boolean;
     commandHref: string;
     csrfToken: string;
+    /** Read a fresh token only after checking the owner and target again. */
+    refreshSession?: () => Promise<string>;
     recoveryKey: string;
     optionalRecoveryFields?: ReadonlyArray<keyof V>;
     /** Only restore an editable rejected draft to this exact review. Unknown saves still own the whole workflow. */
@@ -90,6 +92,7 @@ export function useWorkflowForm<
         !recovery && !!options.initialConflict,
     );
     const [pending, setPending] = useState(false);
+    const [needsSession, setNeedsSession] = useState(false);
     const [uncertain, setUncertain] = useState(
         !!recovery && !recovery.rejected,
     );
@@ -182,14 +185,28 @@ export function useWorkflowForm<
                 );
             }
             const body = new URLSearchParams(submitted.current!);
-            body.set("csrfmiddlewaretoken", options.csrfToken);
+            let token = options.csrfToken;
+            if (needsSession && options.refreshSession) {
+                try {
+                    token = await options.refreshSession();
+                    if (!mounted.current) return;
+                } catch {
+                    throw new CommandError(
+                        "Sign in with the same account and try again.",
+                        "rejected",
+                        401,
+                    );
+                }
+            }
+            body.set("csrfmiddlewaretoken", token);
             const { status, data } = await postForm(
                 options.commandHref,
                 body,
-                options.csrfToken,
+                token,
             );
             if (!mounted.current) return;
             const result = options.interpret(status, data);
+            if (result && needsSession) setNeedsSession(false);
             if (
                 result?.kind === "saved" ||
                 result?.kind === "completed" ||
@@ -245,6 +262,10 @@ export function useWorkflowForm<
                           "The save could not be confirmed. Retry this save before making another change.",
                           "unknown",
                       );
+            if (options.refreshSession)
+                setNeedsSession(
+                    problem.status === 401 || problem.status === 403,
+                );
             setNotice(problem.message);
             // Rejection of this request cannot resolve an earlier uncertain write.
             unknownOutcome.current = uncertain || problem.outcome === "unknown";
@@ -347,6 +368,7 @@ export function useWorkflowForm<
         conflicted,
         pending,
         uncertain,
+        needsSession,
         notice,
         save,
         submit,

@@ -210,7 +210,14 @@ export function ModelOptions(
     props: ModelOptionsProps & {
         onReload?: () => void;
         live?: {
-            reading?: "saved" | "review" | "switch";
+            reading?: "saved" | "review" | "switch" | "card";
+            cardControls: Pick<
+                ComponentProps<typeof ModelCard>,
+                | "onTally"
+                | "pendingTally"
+                | "pendingChoice"
+                | "onChoiceVisibility"
+            >;
             busy: boolean;
             error: ReactNode;
             message: string;
@@ -655,9 +662,13 @@ export function ModelOptions(
                             </FormActions>
                         </form>
                     ) : (
-                        <Text variant="muted">
-                            {props.name}'s profile offers no options to choose.
-                        </Text>
+                        <>
+                            {live?.error}
+                            <Text variant="muted">
+                                {props.name}'s profile offers no options to
+                                choose.
+                            </Text>
+                        </>
                     )}
                 </Card>
                 {/* On wide screens the fighter stays in the same column as Edit and Equip. */}
@@ -667,6 +678,10 @@ export function ModelOptions(
                             card={props.card}
                             csrfToken={props.csrfToken}
                             frozen={frozen}
+                            {...live?.cardControls}
+                            countersFrozen={
+                                frozen && !live?.cardControls.pendingTally
+                            }
                         />
                     </div>
                 )}

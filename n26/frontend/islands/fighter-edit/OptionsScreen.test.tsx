@@ -325,7 +325,7 @@ test("reviews a changed offer without resubmitting a stale draft", async () => {
     await choose("Rook");
     await choose("Vex");
     expect(
-        await screen.findByText(/options changed while you were away/),
+        await screen.findByText(/options changed\. Review the current options/),
     ).toBeTruthy();
     expect(screen.getByText(/Current options for Vex/)).toBeTruthy();
     await user.click(button("Review current options"));
@@ -519,3 +519,262 @@ test.each([
         expect(sessionStorage.getItem(start.recoveryKey)).toBeNull();
     },
 );
+
+const cardKey = "equip:actor:gang:card:Vex";
+const increment = () => button("Add one to Ammo");
+const hide = () => button("Dismiss Skills");
+function receipt(init: RequestInit, scope = cardKey) {
+    return json({
+        requestKey: (init.body as URLSearchParams).get("request_key"),
+        cardKey: scope,
+        notice: "Saved.",
+    });
+}
+function refreshed(version = 2) {
+    const next = page("Vex", version);
+    next.card = structuredClone(next.card!);
+    const part = next.card.details[0].parts[0];
+    if (part.kind !== "counter") throw new Error("Expected a counter");
+    part.value = 6;
+    return next;
+}
+
+function dialogs() {
+    HTMLDialogElement.prototype.showModal = function () {
+        this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+        this.open = false;
+    };
+}
+
+test("counter steps keep the signed choices and refresh once after the final click", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    const api = network()
+        .mockImplementationOnce(async (_url, init) => {
+            await gate;
+            return receipt(init);
+        })
+        .mockImplementationOnce(async (_url, init) => receipt(init))
+        .mockImplementationOnce(async (_url, init) => receipt(init))
+        .mockResolvedValueOnce(json(refreshed()))
+        .mockResolvedValueOnce(json(saved(paid)))
+        .mockResolvedValueOnce(json(page("Vex", 3, true)));
+    const { user, navigate } = open();
+    await user.click(pick());
+    const first = increment();
+    expect(first.closest("form")).toBeNull();
+    first.focus();
+    fireEvent.click(first);
+    fireEvent.click(first);
+    fireEvent.click(first);
+    expect(api).toHaveBeenCalledOnce();
+    expect(save().disabled && menu().disabled).toBe(true);
+    expect(hide().matches(":disabled")).toBe(true);
+    fireEvent.submit(save().closest("form")!);
+    await pop("Rook");
+    expect(location.pathname).toBe(start.action);
+    release();
+    await waitFor(() => expect(save().disabled).toBe(false));
+    expect(api.mock.calls.map(([url]) => url)).toEqual([
+        "/counter/",
+        "/counter/",
+        "/counter/",
+        start.action,
+    ]);
+    expect(
+        new Set(writes(api).map((body) => body.get("request_key"))).size,
+    ).toBe(3);
+    for (const body of writes(api)) {
+        expect(Object.fromEntries(body)).toMatchObject({
+            card_key: cardKey,
+            change: "1",
+            gang: "gang",
+            model: "Vex",
+            source: "model",
+        });
+        expect(body.has("selection")).toBe(false);
+    }
+    expect(screen.getByText("6")).toBeTruthy();
+    expect(document.activeElement).toBe(increment());
+    expect(pick().checked).toBe(true);
+    await user.click(save());
+    await screen.findByText(paid);
+    expect(Object.fromEntries(writes(api)[3])).toMatchObject({
+        request_key: "Vex1",
+        snapshot: "offer-Vex1",
+        selection: '["sword"]',
+        csrfmiddlewaretoken: "token-Vex2",
+    });
+    expect(navigate).not.toHaveBeenCalled();
+});
+
+test("dismissal keeps the option draft and retries only the failed read", async () => {
+    const toasts = captureSuccessToasts();
+    const next = page("Vex", 2);
+    next.card = { ...next.card!, details: next.card!.details.slice(0, 1) };
+    const api = network()
+        .mockImplementationOnce(async (_url, init) => receipt(init))
+        .mockResolvedValueOnce(json({}, 503))
+        .mockResolvedValueOnce(json(next));
+    const { user } = open();
+    await user.click(pick());
+    await user.click(hide());
+    const retry = await screen.findByRole("button", { name: "Retry load" });
+    expect(save().disabled).toBe(true);
+    expect(increment().matches(":disabled")).toBe(true);
+    expect(pick().checked).toBe(true);
+    expect(sessionStorage.getItem(cardKey)).toBeNull();
+    expect(toasts).toEqual([]);
+    expect(
+        screen.getByText(/Saved\. The updated options could not be loaded/),
+    ).toBeTruthy();
+    await user.click(retry);
+    await waitFor(() =>
+        expect(
+            screen.queryByRole("button", { name: "Dismiss Skills" }),
+        ).toBeNull(),
+    );
+    expect(toasts).toEqual(["Saved."]);
+    expect(api.mock.calls.map(([url]) => url)).toEqual([
+        "/dismiss/",
+        start.action,
+        start.action,
+    ]);
+    expect(writes(api)).toHaveLength(1);
+    expect(Object.fromEntries(writes(api)[0])).toMatchObject({
+        source: "model",
+        back: "/equip/",
+        card_key: cardKey,
+    });
+    expect(save().disabled).toBe(false);
+    expect(pick().checked).toBe(true);
+});
+
+test("an interrupted step drops unsent clicks and retries the same key under fresh credentials", async () => {
+    dialogs();
+    let interrupt!: (error: Error) => void;
+    const gate = new Promise<Response>((_, reject) => {
+        interrupt = reject;
+    });
+    const api = network(gate)
+        .mockImplementationOnce(async (_url, init) =>
+            receipt(init, "another-model"),
+        )
+        .mockImplementationOnce(async (_url, init) => receipt(init))
+        .mockResolvedValueOnce(json(page("Vex", 3)));
+    const { user, unmount } = open();
+    await user.click(pick());
+    await user.click(increment());
+    await user.click(increment());
+    await user.click(increment());
+    interrupt(new TypeError("connection lost"));
+    await screen.findByText(/2 more counter changes were not sent/);
+    expect(writes(api)).toHaveLength(1);
+    expect(save().disabled).toBe(true);
+    const key = writes(api)[0].get("request_key");
+    expect(key).toBeTruthy();
+    expect(sessionStorage.getItem(cardKey)).not.toContain("token-Vex1");
+    await user.click(button("Retry save"));
+    await waitFor(() =>
+        expect(button("Retry save").matches(":disabled")).toBe(false),
+    );
+    expect(pick().checked).toBe(true);
+    expect(sessionStorage.getItem(cardKey)).toBeTruthy();
+    unmount();
+    const other = open(page("Rook"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    other.unmount();
+    open(page("Vex", 2));
+    expect(save().disabled).toBe(true);
+    expect(writes(api)).toHaveLength(2);
+    await user.click(button("Retry save"));
+    await waitFor(() => expect(save().disabled).toBe(false));
+    expect(writes(api).map((b) => b.get("request_key"))).toEqual([
+        key,
+        key,
+        key,
+    ]);
+    expect(writes(api)[2].get("csrfmiddlewaretoken")).toBe("token-Vex2");
+    expect(sessionStorage.getItem(cardKey)).toBeNull();
+    expect(api).toHaveBeenCalledTimes(4);
+});
+
+test("signing back in cannot send an uncertain change to a different owner or fighter", async () => {
+    dialogs();
+    const api = network(
+        new TypeError("disconnected"),
+        json({}, 403),
+        { ...page("Vex", 2), navigationKey: "equip:other:gang" },
+        page("Vex", 3),
+    )
+        .mockImplementationOnce(async (_url, init) => receipt(init))
+        .mockResolvedValueOnce(json(page("Vex", 4)));
+    const { user } = open();
+    await user.click(pick());
+    await user.click(increment());
+    const retry = await screen.findByRole("button", { name: "Retry save" });
+    expect(screen.queryByRole("link", { name: "Sign in again" })).toBeNull();
+    await user.click(retry);
+    const link = await screen.findByRole("link", { name: "Sign in again" });
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("href")).toBe(start.signInHref);
+    expect(document.activeElement).toBe(
+        screen.getByRole("alert", { name: "Save errors" }),
+    );
+    await user.click(button("Retry save"));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(3));
+    expect(writes(api)).toHaveLength(2);
+    expect(sessionStorage.getItem(cardKey)).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: "Retry save" }));
+    await waitFor(() => expect(save().disabled).toBe(false));
+    const [sent, rejected, confirmed] = writes(api);
+    expect(confirmed.get("csrfmiddlewaretoken")).toBe("token-Vex3");
+    expect(sent.get("request_key")).toBe(rejected.get("request_key"));
+    for (const body of [sent, confirmed]) body.delete("csrfmiddlewaretoken");
+    expect([...confirmed]).toEqual([...sent]);
+    expect(pick().checked).toBe(true);
+    expect(sessionStorage.getItem(cardKey)).toBeNull();
+});
+
+test("a counter read cannot silently update the price on a held selection", async () => {
+    const changed = page("Vex", 2);
+    changed.groups[0].options[0].price = 40;
+    const api = network()
+        .mockImplementationOnce(async (_url, init) => receipt(init))
+        .mockResolvedValueOnce(json(changed))
+        .mockResolvedValueOnce(
+            json({
+                ...changed,
+                values: { ...changed.values, request_key: "Vex3" },
+            }),
+        );
+    const { user } = open();
+    await user.click(pick());
+    await user.click(increment());
+    const review = await screen.findByRole("button", {
+        name: "Review current options",
+    });
+    expect(pick().checked && pick().matches(":disabled")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Save options" })).toBeNull();
+    await user.click(review);
+    await screen.findByRole("button", { name: "Save options" });
+    expect(pick().checked).toBe(false);
+    expect(writes(api)).toHaveLength(1);
+});
+
+test("a failed refresh on a fighter with no options can still be retried", async () => {
+    const simple = { ...start, groups: [] };
+    const api = network()
+        .mockImplementationOnce(async (_url, init) => receipt(init))
+        .mockResolvedValueOnce(json({}, 503))
+        .mockResolvedValueOnce(json({ ...page("Vex", 2), groups: [] }));
+    const { user } = open(simple);
+    await user.click(increment());
+    await user.click(await screen.findByRole("button", { name: "Retry load" }));
+    await waitFor(() => expect(increment().matches(":disabled")).toBe(false));
+    expect(writes(api)).toHaveLength(1);
+});

@@ -961,6 +961,51 @@ def _shown_counter_value(assignment, gang, miniature, recorded):
     return recorded if line is None else line.value
 
 
+def _model_step(request, pk):
+    """A step from the Options card needs a receipt, without an equipment read."""
+    from n26.core.equip_purchase import UnavailableEquipment
+    from n26.core.fighter_edit_commands import refused, terminal_refusal
+    from n26.core.model_card_commands import tally_step
+    from n26.core.views.permissions import _own_gang_or_404, model_card_key
+
+    data = request.POST
+    gang = _own_gang_or_404(request, data.get("gang"))
+    model = data.get("model", "")
+    card = model_card_key(request, gang, model)
+    if data.get("change") not in {"1", "-1"}:
+        return refused("Add or remove one point at a time.")
+    try:
+        result = tally_step(
+            gang,
+            request.user,
+            pk,
+            data,
+            model_key=model,
+            require_key=True,
+            settle_unavailable=True,
+        )
+    except UnavailableEquipment as error:
+        return refused(error.public_message)
+    if result.terminal:
+        return terminal_refusal(
+            data["request_key"],
+            {"__all__": [result.refused]},
+            cardKey=card,
+        )
+    if result.refused:
+        return refused(result.refused, status=409 if result.conflict else 422)
+    counter_feedback(request, gang, result)
+    return JsonResponse(
+        {
+            "requestKey": data["request_key"],
+            "cardKey": card,
+            "notice": "This change was already saved."
+            if result.replayed
+            else f"{result.name} saved.",
+        }
+    )
+
+
 @_campaign_form_login
 @require_http_methods(["GET", "POST"])
 def tally_counter(request, pk):
@@ -982,6 +1027,9 @@ def tally_counter(request, pk):
     from n26.core.views.edit import render_card_update
     from n26.core.views.permissions import _campaign_counter_or_404
     from n26.library.models import Counter
+
+    if request.method == "POST" and request.POST.get("source") == "model":
+        return _model_step(request, pk)
 
     if (
         request.method == "POST"

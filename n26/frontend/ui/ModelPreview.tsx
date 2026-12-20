@@ -40,7 +40,13 @@ export type CardControls = {
     frozen: boolean;
     countersFrozen?: boolean;
     pendingTally?: string;
-    onTally?: (assignment: string, change: number, name: string) => void;
+    pendingChoice?: string;
+    onTally?: (
+        assignment: string,
+        change: number,
+        name: string,
+        href: string,
+    ) => void;
     onChoiceVisibility?: (choice: CardChoiceControl) => void;
 };
 export const CardControlsContext = createContext<CardControls | null>(null);
@@ -275,7 +281,8 @@ export function ChoiceDismiss({
                 variant={variant}
                 type="submit"
                 disabled={controls.frozen}
-                className={variant === "tint" ? "py-0.5!" : ""}
+                busy={controls.pendingChoice === href}
+                className={`pointer-coarse:min-h-9 pointer-coarse:min-w-9 ${variant === "tint" ? "py-0.5!" : ""}`}
                 aria-label={`${choice.restoreHref ? "Restore" : "Dismiss"} ${choice.label}`}
             >
                 {choice.restoreHref ? (
@@ -317,7 +324,7 @@ function ChoicePrompt({
                 href={control.href}
                 variant="tint"
                 size="xs"
-                className="py-0.5!"
+                className="py-0.5! pointer-coarse:min-h-9"
             >
                 {control.followsStatus && prompt === "Resolve" ? (
                     <span className="inline-flex items-center gap-1">
@@ -476,73 +483,47 @@ function DetailPart({ part }: { part: Part }) {
                         </span>
                     </ButtonLink>
                 )}
-                {controls && part.control?.href && !part.control.adjustHref && (
-                    <span className="ms-1 inline-flex items-center gap-1 align-middle">
-                        {([-1, 1] as const).map((change) => {
-                            const counter = part.control!;
-                            const button = (
-                                <Button
-                                    type={
-                                        controls.onTally ? "button" : "submit"
-                                    }
-                                    size="xs"
-                                    variant="default"
-                                    className={cotton.modelCard.counterStep}
-                                    disabled={
-                                        (controls.countersFrozen ??
-                                            controls.frozen) ||
-                                        (change < 0 && !counter.tallied)
-                                    }
-                                    aria-label={
-                                        change < 0
-                                            ? `Take one off ${counter.name}`
-                                            : `Add one to ${counter.name}`
-                                    }
-                                    onClick={
-                                        controls.onTally
-                                            ? () =>
-                                                  controls.onTally!(
-                                                      counter.assignment,
-                                                      change,
-                                                      counter.name,
-                                                  )
-                                            : undefined
-                                    }
-                                >
-                                    <span aria-hidden="true">
-                                        {change < 0 ? "−" : "+"}
-                                    </span>
-                                </Button>
-                            );
-                            return controls.onTally ? (
-                                <Fragment key={change}>{button}</Fragment>
-                            ) : (
-                                <form
-                                    key={change}
-                                    method="post"
-                                    action={counter.href}
-                                    className="inline"
-                                >
-                                    <input
-                                        type="hidden"
-                                        name="csrfmiddlewaretoken"
-                                        value={controls.csrfToken}
-                                    />
-                                    <input
-                                        type="hidden"
-                                        name="back"
-                                        value={counter.back}
-                                    />
-                                    <input
-                                        type="hidden"
-                                        name="change"
-                                        value={change}
-                                    />
-                                    {button}
-                                </form>
-                            );
-                        })}
-                        {controls.onTally && (
+                {controls?.onTally &&
+                    part.control?.href &&
+                    !part.control.adjustHref && (
+                        <span className="ms-1 inline-flex items-center gap-1 align-middle">
+                            {([-1, 1] as const).map((change) => {
+                                const counter = part.control!;
+                                return (
+                                    <Button
+                                        key={change}
+                                        data-counter-step={
+                                            counter.assignment + ":" + change
+                                        }
+                                        type="button"
+                                        size="xs"
+                                        variant="default"
+                                        className={cotton.modelCard.counterStep}
+                                        disabled={
+                                            (controls.countersFrozen ??
+                                                controls.frozen) ||
+                                            (change < 0 && !counter.tallied)
+                                        }
+                                        aria-label={
+                                            change < 0
+                                                ? `Take one off ${counter.name}`
+                                                : `Add one to ${counter.name}`
+                                        }
+                                        onClick={() =>
+                                            controls.onTally?.(
+                                                counter.assignment,
+                                                change,
+                                                counter.name,
+                                                counter.href,
+                                            )
+                                        }
+                                    >
+                                        <span aria-hidden="true">
+                                            {change < 0 ? "−" : "+"}
+                                        </span>
+                                    </Button>
+                                );
+                            })}
                             <span className="ms-1 inline-flex size-3 shrink-0">
                                 {controls.pendingTally ===
                                     part.control.assignment && (
@@ -551,9 +532,8 @@ function DetailPart({ part }: { part: Part }) {
                                     />
                                 )}
                             </span>
-                        )}
-                    </span>
-                )}
+                        </span>
+                    )}
             </>
         );
     if (part.kind === "choice")

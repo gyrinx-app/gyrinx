@@ -1014,22 +1014,32 @@ the destination from Django and checks the player, gang and model before
 replacing the screen. A draft keeps its original revision or signed option
 snapshot alongside the latest card. Confirmed changes refresh only the saved
 screen. Other tasks, including action flows, still have their own links.
-Choice dismissal remains a native POST with fresh CSRF.
+Options and Equip dismiss choices in place. Edit also restores them. The
+campaign asset pages still use the native choice form. Keep its CSRF token
+and return address until the last caller moves.
 `WorkflowLayout` provides the page shell without wrapping these forms in another
 form, and opts out of the shared busy-link script with `data-busy="off"`.
 
-Counter steps belong to Equip because their result changes the displayed card
-while equipment drafts remain open. `core/model_card_commands.py` shares the
-locked command and feedback with native POST. Each deliberate step has a unique
-receipt key; a retry reuses that key. Bind it to the actor, model, assignment and
-signed change. Recall the result before requiring the assignment to remain live.
+Options and Equip step counters while the player edits a different form.
+`core/model_card_commands.py` shares the locked command with native POST.
+Generate a unique receipt key for each deliberate step and reuse it on retry.
+Bind it to the actor, model, assignment and signed change. Recall the result
+before requiring the assignment to remain live.
 Keep receipts for different command formats distinguishable before reading their
 result fields. Preserve the separate campaign-arbitrator path where it applies.
 
-Keep rapid counter clicks sequential, as the native queue did. Confirm each step
-before sending the next; an uncertain or refused result stops the unsent queue
-with an explicit notice and retains the active command for recovery. Test both
-queue draining and failure, alongside draft preservation and ledger replay.
+The roster, Options and Equip share `card-actions/InlineSave` for small
+commands that return a receipt. Options uses it for counter steps and
+dismissals. Equip keeps counter steps in its equipment command, which returns
+the full catalogue, and uses the smaller response for dismissals. Confirm
+each step before sending the next. Stop unsent steps on a refusal or an
+interrupted save and tell the player how many were dropped. An uncertain
+save retains the exact request for recovery.
+
+After confirmation, retry a failed read by loading the current screen again.
+Keep the original signed quote with an Options draft. If the available choices
+changed, require review before another save. Test both queue draining and
+failure, alongside draft preservation and ledger replay.
 
 Include less visible navigation flags in the migration inventory. Equip carries
 `dismissed=show` through reads, commands, confirmations and onward links even

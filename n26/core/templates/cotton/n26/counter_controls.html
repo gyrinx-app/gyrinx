@@ -23,12 +23,12 @@ Minus is disabled when the recorded value is zero. It cannot take off contributi
                 <c-ui.button type="submit"
                          size="xs"
                          variant="default"
-                         class="py-0!"
+                         class="py-0! pointer-coarse:min-h-9 pointer-coarse:min-w-9"
                          aria-label="Take one off {{ counter.name }}">
                     <span aria-hidden="true">&minus;</span>
                 </c-ui.button>
             {% else %}
-                <c-ui.button disabled size="xs" variant="default" class="py-0!" aria-label="Take one off {{ counter.name }}">
+                <c-ui.button disabled size="xs" variant="default" class="py-0! pointer-coarse:min-h-9 pointer-coarse:min-w-9" aria-label="Take one off {{ counter.name }}">
                     <span aria-hidden="true">&minus;</span>
                 </c-ui.button>
             {% endif %}
@@ -43,7 +43,7 @@ Minus is disabled when the recorded value is zero. It cannot take off contributi
         <c-ui.button type="submit"
                      size="xs"
                      variant="default"
-                     class="py-0!"
+                     class="py-0! pointer-coarse:min-h-9 pointer-coarse:min-w-9"
                      aria-label="Add one to {{ counter.name }}">
             <span aria-hidden="true">+</span>
         </c-ui.button>
