@@ -385,3 +385,84 @@ test("fighter equipment can move directly to the stash when another model is off
         assignment: "gun-copy",
     });
 });
+
+test("hiding a choice keeps the search and payment through a failed card read", async () => {
+    const next = {
+        ...page,
+        requestKey: "next",
+        model: {
+            ...model,
+            card: { ...model.card, details: model.card.details.slice(0, 1) },
+        },
+    };
+    const api = vi
+        .fn()
+        .mockImplementationOnce(async (_url: string, init: RequestInit) =>
+            response({
+                requestKey: (init.body as URLSearchParams).get("request_key"),
+                cardKey: page.navigationKey + ":card:vex",
+                notice: "Dismissed Skills.",
+            }),
+        )
+        .mockResolvedValueOnce(
+            response({ page: { ...next, model: rook.model } }),
+        )
+        .mockResolvedValueOnce(response({ page: next }));
+    vi.stubGlobal("fetch", api);
+    render(<ModelScreens {...page} model={model} />);
+    await userEvent.type(screen.getByRole("searchbox"), "Harness");
+    fireEvent.change(harnessPrice(), { target: { value: "17" } });
+    await userEvent.click(screen.getByRole("radio", { name: /Armed/ }));
+    await userEvent.click(
+        screen.getByRole("button", { name: "Dismiss Skills" }),
+    );
+    const retry = await screen.findByRole("button", { name: "Retry load" });
+    expect(
+        screen.getByText(
+            /Dismissed Skills\. The equipment details could not be loaded/,
+        ),
+    ).toBeTruthy();
+    expect(harnessPrice().value).toBe("17");
+    expect(
+        screen
+            .getByRole("button", { name: "Buy Harness" })
+            .matches(":disabled"),
+    ).toBe(true);
+    expect(
+        screen
+            .getByRole("button", { name: "Add one to Ammo" })
+            .matches(":disabled"),
+    ).toBe(true);
+    visitHistory("/rook/equip/");
+    expect(location.pathname).toBe("/equip/");
+    expect(api).toHaveBeenCalledTimes(2);
+    await userEvent.click(retry);
+    await waitFor(() =>
+        expect(
+            screen.queryByRole("button", { name: "Dismiss Skills" }),
+        ).toBeNull(),
+    );
+    expect(
+        api.mock.calls.map(
+            ([url]) => new URL(String(url), location.origin).pathname,
+        ),
+    ).toEqual(["/dismiss/", "/equip/display/", "/equip/display/"]);
+    expect(Object.fromEntries(api.mock.calls[0][1].body)).toMatchObject({
+        source: "model",
+        card_key: "equip:owner:family:card:vex",
+        back: "/equip/",
+    });
+    expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe(
+        "Harness",
+    );
+    expect(harnessPrice().value).toBe("17");
+    expect(
+        screen.getByRole<HTMLInputElement>("radio", { name: /Armed/ }).checked,
+    ).toBe(true);
+    expect(location.search).toBe("?list=house");
+    expect(
+        screen
+            .getByRole("button", { name: "Buy Harness" })
+            .matches(":disabled"),
+    ).toBe(false);
+});

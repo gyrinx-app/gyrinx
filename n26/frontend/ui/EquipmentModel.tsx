@@ -31,7 +31,9 @@ export function EquipmentModel({
     frozen,
     countersFrozen,
     pendingTally,
+    pendingChoice,
     onTally,
+    onChoiceVisibility,
 }: {
     model: EquipmentModelData;
     cardHidden?: boolean;
@@ -39,7 +41,9 @@ export function EquipmentModel({
     frozen: boolean;
     countersFrozen: boolean;
     pendingTally?: string;
+    pendingChoice?: string;
     onTally: (assignment: string, change: number, name: string) => void;
+    onChoiceVisibility?: ComponentProps<typeof ModelCard>["onChoiceVisibility"];
 }) {
     return (
         <div
@@ -53,7 +57,9 @@ export function EquipmentModel({
                     frozen={frozen}
                     countersFrozen={countersFrozen}
                     pendingTally={pendingTally}
+                    pendingChoice={pendingChoice}
                     onTally={onTally}
+                    onChoiceVisibility={onChoiceVisibility}
                 />
             </div>
             {!!model.panels.length && <ActionPanels panels={model.panels} />}

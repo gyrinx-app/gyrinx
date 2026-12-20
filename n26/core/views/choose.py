@@ -62,7 +62,11 @@ from n26.core.choice_workflow import (
     find_slots as find_slots,
 )
 from n26.core.owned import with_query
-from n26.core.views.permissions import _own_gang_or_404, own_address
+from n26.core.views.permissions import (
+    _campaign_form_login,
+    _own_gang_or_404,
+    own_address,
+)
 
 #: URL state requesting dismissed offers and their restoration controls.
 SHOW_DISMISSED = "dismissed"
@@ -460,6 +464,13 @@ def _dismissal(request, pk, slot, intent):
     data["act"] = intent
     if "request_key" not in data:
         data["request_key"] = request.GET.get("request_key", "")
+    card = {}
+    if data.get("source") == "model":
+        from n26.core.views.permissions import model_card_key
+
+        if intent != "dismiss":
+            raise Http404
+        card["cardKey"] = model_card_key(request, gang, slot.partition(":")[0])
     from_panel = intent == "restore" and data.get("panel") == "dismissed"
     result = choice_workflow.change(
         gang,
@@ -471,10 +482,11 @@ def _dismissal(request, pk, slot, intent):
         dismissal=data.get("dismissal", "") if from_panel else None,
     )
     if result.saved:
-        if wants_fighter_json(request) and data.get("source") == "sheet":
+        if card or (wants_fighter_json(request) and data.get("source") == "sheet"):
             _choice_feedback(request, gang, result, inline=True)
             return JsonResponse(
                 {
+                    **card,
                     "requestKey": data["request_key"],
                     "notice": "This change was already saved."
                     if result.replayed
@@ -499,6 +511,7 @@ def _dismissal(request, pk, slot, intent):
                 str(result.form.cleaned_data["request_key"]),
                 errors,
                 code="choice_unavailable",
+                **card,
             )
         return JsonResponse({"errors": errors}, status=422)
     else:
@@ -508,7 +521,7 @@ def _dismissal(request, pk, slot, intent):
     return redirect(back)
 
 
-@login_required
+@_campaign_form_login
 @require_POST
 @never_cache
 def dismiss_offer(request, pk, slot):

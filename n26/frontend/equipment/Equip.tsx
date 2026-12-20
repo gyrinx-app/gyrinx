@@ -28,8 +28,10 @@ import {
     EquipmentModel,
     EquipmentBudget,
     QuickSwitcher,
+    showSuccessToast,
     type EquipmentPurchase,
 } from "../ui";
+import { useInlineChanges } from "../card-actions/useInlineChanges";
 import { Command } from "./Command";
 import {
     blankValues,
@@ -92,7 +94,7 @@ export function Equip({
                 ...(initial.owned ? [initial.owned] : []),
             ]),
     );
-    const [frozen, setFrozen] = useState(false);
+    const [commandFrozen, setFrozen] = useState(false);
     const [tallyMode, setTallyMode] = useState(false);
     const tallyActive = useRef(false);
     const tallyQueue = useRef<EquipDraft[]>([]);
@@ -119,6 +121,46 @@ export function Equip({
         visit: Visit;
         signIn: boolean;
     } | null>(null);
+    function refreshCard(notice?: string) {
+        setBusyControl(null);
+        setVisit({ mode: "card", href: address.current, notice });
+    }
+    const changes = useInlineChanges({
+        storage: page.model
+            ? page.navigationKey + ":card:" + page.model.card.stored.id
+            : "",
+        csrfToken: page.csrfToken,
+        signInHref: page.signInHref,
+        async refreshSession() {
+            const next = await readEquipment(
+                page,
+                new URL(address.current),
+                new AbortController().signal,
+            );
+            if (next.model?.card.stored.id !== page.model?.card.stored.id)
+                throw new Error();
+            return next.csrfToken;
+        },
+        begin() {
+            if (
+                loading ||
+                commandFrozen ||
+                draft ||
+                tallyActive.current ||
+                failure?.visit.mode === "card"
+            )
+                return false;
+            setFailure(null);
+            return true;
+        },
+        saved: refreshCard,
+        review: refreshCard,
+    });
+    const frozen =
+        commandFrozen ||
+        !!changes.job ||
+        visit?.mode === "card" ||
+        failure?.visit.mode === "card";
     const [section, setSection] = useState(initial.section);
     const root = useRef<HTMLDivElement>(null);
     const trigger = useRef<HTMLElement | null>(null);
@@ -237,7 +279,11 @@ export function Equip({
     }
     const applyRead = useEffectEvent((next: EquipProps, visit: Visit) => {
         updatePage(next);
-        if (visit.mode !== "panel") {
+        if (visit.mode === "card") {
+            focusOnRead.current = "card";
+            if (visit.notice) showSuccessToast(visit.notice);
+        }
+        if (visit.mode !== "panel" && visit.mode !== "card") {
             setExpanded(next.owned);
             if (next.owned)
                 setOpenRows((previous) => new Set([...previous, next.owned]));
@@ -256,7 +302,11 @@ export function Equip({
             if (next.scope) target.searchParams.set("list", next.scope);
             else target.searchParams.delete("list");
         }
-        if (visit.mode === "panel" || visit.mode === "history")
+        if (
+            visit.mode === "panel" ||
+            visit.mode === "history" ||
+            visit.mode === "card"
+        )
             history.replaceState(state, "", target);
         else history.pushState(state, "", target);
         window.dispatchEvent(new Event("n26:location-changed"));
@@ -273,6 +323,13 @@ export function Equip({
         const target = new URL(visit.href, location.href);
         void readEquipment(page, target, controller.signal)
             .then((next) => {
+                if (
+                    visit.mode === "card" &&
+                    (next.model?.card.stored.id !==
+                        page.model?.card.stored.id ||
+                        next.requestKey === page.requestKey)
+                )
+                    throw new Error();
                 if (!controller.signal.aborted) applyRead(next, visit);
             })
             .catch((error) => {
@@ -528,7 +585,9 @@ export function Equip({
                 ).closest<HTMLElement>("button, a[href]");
                 if (
                     (frozen || tallyActive.current) &&
-                    (event.target as Element).closest("a[href]")
+                    (event.target as Element).closest(
+                        'a[href]:not([target="_blank"])',
+                    )
                 )
                     event.preventDefault();
             }}
@@ -607,6 +666,8 @@ export function Equip({
                                 ? draft?.values.assignment
                                 : undefined
                         }
+                        pendingChoice={changes.job?.href}
+                        onChoiceVisibility={changes.dismiss}
                         onTally={(assignment, change, name) => {
                             if ((frozen && !tallyActive.current) || loading)
                                 return;
@@ -659,24 +720,36 @@ export function Equip({
                         ref={feedback}
                         tabIndex={-1}
                     >
+                        {failure.visit.notice && failure.visit.notice + " "}
                         {failure.signIn
                             ? "Sign in again to view this equipment."
                             : "The equipment details could not be loaded. Try again."}{" "}
                         <Button
                             size="sm"
                             disabled={loading}
-                            onClick={(event) =>
-                                navigate(
-                                    failure.visit.href,
-                                    failure.visit.mode,
-                                    event.currentTarget.dataset.busyId || null,
-                                )
-                            }
+                            onClick={(event) => {
+                                if (failure.visit.mode === "card")
+                                    setVisit(failure.visit);
+                                else
+                                    navigate(
+                                        failure.visit.href,
+                                        failure.visit.mode,
+                                        event.currentTarget.dataset.busyId ||
+                                            null,
+                                    );
+                            }}
                         >
-                            Try again
+                            {failure.visit.mode === "card"
+                                ? "Retry load"
+                                : "Try again"}
                         </Button>{" "}
                         {failure.signIn && (
-                            <ButtonLink href={page.signInHref} size="sm">
+                            <ButtonLink
+                                href={page.signInHref}
+                                size="sm"
+                                target="_blank"
+                                rel="noopener"
+                            >
                                 Sign in
                             </ButtonLink>
                         )}
@@ -855,6 +928,7 @@ export function Equip({
             }
         >
             {content}
+            {changes.dialog}
         </BusyControlScope>
     );
 }

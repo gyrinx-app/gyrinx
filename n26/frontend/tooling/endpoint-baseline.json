@@ -47,7 +47,6 @@
   "n26/frontend/islands/model-skills/ModelSkills.tsx#ModelSkills useWorkflowForm": 1,
   "n26/frontend/ui/Menu.tsx#MenuSubmit form form native": 1,
   "n26/frontend/ui/ModelPreview.tsx#ChoiceDismiss form form inline": 1,
-  "n26/frontend/ui/ModelPreview.tsx#DetailPart form form native": 1,
   "n26/frontend/ui/RichTextField.tsx#uploadImage fetch write": 1,
   "n26/frontend/ui/campaignNavigation.ts#campaignDialogSubmitting reload": 1,
   "n26/frontend/ui/useWorkflowForm.ts#useWorkflowForm.restore reload": 1,

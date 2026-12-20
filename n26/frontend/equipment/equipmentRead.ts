@@ -3,7 +3,8 @@ import { isEquipPage } from "./validate";
 
 export type Visit = {
     href: string;
-    mode: "panel" | "list" | "fighter" | "history";
+    mode: "panel" | "list" | "fighter" | "history" | "card";
+    notice?: string;
 };
 
 export function sameHolder(page: EquipProps, next: EquipProps) {

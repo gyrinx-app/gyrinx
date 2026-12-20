@@ -3,6 +3,7 @@ export class CommandError extends Error {
     constructor(
         message: string,
         public readonly outcome: "rejected" | "unknown",
+        public readonly status?: number,
     ) {
         super(message);
     }
@@ -32,11 +33,13 @@ export async function postForm(
         throw new CommandError(
             "Sign in again to save this change.",
             "rejected",
+            response.status,
         );
     if (response.status === 403)
         throw new CommandError(
             "Your session could not be verified. Reload the page before saving.",
             "rejected",
+            response.status,
         );
     if (response.status === 404)
         throw new CommandError(

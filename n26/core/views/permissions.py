@@ -161,6 +161,24 @@ def may_see_founding(gang, user):
     return user is not None and user.is_authenticated and gang.owner_id == user.pk
 
 
+def model_card_key(request, gang, model):
+    """Match a retained card command to the current owner, gang and model.
+
+    The operation separately checks ownership and the specific counter
+    or choice under the gang lock.
+    """
+    from n26.core.navigation import model_navigation_key
+
+    expected = f"{model_navigation_key(request.user, gang)}:card:{model}"
+    if (
+        not _campaign_form_json(request)
+        or not model
+        or request.POST.get("card_key") != expected
+    ):
+        raise Http404
+    return expected
+
+
 def _own_gang_or_404(request, pk):
     """Resolve a live gang owned by the viewer and convert invalid identifiers to 404.
 

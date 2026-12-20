@@ -173,11 +173,12 @@ Pass the fighter’s screen links to `ModelHeader` as `tabs` and the Edit menu a
 Use `n26-model-overview` for the card and any companion panel. Use the
 `header` prop on `Card` when the Cotton source has a header band.
 
-ModelCard accepts an onTally callback for an owner such as Equip that refreshes
-in place. Without it, counter steps use native CSRF-protected forms and normal
-navigation to their independent task. Keep cards outside the enclosing workflow
-form so their counter and dismissal forms are not nested. This retains one React
-owner without a DOM-event or htmx bridge.
+Pass `onTally` for live counter steps and `onChoiceVisibility` for choice
+commands to `ModelCard`. Without a step handler the card shows the counter
+value alone. Keep the card outside the workflow form. Use `card-actions/` for
+queued changes shared by the roster, Options and Equip. Refresh the current
+screen after the queue drains. Keep unfinished values and their original
+revisions separate from the refreshed card.
 
 ## Autosaved report drafts
 

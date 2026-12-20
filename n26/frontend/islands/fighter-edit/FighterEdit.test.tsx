@@ -1054,3 +1054,56 @@ test("opens a fresh refund without leaving the editor or losing a notes draft", 
     expect(notes.value).toBe("Keep this draft.");
     expect(document.activeElement).toBe(menu);
 });
+
+test("restoring a choice keeps an unfinished note in the editor", async () => {
+    history.replaceState({}, "", here);
+    const initial = props();
+    const key = "5be8d43b-5a74-4ff0-8ce3-8426709a2617";
+    const url =
+        "/n26/gangs/gang/offers/vex:carrier:slot/restore/?request_key=" + key;
+    const item = {
+        label: "Skills",
+        key: "vex:carrier:slot",
+        href: "",
+        dismissHref: "",
+        restoreHref: url,
+        back: here,
+        resolved: false,
+        full: false,
+        several: false,
+        followsStatus: false,
+    };
+    const api = vi
+        .fn()
+        .mockResolvedValueOnce(
+            json({
+                outcome: "completed",
+                requestKey: key,
+                messages: [{ text: "Restored Skills.", tone: "success" }],
+            }),
+        )
+        .mockResolvedValueOnce(json({ page: initial }));
+    vi.stubGlobal("fetch", api);
+    render(<ModelScreens {...initial} dismissed={[item]} />);
+    const note = screen.getByRole<HTMLTextAreaElement>("textbox", {
+        name: "Notes",
+    });
+    await userEvent.type(note, "Watch the hatch.");
+    await userEvent.click(
+        screen.getByRole("button", { name: "Restore Skills" }),
+    );
+    await expectToast("Restored Skills.");
+    await waitFor(() =>
+        expect(
+            screen.queryByRole("button", { name: "Restore Skills" }),
+        ).toBeNull(),
+    );
+    expect(api.mock.calls[0][0]).toBe(url);
+    expect(Object.fromEntries(api.mock.calls[0][1].body)).toMatchObject({
+        request_key: key,
+        back: here,
+    });
+    expect(screen.getByRole("textbox", { name: "Notes" })).toBe(note);
+    expect(note.value).toBe("Watch the hatch.");
+    expect(location.pathname).toBe(here);
+});

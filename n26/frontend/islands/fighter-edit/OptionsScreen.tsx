@@ -1,5 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useInlineChanges } from "../../card-actions/useInlineChanges";
 import type { ModelNavigation } from "../../equipment/types";
+import { SignInRequired } from "../../equipment/equipmentRead";
 import {
     Button,
     ButtonLink,
@@ -17,8 +19,9 @@ import {
 import { readOptions } from "./readOptions";
 
 type Refresh = {
-    reason: "saved" | "review";
+    reason: "saved" | "review" | "card";
     failed?: boolean;
+    signIn?: boolean;
     retry?: boolean;
     message?: string;
     submitted?: ModelOptionsProps["values"];
@@ -40,7 +43,7 @@ function restore(
         values: draft.values,
         errors: {
             __all__: [
-                "This fighter’s options changed while you were away. Review the current options before saving.",
+                "This fighter’s options changed. Review the current options before saving.",
             ],
         },
         conflict: {
@@ -52,6 +55,22 @@ function restore(
                 ),
         },
     };
+}
+
+function readCurrent(
+    page: ModelOptionsProps,
+    previousKey: string,
+    signal: AbortSignal,
+) {
+    return readOptions(
+        {
+            navigationKey: page.navigationKey,
+            gangHref: page.gangHref,
+            previousKey,
+        },
+        page.action.split("?")[0],
+        signal,
+    );
 }
 
 export function OptionsScreen({
@@ -74,8 +93,36 @@ export function OptionsScreen({
     const focusSave = useRef<HTMLButtonElement>(null);
     const heading = useRef<HTMLHeadingElement>(null);
 
+    const [formKey, setFormKey] = useState(initial.values.request_key);
+    const returnStep = useRef<string | null>(null);
+    const storage =
+        page.modelKey && page.card
+            ? page.navigationKey + ":card:" + page.modelKey
+            : "";
+    const changes = useInlineChanges({
+        storage,
+        csrfToken: page.csrfToken,
+        signInHref: page.signInHref,
+        refreshSession: async () =>
+            (await readCurrent(page, formKey, new AbortController().signal))
+                .csrfToken,
+        begin() {
+            if (locked.current || visit || navigation.pending) return false;
+            returnStep.current =
+                document.activeElement?.getAttribute("data-counter-step") ??
+                null;
+            return true;
+        },
+        saved(notice) {
+            setVisit({ reason: "card", message: notice });
+        },
+        review() {
+            setVisit({ reason: "card" });
+        },
+    });
+
     const back = useEffectEvent(() => {
-        if (locked.current || visit) {
+        if (locked.current || visit || changes.job) {
             history.pushState(
                 { ...history.state, htmx: false },
                 "",
@@ -101,13 +148,9 @@ export function OptionsScreen({
         const controller = new AbortController();
         async function load(current: Refresh) {
             try {
-                const fresh = await readOptions(
-                    {
-                        navigationKey: page.navigationKey,
-                        gangHref: page.gangHref,
-                        previousKey: page.values.request_key,
-                    },
-                    page.action.split("?")[0],
+                const fresh = await readCurrent(
+                    page,
+                    formKey,
                     controller.signal,
                 );
                 if (controller.signal.aborted) return;
@@ -116,10 +159,20 @@ export function OptionsScreen({
                 history.replaceState(
                     { ...history.state, htmx: false },
                     "",
-                    fresh.action,
+                    current.reason === "card" ? address.current : fresh.action,
                 );
                 window.dispatchEvent(new Event("n26:location-changed"));
                 document.title = fresh.name + " options | Gyrinx";
+                setFormKey(fresh.values.request_key);
+                if (current.reason === "card") {
+                    // The card command did not save the form. Keep the original
+                    // signed quote even when the rest of the card has changed.
+                    if (current.message) showSuccessToast(current.message);
+                    setMessage("");
+                    setPage(restore(fresh, drafts.get(fresh.recoveryKey)));
+                    setVisit(undefined);
+                    return;
+                }
                 // A recovered receipt describes the original payment. The
                 // refreshed card may already include someone else's later edit.
                 const previous =
@@ -138,18 +191,36 @@ export function OptionsScreen({
                 );
                 setPage(fresh);
                 setVisit(undefined);
-            } catch {
+            } catch (error) {
                 if (!controller.signal.aborted)
-                    setVisit({ ...current, failed: true, retry: false });
+                    setVisit({
+                        ...current,
+                        failed: true,
+                        retry: false,
+                        signIn: error instanceof SignInRequired,
+                    });
             }
         }
         void load(visit);
         return () => controller.abort();
-    }, [page, visit]);
+    }, [page, visit, drafts, formKey]);
 
     useEffect(() => {
         if (!message && page === initial) return;
-        if (message && focusSave.current) {
+        const step = returnStep.current;
+        returnStep.current = null;
+        const target =
+            step &&
+            Array.from(
+                document.querySelectorAll<HTMLButtonElement>(
+                    "[data-counter-step]",
+                ),
+            ).find(
+                (button) =>
+                    button.dataset.counterStep === step && !button.disabled,
+            );
+        if (target) target.focus({ preventScroll: true });
+        else if (message && focusSave.current) {
             focusSave.current.focus({ preventScroll: true });
         } else {
             heading.current?.focus({ preventScroll: true });
@@ -157,7 +228,7 @@ export function OptionsScreen({
     }, [page, initial, message]);
 
     function open(href: string) {
-        if (!visit && !locked.current && !navigation.pending)
+        if (!visit && !changes.job && !locked.current && !navigation.pending)
             navigation.open(href);
     }
     function refresh(
@@ -169,7 +240,11 @@ export function OptionsScreen({
         if (confirmation) showSuccessToast(confirmation);
         setVisit({ reason, message: confirmation, submitted });
     }
-    const problemLoading = navigation.feedback(!!visit, open, page.signInHref);
+    const problemLoading = navigation.feedback(
+        !!visit || !!changes.job,
+        open,
+        page.signInHref,
+    );
     const error =
         visit && (visit.failed || visit.retry) ? (
             <Alert
@@ -188,13 +263,25 @@ export function OptionsScreen({
                             : "The options could not be loaded."}
                     </Text>
                     <InlineGroup>
-                        <ButtonLink
-                            href={page.action}
-                            size="sm"
-                            variant="ghost"
-                        >
-                            Open page
-                        </ButtonLink>
+                        {visit.signIn ? (
+                            <ButtonLink
+                                href={page.signInHref}
+                                target="_blank"
+                                rel="noopener"
+                                size="sm"
+                                variant="ghost"
+                            >
+                                Sign in again
+                            </ButtonLink>
+                        ) : (
+                            <ButtonLink
+                                href={page.action}
+                                size="sm"
+                                variant="ghost"
+                            >
+                                Open page
+                            </ButtonLink>
+                        )}
                         <Button
                             type="button"
                             size="sm"
@@ -217,13 +304,34 @@ export function OptionsScreen({
     return (
         <>
             {problemLoading}
+            {changes.dialog}
             <ModelOptions
-                key={page.values.request_key}
+                key={formKey}
                 {...page}
                 tabs={navigation.tabs(page.tabs, open)}
                 live={{
+                    cardControls: {
+                        onTally(assignment, change, name, href) {
+                            changes.send({
+                                href,
+                                title: `${name} ${change > 0 ? "+1" : "−1"}`,
+                                counter: assignment,
+                                fields: {
+                                    source: "model",
+                                    gang: page.values.gang,
+                                    model: page.modelKey!,
+                                    card_key: storage,
+                                    change: String(change),
+                                },
+                            });
+                        },
+                        onChoiceVisibility: changes.dismiss,
+                        pendingTally: changes.job?.counter,
+                        pendingChoice: changes.job?.href,
+                    },
                     reading:
                         visit?.reason ??
+                        (changes.job ? "card" : undefined) ??
                         (navigation.pending || problemLoading
                             ? "switch"
                             : undefined),
@@ -243,7 +351,7 @@ export function OptionsScreen({
                         if (!navigation.pending)
                             address.current = location.href;
                         locked.current = frozen;
-                        if (frozen || visit) return;
+                        if (frozen || visit || changes.job) return;
                         if (values)
                             drafts.set(page.recoveryKey, {
                                 groups: page.groups,

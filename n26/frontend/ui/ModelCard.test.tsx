@@ -136,7 +136,12 @@ test("counter decrement uses recorded tally and frozen cards block writes", asyn
     await userEvent.click(
         screen.getByRole("button", { name: "Add one to Ammo" }),
     );
-    expect(onTally).toHaveBeenCalledWith("ammo-counter", 1, "Ammo");
+    expect(onTally).toHaveBeenCalledWith(
+        "ammo-counter",
+        1,
+        "Ammo",
+        "/counter/",
+    );
     view.rerender(
         <ModelCard card={card} csrfToken="fresh" frozen onTally={onTally} />,
     );
@@ -238,36 +243,26 @@ test("short rating help stays a tooltip while overrides and pictures have separa
     expect(document.activeElement).toBe(picture);
 });
 
-test("cards outside Equip submit counter steps as independent native forms", () => {
+test("read-only cards have no steps and live steps never submit a native form", () => {
     const view = render(
         <ModelCard card={card} csrfToken="fresh" frozen={false} />,
     );
-    for (const [label, change] of [
-        ["Take one off Ammo", "-1"],
-        ["Add one to Ammo", "1"],
-    ]) {
-        const button = screen.getByRole("button", {
-            name: label,
-        }) as HTMLButtonElement;
-        const form = button.closest("form")!;
-        expect(form.getAttribute("method")).toBe("post");
-        expect(form.getAttribute("action")).toBe("/counter/");
-        expect(button.type).toBe("submit");
-        expect(Object.fromEntries(new FormData(form))).toEqual({
-            csrfmiddlewaretoken: "fresh",
-            back: "/equip/",
-            change,
-        });
-    }
-    expect(view.container.querySelector("form form")).toBeNull();
-    view.rerender(<ModelCard card={card} csrfToken="fresh" frozen />);
     expect(
-        (
-            screen.getByRole("button", {
-                name: "Add one to Ammo",
-            }) as HTMLButtonElement
-        ).disabled,
-    ).toBe(true);
+        screen.queryByRole("button", { name: "Add one to Ammo" }),
+    ).toBeNull();
+    view.rerender(
+        <ModelCard
+            card={card}
+            csrfToken="fresh"
+            frozen={false}
+            onTally={vi.fn()}
+        />,
+    );
+    for (const name of ["Add one to Ammo", "Take one off Ammo"]) {
+        const button = screen.getByRole("button", { name });
+        expect(button.getAttribute("type")).toBe("button");
+        expect(button.closest("form")).toBeNull();
+    }
 });
 
 test("an open choice and its dismiss share one tinted group", () => {

@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { fieldErrors } from "../../http/command";
+import { fieldErrors } from "../http/command";
 import {
     Button,
+    ButtonLink,
     Dialog,
     FormActions,
-    InlineError,
+    FieldErrorSummary,
     Text,
     useWorkflowForm,
-} from "../../ui";
-import { localHref } from "./sheet";
-import { workflowRecoveryLabels } from "../../ui/useWorkflowForm";
+} from "../ui";
+import { workflowRecoveryLabels } from "../ui/useWorkflowForm";
 
 export type Inline = {
     key: string;
@@ -29,7 +29,8 @@ export function recoverInline(storage: string): Inline | null {
             job.fields &&
             typeof job.href === "string" &&
             job.href.startsWith("/") &&
-            localHref(job.href)
+            new URL(job.href, location.href).origin === location.origin &&
+            (!job.fields.card_key || job.fields.card_key === storage)
             ? job
             : null;
     } catch {
@@ -44,6 +45,8 @@ export function InlineSave({
     finish,
     stop,
     cancel,
+    signInHref,
+    refreshSession,
 }: {
     job: Inline;
     storage: string;
@@ -51,6 +54,8 @@ export function InlineSave({
     finish: (notice: string, baseline: string) => void;
     stop: () => number;
     cancel: () => void;
+    signInHref?: string;
+    refreshSession?: () => Promise<string>;
 }) {
     const [skipped, setSkipped] = useState(0);
     const started = useRef(false);
@@ -61,15 +66,22 @@ export function InlineSave({
         values: { request_key: job.key },
         commandHref: job.href,
         csrfToken,
+        refreshSession,
         errors: {},
         onComplete: () => finish(notice.current, baseline.current),
         interpret(status, data) {
+            if (
+                job.fields.card_key &&
+                (status === 200 || data.terminal) &&
+                data.cardKey !== storage
+            )
+                return null;
             if (
                 status === 200 &&
                 data.requestKey === job.key &&
                 typeof data.notice === "string"
             ) {
-                if (job.counter) {
+                if (job.fields.baseline) {
                     if (
                         !Number.isInteger(data.value) ||
                         !Number.isInteger(data.recorded)
@@ -109,6 +121,12 @@ export function InlineSave({
         }
     }, [form.hasErrors, form.uncertain, stop]);
     if (!form.hasErrors && !form.uncertain) return null;
+    const message =
+        form.needsSession && signInHref
+            ? form.uncertain
+                ? "Sign in with the same account, then retry the save to check what changed."
+                : "This change was not saved. Sign in again, then review the model."
+            : form.notice;
     return (
         <Dialog
             title={job.title}
@@ -128,12 +146,36 @@ export function InlineSave({
                     not sent. Add them again after reviewing this change.
                 </Text>
             )}
-            <InlineError>
-                {form.notice || Object.values(form.errors).flat()[0]}
-            </InlineError>
+            {form.pending ? (
+                <Text variant="small">Checking the save…</Text>
+            ) : (
+                <FieldErrorSummary
+                    ref={form.summary}
+                    aria-label="Save errors"
+                    messages={message ? [message] : Object.values(form.errors)}
+                />
+            )}
             <FormActions>
-                <Button type="submit" busy={form.pending}>
-                    {form.uncertain ? "Retry save" : "Review roster"}
+                {signInHref && form.needsSession && !form.pending && (
+                    <ButtonLink
+                        variant="ghost"
+                        href={signInHref}
+                        target="_blank"
+                        rel="noopener"
+                    >
+                        Sign in again
+                    </ButtonLink>
+                )}
+                <Button
+                    type="submit"
+                    busy={form.pending}
+                    disabled={form.pending}
+                >
+                    {form.uncertain
+                        ? "Retry save"
+                        : job.fields.card_key
+                          ? "Review model"
+                          : "Review roster"}
                 </Button>
             </FormActions>
         </Dialog>
