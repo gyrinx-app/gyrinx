@@ -205,7 +205,10 @@ function AdjustmentPage(
                 }}
             >
                 {props.isIncome ? (
-                    <IncomeAdjustment {...input} />
+                    <IncomeAdjustment
+                        {...input}
+                        uncertain={workflow.uncertain}
+                    />
                 ) : (
                     <CounterChangeField counter={counter} />
                 )}
@@ -301,26 +304,42 @@ function AdjustmentPage(
     );
 }
 
-function IncomeAdjustment(props: CounterAdjustmentProps) {
+function IncomeAdjustment(
+    props: CounterAdjustmentProps & { uncertain?: boolean },
+) {
     const id = useId();
     const pending = useContext(PageSubmit);
     const [value, setValue] = useState(props.inputValue ?? String(props.value));
+    const [cleared, setCleared] = useState<string[]>();
+    const errors = props.errors === cleared ? undefined : props.errors;
     const minimum = props.minimum ?? 0;
     const contributions = props.value - Math.max(minimum, props.recorded);
+    // The stored adjustment has a 32-bit limit. Contributions sit outside it.
+    const minimumTotal = Math.max(0, contributions + minimum);
+    const maximumTotal = contributions + 2_147_483_647;
     const amount = Number(value);
-    const valid = value.trim() !== "" && Number.isInteger(amount);
+    // IncomeValueForm accepts trailing decimal zeroes but rejects exponents.
+    const valid =
+        !props.uncertain &&
+        !errors?.length &&
+        /^-?[0-9]+(?:\.0+)?$/.test(value) &&
+        amount >= minimumTotal &&
+        amount <= maximumTotal;
     return (
         <Stack spacing="generous">
-            <Field label="Income *" htmlFor={id} errors={props.errors}>
+            <Field label="Income *" htmlFor={id} errors={errors}>
                 <Input
                     id={id}
                     name="value"
                     type="number"
                     required
-                    min={contributions + minimum}
-                    max={contributions + 2147483647}
+                    min={minimumTotal}
+                    max={maximumTotal}
                     value={value}
-                    onChange={(event) => setValue(event.target.value)}
+                    onChange={(event) => {
+                        setCleared(props.errors);
+                        setValue(event.target.value);
+                    }}
                     className="h-16! text-left text-4xl! font-semibold tabular-nums"
                 />
             </Field>
