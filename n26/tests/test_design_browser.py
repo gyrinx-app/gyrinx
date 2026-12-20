@@ -375,6 +375,18 @@ def credit_states(page, directory, command):
     page.route(command, lambda route: held.append(route), times=1)
     save.click()
     expect(save).to_be_disabled()
+    # The workflow freezes the whole fieldset while the save is in flight.
+    add = group.locator("label").filter(has_text="Add credits")
+    expect(add.get_by_role("radio")).to_be_disabled()
+    background = """el => {
+        el.getAnimations().forEach(animation => animation.finish());
+        return getComputedStyle(el).backgroundColor;
+    }"""
+    resting = add.evaluate(background)
+    add.hover()
+    expect(add).to_have_css("cursor", "not-allowed")
+    assert add.evaluate(background) == resting
+    save.hover()
     pending = save.bounding_box()
     assert pending and initial
     for key in ("height", "width"):
@@ -388,6 +400,7 @@ def credit_states(page, directory, command):
     expect(issues).to_contain_text("1 issue")
     expect(page.locator("#credits-amount")).to_have_attribute("aria-invalid", "true")
     expect(save).to_be_enabled()
+    expect(add).to_have_css("cursor", "pointer")
     screenshot(page, directory / "invalid")
     invalid = page.evaluate("measureDesign()")
     page.locator("#credits-amount").fill("25")
