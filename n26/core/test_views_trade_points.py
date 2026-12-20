@@ -224,12 +224,10 @@ class TestTheActivitiesSquare:
         )
         assert "Trading Post visit open" in actions.get_text()
 
-    def test_it_leads_the_grid_ahead_of_the_stash(self, client, tester, gang):
+    def test_it_follows_the_stash(self, client, tester, gang):
         client.force_login(tester)
         body = self.sheet(client, gang)
-        assert body.index('aria-label="Actions"') < body.index(
-            "Nothing in the stash yet."
-        )
+        assert body.index('aria-label="Stash"') < body.index('aria-label="Actions"')
 
     def test_a_stranger_is_told_none_of_it(self, client, gang):
         """The roster is theirs to read; the gang's actions are not."""
