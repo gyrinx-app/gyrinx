@@ -287,6 +287,26 @@ test("known validation errors keep controls editable and preserve selections", a
     ).toBeNull();
 });
 
+test("an interrupted new save replaces the previous rejection with recovery actions", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("network")));
+    render(
+        <ModelOptions
+            {...props}
+            errors={{ __all__: ["Not enough credits."] }}
+        />,
+    );
+    expect(screen.getByText("Not enough credits.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save options" }));
+    const retry = await screen.findByRole("button", { name: "Retry save" });
+    expect(screen.queryByText("Not enough credits.")).toBeNull();
+    const reload = screen.getByRole("link", { name: "Reload form" });
+    expect(
+        reload.compareDocumentPosition(retry) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(retry.parentElement?.classList.contains("flex-wrap")).toBe(true);
+});
+
 test("the card's independent counter forms do not nest inside the options form", () => {
     render(<ModelOptions {...props} />);
     expect(document.querySelector("form form")).toBeNull();
@@ -306,9 +326,32 @@ test("the card's independent counter forms do not nest inside the options form",
     ).toBeTruthy();
 });
 
+test("the current task follows its notice and comes before the fighter’s other controls", () => {
+    render(
+        <ModelOptions
+            {...props}
+            messages={[{ tone: "success", text: "Options saved." }]}
+        />,
+    );
+    const notice = screen.getByText("Options saved.");
+    const task = screen.getByRole("heading", { name: "Options" });
+    const card = screen.getByRole("region", { name: "Vex model card" });
+    expect(
+        notice.compareDocumentPosition(task) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+        task.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(task.closest(".n26-model-overview")?.contains(card)).toBe(true);
+});
+
 test("no selectable alternatives produces an informational page without save controls", () => {
     render(<ModelOptions {...props} groups={[]} />);
-    expect(screen.getByText(/offers no options/)).toBeTruthy();
+    const empty = screen.getByText(/offers no options/);
+    const card = screen.getByRole("region", { name: "Vex model card" });
+    expect(
+        empty.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save options" })).toBeNull();
 });
 
