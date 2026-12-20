@@ -760,38 +760,73 @@ def check_live_search(page):
 
 
 def check_narrow_figures(page, name, gang):
+    figures = page.locator('dl[aria-label="Gang figures"]')
+    headings = figures.locator("dt")
+    balances = ["Rating", "Credits", "Stash", "Wealth"]
+    assert headings.all_inner_texts() == ["Trade points", *balances]
+    # Enlarging text can leave the header in its desktop layout on a narrow screen.
+    page.set_viewport_size({"width": 640, "height": 900})
+    scale = page.add_style_tag(content=":root { font-size: 200% }")
+    assert headings.all_inner_texts() == ["TP", *balances]
+    assert figures.evaluate("dl => dl.getBoundingClientRect().right <= innerWidth")
+    scale.evaluate("style => style.remove()")
     page.set_viewport_size({"width": 320, "height": 900})
     assert page.evaluate(
         "document.documentElement.scrollWidth <= document.documentElement.clientWidth"
     ), name
+    assert headings.all_inner_texts() == ["TP", *balances]
+    expect(figures).to_have_css("height", "48px")
     if name == "hire":
-        figures = page.locator('dl[aria-label="Gang figures"]')
         # A page can fit while the last figure is hidden in an inner scroller.
         # A normal four-digit balance should be readable before any interaction.
         figures.locator("dd").evaluate_all("""values => {
-            const balances = ["3", "1120¢", "1255¢", "125¢", "2500¢"]
+            const balances = ["3", "1120¢", "1255¢", "1625¢", "4000¢"]
             values.forEach((dd, i) => {
                 (dd.querySelector("a") ?? dd).textContent = balances[i]
             })
         }""")
         viewport = figures.locator("..")
         assert viewport.evaluate("el => el.scrollWidth <= el.clientWidth")
+        # The roster count and all five values belong on one line.
+        tops = figures.evaluate("""dl => {
+            const count = document.querySelector('[aria-label^="Roster breakdown"] .tabular-nums')
+            return [count, ...dl.querySelectorAll("dd")].map(el => {
+                const text = document.createRange()
+                text.selectNodeContents(el.querySelector("a") ?? el)
+                return text.getBoundingClientRect().top
+            })
+        }""")
+        assert max(tops) - min(tops) <= 1, tops
         for label, route in (
-            ("TP (Trade points)", "n26-gang-trade-points"),
-            ("Cr (Credits)", "n26-gang-credits"),
+            ("Trade points, TP", "n26-gang-trade-points"),
+            ("Credits", "n26-gang-credits"),
         ):
             figures.get_by_role("button", name=label).focus()
             link = figures.locator(f'a[href="{reverse(route, args=[gang.pk])}"]')
             page.keyboard.press("Tab")
             expect(link).to_be_focused()
             page.wait_for_function("() => visibleFocusOutline(document.activeElement)")
-        figures.get_by_role("button", name="Eq (Stashed equipment value)").focus()
+        # Even an unusually large balance must be reachable by keyboard.
+        figures.locator("dd").evaluate_all("""values => {
+            for (const dd of values.slice(1)) {
+                (dd.querySelector("a") ?? dd).textContent = "12345678¢"
+            }
+        }""")
+        assert viewport.evaluate("el => el.scrollWidth > el.clientWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        figures.get_by_role("button", name="Stash", exact=True).focus()
         page.keyboard.press("Tab")
-        wealth = figures.get_by_role("button", name="W (Wealth)")
+        wealth = figures.get_by_role("button", name="Wealth", exact=True)
         expect(wealth).to_be_focused()
         expect(wealth).to_be_in_viewport(ratio=1)
+        assert viewport.evaluate("el => el.scrollLeft > 0")
         page.keyboard.press("Enter")
         expect(wealth).to_have_attribute("aria-expanded", "true")
+        # The explanation should leave the balance it describes visible.
+        panel = page.get_by_role("dialog", name="Wealth")
+        expect(panel).to_be_visible()
+        box = panel.bounding_box()
+        assert box["y"] + box["height"] <= figures.bounding_box()["y"]
         page.keyboard.press("Escape")
         expect(wealth).to_have_attribute("aria-expanded", "false")
         expect(wealth).to_be_focused()

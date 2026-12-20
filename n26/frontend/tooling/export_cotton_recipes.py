@@ -170,17 +170,21 @@ def gang_figures_recipe():
         return found.pop()
 
     return {
-        "root": find("div", "flex", "items-center", "gap-3"),
-        "wealth": find("div", "border-l", "border-box-border"),
+        "root": find("div", "flex", "items-center", "max-sm:w-full"),
+        "wealth": find("div", "min-w-0", "max-lg:flex-auto"),
         "scroll": find("div", "overflow-x-auto"),
         "list": find("dl"),
         "figure": find(
-            "div", "flex-col", "items-center", "px-3", without=("border-r",)
+            "div", "flex-col", "items-center", "sm:px-2", without=("border-r",)
         ),
         "firstFigure": find("div", "flex-col", "items-center", "border-r"),
         "label": find("dt"),
+        "shortLabel": find("span", "@max-[21.4rem]/figures:inline"),
+        "wideLabel": find("span", "@max-[21.4rem]/figures:hidden"),
         "value": find("dd", "tabular-nums"),
         "absent": find("dd", "text-muted"),
+        "rosterGrid": find("span", "grid", "grid-rows-2"),
+        "rosterCount": find("span", "col-span-2", "tabular-nums"),
         "rosterBody": find("div", "px-3", "py-2"),
         "table": find("table"),
         "name": find("td", "pr-3", "text-ink-900"),

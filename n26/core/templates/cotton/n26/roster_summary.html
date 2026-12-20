@@ -12,12 +12,12 @@ things no one model carries. Both tables keep roster order.
     {% roster_summary_props summary as props %}
     {% react_host "roster-summary" props class=class %}
         <details class="relative">
-            <summary class="inline-flex cursor-pointer list-none items-center whitespace-nowrap rounded-button border border-ink-200 bg-white px-3 py-1.5 text-sm font-medium text-ink-800 focus-ring dark:border-ink-300/20 dark:bg-ink-400/30 dark:text-ink-300"
+            <summary class="inline-flex h-12 min-w-11 cursor-pointer list-none items-center justify-center whitespace-nowrap rounded-button border border-ink-200 bg-white px-1 text-sm font-medium text-ink-800 focus-ring dark:border-ink-300/20 dark:bg-ink-400/30 dark:text-ink-300"
                      title="Models in the gang"
                      aria-label="Roster breakdown: {{ summary.count }} model{{ summary.count|pluralize }} in the gang">
-                <span class="flex items-center gap-1">
-                    <c-n26.icon name="users" class="size-4.5" stroke_width="1.4" />
-                    <span class="tabular-nums">{{ summary.count }}</span>
+                <span class="grid h-12 shrink-0 grid-cols-[auto_auto] grid-rows-2 items-center justify-items-center gap-x-1">
+                    <c-n26.icon name="users" class="size-4" stroke_width="1.8" />
+                    <span class="col-span-2 row-start-2 mb-1 tabular-nums">{{ summary.count }}</span>
                     <c-n26.icon name="chevron-down" class="size-3" stroke_width="2.5" />
                 </span>
             </summary>

@@ -10,6 +10,7 @@ is that the two cannot disagree, because both are asked the same question.
 
 from types import SimpleNamespace
 
+from bs4 import BeautifulSoup
 from django.template import Context, Template
 from django_cotton.compiler_regex import CottonCompiler
 
@@ -40,6 +41,19 @@ def strip(**overrides) -> str:
 
 
 class TestTheFigures:
+    def test_the_sheet_names_the_balances_and_lists_keep_their_compact_labels(self):
+        def labels(html):
+            document = BeautifulSoup(html, "html.parser")
+            return [
+                item.get_text(strip=True) for item in document.select("dt .cursor-help")
+            ]
+
+        assert labels(strip())[1:] == ["Rating", "Credits", "Stash", "Wealth"]
+        listing = render(
+            '<c-n26.wealth :sheet="sheet" lead="models" />', sheet=gang(model_count=1)
+        )
+        assert labels(listing)[1:] == ["R", "Cr", "Eq", "W"]
+
     def test_only_the_unlinked_strip_needs_its_own_tab_stop(self):
         assert 'tabindex="0"' in strip()
         assert 'aria-label="Gang figures"' in strip()
