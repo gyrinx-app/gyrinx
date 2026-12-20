@@ -1888,6 +1888,22 @@ textarea.rounded-control.text-base {
     @apply text-sm;
 }
 
+/* iPhone Safari zooms on focus below 16px. Keep the 20px line box so
+   editable fields still line up with adjacent buttons and labels. */
+@media screen and (pointer: coarse) {
+    :is(input, textarea):read-write {
+        --text-sm: max(16px, var(--text-base));
+        --text-sm--line-height: var(--leading-tight);
+        --text-xs: var(--text-sm);
+        --text-xs--line-height: var(--leading-tight);
+    }
+
+    /* The extra-small input trades 4px of padding for the taller line. */
+    input.rounded-control.text-xs:read-write {
+        @apply py-0.5;
+    }
+}
+
 select:not(.n26-select-multiple) option,
 select:not(.n26-select-multiple) optgroup {
     background-color: var(--color-white);
