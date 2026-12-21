@@ -1206,7 +1206,7 @@ def _prepare_outcome(op, record, configured, quote, target, dice):
         target = dict(target)
         selected = target.pop("selected", {})
     if not _review_target_matches(
-        record, configured, record.terms, target, quote=quote
+        record, configured, record.terms, target, quote=quote, manual=dice.manual
     ):
         raise Refusal("The fighter changed. Review this action again.")
     if isinstance(configured, RollForResult):
@@ -1226,7 +1226,7 @@ def _prepare_outcome(op, record, configured, quote, target, dice):
     if isinstance(configured, GenerateGangTactic):
         from n26.core.tactics import apply_develop
 
-        return lambda: apply_develop(op, record, record.terms)
+        return lambda: apply_develop(op, record, record.terms, dice)
     if isinstance(configured, RemoveSelectedEffects):
         from n26.core.effect_removal import apply
 
@@ -1311,11 +1311,22 @@ def _pay(op, record, quote):
     record.payment_id = payment_id
 
 
-def _review_target_matches(record, configured, terms, reviewed, *, quote=None):
+def _review_target_matches(
+    record, configured, terms, reviewed, *, quote=None, manual=False
+):
     from n26.core.advancements import reviewed_advancement_effect
     from n26.library.models import ResolveAdvancement
 
     current = _target_snapshot(record, configured, terms, quote=quote)
+    # A generated roll uses the latest holdings. A physical roll must still
+    # land on the result the player saw, including any required rerolls.
+    if (
+        isinstance(configured, GenerateGangTactic)
+        and not manual
+        and isinstance(reviewed, dict)
+    ):
+        current.pop("dice_prompts", None)
+        reviewed = {k: v for k, v in reviewed.items() if k != "dice_prompts"}
     if (
         isinstance(current, list)
         and isinstance(reviewed, list)

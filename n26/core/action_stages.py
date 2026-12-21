@@ -840,14 +840,29 @@ def _outcome_choice(record, *, include_roll=True):
         from n26.library.models import Dice
 
         gained = record.review.get("generated_tactic")
+        attempts = record.review.get("table_dice", [])
+        rerolls = []
+        for faces in attempts[:-1]:
+            number = (
+                10 * faces[0] + faces[1] if target["dice"] == Dice.D66 else sum(faces)
+            )
+            rerolls.append(
+                {
+                    "label": f"Rerolled {number}",
+                    "value": target["dice_prompts"]["reroll"][str(number)],
+                }
+            )
         return {
+            **({"rollContext": rerolls} if rerolls else {}),
             "label": "Gang Tactic" if gained else "Gang Tactics table",
             "title": gained["name"] if gained else target["table_name"],
             "rolls": [
                 {
                     "dice": target["dice_label"],
                     "total": gained["roll"],
-                    "faces": list(Dice.faces(target.get("dice"), gained["roll"])),
+                    "faces": attempts[-1]
+                    if attempts
+                    else list(Dice.faces(target.get("dice"), gained["roll"])),
                     "description": target["table_name"],
                 }
             ]
@@ -2043,6 +2058,8 @@ def _dice_entry(dice, target, price, warning):
         submit += " anyway"
     if target.get("roll_table"):
         plan = rolled_results.dice_prompts(target)
+    elif "dice_prompts" in target:
+        plan = target["dice_prompts"]
     elif target.get("care"):
         plan = medical_care.dice_prompts(target)
     else:
@@ -2325,7 +2342,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         if dice
         and not correction
         and record.terms.get("plan") != "decline"
-        and (rolls_result or checks_model)
+        and (rolls_result or checks_model or generates_tactic)
         else None,
         review_choice=_review_choice(record),
         show_outcome=not rolls_result

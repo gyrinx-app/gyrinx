@@ -23,6 +23,8 @@ type Prompt = {
 type Band = { low?: number | null; high?: number | null; natural?: number };
 type Option = { bands: Band[]; label: string; prompts: Prompt[] };
 export type DiceEntrySpec = {
+    reroll?: Record<string, string>;
+    limit?: number;
     modifier?: number;
     options?: Option[];
     dice: string;
@@ -92,15 +94,37 @@ export function rollPlan(
         : undefined;
     const prompts =
         selected?.prompts.filter((p) => !p.participant || participant) || [];
+    const reroll = spec.reroll;
+    const labels = { ...spec.results };
+    let exhausted = false;
+    if (reroll) {
+        for (const [key, reason] of Object.entries(reroll))
+            labels[key] = reason + " Roll again.";
+        for (const [i, row] of rows.entries()) {
+            if (!validRoll(spec.dice, row) || !reroll[totalOf(spec.dice, row)])
+                break;
+            if (i + 1 >= (spec.limit || 1)) {
+                exhausted = true;
+                break;
+            }
+            prompts.push({
+                dice: spec.dice,
+                label: "Reroll " + (i + 1),
+                results: labels,
+            });
+        }
+    }
     return {
         rows,
         modifier,
+        exhausted,
         prompts,
         description: selected
             ? (natural ? "Natural " + total + " · " : "") + selected.label
-            : spec.results?.[total],
+            : labels[total],
         complete:
             ready &&
+            !exhausted &&
             (!spec.options || !!selected) &&
             rows.length === prompts.length + 1 &&
             prompts.every((p, i) => validRoll(p.dice, rows[i + 1])),
@@ -192,7 +216,7 @@ export function DiceEntry({
     const id = useId();
     const manual = !!raw;
     function update(i: number, faces: number[]) {
-        const rows = [...plan.rows];
+        const rows = spec.reroll ? plan.rows.slice(0, i + 2) : [...plan.rows];
         while (rows.length < i + 2) rows.push([]);
         rows[i + 1] = faces;
         change(JSON.stringify(rows));
@@ -297,7 +321,8 @@ export function DiceEntry({
                     const label = prompt.label + " (" + prompt.dice + ")";
                     return (
                         <div key={i}>
-                            {prompt.dice === "2D6" && (
+                            {(prompt.dice === "2D6" ||
+                                prompt.dice === "D66") && (
                                 <Text variant="strong">{label}</Text>
                             )}
                             <DiceFields
@@ -305,13 +330,21 @@ export function DiceEntry({
                                 row={row}
                                 label={label}
                                 modifier={prompt.modifier}
-                                description={prompt.results?.[row[0]]}
+                                description={
+                                    prompt.results?.[totalOf(prompt.dice, row)]
+                                }
                                 change={(faces) => update(i, faces)}
                                 disabled={frozen}
                             />
                         </div>
                     );
                 })}
+            {plan.exhausted && (
+                <Text variant="supporting">
+                    Reroll limit reached. Check the table and your recorded
+                    dice.
+                </Text>
+            )}
         </FormSection>
     );
 }

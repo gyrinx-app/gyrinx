@@ -2061,6 +2061,44 @@ test("the current gang pick determines the adjustment without a checkbox", async
     ).toBe("b");
 });
 
+test("D66 distinguishes tens from units and requires a fresh roll for a duplicate", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+        <ActionWorkflow
+            {...props}
+            fields={["table_dice"]}
+            hiddenFields={[]}
+            values={{ ...props.values, table_dice: "[[4,5]]" }}
+            facts={{
+                ...props.facts,
+                stage: "review",
+                roll: null,
+                submit_label: "Roll D66",
+                diceEntry: {
+                    dice: "D66",
+                    submit: "Apply result",
+                    reroll: { "45": "Already held." },
+                    limit: 100,
+                    results: { "54": "Crossfire" },
+                },
+            }}
+        />,
+    );
+    const button = screen.getByRole("button", {
+        name: "Apply result",
+    }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    await user.selectOptions(screen.getAllByLabelText("Tens")[1], "5");
+    await user.selectOptions(screen.getAllByLabelText("Units")[1], "4");
+    expect(screen.getByText("Crossfire")).toBeTruthy();
+    expect(button.disabled).toBe(false);
+    expect(
+        new FormData(container.querySelector("form")!).get("table_dice"),
+    ).toBe("[[4,5],[5,4]]");
+    await user.selectOptions(screen.getAllByLabelText("Tens")[0], "1");
+    expect(screen.getAllByLabelText("Tens")).toHaveLength(1);
+});
+
 test("a natural roll takes priority, and changing the main dice clears conditional rolls", async () => {
     const user = userEvent.setup();
     const { container } = render(
