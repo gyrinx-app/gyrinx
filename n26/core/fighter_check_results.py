@@ -89,7 +89,10 @@ def branch(record, patient, result, *, fold=None):
         plan["profile"] = str(profile.pk)
         # Preserve base values. Existing advancements, injuries and other
         # modifiers still fold over those values on the converted fighter.
+        role = getattr(patient.membership, "profile_role", None)
         plan["old_values"] = _profile_data(old)
+        if role and role.preserved_stats:
+            plan["old_values"].update(role.preserved_stats)
         plan["new_values"] = _profile_data(profile)
         summary.append(f"{patient.name} converts to {profile.name}.")
         details.append(f"{old.name} → {profile.name}")
@@ -230,9 +233,12 @@ def _retire_profile_grant(op, record, patient, row):
     op.remove(row, note=str(record.action), action_record=record)
 
 
-def _convert(op, record, patient, profile, plan):
-    from n26.library.models import StatlineTypeStat
+def preserved_values(plan):
+    # A blank on the former profile must not inherit a new printed value.
+    return {**dict.fromkeys(plan["new_values"], "-"), **plan["old_values"]}
 
+
+def _convert(op, record, patient, profile, plan):
     membership = patient.membership
     old = membership.profile
     # Replace the old profile's equipment access and ranks, while keeping
@@ -246,41 +252,22 @@ def _convert(op, record, patient, profile, plan):
     )
     for row in retiring:
         _retire_profile_grant(op, record, patient, row)
-    values = plan["old_values"]
-    current = {
-        str(pk): value
-        for pk, value in patient.stat_overrides.values_list(
-            "statline_type_stat_id", "value"
-        )
-    }
-    changed = {
-        key: values.get(key, "-")
-        for key in set(values) | set(plan["new_values"])
-        if key not in current and values.get(key) != plan["new_values"].get(key)
-    }
-    op.set_stats(
-        patient,
-        [
-            (
-                cell,
-                changed[str(cell.pk)],
-                f"{record.action} · keep {cell.stat.full_name}",
-            )
-            for cell in StatlineTypeStat.objects.filter(pk__in=changed).select_related(
-                "stat"
-            )
-        ],
-    )
+    from n26.core.fighter_edit_versions import save_fighter_details_version
     from n26.core.models import ProfileRole
 
     ProfileRole.objects.update_or_create(
         assignment=membership,
-        defaults={"role": ProfileRole.Role.PRIMARY, "converted_from": old},
+        defaults={
+            "role": ProfileRole.Role.PRIMARY,
+            "converted_from": old,
+            "preserved_stats": preserved_values(plan),
+        },
     )
     # Memberships loaded by older callers can cache an absent profile role.
     membership.refresh_from_db()
     membership.profile = profile
     membership.save(update_fields=["profile", "modified"])
+    save_fighter_details_version(patient)
     membership.chosen_options.all().delete()
     op.reconcile_defaults(
         membership, fresh=[profile.built_ins] if profile.built_ins_id else []

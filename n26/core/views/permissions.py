@@ -342,6 +342,7 @@ def _own_miniature_or_404(request, pk):
         miniature = get_object_or_404(
             Miniature.objects.select_related(
                 "membership__gang__gang_type",
+                "membership__profile_role",
                 "membership__gang__owner",
                 "membership__gang__stash",
                 # Load the profile category used to display rank in model headers.
