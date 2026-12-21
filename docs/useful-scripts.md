@@ -22,9 +22,11 @@ Starts the full development environment with a single command. Handles per-workt
 The server restarts itself when it grows past 2,048 MB
 (`GYRINX_DEV_MEMORY_LIMIT_MB`); run with `--noreload`, it stops there instead.
 When an agent session started it, it stops when its owning process exits.
-There is no idle cutoff while that verified owner lives. Servers without a
-verified owner stop after 24 idle hours (`GYRINX_DEV_IDLE_MINUTES`, default
-`1440`). Set either numeric limit to `0` to turn that check off.
+Agent previews also stop after 60 minutes without a request. Servers without
+a verified owner default to 24 hours. Django reloads preserve the idle timer
+under `dev.sh`. Set `GYRINX_DEV_IDLE_MINUTES` to override the timeout or pass
+`--keep-alive` at startup to disable idle expiry for that preview. Setting
+either numeric limit to `0` disables that check.
 `logs/runserver.log` records each restart and stop with its reason. See
 `gyrinx/devserver/guard.py`.
 

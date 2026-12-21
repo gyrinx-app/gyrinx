@@ -1,5 +1,7 @@
 """The dev server guard restarts a bloated server and stops one nobody is using."""
 
+import os
+
 import pytest
 from django.apps import apps
 from django.conf import settings
@@ -49,7 +51,7 @@ AGENT = Owner(pid=4242, name="Claude Code", started="birth")
 
 
 def test_a_server_within_its_limit_keeps_running():
-    guard, clock, _ = make_guard(owner=AGENT)
+    guard, clock, _ = make_guard(owner=AGENT, idle_minutes=0)
     clock.advance(10 * 3600)
     assert guard.check() is None
 
@@ -124,14 +126,18 @@ def test_a_server_stops_when_its_agent_session_ends():
     assert "Claude Code" in reason and "4242" in reason
 
 
-def test_a_live_agents_idle_server_keeps_running():
-    guard, clock, _ = make_guard(owner=AGENT, idle_minutes=60)
-    clock.advance(48 * 3600)
+@pytest.mark.parametrize("requested", [False, True])
+def test_idle_preview_expires_even_while_its_agent_lives(requested):
+    guard, clock, _ = make_guard(owner=AGENT, idle_minutes=None, requested=requested)
+    clock.advance(3600 - 1)
     assert guard.check() is None
+    clock.advance(1)
+    assert guard.check()[0] == STOP
 
 
-def test_a_request_keeps_an_agents_server_running():
-    guard, clock, _ = make_guard(owner=None, idle_minutes=60)
+@pytest.mark.parametrize("owner", [AGENT, None])
+def test_a_request_keeps_the_server_running(owner):
+    guard, clock, _ = make_guard(owner=owner, idle_minutes=60)
     clock.advance(59 * 60)
     guard.request_started()
     clock.advance(10 * 60)
@@ -141,18 +147,37 @@ def test_a_request_keeps_an_agents_server_running():
     assert guard.check() is None
 
 
+def test_reload_preserves_time_since_last_completed_request(tmp_path, monkeypatch):
+    ready = tmp_path / "dev-ready"
+    ready.write_text("8000")
+    monkeypatch.setenv("GYRINX_DEV_READY_FILE", str(ready))
+    old = ready.stat().st_mtime - 7200
+    os.utime(ready, (old, old))
+    make_guard(owner=AGENT)
+    assert ready.stat().st_mtime > old
+    monkeypatch.setattr(
+        "gyrinx.devserver.guard.time.time", lambda: ready.stat().st_mtime + 3500
+    )
+    restarted, clock, _ = make_guard(owner=AGENT, requested=False)
+    assert restarted.check() is None
+    clock.advance(101)
+    assert restarted.check()[0] == STOP
+    assert ready.read_text() == "8000"
+
+
 def test_an_unowned_server_expires_after_an_idle_day():
-    guard, clock, _ = make_guard(owner=None, idle_minutes=1440)
+    guard, clock, _ = make_guard(owner=None, idle_minutes=None)
     clock.advance(24 * 3600 - 1)
     assert guard.check() is None
     clock.advance(1)
     code, reason = guard.check()
     assert code == STOP
-    assert "no verified agent owner" in reason
+    assert "1440 minutes" in reason
 
 
-def test_an_idle_limit_of_zero_turns_the_idle_check_off():
-    guard, clock, _ = make_guard(owner=None, idle_minutes=0)
+@pytest.mark.parametrize("owner", [AGENT, None])
+def test_an_idle_limit_of_zero_turns_the_idle_check_off(owner):
+    guard, clock, _ = make_guard(owner=owner, idle_minutes=0)
     clock.advance(24 * 3600)
     assert guard.check() is None
 
@@ -308,13 +333,12 @@ def test_the_start_up_line_says_what_the_memory_limit_does(monkeypatch):
     assert guard.rules() == [
         "restarts past 2,048 MB",
         "stops when Claude Code (pid 4242) exits",
+        "stops after 120 minutes without a request",
     ]
     monkeypatch.delenv("RUN_MAIN")
     assert guard.rules()[0] == "stops past 2,048 MB"
 
 
 def test_the_startup_line_explains_unowned_expiry():
-    guard, _, _ = make_guard(owner=None, idle_minutes=1440)
-    assert guard.rules()[-1] == (
-        "stops after 1440 minutes without a request (no verified agent owner)"
-    )
+    guard, _, _ = make_guard(owner=None, idle_minutes=None)
+    assert guard.rules()[-1] == "stops after 1440 minutes without a request"

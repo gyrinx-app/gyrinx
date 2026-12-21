@@ -112,11 +112,15 @@ if "runserver" in sys.argv and not _UNDER_PYTEST:
         }
     }
 
-# Restart after the memory limit. Owned servers live until their agent exits;
-# unowned servers expire after an idle day. Zero disables a numeric limit.
+# The guard chooses the idle default after discovering the agent owner.
+# Zero disables a numeric limit.
 DEV_SERVER_GUARD = "runserver" in sys.argv and not _UNDER_PYTEST
 DEV_SERVER_MEMORY_LIMIT_MB = int(os.getenv("GYRINX_DEV_MEMORY_LIMIT_MB", "2048"))
-DEV_SERVER_IDLE_MINUTES = int(os.getenv("GYRINX_DEV_IDLE_MINUTES", "1440"))
+DEV_SERVER_IDLE_MINUTES = (
+    int(os.environ["GYRINX_DEV_IDLE_MINUTES"])
+    if "GYRINX_DEV_IDLE_MINUTES" in os.environ
+    else None
+)
 
 # Disable secure cookies for local development
 CSRF_COOKIE_SECURE = False

@@ -87,7 +87,7 @@ class Guard:
         alive=lambda owner: owner.alive(),
     ):
         self.memory_limit_mb = memory_limit_mb
-        self.idle_minutes = idle_minutes
+        self._idle_minutes = idle_minutes
         self.owner = owner
         self.clock = clock
         self.memory = memory
@@ -97,6 +97,22 @@ class Guard:
         self.requested = False
         self.last_request = clock()
         self.over_limit_since = None
+
+        # dev.sh creates this file once per launch. Its mtime survives Django
+        # replacing the serving process on code changes and memory restarts.
+        self.activity_file = os.environ.get("GYRINX_DEV_READY_FILE")
+        if self.activity_file:
+            try:
+                age = time.time() - os.path.getmtime(self.activity_file)
+                self.last_request -= max(0, age)
+            except OSError:
+                self.activity_file = None
+
+    @property
+    def idle_minutes(self):
+        if self._idle_minutes is not None:
+            return self._idle_minutes
+        return 60 if self.owner else 1440
 
     def request_started(self, **kwargs):
         with self.lock:
@@ -108,6 +124,12 @@ class Guard:
         with self.lock:
             self.in_flight = max(0, self.in_flight - 1)
             self.last_request = self.clock()
+
+            if self.activity_file and not self.in_flight and self.idle_minutes > 0:
+                try:
+                    os.utime(self.activity_file)
+                except OSError:
+                    self.activity_file = None
 
     def check(self):
         now = self.clock()
@@ -136,15 +158,11 @@ class Guard:
             self.over_limit_since = None
 
         if (
-            not self.owner
-            and self.idle_minutes > 0
+            self.idle_minutes > 0
             and not in_flight
             and idle_for >= self.idle_minutes * 60
         ):
-            return STOP, (
-                f"it has had no requests for {minutes(self.idle_minutes)}, and "
-                "it has no verified agent owner"
-            )
+            return STOP, f"it has had no requests for {minutes(self.idle_minutes)}"
         return None
 
     def rules(self):
@@ -155,11 +173,8 @@ class Guard:
             rules.append(f"{action} past {self.memory_limit_mb:,} MB")
         if self.owner:
             rules.append(f"stops when {self.owner.name} (pid {self.owner.pid}) exits")
-        elif self.idle_minutes > 0:
-            rules.append(
-                f"stops after {minutes(self.idle_minutes)} without a request "
-                "(no verified agent owner)"
-            )
+        if self.idle_minutes > 0:
+            rules.append(f"stops after {minutes(self.idle_minutes)} without a request")
         return rules
 
     def watch(self, interval=5.0):

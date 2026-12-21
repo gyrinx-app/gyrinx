@@ -65,12 +65,11 @@ scope, and `preview-proof` for a verified UI preview handoff.
   and watchers. Confirm the printed `CSS ready:` and `CSS file:` lines.
 - For agent previews, use `./scripts/dev.sh --background`. Check
   `./scripts/dev.sh --status` until it reports `running`, and confirm the CSS
-  lines in `logs/dev-supervisor.log` before sharing its URL. Leave the server
-  running when a turn finishes so the user can review it hours later. The
-  supervisor retains the agent PID, process start time and available session
-  identifier before detaching; it stops Django and all watchers when that
-  owning process exits. A live owner's server has no idle cutoff. Servers
-  without a verified owner expire after 24 idle hours by default.
+  lines in `logs/dev-supervisor.log` before sharing its URL. Leave a shared
+  preview running after the turn. Django and its watchers stop when the
+  owning agent exits or after 60 minutes without requests. Use `--keep-alive`
+  only when the user wants a longer review window. Servers without a verified
+  owner expire after 24 idle hours by default.
 - Use `./scripts/dev.sh --stop` to stop this worktree's managed server and
   `./scripts/dev.sh --prune` to clean abandoned managed servers across this
   repository's worktrees. Check ownership before stopping a preview. These
@@ -137,7 +136,8 @@ scope, and `preview-proof` for a verified UI preview handoff.
 
 ## Development workflow
 
-For coding tasks, start the dev server early and share its worktree-specific URL.
+Start a dev server only for local browser testing or a requested preview.
+Share its worktree-specific URL when the preview is ready.
 If a page needs authentication, load the `dev-server` skill and run:
 
 ```bash
