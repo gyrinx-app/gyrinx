@@ -2061,6 +2061,43 @@ test("the current gang pick determines the adjustment without a checkbox", async
     ).toBe("b");
 });
 
+test("manual dice require both faces and show the result before payment", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+        <ActionWorkflow
+            {...props}
+            fields={["table_dice"]}
+            hiddenFields={[]}
+            values={{ ...props.values, table_dice: "" }}
+            facts={{
+                ...props.facts,
+                stage: "review",
+                roll: null,
+                submit_label: "Pay 60¢ and roll 2D6",
+                diceEntry: {
+                    dice: "2D6",
+                    submit: "Pay 60¢ and apply result",
+                    results: { "5": "Pass" },
+                },
+            }}
+        />,
+    );
+    await user.click(screen.getByRole("radio", { name: "Record my roll" }));
+    const button = screen.getByRole("button", {
+        name: "Pay 60¢ and apply result",
+    }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    await user.selectOptions(screen.getByLabelText("Die 1"), "3");
+    await user.selectOptions(screen.getByLabelText("Die 2"), "2");
+    expect(button.disabled).toBe(false);
+    expect(screen.getByText("Pass")).toBeTruthy();
+    const data = () =>
+        new FormData(container.querySelector("form")!).get("table_dice");
+    expect(data()).toBe("[[3,2]]");
+    await user.click(screen.getByRole("radio", { name: "Roll in Gyrinx" }));
+    expect(data()).toBe("");
+});
+
 test("a fixed match lets the player correct the comparison for one roll", async () => {
     const { container } = render(
         <ActionWorkflow

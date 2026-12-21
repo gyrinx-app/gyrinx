@@ -4938,9 +4938,18 @@ def test_overcharge_selects_one_owned_profile_and_expires(
         assert last["expired"] and last["expires_with"] is None
 
 
+@pytest.mark.parametrize("manual", [True, False])
 @pytest.mark.parametrize("rolled,expected,warn", [(6, 6, False), (11, 3, True)])
 def test_auguries_single_and_multiple_target_flow(
-    ended_sequence, make_profile, player, client, monkeypatch, rolled, expected, warn
+    ended_sequence,
+    make_profile,
+    player,
+    client,
+    monkeypatch,
+    rolled,
+    expected,
+    warn,
+    manual,
 ):
     from n26.core.models import ActionRecord, LedgerEvent
     from n26.core.operations import operation
@@ -5005,12 +5014,22 @@ def test_auguries_single_and_multiple_target_flow(
     assert review["facts"]["submit_label"] == "Roll 2D6"
     assert "passed" not in review["facts"]["reviewChoice"]
     faces = [2, 4] if rolled == 6 else [5, 6]
-    rolls = iter(faces)
+    if manual:
+        import json
+
+        for invalid in ["[]", "[[7,1]]", "[[6]]", "[[true,4]]", "[[2,4],[6]]"]:
+            bad = client.post(
+                review["commandHref"], {**review["values"], "table_dice": invalid}
+            )
+            assert bad.status_code == 422
+        review["values"]["table_dice"] = json.dumps([faces])
+    rolls = iter([] if manual else faces)
     monkeypatch.setattr(Dice, "roll", lambda *args: next(rolls))
     response = client.post(review["commandHref"], review["values"])
     assert response.status_code == 200, response.content
     assert client.post(review["commandHref"], review["values"]).json()["replayed"]
     record = ActionRecord.objects.get(action=action)
+    assert record.review.get("table_dice") == ([faces] if manual else None)
     assert record.review["target"].get("restricted_fighter") == (
         str(first.pk) if warn else None
     )

@@ -800,6 +800,13 @@ def _saved_skill_roll(record, *, pickable_id, skill_id, skill_kind):
 
 
 def _review_choice(record, *, include_roll=True):
+    choice = _outcome_choice(record, include_roll=include_roll)
+    if choice and record.review.get("table_dice"):
+        choice = {**choice, "manualDice": True}
+    return choice
+
+
+def _outcome_choice(record, *, include_roll=True):
 
     target = record.review.get("target", {})
     if not isinstance(target, dict):
@@ -2201,6 +2208,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
                         revision = record.revision
                     op.complete_action(
                         record,
+                        table_dice=command.data.get("table_dice", ""),
                         revision=revision,
                         review={**reviewed["review"], "cycle_warning": warning}
                         if warning
@@ -2292,6 +2300,27 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         prices=(),
         payment_tallies=() if correction else _review_payments(record),
         outcome_description=_description(record.outcome),
+        dice_entry={
+            "dice": dice,
+            "results": {
+                str(n): "Pass"
+                if (
+                    n >= target["threshold"]
+                    if target.get("treatment")
+                    else n <= target["threshold"]
+                )
+                else "Fail"
+                for n in (range(1, 7) if target.get("treatment") else range(2, 13))
+            },
+            "submit": (
+                f"Pay {price[0]['amount']}¢ and apply result"
+                if len(price) == 1 and price[0]["resource"] == "credits"
+                else "Apply result"
+            )
+            + (" anyway" if warning else ""),
+        }
+        if dice and not correction and checks_model and not target.get("care")
+        else None,
         review_choice=_review_choice(record),
         show_outcome=not rolls_result
         and not record_only

@@ -167,11 +167,10 @@ def preview_check(record, config, patient, folds):
     }
 
 
-def apply(op, record, config, target):
+def apply(op, record, config, target, dice):
     if isinstance(config, TreatModel):
-        return model_treatment.apply(op, record, config, target)
-    faces = [Dice.roll(Dice.D6), Dice.roll(Dice.D6)]
-    rolled = sum(faces)
+        return model_treatment.apply(op, record, config, target, dice)
+    rolled, faces = dice.roll(Dice.TWO_D6)
     passed = rolled <= target["threshold"]
     op.event(
         record.fighter,

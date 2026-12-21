@@ -1195,7 +1195,7 @@ def _counter_change_delta(configured, before):
     return max(minimum, before - configured.amount) - before
 
 
-def _prepare_outcome(op, record, configured, quote, target):
+def _prepare_outcome(op, record, configured, quote, target, dice):
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
     if isinstance(configured, ChangeFittings):
@@ -1222,7 +1222,7 @@ def _prepare_outcome(op, record, configured, quote, target):
             return lambda: weapon_improvements.apply(op, record, target)
         return lambda: weapon_profile_actions.apply(record, target)
     if isinstance(configured, (ModelCheck, TreatModel)):
-        return lambda: model_checks.apply(op, record, configured, target)
+        return lambda: model_checks.apply(op, record, configured, target, dice)
     if isinstance(configured, GenerateGangTactic):
         from n26.core.tactics import apply_develop
 
@@ -1344,7 +1344,7 @@ def _review_target_matches(record, configured, terms, reviewed, *, quote=None):
     )
 
 
-def complete_action(op, record, *, revision, review, outcome):
+def complete_action(op, record, *, revision, review, outcome, table_dice=""):
     from n26.library.models import ApplyChanges
 
     record = _locked(op, record)
@@ -1398,8 +1398,11 @@ def complete_action(op, record, *, revision, review, outcome):
     configured = outcome.operation
     if configured is None:
         raise LibraryError(f"{outcome} has no operation.")
+    from n26.core.action_dice import ActionDice
+
+    dice = ActionDice(table_dice)
     apply_outcome = _prepare_outcome(
-        op, record, configured, quote, review.get("target")
+        op, record, configured, quote, review.get("target"), dice
     )
     rating_before = record.fighter.recompute_rating()
     _pay(op, record, quote)
@@ -1415,6 +1418,9 @@ def complete_action(op, record, *, revision, review, outcome):
             review = {**review, "model_result": applied}
         elif isinstance(configured, GenerateGangTactic):
             review = {**review, "generated_tactic": applied}
+    dice.finish()
+    if dice.manual:
+        review = {**review, "table_dice": dice.used}
     rating_after = record.fighter.recompute_rating()
     record.outcome = outcome
     record.review = (

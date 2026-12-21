@@ -1,3 +1,10 @@
+import {
+    DiceEntry,
+    type DiceEntrySpec,
+    preferredDice,
+    readDice,
+    validRoll,
+} from "./DiceEntry";
 import { choiceTable, choiceRadioCell, choiceRadioRow } from "./choiceTable";
 import {
     type FormEvent,
@@ -86,6 +93,7 @@ type FighterChoice = {
     details: string[];
 };
 type Facts = ActionFactsData & {
+    diceEntry?: DiceEntrySpec;
     earned_threshold?: string;
     back_href?: string;
     resume_href?: string;
@@ -1012,7 +1020,15 @@ function draftValues(props: ActionWorkflowProps): {
     } catch {
         /* A page can still be used when passive draft storage is unavailable. */
     }
-    return { values: props.values, conflict: false };
+    return {
+        values: props.facts.diceEntry
+            ? {
+                  ...props.values,
+                  table_dice: props.values.table_dice || preferredDice(),
+              }
+            : props.values,
+        conflict: false,
+    };
 }
 
 function RollControls({
@@ -1124,6 +1140,13 @@ function readable(
 ) {
     const f = props.facts;
     const parts: string[] = [];
+    if (f.diceEntry && values.table_dice)
+        parts.push(
+            "Rolled at the table: " +
+                readDice(values.table_dice)
+                    .map((row) => row.join(", "))
+                    .join(" / "),
+        );
     if (decline) parts.push("Keep current rank and roll 2D6");
     const outcome = f.outcomes.find((row) => row.key === values.outcome);
     if (f.effectSelection)
@@ -1888,7 +1911,9 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
     const checkedKeys = new Set((values.selection || "").split(","));
     const rollReview = f.stage === "review" ? f.reviewChoice : null;
     const inputs = rollReview && rollInputs(rollReview, values);
+    const manual = f.diceEntry && values.table_dice ? f.diceEntry : null;
     const missingChoice =
+        (manual && !validRoll(manual.dice, readDice(values.table_dice)[0])) ||
         (f.stage === "choose" &&
             f.requireTargetSelection &&
             !values.selection) ||
@@ -2278,7 +2303,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                     !selectedEffects.length)
                             }
                         >
-                            {f.submit_label}
+                            {manual?.submit || f.submit_label}
                         </Button>
                     )}
                 </>
@@ -3056,6 +3081,16 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                                 change={change}
                                             />
                                         ) : null}
+                                        {f.diceEntry && (
+                                            <DiceEntry
+                                                spec={f.diceEntry}
+                                                raw={values.table_dice || ""}
+                                                change={(raw) =>
+                                                    change("table_dice", raw)
+                                                }
+                                                frozen={frozen}
+                                            />
+                                        )}
                                         <ActionFacts
                                             facts={rollFacts(f, values)}
                                             backHref={

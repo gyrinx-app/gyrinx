@@ -151,6 +151,9 @@ def page_data(request, page, target, *, errors=None, conflict=False):
         }
     draft_key = f"n26-action-draft:{request.user.pk}:{fighter.pk}:{target.kind}:{target.key}:{target.step}:{target.pick}:{target.allowance}"
     fields = list(form.fields) if form else []
+    if context.get("dice_entry"):
+        fields.append("table_dice")
+        facts["diceEntry"] = context["dice_entry"]
     if context["stage"] == "review" and (review := facts["reviewChoice"]):
         if review.get("boon"):
             fields.extend(["roll_boon", "roll_override"])
