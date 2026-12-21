@@ -318,12 +318,12 @@ test("counter undo shows the award reversal in the shared card", () => {
 });
 
 test.each([
-    [-2, "7 − 2 = 5"],
-    [2, "7 + 2 = 9"],
-    [0, "Rolled 7"],
+    [-2, "Total 5", "Modifiers −2"],
+    [2, "Total 9", "Modifiers +2"],
+    [0, "Rolled 7", ""],
 ] as const)(
     "shows the adjusted total first with modifier %i",
-    (modifier, title) => {
+    (modifier, title, adjustment) => {
         render(
             <ActionFacts
                 facts={{
@@ -350,9 +350,10 @@ test.each([
         const panel = screen
             .getByRole("img", { name: "A die showing 2" })
             .closest("section")!;
-        expect(panel.textContent).toBe(
-            title + " on 2D6" + (modifier ? "Rolled 7" : ""),
-        );
+        expect(panel.textContent).toContain("Rolled 7 on 2D6");
+        expect(panel.textContent?.startsWith(title)).toBe(true);
+        if (modifier) expect(panel.textContent).toContain(adjustment);
+        else expect(panel.textContent).not.toContain("Modifiers");
     },
 );
 
