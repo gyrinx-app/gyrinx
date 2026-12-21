@@ -103,7 +103,7 @@ def preview(record, config, terms):
 
 def apply(op, record, config, target, dice):
     if config.medical_care_id:
-        return medical_care.apply(op, record, config, target)
+        return medical_care.apply(op, record, config, target, dice)
     patient = candidates(record, config).get(pk=target["subject"])
     rolled = None
     if not target["automatic"]:

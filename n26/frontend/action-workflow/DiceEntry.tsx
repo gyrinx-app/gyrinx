@@ -13,6 +13,7 @@ import {
 } from "../ui";
 
 type Prompt = {
+    results?: Record<string, string>;
     dice: string;
     label: string;
     participant?: boolean;
@@ -22,6 +23,7 @@ type Prompt = {
 type Band = { low?: number | null; high?: number | null; natural?: number };
 type Option = { bands: Band[]; label: string; prompts: Prompt[] };
 export type DiceEntrySpec = {
+    modifier?: number;
     options?: Option[];
     dice: string;
     submit: string;
@@ -72,6 +74,7 @@ export function rollPlan(
     const first = rows[0] || [];
     const ready = validRoll(spec.dice, first);
     const total = totalOf(spec.dice, first);
+    modifier += spec.modifier || 0;
     const adjusted = total + modifier;
     const natural = spec.options?.find((o) =>
         o.bands.some((b) => b.natural === total),
@@ -302,6 +305,7 @@ export function DiceEntry({
                                 row={row}
                                 label={label}
                                 modifier={prompt.modifier}
+                                description={prompt.results?.[row[0]]}
                                 change={(faces) => update(i, faces)}
                                 disabled={frozen}
                             />

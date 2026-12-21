@@ -5138,7 +5138,9 @@ def test_tend_arthromite_resolves_the_creature_only(
         ("treat", [4], 0, "Leader", "recovery", 30, None),
     ],
 )
+@pytest.mark.parametrize("manual", [False, True])
 def test_medical_escort_confirmed_treatment(
+    manual,
     ended_sequence,
     make_profile,
     player,
@@ -5203,7 +5205,19 @@ def test_medical_escort_confirmed_treatment(
         .ledger_events.filter(kind=LedgerEvent.Kind.ROLLED)
         .exists()
     )
-    rolls = iter(dice)
+    assert ("diceEntry" in review["facts"]) == bool(dice)
+    if manual and dice:
+        import json
+
+        if injury:
+            invalid = client.post(
+                review["commandHref"], {**review["values"], "table_dice": "[[2]]"}
+            )
+            assert invalid.status_code == 422
+            marker.refresh_from_db()
+            assert not marker.archived and gang.recompute_credits() == balance
+        review["values"]["table_dice"] = json.dumps([[face] for face in dice])
+    rolls = iter([] if manual else dice)
     monkeypatch.setattr(Dice, "roll", lambda *args, **kwargs: next(rolls))
     completed = client.post(review["commandHref"], review["values"])
     assert completed.status_code == 200, completed.content

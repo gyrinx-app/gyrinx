@@ -183,7 +183,33 @@ def preview(record, config, patient, terms):
     }
 
 
-def apply(op, record, config, target):
+def dice_prompts(target):
+    stable = target["stabilised"]
+    clear = target["threshold"]
+    tens = target["tens"] * 10
+    injury = {
+        "dice": "D6",
+        "label": "Injury",
+        "results": {
+            str(n): f"{tens + n} · {target['table'][str(tens + n)]['name']}"
+            for n in range(1, 7)
+        },
+    }
+    return {
+        "modifier": target["units"],
+        "options": [
+            {"bands": [{"high": stable - 1}], "label": "Death", "prompts": []},
+            {
+                "bands": [{"low": stable, "high": clear - 1}],
+                "label": "Recovery with an injury",
+                "prompts": [injury],
+            },
+            {"bands": [{"low": clear}], "label": "Recovery", "prompts": []},
+        ],
+    }
+
+
+def apply(op, record, config, target, dice):
     from n26.core.model_treatment import candidates
     from n26.library.models import Pickable
 
@@ -194,7 +220,7 @@ def apply(op, record, config, target):
     injury = None
     injury_roll = None
     if target["plan"] == "treat":
-        roll = Dice.roll(Dice.D6)
+        roll, _ = dice.roll(Dice.D6)
         adjusted = roll + target["units"]
         op.event(
             patient,
@@ -217,7 +243,8 @@ def apply(op, record, config, target):
         ):
             op.remove(row, before_pick=row, action_record=record)
         if adjusted < config.threshold:
-            injury_roll = 10 * care.injury_tens + Dice.roll(Dice.D6)
+            unit, _ = dice.roll(Dice.D6)
+            injury_roll = 10 * care.injury_tens + unit
             slot = care.injury_slot
             roll_event = op.roll(
                 slot,
