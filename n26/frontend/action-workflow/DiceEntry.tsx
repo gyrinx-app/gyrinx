@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { actionTable } from "./choiceTable";
 import {
     Field,
     Text,
@@ -234,12 +235,12 @@ export function DiceEntry({
                 />
             )}
             {manual && plan.prompts.some((prompt) => prompt.values) && (
-                <Table density="compact" hover={false}>
+                <Table density="compact" hover={false} className={actionTable}>
                     <thead>
                         <tr>
                             <th>Characteristic</th>
-                            <th>D6</th>
-                            <th>Value</th>
+                            <th className="w-24 sm:w-32">D6</th>
+                            <th className="w-1/5 text-right">Value</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -275,7 +276,7 @@ export function DiceEntry({
                                             ))}
                                         </NativeSelect>
                                     </td>
-                                    <td className="align-middle">
+                                    <td className="text-right align-middle tabular-nums">
                                         <Text variant="strong">
                                             {prompt.values[face - 1] || "—"}
                                         </Text>
