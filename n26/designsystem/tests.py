@@ -1534,3 +1534,21 @@ def test_post_cycle_gallery_distinguishes_unknown_empty_and_paid(reader):
     receipt = json.loads(soup.find(id=host["data-react-props"]).string)
     assert receipt["triggerContent"] == "0¢ received"
     assert "0¢ in entry credits for Downtime." in receipt["paragraphs"]
+
+
+class TestShellHireRedirect:
+    def test_redirects_to_a_known_sample_entry(self, reader):
+        here = reverse("designsystem:shell_hire")
+        response = reader.post(here, {"hire": "gang-queen"})
+        assert response.status_code == 302
+        assert response["Location"] == f"{here}?hire=gang-queen"
+        follow = reader.get(response["Location"])
+        assert follow.status_code == 200
+        assert "Gang Queen" in follow.content.decode()
+
+    @pytest.mark.parametrize("hire", ["", "unknown", "foo&evil=1", "//evil.com"])
+    def test_drops_unknown_or_crafted_hire_values(self, reader, hire):
+        here = reverse("designsystem:shell_hire")
+        response = reader.post(here, {"hire": hire})
+        assert response.status_code == 302
+        assert response["Location"] == here

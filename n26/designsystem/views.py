@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 from typing import NotRequired, TypedDict
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
@@ -10,6 +11,7 @@ from django.shortcuts import redirect, render
 from django.template.context_processors import csrf
 from django.template.loader import render_to_string
 from django.urls import reverse
+from django.utils.text import slugify
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 
 from n26.core import icons
@@ -657,7 +659,10 @@ def shell_new_gang(request):
 def shell_hire(request):
     here = reverse("designsystem:shell_hire")
     if request.method == "POST":
-        return redirect(f"{here}?hire={request.POST.get('hire', '')}")
+        entry = sampledata.hire_entry(request.POST.get("hire"))
+        if entry is not None:
+            return redirect(f"{here}?{urlencode({'hire': slugify(entry.name)})}")
+        return redirect(here)
     messages.success(request, "Hired Vex — Ganger, 80¢.")
     return render(
         request,
