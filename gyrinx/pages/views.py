@@ -52,10 +52,10 @@ def flatpage(request, url):
     except Http404:
         if not url.endswith("/") and settings.APPEND_SLASH:
             url += "/"
-            get_object_or_404(
+            f = get_object_or_404(
                 accessible_flatpages(site_id=site_id, user=request.user), url=url
             )
-            return HttpResponsePermanentRedirect(f"{request.path}/")
+            return HttpResponsePermanentRedirect(f.get_absolute_url())
         else:
             raise
 
