@@ -2897,8 +2897,9 @@ def develop_tactics(ended_sequence, player):
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("manual", [False, True])
 def test_develop_tactics_handoff_replay_and_card_management(
-    develop_tactics, player, owner, client
+    develop_tactics, player, owner, client, manual
 ):
     from django.test import Client
 
@@ -2923,6 +2924,20 @@ def test_develop_tactics_handoff_replay_and_card_management(
     assert GangTactic.objects.count() == 2
     client.force_login(owner)
     review = client.get(selected.json()["nextUrl"], follow=True).context["action_props"]
+    if manual:
+        import json
+
+        spec = review["facts"]["diceEntry"]
+        duplicate = int(next(iter(spec["reroll"])))
+        kept = int(next(iter(spec["results"])))
+        for rows in ([[duplicate]], [[kept], [kept]]):
+            bad = client.post(
+                review["commandHref"],
+                {**review["values"], "table_dice": json.dumps(rows)},
+            )
+            assert bad.status_code == 422
+            assert GangTactic.objects.count() == 2
+        review["values"]["table_dice"] = json.dumps([[duplicate], [kept]])
 
     def confirm():
         browser = Client()
@@ -2945,6 +2960,12 @@ def test_develop_tactics_handoff_replay_and_card_management(
     roll = receipt["reviewChoice"]["rolls"][0]
     assert roll["total"] == earned.roll
     assert roll["faces"] == [earned.roll]
+    if manual:
+        assert earned.roll == kept
+        assert (
+            receipt["reviewChoice"]["rollContext"][0]["label"]
+            == f"Rerolled {duplicate}"
+        )
     collection = client.get(receipt["tactics_href"]).context["tactics_island"]
     assert not collection["yours"]
     assert collection["initialCard"] == str(earned.pk)
@@ -3069,6 +3090,13 @@ def test_develop_tactics_retries_an_exhausted_table_choice(
     with operation(gang, actor=player) as op:
         op.roll_bonus_tactics(second.key, 1)
 
+    import json
+
+    faces = list(Dice.faces(second.dice, held_roll))
+    stale = client.post(
+        review["commandHref"], {**review["values"], "table_dice": json.dumps([faces])}
+    )
+    assert stale.status_code == 422
     confirmation = client.post(review["commandHref"], review["values"])
     assert confirmation.status_code == 200, confirmation.content
     earned = GangTactic.objects.get(action_record__isnull=False)

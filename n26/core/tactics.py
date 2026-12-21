@@ -409,18 +409,32 @@ def _develop_table(record, terms, *, select_only=False):
 
 
 def preview_develop(record, terms, *, select_only=False):
-    table, _, can_change = _develop_table(record, terms, select_only=select_only)
+    from n26.library.models import Dice
+
+    table, holding, can_change = _develop_table(record, terms, select_only=select_only)
+    # Keep the preview tied to the same table and holdings at confirmation.
+    reroll = {}
+    results = {}
+    for number in Dice.rolls(table.dice):
+        landed = table.landing(number)
+        if landed is None:
+            reroll[str(number)] = "No tactic on this roll."
+        elif landed.pickable_id in holding:
+            reroll[str(number)] = f"Already held: {landed.pickable.name}."
+        else:
+            results[str(number)] = landed.pickable.name
     return {
         "table": table.key,
         "table_name": table.name,
         "dice": table.dice,
         "dice_label": table.dice_label,
+        "dice_prompts": {"reroll": reroll, "results": results, "limit": MOST_REROLLS},
     }, can_change
 
 
-def apply_develop(op, record, terms):
+def apply_develop(op, record, terms, dice):
     table, holding, _ = _develop_table(record, terms)
-    roll, landed, rerolls = _roll_free(table, holding, None)
+    roll, landed, rerolls = _roll_free(table, holding, None, source=dice)
     card = op.gain_tactic(
         picklist=table.picklist,
         pickable=landed.pickable,
@@ -558,7 +572,7 @@ def _require_results(gang, table, holding, count):
         )
 
 
-def _roll_free(table, holding, rng):
+def _roll_free(table, holding, rng, *, source=None):
     """Roll on ``table`` until the result is a tactic not in ``holding``.
 
     Returns the roll kept, the row it landed on, and the number of rerolls.
@@ -566,7 +580,7 @@ def _roll_free(table, holding, rng):
     from n26.library.models.slots import Dice
 
     for rerolls in range(MOST_REROLLS):
-        roll = Dice.roll(table.dice, rng)
+        roll = source.roll(table.dice)[0] if source else Dice.roll(table.dice, rng)
         landed = table.landing(roll)
         if landed is not None and landed.pickable_id not in holding:
             return roll, landed, rerolls
