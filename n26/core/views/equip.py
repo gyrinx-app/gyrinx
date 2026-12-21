@@ -15,7 +15,8 @@ from urllib.parse import urlencode
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import render
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 
 from n26.core.confirm import CONFIRM_FIELD, Confirmation
@@ -25,6 +26,7 @@ from n26.core.views.htmx import is_htmx, no_update, with_toasts
 from n26.core.views.permissions import (
     _own_gang_or_404,
     _own_miniature_or_404,
+    _safe_redirect,
     credits_href,
     may_mark_status,
     may_see_founding,
@@ -468,6 +470,7 @@ def equip(request, pk):
     expanded_key = request.POST.get("owned", request.GET.get("owned", ""))[:200]
 
     dismissed_shown = showing_dismissed(request.get_full_path())
+    base = reverse("n26-equip", args=[miniature.pk])
 
     def here(collection):
         params = []
@@ -481,7 +484,7 @@ def equip(request, pk):
             params.append(("owned", expanded_key))
         if dismissed_shown:
             params.append((SHOW_DISMISSED, SHOWING))
-        return f"{request.path}?{urlencode(params)}" if params else request.path
+        return f"{base}?{urlencode(params)}" if params else base
 
     if request.method == "POST":
         hx = is_htmx(request)
@@ -512,7 +515,7 @@ def equip(request, pk):
                 )
             return render_confirmation(request, key)
         if not hx:
-            return redirect(here(chosen))
+            return _safe_redirect(request, here(chosen), fallback_url=base)
         if key is None:
             return no_update(request)
         return render_update(
@@ -526,7 +529,7 @@ def equip(request, pk):
             closed=carried_confirmation(request),
         )
 
-    return redirect(here(chosen))
+    return _safe_redirect(request, here(chosen), fallback_url=base)
 
 
 def _card_context(request, screen, host, *, at):
@@ -688,7 +691,8 @@ def equip_gang(request, pk):
         params.append(("section", section))
     if expanded_key:
         params.append(("owned", expanded_key))
-    here = f"{request.path}?{urlencode(params)}" if params else request.path
+    base = reverse("n26-equip-gang", args=[gang.pk])
+    here = f"{base}?{urlencode(params)}" if params else base
 
     if request.method == "POST":
         hx = is_htmx(request)
@@ -715,7 +719,7 @@ def equip_gang(request, pk):
                 )
             return render_confirmation(request, key)
         if not hx:
-            return redirect(here)
+            return _safe_redirect(request, here, fallback_url=base)
         if key is None:
             return no_update(request)
         return render_update(

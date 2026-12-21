@@ -154,6 +154,44 @@ def test_a_buy_pays_the_servers_price_and_returns_to_its_list_and_section(
     assert_reconciled(gang)
 
 
+def test_equip_ignores_protocol_relative_request_path(
+    tester, gang, fighter, house_list
+):
+    from urllib.parse import parse_qs, urlsplit
+
+    from django.contrib.messages.storage.fallback import FallbackStorage
+    from django.test import RequestFactory
+
+    from n26.core.views.equip import equip
+    from n26.library.models import Wargear
+
+    sword = Wargear.objects.get(name="Sword")
+    request = RequestFactory().post(
+        equip_url(fighter, house_list),
+        {
+            "thing": key_of(sword),
+            "section": "Close combat weapons",
+            "owned": key_of(sword),
+        },
+    )
+    request.path = "//evil.com/equip/"
+    request.user = tester
+    request.session = {}
+    request._messages = FallbackStorage(request)
+
+    response = equip(request, pk=str(fighter.pk))
+
+    assert response.status_code == 302
+    parsed = urlsplit(response.url)
+    assert (parsed.scheme, parsed.netloc) == ("", "")
+    assert parsed.path == reverse("n26-equip", args=[fighter.pk])
+    assert parse_qs(parsed.query) == {
+        "list": [str(house_list.pk)],
+        "section": ["Close combat weapons"],
+        "owned": [key_of(sword)],
+    }
+
+
 def test_a_thing_not_on_the_list_is_refused(client, tester, gang, fighter, house_list):
     """A purchase only accepts lines the browse produced. An off-list
     thing — here a wargear that exists but sits on no list the fighter
