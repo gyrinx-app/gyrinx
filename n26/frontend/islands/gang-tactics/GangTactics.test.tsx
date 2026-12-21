@@ -167,14 +167,12 @@ test("reroll retains the dialog and current cards after a server refusal", async
     expect(screen.getByRole("checkbox", { name: "Chem Queen" })).toBeTruthy();
 });
 
-test("the reference-only disclaimer follows the cards, and only when there are cards", () => {
-    const disclaimer =
-        "All text is provided for reference only. Please consult the official Necromunda Skirmish books/journals for official wording.";
-    const view = render(<GangTactics {...props} />);
-    expect(screen.getByText(disclaimer)).toBeTruthy();
-    view.unmount();
-    render(<GangTactics {...props} cards={[]} />);
-    expect(screen.queryByText(disclaimer)).toBeNull();
+test("cards keep their book reference without a rules disclaimer", () => {
+    render(<GangTactics {...props} />);
+    expect(screen.getByText("Book · Page 42")).toBeTruthy();
+    expect(
+        screen.queryByText(/All text is provided for reference only/),
+    ).toBeNull();
 });
 
 test("re-rolling several cards asks for one set and sends it", async () => {
