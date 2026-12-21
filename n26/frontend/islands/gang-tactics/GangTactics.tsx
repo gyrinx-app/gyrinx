@@ -512,13 +512,6 @@ export function GangTactics(props: GangTacticsProps) {
                     {yours && toGenerate > 0 ? " Roll for them above." : ""}
                 </Text>
             )}
-            {cards.length > 0 && (
-                <Text className="n26-tactics-disclaimer" variant="supporting">
-                    All text is provided for reference only. Please consult the
-                    official Necromunda Skirmish books/journals for official
-                    wording.
-                </Text>
-            )}
         </>
     );
     return (

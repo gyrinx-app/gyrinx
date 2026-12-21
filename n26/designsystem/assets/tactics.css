@@ -108,6 +108,35 @@
     line-height: 14px;
     border-top: 1px solid var(--tactic-line);
 }
+.n26-tactic-set {
+    display: flex;
+    align-items: center;
+    gap: 0.75em;
+}
+.n26-tactic-set::before {
+    flex: none;
+    width: 2.4em;
+    height: 2.4em;
+    background: currentColor;
+    mask: center / contain no-repeat;
+    print-color-adjust: exact;
+}
+.n26-tactic-set[data-table="Universal"]::before {
+    content: "";
+    mask-image: url("./print/universal.svg");
+}
+.n26-tactic-set[data-table="Escher"]::before {
+    content: "";
+    mask-image: url("./print/escher.svg");
+}
+.n26-tactic-set[data-table="Goliath"]::before {
+    content: "";
+    mask-image: url("./print/goliath.svg");
+}
+.n26-tactic-set[data-table="Orlock"]::before {
+    content: "";
+    mask-image: url("./print/orlock.svg");
+}
 .n26-tactic-roll {
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
@@ -544,10 +573,6 @@
     .n26-print-tactics .n26-tactics-island .n26-tactic-footer {
         color: var(--color-ink-700);
     }
-}
-
-.n26-tactics-disclaimer {
-    margin-top: 2.5rem;
 }
 
 .n26-tactic-bonus {

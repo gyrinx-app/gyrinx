@@ -89,7 +89,9 @@ export function TacticCard({
                 )}
             </div>
             <div className="n26-tactic-strip">
-                <span>{card.table_name} gang tactics</span>
+                <span className="n26-tactic-set" data-table={card.table_name}>
+                    {card.table_name} gang tactics
+                </span>
                 <span className="n26-tactic-roll">
                     {card.dice_label} <strong>{card.roll}</strong>
                 </span>

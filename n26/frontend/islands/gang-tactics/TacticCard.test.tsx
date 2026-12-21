@@ -66,7 +66,7 @@ test("print cards have no selection interaction", () => {
 });
 
 test.each([false, true])(
-    "the title bar identifies bonus cards, print=%s",
+    "bonus cards identify their source set and bonus status, print=%s",
     (printView) => {
         render(
             <TacticCard
@@ -76,6 +76,9 @@ test.each([false, true])(
                 onToggle={() => {}}
             />,
         );
+        expect(
+            screen.getByText("Escher gang tactics").getAttribute("data-table"),
+        ).toBe("Escher");
         expect(screen.getByText("Bonus").closest("header")).toBe(
             screen.getByRole("heading", { name: card.name }).closest("header"),
         );
