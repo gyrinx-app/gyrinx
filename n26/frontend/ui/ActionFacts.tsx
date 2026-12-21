@@ -105,6 +105,7 @@ export type ActionFactsData = {
         passed?: boolean;
         rolled?: boolean;
         verdict?: "success" | "failure";
+        manualDice?: boolean;
         rollContext?: { label: string; value: string }[];
         description: string;
         meta: string;
@@ -505,10 +506,15 @@ function ActionSummary({ facts: f }: { facts: ActionFactsData }) {
                 )
             )}
             {f.stage === "done" && selected?.rolls?.length ? (
-                <RecordedRolls
-                    rolls={selected.rolls}
-                    context={selected.rollContext}
-                />
+                <Stack spacing="tight">
+                    {selected.manualDice && (
+                        <Text variant="supporting">Rolled at the table</Text>
+                    )}
+                    <RecordedRolls
+                        rolls={selected.rolls}
+                        context={selected.rollContext}
+                    />
+                </Stack>
             ) : null}
             {changes.length > 0 && (
                 <div className={recipe.changes}>

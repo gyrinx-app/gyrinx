@@ -3517,12 +3517,17 @@ class Operation:
             save_action_choices, record, outcome=outcome, terms=terms
         )
 
-    def complete_action(self, record, *, revision, review, outcome):
+    def complete_action(self, record, *, revision, review, outcome, table_dice=""):
         """Verify and atomically pay for and apply a reviewed action use."""
         from n26.core.action_records import complete_action
 
         return self._action_call(
-            complete_action, record, revision=revision, review=review, outcome=outcome
+            complete_action,
+            record,
+            revision=revision,
+            review=review,
+            outcome=outcome,
+            table_dice=table_dice,
         )
 
     def cancel_action(self, record: ActionRecord) -> ActionRecord:
