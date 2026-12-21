@@ -1,8 +1,11 @@
 import pytest
+from django.contrib.auth.models import AnonymousUser
 from django.contrib.flatpages.models import FlatPage
 from django.contrib.redirects.models import Redirect
 from django.contrib.sites.models import Site
-from django.test import Client
+from django.test import Client, RequestFactory
+
+from gyrinx.pages.views import flatpage
 
 
 @pytest.fixture
@@ -59,3 +62,44 @@ def test_redirect_does_not_match_when_a_query_string_is_present(
     client: Client, moved_help_page
 ):
     assert client.get("/help/vehicles/?from=nav").status_code == 404
+
+
+@pytest.mark.django_db
+def test_flatpage_without_trailing_slash_redirects_to_canonical_url(settings):
+    settings.APPEND_SLASH = True
+    site = Site.objects.get_current()
+    page = FlatPage.objects.create(
+        url="/help/about/",
+        title="About",
+        content="<p>About Gyrinx.</p>",
+    )
+    page.sites.add(site)
+
+    request = RequestFactory().get("/help/about")
+    request.user = AnonymousUser()
+
+    response = flatpage(request, url="help/about")
+
+    assert response.status_code == 301
+    assert response.headers["Location"] == page.url
+
+
+@pytest.mark.django_db
+def test_flatpage_redirect_ignores_protocol_relative_request_path(settings):
+    settings.APPEND_SLASH = True
+    site = Site.objects.get_current()
+    page = FlatPage.objects.create(
+        url="/help/about/",
+        title="About",
+        content="<p>About Gyrinx.</p>",
+    )
+    page.sites.add(site)
+
+    request = RequestFactory().get("/help/about")
+    request.path = "//help/about"
+    request.user = AnonymousUser()
+
+    response = flatpage(request, url="help/about")
+
+    assert response.status_code == 301
+    assert response.headers["Location"] == "/help/about/"
