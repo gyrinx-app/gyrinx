@@ -2033,6 +2033,29 @@ def _choose_augmentation(
     )
 
 
+def _dice_entry(dice, target, price, warning):
+    from n26.core import medical_care
+
+    submit = "Apply result"
+    if len(price) == 1 and price[0]["resource"] == "credits":
+        submit = f"Pay {price[0]['amount']}¢ and apply result"
+    if warning:
+        submit += " anyway"
+    if target.get("roll_table"):
+        plan = rolled_results.dice_prompts(target)
+    elif target.get("care"):
+        plan = medical_care.dice_prompts(target)
+    else:
+        treatment = target.get("treatment")
+        threshold = target["threshold"]
+        results = {}
+        for n in range(1, 7) if treatment else range(2, 13):
+            passed = n >= threshold if treatment else n <= threshold
+            results[str(n)] = "Pass" if passed else "Fail"
+        plan = {"results": results}
+    return {"dice": dice, "submit": submit, **plan}
+
+
 def _review(command, fighter, record, *, correction, start_form=None, start=None):
     from n26.core.post_cycle import PostCycleActionReview, action_review
 
@@ -2298,36 +2321,11 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         prices=(),
         payment_tallies=() if correction else _review_payments(record),
         outcome_description=_description(record.outcome),
-        dice_entry={
-            "dice": dice,
-            **(
-                rolled_results.dice_prompts(target)
-                if rolls_result
-                else {
-                    "results": {
-                        str(n): "Pass"
-                        if (
-                            n >= target["threshold"]
-                            if target.get("treatment")
-                            else n <= target["threshold"]
-                        )
-                        else "Fail"
-                        for n in (
-                            range(1, 7) if target.get("treatment") else range(2, 13)
-                        )
-                    },
-                }
-            ),
-            "submit": (
-                f"Pay {price[0]['amount']}¢ and apply result"
-                if len(price) == 1 and price[0]["resource"] == "credits"
-                else "Apply result"
-            )
-            + (" anyway" if warning else ""),
-        }
+        dice_entry=_dice_entry(dice, target, price, warning)
         if dice
         and not correction
-        and (rolls_result or (checks_model and not target.get("care")))
+        and record.terms.get("plan") != "decline"
+        and (rolls_result or checks_model)
         else None,
         review_choice=_review_choice(record),
         show_outcome=not rolls_result
