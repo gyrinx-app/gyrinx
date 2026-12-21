@@ -3,7 +3,7 @@ import {
     type DiceEntrySpec,
     preferredDice,
     readDice,
-    validRoll,
+    rollPlan,
 } from "./DiceEntry";
 import { choiceTable, choiceRadioCell, choiceRadioRow } from "./choiceTable";
 import {
@@ -1912,8 +1912,16 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
     const rollReview = f.stage === "review" ? f.reviewChoice : null;
     const inputs = rollReview && rollInputs(rollReview, values);
     const manual = f.diceEntry && values.table_dice ? f.diceEntry : null;
+    const plan = f.diceEntry
+        ? rollPlan(
+              f.diceEntry,
+              values.table_dice,
+              inputs?.applied.reduce((sum, m) => sum + m.amount, 0),
+              !!inputs?.helper,
+          )
+        : null;
     const missingChoice =
-        (manual && !validRoll(manual.dice, readDice(values.table_dice)[0])) ||
+        (manual && !plan?.complete) ||
         (f.stage === "choose" &&
             f.requireTargetSelection &&
             !values.selection) ||
@@ -1942,6 +1950,10 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
     submittedDraft.current = values.draft_key || props.draftKey;
     function change(name: string, value: string) {
         const next = { ...values, [name]: value };
+        if (manual && name.startsWith("roll_"))
+            next.table_dice = JSON.stringify(
+                readDice(values.table_dice).slice(0, 1),
+            );
         if (name === "units" && f.medicalOptions?.supplyDiscount) {
             const maximum = Math.max(
                 0,
@@ -3081,8 +3093,9 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                                 change={change}
                                             />
                                         ) : null}
-                                        {f.diceEntry && (
+                                        {f.diceEntry && plan && (
                                             <DiceEntry
+                                                plan={plan}
                                                 spec={f.diceEntry}
                                                 raw={values.table_dice || ""}
                                                 change={(raw) =>
