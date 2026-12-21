@@ -275,13 +275,8 @@ def preview(record, table):
     return {**target, "balances": balances}
 
 
-def _roll(op, record, dice, label):
-    faces = (
-        [Dice.roll(Dice.D6), Dice.roll(Dice.D6)]
-        if dice == Dice.TWO_D6
-        else [Dice.roll(dice)]
-    )
-    total = sum(faces)
+def _roll(op, record, dice, label, source):
+    total, faces = source.roll(dice)
     op.event(
         record.fighter,
         LedgerEvent.Kind.ROLLED,
@@ -291,11 +286,58 @@ def _roll(op, record, dice, label):
         note=label,
     )
     return {
-        "faces": faces,
+        "faces": faces or [total],
         "total": total,
         "dice": Dice(dice).label,
         "description": label,
     }
+
+
+def dice_prompts(target):
+    """Project only the dice needed by each authored result, in application order."""
+    keys = {
+        row["cell"]
+        for result in target["results"]
+        for row in result.get("replacement", {}).get("rolls", [])
+    }
+    cells = (
+        {
+            str(c.pk): c
+            for c in StatlineTypeStat.objects.filter(pk__in=keys).select_related("stat")
+        }
+        if keys
+        else {}
+    )
+    options = []
+    for result in target["results"]:
+        prompts = [
+            {
+                "dice": Dice(change["dice"]).label,
+                "label": change["name"],
+                "modifier": change["amount"],
+                "participant": change["participant"],
+            }
+            for change in result["changes"]
+            if change["dice"]
+        ]
+        for row in result.get("replacement", {}).get("rolls", []):
+            cell = cells.get(row["cell"])
+            if not cell:
+                raise Refusal(
+                    "Check the replacement profile’s characteristics before rolling."
+                )
+            prompts.append(
+                {
+                    "dice": "D6",
+                    "label": cell.full_name,
+                    "participant": True,
+                    "values": [cell.stat.format_value(v) for v in row["values"]],
+                }
+            )
+        options.append(
+            {"bands": result["bands"], "label": result["name"], "prompts": prompts}
+        )
+    return {"options": options}
 
 
 def resolve(results, raw, total):
@@ -355,7 +397,7 @@ def _replace(op, record, departure, replacement, details):
     )
 
 
-def _roll_characteristics(op, record, replacement, rolls):
+def _roll_characteristics(op, record, replacement, rolls, source):
     profile_name = replacement["name"]
     cells = {
         str(c.pk): c
@@ -370,7 +412,7 @@ def _roll_characteristics(op, record, replacement, rolls):
             raise Refusal(
                 "Check the replacement profile’s characteristics before rolling."
             )
-        roll = _roll(op, record, Dice.D6, cell.full_name)
+        roll = _roll(op, record, Dice.D6, cell.full_name, source)
         value = cell.stat.format_value(row["values"][roll["total"] - 1])
         roll["description"] = f"{profile_name} gains {cell.full_name} {value}"
         rolls.append(roll)
@@ -378,7 +420,7 @@ def _roll_characteristics(op, record, replacement, rolls):
     return changes
 
 
-def apply(op, record, target, selected):
+def apply(op, record, target, selected, source):
     from n26.core.action_records import _counter_change_delta
     from n26.library.models import CounterChange
 
@@ -438,7 +480,7 @@ def apply(op, record, target, selected):
     bonus = sum(m["amount"] for m in modifiers)
     rolls = []
     if target["dice"]:
-        roll = _roll(op, record, target["dice"], record.action.name)
+        roll = _roll(op, record, target["dice"], record.action.name, source)
         total = roll["total"] + bonus
         result, natural = resolve(target["results"], roll["total"], total)
         roll["modifier"] = bonus
@@ -502,7 +544,7 @@ def apply(op, record, target, selected):
             continue
         amount = change["amount"]
         if change["dice"]:
-            extra = _roll(op, record, change["dice"], change["name"])
+            extra = _roll(op, record, change["dice"], change["name"], source)
             amount += extra["total"]
             extra["modifier"] = change["amount"]
             rolls.append(extra)
@@ -559,7 +601,7 @@ def apply(op, record, target, selected):
                 "Linked models prevented automatic replacement. The fighter and their equipment remain on the roster."
             )
         if replacement["rolls"]:
-            changes = _roll_characteristics(op, record, replacement, rolls)
+            changes = _roll_characteristics(op, record, replacement, rolls, source)
             if incoming:
                 op.set_stats(incoming, changes)
     if context:

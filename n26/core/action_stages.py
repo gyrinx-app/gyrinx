@@ -13,7 +13,7 @@ from django.shortcuts import get_object_or_404
 from django.urls import reverse
 
 from n26 import flags
-from n26.core import fitting_actions, weapon_profile_actions
+from n26.core import fitting_actions, rolled_results, weapon_profile_actions
 from n26.core.access import actions_for
 from n26.core.action_flow import (
     ReceiptLine,
@@ -812,9 +812,7 @@ def _outcome_choice(record, *, include_roll=True):
     if not isinstance(target, dict):
         return None
     if target.get("roll_table"):
-        from n26.core.rolled_results import summary
-
-        return summary(target, record.review.get("rolled_result"))
+        return rolled_results.summary(target, record.review.get("rolled_result"))
     if target.get("record_only") is True:
         return {
             "label": "",
@@ -2302,16 +2300,24 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         outcome_description=_description(record.outcome),
         dice_entry={
             "dice": dice,
-            "results": {
-                str(n): "Pass"
-                if (
-                    n >= target["threshold"]
-                    if target.get("treatment")
-                    else n <= target["threshold"]
-                )
-                else "Fail"
-                for n in (range(1, 7) if target.get("treatment") else range(2, 13))
-            },
+            **(
+                rolled_results.dice_prompts(target)
+                if rolls_result
+                else {
+                    "results": {
+                        str(n): "Pass"
+                        if (
+                            n >= target["threshold"]
+                            if target.get("treatment")
+                            else n <= target["threshold"]
+                        )
+                        else "Fail"
+                        for n in (
+                            range(1, 7) if target.get("treatment") else range(2, 13)
+                        )
+                    },
+                }
+            ),
             "submit": (
                 f"Pay {price[0]['amount']}¢ and apply result"
                 if len(price) == 1 and price[0]["resource"] == "credits"
@@ -2319,7 +2325,9 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
             )
             + (" anyway" if warning else ""),
         }
-        if dice and not correction and checks_model and not target.get("care")
+        if dice
+        and not correction
+        and (rolls_result or (checks_model and not target.get("care")))
         else None,
         review_choice=_review_choice(record),
         show_outcome=not rolls_result

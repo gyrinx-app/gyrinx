@@ -1210,7 +1210,7 @@ def _prepare_outcome(op, record, configured, quote, target, dice):
     ):
         raise Refusal("The fighter changed. Review this action again.")
     if isinstance(configured, RollForResult):
-        return lambda: rolled_results.apply(op, record, target, selected)
+        return lambda: rolled_results.apply(op, record, target, selected, dice)
     if isinstance(configured, RecordAction):
         return None
     if isinstance(configured, (ModifyWeaponProfile, ImproveWeapon)):

@@ -2061,6 +2061,53 @@ test("the current gang pick determines the adjustment without a checkbox", async
     ).toBe("b");
 });
 
+test("a natural roll takes priority, and changing the main dice clears conditional rolls", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+        <ActionWorkflow
+            {...props}
+            fields={["table_dice"]}
+            hiddenFields={[]}
+            values={{ ...props.values, table_dice: "[[1,1]]" }}
+            facts={{
+                ...props.facts,
+                stage: "review",
+                roll: null,
+                submit_label: "Roll 2D6",
+                diceEntry: {
+                    dice: "2D6",
+                    submit: "Apply result",
+                    options: [
+                        {
+                            bands: [{ low: 2, high: 12 }],
+                            label: "Paid",
+                            prompts: [],
+                        },
+                        {
+                            bands: [{ natural: 2 }],
+                            label: "Bonus",
+                            prompts: [
+                                { label: "Credits", dice: "D3", modifier: 3 },
+                            ],
+                        },
+                    ],
+                },
+            }}
+        />,
+    );
+    const button = screen.getByRole("button", {
+        name: "Apply result",
+    }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    await user.selectOptions(screen.getByLabelText("Credits (D3)"), "3");
+    expect(button.disabled).toBe(false);
+    await user.selectOptions(screen.getByLabelText("Die 1"), "6");
+    expect(screen.queryByLabelText("Credits (D3)")).toBeNull();
+    expect(
+        new FormData(container.querySelector("form")!).get("table_dice"),
+    ).toBe("[[6,1]]");
+});
+
 test("manual dice require both faces and show the result before payment", async () => {
     const user = userEvent.setup();
     const { container } = render(

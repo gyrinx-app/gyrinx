@@ -1,6 +1,8 @@
 import { useId } from "react";
 import {
     Field,
+    Text,
+    Table,
     NativeSelect,
     RadioCard,
     RadioCards,
@@ -9,7 +11,17 @@ import {
     FormSection,
 } from "../ui";
 
+type Prompt = {
+    dice: string;
+    label: string;
+    participant?: boolean;
+    modifier?: number;
+    values?: string[];
+};
+type Band = { low?: number | null; high?: number | null; natural?: number };
+type Option = { bands: Band[]; label: string; prompts: Prompt[] };
 export type DiceEntrySpec = {
+    options?: Option[];
     dice: string;
     submit: string;
     results?: Record<string, string>;
@@ -43,15 +55,65 @@ export function validRoll(dice: string, row: number[] = []) {
         row.every((n) => n >= 1 && n <= (dice === "D3" ? 3 : 6))
     );
 }
+function totalOf(dice: string, row: number[]) {
+    return dice === "D66"
+        ? row[0] * 10 + row[1]
+        : row.reduce((a, b) => a + b, 0);
+}
+
+export function rollPlan(
+    spec: DiceEntrySpec,
+    raw: string,
+    modifier = 0,
+    participant = false,
+) {
+    const rows = readDice(raw);
+    const first = rows[0] || [];
+    const ready = validRoll(spec.dice, first);
+    const total = totalOf(spec.dice, first);
+    const adjusted = total + modifier;
+    const natural = spec.options?.find((o) =>
+        o.bands.some((b) => b.natural === total),
+    );
+    const selected = ready
+        ? natural ||
+          spec.options?.find((o) =>
+              o.bands.some(
+                  (b) =>
+                      b.natural === undefined &&
+                      (b.low == null || adjusted >= b.low) &&
+                      (b.high == null || adjusted <= b.high),
+              ),
+          )
+        : undefined;
+    const prompts =
+        selected?.prompts.filter((p) => !p.participant || participant) || [];
+    return {
+        rows,
+        modifier,
+        prompts,
+        description: selected
+            ? (natural ? "Natural " + total + " · " : "") + selected.label
+            : spec.results?.[total],
+        complete:
+            ready &&
+            (!spec.options || !!selected) &&
+            rows.length === prompts.length + 1 &&
+            prompts.every((p, i) => validRoll(p.dice, rows[i + 1])),
+    };
+}
+
 export function DiceFields({
     dice,
     row,
     change,
     disabled,
     label,
-    results,
+    description,
+    modifier = 0,
 }: {
-    results?: Record<string, string>;
+    description?: string;
+    modifier?: number;
     dice: string;
     row: number[];
     change: (faces: number[]) => void;
@@ -59,8 +121,7 @@ export function DiceFields({
     label: string;
 }) {
     const prefix = useId();
-    const total =
-        dice === "D66" ? row[0] * 10 + row[1] : row.reduce((a, b) => a + b, 0);
+    const total = totalOf(dice, row);
     const labels =
         dice === "2D6"
             ? ["Die 1", "Die 2"]
@@ -103,7 +164,8 @@ export function DiceFields({
                     dice={dice}
                     faces={dice === "D3" ? [] : row}
                     total={total}
-                    description={results?.[total]}
+                    modifier={modifier}
+                    description={description}
                 />
             )}
         </Stack>
@@ -112,17 +174,25 @@ export function DiceFields({
 
 export function DiceEntry({
     spec,
+    plan,
     raw,
     change,
     frozen,
 }: {
     spec: DiceEntrySpec;
+    plan: ReturnType<typeof rollPlan>;
     raw: string;
     change: (raw: string) => void;
     frozen: boolean;
 }) {
     const id = useId();
     const manual = !!raw;
+    function update(i: number, faces: number[]) {
+        const rows = [...plan.rows];
+        while (rows.length < i + 2) rows.push([]);
+        rows[i + 1] = faces;
+        change(JSON.stringify(rows));
+    }
     function choose(record: boolean) {
         try {
             localStorage.setItem(preference, record ? "record" : "roll");
@@ -154,14 +224,89 @@ export function DiceEntry({
             </RadioCards>
             {manual && (
                 <DiceFields
-                    results={spec.results}
+                    description={plan.description}
+                    modifier={plan.modifier}
                     dice={spec.dice}
-                    row={readDice(raw)[0] || []}
+                    row={plan.rows[0] || []}
                     change={(row) => change(JSON.stringify([row]))}
                     disabled={frozen}
                     label={"Your " + spec.dice + " roll"}
                 />
             )}
+            {manual && plan.prompts.some((prompt) => prompt.values) && (
+                <Table density="compact" hover={false}>
+                    <thead>
+                        <tr>
+                            <th>Characteristic</th>
+                            <th>D6</th>
+                            <th>Value</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {plan.prompts.map((prompt, i) => {
+                            if (!prompt.values) return null;
+                            const face = plan.rows[i + 1]?.[0] || 0;
+                            return (
+                                <tr key={i}>
+                                    <td className="align-middle">
+                                        {prompt.label}
+                                    </td>
+                                    <td>
+                                        <NativeSelect
+                                            controlSize="sm"
+                                            required
+                                            aria-label={prompt.label + " (D6)"}
+                                            value={face || ""}
+                                            disabled={frozen}
+                                            onChange={(event) =>
+                                                update(i, [
+                                                    Number(event.target.value),
+                                                ])
+                                            }
+                                        >
+                                            <option value="">—</option>
+                                            {prompt.values.map((_, index) => (
+                                                <option
+                                                    key={index}
+                                                    value={index + 1}
+                                                >
+                                                    {index + 1}
+                                                </option>
+                                            ))}
+                                        </NativeSelect>
+                                    </td>
+                                    <td className="align-middle">
+                                        <Text variant="strong">
+                                            {prompt.values[face - 1] || "—"}
+                                        </Text>
+                                    </td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </Table>
+            )}
+            {manual &&
+                plan.prompts.map((prompt, i) => {
+                    if (prompt.values) return null;
+                    const row = plan.rows[i + 1] || [];
+                    const label = prompt.label + " (" + prompt.dice + ")";
+                    return (
+                        <div key={i}>
+                            {prompt.dice === "2D6" && (
+                                <Text variant="strong">{label}</Text>
+                            )}
+                            <DiceFields
+                                dice={prompt.dice}
+                                row={row}
+                                label={label}
+                                modifier={prompt.modifier}
+                                change={(faces) => update(i, faces)}
+                                disabled={frozen}
+                            />
+                        </div>
+                    );
+                })}
         </FormSection>
     );
 }

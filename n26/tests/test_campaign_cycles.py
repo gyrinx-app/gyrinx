@@ -5848,8 +5848,9 @@ def test_record_only_action_warns_names_and_releases_cycle_use(
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("manual", [False, True])
 def test_pack_roll_applies_changes_in_order_once(
-    ended_sequence, player, client, homebrew, monkeypatch
+    ended_sequence, player, client, homebrew, monkeypatch, manual
 ):
     from n26.core.operations import operation
     from n26.library import authoring
@@ -5886,7 +5887,17 @@ def test_pack_roll_applies_changes_in_order_once(
         "Gain D3+19¢",
         "Favours owed −3",
     ]
-    rolls = iter([6, 2])
+    if manual:
+        assert page["facts"]["diceEntry"]["options"][0]["prompts"][0]["dice"] == "D3"
+        for missing in ("[[6]]", "[[6],[4]]"):
+            invalid = client.post(
+                page["commandHref"], {**page["values"], "table_dice": missing}
+            )
+            assert invalid.status_code == 422
+            held.refresh_from_db()
+            assert held.counter_value.value == 1 and gang.recompute_credits() == before
+        page["values"]["table_dice"] = "[[6],[2]]"
+    rolls = iter([] if manual else [6, 2])
     monkeypatch.setattr(Dice, "roll", lambda dice: next(rolls))
     response = client.post(page["commandHref"], page["values"])
     assert response.status_code == 200, response.content
@@ -6416,7 +6427,18 @@ def test_lead_ritual_uses_focus_and_does_not_change_dedication(
     assert "reminder" not in review["choice"]
     assert review["groups"][0]["replacement"] == "Chaos Spawn"
     before = gang.recompute_credits()
-    rolls = iter([*faces, 2, 1, 6, 3, 4, 5, 6])
+    if correct:
+        import json
+
+        extra = (
+            [2, 1, 6, 3, 4, 5, 6]
+            if result == "Unworthy"
+            else [2]
+            if result == "Heeded"
+            else []
+        )
+        page["values"]["table_dice"] = json.dumps([faces, *[[n] for n in extra]])
+    rolls = iter([] if correct else [*faces, 2, 1, 6, 3, 4, 5, 6])
     monkeypatch.setattr(Dice, "roll", lambda dice: next(rolls))
     body = page["values"]
     response = client.post(page["commandHref"], body)
