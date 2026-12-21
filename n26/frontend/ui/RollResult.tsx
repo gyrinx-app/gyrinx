@@ -44,7 +44,9 @@ export function RollResult({
     actions?: ReactNode;
 }) {
     return (
-        <section className={recipe.root}>
+        <section
+            className={modifier ? `${recipe.root} max-sm:px-3` : recipe.root}
+        >
             <span className={recipe.result}>
                 {faces?.length ? (
                     <span className={recipe.faces}>
@@ -58,15 +60,17 @@ export function RollResult({
                     </span>
                 )}
                 <span className={recipe.body}>
-                    <span className={recipe.heading}>
-                        {modifier ? (
-                            <span className="whitespace-nowrap">
-                                {total} {modifier < 0 ? "−" : "+"}{" "}
-                                {Math.abs(modifier)} = {total + modifier}
-                            </span>
-                        ) : (
-                            `Rolled ${total}`
-                        )}{" "}
+                    {modifier !== 0 && (
+                        <span className={recipe.heading}>
+                            Total {total + modifier}
+                        </span>
+                    )}
+                    <span
+                        className={
+                            modifier ? recipe.description : recipe.heading
+                        }
+                    >
+                        Rolled {total}{" "}
                         <span
                             className={`${recipe.diceLabel} whitespace-nowrap`}
                         >
@@ -75,7 +79,8 @@ export function RollResult({
                     </span>
                     {modifier !== 0 && (
                         <span className={recipe.description}>
-                            Rolled {total}
+                            Modifiers {modifier < 0 ? "−" : "+"}
+                            {Math.abs(modifier)}
                         </span>
                     )}
                     {description && (

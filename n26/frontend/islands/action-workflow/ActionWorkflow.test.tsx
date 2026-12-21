@@ -2146,6 +2146,58 @@ test("a natural roll takes priority, and changing the main dice clears condition
     ).toBe("[[6,1]]");
 });
 
+test("manual rolls separate the dice from the combined modifiers as conditions change", async () => {
+    const user = userEvent.setup();
+    render(
+        <ActionWorkflow
+            {...props}
+            fields={["table_dice", "roll_modifiers"]}
+            hiddenFields={[]}
+            values={{
+                ...props.values,
+                table_dice: "[[2,4]]",
+                roll_modifiers: "0,1,2,3",
+            }}
+            facts={{
+                ...props.facts,
+                stage: "review",
+                roll: null,
+                reviewChoice: {
+                    title: "Roll 2D6",
+                    dice: "2D6",
+                    label: "",
+                    description: "",
+                    meta: "",
+                    modifiers: [
+                        { label: "Has Chaos favour", amount: 2 },
+                        { label: "Won a battle", amount: 1 },
+                        { label: "Gained Reputation", amount: 1 },
+                        { label: "Lost Reputation", amount: -1 },
+                    ],
+                },
+                diceEntry: {
+                    dice: "2D6",
+                    submit: "Apply result",
+                    options: [
+                        { bands: [{ low: 9 }], label: "Heeded", prompts: [] },
+                    ],
+                },
+            }}
+        />,
+    );
+    const result = screen
+        .getByRole("img", { name: "A die showing 2" })
+        .closest("section")!;
+    expect(result.textContent).toContain("Rolled 6 on 2D6");
+    expect(within(result).getByText("Modifiers +3")).toBeTruthy();
+    expect(within(result).getByText("Total 9")).toBeTruthy();
+    expect(within(result).getByText("Heeded")).toBeTruthy();
+    await user.click(screen.getByRole("checkbox", { name: /Lost Reputation/ }));
+    expect(result.textContent).toContain("Rolled 6 on 2D6");
+    expect(within(result).getByText("Modifiers +4")).toBeTruthy();
+    expect(within(result).getByText("Total 10")).toBeTruthy();
+});
+
 test("manual dice require both faces and show the result before payment", async () => {
     const user = userEvent.setup();
     const { container } = render(
