@@ -14,18 +14,20 @@ from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import replace
 from typing import Protocol, TypedDict
+from urllib.parse import urlencode
 
 from django import forms
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.http import Http404, HttpResponseBadRequest
+from django.http import Http404, HttpResponseBadRequest, HttpResponseRedirect
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.defaultfilters import capfirst
 from django.urls import reverse
 from django.utils.html import escape
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_POST
 
@@ -2874,7 +2876,12 @@ def _modifier_action(request, kind, thing, act):
     if act == "compose":
         dropping = _dropped_condition(request)
         if dropping is not None:
-            return _dropping_a_condition(request, dropping, attach_to=thing)
+            return _dropping_a_condition(
+                request,
+                dropping,
+                base=reverse("authoring-detail", args=[kind, thing.pk]),
+                attach_to=thing,
+            )
         composer = ModifierComposerForm(request.POST, attach_to=thing)
         if composer.is_valid():
             try:
@@ -3347,7 +3354,8 @@ def set_profiles(request, pk):
         except ValidationError as refused:
             for said in refused.messages:
                 messages.error(request, said)
-            return redirect(f"{request.path}?weapon={weapon.pk}")
+            here = reverse("authoring-set-profiles", args=[default_set.pk])
+            return redirect(f"{here}?{urlencode({'weapon': weapon.pk})}")
         messages.success(request, f"{default_set.name} now brings {added.assignable}.")
         return redirect(back)
 
@@ -4073,26 +4081,32 @@ def _dropped_condition(request):
         return None
 
 
-def _dropping_a_condition(request, index, *, attach_to=None, editing=None):
+def _dropping_a_condition(request, index, *, base, attach_to=None, editing=None):
     """Remove a condition chip and return ``(response, form)``, with one non-null.
 
-    Redirect with the remaining form state in the query string. If that URL
-    would be too long, render the POST directly instead; reloading then restores
-    the chip count still present in the URL.
+    Redirect to ``base`` with the remaining form state in the query string. If
+    that URL would be too long, render the POST directly instead; reloading then
+    restores the chip count still present in the URL.
     """
     from n26.library.forms import ModifierComposerForm, without_condition_chip
 
     surviving = without_condition_chip(request.POST, index)
-    address = _carrying(request, surviving)
+    address = _carrying(request, surviving, base)
     if address is not None:
-        return redirect(address), None
+        if not url_has_allowed_host_and_scheme(
+            address,
+            allowed_hosts={request.get_host()},
+            require_https=request.is_secure(),
+        ):
+            address = base
+        return HttpResponseRedirect(address), None
     return None, ModifierComposerForm.carried(
         surviving, attach_to=attach_to, editing=editing
     )
 
 
-def _carrying(request, data):
-    """Encode posted composer state in this page's query string.
+def _carrying(request, data, base):
+    """Encode posted composer state in ``base``'s query string.
 
     Replace existing composer keys so removed chips do not accumulate stale
     fields. Return ``None`` when the URL would exceed the accepted length.
@@ -4104,7 +4118,7 @@ def _carrying(request, data):
     for key in data:
         if key not in _NOT_CARRIED:
             params.setlist(key, data.getlist(key))
-    address = f"{request.path}?{params.urlencode()}"
+    address = f"{base}?{params.urlencode()}"
     return address if len(address) <= MAX_CARRIED_ADDRESS else None
 
 
@@ -4297,7 +4311,12 @@ def modifier_create(request):
     if request.method == "POST":
         dropping = _dropped_condition(request)
         if dropping is not None:
-            dropped, bound = _dropping_a_condition(request, dropping, attach_to=carrier)
+            dropped, bound = _dropping_a_condition(
+                request,
+                dropping,
+                base=reverse("authoring-modifier-create"),
+                attach_to=carrier,
+            )
             if dropped is not None:
                 return dropped
         else:
@@ -4393,7 +4412,12 @@ def modifier_page(request, pk):
         # The condition row itself goes when the modifier is saved, not
         # on this click: every carrier holding this row would otherwise
         # be changed by a click that only edited a form.
-        dropped, composer = _dropping_a_condition(request, dropping, editing=modifier)
+        dropped, composer = _dropping_a_condition(
+            request,
+            dropping,
+            base=reverse("authoring-modifier", args=[pk]),
+            editing=modifier,
+        )
         if dropped is not None:
             return dropped
     elif request.method == "POST":
@@ -4867,7 +4891,7 @@ def asset_type_remove(request, pk):
                 authoring.remove_asset_type(asset_type)
         except ValidationError as refused:
             messages.error(request, " ".join(refused.messages))
-            return redirect(request.path)
+            return redirect("authoring-asset-type-remove", pk=asset_type.pk)
         messages.success(
             request, f"Removed the {said} asset type from {campaign_type}."
         )
