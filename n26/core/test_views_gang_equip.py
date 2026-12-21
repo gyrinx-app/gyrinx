@@ -298,6 +298,71 @@ class TestBuyingIntoTheStash:
         assert f"list={house_list.pk}" in response.url
         assert "section=Wargear" in response.url
 
+    def test_a_non_htmx_buy_preserves_list_section_and_owned_params(
+        self, client, tester, gang, house_list
+    ):
+        from urllib.parse import parse_qs, urlsplit
+
+        from n26.library.models import Wargear
+
+        knife = Wargear.objects.get(name="Knife")
+        client.force_login(tester)
+        response = client.post(
+            equip_url(gang, house_list),
+            {
+                "thing": key_of(knife),
+                "section": "Wargear",
+                "owned": key_of(knife),
+            },
+        )
+
+        assert response.status_code == 302
+        parsed = urlsplit(response.url)
+        assert (parsed.scheme, parsed.netloc) == ("", "")
+        assert parsed.path == reverse("n26-equip-gang", args=[gang.pk])
+        assert parse_qs(parsed.query) == {
+            "list": [str(house_list.pk)],
+            "section": ["Wargear"],
+            "owned": [key_of(knife)],
+        }
+
+    def test_equip_gang_ignores_protocol_relative_request_path(
+        self, tester, gang, house_list
+    ):
+        from urllib.parse import parse_qs, urlsplit
+
+        from django.contrib.messages.storage.fallback import FallbackStorage
+        from django.test import RequestFactory
+
+        from n26.core.views.equip import equip_gang
+        from n26.library.models import Wargear
+
+        knife = Wargear.objects.get(name="Knife")
+        request = RequestFactory().post(
+            equip_url(gang, house_list),
+            {
+                "thing": key_of(knife),
+                "section": "Wargear",
+                "owned": key_of(knife),
+            },
+        )
+        request.path = "//evil.com/equip/"
+        request.user = tester
+        request.session = {}
+        request._messages = FallbackStorage(request)
+
+        response = equip_gang(request, pk=str(gang.pk))
+
+        assert response.status_code == 302
+        parsed = urlsplit(response.url)
+        assert (parsed.scheme, parsed.netloc) == ("", "")
+        assert parsed.path == reverse("n26-equip-gang", args=[gang.pk])
+        assert parse_qs(parsed.query) == {
+            "list": [str(house_list.pk)],
+            "section": ["Wargear"],
+            "owned": [key_of(knife)],
+        }
+
     def test_the_price_typed_in_is_the_price_charged(
         self, client, tester, gang, house_list
     ):
