@@ -243,6 +243,10 @@ class Operation(models.TextChoices):
         "n26_activate_counter_history",
         "n26: activate counter history",
     )
+    PRESERVE_CONVERSION_STATS = (
+        "n26_preserve_conversion_stats",
+        "n26: restore converted fighters’ characteristics",
+    )
     REPAIR_CAMPAIGN_REPUTATION = (
         "n26_repair_campaign_reputation",
         "n26: correct campaign reputation minimums",
@@ -295,6 +299,7 @@ LOCK_KEYS = {
     Operation.INITIALISE_ACTION_ALLOWANCES: 826_020_626,
     Operation.PREVIEW_ACTION_ALLOWANCES: 826_020_630,
     Operation.REPAIR_CAMPAIGN_REPUTATION: 826_020_633,
+    Operation.PRESERVE_CONVERSION_STATS: 826_020_634,
     Operation.RESET_SPYRER_BUILT_INS: 826_020_628,
 }
 
@@ -1748,6 +1753,53 @@ register_operation(
         added=date(2026, 10, 11),
         description="Inspect existing model allowances without changing player data.",
         detail_template="admin/maintenance/n26/_action_allowance_preview_detail.html",
+    )
+)
+
+
+@task
+def preserve_conversion_stats(backfill_id, **kwargs):
+    from n26.core.conversion_repair import apply_one, find
+
+    run_per_gang(
+        backfill_id,
+        operation=Operation.PRESERVE_CONVERSION_STATS,
+        what="Converted fighter characteristics",
+        find=find,
+        apply_one=apply_one,
+        again=lambda: preserve_conversion_stats.enqueue(backfill_id=backfill_id),
+    )
+
+
+def preserve_conversion_stats_view(request):
+    from n26.core.conversion_repair import find
+
+    return _deletion_view(
+        request,
+        Operation.PRESERVE_CONVERSION_STATS,
+        find,
+        preserve_conversion_stats,
+        {
+            "noun": "repair",
+            "intro": "Restore base characteristics from recorded conversions. Keep player edits and remove overrides added by the conversion.",
+            "nothing_heading": "No repairs needed",
+            "nothing_flash": "No converted fighters need repairs.",
+            "nothing_words": "No converted fighters need repairs.",
+            "refuses_heading": "The repair cannot run",
+            "button": "Restore characteristics",
+            "confirm": "Restore base characteristics for the listed fighters?",
+        },
+    )
+
+
+register_operation(
+    MaintenanceOperation(
+        operation=Operation.PRESERVE_CONVERSION_STATS.value,
+        name=Operation.PRESERVE_CONVERSION_STATS.label,
+        added=date(2026, 12, 21),
+        description="Separate converted fighters’ original characteristics from manual edits.",
+        view=preserve_conversion_stats_view,
+        detail_template="admin/maintenance/n26/_per_gang_detail.html",
     )
 )
 
@@ -3220,6 +3272,7 @@ register_control_operation(
 #: cloudbuild.yaml) to avoid redelivery while work still holds its lock. Cloud Scheduler
 #: provisions the propagation sweep; the local backend does not run schedules.
 task_routes = [
+    N26TaskRoute(preserve_conversion_stats, ack_deadline=600),
     N26TaskRoute(repair_campaign_reputation, ack_deadline=600),
     N26TaskRoute(reset_spyrer_built_ins, ack_deadline=600),
     N26PausedTaskRoute(activate_counter_history, ack_deadline=600),

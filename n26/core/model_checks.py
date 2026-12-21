@@ -87,17 +87,18 @@ def candidates(record, config, *, folds=None):
 def characteristic(fold, stat, actor):
     from n26.core.render import _shape_of, effective_cell_value
 
-    profile = next(
-        (node.assignable for node in fold.card.all_nodes() if node.is_primary_profile),
+    primary = next(
+        (node for node in fold.card.all_nodes() if node.is_primary_profile),
         None,
     )
+    profile = primary.assignable if primary else None
     statline = getattr(profile, "statline", None)
     values = (
         {cell.statline_type_stat_id: cell.value for cell in statline.stats.all()}
         if statline
         else {}
     )
-    if profile:
+    if primary and profile:
         for column in _shape_of(profile, statline):
             if column.stat_id == stat.pk:
                 raw, _, _ = effective_cell_value(
@@ -105,6 +106,7 @@ def characteristic(fold, stat, actor):
                     values.get(column.pk, ""),
                     fold.changes_for,
                     fold.card.stat_overrides,
+                    preserved_stats=primary.preserved_stats,
                 )
                 number = stat._as_int(str(raw).rstrip('"+').lstrip("+"))
                 if number is not None:

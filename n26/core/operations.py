@@ -2086,6 +2086,7 @@ class Operation:
                     assignment=clone,
                     role=role.role,
                     converted_from_id=role.converted_from_id,
+                    preserved_stats=role.preserved_stats,
                 )
             ChosenProfileOption.objects.bulk_create(
                 [

@@ -269,9 +269,8 @@ class FighterLoreForm(forms.Form):
 def statline_override_form_for(profile):
     """Build characteristic override inputs with the authoring editor's value validation.
 
-    Use the printed characteristic as placeholder. Blank clears an override and
-    restores that printed value; owner-entered characteristic text remains unrestricted
-    beyond the shared storage and format checks.
+    Blank clears an owner edit and restores the preserved or printed base.
+    The same base supplies the placeholder and the journal entry.
     """
     from n26.library.forms import statline_form_for
 
@@ -283,6 +282,8 @@ def statline_override_form_for(profile):
     )
 
     class StatlineOverrideForm(statline_form_for(profile.statline_type)):
+        bases = printed
+
         @classmethod
         def opened_on(cls, miniature, data=None, prefix="statline"):
             """Populate only stored overrides, leaving printed-default cells blank."""
@@ -292,10 +293,18 @@ def statline_override_form_for(profile):
                     "statline_type_stat__stat"
                 )
             }
-            return cls(data, initial=initial, prefix=prefix)
+            form = cls(data, initial=initial, prefix=prefix)
+            role = getattr(miniature.membership, "profile_role", None)
+            preserved = role.preserved_stats if role else None
+            form.bases = printed.copy()
+            if preserved:
+                for cell in form.type_stats:
+                    if str(cell.pk) in preserved:
+                        form.bases[cell.field_name] = preserved[str(cell.pk)]
+            return form
 
         def cells(self, placeholders=None):
-            return super().cells(placeholders=placeholders or printed)
+            return super().cells(placeholders=placeholders or self.bases)
 
         def changes(self):
             """Return changed overrides as ``(type_stat, value, said)`` tuples.
@@ -313,13 +322,13 @@ def statline_override_form_for(profile):
                 if value == before:
                     continue
                 if not value:
-                    returns = printed.get(type_stat.field_name) or "—"
+                    returns = self.bases.get(type_stat.field_name) or "—"
                     said = (
                         f"{type_stat.short_name} {before} cleared — "
                         f"{returns} prints again"
                     )
                 else:
-                    showed = before or printed.get(type_stat.field_name) or "—"
+                    showed = before or self.bases.get(type_stat.field_name) or "—"
                     said = f"{type_stat.short_name} {showed} → {value}"
                 moved.append((type_stat, value, said[:255]))
             return moved

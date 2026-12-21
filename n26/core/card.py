@@ -61,6 +61,7 @@ class Node:
     is_profile: bool = False
     #: The one profile whose statline and type the card is drawn from.
     is_primary_profile: bool = False
+    preserved_stats: dict | None = None
     #: Gang-hosted node included on member cards so its modifiers can reach
     #: them. It contributes no member line or rating. Unlike Hidden content,
     #: its exclusion is determined by host rather than assignable kind.
@@ -146,6 +147,7 @@ def node_for(assignment):
         reason=entry.reason if entry else None,
         is_weapon_profile=assignment.weapon_profile_id is not None,
         is_profile=assignment.profile_id is not None,
+        preserved_stats=role.preserved_stats if role else None,
         is_primary_profile=(
             assignment.profile_id is not None
             and (role is None or role.role == "primary")

@@ -39,8 +39,10 @@ class ProfileRole(Base):
         "n26.Assignment", on_delete=models.CASCADE, related_name="profile_role"
     )
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.PRIMARY)
-    # A conversion grants the new profile's rules, subtypes and equipment lists.
-    # Later built-in propagation must also preserve the fighter's existing kit and XP.
+    # Raw values by statline column, before owner edits and modifiers.
+    # Null distinguishes conversions still awaiting repair from an empty base.
+    preserved_stats = models.JSONField(null=True, blank=True)
+    # Built-in propagation must preserve the converted fighter's kit and XP.
     converted_from = models.ForeignKey(
         "library.Profile",
         null=True,

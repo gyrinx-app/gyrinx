@@ -2085,9 +2085,17 @@ SET_BY_THE_OWNER = Provenance(source="the owner")
 
 
 def effective_cell_value(
-    column, stored, changes_for, stat_overrides, *, weapon_profile=False
+    column,
+    stored,
+    changes_for,
+    stat_overrides,
+    *,
+    preserved_stats=None,
+    weapon_profile=False,
 ):
     """Return a characteristic after the owner's override and effective modifiers."""
+    if preserved_stats:
+        stored = preserved_stats.get(str(column.pk), stored)
     hand_set = stat_overrides.get(column.pk, "")
     changes = changes_for(column.stat.field_name) if changes_for else []
     raw, sources, held_at = apply_changes(
@@ -2098,7 +2106,9 @@ def effective_cell_value(
     return raw, sources, held_at
 
 
-def build_statline(owner, changes_for=None, stat_overrides=None):
+def build_statline(
+    owner, changes_for=None, stat_overrides=None, *, preserved_stats=None
+):
     """Format characteristic cells in the statline type's full display order.
 
     Pad missing values with dashes so remaining cells stay under their headings.
@@ -2107,7 +2117,7 @@ def build_statline(owner, changes_for=None, stat_overrides=None):
     """
     statline = getattr(owner, "statline", None) if owner is not None else None
     stat_overrides = stat_overrides or {}
-    if statline is None and not stat_overrides:
+    if statline is None and not stat_overrides and not preserved_stats:
         return Statline()
 
     stored = (
@@ -2123,6 +2133,7 @@ def build_statline(owner, changes_for=None, stat_overrides=None):
             stored.get(type_stat.pk, ""),
             changes_for,
             stat_overrides,
+            preserved_stats=preserved_stats,
             weapon_profile=isinstance(owner, WeaponProfile),
         )
         cells.append(
@@ -2811,6 +2822,7 @@ def card_to_model_card(
     names of pets created by those assignments or their descendants.
     """
     primary = None
+    preserved_stats = None
     brought_in = brought_in or {}
     equipment, weapons = [], []
     #: Weapon lines by their node's key, so a question a weapon brought
@@ -3084,6 +3096,7 @@ def card_to_model_card(
             # Legacy profiles affect the card but have no equipment display line.
             if node.is_primary_profile:
                 primary = thing
+                preserved_stats = node.preserved_stats
         else:
             line = AssignableLine(
                 name=node.name,
@@ -3229,6 +3242,7 @@ def card_to_model_card(
         statline=(
             build_statline(
                 primary,
+                preserved_stats=preserved_stats,
                 changes_for=computed.changes_for if computed else None,
                 stat_overrides=stat_overrides,
             )
