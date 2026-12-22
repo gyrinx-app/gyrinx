@@ -18,6 +18,7 @@ class Chapter:
     reputation: str = ""
     edition: str = ""
     variant: str = ""
+    record_note: str = ""
 
 
 # Only compare explicitly recognised names. A custom gang type or piece of kit
@@ -125,12 +126,13 @@ def rivalry(years):
         "feud",
         "Mortal enemy",
         theirs,
-        f"{ours} faced them in {len(games)} recorded head-to-head battles. Your record was {score['win']} won, {score['loss']} lost and {score['draw']} drawn.",
+        f"{ours} faced {theirs} in {len(games)} recorded head-to-head battles. Your record was {score['win']} won, {score['loss']} lost and {score['draw']} drawn.",
         {"gang": ours, "rival": theirs, "wins": score["win"], "losses": score["loss"]},
         tuple((day.strftime("%d %b"), outcome.title()) for day, outcome in games[-3:]),
         "The regular",
         edition,
         "comeback" if comeback else "feud",
+        record_note=f"{len(games)} battles",
     )
 
 
@@ -145,9 +147,17 @@ def transition(old, new):
             variant, fields, title = "change", {"before": a, "after": b}, "The defector"
     elif before["weapon"] == after["weapon"] and before["weapon"] in WEAPONS.values():
         variant, fields, title = "habit", {"weapon": before["weapon"]}, "Old habits"
-    detail = "Your first gangs and favourite choices in each edition."
+    detail = "Your records span both N23 and N26."
+    if variant == "loyal":
+        rosters = sorted(old.rosters + new.rosters)
+        if all(house_name(h) == a for _, _, h in rosters):
+            detail = f"From {rosters[0][1]} to {rosters[-1][1]}, every gang you founded flew {a} colours."
+        else:
+            detail = f"{a} was your first choice in both editions, with {old.houses[a]} gangs in N23 and {new.houses[a]} in N26."
+    elif variant == "change":
+        detail = f"Your favourite House changed from {a} in N23 to {b} in N26."
     if before["weapon"] == after["weapon"] and before["weapon"] in WEAPONS.values():
-        detail = f"Same signature weapon in both editions. The {before['weapon']}."
+        detail += f" Your signature weapon stayed the same too. The {before['weapon']}."
     return Chapter(
         "bridge",
         "Changing of the guard",
@@ -156,12 +166,19 @@ def transition(old, new):
         fields,
         reputation=title if variant != "bridge" else "",
         variant=variant,
+        record_note=f"{a} → {b}"
+        if variant == "change"
+        else a
+        if variant == "loyal"
+        else "",
     )
 
 
 def chapters(years):
     rosters = sorted(
-        (day, y.edition, name) for y in years for day, name, _ in y.rosters
+        (day, y.edition, name, house_name(h))
+        for y in years
+        for day, name, h in y.rosters
     )
     houses = Counter()
     weapons = Counter()
@@ -179,28 +196,35 @@ def chapters(years):
             weapons[key] += count
     house = favourite(houses)
     if rosters:
-        _, edition, first = rosters[0]
+        founded, edition, first, first_house = rosters[0]
         yield Chapter(
             "scribe",
             "The muster",
             first,
-            "Your first gang record of the year.",
-            {"list": first, "house": house or "—", "lists": len(rosters)},
+            f"On {timezone.localdate(founded):%d %B}, you founded {first} with {first_house}."
+            + (
+                f" That was the first of {len(rosters)} gangs this year."
+                if len(rosters) > 1
+                else ""
+            ),
+            {"list": first, "house": first_house, "lists": len(rosters)},
             tuple(
                 (timezone.localdate(day).strftime("%d %b"), f"{name} · {ed}")
-                for day, ed, name in rosters[:3]
+                for day, ed, name, _ in rosters[1:4]
             ),
             "The recruiter",
             edition,
+            record_note=timezone.localdate(founded).strftime("%d %b"),
         )
     if house and houses[house] >= 2:
         yield Chapter(
             "house",
             "Your allegiance",
             house,
-            f"You chose them for {houses[house]} of your {len(rosters)} gang records.",
+            f"You chose {house} for {houses[house]} of your {len(rosters)} new gangs.",
             {"house": house},
             reputation="The loyalist",
+            record_note=f"{houses[house]} of {len(rosters)} gangs",
         )
     weapon = favourite(weapons)
     if weapon and weapons[weapon] >= 2:
@@ -208,9 +232,10 @@ def chapters(years):
             "armoury",
             "Signature weapon",
             weapon,
-            f"You armed {weapons[weapon]} different fighters with this weapon.",
+            f"You armed {weapons[weapon]} different fighters with the {weapon}.",
             {"weapon": weapon, "fighters": weapons[weapon]},
             reputation="The collector",
+            record_note=f"{weapons[weapon]} fighters",
         )
     if len(years) == 2:
         yield transition(*years)

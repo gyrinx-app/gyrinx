@@ -19,6 +19,22 @@ from gyrinx.wrapped import chapters
 from n23.core.wrapped import observations as classic_year
 from n26.wrapped import observations as modern_year
 
+# Keep the question visible independently of the timed, in-character transmission.
+QUESTIONS = {
+    "scribe": "Which gang did you create first this year?",
+    "house": "Which House did you choose most often when starting a gang?",
+    "armoury": "Which weapon did you give to the most fighters?",
+    "bridge": "What changed between your N23 and N26 gangs, and what stayed the same?",
+    "fighter": "Which fighter earned the most advancements this year?",
+    "veteran": "Which fighter survived the most lasting injuries this year?",
+    "feud": "Which rival did one of your gangs face most often in head-to-head battles?",
+    "memorial": "Who did your gangs lose this year?",
+    "campaign": "How many battles did your gangs finish with a win, loss or draw?",
+    "post": "How often did your gangs visit the Trading Post, and what did they spend on the gear they kept?",
+    "purchase": "Which weapon or piece of wargear still on your books cost the most?",
+    "roll": "When did every die come up six in a campaign roll?",
+}
+
 
 @never_cache
 @login_required
@@ -56,8 +72,10 @@ def wrapped(request, year):
     both = len(years) == 2
     edition = " + ".join(y.edition for y in years)
     bridge = next((c for c in stories if c.art == "bridge"), None)
-    reputation = (bridge and bridge.reputation) or next(
-        (c.reputation for c in reversed(stories) if c.reputation), ""
+    award = (
+        bridge
+        if bridge and bridge.reputation
+        else next((c for c in reversed(stories) if c.reputation), None)
     )
     loyal = bridge and bridge.variant == "loyal"
     totals = [
@@ -86,7 +104,8 @@ def wrapped(request, year):
             else "core:lists-new"
         ),
         "player": username,
-        "reputation": reputation,
+        "reputation": award.reputation if award else "",
+        "reason": award.detail if award else "",
         "totals": [[label, value] for label, value in totals if value],
         "opening": transmission(
             "both" if both else "cover" if years else "empty", player=username
@@ -107,6 +126,8 @@ def wrapped(request, year):
                 "image": artwork(c.art),
                 "edition": c.edition,
                 "title": c.title,
+                "question": QUESTIONS[c.art],
+                "recordNote": c.record_note,
                 "headline": c.headline,
                 "detail": c.detail,
                 "entries": c.entries,
@@ -115,6 +136,14 @@ def wrapped(request, year):
             for c in stories
         ],
     }
+    # N23 stores its theme in a cookie. The platform and N26 use local storage.
+    theme = request.COOKIES.get("theme") if remembered_edition(request) != N26 else None
     return render(
-        request, "platform/wrapped.html", {"file": props, "chapters": stories}
+        request,
+        "platform/wrapped.html",
+        {
+            "file": props,
+            "chapters": stories,
+            "theme": theme if theme in ("light", "dark", "auto") else "",
+        },
     )

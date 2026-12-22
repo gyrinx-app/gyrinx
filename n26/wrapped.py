@@ -166,6 +166,7 @@ def _equipment(result, gangs, fighters, year):
                 item,
                 f"{gang} paid {cost} credits. Your most expensive weapon or piece of wargear still on the books.",
                 {"item": item, "credits": cost},
+                record_note=f"{cost} credits",
                 edition="N26",
             )
         )
@@ -189,6 +190,7 @@ def _equipment(result, gangs, fighters, year):
                 f"{count} visit" + ("s" if count != 1 else ""),
                 f"Your gangs spent {paid} credits on items they still hold from those visits.",
                 {"visits": count},
+                record_note=f"{paid} credits",
                 edition="N26",
             )
         )
@@ -224,6 +226,7 @@ def _fighters(result, events, fighters, year):
                 reputation="The mentor",
                 edition="N26",
                 variant="progress",
+                record_note=f"{count} advancement" + ("s" if count != 1 else ""),
             )
         )
     injuries = Assignment.objects.filter(
@@ -253,6 +256,7 @@ def _fighters(result, events, fighters, year):
                 name,
                 f"{count} lasting injuries from this year still on the books of {gang}.",
                 {"fighter": name, "gang": gang, "injuries": count},
+                record_note=f"{count} lasting injuries",
                 edition="N26",
             )
         )

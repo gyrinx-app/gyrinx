@@ -12,6 +12,7 @@ const file: WrappedProps = {
     player: "Ash",
     edition: "N23 + N26",
     reputation: "The loyalist",
+    reason: "Escher led in both editions.",
     totals: [["Battles fought", 1]],
     cover: "cover.webp",
     cat: "cat.webp",
@@ -32,6 +33,8 @@ const file: WrappedProps = {
             edition: "",
             image: "bridge.webp",
             title: "Changing of the guard",
+            question: "What changed between editions?",
+            recordNote: "Escher",
             headline: "The loyalist",
             detail: "Same House.",
             entries: [],
@@ -54,6 +57,7 @@ afterEach(() => {
 
 it("introduces the comparison before revealing the table", () => {
     render(<Wrapped {...file} />);
+    expect(screen.getByText("What changed between editions?")).toBeTruthy();
     expect(screen.getByText(/Checking your allegiance/)).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
     act(() => {
@@ -63,6 +67,7 @@ it("introduces the comparison before revealing the table", () => {
     act(() => {
         vi.advanceTimersByTime(1);
     });
+    expect(screen.getByText("What changed between editions?")).toBeTruthy();
     expect(screen.getAllByText("Escher")).toHaveLength(2);
 });
 
@@ -90,6 +95,8 @@ it("allows an immediate reveal and follows history to the record", () => {
     expect(screen.getByRole("table")).toBeTruthy();
     window.history.replaceState(null, "", "#record");
     fireEvent(window, new HashChangeEvent("hashchange"));
+    expect(screen.getByText("Escher led in both editions.")).toBeTruthy();
+    expect(screen.getByText("Escher")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Print record" })).toBeTruthy();
 });
 

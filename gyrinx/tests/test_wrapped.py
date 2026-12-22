@@ -73,6 +73,7 @@ def test_wrapped_counts_fighters_once_and_excludes_campaign_copies(
     response = client.get(url)
     assert "Saints &lt;script&gt;" in response.text
     assert len(response.context["chapters"]) == 1
+    assert "Which gang did you create first this year?" in response.text
     ListFighterEquipmentAssignment.objects.create(
         list_fighter=make_list_fighter(g, "Nines"), content_equipment=weapon
     )
@@ -107,6 +108,7 @@ def test_wrapped_campaign_awards_and_deaths(
         "In memoriam",
     ]
     assert "7 XP" in chapters[0].detail
+    assert chapters[0].record_note == "2 advancements · 7 XP"
     assert chapters[1].headline == "Mercy"
     assert chapters[2].detail == "Jack"
 
@@ -276,6 +278,8 @@ def test_mixed_and_modern_wrapped(
     both = client.get(url)
     assert both.context["file"]["edition"] == "N23 + N26"
     assert both.context["file"]["reputation"] == "The loyalist"
+    for name in ("Escher", "Old Blood", "The New Blood"):
+        assert name in both.context["file"]["reason"]
     assert [row["first"] for row in both.context["file"]["comparison"]] == [
         "Old Blood",
         "The New Blood",
@@ -289,3 +293,25 @@ def test_mixed_and_modern_wrapped(
         client.get(reverse("wrapped", args=[timezone.localdate().year + 1])).status_code
         == 404
     )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "edition, choice, expected",
+    [
+        ("n23", "light", "light"),
+        ("n23", "dark", "dark"),
+        ("n23", "auto", "auto"),
+        ("n26", "dark", ""),
+        ("n23", "invalid", ""),
+    ],
+)
+def test_wrapped_uses_the_active_editions_theme(
+    wrapped_enabled, client, user, edition, choice, expected
+):
+    client.force_login(user)
+    client.cookies["edition"] = edition
+    client.cookies["theme"] = choice
+    response = client.get(reverse("wrapped", args=[timezone.localdate().year]))
+    assert f'data-theme="{expected}"' in response.text
+    assert ('localStorage.getItem("theme")' in response.text) == (expected == "")

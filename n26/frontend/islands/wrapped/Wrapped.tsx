@@ -8,6 +8,8 @@ type Chapter = {
     edition: string;
     image: string;
     title: string;
+    question: string;
+    recordNote: string;
     headline: string;
     detail: string;
     entries: [string, string][];
@@ -30,6 +32,7 @@ export type WrappedProps = {
     player: string;
     edition: string;
     reputation: string;
+    reason: string;
     totals: [string, number][];
     cover: string;
     cat: string;
@@ -132,14 +135,14 @@ function Page({ file, index }: { file: WrappedProps; index: number }) {
         sheet.current?.focus({ preventScroll: true });
         window.scrollTo(0, 0);
     }, []);
+    // Allow time to take in the illustration, then read at 150 words per minute.
+    const words = message.intro.trim().split(/\s+/).length;
+    const delay = Math.max(8000, 1200 + words * 400);
     useEffect(() => {
         if (!waiting) return;
-        // Allow time to take in the illustration, then read at 150 words per minute.
-        const words = message.intro.trim().split(/\s+/).length;
-        const delay = Math.max(8000, 1200 + words * 400);
         const timer = window.setTimeout(() => setWaiting(false), delay);
         return () => window.clearTimeout(timer);
-    }, [message.intro, waiting]);
+    }, [delay, waiting]);
     const previous = chapters[index - 1]?.id ?? "contents";
     const next = chapters[index + 1];
     const badge = chapter?.edition || file.edition;
@@ -163,6 +166,13 @@ function Page({ file, index }: { file: WrappedProps; index: number }) {
                     ← Home
                 </a>
                 <div className="vox">
+                    {waiting && (
+                        <span
+                            aria-hidden="true"
+                            className="reception"
+                            style={{ animationDuration: delay + "ms" }}
+                        />
+                    )}
                     <Signal />
                     <b>
                         ++ Gyrinx transmission ++
@@ -194,6 +204,7 @@ function Page({ file, index }: { file: WrappedProps; index: number }) {
                     {chapter ? (
                         <>
                             <SectionHeading level={2}>{title}</SectionHeading>
+                            <p className="question">{chapter.question}</p>
                             {!waiting && (
                                 <div className="result">
                                     <SectionHeading level={3}>
@@ -232,6 +243,9 @@ function Page({ file, index }: { file: WrappedProps; index: number }) {
                                 {file.reputation && player + " · "}
                                 {year}
                             </p>
+                            {file.reason && (
+                                <p className="reason">{file.reason}</p>
+                            )}
                             <dl>
                                 {!chapters.length &&
                                     file.totals.map(([label, value]) => (
@@ -249,6 +263,11 @@ function Page({ file, index }: { file: WrappedProps; index: number }) {
                                             {c.art === "memorial"
                                                 ? c.detail
                                                 : c.headline}
+                                            {c.recordNote && (
+                                                <span className="record-note">
+                                                    {c.recordNote}
+                                                </span>
+                                            )}
                                         </dd>
                                     </div>
                                 ))}

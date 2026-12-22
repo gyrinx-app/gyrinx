@@ -163,6 +163,7 @@ def _advancements(fighters, year):
                 for a in reversed(recent)
             ),
             "The mentor",
+            record_note=f"{leader['total']} {noun} · {leader['xp']} XP",
         )
 
 
@@ -196,6 +197,7 @@ def _injuries(fighters, year):
                 .order_by("date_received", "id")
                 .values_list("date_received", "injury__name")[:3]
             ),
+            record_note=f"{veteran['total']} lasting injuries",
         )
 
 

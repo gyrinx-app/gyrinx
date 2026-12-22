@@ -1,9 +1,12 @@
 {% load static react %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="{{ theme }}">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+        {% if not theme %}
+            <c-ui.mode-toggle.head storage_key="theme" default="system" />
+        {% endif %}
         <link rel="stylesheet" href="https://use.typekit.net/rso6ezl.css">
         <title>Gyrinx Wrapped · {{ file.year }}</title>
         <link rel="stylesheet" href="{% static 'core/css/wrapped.css' %}">
@@ -20,6 +23,7 @@
                 {% for chapter in file.chapters %}
                     <article id="{{ chapter.id }}" class="copy">
                         <h2>{{ chapter.title }} {{ chapter.edition }}</h2>
+                        <p class="question">{{ chapter.question }}</p>
                         <p>{{ chapter.transmission.intro }}</p>
                         <h3>{{ chapter.headline }}</h3>
                         <p>{{ chapter.detail }}</p>
@@ -30,7 +34,11 @@
                         <p>{{ chapter.transmission.message }}</p>
                     </article>
                 {% endfor %}
-                {% if not file.edition %}
+                {% if file.edition %}
+                    <h2>{{ file.reputation|default:"Your record" }}</h2>
+                    <p>{{ file.reason }}</p>
+                    <p>{{ file.closing.message }}</p>
+                {% else %}
                     <a href="{{ file.create }}">Create a gang →</a>
                 {% endif %}
                 <a href="{{ file.alternate }}">{{ file.other }} file</a>
