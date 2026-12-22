@@ -37,7 +37,7 @@ build on the same loopback port after stopping the development server.
   Mark as changes only the current card's local status.
 - Click a camera to choose an image, resize the 4:5 crop and apply it. Cancel
   preserves the card. Applying restores focus to the new portrait button.
-  The camera inherits the header foreground in both themes, and camera/photo buttons share the same inset keyboard-focus outline. Invalid files and files above 10 MB show a recoverable error. Cropped JPEGs
+  The camera uses contrasting body text on the striped portrait area in both themes, and camera/photo buttons share the same inset keyboard-focus outline. Invalid files and files above 10 MB show a recoverable error. Cropped JPEGs
   are capped at 1600px. Blob URLs are revoked on unmount.
 
 All sample names, profiles, equipment and actions are display fixtures, not a
@@ -114,9 +114,9 @@ This draft does not change production templates, dependencies, APIs or routes.
 ### Theme consistency follow-up
 
 The light and dark cards share the same components, geometry, focus rules and
-rating layout. Theme tokens select their surfaces and rating foregrounds. The
-light-mode camera uses the white header foreground against the black nameplate
-backing. Superseded classic-card positioning, statline defaults, duplicate dark
+rating layout. Theme tokens select their surfaces and rating foregrounds. Both nameplates stop at the portrait boundary, exposing the same continuous
+stripe layer beneath empty portraits. The camera uses contrasting body text
+in each theme. Rating fills overlap the nameplate by 1px to avoid a seam. Superseded classic-card positioning, statline defaults, duplicate dark
 selectors and gang-page-only styles have been removed. Regression checks cover
 every placeholder across the palette and both themes, including phone widths
 and keyboard focus.

@@ -129,14 +129,15 @@ try {
                 .locator(".gang-portrait-placeholder")
                 .evaluateAll((buttons) =>
                     buttons.map((button) => {
-                        const header = button.closest("header"),
-                            box = button.getBoundingClientRect(),
+                        const box = button.getBoundingClientRect(),
                             icon = button
                                 .querySelector("svg")
                                 .getBoundingClientRect();
                         return {
                             ink: getComputedStyle(button).color,
-                            headerInk: getComputedStyle(header).color,
+                            surfaceInk: getComputedStyle(
+                                button.closest("article"),
+                            ).color,
                             centred:
                                 Math.abs(
                                     box.x +
@@ -163,10 +164,10 @@ try {
                     placeholders.every(
                         (button) =>
                             button.visible &&
-                            button.ink === button.headerInk &&
+                            button.ink === button.surfaceInk &&
                             button.centred < 1,
                     ),
-                "Camera placeholders stay visible and centred with the header foreground in both themes.",
+                "Camera placeholders use contrasting body ink on the shared striped surface in both themes.",
             );
             if (dark) assert.equal(style.stat, style.header);
             assert(
@@ -179,6 +180,13 @@ try {
                 colour,
             );
         }
+        assert.equal(
+            await rook
+                .locator("header")
+                .evaluate((el) => getComputedStyle(el, "::before").right),
+            "64px",
+            "Both nameplates stop at the portrait boundary, exposing one continuous stripe surface.",
+        );
         await picker.selectOption("sky");
         await page.keyboard.press("Tab");
         await camera.focus();
