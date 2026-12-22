@@ -74,13 +74,13 @@ def _campaign_budget_notice(request, gang):
     dismiss_signature = json.dumps(sheet_changes.budget_signature(gang, membership))
     if gang.credits_unlimited:
         budget = membership.campaign.budget
-        lead = "Set a budget to track the gang’s credits."
+        lead = "Set a budget to manage credits in the stash and track campaign income."
         if budget is not None:
             remaining = budget - gang.rating - gang.stash_rating
-            lead = (
-                f"After paying for the roster and stash, the gang would have {remaining}¢ left."
+            lead += (
+                f" After paying for the roster and stash, the gang would have {remaining}¢ left."
                 if remaining >= 0
-                else f"The roster and stash are {-remaining}¢ over the {budget}¢ campaign budget."
+                else f" The roster and stash are {-remaining}¢ over the {budget}¢ campaign budget."
             )
         return CampaignBudgetNotice(
             "Unlimited credits",
