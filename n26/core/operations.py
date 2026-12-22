@@ -848,8 +848,8 @@ class Operation:
         """Join a campaign and record its types as granted gang assignments.
 
         A second active campaign raises ``AlreadyInACampaign``. Rejoining the
-        same campaign returns the existing membership. Campaign budgets provide
-        information and do not block joining.
+        same campaign returns the existing membership. An unlimited gang adopts
+        the campaign budget if it covers the roster and stash.
 
         The membership records both the campaign type and additions carriers.
         Their built-ins arrive through normal reconciliation. The join event
@@ -876,6 +876,8 @@ class Operation:
         # The join and subsequent grant events must name this campaign.
         self._campaign = campaign
         self.event(None, LedgerEvent.Kind.JOINED_CAMPAIGN, request_key=request_key)
+        if gang.credits_unlimited and campaign.budget is not None:
+            self.set_budget(campaign.budget, on_join=True)
         membership.type_carrier = self._carry(campaign.campaign_type)
         membership.additions_carrier = self._carry(campaign.additions)
         membership.save(update_fields=["type_carrier", "additions_carrier", "modified"])
@@ -1154,12 +1156,17 @@ class Operation:
         return gang
 
     def set_budget(
-        self, credits: int | None, *, request_key: UUID | None = None
+        self,
+        credits: int | None,
+        *,
+        request_key: UUID | None = None,
+        on_join: bool = False,
     ) -> Gang:
         """Change the gang's credit budget and journal both values.
 
         ``credits=None`` means unlimited. Settlement recomputes the remaining
-        balance and rejects a budget below existing spending.
+        balance and rejects a budget below existing spending. When joining,
+        keep unlimited credits if the campaign budget cannot cover the gang.
 
         When setting a budget on an unlimited-budget gang, adjust recorded spend
         to current wealth so sold or deleted possessions do not consume the new
@@ -1177,6 +1184,8 @@ class Operation:
             held = gang.recompute_rating() + (
                 stash.recompute_rating() if stash is not None else 0
             )
+            if on_join and held > credits:
+                return gang
             opening = held - total_spent(gang)
         gang.starting_credits = credits
         gang.save(update_fields=["starting_credits", "modified"])

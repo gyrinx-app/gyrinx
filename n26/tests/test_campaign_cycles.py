@@ -1552,6 +1552,23 @@ class TestPhaseCredits:
             before = cycles.load(campaign)
         return before
 
+    def test_new_budget_precedes_automatic_phase_credits(
+        self, post_cycle_flag, downtime, campaign, owner, player, gang_type
+    ):
+        from n26.core.models import PhaseCreditReceipt
+
+        gang = found_gang("Ash choir", gang_type, owner=player)
+        with campaign_operation(campaign, actor=owner) as op:
+            op.set_budget(1000)
+            op.add_gang(gang)
+            op.add_gang(gang)
+        gang.refresh_from_db()
+        receipt = PhaseCreditReceipt.objects.get(gang=gang)
+        assert receipt.method == "automatic"
+        assert receipt.payment.credits_delta < 0
+        assert gang.credits == 1000 - receipt.payment.credits_delta
+        assert_reconciled(gang)
+
     def test_join_during_downtime_then_collect_afterwards_once(
         self, downtime, campaign, owner, player, gang_type, client, endpoint_result
     ):

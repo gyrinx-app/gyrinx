@@ -32,13 +32,14 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture
 def crew(campaign_type, gang_type, make_profile):
     owner = User.objects.create_user("crew")
-    campaign = found_campaign("Canal Ward", campaign_type, owner=owner, budget=400)
+    campaign = found_campaign("Canal Ward", campaign_type, owner=owner)
     gang = found_gang("Engineers", gang_type, owner=owner)
     profile = make_profile("Driver", price=80)
     one = hire(gang, profile, "Kitt", paid=80)
     two = hire(gang, profile, "Sal", paid=80)
     with campaign_operation(campaign, actor=owner) as op:
         op.add_gang(gang)
+        op.set_budget(400)
     with operation(gang, actor=owner) as op:
         op.set_status(one, Status.RECOVERY)
         op.set_status(two, Status.RECOVERY)
@@ -138,7 +139,9 @@ def test_applying_a_budget_requires_the_reviewed_membership_and_figures(crew, ch
     elif change == "rejoin":
         with campaign_operation(campaign, actor=owner) as op:
             op.remove_gang(changes.active_campaign_membership(gang))
+            op.set_budget(None)
             op.add_gang(gang)
+            op.set_budget(400)
     elif change == "value":
         with operation(gang, actor=owner) as op:
             op.set_status(one, Status.DEAD)

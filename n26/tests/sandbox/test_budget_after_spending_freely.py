@@ -162,6 +162,8 @@ class TestTheCampaignBudget:
     ):
         with campaign_operation(campaign, actor=owner) as op:
             op.add_gang(deleted)
+        deleted.refresh_from_db()
+        assert deleted.starting_credits == deleted.credits == 1000
         response = client.post(reverse("n26-use-campaign-budget", args=[deleted.pk]))
         assert response.url == reverse("n26-gang", args=[deleted.pk])
         deleted.refresh_from_db()
