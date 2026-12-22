@@ -10,5 +10,9 @@
                 </div>
             {% endfor %}
         </div>
+        {% if wrapped_year %}
+            <a class="underline"
+               href="{% url 'core:wrapped' %}?year={{ wrapped_year }}">Your N23 Wrapped · {{ wrapped_year }} →</a>
+        {% endif %}
     </c-n26.section>
 {% endblock content %}

@@ -1,0 +1,356 @@
+$ink: #1c2724;
+$rust: #8b3020;
+$paper: #f5eedf;
+$phosphor: #ebe4a8;
+* {
+    box-sizing: border-box;
+}
+body {
+    margin: 0;
+    color: $ink;
+    background: $paper;
+    font:
+        1rem/1.45 "mynor-variable",
+        system-ui,
+        sans-serif;
+    overflow-wrap: anywhere;
+}
+
+a {
+    color: inherit;
+    text-decoration: none;
+}
+a:hover {
+    text-decoration: underline;
+}
+a:focus-visible,
+button:focus-visible {
+    outline: 3px solid #bd6315;
+    outline-offset: 3px;
+}
+section {
+    position: relative;
+    min-height: 100svh;
+    display: grid;
+    grid-template-rows: auto 1fr;
+}
+.plate {
+    isolation: isolate;
+    position: relative;
+    background: #121616;
+    display: flex;
+    align-items: end;
+    min-height: clamp(23rem, 55svh, 42rem);
+    padding: clamp(1rem, 3vw, 3rem);
+    img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center top;
+        z-index: -2;
+    }
+    &::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background: linear-gradient(
+            transparent calc(100% - 225px),
+            rgba(8, 10, 10, 0.95) 100%
+        );
+    }
+}
+#contents .plate img {
+    object-position: 84% 42%;
+}
+.exit {
+    position: absolute;
+    top: 1.25rem;
+    left: 1.25rem;
+    color: $paper;
+    background: #0f1514e6;
+    padding: 0.65rem 1rem;
+}
+.vox {
+    width: 100%;
+    border: 1px solid #eae6b284;
+    padding: clamp(0.85rem, 2vw, 2rem);
+    background:
+        repeating-linear-gradient(transparent 0 3px, #12151436 3px 4px),
+        #121815cc;
+    color: $phosphor;
+    font:
+        clamp(0.91rem, 1.3vw, 1.22rem)/1.42 ui-monospace,
+        Menlo,
+        monospace;
+    svg {
+        width: 2.15rem;
+        height: 2.6rem;
+        float: right;
+        margin-left: 0.6rem;
+    }
+    b {
+        display: block;
+        font:
+            bold 0.82em/1.3 ui-monospace,
+            monospace;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+    }
+    p {
+        margin: 1em 0 0;
+    }
+}
+.paper {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 1.4rem 6vw 1.8rem;
+    background:
+        radial-gradient(ellipse at 80% 30%, #fffdf7a6, transparent 74%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.45' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23726547' opacity='.14' filter='url(%23n)' d='M0 0h160v160H0z'/%3E%3C/svg%3E"),
+        $paper;
+    box-shadow: inset 0 0 65px #77461412;
+}
+header,
+footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+header,
+h2,
+small,
+.exit {
+    font:
+        bold 0.77rem/1.4 system-ui,
+        sans-serif;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+}
+header {
+    border-bottom: 3px double currentColor;
+    padding-bottom: 0.75rem;
+}
+.copy {
+    margin: 2rem 0;
+}
+h1,
+h3 {
+    font:
+        890 11vw/0.97 "mynor-variable",
+        sans-serif;
+    letter-spacing: -0.035em;
+    margin: 0;
+}
+h1 em {
+    margin-left: 0.08em;
+    color: $rust;
+    font-style: normal;
+}
+h2 {
+    color: $rust;
+    margin: 0 0 1rem;
+}
+h3 {
+    font-size: clamp(3rem, 10vw, 7rem);
+}
+.copy p {
+    font-size: clamp(1.05rem, 1.6vw, 1.48rem);
+    max-width: 37ch;
+    margin: 1.3em 0 0;
+}
+.copy .subject,
+.copy .note {
+    font-size: 1rem;
+    max-width: none;
+}
+nav,
+dl {
+    margin: 2rem 0 0;
+}
+nav a,
+dl div {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    border-bottom: 1px solid #1c272438;
+    padding: 0.6rem 0;
+}
+nav a:hover {
+    color: $rust;
+}
+small {
+    color: $rust;
+}
+nav a::after {
+    content: "↗";
+    margin-left: auto;
+}
+dt {
+    font-weight: bold;
+}
+section[id^="entry"] dt {
+    white-space: nowrap;
+    font:
+        1rem ui-monospace,
+        Menlo,
+        monospace;
+    color: $rust;
+}
+section[id^="entry"] dl {
+    margin-top: 1.25rem;
+}
+section[id^="entry"] dl div {
+    padding: 0.36rem 0;
+}
+@media (max-width: 51.99rem) {
+    section[id^="entry"] .plate {
+        min-height: 43svh;
+    }
+    .copy {
+        margin: 1.4rem 0;
+    }
+}
+dd {
+    margin: 0;
+    text-align: right;
+}
+dl div {
+    justify-content: space-between;
+}
+footer {
+    font-weight: bold;
+}
+footer a {
+    padding: 0.8rem 0;
+}
+.next {
+    background: $ink;
+    color: $paper;
+    border: 0;
+    padding: 0.85rem 1.5rem;
+    font: inherit;
+    cursor: pointer;
+    margin-left: auto;
+}
+.next:hover {
+    background: $rust;
+}
+@media (min-width: 52rem) {
+    section {
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: 1fr;
+    }
+    .paper {
+        padding: clamp(2rem, 5vh, 4rem) 5vw;
+    }
+    h1 {
+        font-size: min(5vw, 8.5rem);
+    }
+    h3 {
+        font-size: min(6.5vw, 7rem);
+    }
+    nav a {
+        font-size: 1.1rem;
+    }
+}
+@media print {
+    section:not(#record),
+    .plate,
+    footer {
+        display: none;
+    }
+    #record {
+        display: block;
+        min-height: 0;
+        .plate {
+            display: block;
+            min-height: 0;
+            height: 56mm;
+            margin-bottom: 7mm;
+        }
+        img {
+            object-position: center 10%;
+        }
+        .vox,
+        .plate::before,
+        .note span {
+            display: none;
+        }
+        h3 {
+            font-size: 46pt;
+        }
+        .copy {
+            margin: 6mm 0;
+        }
+    }
+    .paper {
+        background: white;
+        box-shadow: none;
+        padding: 0;
+    }
+    dl div {
+        break-inside: avoid;
+    }
+}
+.vox svg {
+    color: #f7af08;
+}
+#record img {
+    object-position: 42% top;
+}
+.feud img {
+    object-position: center 23%;
+}
+@media screen {
+    section[hidden],
+    .enhanced .intro,
+    .receiving .result,
+    .receiving .message,
+    .receiving a.next {
+        display: none;
+    }
+    .enhanced .receiving .intro {
+        display: block;
+    }
+    .receiving h2 {
+        font-size: clamp(2rem, 5vw, 5rem);
+        letter-spacing: normal;
+        text-transform: none;
+        color: $ink;
+    }
+    .plate {
+        padding-top: clamp(12rem, 52vw, 24rem);
+    }
+    .feud .plate {
+        padding-top: clamp(13rem, 65vw, 28rem);
+    }
+}
+@media screen and (min-width: 52rem) {
+    .plate {
+        padding-top: 30vw;
+    }
+    .feud .plate {
+        padding-top: 39vw;
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .enhanced .result,
+    .enhanced .message {
+        animation: received 0.38s ease-out;
+    }
+}
+@keyframes received {
+    from {
+        opacity: 0;
+        transform: translateY(0.4rem);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}

@@ -3,10 +3,12 @@
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.shortcuts import render
+from django.utils import timezone
 
 from gyrinx.analytics.models import EventVerb, log_event
 from gyrinx.analytics.nouns import PlatformNoun
 from gyrinx.querysets import search_queryset
+from gyrinx.site.flags import enabled
 from gyrinx.tracing import span, traced
 from n23.content.models import ContentHouse
 from n23.core.models.battle import Battle
@@ -175,10 +177,16 @@ def index(request):
         .order_by("?")[:3]
     )
 
+    today = timezone.localdate()
     return render(
         request,
         "core/index.html",
         {
+            "wrapped_year": today.year
+            if request.user.is_authenticated
+            and today.month == 12
+            and enabled("n23-wrapped", request.user)
+            else None,
             "lists": lists,
             "campaign_gangs": campaign_gangs,
             "campaigns": campaigns,
@@ -248,10 +256,14 @@ def account_home(request):
         page="account_home",
     )
 
+    today = timezone.localdate()
     return render(
         request,
         "core/account_home.html",
         {
+            "wrapped_year": (today.year - int(today.month == 1))
+            if enabled("n23-wrapped", request.user)
+            else None,
             "stats": stats,
             "account_stats": [
                 ("Lists", lists_count),

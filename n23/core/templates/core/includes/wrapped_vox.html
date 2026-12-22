@@ -1,0 +1,17 @@
+<div class="vox">
+    <svg viewBox="0 0 400 400"
+         aria-hidden="true"
+         fill="none"
+         stroke="currentColor"
+         stroke-linecap="round"
+         stroke-linejoin="round"
+         stroke-width="70">
+        <path d="M66 162 L133 153 L200 144 L266 135 L333 126" />
+        <path d="M66 275 L133 266 L200 257 L266 248 L333 239" />
+    </svg>
+    <b>++ Gyrinx transmission ++
+        <br>
+    {{ transmission.speaker }} / {{ today.year }}</b>
+    {% if transmission.intro %}<p class="intro">++ {{ transmission.intro }}</p>{% endif %}
+    <p class="message">++ {{ transmission.message }}</p>
+</div>

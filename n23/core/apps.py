@@ -18,6 +18,9 @@ class CoreConfig(AppConfig):
     def ready(self):
         """Import signal handlers when the app is ready."""
         from gyrinx.migration_graph import allow_many_leaves
+        from gyrinx.site.flags import register_flags
+
+        register_flags("n23-wrapped")
 
         # Project-wide policy, installed here because this app owns the
         # migration checks and every command runs after ready().
