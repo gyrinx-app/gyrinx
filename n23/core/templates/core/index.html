@@ -13,7 +13,9 @@
             <div class="container h-100 d-flex flex-column align-items-start justify-content-center py-3 text-white">
                 <strong>Gyrinx Wrapped · {{ wrapped_year }}</strong>
                 <h2 class="h1">Your year in the Underhive</h2>
-                <c-btn href="{% url 'core:wrapped' %}" variant="warning" class="fw-bold">Open Wrapped →</c-btn>
+                <c-btn href="{% url 'wrapped' wrapped_year %}"
+                       variant="warning"
+                       class="fw-bold">Open Wrapped →</c-btn>
             </div>
         </div>
     {% else %}

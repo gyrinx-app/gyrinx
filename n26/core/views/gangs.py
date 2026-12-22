@@ -12,6 +12,7 @@ from django.db.models.functions import Coalesce
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST, require_safe
 from django.views.decorators.vary import vary_on_headers
@@ -43,6 +44,7 @@ from n26.core.views.permissions import (
     may_see_founding,
     trade_points_href,
 )
+from n26.flags import enabled as flag_enabled
 
 GANGS_PER_PAGE = 25
 
@@ -137,12 +139,16 @@ def dashboard(request):
     tab = request.GET.get("tab", "Gangs")
     selected = tab if tab in DASHBOARD_TABS else "Gangs"
     table = _record_table_context(request)
+    today = timezone.localdate()
 
     return render(
         request,
         "n26/dashboard.html",
         {
             **table,
+            "wrapped_year": today.year
+            if today.month == 12 and flag_enabled("wrapped", request.user)
+            else None,
             "changelog": changelog_entries()[:5],
             "changelog_tag": CHANGELOG_TAG,
             "campaigns": campaigns,

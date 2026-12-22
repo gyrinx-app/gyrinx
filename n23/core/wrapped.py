@@ -1,13 +1,13 @@
 """Personal N23 stories from retained records for one calendar year."""
 
-from collections import Counter
-from dataclasses import dataclass
+from dataclasses import replace
 from datetime import date
 
 from django.db.models import Count, Min, Prefetch, Sum
 from django.utils import timezone
 from simple_history.utils import get_history_model_for_model
 
+from gyrinx.wrapped import WEAPONS, Chapter, Year
 from n23.content.models import ContentStat, ContentWeaponProfile
 from n23.core.models import (
     Battle,
@@ -20,19 +20,7 @@ from n23.core.models import (
 from n23.models import FighterCategoryChoices
 
 
-@dataclass(frozen=True)
-class Chapter:
-    art: str
-    title: str
-    headline: str
-    detail: str
-    fields: dict[str, str | int]
-    entries: tuple[tuple[str, str], ...] = ()
-    reputation: str = ""
-    comeback: bool = False
-
-
-def _rival(gangs, owner_id, today):
+def _battles(gangs, owner_id, today, result):
     # Only an explicit result establishes that the game was played. A
     # multiplayer participant could be an ally, even if they lost.
     battles = (
@@ -53,7 +41,7 @@ def _rival(gangs, owner_id, today):
         )
         .order_by("date", "id")
     )
-    records = {}
+    result.battles = len(battles)
     for battle in battles:
         pair = list(battle.participants.all())
         if len(pair) != 2 or any(g.archived for g in pair):
@@ -68,37 +56,11 @@ def _rival(gangs, owner_id, today):
             outcome = "win" if winners[0] == us else "loss"
         else:
             continue
-        records.setdefault((us, them), []).append((battle.date, outcome))
-    if not records:
-        return None
-    (us, them), games = max(records.items(), key=lambda item: len(item[1]))
-    outcomes = [result for _, result in games]
-    if len(outcomes) < 2:
-        return None
-    score = Counter(outcomes)
-    comeback = (
-        outcomes[-1] == "win"
-        and "loss" in outcomes[:-1]
-        and games[-1][0] > games[-2][0]
-    )
-    return Chapter(
-        "feud",
-        "Mortal enemy",
-        them.name,
-        f"{us.name} faced them in {len(outcomes)} recorded head-to-head battles. Your record was {score['win']} won, {score['loss']} lost and {score['draw']} drawn.",
-        {
-            "gang": us.name,
-            "rival": them.name,
-            "wins": score["win"],
-            "losses": score["loss"],
-        },
-        tuple((day.strftime("%d %b"), result.title()) for day, result in games[-3:]),
-        "The regular",
-        comeback=comeback,
-    )
+        key = (us.pk, them.pk, us.name, them.name)
+        result.meetings.setdefault(key, []).append((battle.date, outcome))
 
 
-def chapters_for(user, today):
+def observations(user, today):
     year = today.year
     gangs = List.objects.filter(owner=user, archived=False)
     fighters = ListFighter.objects.filter(
@@ -107,51 +69,36 @@ def chapters_for(user, today):
     fighters = fighters.exclude(
         content_fighter__category=FighterCategoryChoices.VEHICLE
     )
-    yield from _muster(gangs, year)
-    yield from _signature(fighters, year)
-    yield from _advancements(fighters, year)
-    rival = _rival(gangs, user.pk, today)
-    if rival:
-        yield rival
-    yield from _injuries(fighters, year)
-    yield from _fallen(fighters, year)
-
-
-def _muster(gangs, year):
-    drafts = gangs.filter(
-        original_list=None, campaign=None, created__year=year
-    ).order_by("created", "id")
-    lists = list(drafts.values_list("created", "name", "content_house__name"))
-    houses = Counter(house for _, _, house in lists)
-    if houses:
-        first = lists[0][1]
-        house, total = houses.most_common(1)[0]
-        count = houses.total()
-        detail = f"Your first new list of {year} belonged to {house}."
-        if count > 1:
-            detail = f"Your first of {count} lists this year. {house} featured in {total} of them."
-        reputation = "The recruiter"
-        if len(houses) >= 3:
-            reputation = "The free agent"
-        elif count >= 3 and total == count:
-            reputation = "The loyalist"
-        yield Chapter(
-            "scribe",
-            "The muster",
-            first,
-            detail,
-            {"list": first, "house": house, "lists": count},
-            tuple(
-                (timezone.localdate(day).strftime("%d %b"), name)
-                for day, name, _ in lists[:3]
-            ),
-            reputation,
+    result = Year("N23")
+    drafts = gangs.filter(original_list=None, campaign=None)
+    result.rosters = list(
+        drafts.filter(created__year=year)
+        .order_by("created", "id")
+        .values_list("created", "name", "content_house__name")
+    )
+    result.recruits = fighters.filter(list__in=drafts, created__year=year).count()
+    result.campaigns = (
+        gangs.filter(
+            campaign__isnull=False, campaign__archived=False, created__year=year
         )
+        .values("campaign_id")
+        .distinct()
+        .count()
+    )
+    _battles(gangs, user.pk, today, result)
+    for name, total in _signature(fighters, year):
+        result.weapons[WEAPONS.get(name.casefold(), name)] += total
+    result.stories = [
+        replace(story, edition="N23")
+        for story in (*_advancements(fighters, year), *_injuries(fighters, year))
+    ]
+    result.fallen = _fallen(fighters, year)
+    return result
 
 
 def _signature(fighters, year):
     # Count separate fighters, not profiles, duplicate pistols or campaign copies.
-    weapon = (
+    return (
         ListFighterEquipmentAssignment.objects.filter(
             list_fighter__in=fighters.filter(
                 list__campaign=None, list__original_list=None
@@ -163,20 +110,11 @@ def _signature(fighters, year):
                 "equipment_id"
             ),
         )
-        .values("content_equipment_id", "content_equipment__name")
+        .values("content_equipment__name")
         .annotate(total=Count("list_fighter", distinct=True))
-        .order_by("-total", "content_equipment_id")
-        .first()
+        .order_by("content_equipment__name")
+        .values_list("content_equipment__name", "total")
     )
-    if weapon and weapon["total"] >= 2:
-        yield Chapter(
-            "armoury",
-            "Signature weapon",
-            weapon["content_equipment__name"],
-            f"You gave this weapon to {weapon['total']} different fighters on your lists this year.",
-            {"weapon": weapon["content_equipment__name"], "fighters": weapon["total"]},
-            reputation="The collector",
-        )
 
 
 def _advancements(fighters, year):
@@ -279,16 +217,6 @@ def _fallen(fighters, year):
     names = dict(
         fighters.filter(id__in=[row["id"] for row in deaths]).values_list("id", "name")
     )
-    if names:
-        roll = " · ".join(
-            names[row["id"]] or "Unknown fighter"
-            for row in deaths
-            if row["id"] in names
-        )
-        yield Chapter(
-            "memorial",
-            "In memoriam",
-            "The fallen",
-            roll,
-            {"fallen": len(names)},
-        )
+    return [
+        names[row["id"]] or "Unknown fighter" for row in deaths if row["id"] in names
+    ]

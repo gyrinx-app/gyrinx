@@ -7,8 +7,8 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
-from gyrinx.site.models import Availability, FeatureFlag
-from n23.content.models import ContentInjury, WrappedMessage
+from gyrinx.site.models import Availability, FeatureFlag, WrappedMessage
+from n23.content.models import ContentInjury
 from n23.core.models import (
     Battle,
     List,
@@ -22,7 +22,7 @@ from n23.core.models import (
 @pytest.fixture
 def wrapped_enabled(db):
     FeatureFlag.objects.update_or_create(
-        slug="n23-wrapped",
+        slug="wrapped",
         defaults={"name": "Wrapped", "availability": Availability.EVERYONE},
     )
 
@@ -31,7 +31,7 @@ def wrapped_enabled(db):
 def test_wrapped_is_private_and_handles_no_entries(
     wrapped_enabled, client, user, make_user, make_list
 ):
-    url = reverse("core:wrapped")
+    url = reverse("wrapped", args=[timezone.localdate().year])
     assert client.get(url).status_code == 302
     make_list("Other player", owner=make_user("rival", "password"))
     make_list("Archived", archived=True)
@@ -46,7 +46,7 @@ def test_wrapped_is_private_and_handles_no_entries(
     assert "no-store" in response["Cache-Control"]
     assert response.context["chapters"] == []
     assert reverse("core:lists-new") in response.text
-    archive = client.get(url, {"year": previous})
+    archive = client.get(reverse("wrapped", args=[previous]))
     assert "Ancient" in archive.text
     assert "Other player" not in archive.text
 
@@ -69,7 +69,7 @@ def test_wrapped_counts_fighters_once_and_excludes_campaign_copies(
         ListFighterEquipmentAssignment.objects.create(
             list_fighter=f, content_equipment=weapon
         )
-    url = reverse("core:wrapped")
+    url = reverse("wrapped", args=[timezone.localdate().year])
     response = client.get(url)
     assert "Saints &lt;script&gt;" in response.text
     assert len(response.context["chapters"]) == 1
@@ -98,7 +98,9 @@ def test_wrapped_campaign_awards_and_deaths(
     old.save()
     fallen = make_list_fighter(g, "Jack", injury_state=ListFighter.DEAD)
     fallen.save()
-    chapters = client.get(reverse("core:wrapped")).context["chapters"]
+    chapters = client.get(reverse("wrapped", args=[timezone.localdate().year])).context[
+        "chapters"
+    ]
     assert [c.title for c in chapters] == [
         "Most improved",
         "Built different",
@@ -119,7 +121,7 @@ def test_wrapped_rival_and_query_growth(
     theirs = make_list("Them", owner=other, public=True)
     third = make_list("Third", owner=other, public=True)
     campaign.lists.add(ours, theirs, third)
-    url = reverse("core:wrapped")
+    url = reverse("wrapped", args=[timezone.localdate().year])
 
     def battle(result, *participants):
         b = Battle.objects.create(
@@ -173,7 +175,10 @@ def test_wrapped_excludes_wrecked_vehicles_from_memorial(
         injury_state=ListFighter.DEAD,
     )
     client.force_login(user)
-    assert "In memoriam" not in client.get(reverse("core:wrapped")).text
+    assert (
+        "In memoriam"
+        not in client.get(reverse("wrapped", args=[timezone.localdate().year])).text
+    )
 
 
 @pytest.mark.django_db
@@ -181,14 +186,14 @@ def test_wrapped_flag_controls_links_and_direct_access(client, user):
     from django.contrib.auth.models import Group
 
     client.force_login(user)
-    url = reverse("core:wrapped")
+    url = reverse("wrapped", args=[timezone.localdate().year])
     account = reverse("core:account_home")
-    FeatureFlag.objects.filter(slug="n23-wrapped").delete()
+    FeatureFlag.objects.filter(slug="wrapped").delete()
     assert client.get(url).status_code == 404
     assert url not in client.get(account).text
     group = Group.objects.create(name="Wrapped pilot")
     FeatureFlag.objects.create(
-        slug="n23-wrapped",
+        slug="wrapped",
         name="Wrapped",
         group=group,
         availability=Availability.ALLOWLIST,
@@ -214,7 +219,7 @@ def test_wrapped_editor_copy(wrapped_enabled, client, user, make_list):
     )
     row.full_clean()
     row.save()
-    response = client.get(reverse("core:wrapped"))
+    response = client.get(reverse("wrapped", args=[timezone.localdate().year]))
     assert "Quartermaster" in response.text
     assert "Your first list." in response.text
     assert "Issued to Brass &lt;Knives&gt; {year}." in response.text
@@ -226,22 +231,61 @@ def test_wrapped_editor_copy(wrapped_enabled, client, user, make_list):
 
 @pytest.mark.django_db
 def test_wrapped_message_admin(admin_client):
-    from n23.content.models.wrapped import DEFAULTS, SAMPLES
+    from gyrinx.site.wrapped_messages import DEFAULTS, SAMPLES
 
     for key, values in DEFAULTS.items():
         row = WrappedMessage(category=key, **values)
         row.full_clean()
         assert "{" not in row.render(SAMPLES[key])
     row = WrappedMessage.objects.create(category="fighter", **DEFAULTS["fighter"])
-    url = reverse("admin:content_wrappedmessage_change", args=[row.pk])
+    url = reverse("admin:gyrinxsite_wrappedmessage_change", args=[row.pk])
     assert admin_client.post(url, DEFAULTS["fighter"]).status_code == 403
     FeatureFlag.objects.create(
-        slug="n23-wrapped", name="Wrapped", availability=Availability.EVERYONE
+        slug="wrapped", name="Wrapped", availability=Availability.EVERYONE
     )
     page = admin_client.get(url)
     assert "Mercy Nine" in page.text
-    assert "content/js/wrapped.js" in page.text
+    assert "platform/js/wrapped.js" in page.text
     data = dict(DEFAULTS["fighter"], message="{fighter} spent {xp} XP.")
     assert admin_client.post(url, data).status_code == 302
     row.refresh_from_db()
     assert row.render(SAMPLES["fighter"]) == "Mercy Nine spent 22 XP."
+
+
+@pytest.mark.django_db
+def test_mixed_and_modern_wrapped(
+    wrapped_enabled, client, user, make_list, make_content_house
+):
+    from n26.core.models import Gang
+    from n26.core.operations import clone_gang, operation
+    from n26.library.models import GangType, get_default_pack
+
+    gang_type = GangType.objects.create(name="Escher", pack=get_default_pack())
+    gang = Gang.objects.create(name="The New Blood", gang_type=gang_type, owner=user)
+    with operation(gang, actor=user) as op:
+        op.found(gang_type)
+    clone_gang(gang, name="A copy", owner=user, actor=user)
+    client.force_login(user)
+    url = reverse("wrapped", args=[timezone.localdate().year])
+    response = client.get(url)
+    assert response.context["file"]["edition"] == "N26"
+    assert response.context["file"]["comparison"] == []
+    assert response.context["file"]["totals"] == [["Gang records", 1]]
+    assert "A copy" not in response.text
+    make_list("Old Blood", content_house=make_content_house("Escher"))
+    both = client.get(url)
+    assert both.context["file"]["edition"] == "N23 + N26"
+    assert both.context["file"]["reputation"] == "The loyalist"
+    assert [row["first"] for row in both.context["file"]["comparison"]] == [
+        "Old Blood",
+        "The New Blood",
+    ]
+    assert "Two editions. Still fighting for Escher." in both.text
+    assert "Still loyal to Escher" in both.text
+    assert (url in client.get(reverse("n26-dashboard")).text) == (
+        timezone.localdate().month == 12
+    )
+    assert (
+        client.get(reverse("wrapped", args=[timezone.localdate().year + 1])).status_code
+        == 404
+    )

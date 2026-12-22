@@ -1,5 +1,5 @@
 {% extends "n26/layouts/base.html" %}
-{% load navigation react %}
+{% load navigation react static %}
 {% comment %}
 Dashboard using the same gang table as the full list. Local filtering narrows loaded
 gangs; submitting search opens the full gangs page.
@@ -27,6 +27,17 @@ gangs; submitting search opens the full gangs page.
             <c-n26.user-link :user="user" tone="current" underline="none" :wrap="True" />
         </c-slot>
         <c-slot name="panels">
+            {% if wrapped_year %}
+                <a href="{% url 'wrapped' wrapped_year %}"
+                   class="focus-ring relative mb-5 block overflow-hidden rounded-box bg-ink-900 p-5 text-white">
+                    <img src="{% static 'platform/img/wrapped/cover.webp' %}"
+                         alt=""
+                         class="absolute inset-0 h-full w-full object-cover opacity-40">
+                    <span class="relative block text-sm font-semibold">Gyrinx Wrapped · {{ wrapped_year }}</span>
+                    <span class="relative my-2 block text-2xl font-bold">Your year in the Underhive</span>
+                    <span class="relative underline">Open Wrapped →</span>
+                </a>
+            {% endif %}
             {% react_host "dashboard-tabs" dashboard_panels %}
                 {% static_fallback %}
                 <nav aria-label="Home sections" class="flex flex-wrap gap-x-1">

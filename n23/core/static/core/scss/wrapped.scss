@@ -193,7 +193,7 @@ nav a::after {
 dt {
     font-weight: bold;
 }
-section[id^="entry"] dt {
+section:not(#contents):not(#record) dt {
     white-space: nowrap;
     font:
         1rem ui-monospace,
@@ -201,14 +201,14 @@ section[id^="entry"] dt {
         monospace;
     color: $rust;
 }
-section[id^="entry"] dl {
+section:not(#contents):not(#record) dl {
     margin-top: 1.25rem;
 }
-section[id^="entry"] dl div {
+section:not(#contents):not(#record) dl div {
     padding: 0.36rem 0;
 }
 @media (max-width: 51.99rem) {
-    section[id^="entry"] .plate {
+    section:not(#contents):not(#record) .plate {
         min-height: 43svh;
     }
     .copy {
@@ -307,16 +307,6 @@ footer a {
     object-position: center 23%;
 }
 @media screen {
-    section[hidden],
-    .enhanced .intro,
-    .receiving .result,
-    .receiving .message,
-    .receiving a.next {
-        display: none;
-    }
-    .enhanced .receiving .intro {
-        display: block;
-    }
     .receiving h2 {
         font-size: clamp(2rem, 5vw, 5rem);
         letter-spacing: normal;
@@ -352,5 +342,74 @@ footer a {
     to {
         opacity: 1;
         transform: none;
+    }
+}
+section:focus {
+    outline: none;
+}
+table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    margin-top: 1.5rem;
+}
+th,
+td {
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid #1c272438;
+    padding: 0.55rem 0.35rem;
+}
+th {
+    color: $rust;
+}
+.totals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.35rem;
+    margin-top: 1.2rem;
+}
+.totals div {
+    flex-direction: column-reverse;
+    gap: 0;
+    border: 0;
+    padding: 0;
+}
+.totals dt {
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+.totals dd {
+    color: $rust;
+    font-size: 1.75rem;
+    font-weight: 800;
+}
+@media print {
+    #record .plate {
+        height: 40mm;
+        margin-bottom: 0;
+    }
+    #record .paper {
+        padding-top: 3mm;
+    }
+    #record dl {
+        margin-top: 3mm;
+    }
+    #record dl div {
+        font-size: 10pt;
+        padding: 1mm 0;
+    }
+    #record h3 {
+        font-size: 28pt;
+    }
+}
+
+#record dt {
+    flex: 0 0 40%;
+}
+@media screen and (max-width: 32rem) {
+    .totals:has(> :nth-child(4)) {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }

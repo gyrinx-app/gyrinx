@@ -17,7 +17,6 @@ from django.contrib.contenttypes.models import ContentType
 from django.db import models, transaction
 from django.db.models import Case, When
 from django.db.models.functions import Cast
-from django.utils.html import format_html
 from django.utils.translation import gettext as _
 from polymorphic.admin import (
     PolymorphicChildModelAdmin,
@@ -25,14 +24,11 @@ from polymorphic.admin import (
     PolymorphicParentModelAdmin,
     StackedPolymorphicInline,
 )
-from simple_history.admin import SimpleHistoryAdmin
 
 from gyrinx.forms import group_select, model_choice
 from gyrinx.models import SMART_QUOTES
-from gyrinx.site.flags import enabled
 from n23.content.actions import copy_selected_to_fighter, copy_selected_to_house
 from n23.content.models.availability_preset import ContentAvailabilityPreset
-from n23.content.models.wrapped import SAMPLES, WrappedMessage
 from n23.content.statlines import (
     set_fighter_statline,
     stat_placeholder,
@@ -2379,46 +2375,3 @@ class ContentRollFlowAdmin(ContentAdmin):
     search_fields = ["name"]
     list_display = ["name", "counter", "cost", "roll_table"]
     autocomplete_fields = ["counter", "roll_table"]
-
-
-@admin.register(WrappedMessage)
-class WrappedMessageAdmin(SimpleHistoryAdmin):
-    def has_change_permission(self, request, obj=None):
-        return super().has_change_permission(request, obj) and enabled(
-            "n23-wrapped", request.user
-        )
-
-    list_display = ("category", "speaker", "message")
-    readonly_fields = ("category", "available_fields", "sample")
-    fields = (
-        "category",
-        "speaker",
-        "introduction",
-        "available_fields",
-        "message",
-        "sample",
-    )
-
-    def has_add_permission(self, request):
-        return False
-
-    def has_delete_permission(self, request, obj=None):
-        return False
-
-    @admin.display(description="Message fields")
-    def available_fields(self, obj):
-        return " ".join("{" + key + "}" for key in SAMPLES[obj.category])
-
-    class Media:
-        js = ("content/js/wrapped.js",)
-
-    @admin.display(description="Example with sample records")
-    def sample(self, obj):
-        import json
-
-        sample = SAMPLES[obj.category]
-        return format_html(
-            '<span data-wrapped-sample="{}">{}</span>',
-            json.dumps(sample),
-            obj.render(sample),
-        )

@@ -8,8 +8,10 @@ class SiteConfig(AppConfig):
     label = "gyrinxsite"
 
     def ready(self):
+        from gyrinx.site.flags import register_flags
         from gyrinx.site.write_pause import ensure_registered_scopes
 
+        register_flags("wrapped")
         post_migrate.connect(
             ensure_registered_scopes,
             sender=self,

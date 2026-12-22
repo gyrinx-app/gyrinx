@@ -1,4 +1,4 @@
-"""Editorial copy for the private N23 annual record."""
+"""Editorial copy for the private annual record."""
 
 import re
 
@@ -21,17 +21,17 @@ DEFAULTS = {
     },
     "scribe": {
         "speaker": "Muster clerk",
-        "introduction": "I found your first gang list of the year. Let’s see whose names went into the ledger first.",
+        "introduction": "I pulled the founding records. Here’s where your year began.",
         "message": "I’ve put the names down in pencil. Experience, you understand.",
     },
     "armoury": {
         "speaker": "Trading post dealer",
-        "introduction": "I counted how many fighters you armed with each weapon. One kept leaving the shelf.",
-        "message": "Soon as I see you coming I reach for the same shelf.",
+        "introduction": "I counted the fighters carrying each weapon. One kept turning up.",
+        "message": "Soon as I see you coming I know what to order.",
     },
     "fighter": {
         "speaker": "Training officer",
-        "introduction": "I’ve tallied the advancements. Here’s who earned the most on your rosters.",
+        "introduction": "I’ve tallied the advancements. Here’s who earned the most in this edition.",
         "message": "I taught {fighter} everything I know. Kept a few things back, mind.",
     },
     "feud": {
@@ -46,7 +46,7 @@ DEFAULTS = {
     },
     "veteran": {
         "speaker": "Doc’s dictation",
-        "introduction": "I pulled the medical files. This fighter took the most lasting injuries of anyone still alive on your books.",
+        "introduction": "I checked this edition’s medical files. Here’s who took the most lasting injuries and lived.",
         "message": "Patient asked if I could do anything about the scars. Wanted them more visible.",
     },
     "memorial": {
@@ -59,8 +59,67 @@ DEFAULTS = {
         "introduction": "",
         "message": "I’ll leave a page blank for {next_year}. Try to stay on this side of the ledger.",
     },
+    "both": {
+        "speaker": "Hive Primus",
+        "introduction": "",
+        "message": "Two sets of records. Two editions of the law. Somehow, your name appears in both.",
+    },
+    "bridge": {
+        "speaker": "Records officer",
+        "introduction": "The regulations changed. Let’s see what stayed the same in your two files.",
+        "message": "I had to requisition a second filing cabinet.",
+    },
+    "loyal": {
+        "speaker": "Records officer",
+        "introduction": "Two sets of founding papers. I checked which House got your signature most often in each.",
+        "message": "Two editions. Still fighting for {house}.",
+    },
+    "change": {
+        "speaker": "Records officer",
+        "introduction": "I checked the seals on your founding papers. Someone’s been shopping around.",
+        "message": "From {before} to {after}. I trust you left a forwarding address.",
+    },
+    "habit": {
+        "speaker": "Quartermaster",
+        "introduction": "I checked which weapon you handed out most in each edition.",
+        "message": "New edition. Same expensive habits. Another {weapon}?",
+    },
+    "house": {
+        "speaker": "House agent",
+        "introduction": "I sorted your founding papers by House. One seal turned up more than any other.",
+        "message": "I’ll keep the {house} stamp on my desk.",
+    },
+    "progress": {
+        "speaker": "Training officer",
+        "introduction": "I checked who completed the most advancements in N26.",
+        "message": "Keep an eye on {fighter}. Might be teaching the next class.",
+    },
+    "post": {
+        "speaker": "Trade clerk",
+        "introduction": "I checked the visitors’ book for the Trading Post. Your gangs left fingerprints.",
+        "message": "I’ve had to give you a ledger of your own.",
+    },
+    "purchase": {
+        "speaker": "Quartermaster",
+        "introduction": "I pulled your largest recorded purchase of weapons or wargear in N26.",
+        "message": "You paid {credits} credits for that? I hope you kept the receipt.",
+    },
+    "roll": {
+        "speaker": "Dice keeper",
+        "introduction": "I checked your campaign dice log for a roll at the very top of the range.",
+        "message": "A fine roll. I’ll be checking those dice.",
+    },
+    "campaign": {
+        "speaker": "Campaign clerk",
+        "introduction": "I marked every recorded battle on your calendar. Here’s the tally.",
+        "message": "I’ll order some more red ink.",
+    },
+    "loyal_end": {
+        "speaker": "End of transmission",
+        "introduction": "",
+        "message": "Two editions. Still loyal to {house}. See you in {next_year}.",
+    },
 }
-
 SAMPLES = {
     "cover": {"year": 2026, "player": "Sable"},
     "empty": {"year": 2026, "player": "Sable"},
@@ -95,8 +154,29 @@ SAMPLES = {
     },
     "memorial": {"year": 2026, "fallen": 3},
     "gyrinx": {"year": 2026, "player": "Sable", "next_year": 2027},
+    "both": {"year": 2026, "player": "Sable"},
+    "bridge": {"year": 2026},
+    "loyal": {"year": 2026, "house": "Escher"},
+    "change": {"year": 2026, "before": "Escher", "after": "Orlock"},
+    "habit": {"year": 2026, "weapon": "Plasma gun"},
+    "house": {"year": 2026, "house": "Escher"},
+    "progress": {
+        "year": 2026,
+        "fighter": "Mercy Nine",
+        "gang": "Sump Saints",
+        "advancements": 2,
+    },
+    "post": {"year": 2026, "visits": 3},
+    "purchase": {"year": 2026, "credits": 125, "item": "Plasma gun"},
+    "roll": {"year": 2026, "dice": "D6", "roll": 6},
+    "campaign": {"year": 2026, "battles": 7},
+    "loyal_end": {
+        "year": 2026,
+        "house": "Escher",
+        "next_year": 2027,
+        "player": "Sable",
+    },
 }
-
 TOKEN = re.compile(r"\{([a-z_]+)\}")
 
 
@@ -115,6 +195,18 @@ class WrappedMessage(Base):
             ("veteran", "Built different"),
             ("memorial", "In memoriam"),
             ("gyrinx", "Closing record"),
+            ("both", "Opening · both editions"),
+            ("bridge", "Changing of the guard"),
+            ("loyal", "Changing of the guard · same House"),
+            ("change", "Changing of the guard · different Houses"),
+            ("habit", "Changing of the guard · same weapon"),
+            ("house", "Your allegiance"),
+            ("progress", "Most improved · N26"),
+            ("post", "Trading Post"),
+            ("purchase", "The armoury"),
+            ("roll", "Against the odds"),
+            ("campaign", "The long campaign"),
+            ("loyal_end", "Closing · loyalist"),
         ],
     )
     speaker = models.CharField(max_length=40)

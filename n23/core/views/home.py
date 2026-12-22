@@ -185,7 +185,7 @@ def index(request):
             "wrapped_year": today.year
             if request.user.is_authenticated
             and today.month == 12
-            and enabled("n23-wrapped", request.user)
+            and enabled("wrapped", request.user)
             else None,
             "lists": lists,
             "campaign_gangs": campaign_gangs,
@@ -262,7 +262,7 @@ def account_home(request):
         "core/account_home.html",
         {
             "wrapped_year": (today.year - int(today.month == 1))
-            if enabled("n23-wrapped", request.user)
+            if enabled("wrapped", request.user)
             else None,
             "stats": stats,
             "account_stats": [

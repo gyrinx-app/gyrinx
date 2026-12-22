@@ -38,6 +38,8 @@ in `[tool.importlinter]` in `pyproject.toml`:
   Tests under `n26/tests/` may import the platform. A test module that sits
   beside the code is listed on its own.
 
+`n26.wrapped` imports the shared annual record types from `gyrinx.wrapped`. It supplies N26 observations without reading N23 models.
+
 The allowed `gyrinx` edges are that contract's `ignore_imports`. A stale edge
 fails the check. Add a platform dependency by extending a seam and its edge.
 The seam module's docstring says why the exception exists. This table is the

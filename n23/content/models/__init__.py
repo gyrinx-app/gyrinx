@@ -131,7 +131,6 @@ from .weapon import (
     ContentWeaponTrait,
     VirtualWeaponProfile,
 )
-from .wrapped import WrappedMessage
 
 # Import signal handlers to register them. Must stay last to avoid a circular
 # import — `isort: skip` keeps the sorter from hoisting it back up.
@@ -237,7 +236,6 @@ __all__ = [
     "ExpansionRuleInputs",
     # Counters
     "ContentCounter",
-    "WrappedMessage",
     # Roll Tables
     "ContentRollFlow",
     "ContentRollTable",

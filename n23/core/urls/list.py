@@ -8,10 +8,8 @@ from ..views.list import post_battle as list_post_battle
 from ..views.list import receipt as list_receipt
 from ..views.list import skill_trees as list_skill_trees
 from ..views.list import views as list_views
-from ..views.wrapped import wrapped
 
 patterns = [
-    path("wrapped/", wrapped, name="wrapped"),
     path("lists/", list_views.ListsListView.as_view(), name="lists"),
     path("lists/new/packs", list_views.new_list_packs, name="lists-new-packs"),
     path("lists/new", list_views.new_list, name="lists-new"),
