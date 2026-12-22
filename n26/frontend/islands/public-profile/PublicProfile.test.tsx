@@ -127,16 +127,14 @@ it("keeps pins visible to visitors without management controls", () => {
 });
 it("searches the full collection and records the query in the address", async () => {
     const user = userEvent.setup();
-    const fetch = vi
-        .fn()
-        .mockResolvedValue(
-            Response.json({
-                ...listing,
-                state: { ...listing.state, q: "moon" },
-                matches: 0,
-                rows: [],
-            }),
-        );
+    const fetch = vi.fn().mockResolvedValue(
+        Response.json({
+            ...listing,
+            state: { ...listing.state, q: "moon" },
+            matches: 0,
+            rows: [],
+        }),
+    );
     vi.stubGlobal("fetch", fetch);
     render(<PublicProfile {...props} />);
     await user.type(screen.getByRole("searchbox"), "moon");
