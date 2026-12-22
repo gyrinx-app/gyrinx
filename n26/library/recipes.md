@@ -527,6 +527,32 @@ At hire the player picks what they rolled, group by group. Each changed
 cell on the card names what changed it. Nothing is enforced: a group
 left on 2–5 keeps the printed number, and the card shows the result.
 
+## Set up Outsiders for Unborn fighters
+
+Give each eligible fighter a separate choice of Secondary skill set.
+Use a slot so the player can pick a whole set without taking a skill.
+
+1. Under the **Skill Tree** slot type, check that each option has its
+   **Linked category** set to the matching skill set. For example, link
+   Agility to the Agility category.
+2. Create a picklist of the extra sets available to the fighter. Leave out
+   sets the fighter already has. Use separate lists for different starting
+   access.
+3. Create an **Outsiders** slot with that picklist. Require one pick, turn
+   off **Allow dismissal** and leave **Hidden** off so the player can choose.
+4. Create a hidden item for the rule and add it to the relevant Unborn
+   fighter profiles’ built-ins. On that item, add both modifiers below.
+   For each, select **The model carrying it** and exclude the **Beast**
+   subtype.
+
+- **Gives something** grants the Outsiders slot. Leave the starting pick blank.
+- **Puts the player's choice into a section** places the chosen set in
+  **Secondary** in the **Skills & Powers** collection.
+
+Hire two fighters and choose different sets. Check that each fighter has
+only their own extra set under Secondary. A Beast should have no Outsiders
+choice.
+
 ## One power from a family, as a Primary pick
 
 The Master of Shadow's Master of Whispers, the Psyrender and a bought

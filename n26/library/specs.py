@@ -872,9 +872,8 @@ def _build_registry():
             },
             label="Puts the player's choice into a section",
             blurb=(
-                "Pair with “Offers a choice” on the same item: whatever "
-                "the player picks, the category it belongs to goes into "
-                "the section."
+                "Use “Gives something” to grant a slot on the same item. "
+                "The selected option’s linked category goes into this section."
             ),
             example=(
                 "A Venator's “skill tree 1”: pick Ferocity and Ferocity "
