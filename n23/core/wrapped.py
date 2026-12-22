@@ -3,12 +3,12 @@
 from dataclasses import replace
 from datetime import date
 
-from django.db.models import Count, Min, Prefetch, Sum
+from django.db.models import Count, Exists, Min, OuterRef, Prefetch, Sum
 from django.utils import timezone
 from simple_history.utils import get_history_model_for_model
 
-from gyrinx.wrapped import WEAPONS, Chapter, Year
-from n23.content.models import ContentStat, ContentWeaponProfile
+from gyrinx.wrapped import WEAPONS, Chapter, Hire, Year
+from n23.content.models import ContentHouse, ContentStat, ContentWeaponProfile
 from n23.core.models import (
     Battle,
     List,
@@ -60,6 +60,16 @@ def _battles(gangs, owner_id, today, result):
         result.meetings.setdefault(key, []).append((battle.date, outcome))
 
 
+HOUSE_BOOKS = {
+    "Escher (HoB)": "Escher",
+    "Goliath (HoC)": "Goliath",
+    "Orlock (HoI)": "Orlock",
+    "Delaque (HoS)": "Delaque",
+    "Cawdor (HoF)": "Cawdor",
+    "Van Saar (HoA)": "Van Saar",
+}
+
+
 def observations(user, today):
     year = today.year
     gangs = List.objects.filter(owner=user, archived=False)
@@ -71,12 +81,28 @@ def observations(user, today):
     )
     result = Year("N23")
     drafts = gangs.filter(original_list=None, campaign=None)
-    result.rosters = list(
+    # The default House manager excludes custom packs, even ones using the
+    # exact name of an official House book.
+    rosters = (
         drafts.filter(created__year=year)
+        .annotate(
+            official=Exists(
+                ContentHouse.objects.filter(pk=OuterRef("content_house_id"))
+            )
+        )
         .order_by("created", "id")
-        .values_list("created", "name", "content_house__name")
+        .values_list("created", "name", "content_house__name", "official")
     )
-    result.recruits = fighters.filter(list__in=drafts, created__year=year).count()
+    result.rosters = [
+        (day, name, HOUSE_BOOKS.get(house, house) if official else house)
+        for day, name, house, official in rosters
+    ]
+    result.hires = [
+        Hire(*row)
+        for row in fighters.filter(list__in=drafts, created__year=year)
+        .order_by("created", "pk")
+        .values_list("created", "content_fighter_id", "content_fighter__type", "name")
+    ]
     result.campaigns = (
         gangs.filter(
             campaign__isnull=False, campaign__archived=False, created__year=year

@@ -40,6 +40,7 @@ def test_roster_purchases_and_corrected_deaths(
     data = observations(owner, today)
     assert data.fallen == []
     assert data.recruits == 1
+    assert [(h.profile, h.name) for h in data.hires] == [("Leader", "Tin")]
     assert data.weapons == {"Plasma gun": 1}
     assert len(data.rosters) == 1
 

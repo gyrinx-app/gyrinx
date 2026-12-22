@@ -15,12 +15,16 @@ from django.views.decorators.http import require_safe
 from gyrinx.editions import N26, remembered_edition
 from gyrinx.site.flags import requires_flag
 from gyrinx.site.wrapped_messages import DEFAULTS, WrappedMessage
-from gyrinx.wrapped import chapters
+from gyrinx.wrapped import chapters, closing_award
 from n23.core.wrapped import observations as classic_year
 from n26.wrapped import observations as modern_year
 
 # Keep the question visible independently of the timed, in-character transmission.
 QUESTIONS = {
+    "specialist": "Which fighter profile did you recruit most often?",
+    "variety": "How many different fighter profiles did you recruit?",
+    "surge": "When did you recruit the most fighters in a single day?",
+    "tied": "Which weapons tied for first place across your fighters?",
     "scribe": "Which gang did you create first this year?",
     "house": "Which House did you choose most often when starting a gang?",
     "armoury": "Which weapon did you give to the most fighters?",
@@ -72,11 +76,7 @@ def wrapped(request, year):
     both = len(years) == 2
     edition = " + ".join(y.edition for y in years)
     bridge = next((c for c in stories if c.art == "bridge"), None)
-    award = (
-        bridge
-        if bridge and bridge.reputation
-        else next((c for c in reversed(stories) if c.reputation), None)
-    )
+    award = closing_award(stories)
     loyal = bridge and bridge.variant == "loyal"
     totals = [
         ("Gang records", sum(len(y.rosters) for y in years)),
@@ -90,6 +90,14 @@ def wrapped(request, year):
     def artwork(key):
         return static(f"platform/img/wrapped/{key}.webp")
 
+    if both:
+        opening = transmission("both", player=username)
+    elif not years:
+        opening = transmission("empty", player=username)
+    elif len(years[0].rosters) == 1:
+        opening = transmission("starter")
+    else:
+        opening = transmission("cover", player=username)
     props = {
         "year": year,
         "other": other,
@@ -107,9 +115,7 @@ def wrapped(request, year):
         "reputation": award.reputation if award else "",
         "reason": award.detail if award else "",
         "totals": [[label, value] for label, value in totals if value],
-        "opening": transmission(
-            "both" if both else "cover" if years else "empty", player=username
-        ),
+        "opening": opening,
         "closing": transmission(
             "loyal_end" if loyal else "gyrinx",
             player=username,
@@ -126,7 +132,7 @@ def wrapped(request, year):
                 "image": artwork(c.art),
                 "edition": c.edition,
                 "title": c.title,
-                "question": QUESTIONS[c.art],
+                "question": QUESTIONS[c.variant if c.variant in QUESTIONS else c.art],
                 "recordNote": c.record_note,
                 "headline": c.headline,
                 "detail": c.detail,

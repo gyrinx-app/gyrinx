@@ -12,6 +12,42 @@ def seed_messages(apps, schema_editor):
     Message = apps.get_model("gyrinxsite", "WrappedMessage")
     rows = [
         {
+            "category": "specialist",
+            "speaker": "Recruiting officer",
+            "introduction": "I sorted your new fighters by profile. Was there one kind of recruit you signed up more often than any other?",
+            "message": "{count} from the same line of work. I’ll leave a stack of forms at their door.",
+        },
+        {
+            "category": "variety",
+            "speaker": "Recruiting officer",
+            "introduction": "I filed your recruits by fighter profile. Each profile gets a drawer of its own, even if only one fighter signed up.",
+            "message": "{profiles} drawers. And you said a small cabinet would do.",
+        },
+        {
+            "category": "surge",
+            "speaker": "Recruiting officer",
+            "introduction": "I went back through the sign-up sheets, one day at a time. Let’s see when the queue outside my office was longest.",
+            "message": "{count} in a day. No wonder I missed lunch.",
+        },
+        {
+            "category": "tied",
+            "speaker": "Trading post dealer",
+            "introduction": "I counted how many different fighters you armed with each weapon. Several weapons shared the top spot. I kept them all.",
+            "message": "{fighters} fighters apiece. I’ll keep the whole lot in stock.",
+        },
+        {
+            "category": "classic_campaign",
+            "speaker": "Campaign clerk",
+            "introduction": "I counted every battle with a win, loss or draw. Even when you fielded two gangs, the battle got one mark in my ledger.",
+            "message": "{battles} battles. I’ll order some more red ink.",
+        },
+        {
+            "category": "starter",
+            "speaker": "Hive Primus",
+            "introduction": "",
+            "message": "One set of founding papers for {year}. Let’s see where it all began.",
+        },
+        {
             "category": "cover",
             "speaker": "Hive Primus",
             "introduction": "",
@@ -161,7 +197,7 @@ class Migration(migrations.Migration):
             "rollback": "Before enabling edits, e8bf7c265 can delete users because history is empty. After the first edit, retain gyrinxsite.0012 and roll back only to revisions with HistoricalWrappedMessage.",
         },
         "3 RunPython Raw Python operation": {
-            "rollout": "One insert into the new WrappedMessage table. Verified 22 rows on a populated local database. No existing player tables are updated.",
+            "rollout": "One insert into the new WrappedMessage table. Verified 28 rows on a populated local database. No existing player tables are updated.",
             "rollback": "e8bf7c265 never reads this table. Leave the additive schema in place during application rollback. Reversing the migration drops both new tables including any edited copy.",
         },
     }
@@ -185,6 +221,12 @@ class Migration(migrations.Migration):
                     "category",
                     models.CharField(
                         choices=[
+                            ("specialist", "New blood · favourite profile"),
+                            ("variety", "New blood · range of profiles"),
+                            ("surge", "New blood · busiest day"),
+                            ("tied", "Signature weapon · joint favourites"),
+                            ("classic_campaign", "The long campaign · N23"),
+                            ("starter", "Opening · one gang"),
                             ("cover", "Opening"),
                             ("empty", "Empty file"),
                             ("scribe", "The muster"),
@@ -252,6 +294,12 @@ class Migration(migrations.Migration):
                     "category",
                     models.CharField(
                         choices=[
+                            ("specialist", "New blood · favourite profile"),
+                            ("variety", "New blood · range of profiles"),
+                            ("surge", "New blood · busiest day"),
+                            ("tied", "Signature weapon · joint favourites"),
+                            ("classic_campaign", "The long campaign · N23"),
+                            ("starter", "Opening · one gang"),
                             ("cover", "Opening"),
                             ("empty", "Empty file"),
                             ("scribe", "The muster"),

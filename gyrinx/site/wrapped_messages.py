@@ -9,6 +9,36 @@ from simple_history.models import HistoricalRecords
 from gyrinx.models import Base
 
 DEFAULTS = {
+    "specialist": {
+        "speaker": "Recruiting officer",
+        "introduction": "I sorted your new fighters by profile. Was there one kind of recruit you signed up more often than any other?",
+        "message": "{count} from the same line of work. I’ll leave a stack of forms at their door.",
+    },
+    "variety": {
+        "speaker": "Recruiting officer",
+        "introduction": "I filed your recruits by fighter profile. Each profile gets a drawer of its own, even if only one fighter signed up.",
+        "message": "{profiles} drawers. And you said a small cabinet would do.",
+    },
+    "surge": {
+        "speaker": "Recruiting officer",
+        "introduction": "I went back through the sign-up sheets, one day at a time. Let’s see when the queue outside my office was longest.",
+        "message": "{count} in a day. No wonder I missed lunch.",
+    },
+    "tied": {
+        "speaker": "Trading post dealer",
+        "introduction": "I counted how many different fighters you armed with each weapon. Several weapons shared the top spot. I kept them all.",
+        "message": "{fighters} fighters apiece. I’ll keep the whole lot in stock.",
+    },
+    "classic_campaign": {
+        "speaker": "Campaign clerk",
+        "introduction": "I counted every battle with a win, loss or draw. Even when you fielded two gangs, the battle got one mark in my ledger.",
+        "message": "{battles} battles. I’ll order some more red ink.",
+    },
+    "starter": {
+        "speaker": "Hive Primus",
+        "introduction": "",
+        "message": "One set of founding papers for {year}. Let’s see where it all began.",
+    },
     "cover": {
         "speaker": "Hive Primus",
         "introduction": "",
@@ -121,6 +151,12 @@ DEFAULTS = {
     },
 }
 SAMPLES = {
+    "specialist": {"year": 2026, "count": 4, "profile": "Little Sister"},
+    "variety": {"year": 2026, "profiles": 5, "count": 8},
+    "surge": {"year": 2026, "count": 6, "day": "12 April"},
+    "tied": {"year": 2026, "fighters": 3, "weapons": "Lasgun and Autogun"},
+    "classic_campaign": {"year": 2026, "battles": 5},
+    "starter": {"year": 2026},
     "cover": {"year": 2026, "player": "Sable"},
     "empty": {"year": 2026, "player": "Sable"},
     "scribe": {"year": 2026, "list": "The Sump Saints", "house": "Escher", "lists": 3},
@@ -185,6 +221,12 @@ class WrappedMessage(Base):
         max_length=20,
         unique=True,
         choices=[
+            ("specialist", "New blood · favourite profile"),
+            ("variety", "New blood · range of profiles"),
+            ("surge", "New blood · busiest day"),
+            ("tied", "Signature weapon · joint favourites"),
+            ("classic_campaign", "The long campaign · N23"),
+            ("starter", "Opening · one gang"),
             ("cover", "Opening"),
             ("empty", "Empty file"),
             ("scribe", "The muster"),

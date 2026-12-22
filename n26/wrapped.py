@@ -5,7 +5,7 @@ from datetime import date
 from django.db.models import Count, F, Q, Sum
 from django.utils import timezone
 
-from gyrinx.wrapped import WEAPONS, Chapter, Year
+from gyrinx.wrapped import WEAPONS, Chapter, Hire, Year
 from n26.core.models import (
     ActionRecord,
     Activity,
@@ -46,9 +46,16 @@ def observations(user, today):
         membership__archived=False,
         membership__profile__profile_type__name="Fighter",
     )
-    result.recruits = fighters.filter(
-        created__year=year, membership__cloned_acquired_at=None
-    ).count()
+    result.hires = [
+        Hire(*row)
+        for row in fighters.filter(
+            created__year=year, membership__cloned_acquired_at=None
+        )
+        .order_by("created", "pk")
+        .values_list(
+            "created", "membership__profile_id", "membership__profile__name", "name"
+        )
+    ]
     _battles(result, user, gangs, today)
     _equipment(result, gangs, fighters, year)
     _fighters(result, events, fighters, year)
@@ -166,6 +173,7 @@ def _equipment(result, gangs, fighters, year):
                 item,
                 f"{gang} paid {cost} credits. Your most expensive weapon or piece of wargear still on the books.",
                 {"item": item, "credits": cost},
+                reputation="The outfitter",
                 record_note=f"{cost} credits",
                 edition="N26",
             )

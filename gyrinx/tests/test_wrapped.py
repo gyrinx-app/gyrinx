@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from gyrinx.site.models import Availability, FeatureFlag, WrappedMessage
+from gyrinx.wrapped import Chapter, Hire, Year, chapters, closing_award, crew_chapter
 from n23.content.models import ContentInjury
 from n23.core.models import (
     Battle,
@@ -144,6 +145,7 @@ def test_wrapped_rival_and_query_growth(
     battle(Battle.RESULT_DRAW, ours, theirs, third)
     battle(Battle.RESULT_DRAW, ours, theirs)
     assert "Mortal enemy" not in client.get(url).text
+    assert "The long campaign" in client.get(url).text
     battle(Battle.RESULT_WINNERS, ours, theirs).winners.add(ours)
     make_list_fighter(ours, "Jack", injury_state=ListFighter.DEAD)
     with CaptureQueriesContext(connection) as baseline:
@@ -278,7 +280,7 @@ def test_mixed_and_modern_wrapped(
     assert response.context["file"]["comparison"] == []
     assert response.context["file"]["totals"] == [["Gang records", 1]]
     assert "A copy" not in response.text
-    make_list("Old Blood", content_house=make_content_house("Escher"))
+    make_list("Old Blood", content_house=make_content_house("Escher (HoB)"))
     both = client.get(url)
     assert both.context["file"]["edition"] == "N23 + N26"
     assert both.context["file"]["reputation"] == "The loyalist"
@@ -319,3 +321,104 @@ def test_wrapped_uses_the_active_editions_theme(
     response = client.get(reverse("wrapped", args=[timezone.localdate().year]))
     assert f'data-theme="{expected}"' in response.text
     assert ('localStorage.getItem("theme")' in response.text) == (expected == "")
+
+
+@pytest.mark.django_db
+def test_wrapped_one_gang_and_tied_weapons(
+    wrapped_enabled,
+    client,
+    user,
+    make_list,
+    make_list_fighter,
+    make_weapon_with_profile,
+):
+    gang = make_list("First shift")
+    client.force_login(user)
+    url = reverse("wrapped", args=[timezone.localdate().year])
+    assert client.get(url).context["file"]["reputation"] == "The founder"
+    hires = [make_list_fighter(gang, name) for name in ("Tin", "Dot", "Ada")]
+    for name in ("Plasma gun", "Autogun"):
+        weapon, _ = make_weapon_with_profile()
+        weapon.name = name
+        weapon.save()
+        for fighter in hires[:2]:
+            ListFighterEquipmentAssignment.objects.create(
+                list_fighter=fighter, content_equipment=weapon
+            )
+    response = client.get(url)
+    story = {c.art: c for c in response.context["chapters"]}
+    assert story["crew"].variant == "specialist"
+    assert story["armoury"].headline == "Autogun and Plasma gun"
+    assert story["armoury"].variant == "tied"
+    assert story["armoury"].fields["fighters"] == 2
+    assert (
+        "{" not in response.context["file"]["chapters"][-1]["transmission"]["message"]
+    )
+
+
+def test_crew_counts_distinct_profiles_in_each_edition():
+    now = timezone.now()
+    old, new = Year("N23"), Year("N26")
+    old.hires = [Hire(now, "1", "Ganger", "Tin")]
+    new.hires = [Hire(now, "1", "Ganger", "Dot")]
+    assert crew_chapter([old, new]) is None
+    old.hires *= 2
+    new.hires *= 2
+    story = crew_chapter([old, new])
+    assert story.variant == "surge"
+    assert story.fields["count"] == 4
+    new.hires.append(Hire(now - timedelta(days=1), "2", "Juve", "Ash"))
+    story = crew_chapter([old, new])
+    assert story.variant == "variety"
+    assert story.fields == {"profiles": 3, "count": 5}
+    assert closing_award([story]).reputation == "The talent scout"
+
+
+def test_shared_weapons_need_repeated_use_and_keep_all_names():
+    year = Year("N26")
+    names = ["Autogun", "Laspistol", "Plasma gun"]
+    year.weapons.update(names)
+    assert not list(chapters([year]))
+    year.weapons.update(names)
+    (story,) = chapters([year])
+    assert [name for _, name in story.entries] == names
+    assert year.summary()["weapon"] == story.headline
+    purchase = Chapter("purchase", "Purchase", "Carapace", "", {"credits": 125})
+    award = closing_award([purchase, story])
+    assert award.reputation == "The quartermaster"
+    assert "125 credits" in award.detail
+    roll = Chapter("roll", "Roll", "12 on 2D6", "", {})
+    assert closing_award([story, roll, purchase]).reputation == "The high roller"
+
+
+@pytest.mark.django_db
+def test_custom_house_book_does_not_establish_allegiance(
+    user, make_list, make_content_house
+):
+    from n23.core.models.pack import CustomContentPack, CustomContentPackItem
+    from n23.core.wrapped import observations
+
+    house = make_content_house("Escher (HoB)")
+    make_list("House rules", content_house=house)
+    pack = CustomContentPack.objects.create(owner=user, name="Private rules")
+    CustomContentPackItem.objects.create(pack=pack, content_object=house, owner=user)
+    assert observations(user, timezone.localdate()).summary()["house"] == "Escher (HoB)"
+
+
+@pytest.mark.django_db
+def test_migration_seeds_every_wrapped_message():
+    from importlib import import_module
+    from types import SimpleNamespace
+
+    from gyrinx.historical_state import historical_state
+    from gyrinx.site.wrapped_messages import DEFAULTS
+
+    migration = "0012_wrapped_messages"
+    state = historical_state([("gyrinxsite", migration)])
+    import_module(f"gyrinx.site.migrations.{migration}").seed_messages(
+        state.apps, SimpleNamespace(connection=connection)
+    )
+    assert {
+        row.category: {key: getattr(row, key) for key in DEFAULTS[row.category]}
+        for row in WrappedMessage.objects.all()
+    } == DEFAULTS

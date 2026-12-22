@@ -1,8 +1,9 @@
 """Edition-neutral observations and story selection for one player's year."""
 
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
+from uuid import UUID
 
 from django.utils import timezone
 
@@ -61,12 +62,33 @@ def favourite(counts):
     return top[0][0]
 
 
+def joint_weapons(counts):
+    peak = max(counts.values(), default=0)
+    if peak < 2:
+        return []
+    return sorted((name for name, n in counts.items() if n == peak), key=str.casefold)
+
+
+def joint_label(names):
+    if len(names) == 2:
+        return " and ".join(names)
+    return f"{len(names)} joint favourites" if names else ""
+
+
+@dataclass(frozen=True)
+class Hire:
+    created: datetime
+    profile_id: UUID | str
+    profile: str
+    name: str
+
+
 @dataclass
 class Year:
     edition: str
     rosters: list[tuple[datetime, str, str]] = field(default_factory=list)
     weapons: Counter[str] = field(default_factory=Counter)
-    recruits: int = 0
+    hires: list[Hire] = field(default_factory=list)
     battles: int = 0
     campaigns: int = 0
     cycles: int = 0
@@ -74,6 +96,10 @@ class Year:
     stories: list[Chapter] = field(default_factory=list)
     # Keep the two gangs' identities separate even when names recur.
     meetings: dict = field(default_factory=dict)
+
+    @property
+    def recruits(self):
+        return len(self.hires)
 
     @property
     def active(self):
@@ -96,7 +122,8 @@ class Year:
             "edition": self.edition,
             "first": self.rosters[0][1] if self.rosters else "",
             "house": favourite(self.houses),
-            "weapon": favourite(self.weapons),
+            "weapon": favourite(self.weapons)
+            or joint_label(joint_weapons(self.weapons)),
             "gangs": len(self.rosters),
             "battles": self.battles,
         }
@@ -174,6 +201,115 @@ def transition(old, new):
     )
 
 
+def crew_chapter(years):
+    hires = sorted(
+        ((y.edition, hire) for y in years for hire in y.hires),
+        key=lambda row: row[1].created,
+    )
+    if len(hires) < 2:
+        return None
+
+    # Profile IDs are local to the edition. Two profiles with the same label
+    # can have very different rules, even within one pack.
+    profiles = Counter((ed, h.profile_id) for ed, h in hires)
+    days = Counter(timezone.localdate(h.created) for _, h in hires)
+    busiest, peak = days.most_common(1)[0]
+    busiest_note = (
+        f" You signed {peak} fighters on {busiest:%d %B} alone." if peak >= 3 else ""
+    )
+    leader = favourite(profiles)
+    if leader:
+        matched = [h for ed, h in hires if (ed, h.profile_id) == leader]
+        label = matched[0].profile
+        count = len(matched)
+        return Chapter(
+            "crew",
+            "New blood",
+            label,
+            f"You signed {count} fighters with this profile in {leader[0]}, more than any other profile across your gangs.{busiest_note}",
+            {"count": count, "profile": label},
+            tuple(
+                (timezone.localdate(h.created).strftime("%d %b"), h.name or label)
+                for h in matched[:3]
+            ),
+            reputation="The specialist",
+            variant="specialist",
+            record_note=f"{count} recruits",
+        )
+    if len(profiles) >= 3:
+        labels = {(ed, h.profile_id): h.profile for ed, h in hires}
+        return Chapter(
+            "crew",
+            "New blood",
+            f"{len(profiles)} profiles",
+            f"You recruited {len(hires)} fighters across {len(profiles)} different fighter profiles this year.{busiest_note}",
+            {"profiles": len(profiles), "count": len(hires)},
+            tuple(
+                (f"×{count}", f"{labels[key]} · {key[0]}")
+                for key, count in profiles.most_common(3)
+            ),
+            reputation="The talent scout",
+            variant="variety",
+            record_note=f"{len(hires)} recruits",
+        )
+    if peak >= 3:
+        day = busiest.strftime("%d %B")
+        return Chapter(
+            "crew",
+            "New blood",
+            day,
+            f"You signed {peak} fighters in a single day. That was your busiest day for recruiting this year.",
+            {"count": peak, "day": day},
+            tuple(
+                (d.strftime("%d %b"), f"{n} recruits" if n != 1 else "1 recruit")
+                for d, n in days.most_common(3)
+            ),
+            reputation="The recruiter",
+            variant="surge",
+            record_note=f"{peak} recruits",
+        )
+    return None
+
+
+def closing_award(stories):
+    """Select a title by evidence, independently of the reading order."""
+    by_art = {c.art: c for c in stories}
+    bridge = by_art.get("bridge")
+    if bridge and bridge.reputation:
+        return bridge
+    for art, title in (
+        ("roll", "The high roller"),
+        ("feud", "The regular"),
+        ("veteran", "The survivor"),
+        ("fighter", "The mentor"),
+        ("campaign", "The campaigner"),
+        ("post", "The trader"),
+    ):
+        if story := by_art.get(art):
+            return replace(
+                story,
+                reputation=title,
+                detail=f"{story.headline} · {story.detail}"
+                if art != "feud"
+                else story.detail,
+            )
+
+    weapon = by_art.get("armoury")
+    purchase = by_art.get("purchase")
+    if weapon and purchase:
+        return replace(
+            weapon,
+            reputation="The quartermaster",
+            detail=f"{weapon.detail} Your biggest purchase in N26 was {purchase.headline} for {purchase.fields['credits']} credits.",
+        )
+    for art in ("house", "crew", "armoury", "purchase", "scribe"):
+        if story := by_art.get(art):
+            if story.variant == "specialist":
+                return replace(story, detail=f"{story.headline} · {story.detail}")
+            return story
+    return None
+
+
 def chapters(years):
     rosters = sorted(
         (day, y.edition, name, house_name(h))
@@ -212,10 +348,12 @@ def chapters(years):
                 (timezone.localdate(day).strftime("%d %b"), f"{name} · {ed}")
                 for day, ed, name, _ in rosters[1:4]
             ),
-            "The recruiter",
+            "The founder",
             edition,
             record_note=timezone.localdate(founded).strftime("%d %b"),
         )
+    if crew := crew_chapter(years):
+        yield crew
     if house and houses[house] >= 2:
         yield Chapter(
             "house",
@@ -237,6 +375,20 @@ def chapters(years):
             reputation="The collector",
             record_note=f"{weapons[weapon]} fighters",
         )
+    elif not weapon and (tied := joint_weapons(weapons)):
+        peak = weapons[tied[0]]
+        names = joint_label(tied)
+        yield Chapter(
+            "armoury",
+            "Signature weapons",
+            names,
+            f"{names} tied for first place. You gave each weapon to {peak} different fighters.",
+            {"weapons": names, "fighters": peak},
+            tuple((f"×{peak}", name) for name in tied) if len(tied) > 2 else (),
+            reputation="The armourer",
+            variant="tied",
+            record_note=f"{peak} fighters each",
+        )
     if len(years) == 2:
         yield transition(*years)
     for y in years:
@@ -244,12 +396,12 @@ def chapters(years):
     if rival := rivalry(years):
         yield rival
     battles = sum(y.battles for y in years)
-    if battles >= 2 and any(y.edition == "N26" and y.battles for y in years):
+    if battles >= 2:
         yield Chapter(
             "campaign",
             "The long campaign",
             f"{battles} battles",
-            "Battles with a recorded result.",
+            "Every battle here ended in a win, a loss or a draw.",
             {"battles": battles},
             tuple(
                 (
@@ -265,6 +417,9 @@ def chapters(years):
                 for y in years
                 if y.battles
             ),
+            variant="campaign"
+            if any(y.edition == "N26" and y.battles for y in years)
+            else "classic_campaign",
         )
     fallen = [
         f"{name} ({y.edition})" if len(years) > 1 else name
