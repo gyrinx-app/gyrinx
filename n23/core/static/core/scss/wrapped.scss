@@ -1,0 +1,523 @@
+:root {
+    color-scheme: light;
+    --ink: #1c2724;
+    --paper: #f5eedf;
+    --accent: #8b3020;
+    --rule: #1c272438;
+    --wash: #fffdf7a6;
+    --shadow: #77461412;
+}
+@mixin night {
+    color-scheme: dark;
+    --ink: #f6ecda;
+    --paper: #151b1a;
+    --accent: #ffb878;
+    --rule: #f6ecda45;
+    --wash: #30393370;
+    --shadow: #0005;
+}
+@media screen {
+    :root.dark,
+    :root[data-theme="dark"] {
+        @include night();
+    }
+}
+@media screen and (prefers-color-scheme: dark) {
+    :root[data-theme="auto"] {
+        @include night();
+    }
+}
+$ink: var(--ink);
+$rust: var(--accent);
+$paper: var(--paper);
+$phosphor: #ebe4a8;
+* {
+    box-sizing: border-box;
+}
+body {
+    margin: 0;
+    color: $ink;
+    background: $paper;
+    font:
+        1rem/1.45 mynor-variable,
+        system-ui,
+        sans-serif;
+    overflow-wrap: anywhere;
+}
+
+a {
+    color: inherit;
+    text-decoration: none;
+}
+a:hover {
+    text-decoration: underline;
+}
+a:focus-visible,
+button:focus-visible {
+    outline: 3px solid #bd6315;
+    outline-offset: 3px;
+}
+section {
+    position: relative;
+    min-height: 100svh;
+    display: grid;
+    grid-template-rows: auto 1fr;
+}
+.plate {
+    isolation: isolate;
+    position: relative;
+    background: #121616;
+    display: flex;
+    align-items: end;
+    min-height: clamp(23rem, 55svh, 42rem);
+    padding: clamp(1rem, 3vw, 3rem);
+    img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center top;
+        z-index: -2;
+    }
+    &::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background: linear-gradient(
+            transparent calc(100% - 225px),
+            rgba(8, 10, 10, 0.95) 100%
+        );
+    }
+}
+.contents .plate img {
+    object-position: 84% 30%;
+}
+.exit {
+    position: absolute;
+    top: 1.25rem;
+    left: 1.25rem;
+    color: #f5eedf;
+    background: #0f1514e6;
+    padding: 0.65rem 1rem;
+}
+.vox {
+    position: relative;
+    width: 100%;
+    border: 1px solid #eae6b284;
+    padding: clamp(0.85rem, 2vw, 2rem);
+    background:
+        repeating-linear-gradient(transparent 0 3px, #12151436 3px 4px),
+        #121815cc;
+    color: $phosphor;
+    font-size: clamp(0.91rem, 1.3vw, 1.22rem);
+    line-height: 1.42;
+    font-family: ui-monospace, Menlo, monospace;
+    svg {
+        color: #f7af08;
+        // The opening wave extends beyond the settled mark.
+        overflow: visible;
+        width: 1.8125rem;
+        height: auto;
+        float: right;
+        margin: 0.25em 0.25em 0 0.6rem;
+    }
+    b {
+        display: block;
+        font:
+            700 0.82em/1.3 ui-monospace,
+            monospace;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+    }
+    p {
+        margin: 1em 0 0;
+    }
+}
+.paper {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 1.4rem 6vw 1.8rem;
+    background:
+        radial-gradient(ellipse at 80% 30%, var(--wash), transparent 74%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.45' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23726547' opacity='.14' filter='url(%23n)' d='M0 0h160v160H0z'/%3E%3C/svg%3E"),
+        $paper;
+    box-shadow: inset 0 0 65px var(--shadow);
+}
+header,
+footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+header,
+h2,
+small,
+.exit {
+    font:
+        700 0.77rem/1.4 system-ui,
+        sans-serif;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+}
+header {
+    border-bottom: 3px double currentColor;
+    padding-bottom: 0.75rem;
+}
+.copy {
+    margin: 2rem 0;
+}
+h1,
+h3 {
+    font:
+        890 11vw/0.97 mynor-variable,
+        sans-serif;
+    letter-spacing: -0.035em;
+    margin: 0;
+}
+h1 em {
+    margin-left: 0.08em;
+    color: $rust;
+    font-style: normal;
+}
+h2 {
+    color: $rust;
+    margin: 0 0 1rem;
+}
+h3 {
+    font-size: clamp(3rem, 10vw, 7rem);
+}
+.copy p {
+    font-size: clamp(1.05rem, 1.6vw, 1.48rem);
+    max-width: 37ch;
+    margin: 1.3em 0 0;
+}
+.copy .question {
+    font-size: clamp(1.15rem, 2.25vw, 1.95rem);
+    line-height: 1.28;
+    max-width: 32ch;
+    margin: 0;
+    text-wrap: balance;
+}
+.receiving .question {
+    border-left: 3px solid $rust;
+    padding-left: 0.9em;
+}
+.result {
+    margin-top: 1.5rem;
+}
+.copy .reason {
+    max-width: 48ch;
+    margin-top: 0.7em;
+}
+.copy .subject,
+.copy .note {
+    font-size: 1rem;
+    max-width: none;
+}
+nav,
+dl {
+    margin: 2rem 0 0;
+}
+nav a,
+dl div {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    border-bottom: 1px solid var(--rule);
+    padding: 0.6rem 0;
+}
+nav a:hover {
+    color: $rust;
+}
+small {
+    color: $rust;
+}
+nav a::after {
+    content: "↗";
+    margin-left: auto;
+}
+dt {
+    font-weight: 700;
+}
+.chapter dt {
+    white-space: nowrap;
+    font:
+        1rem ui-monospace,
+        Menlo,
+        monospace;
+    color: $rust;
+}
+.chapter dl {
+    margin-top: 1.25rem;
+}
+.chapter dl div {
+    padding: 0.36rem 0;
+}
+@media (max-width: 51.99rem) {
+    .chapter .plate {
+        min-height: 43svh;
+    }
+    .copy {
+        margin: 1.4rem 0;
+    }
+}
+dd {
+    margin: 0;
+    text-align: right;
+}
+dl div {
+    justify-content: space-between;
+}
+footer {
+    font-weight: 700;
+}
+footer a {
+    padding: 0.8rem 0;
+}
+.next {
+    background: $ink;
+    color: $paper;
+    border: 0;
+    padding: 0.85rem 1.5rem;
+    font: inherit;
+    cursor: pointer;
+    margin-left: auto;
+}
+.next:hover {
+    background: $rust;
+}
+@media (min-width: 52rem) {
+    section {
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: 1fr;
+    }
+    .paper {
+        padding: clamp(2rem, 5vh, 4rem) 5vw;
+    }
+    h1 {
+        font-size: min(5vw, 8.5rem);
+    }
+    h3 {
+        font-size: min(6.5vw, 7rem);
+    }
+    nav a {
+        font-size: 1.1rem;
+    }
+}
+.record img {
+    object-position: 42% top;
+}
+.record .exit,
+.roll .exit {
+    left: auto;
+    right: 1.25rem;
+}
+.crew img {
+    object-position: center 12%;
+}
+.crew .plate {
+    padding-top: clamp(16rem, 69vw, 28rem);
+}
+.feud img {
+    object-position: center 23%;
+}
+@media screen {
+    .receiving h2 {
+        font-size: clamp(2rem, 5vw, 5rem);
+        letter-spacing: normal;
+        text-transform: none;
+        color: $ink;
+    }
+    .plate {
+        padding-top: clamp(12rem, 52vw, 24rem);
+    }
+    .feud .plate {
+        padding-top: clamp(13rem, 65vw, 28rem);
+    }
+}
+@media screen and (min-width: 52rem) {
+    .plate {
+        padding-top: 30vw;
+    }
+    .crew .plate,
+    .feud .plate {
+        padding-top: 39vw;
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .enhanced .result,
+    .enhanced .message {
+        animation: received 0.38s ease-out;
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .reception {
+        position: absolute;
+        inset: auto 0 -1px;
+        height: 2px;
+        background: #f7af08;
+        transform-origin: left;
+        animation: receiving linear both;
+    }
+}
+@keyframes receiving {
+    from {
+        transform: scaleX(0);
+    }
+    to {
+        transform: scaleX(1);
+    }
+}
+.record-note {
+    display: block;
+    color: $rust;
+    font-size: 0.88em;
+}
+@media print {
+    .record-note {
+        display: inline;
+        &::before {
+            content: " · ";
+        }
+    }
+}
+@keyframes received {
+    from {
+        opacity: 0;
+        transform: translateY(0.4rem);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+section:focus {
+    outline: none;
+}
+table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    margin-top: 1.5rem;
+}
+th,
+td {
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--rule);
+    padding: 0.55rem 0.35rem;
+}
+th {
+    color: $rust;
+}
+.totals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.35rem;
+    margin-top: 1.2rem;
+}
+.totals div {
+    flex-direction: column-reverse;
+    gap: 0;
+    border: 0;
+    padding: 0;
+}
+.totals dt {
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+.totals dd {
+    color: $rust;
+    font-size: 1.75rem;
+    font-weight: 800;
+}
+@page {
+    margin: 14mm;
+}
+@media print {
+    body,
+    .paper {
+        background: #fff;
+        box-shadow: none;
+        padding: 0;
+    }
+    section:not(.record),
+    footer,
+    .exit,
+    .vox,
+    .plate::before,
+    header a,
+    .note span {
+        display: none;
+    }
+    .record {
+        display: block;
+        min-height: 0;
+        .plate {
+            position: absolute;
+            right: 0;
+            top: 16mm;
+            width: 48mm;
+            height: 64mm;
+            padding: 0;
+            min-height: 0;
+        }
+        .paper {
+            display: block;
+        }
+        header::before {
+            content: "Gyrinx Wrapped";
+        }
+        .copy {
+            margin: 8mm 0 0;
+        }
+        h2,
+        h3,
+        .subject,
+        .reason {
+            margin-right: 54mm;
+        }
+        h3 {
+            font-size: 32pt;
+        }
+        .reason {
+            font-size: 11pt;
+            max-width: none;
+        }
+        dl {
+            clear: both;
+            margin-top: 6mm;
+            padding-top: 3mm;
+            border-top: 3px double currentColor;
+        }
+        // Reserve the portrait height even for records with a one-line introduction.
+        .copy::before {
+            content: "";
+            float: right;
+            width: 1px;
+            height: 70mm;
+        }
+        dl div {
+            font-size: 11pt;
+            padding: 2mm 0;
+            break-inside: avoid;
+        }
+        .note {
+            font-size: 10pt;
+        }
+    }
+}
+
+.record dt {
+    flex: 0 0 40%;
+}
+@media screen and (max-width: 32rem) {
+    .totals:has(> :nth-child(4)) {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

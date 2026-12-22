@@ -1,0 +1,51 @@
+{% load static react %}
+<!DOCTYPE html>
+<html lang="en" data-theme="{{ theme }}">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        {% if not theme %}
+            <c-ui.mode-toggle.head storage_key="theme" default="system" />
+        {% endif %}
+        <link rel="stylesheet" href="https://use.typekit.net/rso6ezl.css">
+        <title>Gyrinx Wrapped · {{ file.year }}</title>
+        <link rel="stylesheet" href="{% static 'core/css/wrapped.css' %}">
+    </head>
+    <body>
+        {% react_host "wrapped" file %}
+            {% static_fallback %}
+            <main class="paper">
+                <a href="{{ file.home }}">← Home</a>
+                <h1>Gyrinx Wrapped · {{ file.year }}</h1>
+                <p>{{ file.player }} · {{ file.edition }}</p>
+                <p>{{ file.opening.message }}</p>
+                {% for label, value in file.totals %}<p>{{ label }} · {{ value }}</p>{% endfor %}
+                {% for chapter in file.chapters %}
+                    <article id="{{ chapter.id }}" class="copy">
+                        <h2>{{ chapter.title }} {{ chapter.edition }}</h2>
+                        <p class="question">{{ chapter.question }}</p>
+                        <p>{{ chapter.transmission.intro }}</p>
+                        <h3>{{ chapter.headline }}</h3>
+                        <p>{{ chapter.detail }}</p>
+                        {% if chapter.art == "bridge" %}
+                            {% for row in file.comparison %}<p>{{ row.edition }} · {{ row.first }} · {{ row.house }} · {{ row.weapon }} · {{ row.gangs }} gangs · {{ row.battles }} battles</p>{% endfor %}
+                        {% endif %}
+                        {% for stamp, item in chapter.entries %}<p>{{ stamp }} · {{ item }}</p>{% endfor %}
+                        <p>{{ chapter.transmission.message }}</p>
+                    </article>
+                {% endfor %}
+                {% if file.edition %}
+                    <h2>{{ file.reputation|default:"Your record" }}</h2>
+                    <p>{{ file.reason }}</p>
+                    <p>{{ file.closing.message }}</p>
+                {% elif file.year > file.other %}
+                    <a href="{{ file.create }}">Create a gang →</a>
+                {% else %}
+                    <p>Your {{ file.year }} file has no entries.</p>
+                {% endif %}
+                <a href="{{ file.alternate }}">{{ file.other }} file</a>
+            </main>
+        {% endstatic_fallback %}
+        {% endreact_host %}
+    </body>
+</html>

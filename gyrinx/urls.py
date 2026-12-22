@@ -14,6 +14,7 @@ from gyrinx.accounts.profile_settings import profile_settings
 from gyrinx.accounts.public_profiles import user_profile
 from gyrinx.admin_site import admin_gated_patterns
 from gyrinx.pages import views
+from gyrinx.site.wrapped import wrapped
 
 admin.site.site_header = "Gyrinx Admin"
 
@@ -46,6 +47,7 @@ urlpatterns = (
     debug_toolbar_urls()
     + [
         path("robots.txt", views.robots_txt, name="robots_txt"),
+        path("wrapped/<int:year>/", wrapped, name="wrapped"),
         # The slash distinguishes this from legacy usernames beginning with "@".
         path("user/@<str:username>/", user_profile, name="user-profile"),
         path("user/@<str:username>/pins/", profile_pin, name="profile-pin"),

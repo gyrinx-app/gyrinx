@@ -5,9 +5,12 @@ from django.core.exceptions import PermissionDenied
 from django.db import models
 from django.shortcuts import redirect, render
 from django.urls import path
+from django.utils.html import format_html
 from django.utils.text import slugify
+from simple_history.admin import SimpleHistoryAdmin
 
 from gyrinx.forms import choice_field
+from gyrinx.site.flags import enabled
 from gyrinx.site.models import (
     ChangelogEntry,
     ChangelogEntryTag,
@@ -17,6 +20,7 @@ from gyrinx.site.models import (
     notify_many,
 )
 from gyrinx.site.registry import broadcast_audiences, get_broadcast_audience
+from gyrinx.site.wrapped_messages import SAMPLES, WrappedMessage
 from gyrinx.widgets import TinyMCEWithUpload
 
 User = get_user_model()
@@ -215,3 +219,46 @@ class FeatureFlagAdmin(admin.ModelAdmin):
         if obj and "slug" not in fixed:
             fixed.append("slug")
         return fixed
+
+
+@admin.register(WrappedMessage)
+class WrappedMessageAdmin(SimpleHistoryAdmin):
+    def has_change_permission(self, request, obj=None):
+        return super().has_change_permission(request, obj) and enabled(
+            "wrapped", request.user
+        )
+
+    list_display = ("category", "speaker", "message")
+    readonly_fields = ("category", "available_fields", "sample")
+    fields = (
+        "category",
+        "speaker",
+        "introduction",
+        "available_fields",
+        "message",
+        "sample",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @admin.display(description="Message fields")
+    def available_fields(self, obj):
+        return " ".join("{" + key + "}" for key in SAMPLES[obj.category])
+
+    class Media:
+        js = ("platform/js/wrapped.js",)
+
+    @admin.display(description="Example with sample records")
+    def sample(self, obj):
+        import json
+
+        sample = SAMPLES[obj.category]
+        return format_html(
+            '<span data-wrapped-sample="{}">{}</span>',
+            json.dumps(sample),
+            obj.render(sample),
+        )

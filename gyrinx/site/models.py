@@ -17,6 +17,7 @@ from gyrinx.base_models import AppBase
 from gyrinx.history_aware_manager import HistoryAwareManager, HistoryAwareQuerySet
 from gyrinx.models import Base
 from gyrinx.site import icons as banner_icons
+from gyrinx.site.wrapped_messages import WrappedMessage as WrappedMessage
 
 logger = logging.getLogger(__name__)
 

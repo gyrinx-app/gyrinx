@@ -10,5 +10,8 @@
                 </div>
             {% endfor %}
         </div>
+        {% if wrapped_year %}
+            <a class="underline" href="{% url 'wrapped' wrapped_year %}">Gyrinx Wrapped · {{ wrapped_year }} →</a>
+        {% endif %}
     </c-n26.section>
 {% endblock content %}

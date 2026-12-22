@@ -56,6 +56,11 @@ PAGES = {
         "Drag and drop",
         "Move groups and table rows with handles or the keyboard.",
     ),
+    "wrapped": GalleryPage(
+        "Wrapped",
+        "Wrapped",
+        "Choose a story to try its transmission and reveal with fictional player records. Select the artwork to see the full illustration.",
+    ),
     "print_lab": GalleryPage(
         "Print lab",
         "Print lab",

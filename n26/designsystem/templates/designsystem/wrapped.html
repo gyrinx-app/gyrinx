@@ -1,0 +1,35 @@
+{% extends "designsystem/page.html" %}
+{% block page_actions %}
+    <c-n26.link href="{% url 'designsystem:wrapped_preview' 'loyal' %}">Open both editions →</c-n26.link>
+{% endblock %}
+{% block page_content %}
+    <div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+        {% for plate in plates %}
+            <article id="{{ plate.art }}"
+                     class="overflow-hidden rounded-box border border-box-border bg-surface {% if plate.art == 'gyrinx' %}sm:col-span-full sm:grid sm:grid-cols-3{% endif %}">
+                <a href="{{ plate.image }}"
+                   class="block focus-ring"
+                   aria-label="Full illustration for {{ plate.title }}">
+                    <img src="{{ plate.image }}"
+                         alt=""
+                         class="aspect-square w-full object-cover object-top"
+                         loading="lazy"
+                         width="1024"
+                         height="1024">
+                </a>
+                <div class="space-y-2 p-4 {% if plate.art == 'gyrinx' %}sm:col-span-2{% endif %}">
+                    <h2 class="text-lg font-semibold">{{ plate.title }}</h2>
+                    <ul class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                        {% for label, href in plate.links.items %}
+                            <li>
+                                <c-n26.link href="{{ href }}" class="inline-flex items-center py-1">
+                                    {{ label }}
+                                </c-n26.link>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </article>
+        {% endfor %}
+    </div>
+{% endblock %}

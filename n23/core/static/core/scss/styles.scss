@@ -228,6 +228,13 @@ button[aria-busy="true"] {
     }
 }
 
+.hero-wrapped {
+    min-height: 11rem;
+    background-image:
+        linear-gradient(90deg, #101513ef, transparent),
+        url("../../platform/img/wrapped/cover.webp");
+}
+
 .hero {
     height: 25vh;
     background-size: cover;
