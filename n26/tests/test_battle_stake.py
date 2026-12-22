@@ -334,6 +334,26 @@ class TestWhatCanBeStaked:
         assert holder(table) == table.choir
 
 
+def test_only_indistinguishable_stake_choices_are_numbered(client, table):
+    first = add_asset(table.campaign, table.ruins.asset)
+    second = add_asset(table.campaign, table.ruins.asset)
+    rival = add_asset(table.campaign, table.ruins.asset)
+    assign_asset(rival, table.kings)
+    named = add_asset(table.campaign, table.ruins.asset, name="Sump Gate")
+    form = client.get(edit_url(table)).context["form"]
+    assert dict(form.fields["stake"].choices) == {
+        "": "Nothing staked",
+        str(table.ruins.pk): "Old Ruins (held by Ashen Choir)",
+        str(rival.pk): "Old Ruins (held by Rust Kings)",
+        str(first.pk): "Old Ruins (unclaimed) #1",
+        str(second.pk): "Old Ruins (unclaimed) #2",
+        str(named.pk): "Sump Gate (unclaimed)",
+    }
+    client.post(edit_url(table), form_fields(table, stake=str(second.pk)))
+    table.battle.refresh_from_db()
+    assert table.battle.stake_id == second.pk
+
+
 class TestWhereItCanGo:
     def options(self, table):
         table.battle.refresh_from_db()
@@ -455,7 +475,7 @@ class TestWhoMovesTheStake:
 
         stake = page.context["page"]["stake"]
         assert stake["label"] == "Territory staked"
-        assert stake["name"] == f"Old Ruins [{str(table.ruins.pk)[-6:]}]"
+        assert stake["name"] == "Old Ruins"
         assert stake["outcome"] == "Goes to Rust Kings"
         assert (
             stake["note"]
@@ -471,7 +491,7 @@ class TestWhoMovesTheStake:
         )
 
         text = stake_text(page)
-        assert f"Old Ruins [{str(table.ruins.pk)[-6:]}] · Goes to Rust Kings" in text
+        assert "Old Ruins · Goes to Rust Kings" in text
         assert "arbitrator" not in text
 
 

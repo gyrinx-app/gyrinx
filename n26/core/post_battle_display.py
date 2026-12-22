@@ -12,6 +12,7 @@ from n26.core.post_battle_forms import (
     editor_models,
     mission_results,
     preview_display,
+    report_breadcrumbs,
     toolbar_display,
 )
 
@@ -161,39 +162,12 @@ def editor_display(
             NAMESPACE_URL, f"post-battle:{report.pk}:{report.generation}:blank-credit"
         ),
     )
-    breadcrumbs = []
-    if report.battle_id:
-        breadcrumbs.append(
-            {
-                "label": report.battle.title,
-                "href": reverse(
-                    "n26-battle", args=[report.battle.campaign_id, report.battle.pk]
-                ),
-            }
-        )
-    breadcrumbs.append(
-        {"label": report.gang.name, "href": reverse("n26-gang", args=[report.gang_id])}
-    )
-    if not report.battle_id:
-        breadcrumbs.append(
-            {
-                "label": "Post-battle",
-                "href": reverse("n26-gang-post-battle", args=[report.gang_id]),
-            }
-        )
-    breadcrumbs.append(
-        {
-            "label": "Post-battle results"
-            if report.battle_id
-            else report.reference or "Post-battle report"
-        }
-    )
     return {
         "reportId": str(report.pk),
         "title": "Post-battle results",
         "lead": (f"{report.battle.title} · " if report.battle_id else "")
         + date_format(report.date, "j M Y"),
-        "breadcrumbs": breadcrumbs,
+        "breadcrumbs": report_breadcrumbs(report, "Post-battle results"),
         "correcting": bool(report.latest_sequence),
         "receiptHref": reverse("n26-post-battle-receipt", args=[report.pk]),
         "generation": str(report.generation),

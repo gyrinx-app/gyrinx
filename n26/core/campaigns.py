@@ -2848,7 +2848,7 @@ def battle_stake(battle, viewer=None):
     awarded_to = battle.stake_awarded_to
     return BattleStake(
         label=f"{label[:1].upper()}{label[1:]} staked",
-        name=f"{stake} [{str(stake.pk)[-6:]}]",
+        name=str(stake),
         awarded_to=awarded_to.name if awarded_to else "",
         holder=(
             stake.holder.gang.name  # ty: ignore[missing-union-attribute]  # held is true only when holder is set
