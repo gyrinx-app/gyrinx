@@ -1957,3 +1957,16 @@ select.n26-select-multiple option:checked {
     );
     color: var(--color-accent-foreground);
 }
+
+/* Trailing non-rendered children still count for :last-child in space-y-*.
+   Keep them from leaving bottom margin or reflowing when toggled. */
+@layer utilities {
+    :where(
+        [class*="space-y-"]
+            > :not(:last-child):not(
+                :has(~ :not(input[type="hidden"], [hidden], template, script))
+            )
+    ) {
+        margin-block-end: 0;
+    }
+}
