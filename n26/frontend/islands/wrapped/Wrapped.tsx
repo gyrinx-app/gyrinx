@@ -127,6 +127,7 @@ function Page({ file, index }: { file: WrappedProps; index: number }) {
     const { chapters, year, player } = file;
     const chapter = chapters[index];
     const closing = index === chapters.length;
+    const emptyArchive = !file.edition && year < file.other;
     const message =
         chapter?.transmission ?? (closing ? file.closing : file.opening);
     const [waiting, setWaiting] = useState(Boolean(message.intro));
@@ -196,7 +197,7 @@ function Page({ file, index }: { file: WrappedProps; index: number }) {
                         <a href="#contents">↑ Contents</a>
                     )}
                     <span>
-                        {badge} /{" "}
+                        {badge && badge + " / "}
                         {chapter
                             ? String(index + 1).padStart(2, "0") +
                               " of " +
@@ -328,8 +329,10 @@ function Page({ file, index }: { file: WrappedProps; index: number }) {
                                 </>
                             ) : (
                                 <p>
-                                    Your {year} file has no entries. Create a
-                                    gang to begin your story.
+                                    Your {year} file has no entries.
+                                    {emptyArchive
+                                        ? " You can still open this year’s file."
+                                        : " Create a gang to begin your story."}
                                 </p>
                             )}
                         </>
@@ -337,7 +340,12 @@ function Page({ file, index }: { file: WrappedProps; index: number }) {
                 </LiveRegion>
                 <footer>
                     {index < 0 ? (
-                        <a href={file.alternate}>{file.other} file</a>
+                        <a
+                            className={emptyArchive ? "next" : undefined}
+                            href={file.alternate}
+                        >
+                            {file.other} file
+                        </a>
                     ) : (
                         <a href={"#" + previous}>← Back</a>
                     )}
@@ -352,7 +360,7 @@ function Page({ file, index }: { file: WrappedProps; index: number }) {
                         <Button className="next" onClick={() => window.print()}>
                             Print record
                         </Button>
-                    ) : !file.edition ? (
+                    ) : emptyArchive ? null : !file.edition ? (
                         <a className="next" href={file.create}>
                             Create a gang →
                         </a>

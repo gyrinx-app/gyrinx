@@ -38,8 +38,10 @@
                     <h2>{{ file.reputation|default:"Your record" }}</h2>
                     <p>{{ file.reason }}</p>
                     <p>{{ file.closing.message }}</p>
-                {% else %}
+                {% elif file.year > file.other %}
                     <a href="{{ file.create }}">Create a gang →</a>
+                {% else %}
+                    <p>Your {{ file.year }} file has no entries.</p>
                 {% endif %}
                 <a href="{{ file.alternate }}">{{ file.other }} file</a>
             </main>

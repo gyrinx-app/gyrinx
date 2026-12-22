@@ -17,7 +17,7 @@ DEFAULTS = {
     "empty": {
         "speaker": "Hive Primus",
         "introduction": "",
-        "message": "Fresh ledger. First page is yours.",
+        "message": "I checked both ledgers for {year}. Even looked under the desk. Nothing filed in your name.",
     },
     "scribe": {
         "speaker": "Muster clerk",

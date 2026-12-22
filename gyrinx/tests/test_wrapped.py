@@ -49,6 +49,10 @@ def test_wrapped_is_private_and_handles_no_entries(
     archive = client.get(reverse("wrapped", args=[previous]))
     assert "Ancient" in archive.text
     assert "Other player" not in archive.text
+    old.archive()
+    empty_archive = client.get(reverse("wrapped", args=[previous]))
+    assert "Create a gang" not in empty_archive.text
+    assert f"I checked both ledgers for {previous}" in empty_archive.text
 
 
 @pytest.mark.django_db

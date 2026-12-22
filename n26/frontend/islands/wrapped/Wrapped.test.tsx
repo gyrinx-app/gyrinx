@@ -106,3 +106,23 @@ it("prints totals when the player has no individual chapters", () => {
     expect(screen.getByText("Battles fought")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Print record" })).toBeTruthy();
 });
+
+it("offers the current file instead of creating a gang in an empty past year", () => {
+    render(
+        <Wrapped
+            {...file}
+            year={2025}
+            other={2026}
+            alternate="/wrapped/2026/"
+            edition=""
+            chapters={[]}
+            comparison={[]}
+            totals={[]}
+        />,
+    );
+    expect(screen.getByText("2025")).toBeTruthy();
+    expect(screen.queryByText(/Create a gang/)).toBeNull();
+    expect(
+        screen.getByRole("link", { name: /2026 file/ }).getAttribute("href"),
+    ).toBe("/wrapped/2026/");
+});

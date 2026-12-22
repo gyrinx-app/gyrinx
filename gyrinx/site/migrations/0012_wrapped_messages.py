@@ -21,7 +21,7 @@ def seed_messages(apps, schema_editor):
             "category": "empty",
             "speaker": "Hive Primus",
             "introduction": "",
-            "message": "Fresh ledger. First page is yours.",
+            "message": "I checked both ledgers for {year}. Even looked under the desk. Nothing filed in your name.",
         },
         {
             "category": "scribe",
