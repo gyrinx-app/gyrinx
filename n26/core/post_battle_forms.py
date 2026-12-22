@@ -852,6 +852,35 @@ def _receipt_model(model):
     }
 
 
+def report_breadcrumbs(report, current):
+    gang = {
+        "label": report.gang.name,
+        "href": reverse("n26-gang", args=[report.gang_id]),
+    }
+    if report.battle_id:
+        battle = report.battle
+        return [
+            {
+                "label": battle.campaign.name,
+                "href": reverse("n26-campaign", args=[battle.campaign_id]),
+            },
+            {
+                "label": battle.title,
+                "href": reverse("n26-battle", args=[battle.campaign_id, battle.pk]),
+            },
+            gang,
+            {"label": current},
+        ]
+    return [
+        gang,
+        {
+            "label": "Post-battle",
+            "href": reverse("n26-gang-post-battle", args=[report.gang_id]),
+        },
+        {"label": report.reference or "Post-battle report"},
+    ]
+
+
 def receipt_page(report, revision, *, stake, may_edit):
     receipt = revision.receipt
     mission = receipt_mission(receipt, revision)
@@ -860,24 +889,8 @@ def receipt_page(report, revision, *, stake, may_edit):
     who = f" by {revision.actor.username}" if revision.actor_id else ""
     if report.battle_id:
         battle = report.battle
-        breadcrumbs = [
-            {
-                "label": battle.title,
-                "href": reverse("n26-battle", args=[battle.campaign_id, battle.pk]),
-            },
-            {"label": report.gang.name, "href": gang_href},
-            {"label": "Recorded results"},
-        ]
         lead = f"{receipt.get('battle') or battle.title} · {date_format(report.date, 'j M Y')}"
     else:
-        breadcrumbs = [
-            {"label": report.gang.name, "href": gang_href},
-            {
-                "label": "Post-battle",
-                "href": reverse("n26-gang-post-battle", args=[report.gang_id]),
-            },
-            {"label": report.reference or "Post-battle report"},
-        ]
         lead = date_format(report.date, "j M Y")
     if not may_edit or revision.sequence != report.latest_sequence:
         correction = None
@@ -906,7 +919,7 @@ def receipt_page(report, revision, *, stake, may_edit):
             f"Recorded{who} on {when}. "
             "This receipt keeps the values recorded at that time."
         ),
-        "breadcrumbs": breadcrumbs,
+        "breadcrumbs": report_breadcrumbs(report, "Recorded results"),
         "mission": {
             "totalText": mission["total_text"],
             "changeText": mission["change_text"],

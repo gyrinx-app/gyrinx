@@ -4,6 +4,7 @@
 choices so the gallery can render without populated content.
 """
 
+from collections import Counter
 from html.parser import HTMLParser
 
 from django import forms
@@ -492,13 +493,26 @@ class BringGangForm(forms.Form):
         self.fields["gang"].queryset = gangs  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
 
 
-class StakeChoiceField(forms.ModelChoiceField):
-    """A campaign asset, named with the gang holding it now."""
-
-    def label_from_instance(self, obj):
-        if obj.held:
-            return f"{obj} [{str(obj.pk)[-6:]}] (held by {obj.holder.gang.name})"
-        return f"{obj} [{str(obj.pk)[-6:]}] (unclaimed)"
+def stake_choices(stakes):
+    """Number only choices that the name and current holder cannot distinguish."""
+    labels = [
+        (
+            stake.pk,
+            f"{stake} (held by {stake.holder.gang.name})"
+            if stake.held
+            else f"{stake} (unclaimed)",
+        )
+        for stake in stakes
+    ]
+    counts = Counter(label for _, label in labels)
+    seen = Counter()
+    choices = [("", "Nothing staked")]
+    for pk, label in labels:
+        if counts[label] > 1:
+            seen[label] += 1
+            label = f"{label} #{seen[label]}"
+        choices.append((str(pk), label))
+    return choices
 
 
 def stakes_offered(battle):
@@ -609,11 +623,7 @@ class BattleForm(ScenarioComponentsMixin, forms.Form):
         label="Winning gangs",
         widget=forms.CheckboxSelectMultiple,
     )
-    stake = StakeChoiceField(
-        queryset=None,
-        required=False,
-        empty_label="Nothing staked",
-    )
+    stake = forms.ModelChoiceField(queryset=None, required=False)
     stake_awarded_to = forms.ModelChoiceField(
         queryset=None,
         required=False,
@@ -661,6 +671,7 @@ class BattleForm(ScenarioComponentsMixin, forms.Form):
             self.stake_label = ""
             return
         self.fields["stake"].queryset = stakes  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
+        self.fields["stake"].choices = stake_choices(stakes)  # ty: ignore[missing-attribute]  # ModelChoiceField
         self._stake_salt = f"battle-stake:{battle.pk}"  # ty: ignore[missing-union-attribute]  # stakes_offered returns only when the battle is set
         self.initial["stake_versions"] = signing.dumps(
             {str(stake.pk): stake.ownership_revision for stake in stakes},

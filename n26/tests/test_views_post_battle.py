@@ -1791,7 +1791,7 @@ class TestRecordResultsEntry:
         assert response.url == editor_url(report)
         assert report.battle_id == table.battle.pk
 
-    def test_campaign_report_breadcrumb_links_the_battle_and_the_gang(
+    def test_campaign_report_breadcrumb_links_campaign_battle_and_gang(
         self, client, table
     ):
         report = start_through_page(client, table)
@@ -1816,6 +1816,10 @@ class TestRecordResultsEntry:
                 )["breadcrumbs"]
             ]
             assert crumbs == [
+                (
+                    table.campaign.name,
+                    reverse("n26-campaign", args=[table.campaign.pk]),
+                ),
                 (
                     table.battle.title,
                     reverse("n26-battle", args=[table.campaign.pk, table.battle.pk]),
