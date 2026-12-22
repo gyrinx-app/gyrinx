@@ -92,7 +92,7 @@ section {
     }
 }
 .contents .plate img {
-    object-position: 84% 42%;
+    object-position: 84% 30%;
 }
 .exit {
     position: absolute;
@@ -311,6 +311,17 @@ footer a {
 .record img {
     object-position: 42% top;
 }
+.record .exit,
+.roll .exit {
+    left: auto;
+    right: 1.25rem;
+}
+.crew img {
+    object-position: center 12%;
+}
+.crew .plate {
+    padding-top: clamp(16rem, 69vw, 28rem);
+}
 .feud img {
     object-position: center 23%;
 }
@@ -332,6 +343,7 @@ footer a {
     .plate {
         padding-top: 30vw;
     }
+    .crew .plate,
     .feud .plate {
         padding-top: 39vw;
     }

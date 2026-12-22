@@ -803,3 +803,21 @@ def refinement_preview(request):
         "designsystem/refinement_preview.html",
         {"case": case, "stage": stage, "demo": demo, "fighters": refinement.FIGHTERS},
     )
+
+
+@staff_member_required
+def wrapped(request):
+    from .wrapped import gallery
+
+    return render(
+        request,
+        "designsystem/wrapped.html",
+        _base_context("wrapped") | {"plates": gallery()},
+    )
+
+
+@staff_member_required
+def wrapped_preview(request, case):
+    from .wrapped import preview
+
+    return render(request, "platform/wrapped.html", preview(case))

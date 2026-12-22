@@ -1461,6 +1461,7 @@ class TestGalleryPageShell:
             "react",
             "react_ui",
             "print_lab",
+            "wrapped",
             "refinement_lab",
         ],
     )
@@ -1552,3 +1553,18 @@ class TestShellHireRedirect:
         response = reader.post(here, {"hire": hire})
         assert response.status_code == 302
         assert response["Location"] == here
+
+
+class TestWrappedGallery:
+    @pytest.mark.django_db
+    def test_staff_only(self, client):
+        for path in ("wrapped/", "wrapped/classic/"):
+            assert client.get("/n26/design/" + path).status_code == 302
+
+    def test_previews_use_fictional_records(self, reader):
+        assert reader.get("/n26/design/wrapped/unknown/").status_code == 404
+        page = reader.get("/n26/design/wrapped/loyal/")
+        assert page.status_code == 200
+        assert page.context["file"]["player"] == "Sable"
+        assert page.context["file"]["edition"] == "N23 + N26"
+        assert page.context["file"]["home"] == reverse("designsystem:wrapped")

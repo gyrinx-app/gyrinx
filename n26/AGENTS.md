@@ -40,6 +40,8 @@ in `[tool.importlinter]` in `pyproject.toml`:
 
 `n26.wrapped` imports the shared annual record types from `gyrinx.wrapped`. It supplies N26 observations without reading N23 models.
 
+`n26.designsystem.wrapped` builds fictional year files with the shared story types, sample message fields and reader presentation. This staff gallery must never import the edition data readers or load player records.
+
 The allowed `gyrinx` edges are that contract's `ignore_imports`. A stale edge
 fails the check. Add a platform dependency by extending a seam and its edge.
 The seam module's docstring says why the exception exists. This table is the

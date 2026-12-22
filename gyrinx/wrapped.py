@@ -21,6 +21,10 @@ class Chapter:
     variant: str = ""
     record_note: str = ""
 
+    @property
+    def anchor(self):
+        return f"{self.edition.lower()}-{self.art}" if self.edition else self.art
+
 
 # Only compare explicitly recognised names. A custom gang type or piece of kit
 # with a similar spelling is not evidence of a change in allegiance.

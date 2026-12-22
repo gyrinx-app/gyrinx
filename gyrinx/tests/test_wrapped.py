@@ -422,3 +422,52 @@ def test_migration_seeds_every_wrapped_message():
         row.category: {key: getattr(row, key) for key in DEFAULTS[row.category]}
         for row in WrappedMessage.objects.all()
     } == DEFAULTS
+
+
+def test_every_gallery_transmission_and_image_is_reachable():
+    from pathlib import Path
+    from urllib.parse import urlsplit
+
+    from django.urls import resolve
+
+    from gyrinx.site.wrapped_messages import DEFAULTS
+    from n26.designsystem.wrapped import gallery, preview
+
+    categories = set()
+    plates = gallery()
+    for plate in plates:
+        for url in plate.links.values():
+            target = urlsplit(url)
+            case = resolve(target.path).kwargs["case"]
+            context = preview(case)
+            data = context["file"]
+            if target.fragment == "record":
+                key = "loyal_end" if case == "loyal" else "gyrinx"
+                image = data["cat"]
+                message = data["closing"]
+            elif target.fragment:
+                i = next(
+                    i
+                    for i, c in enumerate(data["chapters"])
+                    if c["id"] == target.fragment
+                )
+                story = context["chapters"][i]
+                key = story.variant or story.art
+                image = data["chapters"][i]["image"]
+                message = data["chapters"][i]["transmission"]
+            else:
+                key = {
+                    "classic": "cover",
+                    "modern": "cover",
+                    "archive": "empty",
+                    "loyal": "both",
+                }.get(case, case)
+                image = data["cover"]
+                message = data["opening"]
+            assert image == plate.image
+            assert "{" not in message["message"]
+            assert message["intro"] == DEFAULTS[key]["introduction"]
+            categories.add(key)
+    assert categories == set(DEFAULTS)
+    folder = Path(__file__).parents[2] / "gyrinx/site/static/platform/img/wrapped"
+    assert {plate.art for plate in plates} == {p.stem for p in folder.glob("*.webp")}
