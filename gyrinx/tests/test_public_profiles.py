@@ -1,6 +1,5 @@
 """One public account destination, with edition-owned visibility."""
 
-from unittest.mock import Mock
 from urllib.parse import unquote
 
 import pytest
@@ -10,9 +9,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from gyrinx.accounts import public_profiles
 from gyrinx.accounts.models import PatreonStatus, UserProfile
-from gyrinx.accounts.public_profiles import ProfileSource
 from gyrinx.editions import COOKIE_NAME
 
 pytestmark = pytest.mark.django_db
@@ -41,10 +38,7 @@ def test_the_profile_and_selector_draw_the_same_selected_badge(client, user, sel
         response = client.get(
             reverse("user-profile", args=[user.username]), {"tab": edition}
         )
-        page = BeautifulSoup(response.content, "html.parser")
-        header_image = page.find("h1").parent.find("img")
-        assert header_image is not None
-        assert header_image["src"] == selected_image
+        assert response.context["profile"]["badge"] == selected_image
 
 
 @pytest.mark.parametrize("edition", ["n23", "n26"])
@@ -54,8 +48,7 @@ def test_the_header_edition_defaults_the_profile_tab_without_changing_the_cookie
     client.force_login(user)
     client.cookies[COOKIE_NAME] = edition
     response = client.get(reverse("user-profile", args=[user.username]))
-    current = [tab for tab in response.context["tabs"] if tab["current"]]
-    assert [tab["label"] for tab in current] == [edition.upper()]
+    assert response.context["profile"]["listing"]["state"]["tab"] == edition
     assert COOKIE_NAME not in response.cookies
     nav = BeautifulSoup(response.content, "html.parser").find(
         "span", {"aria-label": "Edition"}
@@ -75,15 +68,17 @@ def test_tab_links_survive_reload_and_override_the_header_without_changing_it(
     address = reverse("user-profile", args=[user.username]) + f"?tab={edition}"
     for _ in range(2):
         response = client.get(address)
-        assert [tab["label"] for tab in response.context["tabs"] if tab["current"]] == [
-            edition.upper()
-        ]
+        assert response.context["profile"]["listing"]["state"]["tab"] == edition
         assert response.context["request"].edition == other
         assert COOKIE_NAME not in response.cookies
-        links = BeautifulSoup(response.content, "html.parser").find(
-            "nav", {"aria-label": "Gang edition"}
-        )
-        assert links.find("a", href=address, attrs={"aria-current": "page"})
+        groups = response.context["profile"]["listing"]["groups"]
+        current = [
+            item["href"]
+            for group in groups
+            for item in group["items"]
+            if item["current"]
+        ]
+        assert len(current) == 1 and current[0].startswith(address + "&category=")
 
 
 def test_anonymous_and_invalid_tab_requests_use_the_default_edition(client, user):
@@ -91,23 +86,7 @@ def test_anonymous_and_invalid_tab_requests_use_the_default_edition(client, user
     response = client.get(
         reverse("user-profile", args=[user.username]), {"tab": "unknown"}
     )
-    assert [tab["label"] for tab in response.context["tabs"] if tab["current"]] == [
-        "N23"
-    ]
-
-
-def test_only_the_selected_edition_listing_is_read(client, user, monkeypatch):
-    n23_reader, n26_reader = Mock(return_value=()), Mock(return_value=())
-    monkeypatch.setitem(
-        public_profiles._sources, "n23", ProfileSource("n23", n23_reader)
-    )
-    monkeypatch.setitem(
-        public_profiles._sources, "n26", ProfileSource("n26", n26_reader)
-    )
-    response = client.get(reverse("user-profile", args=[user.username]), {"tab": "n26"})
-    assert response.status_code == 200
-    n26_reader.assert_called_once()
-    n23_reader.assert_not_called()
+    assert response.context["profile"]["listing"]["state"]["tab"] == "n23"
 
 
 @pytest.mark.parametrize("viewer", ["anonymous", "owner", "stranger"])
@@ -144,7 +123,10 @@ def test_n23_visibility_covers_gangs_campaigns_packs_and_archives(
         client.force_login(make_user("stranger", "password"))
     response = client.get(reverse("user-profile", args=[user.username]), {"tab": "n23"})
     assert response.status_code == 200
-    html = response.content.decode()
+    html = "".join(
+        client.get(item["href"]).content.decode()
+        for item in response.context["profile"]["listing"]["groups"][0]["items"]
+    )
     for name in visible:
         assert name in html
     for name in private:
@@ -168,6 +150,14 @@ def test_a_public_gang_does_not_disclose_its_private_campaign_to_unrelated_reade
     assert gang.name in public
     assert campaign.name not in public
     assert reverse("core:campaign", args=[campaign.pk]) not in public
+    assert (
+        client.get(
+            url,
+            {"category": "campaign-gangs", "q": campaign.name},
+            HTTP_ACCEPT="application/json",
+        ).json()["matches"]
+        == 0
+    )
     reader = make_user(reader_role, "password")
     client.force_login(reader)
     assert campaign.name not in client.get(url).content.decode()

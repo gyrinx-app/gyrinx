@@ -223,7 +223,9 @@ def test_user_profile_shows_impersonate_for_superuser(client, superuser, user):
     client.force_login(superuser)
     resp = client.get(reverse("core:user", args=[user.username]))
     assert resp.status_code == 200
-    assert "Impersonate this user" in resp.content.decode()
+    assert resp.context["profile"]["impersonate"] == reverse(
+        "core:impersonate-start", args=[user.pk]
+    )
 
 
 @pytest.mark.django_db

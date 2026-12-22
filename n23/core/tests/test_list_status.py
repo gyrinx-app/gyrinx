@@ -134,13 +134,18 @@ def test_list_visibility_in_views(client):
     # Check user profile
     response = client.get(reverse("core:user", args=[user.username]))
     assert response.status_code == 200
-    sections = {section.title: section for section in response.context["sections"]}
-    building_links = {entry.href for entry in sections["Public gangs"].entries}
+    assert response.context["profile"]["listing"]["title"] == "Campaign Gangs"
+    assert reverse("core:list", args=[campaign_list.pk]) in {
+        row["href"] for row in response.context["profile"]["listing"]["rows"]
+    }
+    building = client.get(
+        reverse("core:user", args=[user.username]), {"category": "lists"}
+    )
+    building_links = {
+        row["href"] for row in building.context["profile"]["listing"]["rows"]
+    }
     assert reverse("core:list", args=[normal_list.pk]) in building_links
     assert reverse("core:list", args=[campaign_list.pk]) not in building_links
-    assert reverse("core:list", args=[campaign_list.pk]) in {
-        entry.href for entry in sections["Campaign gangs"].entries
-    }
 
     # Check index page for logged in user
     client.login(username="testuser", password="password")

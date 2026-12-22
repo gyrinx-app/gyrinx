@@ -1252,5 +1252,5 @@ def test_index_pages_render_last_good_wealth_for_dirty_list(client, user, make_l
     home = client.get(reverse("core:index")).content.decode()
     assert "150¢" in home  # 123 + 7 + 20, from the persisted fields
 
-    userpage = client.get(reverse("core:user", args=(user.username,))).content.decode()
-    assert "150¢" in userpage
+    userpage = client.get(reverse("core:user", args=(user.username,)))
+    assert userpage.context["profile"]["listing"]["rows"][0]["wealth"] == 150

@@ -55,8 +55,9 @@ def test_public_profile_shows_gang_links_without_account_or_campaign_details(
     )
     assert response.status_code == 200
     html = response.content.decode()
-    soup = BeautifulSoup(html, "html.parser")
-    assert soup.find("a", href=reverse("n26-gang", args=[gang.pk]))
+    assert response.context["profile"]["listing"]["rows"][0]["href"] == reverse(
+        "n26-gang", args=[gang.pk]
+    )
     for hidden in [
         player.email,
         "Private Name",
@@ -84,12 +85,9 @@ def test_public_gang_wealth_includes_models_credits_and_stashed_equipment(
         reverse("user-profile", args=[player.username]), {"tab": "n26"}
     )
     amounts = {
-        entry.name: entry.amount for entry in response.context["sections"][0].entries
+        r["name"]: r["wealth"] for r in response.context["profile"]["listing"]["rows"]
     }
-    assert amounts == {gang.name: "200¢", cash.name: "1,234¢"}
-    html = response.content.decode()
-    assert "200¢" in html
-    assert "1,234¢" in html
+    assert amounts == {gang.name: 200, cash.name: 1234}
     assert_reconciled(gang)
     assert_reconciled(cash)
 
@@ -142,10 +140,12 @@ def test_campaign_invitation_entry_is_available_on_either_profile_tab(
     response = client.get(
         reverse("user-profile", args=[player.username]), {"tab": edition}
     )
-    soup = BeautifulSoup(response.content, "html.parser")
-    invitation = soup.find("a", href=reverse("n26-invite-user", args=[player.username]))
-    assert invitation is not None
-    assert invitation.get_text(strip=True) == "Invite to campaign"
+    assert response.context["profile"]["actions"] == [
+        {
+            "href": reverse("n26-invite-user", args=[player.username]),
+            "label": "Invite to campaign",
+        }
+    ]
 
 
 @pytest.mark.parametrize("viewer", ["owner", "visitor", "anonymous"])
@@ -175,25 +175,26 @@ def test_profile_campaigns_follow_read_access_and_include_accepted_places(
         reverse("user-profile", args=[player.username]), {"tab": "n26"}
     )
     assert response.status_code == 200
-    sections = {section.title: section for section in response.context["sections"]}
+    listing = response.context["profile"]["listing"]
     if viewer == "anonymous":
-        assert "Campaigns" not in sections
-        html = response.content.decode()
-        assert owned.name not in html
-        assert joined.name not in html
+        assert [item["label"] for item in listing["groups"][1]["items"]] == ["Gangs"]
+        assert (
+            owned.name not in response.content.decode()
+            and joined.name not in response.content.decode()
+        )
         return
-    campaigns = sections["Campaigns"]
-    assert [entry.name for entry in campaigns.entries] == [joined.name, owned.name]
-    assert all(entry.detail == campaign_type.name for entry in campaigns.entries)
-    assert all(entry.state == "Pre-campaign" for entry in campaigns.entries)
-    assert campaigns.add_href == (
+    assert listing["title"] == "Campaigns"
+    assert [row["name"] for row in listing["rows"]] == [joined.name, owned.name]
+    assert all(
+        row["detail"] == campaign_type.name and row["state"] == "Pre-campaign"
+        for row in listing["rows"]
+    )
+    assert listing["newHref"] == (
         reverse("n26-create-campaign") if viewer == "owner" else ""
     )
-    soup = BeautifulSoup(response.content, "html.parser")
-    for campaign in (joined, owned):
-        assert soup.find("a", href=reverse("n26-campaign", args=[campaign.pk]))
-    for campaign in (pending, declined, archived):
-        assert soup.find("a", href=reverse("n26-campaign", args=[campaign.pk])) is None
+    assert [row["href"] for row in listing["rows"]] == [
+        reverse("n26-campaign", args=[c.pk]) for c in (joined, owned)
+    ]
 
 
 def test_campaign_username_opens_the_named_public_profile(
@@ -436,3 +437,70 @@ def test_numeric_username_and_legacy_id_links_target_different_accounts(
         ]
         == numeric
     )
+
+
+def test_profile_gang_sorting_uses_n26_wealth_and_modification_times(
+    client, people, gang_type
+):
+    _, player, _ = people
+    found_gang("Zulu", gang_type, owner=player, budget=1500)
+    found_gang("Alpha", gang_type, owner=player, budget=900)
+    url = reverse("user-profile", args=[player.username])
+    for sort, first in (("name", "Alpha"), ("modified", "Alpha"), ("wealth", "Zulu")):
+        response = client.get(url, {"tab": "n26", "sort": sort})
+        assert response.context["profile"]["listing"]["rows"][0]["name"] == first
+
+
+@pytest.mark.parametrize("role", ["arbitrator", "administrator"])
+def test_profile_actions_match_the_viewers_actual_role(
+    client, people, campaign_type, role
+):
+    viewer, player, _ = people
+    if role == "administrator":
+        viewer.is_staff = True
+        viewer.is_superuser = True
+        viewer.save(update_fields=["is_staff", "is_superuser"])
+    found_campaign("Viewer's league", campaign_type, owner=viewer)
+    response = client.get(
+        reverse("user-profile", args=[player.username]), {"tab": "n26"}
+    )
+    props = response.context["profile"]
+    assert props["actions"][0]["href"] == reverse(
+        "n26-invite-user", args=[player.username]
+    )
+    assert bool(props["impersonate"]) == (role == "administrator")
+    assert not props["settings"]
+
+
+def test_both_n26_record_types_can_be_pinned_without_revealing_archives(
+    client, people, gang_type, campaign_type
+):
+    from gyrinx.accounts.models import ProfilePin
+
+    _, player, _ = people
+    gang = found_gang("Pin this gang", gang_type, owner=player)
+    campaign = found_campaign("Pin this campaign", campaign_type, owner=player)
+    client.force_login(player)
+    for kind, record in (
+        ("gang", gang),
+        ("campaign", campaign),
+    ):
+        response = client.post(
+            reverse("profile-pin", args=[player.username]),
+            {
+                "edition": "n26",
+                "record_key": f"{kind}:{record.pk}",
+                "pinned": "true",
+            },
+            follow=True,
+        )
+        assert response.status_code == 200
+        assert response.context["profile"]["listing"]["rows"][0]["pinned"]
+    assert ProfilePin.objects.filter(profile__user=player, edition="n26").count() == 2
+    with operation(gang, actor=player) as op:
+        op.archive_gang()
+    response = client.get(
+        reverse("user-profile", args=[player.username]),
+        {"tab": "n26", "category": "gangs"},
+    )
+    assert not response.context["profile"]["listing"]["rows"]

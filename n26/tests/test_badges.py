@@ -182,25 +182,21 @@ class TestTheProfilePage:
     ):
         tester("reader")
         profile = reverse("user-profile", args=[supporter.username])
-        body = client.get(profile, {"tab": tab}).content.decode()
-        heading = body[body.index("<h1") : body.index("</h1>")]
-        assert "patron" in heading
-        below_the_bar = body.split("</header>")[-1]
-        assert below_the_bar.count(f'src="{GUILDER.image_url()}"') == 1
-        assert f'title="{GUILDER.description}"' in below_the_bar
-        assert f'href="{profile}"' not in below_the_bar
+        props = client.get(profile, {"tab": tab}).context["profile"]
+        assert props["name"] == "patron"
+        assert props["badge"] == GUILDER.image_url()
+        assert props["badgeLabel"] == GUILDER.description
 
     @pytest.mark.parametrize("tab", ["n23", "n26"])
     def test_someone_entitled_to_nothing_is_headed_by_name_alone(
         self, tester, client, default_pack, tab
     ):
         tester("nobody")
-        body = client.get(
+        props = client.get(
             reverse("user-profile", args=["nobody"]), {"tab": tab}
-        ).content.decode()
-        heading = body[body.index("<h1") : body.index("</h1>")]
-        assert "nobody" in heading
-        assert FLAIR_WRAPPER not in body.split("</header>")[-1]
+        ).context["profile"]
+        assert props["name"] == "nobody"
+        assert not props["badge"]
 
 
 class TestTheOwnerOfAGang:

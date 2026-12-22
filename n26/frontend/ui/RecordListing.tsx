@@ -156,7 +156,7 @@ export function RecordIndex<Row extends Named>({
 }
 
 type ListingItem = Named & { href: string };
-type GangItem = ListingItem &
+export type GangItem = ListingItem &
     GangListFiguresData & {
         artwork: SvgNode | null;
         colour: string;
@@ -194,21 +194,26 @@ function RowName({
     );
 }
 
-/** Home supplies management links. Directory rows show the owner and a single View gang action. */
+/** Profile rows reserve the Home action column for a pin. Directory rows identify the owner. */
 export function GangListRow({
     layout,
+    trailing,
     gang,
 }:
-    | { layout: "menu"; gang: ManagedGang }
-    | { layout: "view"; gang: DirectoryGang }) {
+    | { layout: "menu"; gang: ManagedGang; trailing?: never }
+    | { layout: "profile"; gang: GangItem; trailing: ReactNode }
+    | { layout: "view"; gang: DirectoryGang; trailing?: never }) {
     const figures = <GangListFigures gang={gang} />;
     return (
-        <div className="n26-gang-row" data-layout={layout}>
+        <div
+            className="n26-gang-row"
+            data-layout={layout === "profile" ? "menu" : layout}
+        >
             <div className="n26-gang-name">
                 <RowName row={gang}>
                     <ColorSwatch color={gang.colour} />
                 </RowName>
-                {layout === "menu" ? (
+                {layout !== "view" ? (
                     <Text variant="supporting">
                         {gang.type}
                         {gang.campaignHref && (
@@ -252,7 +257,7 @@ export function GangListRow({
                 )}
             </div>
             <div className="n26-gang-totals">
-                {layout === "menu" ? (
+                {layout !== "view" ? (
                     <>
                         {gang.artwork ? (
                             <Artwork
@@ -275,7 +280,9 @@ export function GangListRow({
                 )}
             </div>
             <div className="relative [grid-area:actions] flex justify-self-end">
-                {layout === "menu" ? (
+                {layout === "profile" ? (
+                    trailing
+                ) : layout === "menu" ? (
                     <ActionMenu
                         label={`Actions for ${gang.name}`}
                         align="end"
