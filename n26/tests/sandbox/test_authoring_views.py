@@ -4940,7 +4940,8 @@ class TestTheKindCards:
         choice = next(
             card for card in effects if "choice into a section" in card["label"]
         )
-        assert "the player picks" in choice["description"]
+        assert "Gives something" in choice["description"]
+        assert "linked category" in choice["description"]
         assert "pick Ferocity and Ferocity" in choice["example"]
 
     def test_the_cards_still_answer_to_the_selects_field_names(
