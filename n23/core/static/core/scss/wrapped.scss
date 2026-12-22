@@ -116,10 +116,12 @@ section {
     font-family: ui-monospace, Menlo, monospace;
     svg {
         color: #f7af08;
-        width: 2.15rem;
-        height: 2.6rem;
+        // The opening wave extends beyond the settled mark.
+        overflow: visible;
+        width: 1.8125rem;
+        height: auto;
         float: right;
-        margin-left: 0.6rem;
+        margin: 0.25em 0.25em 0 0.6rem;
     }
     b {
         display: block;

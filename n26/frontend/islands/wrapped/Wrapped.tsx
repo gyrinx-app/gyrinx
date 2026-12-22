@@ -72,7 +72,7 @@ function Signal() {
         <svg
             ref={ref}
             aria-hidden="true"
-            viewBox="0 0 400 400"
+            viewBox="31 91 337 219"
             fill="none"
             stroke="currentColor"
             strokeWidth="70"
