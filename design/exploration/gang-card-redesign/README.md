@@ -37,7 +37,7 @@ build on the same loopback port after stopping the development server.
   Mark as changes only the current card's local status.
 - Click a camera to choose an image, resize the 4:5 crop and apply it. Cancel
   preserves the card. Applying restores focus to the new portrait button.
-  Invalid files and files above 10 MB show a recoverable error. Cropped JPEGs
+  The camera inherits the header foreground in both themes, and camera/photo buttons share the same inset keyboard-focus outline. Invalid files and files above 10 MB show a recoverable error. Cropped JPEGs
   are capped at 1600px. Blob URLs are revoked on unmount.
 
 All sample names, profiles, equipment and actions are display fixtures, not a
@@ -110,3 +110,19 @@ treatment. Attribute labels already use neutral text, and rating text is checked
 for 4.5:1 contrast across the palette. The CSS `corner-shape: bevel` geometry
 needs cross-browser review; unsupported browsers retain rounded corners.
 This draft does not change production templates, dependencies, APIs or routes.
+
+### Theme consistency follow-up
+
+The light and dark cards share the same components, geometry, focus rules and
+rating layout. Theme tokens select their surfaces and rating foregrounds. The
+light-mode camera uses the white header foreground against the black nameplate
+backing. Superseded classic-card positioning, statline defaults, duplicate dark
+selectors and gang-page-only styles have been removed. Regression checks cover
+every placeholder across the palette and both themes, including phone widths
+and keyboard focus.
+
+Guidance was compared with upstream `47bf48780` on 22 December 2026. The newer
+design-system guidance favours shared adapters and checks at both themes and
+viewports; those checks apply here. Its production workflow-endpoint ratchets
+and newer React write guidance remain outside this synthetic, read-only
+exploration. This branch was not rebased or synchronised with another worktree.

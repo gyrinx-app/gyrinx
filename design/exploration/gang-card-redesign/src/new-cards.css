@@ -1,6 +1,5 @@
-/* New style shares classic card content and the callout frame's top strip. */
-.gang-new,
-:host(.dark) .gang-new {
+/* Shared model-card geometry; theme differences are surface tokens. */
+.gang-new {
     --theme: var(--color-box-border);
     --card-top-padding: var(--header-height);
     --card-header-overhang: 0px;
@@ -13,6 +12,8 @@
         transparent
     );
     --card-nameplate: var(--color-black);
+    --card-rating-fill: var(--color-black);
+    --card-rating-ink: var(--color-white);
     --card-nameplate-inset: 0px;
     --card-tab-gap: 6px;
     --card-controls-bg: var(--color-ink-700);
@@ -37,6 +38,8 @@
     --card-menu-hover: var(--color-neutral-800);
     --card-nameplate: color-mix(in srgb, var(--gang-theme) 33%, transparent);
     --card-stat-highlight: var(--card-nameplate);
+    --card-rating-fill: var(--gang-theme);
+    --card-rating-ink: var(--gang-rating-ink, var(--color-black));
     border-color: var(--theme);
 }
 .gang-new:has(> .gang-model-prompt) {
@@ -48,8 +51,7 @@
     border-top-right-radius: inherit;
     corner-shape: bevel;
 }
-.gang-new .gang-card-header,
-:host(.dark) .gang-new .gang-card-header {
+.gang-new .gang-card-header {
     background: linear-gradient(
         to right,
         var(--color-surface) 0 calc(100% - var(--card-portrait-width)),
@@ -107,8 +109,7 @@
         calc(-1 * var(--card-control-inset)) calc(-1 * var(--card-space)) 0;
     gap: 0;
 }
-.gang-new .gang-card-controls,
-.gang-new .gang-model-prompt + .gang-card-controls {
+.gang-new .gang-card-controls {
     padding-top: var(--card-tab-gap);
     padding-left: 0;
     background-clip: padding-box;
@@ -176,7 +177,7 @@
     padding: 0;
     border: 0;
     background: transparent;
-    color: var(--cm-text);
+    color: inherit;
     cursor: pointer;
     pointer-events: auto;
 }
@@ -194,7 +195,7 @@
     border: 0;
     outline: 0;
 }
-.gang-new .gang-portrait:focus-visible {
+.gang-new :is(.gang-portrait, .gang-portrait-placeholder):focus-visible {
     outline: 2px solid var(--gang-theme);
     outline-offset: -2px;
 }
@@ -212,22 +213,17 @@
 .gang-picture-crop {
     pointer-events: auto;
 }
-.gang-new .gang-rating,
-:host(.dark) .gang-new .gang-rating {
+.gang-new .gang-rating {
     width: 100%;
     height: var(--header-height);
     flex: 0 0 var(--header-height);
     border: 0;
     outline: 0;
     border-radius: 0;
-    background: var(--color-black);
-    color: var(--color-white);
+    background: var(--card-rating-fill);
+    color: var(--card-rating-ink);
     font-size: 13px;
     line-height: var(--header-height);
-}
-:host(.dark) .gang-new .gang-rating {
-    background: var(--gang-theme);
-    color: var(--gang-rating-ink, var(--color-black));
 }
 .gang-theme-picker {
     display: flex;

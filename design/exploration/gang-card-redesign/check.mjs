@@ -87,6 +87,8 @@ try {
                 canvas.width = canvas.height = 1;
                 const ctx = canvas.getContext("2d");
                 const luminance = (colour) => {
+                    ctx.fillStyle = "black";
+                    ctx.fillRect(0, 0, 1, 1);
                     ctx.fillStyle = colour;
                     ctx.fillRect(0, 0, 1, 1);
                     const c = [...ctx.getImageData(0, 0, 1, 1).data]
@@ -123,6 +125,49 @@ try {
                 };
             });
             assert(style.labels.every((ink) => ink === style.ink));
+            const placeholders = await page
+                .locator(".gang-portrait-placeholder")
+                .evaluateAll((buttons) =>
+                    buttons.map((button) => {
+                        const header = button.closest("header"),
+                            box = button.getBoundingClientRect(),
+                            icon = button
+                                .querySelector("svg")
+                                .getBoundingClientRect();
+                        return {
+                            ink: getComputedStyle(button).color,
+                            headerInk: getComputedStyle(header).color,
+                            centred:
+                                Math.abs(
+                                    box.x +
+                                        box.width / 2 -
+                                        icon.x -
+                                        icon.width / 2,
+                                ) +
+                                Math.abs(
+                                    box.y +
+                                        box.height / 2 -
+                                        icon.y -
+                                        icon.height / 2,
+                                ),
+                            visible:
+                                box.width > 0 &&
+                                box.height > 0 &&
+                                getComputedStyle(button).visibility ===
+                                    "visible",
+                        };
+                    }),
+                );
+            assert(
+                placeholders.length > 0 &&
+                    placeholders.every(
+                        (button) =>
+                            button.visible &&
+                            button.ink === button.headerInk &&
+                            button.centred < 1,
+                    ),
+                "Camera placeholders stay visible and centred with the header foreground in both themes.",
+            );
             if (dark) assert.equal(style.stat, style.header);
             assert(
                 style.contrast >= 4.5,
@@ -135,6 +180,16 @@ try {
             );
         }
         await picker.selectOption("sky");
+        await page.keyboard.press("Tab");
+        await camera.focus();
+        assert.deepEqual(
+            await camera.evaluate((el) => [
+                getComputedStyle(el).outlineWidth,
+                getComputedStyle(el).outlineOffset,
+            ]),
+            ["2px", "-2px"],
+            "Camera and photo buttons share an inset keyboard-focus outline.",
+        );
         for (const name of ["Card", "Lore", "Notes"]) {
             await card.getByRole("tab", { name, exact: true }).click();
             const alignment = await card.evaluate((el) => {
@@ -246,6 +301,14 @@ try {
                     ),
             );
             await page.mouse.move(0, 0);
+            assert(
+                await camera.isVisible(),
+                "Camera remains visible at phone widths in both themes.",
+            );
+            await rook.screenshot({
+                path: `qa/placeholder-${width}-${dark ? "dark" : "light"}.png`,
+                animations: "disabled",
+            });
             await card.screenshot({
                 path: `qa/card-${width}-${dark ? "dark" : "light"}.png`,
                 animations: "disabled",

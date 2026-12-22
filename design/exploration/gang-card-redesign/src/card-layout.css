@@ -60,10 +60,6 @@
     );
     flex: 1 0 auto;
 }
-.gang-material:has(> .gang-model-prompt) {
-    /* A 35px prompt replaces 6px of space above the tabs. */
-    --card-action-offset: 29px;
-}
 .gang-material .gang-weapons {
     flex-shrink: 0;
     /* Reserve the usual two-weapon loadout so table headings line up. */
@@ -159,15 +155,9 @@
 .gang-name-continuation {
     max-width: calc(100% - var(--name-profile-reserve));
 }
-.gang-name-copy[data-wrapped="true"] > .gang-profile {
-    position: absolute;
-    right: 0;
-    bottom: 1px;
-}
 .gang-material .gang-card-header .gang-profile {
     grid-column: 1;
     margin: 0;
-    color: var(--color-stone-300);
     min-width: 0;
     flex-wrap: nowrap;
 }
@@ -286,10 +276,6 @@
 .gang-card-tabs > [aria-selected="true"] {
     border-color: var(--card-line);
     border-bottom-color: transparent;
-    background: var(--card-background);
-    background-size:
-        auto,
-        100cqw auto;
     color: var(--card-label);
     font-weight: 600;
 }
@@ -451,13 +437,10 @@
 .gang-material .gang-statline th,
 .gang-material .gang-model-details dt,
 .gang-material .gang-weapons th {
-    color: var(--card-attribute-label, var(--card-label));
+    color: var(--card-attribute-label);
 }
 .gang-material .gang-statline .gang-book-header {
-    background: var(
-        --card-stat-highlight,
-        color-mix(in srgb, var(--card-label) 7%, transparent)
-    );
+    background: var(--card-stat-highlight);
 }
 .gang-material .gang-statline tr:first-child {
     border-bottom: 1px solid var(--card-line);
@@ -532,10 +515,5 @@
 @media (prefers-reduced-motion: reduce) {
     .gang-material {
         transition: none;
-    }
-}
-@media (max-width: 359px) {
-    .gang-figures > dl > div {
-        padding-inline: 5px;
     }
 }
