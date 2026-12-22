@@ -114,7 +114,7 @@ This draft does not change production templates, dependencies, APIs or routes.
 ### Theme consistency follow-up
 
 The light and dark cards share the same components, geometry, focus rules and
-rating layout. Theme tokens select their surfaces and rating foregrounds. Both nameplates stop at the portrait boundary, exposing the same continuous
+rating layout. Both themes use the same 6px tab gap and 38px control-strip height, so switching themes preserves tab and content positions. Theme tokens select their surfaces and rating foregrounds. Both nameplates stop at the portrait boundary, exposing the same continuous
 stripe layer beneath empty portraits. The camera uses contrasting body text
 in each theme. Rating fills overlap the nameplate by 1px to avoid a seam. Superseded classic-card positioning, statline defaults, duplicate dark
 selectors and gang-page-only styles have been removed. Regression checks cover

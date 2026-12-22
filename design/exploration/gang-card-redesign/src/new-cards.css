@@ -34,7 +34,6 @@
     --card-controls-bg: var(--color-ink-900);
     --card-paper-background: var(--color-surface);
     --card-nameplate-inset: calc(-1 * var(--card-border));
-    --card-tab-gap: 3px;
     --card-menu-hover: var(--color-neutral-800);
     --card-nameplate: color-mix(in srgb, var(--gang-theme) 33%, transparent);
     --card-stat-highlight: var(--card-nameplate);

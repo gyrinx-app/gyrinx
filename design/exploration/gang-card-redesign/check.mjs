@@ -17,6 +17,7 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 1512, height: 1050 } });
 const errors = [],
     posts = [];
+const geometryByWidth = new Map();
 page.on("pageerror", (error) => errors.push(error.message));
 page.on("request", (request) => {
     if (request.method() === "POST") posts.push(request.url());
@@ -188,6 +189,30 @@ try {
             "Both nameplates stop at the portrait boundary, exposing one continuous stripe surface.",
         );
         await picker.selectOption("sky");
+        const clearance = await rook.evaluate((el) => {
+            const header = el.querySelector("header"),
+                tear = getComputedStyle(header, "::after");
+            return {
+                gap: parseFloat(
+                    getComputedStyle(el.querySelector(".gang-card-controls"))
+                        .paddingTop,
+                ),
+                intrusion:
+                    parseFloat(tear.top) +
+                    parseFloat(tear.height) -
+                    header.offsetHeight,
+                display: tear.display,
+                position: tear.position,
+            };
+        });
+        assert.equal(clearance.gap, 6);
+        if (!dark) {
+            assert(
+                clearance.intrusion > 0 && clearance.intrusion < clearance.gap,
+                "The ragged edge occupies part of the shared gap without moving the tabs.",
+            );
+            assert.equal(clearance.position, "absolute");
+        } else assert.equal(clearance.display, "none");
         await page.keyboard.press("Tab");
         await camera.focus();
         assert.deepEqual(
@@ -308,6 +333,31 @@ try {
                         }),
                     ),
             );
+            const geometry = await page
+                .locator(".gang-new")
+                .evaluateAll((cards) =>
+                    cards.map((el) => {
+                        const controls = el.querySelector(
+                                ".gang-card-controls",
+                            ),
+                            panel = el.querySelector('[role="tabpanel"]');
+                        return [
+                            el.id,
+                            el.offsetTop,
+                            controls.offsetTop,
+                            controls.offsetHeight,
+                            panel.offsetTop,
+                            el.offsetHeight,
+                        ];
+                    }),
+                );
+            if (dark)
+                assert.deepEqual(
+                    geometry,
+                    geometryByWidth.get(width),
+                    "Theme switches preserve every card's tab, content and outer geometry.",
+                );
+            else geometryByWidth.set(width, geometry);
             await page.mouse.move(0, 0);
             assert(
                 await camera.isVisible(),
