@@ -57,9 +57,31 @@ it("introduces the comparison before revealing the table", () => {
     expect(screen.getByText(/Checking your allegiance/)).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
     act(() => {
-        vi.advanceTimersByTime(4200);
+        vi.advanceTimersByTime(7999);
+    });
+    expect(screen.queryByRole("table")).toBeNull();
+    act(() => {
+        vi.advanceTimersByTime(1);
     });
     expect(screen.getAllByText("Escher")).toHaveLength(2);
+});
+
+it("gives longer transmissions time to be read before the reveal", () => {
+    const intro =
+        "I counted the gangs you founded under each House seal, once for N23 and again for N26. Let’s see which House came out on top in each file.";
+    const chapter = {
+        ...file.chapters[0],
+        transmission: { ...message, intro },
+    };
+    render(<Wrapped {...file} chapters={[chapter]} />);
+    act(() => {
+        vi.advanceTimersByTime(12399);
+    });
+    expect(screen.queryByRole("table")).toBeNull();
+    act(() => {
+        vi.advanceTimersByTime(1);
+    });
+    expect(screen.getByRole("table")).toBeTruthy();
 });
 
 it("allows an immediate reveal and follows history to the record", () => {

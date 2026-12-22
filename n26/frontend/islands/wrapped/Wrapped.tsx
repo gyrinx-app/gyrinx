@@ -134,10 +134,9 @@ function Page({ file, index }: { file: WrappedProps; index: number }) {
     }, []);
     useEffect(() => {
         if (!waiting) return;
-        const delay = Math.max(
-            4200,
-            message.intro.trim().split(/\s+/).length * 290,
-        );
+        // Allow time to take in the illustration, then read at 150 words per minute.
+        const words = message.intro.trim().split(/\s+/).length;
+        const delay = Math.max(8000, 1200 + words * 400);
         const timer = window.setTimeout(() => setWaiting(false), delay);
         return () => window.clearTimeout(timer);
     }, [message.intro, waiting]);
