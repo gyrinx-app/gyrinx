@@ -239,6 +239,10 @@ def test_the_prompt_covers_unlimited_and_above_budget_gangs(
     assert bool(dismiss) == shown
     assert bool(form) == (budget is None)
     assert bool(custom) == (budget is None)
+    assert (
+        "Set a budget to manage credits in the stash and track campaign income."
+        in soup.get_text()
+    ) == (budget is None)
     if shown:
         if budget is None:
             assert (
