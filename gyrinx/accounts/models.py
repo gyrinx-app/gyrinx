@@ -9,6 +9,11 @@ from django.utils import timezone
 from django.utils.functional import cached_property
 from simple_history.models import HistoricalRecords
 
+from gyrinx.accounts.validators import (
+    validate_profile_colour,
+    validate_profile_location,
+    validate_social_links,
+)
 from gyrinx.badges import (
     HIDE_BADGE,
     PATREON_BADGES,
@@ -250,6 +255,37 @@ class UserProfile(Base):
         "account page.",
     )
 
+    bio = models.CharField(max_length=150, blank=True, default="", db_default="")
+    location = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+        db_default="",
+        validators=[validate_profile_location],
+    )
+    instagram_handle = models.CharField(
+        max_length=30, blank=True, default="", db_default=""
+    )
+    discord_handle = models.CharField(
+        max_length=32, blank=True, default="", db_default=""
+    )
+    discord_user_id = models.CharField(
+        max_length=20, blank=True, default="", db_default=""
+    )
+    picture = models.ImageField(
+        upload_to="profile-pictures/", blank=True, default="", db_default=""
+    )
+    social_links = models.JSONField(
+        default=list, db_default=[], blank=True, validators=[validate_social_links]
+    )
+    colour = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+        db_default="",
+        validators=[validate_profile_colour],
+    )
+
     history = HistoricalRecords(table_name="core_historicaluserprofile")
 
     class Meta:
@@ -312,3 +348,23 @@ class UserProfile(Base):
         if not automatic:
             return None
         return max(automatic, key=lambda b: b.rank)
+
+
+class ProfilePin(models.Model):
+    """An account's chosen gang or campaign, identified by its edition reader."""
+
+    profile = models.ForeignKey(
+        UserProfile, on_delete=models.CASCADE, related_name="pins"
+    )
+    edition = models.CharField(max_length=3, choices=[("n23", "N23"), ("n26", "N26")])
+    record_key = models.CharField(max_length=64)
+
+    def __str__(self):
+        return f"{self.edition}:{self.record_key} on profile {self.profile_id}"
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["profile", "edition", "record_key"], name="unique_profile_pin"
+            ),
+        ]

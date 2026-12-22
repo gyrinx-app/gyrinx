@@ -350,6 +350,8 @@ ignore_imports = [
     "n26.notifications -> gyrinx.site.models",
     "n26.notifications -> gyrinx.tasks",
     "n26.impersonation -> gyrinx.impersonation",
+    "n26.core.images -> gyrinx.images",
+    "n26.core.colours -> gyrinx.colours",
     "n26.profiles -> gyrinx.accounts.public_profiles",
     "n26.request_context -> gyrinx.request_context",
     "n26.write_pause -> gyrinx.site.write_pause",

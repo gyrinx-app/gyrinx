@@ -52,6 +52,8 @@ deferred in the queryset helpers.
 | `n26/uploads.py` | Reuse the authenticated rich-text image upload handler; widgets opt in through this seam. |
 | `n26/notifications.py` | This is the only N26 file that writes notifications. It registers retryable campaign notification delivery. |
 | `n26/impersonation.py` | Keep the shared session and audit behaviour behind this file. |
+| `n26/core/images.py` | Share image shapes and validation with account pictures. |
+| `n26/core/colours.py` | Share the gang palette with account profiles. |
 | `n26/profiles.py` | Register public account display data and reuse canonical username lookup and redirects. |
 | `n26/write_pause.py` | Keep the platform write-pause state behind this file. |
 | `n26/errors.py` | Expected failures expose an explicit public message; unexpected errors keep their tracebacks. |
