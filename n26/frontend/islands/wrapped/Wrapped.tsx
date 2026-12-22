@@ -155,7 +155,11 @@ function Page({ file, index }: { file: WrappedProps; index: number }) {
             tabIndex={-1}
             aria-label={title}
             id={chapter?.id ?? (closing ? "record" : "contents")}
-            className={[chapter?.art, waiting ? "receiving" : ""].join(" ")}
+            className={[
+                chapter ? "chapter" : closing ? "record" : "contents",
+                chapter?.art,
+                waiting ? "receiving" : "",
+            ].join(" ")}
         >
             <div className="plate">
                 <img

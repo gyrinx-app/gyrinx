@@ -19,12 +19,12 @@
 @media screen {
     :root.dark,
     :root[data-theme="dark"] {
-        @include night;
+        @include night();
     }
 }
 @media screen and (prefers-color-scheme: dark) {
     :root[data-theme="auto"] {
-        @include night;
+        @include night();
     }
 }
 $ink: var(--ink);
@@ -39,7 +39,7 @@ body {
     color: $ink;
     background: $paper;
     font:
-        1rem/1.45 "mynor-variable",
+        1rem/1.45 mynor-variable,
         system-ui,
         sans-serif;
     overflow-wrap: anywhere;
@@ -91,7 +91,7 @@ section {
         );
     }
 }
-#contents .plate img {
+.contents .plate img {
     object-position: 84% 42%;
 }
 .exit {
@@ -111,11 +111,11 @@ section {
         repeating-linear-gradient(transparent 0 3px, #12151436 3px 4px),
         #121815cc;
     color: $phosphor;
-    font:
-        clamp(0.91rem, 1.3vw, 1.22rem)/1.42 ui-monospace,
-        Menlo,
-        monospace;
+    font-size: clamp(0.91rem, 1.3vw, 1.22rem);
+    line-height: 1.42;
+    font-family: ui-monospace, Menlo, monospace;
     svg {
+        color: #f7af08;
         width: 2.15rem;
         height: 2.6rem;
         float: right;
@@ -124,7 +124,7 @@ section {
     b {
         display: block;
         font:
-            bold 0.82em/1.3 ui-monospace,
+            700 0.82em/1.3 ui-monospace,
             monospace;
         letter-spacing: 0.05em;
         text-transform: uppercase;
@@ -156,7 +156,7 @@ h2,
 small,
 .exit {
     font:
-        bold 0.77rem/1.4 system-ui,
+        700 0.77rem/1.4 system-ui,
         sans-serif;
     letter-spacing: 0.15em;
     text-transform: uppercase;
@@ -171,7 +171,7 @@ header {
 h1,
 h3 {
     font:
-        890 11vw/0.97 "mynor-variable",
+        890 11vw/0.97 mynor-variable,
         sans-serif;
     letter-spacing: -0.035em;
     margin: 0;
@@ -239,9 +239,9 @@ nav a::after {
     margin-left: auto;
 }
 dt {
-    font-weight: bold;
+    font-weight: 700;
 }
-section:not(#contents):not(#record) dt {
+.chapter dt {
     white-space: nowrap;
     font:
         1rem ui-monospace,
@@ -249,14 +249,14 @@ section:not(#contents):not(#record) dt {
         monospace;
     color: $rust;
 }
-section:not(#contents):not(#record) dl {
+.chapter dl {
     margin-top: 1.25rem;
 }
-section:not(#contents):not(#record) dl div {
+.chapter dl div {
     padding: 0.36rem 0;
 }
 @media (max-width: 51.99rem) {
-    section:not(#contents):not(#record) .plate {
+    .chapter .plate {
         min-height: 43svh;
     }
     .copy {
@@ -271,7 +271,7 @@ dl div {
     justify-content: space-between;
 }
 footer {
-    font-weight: bold;
+    font-weight: 700;
 }
 footer a {
     padding: 0.8rem 0;
@@ -306,49 +306,7 @@ footer a {
         font-size: 1.1rem;
     }
 }
-@media print {
-    section:not(#record),
-    .plate,
-    footer {
-        display: none;
-    }
-    #record {
-        display: block;
-        min-height: 0;
-        .plate {
-            display: block;
-            min-height: 0;
-            height: 56mm;
-            margin-bottom: 7mm;
-        }
-        img {
-            object-position: center 10%;
-        }
-        .vox,
-        .plate::before,
-        .note span {
-            display: none;
-        }
-        h3 {
-            font-size: 46pt;
-        }
-        .copy {
-            margin: 6mm 0;
-        }
-    }
-    .paper {
-        background: white;
-        box-shadow: none;
-        padding: 0;
-    }
-    dl div {
-        break-inside: avoid;
-    }
-}
-.vox svg {
-    color: #f7af08;
-}
-#record img {
+.record img {
     object-position: 42% top;
 }
 .feud img {
@@ -463,31 +421,84 @@ th {
     font-size: 1.75rem;
     font-weight: 800;
 }
+@page {
+    margin: 14mm;
+}
 @media print {
-    #record .plate {
-        height: 40mm;
-        margin-bottom: 0;
+    body,
+    .paper {
+        background: #fff;
+        box-shadow: none;
+        padding: 0;
     }
-    #record .paper {
-        padding-top: 3mm;
+    section:not(.record),
+    footer,
+    .exit,
+    .vox,
+    .plate::before,
+    header a,
+    .note span {
+        display: none;
     }
-    #record dl {
-        margin-top: 3mm;
-    }
-    #record dl div {
-        font-size: 10pt;
-        padding: 1mm 0;
-    }
-    #record .reason {
-        font-size: 11pt;
-        max-width: none;
-    }
-    #record h3 {
-        font-size: 28pt;
+    .record {
+        display: block;
+        min-height: 0;
+        .plate {
+            position: absolute;
+            right: 0;
+            top: 16mm;
+            width: 48mm;
+            height: 64mm;
+            padding: 0;
+            min-height: 0;
+        }
+        .paper {
+            display: block;
+        }
+        header::before {
+            content: "Gyrinx Wrapped";
+        }
+        .copy {
+            margin: 8mm 0 0;
+        }
+        h2,
+        h3,
+        .subject,
+        .reason {
+            margin-right: 54mm;
+        }
+        h3 {
+            font-size: 32pt;
+        }
+        .reason {
+            font-size: 11pt;
+            max-width: none;
+        }
+        dl {
+            clear: both;
+            margin-top: 6mm;
+            padding-top: 3mm;
+            border-top: 3px double currentColor;
+        }
+        // Reserve the portrait height even for records with a one-line introduction.
+        .copy::before {
+            content: "";
+            float: right;
+            width: 1px;
+            height: 70mm;
+        }
+        dl div {
+            font-size: 11pt;
+            padding: 2mm 0;
+            break-inside: avoid;
+        }
+        .note {
+            font-size: 10pt;
+        }
     }
 }
 
-#record dt {
+.record dt {
     flex: 0 0 40%;
 }
 @media screen and (max-width: 32rem) {
