@@ -138,3 +138,74 @@ def test_boxed_section_actions_wrap_before_they_squeeze_the_heading():
         assert title and action
         assert action["y"] <= title["y"] < action["y"] + action["height"]
         browser.close()
+
+
+@pytest.mark.skipif(
+    os.environ.get("GYRINX_BROWSER_TESTS") != "1",
+    reason="set GYRINX_BROWSER_TESTS=1 to run Playwright layout tests",
+)
+def test_form_section_trailing_hidden_input_does_not_add_bottom_space():
+    source = """
+        <c-n26.form-section :boxed="True" id="with-hidden">
+            <fieldset id="field-with-hidden"><legend>Campaign type</legend></fieldset>
+            <input type="hidden" name="campaign_type" value="" />
+        </c-n26.form-section>
+        <c-n26.form-section :boxed="True" id="without-hidden">
+            <fieldset id="field-without-hidden"><legend>Campaign type</legend></fieldset>
+        </c-n26.form-section>
+        <c-n26.form-section :boxed="True" id="two-visible-and-hidden">
+            <div id="first-visible">First</div>
+            <div id="second-visible">Second</div>
+            <input type="hidden" name="extra" value="" />
+        </c-n26.form-section>
+        <c-n26.form-section :boxed="True" id="explicit-margin-and-hidden">
+            <div id="explicit-mb" class="mb-8">Explicit</div>
+            <input type="hidden" name="extra" value="" />
+        </c-n26.form-section>
+    """
+    markup = Template(CottonCompiler().process(source)).render(Context())
+    css = finders.find("designsystem/app.css")
+    assert css, "Build the N26 stylesheet with npm run css-n26"
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(
+            viewport={"width": 768, "height": 600}, java_script_enabled=False
+        )
+        page.set_content(
+            f"<!doctype html><style>{Path(css).read_text()}</style>{markup}"
+        )
+
+        with_hidden = page.locator("#with-hidden").bounding_box()
+        without_hidden = page.locator("#without-hidden").bounding_box()
+        assert with_hidden and without_hidden
+        assert with_hidden["height"] == without_hidden["height"]
+        assert (
+            page.locator("#field-with-hidden").evaluate(
+                "el => parseFloat(getComputedStyle(el).marginBottom)"
+            )
+            == 0
+        )
+
+        # Sibling spacing between visible children stays intact while the last visible child has no trailing gap.
+        assert (
+            page.locator("#first-visible").evaluate(
+                "el => parseFloat(getComputedStyle(el).marginBottom)"
+            )
+            > 0
+        )
+        assert (
+            page.locator("#second-visible").evaluate(
+                "el => parseFloat(getComputedStyle(el).marginBottom)"
+            )
+            == 0
+        )
+
+        # Explicit bottom-margin utilities still take precedence over the zeroed trailing gap.
+        assert (
+            page.locator("#explicit-mb").evaluate(
+                "el => parseFloat(getComputedStyle(el).marginBottom)"
+            )
+            > 0
+        )
+        browser.close()
