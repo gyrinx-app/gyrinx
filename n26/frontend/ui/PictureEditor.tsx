@@ -27,6 +27,7 @@ export type PictureEditorProps = {
     ratio: string;
     maxPx: number;
     description?: string;
+    circular?: boolean;
     imageClassName?: string;
     onSave: (change: PictureChange) => Promise<PictureSaveResult>;
     onCheck?: () => Promise<PictureCheckResult>;
@@ -90,6 +91,7 @@ export function PictureEditor({
     ratio,
     maxPx,
     description,
+    circular = false,
     imageClassName = "w-full max-w-md",
     onSave,
     onCheck,
@@ -303,6 +305,7 @@ export function PictureEditor({
             </div>
             {file && (
                 <CropDialog
+                    circular={circular}
                     file={file}
                     ratio={ratio}
                     maxPx={maxPx}
@@ -322,6 +325,7 @@ export function PictureEditor({
 }
 
 function CropDialog({
+    circular,
     file,
     ratio,
     maxPx,
@@ -335,6 +339,7 @@ function CropDialog({
     onDismiss,
     onSave,
 }: {
+    circular: boolean;
     file: File;
     ratio: string;
     maxPx: number;
@@ -393,6 +398,7 @@ function CropDialog({
     }, [file, ratio]);
 
     function submit(event: FormEvent<HTMLFormElement>) {
+        event.stopPropagation();
         event.preventDefault();
         if (pending || mode === "loading" || uncertain) return;
         void onSave(async () => {
@@ -411,14 +417,25 @@ function CropDialog({
     return (
         <Dialog
             title="Crop the picture"
-            lead="Drag the rectangle or its corners to choose what shows."
+            lead={
+                circular
+                    ? "Drag the circle or resize it from the corners."
+                    : "Drag the rectangle or its corners to choose what shows."
+            }
             pending={pending}
             onDismiss={onDismiss}
             onSubmit={submit}
             returnFocusId={returnFocusId}
         >
             <div className="space-y-4">
-                <div className="n26-crop-stage" hidden={mode === "original"}>
+                <div
+                    className={
+                        circular
+                            ? "n26-crop-stage [&_.cropper-view-box]:rounded-full"
+                            : "n26-crop-stage"
+                    }
+                    hidden={mode === "original"}
+                >
                     <img ref={image} alt="" />
                 </div>
                 {mode === "original" && (

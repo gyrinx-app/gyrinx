@@ -6,8 +6,8 @@ from n23.core.models.list import List
 
 
 @pytest.mark.django_db
-def test_own_profile_separates_public_and_unlisted_lists(client, user, content_house):
-    """Test that the owner's profile page separates public and unlisted lists."""
+def test_own_profile_includes_public_and_unlisted_lists(client, user, content_house):
+    """Test that the owner's profile page labels unlisted lists."""
     public_list = List.objects.create(
         name="My Public List",
         owner=user,
@@ -29,8 +29,7 @@ def test_own_profile_separates_public_and_unlisted_lists(client, user, content_h
     assert response.status_code == 200
     assert public_list.name in content
     assert unlisted_list.name in content
-    # The public list should appear in the public section, unlisted in the unlisted section
-    assert "Public gangs" in content
+    assert response.context["profile"]["listing"]["title"] == "Lists"
     assert "Unlisted" in content
 
 

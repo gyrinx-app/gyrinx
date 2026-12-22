@@ -364,7 +364,7 @@ ignore_imports = [
     "n26.library.artwork -> gyrinx.artwork",
     "n26.core.templatetags.artwork -> gyrinx.svg",
     "n26.core.templatetags.banner -> gyrinx.site.icons",
-    "n26.badges -> gyrinx.svg",
+    "n26.badges -> gyrinx.svg_tree",
     "n26.badges -> gyrinx.site.templatetags.badge_tags",
     "n26.core.views.campaigns -> gyrinx.querysets",
     "n26.core.views.gangs -> gyrinx.querysets",

@@ -1,7 +1,6 @@
 """Tests for the badge selection form, account page, and inline profile render."""
 
 import pytest
-from bs4 import BeautifulSoup
 from django.urls import reverse
 
 from gyrinx.account_forms import BadgeSelectionForm
@@ -197,9 +196,10 @@ def test_profile_page_shows_badge_for_supporter(client, user):
     )
     url = reverse("core:user", args=[user.username])
     response = client.get(url)
-    content = response.content.decode()
     assert response.status_code == 200
-    assert 'title="Gyrinx supporter — Guilder tier"' in content
+    assert (
+        response.context["profile"]["badgeLabel"] == "Gyrinx supporter — Guilder tier"
+    )
 
 
 @pytest.mark.django_db
@@ -208,9 +208,10 @@ def test_profile_page_shows_default_badge_without_selection(client, user):
     _profile(user, patreon_status=PatreonStatus.ACTIVE, patreon_tier="Guilder")
     url = reverse("core:user", args=[user.username])
     response = client.get(url)
-    content = response.content.decode()
     assert response.status_code == 200
-    assert 'title="Gyrinx supporter — Guilder tier"' in content
+    assert (
+        response.context["profile"]["badgeLabel"] == "Gyrinx supporter — Guilder tier"
+    )
 
 
 @pytest.mark.django_db
@@ -220,9 +221,8 @@ def test_profile_page_shows_staff_badge(client, user):
     _profile(user)
     url = reverse("core:user", args=[user.username])
     response = client.get(url)
-    content = response.content.decode()
     assert response.status_code == 200
-    assert 'title="Gyrinx staff"' in content
+    assert response.context["profile"]["badgeLabel"] == "Gyrinx staff"
 
 
 @pytest.mark.django_db
@@ -235,9 +235,8 @@ def test_profile_page_hides_badge_when_opted_out(client, user):
     )
     url = reverse("core:user", args=[user.username])
     response = client.get(url)
-    content = response.content.decode()
     assert response.status_code == 200
-    assert BeautifulSoup(content, "html.parser").find("h1").parent.find("img") is None
+    assert not response.context["profile"]["badge"]
 
 
 @pytest.mark.django_db
@@ -250,9 +249,8 @@ def test_profile_page_hides_badge_for_former_supporter(client, user):
     )
     url = reverse("core:user", args=[user.username])
     response = client.get(url)
-    content = response.content.decode()
     assert response.status_code == 200
-    assert BeautifulSoup(content, "html.parser").find("h1").parent.find("img") is None
+    assert not response.context["profile"]["badge"]
 
 
 # --- Inline render in the breadcrumb (list detail page) ---
