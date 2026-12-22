@@ -136,9 +136,9 @@ function Page({ file, index }: { file: WrappedProps; index: number }) {
         sheet.current?.focus({ preventScroll: true });
         window.scrollTo(0, 0);
     }, []);
-    // Allow time to take in the illustration, then read at 150 words per minute.
+    // Allow time to take in the illustration, then read at about 176 words per minute.
     const words = message.intro.trim().split(/\s+/).length;
-    const delay = Math.max(8000, 1200 + words * 400);
+    const delay = Math.max(6800, 1020 + words * 340);
     useEffect(() => {
         if (!waiting) return;
         const timer = window.setTimeout(() => setWaiting(false), delay);

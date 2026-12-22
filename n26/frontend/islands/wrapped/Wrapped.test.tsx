@@ -61,7 +61,7 @@ it("introduces the comparison before revealing the table", () => {
     expect(screen.getByText(/Checking your allegiance/)).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
     act(() => {
-        vi.advanceTimersByTime(7999);
+        vi.advanceTimersByTime(6799);
     });
     expect(screen.queryByRole("table")).toBeNull();
     act(() => {
@@ -80,7 +80,7 @@ it("gives longer transmissions time to be read before the reveal", () => {
     };
     render(<Wrapped {...file} chapters={[chapter]} />);
     act(() => {
-        vi.advanceTimersByTime(12399);
+        vi.advanceTimersByTime(10539);
     });
     expect(screen.queryByRole("table")).toBeNull();
     act(() => {
