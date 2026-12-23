@@ -423,10 +423,9 @@ def test_first_visit_batches_weapon_traits_and_categories(
             q["sql"] for q in queries.captured_queries if f'FROM "{table}"' in q["sql"]
         ]
         assert 1 <= len(matching) <= limit, matching
-    assert (
-        cold.content.split()
-        == Client().get(url, HTTP_HX_REQUEST="true").content.split()
-    )
+    with patch("n23.core.views.list.views._prepare_public_cards"):
+        unbatched = Client().get(url, HTTP_HX_REQUEST="true")
+    assert cold.content.split() == unbatched.content.split()
 
 
 @pytest.mark.django_db(transaction=True)
