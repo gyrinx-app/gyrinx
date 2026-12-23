@@ -20,6 +20,10 @@ def test_cloud_build_gates_publication():
     assert deploy["entrypoint"] == "bash"
     assert "basic.python_location" in deploy["args"][1]
     assert deploy["args"][3] == "scripts/cloud_run_release.py"
+    assert (
+        "--update-secrets=FEEDBACK_SLACK_WEBHOOK_URL=gyrinx-feedback-slack-webhook-url:1"
+        in deploy["args"]
+    )
     assert steps["Notify Deploy"]["waitFor"] == ["Deploy"]
     entrypoint = Path("docker/entrypoint.sh").read_text()
     assert (
