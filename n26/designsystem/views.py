@@ -33,7 +33,6 @@ def _base_context(page=None):
     return {
         "gallery_page": pages.PAGES[page] if page else None,
         "comparison_title": pages.COMPARISON.title,
-        "component_count": len(catalog.COMPONENTS),
         "kit_version": introspect.kit_version(),
     }
 

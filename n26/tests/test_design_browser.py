@@ -1801,3 +1801,39 @@ def test_card_lab_keeps_actions_inline_and_equipment_in_sync(live_server, client
         page.locator("#lab-view").select_option(label="Logged out")
         expect(current.get_by_role("button", name="More actions for")).to_have_count(0)
         browser.close()
+
+
+@pytest.mark.skipif(not CAPTURE, reason="requires the design browser and stylesheet")
+@pytest.mark.django_db(transaction=True)
+def test_catalogue_remembers_desktop_collapse_without_hiding_mobile_navigation(
+    live_server, client
+):
+    client.force_login(User.objects.create_user("catalogue-reader", is_staff=True))
+    cookie = settings.SESSION_COOKIE_NAME
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 800})
+        page.route("**/*", lambda route: local_asset(route, live_server.url))
+        page.context.add_cookies(
+            [
+                {
+                    "url": live_server.url,
+                    "name": cookie,
+                    "value": client.cookies[cookie].value,
+                }
+            ]
+        )
+        page.goto(live_server.url + reverse("designsystem:index"))
+        page.get_by_role("button", name="Collapse sidebar").press("Enter")
+        expect(page.locator("#component-filter")).to_be_hidden()
+        page.goto(live_server.url + reverse("designsystem:card_lab"))
+        expand = page.get_by_role("button", name="Expand sidebar")
+        expect(expand).to_have_attribute("aria-expanded", "false")
+        page.set_viewport_size({"width": 375, "height": 800})
+        page.get_by_role("button", name="Open navigation").click()
+        expect(page.locator("#component-filter")).to_be_visible()
+        page.keyboard.press("Escape")
+        page.set_viewport_size({"width": 1280, "height": 800})
+        expand.click()
+        expect(page.locator("#component-filter")).to_be_visible()
+        browser.close()
