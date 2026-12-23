@@ -13,6 +13,7 @@ from gyrinx.querysets import search_queryset
 from n23.core.models.campaign import Campaign, CampaignAsset
 from n23.core.models.invitation import CampaignInvitation
 from n23.core.models.list import CapturedFighter, List
+from n23.core.views.public_pages import PublicDetailView, public_campaigns
 
 from .common import (
     ensure_campaign_list_resources,
@@ -144,7 +145,7 @@ class Campaigns(generic.ListView):
         return context
 
 
-class CampaignDetailView(generic.DetailView):
+class CampaignDetailView(PublicDetailView):
     """
     Display a single :model:`core.Campaign` object.
 
@@ -160,6 +161,8 @@ class CampaignDetailView(generic.DetailView):
 
     template_name = "core/campaign/campaign.html"
     context_object_name = "campaign"
+    view_name = "core:campaign"
+    public_queryset = public_campaigns()
 
     def get_object(self, queryset=None):
         """
@@ -280,7 +283,7 @@ class CampaignDetailView(generic.DetailView):
         # transaction failures, or other issues during resource type/list addition.
         # Only seed fully-joined gangs — a CLONING_IN_PROGRESS stub gets its resources
         # when its background clone task finishes (#1222).
-        if campaign.is_in_progress:
+        if campaign.is_in_progress and not self.warming:
             campaign_lists = campaign.active_lists()
             ensure_campaign_list_resources(
                 campaign=campaign,

@@ -6,7 +6,14 @@ from urllib.parse import urlencode
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.db import transaction
-from django.db.models import CharField, Count, Max, Q
+from django.db.models import (
+    CharField,
+    Count,
+    Max,
+    Prefetch,
+    Q,
+    prefetch_related_objects,
+)
 from django.db.models.functions import Coalesce, Lower
 from django.http import Http404, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, render
@@ -22,7 +29,12 @@ from gyrinx.querysets import search_queryset, toggle_membership
 from gyrinx.site.models import BANNER_CACHE_KEYS
 from gyrinx.tracing import traced
 from gyrinx.tracker import track
-from n23.content.models import ContentEquipment, ContentFighter, ContentHouse
+from n23.content.models import (
+    ContentEquipment,
+    ContentFighter,
+    ContentHouse,
+    ContentWeaponTrait,
+)
 from n23.core.events import EventNoun
 from n23.core.forms.list import CloneListForm, EditListForm, NewListForm
 from n23.core.handlers.list import handle_list_clone, handle_list_creation
@@ -35,6 +47,7 @@ from n23.core.utils import (
 )
 from n23.core.views.fighter.permissions import arbitrator_q
 from n23.core.views.list.common import get_clean_list_or_404
+from n23.core.views.public_pages import PublicDetailView, public_lists
 
 
 class ListsListView(generic.ListView):
@@ -220,7 +233,36 @@ class ListsListView(generic.ListView):
             raise
 
 
-class ListDetailView(generic.DetailView):
+def _prepare_public_cards(fighters):
+    """Load categories and traits once for a cold render of a public gang."""
+    equipment = []
+    profiles = []
+    for fighter in fighters:
+        for assignment in fighter.listfighterequipmentassignment_set.all():
+            item = getattr(assignment, "content_equipment", None)
+            if item:
+                equipment.append(item)
+                profiles.extend(assignment.weapon_profiles_field.all())
+        for default in fighter.content_fighter.default_assignments.all():
+            item = getattr(default, "equipment", None)
+            if item:
+                equipment.append(item)
+                profiles.extend(default.weapon_profiles_field.all())
+
+    prefetch_related_objects(equipment, "category__restricted_to")
+    # with_related_data() prefetches the complete set, including pack profiles.
+    # is_weapon() can use that answer instead of querying for each item.
+    for item in equipment:
+        weapons = item.contentweaponprofile_set.all()
+        item.has_weapon_profiles = bool(weapons)
+        profiles.extend(weapons)
+    prefetch_related_objects(
+        profiles,
+        Prefetch("traits", queryset=ContentWeaponTrait.objects.all_content()),
+    )
+
+
+class ListDetailView(PublicDetailView):
     """
     Display a single :model:`core.List` object.
 
@@ -242,8 +284,10 @@ class ListDetailView(generic.DetailView):
 
     template_name = "core/list.html"
     context_object_name = "list"
+    view_name = "core:list"
+    public_queryset = public_lists()
 
-    def get(self, request, *args, **kwargs):
+    def get_live(self, request, *args, **kwargs):
         self.object = self.get_object()
         # A campaign-start stub still being cloned in the background (#1222) has no
         # fighters/cost yet and isn't safely editable — its status is CLONING_IN_PROGRESS,
@@ -279,13 +323,15 @@ class ListDetailView(generic.DetailView):
 
         list_id = self.kwargs["id"]
         packs = CustomContentPack.objects.filter(subscribed_lists__id=list_id)
-        return get_clean_list_or_404(
+        queryset = (
             # owner__profile and the grants are for the breadcrumb supporter badge.
             List.objects.with_related_data(with_fighters=True, packs=packs)
             .select_related("owner__profile")
-            .prefetch_related("owner__badge_grants"),
-            id=list_id,
+            .prefetch_related("owner__badge_grants")
         )
+        if self.rendering_public:
+            queryset = queryset.filter(pk__in=self.public_queryset.values("pk"))
+        return get_clean_list_or_404(queryset, id=list_id)
 
     @traced("ListDetailView_get_context_data")
     def get_context_data(self, **kwargs):
@@ -352,6 +398,8 @@ class ListDetailView(generic.DetailView):
         # Performance: filter in Python to leverage the prefetched listfighter_set
         fighters_with_groups = [f for f in all_fighters if not f.archived]
         context["fighters_with_groups"] = fighters_with_groups
+        if self.rendering_public:
+            _prepare_public_cards(fighters_with_groups)
 
         # Get pending invitation count for this list (only for owner)
         if self.request.user.is_authenticated and list_obj.owner == self.request.user:
