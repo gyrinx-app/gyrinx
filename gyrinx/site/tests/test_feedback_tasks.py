@@ -5,7 +5,7 @@ import requests
 from django.urls import reverse
 
 from gyrinx.site.models import Feedback
-from gyrinx.site.tasks import notify_feedback
+from gyrinx.site.tasks import _message, notify_feedback
 
 pytestmark = pytest.mark.django_db
 
@@ -26,6 +26,7 @@ def feedback(settings):
 
 
 def test_feedback_delivery_on_retry_and_redelivery(feedback, task_queue, settings):
+    settings.MEDIA_URL = "https://cdn.example.org/"
     with patch("gyrinx.site.tasks.requests.post") as post:
         post.side_effect = [
             Mock(status_code=503, text="unavailable"),
@@ -48,11 +49,41 @@ def test_feedback_delivery_on_retry_and_redelivery(feedback, task_queue, setting
         assert body["type"] == "plain_text"
         assert "Tester · 2 screenshots" in body["text"]
         assert len(body["text"]) == 3000
-        buttons = payload["blocks"][2]["elements"]
-        assert buttons[0]["url"] == settings.BASE_URL + reverse(
+        assert payload["blocks"][2:-1] == [
+            {
+                "type": "image",
+                "image_url": f"https://cdn.example.org/{name}",
+                "alt_text": f"Screenshot {number}",
+            }
+            for number, name in enumerate(feedback.screenshots, 1)
+        ]
+        admin_url = settings.BASE_URL + reverse(
             "admin:gyrinxsite_feedback_change", args=[feedback.pk]
         )
-        assert buttons[1]["url"] == settings.BASE_URL + feedback.page
+        assert payload["blocks"][-1]["text"] == {
+            "type": "mrkdwn",
+            "text": f"<{admin_url}|View feedback> · <https://example.org/n26/|Open original page>",
+        }
+
+
+def test_relative_screenshot_and_special_characters_in_page(feedback, settings):
+    settings.MEDIA_URL = "/media/"
+    feedback.screenshots = ["feedback/a.jpg"]
+    feedback.page = "/n26/a|b><!channel>/"
+    blocks = _message(feedback)["blocks"]
+    assert blocks[2]["image_url"] == "https://example.org/media/feedback/a.jpg"
+    assert (
+        "/n26/a%7Cb%3E%3C!channel%3E/|Open original page>" in blocks[-1]["text"]["text"]
+    )
+
+
+def test_feedback_without_screenshots_or_page(feedback):
+    feedback.screenshots = []
+    feedback.page = ""
+    blocks = _message(feedback)["blocks"]
+    assert [block["type"] for block in blocks] == ["header", "section", "section"]
+    assert "View feedback" in blocks[-1]["text"]["text"]
+    assert "Open original page" not in blocks[-1]["text"]["text"]
 
 
 def test_transport_errors_hide_webhook(feedback, settings):
