@@ -878,7 +878,7 @@ export function ModelPreview(
 ) {
     return (
         <div
-            className={`${recipe.root} ${props.presentation?.dead ? "opacity-60" : ""}`}
+            className={`n26-model-card ${recipe.root} ${props.presentation?.dead ? "opacity-60" : ""}`}
             id={props.presentation?.id}
             tabIndex={props.presentation?.id ? -1 : undefined}
             role="region"

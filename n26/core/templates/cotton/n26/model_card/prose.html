@@ -19,8 +19,8 @@ The empty message draws only when href is set. A reader with no edit link sees a
     {% endif %}
 
     {% if href %}
-        <c-n26.action-links class="mt-2 text-sm">
-            <c-n26.action-link href="{{ href }}" tone="muted">Edit</c-n26.action-link>
-        </c-n26.action-links>
+        <div class="mt-2">
+            <c-ui.button href="{{ href }}" variant="ghost" size="xs">Edit</c-ui.button>
+        </div>
     {% endif %}
 </section>

@@ -59,7 +59,10 @@ it("keeps each card's selection local and shows formatted lore and editor links"
     await user.click(vex.getByRole("tab", { name: "Notes" }));
     expect(screen.getByText("No notes yet.")).toBeTruthy();
     await user.click(sull.getByRole("tab", { name: "Notes" }));
-    const [, reader] = screen.getAllByRole("tabpanel", { name: "Notes" });
+    const [owner, reader] = screen.getAllByRole("tabpanel", { name: "Notes" });
+    expect(
+        within(owner).getByRole("link", { name: "Edit" }).getAttribute("href"),
+    ).toBe("/edit/");
     expect(within(reader).queryByRole("link", { name: "Edit" })).toBeNull();
     expect(within(reader).queryByText("No notes yet.")).toBeNull();
 });
