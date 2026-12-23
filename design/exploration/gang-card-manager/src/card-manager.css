@@ -1739,3 +1739,13 @@
         flex-wrap: wrap;
     }
 }
+
+/* Gang panels occupy a fixed management section; only its children move. */
+.cm-panel-heading {
+    margin-top: 12px;
+}
+.cm-panel-name {
+    font-size: var(--cm-name-size);
+    font-weight: 500;
+    padding-block: 2px;
+}

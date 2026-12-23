@@ -7,7 +7,7 @@ import * as M from "./src/card-manager-model.js";
 const initial = M.defaults();
 assert.deepEqual(
     M.move(initial, ["vesper", "nyx"], 1)
-        .slice(1, 4)
+        .slice(0, 3)
         .map((n) => n.id),
     ["ash", "vesper", "nyx"],
 );
@@ -17,32 +17,28 @@ assert.deepEqual(
     initial,
     "Explicit pins constrain root cards.",
 );
-const withinGroup = M.setPin(initial, ["stash"], "top");
+const pinGroup = M.groupSelection(initial, ["nyx", "ash", "sera"]);
+const pinGroupId = pinGroup.find((n) => n.name === "Card group").id;
+const withinGroup = M.setPin(pinGroup, ["sera"], "top");
 assert.deepEqual(
-    M.find(withinGroup, "special").children.map((c) => c.id),
-    ["stash", "campaign", "actions"],
-);
-assert.equal(
-    withinGroup.some((n) => n.id === "stash"),
-    false,
+    M.find(withinGroup, pinGroupId).children.map((n) => n.id),
+    ["sera", "nyx", "ash"],
 );
 assert.deepEqual(
-    M.move(withinGroup, ["stash"], 1),
+    M.move(withinGroup, ["sera"], 1),
     withinGroup,
-    "Internal pins constrain arrow movement.",
+    "A pin acts within a model group.",
 );
-const bottomInGroup = M.setPin(withinGroup, ["campaign"], "bottom");
+const bottomInGroup = M.setPin(withinGroup, ["nyx"], "bottom");
 assert.deepEqual(
-    M.find(bottomInGroup, "special").children.map((c) => c.id),
-    ["stash", "actions", "campaign"],
+    M.find(bottomInGroup, pinGroupId).children.map((n) => n.id),
+    ["sera", "ash", "nyx"],
 );
+assert.equal(M.find(M.setPin(bottomInGroup, ["sera"], null), "sera").pin, null);
 assert.equal(
-    M.find(M.setPin(bottomInGroup, ["stash"], null), "stash").pin,
-    null,
-);
-assert.equal(
-    M.find(M.sortCards(bottomInGroup, "default"), "special").children.at(-1).id,
-    "campaign",
+    M.find(M.sortCards(bottomInGroup, "default"), pinGroupId).children.at(-1)
+        .id,
+    "nyx",
 );
 const extracted = M.relocate(initial, ["violet"], "nyx", "after");
 assert.equal(
@@ -71,10 +67,11 @@ const typed = M.groupByType(
     grouped,
     grouped.map((n) => n.id),
 );
-assert.equal(typed[0].name, "Gang panels");
-assert.equal(typed[0].pin, "top");
-assert.equal(typed.at(-1).name, "Dead / destroyed");
-assert.equal(typed.at(-1).pin, "bottom");
+assert.equal(typed[0].name, "Leader");
+assert.equal(typed[0].pin, null);
+assert.equal(typed.at(-2).name, "Dead / destroyed");
+assert.equal(typed.at(-1).name, "Gang panels");
+assert.equal(typed.at(-2).pin, "bottom");
 assert.deepEqual(
     typed.find((n) => n.name === "Champion").children.map((n) => n.id),
     ["nyx", "ash"],
@@ -86,10 +83,10 @@ assert.notEqual(M.models.crawler.type, "Vehicle");
 const partialType = M.groupByType(initial, ["campaign"]);
 assert.equal(
     M.find(partialType, "actions").pin,
-    "top",
-    "Untouched cards retain inherited pins when their group dissolves.",
+    null,
+    "Gang panels keep their fixed section.",
 );
-assert.equal(M.find(partialType, "stash").pin, "top");
+assert.equal(M.find(partialType, "stash").pin, null);
 for (const layout of [initial, grouped, M.setPin(grouped, [group.id], "top")]) {
     const everyId = layout.flatMap((n) => [
         n.id,
@@ -118,6 +115,7 @@ for (const layout of [initial, grouped, M.setPin(grouped, [group.id], "top")]) {
 }
 // Storage values must not crash the manager or overwrite unreadable drafts.
 const colours = ["ink", "violet"];
+const fixedPanels = M.find(initial, "special");
 assert.equal(M.validLayout(initial, colours), true);
 assert.equal(M.validLayout([], colours), true);
 for (const value of [
@@ -125,12 +123,12 @@ for (const value of [
     {},
     [null],
     [initial[1], initial[1]],
-    [{ ...initial[0], children: [] }],
-    [{ ...initial[0], colour: "unknown" }],
-    [{ ...initial[0], children: [initial[0]] }],
+    [{ ...fixedPanels, children: [] }],
+    [{ ...fixedPanels, colour: "unknown" }],
+    [{ ...fixedPanels, children: [fixedPanels] }],
     [{ id: "__proto__", pin: null }],
-    [{ ...initial[0], id: "vesper" }],
-    [{ ...initial[0], pin: "sideways" }],
+    [{ ...fixedPanels, id: "vesper" }],
+    [{ ...fixedPanels, pin: "sideways" }],
 ])
     assert.equal(M.validLayout(value, colours), false);
 const unreadable = M.loadLayout(
@@ -191,7 +189,7 @@ for (const mode of [
     );
 assert.deepEqual(
     M.sortCards(mixed, "name-asc")[0].children.map((n) => n.id),
-    ["stash", "ash", "nyx"],
+    ["ash", "nyx"],
 );
 const originalStatus = M.models.ash.status;
 M.models.ash.status = "In recovery";
@@ -260,8 +258,8 @@ try {
     await page.goto(`${baseURL}/gang/?names=short`);
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.locator(".gang-material").count(), 0);
-    assert.equal(await page.locator(".gang-standard").count(), 13);
-    assert.equal(await page.locator(".gang-special").count(), 3);
+    assert.equal(await page.locator(".latest-model-card").count(), 13);
+    assert.equal(await page.locator(".latest-gang-panel").count(), 3);
     await page.screenshot({
         path: "qa/card-manager-standard-cards.png",
         fullPage: true,
@@ -367,43 +365,35 @@ try {
             .count(),
         0,
     );
-    await manager
-        .getByRole("button", {
-            name: "Group colour for Gang panels",
-            exact: true,
-        })
-        .click();
-    await manager
-        .getByRole("button", { name: "Violet group colour", exact: true })
-        .click();
-    await page.keyboard.press("Escape");
+    const panelHeading = manager.locator('[data-panel-section="true"]');
+    assert.equal(await panelHeading.locator("button,input").count(), 0);
     await select("Gang stash").check();
-    await manager
-        .getByRole("button", { name: "Pin to top", exact: true })
-        .click();
     assert.equal(
         await manager
-            .locator('[data-group-id="special"] + [data-card-id]')
-            .getAttribute("data-card-id"),
-        "stash",
-    );
-    await manager
-        .getByRole("button", { name: "Pin to bottom", exact: true })
-        .click();
-    assert.equal(await row("stash").getAttribute("data-group-id"), null);
-    assert.equal(
-        await row("stash").evaluate((el) =>
-            el.classList.contains("cm-group-child"),
-        ),
+            .getByRole("button", { name: "Group", exact: true })
+            .isDisabled(),
         true,
     );
-    await manager.getByRole("button", { name: "Unpin", exact: true }).click();
-    await manager.getByRole("button", { name: "None", exact: true }).click();
+    assert.equal(
+        await manager
+            .getByRole("button", { name: "Pin to top", exact: true })
+            .isDisabled(),
+        true,
+    );
     await manager
-        .getByRole("button", { name: "Ungroup Gang panels", exact: true })
+        .getByRole("button", { name: "Move selected up", exact: true })
         .click();
-    assert.equal(await manager.locator('[data-group-id="special"]').count(), 0);
+    await manager.getByRole("button", { name: "None", exact: true }).click();
     await reset();
+    await manager.evaluate(async (el) => {
+        await Promise.all(
+            [...el.querySelectorAll("[data-flip]")].flatMap((node) =>
+                node
+                    .getAnimations()
+                    .map((animation) => animation.finished.catch(() => {})),
+            ),
+        );
+    });
     await manager.evaluate((el) => {
         window.cmRows = new Map(
             [...el.querySelectorAll("[data-card-id]")].map((n) => [
@@ -542,7 +532,13 @@ try {
         .click();
     await confirm("Replace existing groups?", "Ungroup and group by type");
     const headers = await manager.locator("[data-group-id]").allTextContents();
-    assert.ok(headers[0].includes("Gang panels"));
+    assert.equal(
+        await manager
+            .locator(".cm-list > [data-flip]")
+            .last()
+            .getAttribute("data-card-id"),
+        "stash",
+    );
     assert.ok(headers.at(-1).includes("Dead / destroyed"));
     await reset();
     await drag("Violet", "nyx");
@@ -584,7 +580,14 @@ try {
     await select("Sera Vex").check();
     await select("Jade").check();
     await drag("Sera Vex", "echo");
-    assert.deepEqual((await names()).slice(-4, -2), ["Sera Vex", "Jade"]);
+    const massMovedNames = await names();
+    assert.deepEqual(
+        massMovedNames.slice(
+            massMovedNames.indexOf("Echo") + 1,
+            massMovedNames.indexOf("Echo") + 3,
+        ),
+        ["Sera Vex", "Jade"],
+    );
     await manager.getByRole("button", { name: "None", exact: true }).click();
     await select("Sera Vex").check();
     await action("Archive models");
@@ -683,7 +686,7 @@ try {
         true,
     );
     const headerOrder = await lm
-        .locator('[data-group-id="special"]')
+        .locator('[data-group-id="fallen"]')
         .evaluate((el) => {
             const controls = [...el.children];
             return [

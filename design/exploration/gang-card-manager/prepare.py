@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import subprocess  # nosec B404 - Fixed local recipe-export argv; no shell.
 import sys
 from pathlib import Path
 
@@ -21,8 +22,7 @@ settings.configure(
             "APP_DIRS": True,
             "OPTIONS": {
                 "libraries": {
-                    "icons": "n26.core.templatetags.icons",
-                    "theme": "n26.core.templatetags.theme",
+                    name: f"n26.core.templatetags.{name}" for name in ("icons", "theme")
                 }
             },
         }
@@ -90,18 +90,27 @@ relative = Path(
 ).as_posix()
 source = source.replace('@import "./', f'@import "{relative}/')
 kit = (UPSTREAM / "n26/designsystem/assets/cotton-ui.sources.css").read_text()
-(HERE / "src/cotton-ui.sources.css").write_text(
-    kit.replace(":root", ":host").replace(".dark {", ":host(.dark), .dark {")
-)
+(HERE / "src/cotton-ui.sources.css").write_text(kit)
 source = source.replace(
     f'@import "{relative}/cotton-ui.sources.css";', '@import "./cotton-ui.sources.css";'
 )
-source = (
-    source.replace('@source "', f'@source "{relative}/')
-    .replace(":root", ":host")
-    .replace(".dark {", ":host(.dark), .dark {")
-)
+source = source.replace('@source "', f'@source "{relative}/')
 (HERE / "src/theme.css").write_text(
     source + '\n@source "./";\n@import "./card-manager.css";\n'
 )
-print("Prepared Cotton recipes and the shadow-scoped N26 theme.")
+print("Prepared Card Manager controls and the current Gyrinx theme.")
+
+# Refresh the application's shared recipes in its own environment. This is a read-only export.
+subprocess.run(
+    [
+        str(UPSTREAM / ".codex/run.sh"),
+        "python",
+        "-m",
+        "n26.frontend.tooling.export_cotton_recipes",
+    ],
+    cwd=UPSTREAM,
+    check=True,
+)
+# Current shared components use document-level anchors and portals.
+theme = HERE / "src/theme.css"
+theme.write_text(theme.read_text() + '\n@import "./latest-layout.css";\n')

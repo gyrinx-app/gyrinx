@@ -38,7 +38,7 @@ import {
 import { Button, Icon, TextInput, useModal } from "./controls.jsx";
 import cotton from "./cotton.json";
 import * as M from "./card-manager-model.js";
-import { GangSheet } from "./gang-sheet.jsx";
+import { GangSheet } from "./latest-layout.jsx";
 import { GroupEditor } from "./group-editor.jsx";
 import { GroupColourPalette } from "./group-colour-palette.jsx";
 
@@ -223,14 +223,20 @@ function CardManager({ saved, onSave, onClose }) {
         JSON.stringify(draft) !== JSON.stringify(saved) || pending.length > 0;
     const ids = M.selectedIds(draft, selection),
         selectedModels = M.selectedModels(draft, selection),
-        selectedGroups = draft.filter((n) => n.children && ids.includes(n.id));
+        selectedGroups = draft.filter(
+            (n) => n.children && !M.isPanelSection(n) && ids.includes(n.id),
+        );
+    const hasPanels = ids.some(M.isPanel);
     const pinCompatible =
         ids.length > 0 &&
+        !hasPanels &&
         new Set(ids.map((id) => M.effectivePin(draft, id))).size === 1;
     const colourGroups = paletteTargets
         ? draft.filter((n) => n.children && paletteTargets.includes(n.id))
         : selectedGroups;
-    const allIds = draft.map((n) => n.id);
+    const allIds = draft.flatMap((n) =>
+        M.isPanelSection(n) ? n.children.map((child) => child.id) : [n.id],
+    );
     const pendingById = new Map(
         pending.flatMap((p) => p.ids.map((id) => [id, p.kind])),
     );
@@ -328,7 +334,7 @@ function CardManager({ saved, onSave, onClose }) {
             affected.length
                 ? setConfirm({
                       title: "Replace existing groups?",
-                      text: "Group by type will ungroup the existing groups listed below and regroup the selected cards. Unselected cards in those groups will become individual cards. Gang panels will be pinned at the top, and dead/destroyed models at the bottom.",
+                      text: "Group by type will ungroup the existing groups listed below and regroup the selected cards. Unselected cards in those groups will become individual cards. Dead/destroyed models will be pinned at the bottom of the roster. Gang panel order will stay unchanged.",
                       details: affected.map((g) => g.name),
                       proceed: "Ungroup and group by type",
                       action: apply,
@@ -411,7 +417,9 @@ function CardManager({ saved, onSave, onClose }) {
                 n.children?.some((c) => c.id === id),
         );
         dragState.current = {
-            ids: ids.includes(id) || parentSelected ? ids : [id],
+            ids: (ids.includes(id) || parentSelected ? ids : [id]).filter(
+                (key) => M.isPanel(key) === M.isPanel(id),
+            ),
             x: e.clientX,
             y: e.clientY,
             active: false,
@@ -448,12 +456,14 @@ function CardManager({ saved, onSave, onClose }) {
         const mode = e.clientY < box.top + box.height / 2 ? "before" : "after",
             valid = M.canRelocate(draft, state.ids, id),
             key = `${id}-${inMiddle}-${valid}`;
+        const canGroup =
+            valid && inMiddle && !M.isPanel(id) && !state.ids.some(M.isPanel);
         if (hover.current !== key) {
             clearTimeout(hoverTimer.current);
             hover.current = key;
             state.target = valid ? { id, mode } : null;
-            setTarget(valid ? { id, mode, waiting: inMiddle } : null);
-            if (valid && inMiddle)
+            setTarget(valid ? { id, mode, waiting: canGroup } : null);
+            if (canGroup)
                 hoverTimer.current = setTimeout(() => {
                     state.target = { id, mode: "merge" };
                     setTarget({ id, mode: "merge" });
@@ -461,7 +471,7 @@ function CardManager({ saved, onSave, onClose }) {
                 }, 650);
         } else if (state.target && state.target.mode !== "merge") {
             state.target = { id, mode };
-            setTarget({ id, mode, waiting: inMiddle });
+            setTarget({ id, mode, waiting: canGroup });
         }
         const bounds = list.current.getBoundingClientRect();
         if (e.clientY < bounds.top + 35) list.current.scrollTop -= 10;
@@ -702,6 +712,22 @@ function CardManager({ saved, onSave, onClose }) {
         );
     }
     function groupHeader(n) {
+        if (M.isPanelSection(n))
+            return (
+                <div
+                    key={`header-${n.id}`}
+                    data-flip={`header-${n.id}`}
+                    data-panel-section="true"
+                    role="listitem"
+                    className="cm-group-header cm-group-start cm-panel-heading"
+                    style={{ "--group-colour": "var(--color-box-border)" }}
+                >
+                    <span id={`group-label-${n.id}`} className="cm-panel-name">
+                        Gang panels
+                    </span>
+                    <span className="cm-count">{n.children.length}</span>
+                </div>
+            );
         return (
             <div
                 key={`header-${n.id}`}
@@ -786,9 +812,11 @@ function CardManager({ saved, onSave, onClose }) {
                     icon={Group}
                     disabled={!pinCompatible}
                     title={
-                        !pinCompatible
-                            ? "Select cards with the same pin position."
-                            : "Group selected cards"
+                        hasPanels
+                            ? "Gang panels stay in their fixed section."
+                            : !pinCompatible
+                              ? "Select cards with the same pin position."
+                              : "Group selected cards"
                     }
                     onClick={group}
                 >
@@ -801,7 +829,11 @@ function CardManager({ saved, onSave, onClose }) {
                 >
                     Ungroup
                 </Button>
-                <Button icon={CirclePile} onClick={byType}>
+                <Button
+                    icon={CirclePile}
+                    disabled={ids.length > 0 && !selectedModels.length}
+                    onClick={byType}
+                >
                     Group by type
                 </Button>
             </>
@@ -858,9 +890,10 @@ function CardManager({ saved, onSave, onClose }) {
                         aria-label={label}
                         title={label}
                         disabled={
-                            pin === null
+                            hasPanels ||
+                            (pin === null
                                 ? !ids.some((id) => M.find(draft, id)?.pin)
-                                : !ids.length
+                                : !ids.length)
                         }
                         onClick={() =>
                             action(() => update(M.setPin(draft, ids, pin)))
@@ -1258,6 +1291,7 @@ function App() {
     const capturePage = useReorderAnimation(page, saved);
     useEffect(() => {
         document.querySelector("#gang-root").classList.toggle("dark", dark);
+        document.documentElement.classList.toggle("dark", dark);
     }, [dark]);
     function close() {
         setOpen(false);
@@ -1334,7 +1368,7 @@ if (new URLSearchParams(location.search).get("names") !== "short") {
     });
 }
 const host = document.querySelector("#gang-root");
-const shadow = host.attachShadow({ mode: "open" });
+const shadow = host;
 const style = document.createElement("link");
 style.rel = "stylesheet";
 style.href = host.dataset.themeUrl || "/static/theme.css";

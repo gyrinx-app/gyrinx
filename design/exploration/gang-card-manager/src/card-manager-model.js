@@ -81,11 +81,11 @@ export const models = {
 };
 const leaf = (id) => ({ id, pin: null });
 export function defaults() {
-    return [
+    return clean([
         {
             id: "special",
             name: "Gang panels",
-            pin: "top",
+            pin: null,
             colour: "ink",
             children: ["campaign", "actions", "stash"].map(leaf),
         },
@@ -99,7 +99,7 @@ export function defaults() {
             colour: "ink",
             children: ["violet", "crawler"].map(leaf),
         },
-    ];
+    ]);
 }
 export const copy = (value) => structuredClone(value);
 export const flatten = (nodes) =>
@@ -131,7 +131,7 @@ export function effectivePin(nodes, id) {
 }
 export function selectedIds(nodes, selection) {
     return nodes.flatMap((n) =>
-        selection.includes(n.id)
+        selection.includes(n.id) && n.id !== "special"
             ? [n.id]
             : (n.children || [])
                   .filter((c) => selection.includes(c.id))
@@ -146,8 +146,62 @@ export function selectedModels(nodes, selection) {
         })
         .filter((n) => !models[n.id].special);
 }
+export const isPanel = (id) => Boolean(models[id]?.special);
+export const isPanelSection = (node) =>
+    node?.id === "special" &&
+    Array.isArray(node.children) &&
+    node.children.every((child) => isPanel(child.id));
+
+// Reconcile previous user-defined groups without losing a panel's order or visibility.
+function normalizePanels(nodes) {
+    const panels = [],
+        roster = [];
+    const existing = new Set(nodes.map((node) => node.id));
+    for (const node of nodes) {
+        if (node.children) {
+            const children = [];
+            for (const child of node.children) {
+                if (isPanel(child.id))
+                    panels.push({
+                        ...child,
+                        pin: null,
+                        hidden: Boolean(node.hidden || child.hidden),
+                    });
+                else children.push(child);
+            }
+            if (children.length) {
+                let id = node.id;
+                if (id === "special") {
+                    id = "models-special";
+                    while (existing.has(id)) id += "-models";
+                }
+                roster.push({
+                    ...node,
+                    showBox: node.showBox !== false,
+                    id,
+                    name:
+                        node.id === "special" && node.name === "Gang panels"
+                            ? "Card group"
+                            : node.name,
+                    children,
+                });
+            }
+        } else if (isPanel(node.id))
+            panels.push({ ...node, pin: null, hidden: Boolean(node.hidden) });
+        else roster.push(node);
+    }
+    if (panels.length)
+        roster.push({
+            id: "special",
+            name: "Gang panels",
+            pin: null,
+            colour: "ink",
+            children: panels,
+        });
+    return roster;
+}
 export function clean(nodes) {
-    return nodes
+    return normalizePanels(nodes)
         .filter((n) => !n.children || n.children.length)
         .map((n) =>
             n.children
@@ -159,7 +213,11 @@ export function clean(nodes) {
                   }
                 : n,
         )
-        .sort((a, b) => pinRank(a.pin) - pinRank(b.pin));
+        .sort(
+            (a, b) =>
+                Number(isPanelSection(a)) - Number(isPanelSection(b)) ||
+                pinRank(a.pin) - pinRank(b.pin),
+        );
 }
 const pinRank = (pin) => (pin === "top" ? 0 : pin === "bottom" ? 2 : 1);
 export function remove(nodes, ids) {
@@ -188,6 +246,8 @@ export function move(nodes, selection, direction) {
             if (
                 selection.includes(list[i]?.id) &&
                 list[j] &&
+                !isPanelSection(list[i]) &&
+                !isPanelSection(list[j]) &&
                 !selection.includes(list[j].id) &&
                 (list[i].pin || null) === (list[j].pin || null)
             )
@@ -212,6 +272,9 @@ export function canRelocate(nodes, selection, targetId) {
         )
     )
         return false;
+    if (isPanelSection(target)) return false;
+    if (ids.some(isPanel) || isPanel(targetId))
+        return ids.every(isPanel) && isPanel(targetId);
     return ids.every(
         (id) =>
             nodes.some((group) => group.children?.some((c) => c.id === id)) ||
@@ -221,7 +284,11 @@ export function canRelocate(nodes, selection, targetId) {
 export function relocate(nodes, selection, targetId, mode = "before") {
     const ids = selectedIds(nodes, selection);
     const target = find(nodes, targetId);
-    if (!canRelocate(nodes, selection, targetId)) return nodes;
+    if (
+        !canRelocate(nodes, selection, targetId) ||
+        (mode === "merge" && (isPanel(targetId) || ids.some(isPanel)))
+    )
+        return nodes;
     const pin = effectivePin(nodes, targetId);
     if (
         mode === "merge" &&
@@ -245,6 +312,7 @@ export function relocate(nodes, selection, targetId, mode = "before") {
             : {
                   id: `group-${crypto.randomUUID()}`,
                   name: "Card group",
+                  showBox: true,
                   colour: "ink",
                   pin,
                   children,
@@ -308,7 +376,9 @@ export function groupsAffectedByType(nodes, selection) {
             return (n.children || [n]).map((c) => c.id);
         }),
     );
-    return nodes.filter((n) => n.children?.some((c) => picked.has(c.id)));
+    return nodes.filter(
+        (n) => !isPanelSection(n) && n.children?.some((c) => picked.has(c.id)),
+    );
 }
 export function groupByType(nodes, selection) {
     const picked = new Set(
@@ -317,6 +387,7 @@ export function groupByType(nodes, selection) {
             return (n.children || [n]).map((c) => c.id);
         }),
     );
+    for (const id of picked) if (isPanel(id)) picked.delete(id);
     if (!picked.size) return nodes;
     const affected = groupsAffectedByType(nodes, selection);
     const dissolved = nodes.flatMap((n) =>
@@ -340,13 +411,9 @@ export function groupByType(nodes, selection) {
         id: `group-${crypto.randomUUID()}`,
         name,
         children,
+        showBox: true,
         colour: "ink",
-        pin:
-            name === "Gang panels"
-                ? "top"
-                : name === "Dead / destroyed"
-                  ? "bottom"
-                  : null,
+        pin: name === "Dead / destroyed" ? "bottom" : null,
     }));
     const first = dissolved.findIndex((n) => picked.has(n.id));
     const rest = remove(copy(dissolved), [...picked]);
@@ -359,7 +426,7 @@ export function groupByType(nodes, selection) {
 }
 export function groupSelection(nodes, selection) {
     const ids = selectedIds(nodes, selection);
-    if (!ids.length) return nodes;
+    if (!ids.length || ids.some(isPanel)) return nodes;
     const pins = new Set(ids.map((id) => effectivePin(nodes, id)));
     if (pins.size !== 1) return nodes;
     const children = ids
@@ -376,6 +443,7 @@ export function groupSelection(nodes, selection) {
     rest.splice(Math.min(first, rest.length), 0, {
         id: `group-${crypto.randomUUID()}`,
         name: "Card group",
+        showBox: true,
         colour: "ink",
         pin: [...pins][0],
         children,
@@ -385,7 +453,7 @@ export function groupSelection(nodes, selection) {
 export function ungroup(nodes, selection) {
     return clean(
         nodes.flatMap((n) =>
-            n.children && selection.includes(n.id)
+            n.children && !isPanelSection(n) && selection.includes(n.id)
                 ? n.children.map((c) => ({ ...c, pin: n.pin }))
                 : [n],
         ),
@@ -400,6 +468,7 @@ export function groupActionIds(nodes, selection, clickedId) {
     const groups = nodes.filter(
         (n) =>
             n.children &&
+            !isPanelSection(n) &&
             (selection.includes(n.id) ||
                 n.children.every((child) => selection.includes(child.id))),
     );
@@ -409,11 +478,13 @@ export function groupActionIds(nodes, selection, clickedId) {
 }
 export function setGroupBox(nodes, groupIds, showBox) {
     return nodes.map((n) =>
-        n.children && groupIds.includes(n.id) ? { ...n, showBox } : n,
+        n.children && !isPanelSection(n) && groupIds.includes(n.id)
+            ? { ...n, showBox }
+            : n,
     );
 }
 export function setPin(nodes, selection, pin) {
-    const ids = selectedIds(nodes, selection);
+    const ids = selectedIds(nodes, selection).filter((id) => !isPanel(id));
     return clean(
         copy(nodes).map((n) =>
             ids.includes(n.id)
@@ -449,9 +520,9 @@ export function sortCards(nodes, mode) {
                 : x.rating - y.rating) * (direction === "desc" ? -1 : 1)
         );
     };
-    return copy(nodes)
+    return copy(clean(nodes))
         .map((n) =>
-            n.children
+            n.children && !isPanelSection(n)
                 ? {
                       ...n,
                       children: n.children.sort(
@@ -463,6 +534,7 @@ export function sortCards(nodes, mode) {
         )
         .sort(
             (a, b) =>
+                Number(isPanelSection(a)) - Number(isPanelSection(b)) ||
                 pinRank(a.pin) - pinRank(b.pin) ||
                 compare(a.children?.[0] || a, b.children?.[0] || b),
         );

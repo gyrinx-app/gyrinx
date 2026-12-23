@@ -6,12 +6,12 @@ controls. It does not replace the application gang page or write application dat
 
 ## Run locally
 
-Use this repository's Python environment and Node 22.12 or newer:
+Use this worktree's application environment and Node 24/npm 11. From the repository root:
 
 ```bash
+.codex/run.sh python design/exploration/gang-card-manager/prepare.py
 cd design/exploration/gang-card-manager
 npm ci
-python prepare.py
 npm run build
 npm start
 ```
@@ -39,8 +39,8 @@ current build without the sandbox's Django asset-version workaround.
 - Use **Show group box** (the dashed-square icon beside Unlink) to draw a
   thin roster outline with a 5%-opacity background in the group's colour.
   Choose **No colour** for standard grey outlines with no fill.
-  The fill sits behind the cards. It starts off and is saved with
-  the layout. The group name is centred on the top edge inside a fully bordered label. Wrapped groups
+  The fill sits behind the cards. Outlines start on for new groups and are saved
+  with the layout; an explicitly disabled outline stays disabled. The group name is centred on the top edge inside a fully bordered label. Wrapped groups
   keep open continuation ends with dotted line tips; cards directly above/below one another share
   one continuous outline, without a horizontal seam. Exposed horizontal edges
   retain the normal card clearance at vertical joins. Right-facing outer corners
@@ -54,9 +54,12 @@ current build without the sandbox's Django asset-version workaround.
   selected group to apply that action to every selected group. Toggling uses
   the clicked group's next state, so mixed selections become uniformly on/off.
 - Pin cards or groups to the top or bottom. Pins on children act within their
-  group. Extracting a child removes its inherited pin. Panels and dead/destroyed
-  models start grouped and pinned at the top and bottom respectively.
-- Group by type applies to selected cards, or every card when nothing is selected.
+  group. Extracting a child removes its inherited pin. Dead/destroyed models
+  start grouped and pinned at the bottom of the roster. Gang panels occupy a
+  fixed final section: reorder individual panels there to change their desktop
+  sidebar or mobile bottom order. The panel section cannot move, pin or merge.
+- Group by type applies to selected models, or every model when nothing is selected.
+  It leaves panel order unchanged.
   It confirms before replacing affected groups. Sorting respects pins, sorts
   group contents, then uses each group's first card to order the groups.
   Default restores the established order; there is no reverse default.
@@ -87,11 +90,12 @@ text and icons; colour dots, Unlink and drag handles retain larger click targets
 `src/group-box-geometry.js` joins adjacent lines and keeps diagonal wraps open.
 The overlay does not wrap or remount cards and ignores hover/reorder transforms.
 `src/card-manager-model.js` owns ordering, grouping, box visibility, pins, sorting and storage
-validation. `src/gang-sheet.jsx` provides the original standard sample cards and
-panels. `src/group-editor.jsx` edits group names and colours; both editors use
+validation. `src/latest-layout.jsx` renders the current shared model cards, tabs
+and gang page layout; `src/gang-sheet.jsx` retains the earlier sample renderer
+as a reference. `src/group-editor.jsx` edits group names and colours; both editors use
 `src/group-colour-palette.jsx`. `prepare.py` renders the repository's Cotton
 button, input, native select, dialog, card and segmented-tab recipes and builds
-a shadow-scoped N26 theme. Generated output is ignored. The separate card
+an N26 theme (document-scoped in the current-layout comparison). Generated output is ignored. The separate card
 redesign exploration, portraits, artwork and image-crop code are excluded.
 
 With the preview running:
@@ -128,3 +132,52 @@ Browser layout storage has no cross-tab transaction guarantee. The sample sheet
 and statlines are display fixtures rather than authoritative rules data. The
 prototype adds no server scheduler, application routes, migrations or production
 API. Assistive-technology and cross-browser testing remain required before release.
+
+## Current gang-page layout
+
+The exploration uses the shared gang-page components from main `47bf48780`,
+retaining the Card Manager interactions and group-outline design. `src/latest-layout.jsx` composes the same PageFrame,
+GangFigures, SectionNav, ModelPreview and ModelCardTabs used by the current
+N26 gang page. The roster/sidebar grids come from the current app stylesheet.
+Models reorder in the roster; gang panels reorder within the management sidebar.
+Group outlines apply to roster cards. The fixture data and bulk actions stay local.
+
+The current shared components need Node 24/npm 11 and this worktree's application
+environment for recipe generation. From the shared contribution workspace, use
+`bash card-manager.command --build`, `bash card-manager.command`, then
+`bash card-manager.command --check`. Recipe generation uses the current component
+exporter; it does not run migrations or reset a database. The comparison mounts
+in the standalone document so current section navigation and dialog portals work.
+The separate editor sandbox and card-redesign exploration are unchanged.
+
+`check_latest_layout.mjs` covers the current roster/sidebar composition, stable
+model tabs through reorder/hide/show, group outlines, saved state, section links,
+phone/tablet/desktop bounds and both themes. The existing manager regression
+suite runs alongside it. The original old-page outline/visibility browser scripts
+remain as references; the comparison checks replace their page-specific selectors.
+Visual evidence is in ignored `qa/latest-layout/`.
+
+### Manager and group repair — 23 December 2026
+
+Gang panels are a fixed final section in Card Manager. Its individual rows can
+reorder within the section, but the section cannot move, merge, rename or pin.
+Model sorts and grouping preserve the panel order. Saved layouts migrate into
+this structure without losing model membership or individual panel visibility.
+The page retains desktop sidebar and mobile bottom placement.
+
+The comparison mounts in the document, so `prepare.py` preserves the Cotton kit's
+root selectors as well as the application theme selectors. Scoping the kit to
+`:host` left light-mode surface tokens unresolved and made dialogs transparent.
+Generated CSS remains ignored; regenerate it rather than editing it.
+
+Group selection, held-drag merge cues, palettes and coloured boundaries work in
+both themes. Roster outlines have their previous labelled design. New groups and
+saved groups without an explicit `showBox` preference show their outline;
+explicitly disabled outlines stay disabled.
+
+`npm run check` also runs `check_fixed_panels.mjs` and
+`check_manager_surfaces.mjs`. These cover panel isolation and reordering, saved
+layout migration, opaque surfaces, held-drag grouping, palette selection and
+roster outlines in light and dark modes. The complete check suite, formatting
+and Python generator lint pass. Screenshots are in ignored `qa/manager-repair/`.
+The draft PR includes this repair and the current-layout integration.
