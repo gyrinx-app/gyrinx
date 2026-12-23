@@ -1,0 +1,27 @@
+{% load platform_tags %}
+{% feedback_url request as feedback_link %}
+{% with label="Give feedback or report a bug" %}
+    {% if classic %}
+        <li class="mb-2">
+            <a class="linked-secondary"
+               href="{{ feedback_link }}"
+               target="_blank"
+               rel="noopener"
+               aria-label="{{ label }} (Opens in a new tab)">{{ label }} <i class="bi-box-arrow-up-right" aria-hidden="true"></i></a>
+        </li>
+    {% else %}
+        <li>
+            <c-n26.link href="{{ feedback_link }}"
+                        tone="muted"
+                        target="_blank"
+                        rel="noopener"
+                        aria-label="{{ label }} (Opens in a new tab)"
+                        class="inline-flex items-center gap-1">
+                {{ label }}
+                <c-slot name="trailing">
+                    <c-n26.icon name="external-link" class="size-3.5" stroke_width="2" />
+                </c-slot>
+            </c-n26.link>
+        </li>
+    {% endif %}
+{% endwith %}
