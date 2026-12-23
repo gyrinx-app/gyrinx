@@ -4,7 +4,14 @@
     {{ list.name }} | {{ list.owner_cached }}
 {% endblock head_title %}
 {% block content %}
+    {% if public_body %}
+        {{ public_body }}
+    {% else %}
+        {% partial detail %}
+    {% endif %}
+{% endblock content %}
+{% partialdef detail %}
     <div class="col-lg-12 px-0 vstack gap-4">
         {% include "core/includes/list.html" with list=list campaign_resources=campaign_resources held_assets=held_assets has_stash_fighter=has_stash_fighter subscribed_packs=subscribed_packs %}
     </div>
-{% endblock content %}
+{% endpartialdef %}

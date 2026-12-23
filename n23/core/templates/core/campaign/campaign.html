@@ -4,6 +4,13 @@
     {{ campaign.name }} - Campaign
 {% endblock head_title %}
 {% block content %}
+    {% if public_body %}
+        {{ public_body }}
+    {% else %}
+        {% partial detail %}
+    {% endif %}
+{% endblock content %}
+{% partialdef detail %}
     {% if campaign.archived %}
         <div class="border rounded p-2 text-secondary mb-3">
             <i class="bi-archive"></i>
@@ -604,4 +611,4 @@
             })();
         </script>
     {% endif %}
-{% endblock content %}
+{% endpartialdef %}

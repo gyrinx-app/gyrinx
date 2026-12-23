@@ -787,6 +787,17 @@ def backfill_pins(
         _update_backfill(backfill_id, progress, status=Backfill.Status.DONE)
 
 
+@task
+def refresh_public_pages():
+    """Rebuild a bounded batch of previously visited anonymous detail pages."""
+    from n23.core.views.campaign.views import CampaignDetailView
+    from n23.core.views.list.views import ListDetailView
+    from n23.core.views.public_pages import refresh_snapshots
+
+    for view in (ListDetailView, CampaignDetailView):
+        refresh_snapshots(view)
+
+
 # =============================================================================
 # Task routes
 #
@@ -801,6 +812,7 @@ task_routes = [
     TaskRoute(propagate_content_cost_change),
     TaskRoute(propagate_default_child_fighter_assignment),
     TaskRoute(refresh_list_facts),
+    TaskRoute(refresh_public_pages, schedule="*/10 * * * *"),
     # A 250-row batch through pin_assignment is many queries; give
     # the worker room before Pub/Sub redelivers.
     TaskRoute(backfill_pins, ack_deadline=600),

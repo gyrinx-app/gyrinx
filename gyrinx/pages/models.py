@@ -6,6 +6,21 @@ from simple_history.models import HistoricalRecords
 from gyrinx.models import Base
 
 
+class PublicPageSnapshot(Base):
+    """Disposable, signed HTML for one anonymous view, shared by all workers."""
+
+    view_name = models.CharField(max_length=64)
+    object_id = models.UUIDField()
+    signed_html = models.TextField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("view_name", "object_id"), name="unique_public_page_snapshot"
+            )
+        ]
+
+
 class FlatPageVisibility(Base):
     page = models.ForeignKey(FlatPage, on_delete=models.CASCADE)
     groups = models.ManyToManyField(
