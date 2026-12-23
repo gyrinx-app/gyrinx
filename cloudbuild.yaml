@@ -58,6 +58,7 @@ steps:
       # trusted X-Forwarded-For hop count describe the same ingress path.
       # Cloud Run still accepts internal Pub/Sub push requests at run.app.
       - "--ingress=internal-and-cloud-load-balancing"
+      - "--update-secrets=FEEDBACK_SLACK_WEBHOOK_URL=gyrinx-feedback-slack-webhook-url:1"
       # The DB connection pool in gyrinx/settings_prod.py and the gunicorn
       # worker/thread counts in docker/entrypoint.sh are sized against these
       # four values — revisit them together.
