@@ -24,14 +24,8 @@ class Departure:
     stash_refund: tuple[int, int]
 
 
-def departure_for(miniature):
-    """Prepare the same departure for its confirmation and its operation.
-
-    A model's membership and the gang's founding are boundaries: taking a
-    pet away must never remove its owner or the gang. Load the graph once;
-    walking causes, hosted kit and ledger entries then issues no queries.
-    """
-    gang = miniature.gang
+def _departure_graph(gang):
+    """Load the roster and purchases once, including kit on generated models."""
     assignments = {
         held.pk: held
         for held in Assignment.objects.filter(
@@ -44,20 +38,6 @@ def departure_for(miniature):
             membership__gang=gang, membership__archived=False
         ).only("id", "name", "membership_id")
     }
-    anchor = assignments.get(miniature.membership_id)
-    if anchor is None:
-        raise Refusal(f"{miniature.name} has already left the roster.")
-    while anchor.caused_by_id is not None:
-        cause = assignments.get(anchor.caused_by_id)
-        if cause is None or cause.pk == gang.founding_id or cause.pk in members:
-            if anchor.pk == miniature.membership_id:
-                raise Refusal(
-                    f"You cannot remove {miniature.name} on its own. "
-                    "Remove the assignment that brought it into the gang."
-                )
-            break
-        anchor = cause
-
     dependants = defaultdict(set)
     kit = defaultdict(set)
     for held in assignments.values():
@@ -89,6 +69,52 @@ def departure_for(miniature):
                 points += entry.trade_points
         return credits, points
 
+    return assignments, members, walk, refund_of
+
+
+def _purchase_anchor(gang, miniature, assignments, members):
+    # Never cross a membership or the gang's founding to remove a pet.
+    anchor = assignments.get(miniature.membership_id)
+    if anchor is None:
+        raise Refusal(f"{miniature.name} has already left the roster.")
+    while anchor.caused_by_id is not None:
+        cause = assignments.get(anchor.caused_by_id)
+        if cause is None or cause.pk == gang.founding_id or cause.pk in members:
+            if anchor.pk == miniature.membership_id:
+                raise Refusal(
+                    f"You cannot remove {miniature.name} on its own. "
+                    "Remove the assignment that brought it into the gang."
+                )
+            break
+        anchor = cause
+
+    return anchor
+
+
+def trade_point_refund_ids(gang):
+    """Return model IDs eligible for Refund on an unlimited-credit gang."""
+    if not Assignment.objects.filter(
+        gang_root=gang, archived=False, ledger_entry__trade_points__gt=0
+    ).exists():
+        return set()
+
+    assignments, members, walk, refund_of = _departure_graph(gang)
+    eligible = set()
+    for model in members.values():
+        try:
+            anchor = _purchase_anchor(gang, model, assignments, members)
+        except Refusal:
+            continue
+        if refund_of(walk(anchor.pk, with_kit=True))[1] > 0:
+            eligible.add(str(model.pk))
+    return eligible
+
+
+def departure_for(miniature):
+    """Prepare the same departure for its confirmation and its operation."""
+    gang = miniature.gang
+    assignments, members, walk, refund_of = _departure_graph(gang)
+    anchor = _purchase_anchor(gang, miniature, assignments, members)
     covered = walk(anchor.pk, with_kit=True)
     roots = tuple(
         held

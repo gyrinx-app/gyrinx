@@ -391,8 +391,10 @@ def gang_sheet(request, pk, *, read=False):
     if yours:
         from n26.core.action_flow import available_action_names
         from n26.core.counter_tracking import is_active as counter_tracking_is_active
+        from n26.core.departure import trade_point_refund_ids
         from n26.core.model_card_display import model_management_links
 
+        refundable = trade_point_refund_ids(gang) if gang.credits_unlimited else set()
         for model in (*sheet.models, *sheet.dead):
             model.sheet_actions = model_management_links(
                 model.id,
@@ -402,7 +404,7 @@ def gang_sheet(request, pk, *, read=False):
                 if model.status == Status.RANSOMED
                 else "",
                 may_clone=not model.generated_member,
-                may_refund=not gang.credits_unlimited,
+                may_refund=not gang.credits_unlimited or model.id in refundable,
             )
         action_names = available_action_names(
             gang, sheet.models, counter_tracking_active=counter_tracking_is_active()
