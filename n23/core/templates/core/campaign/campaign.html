@@ -1,7 +1,10 @@
 {% extends "core/layouts/base.html" %}
 {% load custom_tags color_tags %}
+{% block metadata %}
+    {% detail_metadata request campaign %}
+{% endblock metadata %}
 {% block head_title %}
-    {{ campaign.name }} - Campaign
+    {% detail_title campaign %}
 {% endblock head_title %}
 {% block content %}
     {% if public_body %}

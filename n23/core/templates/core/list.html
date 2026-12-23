@@ -1,7 +1,10 @@
 {% extends "core/layouts/base.html" %}
 {% load custom_tags %}
+{% block metadata %}
+    {% detail_metadata request list %}
+{% endblock metadata %}
 {% block head_title %}
-    {{ list.name }} | {{ list.owner_cached }}
+    {% detail_title list %}
 {% endblock head_title %}
 {% block content %}
     {% if public_body %}

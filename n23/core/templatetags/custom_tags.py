@@ -22,10 +22,13 @@ from django import template
 from django.core.cache import cache
 from django.template.context import RequestContext
 from django.utils.html import format_html
+from django.utils.text import Truncator
 
+from gyrinx.pages.templatetags.discovery import metadata, summary
 from gyrinx.site.templatetags import platform_tags
 from n23.content.models import ContentPageRef
 from n23.core import url
+from n23.core.models import Campaign, List
 from n23.models import format_cost_display
 
 register = template.Library()
@@ -35,6 +38,40 @@ register = template.Library()
 # one of the same name (there are none today).
 register.tags.update(platform_tags.register.tags)
 register.filters.update(platform_tags.register.filters)
+
+
+@register.simple_tag
+def detail_title(page: List | Campaign):
+    kind = "gang" if isinstance(page, List) else "campaign"
+    return f"{page.name} – Necromunda {kind}"
+
+
+@register.inclusion_tag("pages/metadata.html")
+def detail_metadata(request, page: List | Campaign):
+    if (
+        not page.public
+        or page.archived
+        or (isinstance(page, Campaign) and page.template)
+    ):
+        return {}
+    if isinstance(page, List):
+        # Cached visits already read the house name to check the roster revision.
+        revision = getattr(page, "dependencies", None)
+        house = revision["house"] if revision is not None else page.content_house_name
+        description = (
+            f"View the {house} roster for {page.name}, including fighter cards and equipment. "
+            f"The gang rating is {page.rating_display}."
+        )
+    else:
+        description = summary(page.summary) or (
+            f"View the gangs and battles in {page.name}, a Necromunda campaign on Gyrinx."
+        )
+    return metadata(
+        request,
+        page.get_absolute_url(),
+        detail_title(page),
+        Truncator(description).chars(160),
+    )
 
 
 @register.simple_tag
