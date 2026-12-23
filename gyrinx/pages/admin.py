@@ -112,7 +112,8 @@ class FlatPageAdmin(BaseFlatPageAdmin):
                 help_text=(
                     "Link previews use the first suitable upload with an alternative description. "
                     "Use a still landscape image at least 600 × 315 pixels. "
-                    "To choose another, select “Use for link previews” under Class in the image editor."
+                    "To choose an image, set Class to “Use for link previews”. "
+                    "If you change your choice, set the previous image back to “Automatic”."
                 ),
             )
         # The stub requires HttpRequest. Callers omit request, and Django accepts None.

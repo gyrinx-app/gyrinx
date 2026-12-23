@@ -178,8 +178,9 @@ def test_public_guide_has_responsive_images_and_one_preview(
     assert (first["width"], first["height"]) == ("1600", "840")
     assert (second["width"], second["height"]) == ("320", "168")
     assert "480w" in first["srcset"] and src + " 1600w" in first["srcset"]
-    assert not first["sizes"].startswith("auto")
-    assert second["sizes"].startswith("auto,") and second["loading"] == "lazy"
+    assert first["sizes"] == "min(43rem, 100vw - 2rem)"
+    assert second["sizes"] == "auto, min(43rem, 100vw - 2rem, 320px)"
+    assert second["loading"] == "lazy"
     tags = {m["property"]: m["content"] for m in html.select("meta[property]")}
     assert tags["og:image"].startswith(CDN + "flatpages/")
     assert tags["og:image:alt"] == "A & B </script>"
@@ -231,6 +232,22 @@ def test_editor_selection_uses_the_current_description_and_order(client, publish
         "primaryImageOfPage"
         not in html.select_one('script[type="application/ld+json"]').string
     )
+
+
+def test_lazy_images_keep_percentage_widths_and_their_aspect_ratio(client, publish):
+    src = upload()
+    page = publish(
+        f'<img src="{src}"><img src="{src}" width="100%" height="">'
+        f'<img src="{src}" width="66%" style="border: 1px solid black">'
+    )
+    prepare()
+    _, full, inset = guide(client, page).select("article img")
+    assert full["width"] == "100%" and inset["width"] == "66%"
+    for tag in (full, inset):
+        assert tag["loading"] == "lazy"
+        assert not tag["sizes"].startswith("auto")
+        assert "aspect-ratio: auto 1600 / 840" in tag["style"]
+    assert "border" in inset["style"]
 
 
 def test_unsafe_or_external_sources_never_reach_storage_or_previews(
@@ -313,6 +330,23 @@ def test_animation_retains_all_frames_and_small_images_stay_small(client, publis
         assert saved.read() == buffer.getvalue()
 
 
+def test_webp_keeps_colour_key_transparency(client, publish):
+    buffer = BytesIO()
+    image = Image.new("RGB", (1200, 640), "red")
+    image.paste("blue", (600, 0, 1200, 640))
+    image.save(buffer, "PNG", transparency=(255, 0, 0))
+    key = default_storage.save(f"{uuid4()}.png", ContentFile(buffer.getvalue()))
+    page = publish(f'<img src="{CDN}{key}" width="100%">')
+    prepare()
+    tag = guide(client, page).select_one("article img")
+    path = tag["srcset"].split()[0].removeprefix(CDN)
+    with default_storage.open(path) as file, Image.open(file) as small:
+        assert small.format == "WEBP"
+        assert small.convert("RGBA").getpixel((10, 10))[3] == 0
+        assert small.convert("RGBA").getpixel((470, 10))[3] == 255
+    assert tag["sizes"] == "min(43rem, 100vw - 2rem)"
+
+
 def test_query_count_is_constant_for_repeated_and_distinct_images(client, publish):
     sources = [upload((120, 90)) for _ in range(12)]
     page = publish("".join(f'<img src="{src}">' for src in sources))
@@ -378,9 +412,11 @@ def test_invalid_and_oversized_uploads_leave_usable_article(
     from gyrinx.pages import tasks
 
     monkeypatch.setattr(tasks, "MAX_PIXELS", 10_000)
+    monkeypatch.setattr(tasks, "MAX_BYTES", 1024)
     invalid = default_storage.save(f"{uuid4()}.png", ContentFile(b"invalid"))
     page = publish(
         f'<img src="{CDN}{invalid}" alt="Map">'
+        f'<img src="{upload()}" alt="Full roster">'
         f'<img src="{upload((200, 200))}" alt="Players">'
         f'<img src="{upload((50, 50))}" alt="Counter">'
     )
@@ -389,9 +425,27 @@ def test_invalid_and_oversized_uploads_leave_usable_article(
     assert [tag.get("width") for tag in html.select("article img")] == [
         None,
         None,
+        None,
         "50",
     ]
     assert not html.select("article img[srcset], meta[property='og:image']")
+    assert FlatPageImage.objects.filter(rejected=True).count() == 3
+    FlatPageImage.objects.update(modified=timezone.now() - timedelta(hours=2))
+    monkeypatch.setattr(
+        storages["default"],
+        "open",
+        lambda *a, **kw: pytest.fail("retried invalid file"),
+    )
+    prepare()
+
+
+def test_tall_screenshot_keeps_dimensions_when_too_tall_for_webp(client, publish):
+    src = upload((500, 17500))
+    page = publish(f'<img src="{src}" alt="Timeline">')
+    prepare()
+    tag = guide(client, page).select_one("article img")
+    assert (tag["width"], tag["height"]) == ("500", "17500")
+    assert tag["src"] == src and not tag.has_attr("srcset")
 
 
 @pytest.mark.django_db(transaction=True)

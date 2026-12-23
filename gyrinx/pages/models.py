@@ -61,3 +61,7 @@ class FlatPageImage(Base):
     height = models.PositiveIntegerField(default=0)
     widths = models.JSONField(default=list)
     has_preview = models.BooleanField(default=False)
+    rejected = models.BooleanField(default=False)
+
+    def can_retry(self, before):
+        return not self.width and not self.rejected and self.modified < before

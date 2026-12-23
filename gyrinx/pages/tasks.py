@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 BATCH_SIZE = 24
 MAX_BYTES = 10 * 1024 * 1024
 MAX_PIXELS = 16_000_000
+WEBP_MAX_DIMENSION = 16_383
 
 
 def _store(name, image, kind, *, smaller_than=None):
@@ -39,20 +40,33 @@ def _store(name, image, kind, *, smaller_than=None):
 def _render(source):
     with default_storage.open(source, "rb") as stored:
         raw = stored.read(MAX_BYTES + 1)
-    if len(raw) > MAX_BYTES:
-        raise ValueError("Image exceeds upload limit")
-    with Image.open(BytesIO(raw), formats=("JPEG", "PNG", "GIF", "WEBP")) as original:
-        if original.width * original.height > MAX_PIXELS:
-            raise ValueError("Image exceeds pixel limit")
-        # Keep all frames and their timing in the original animation.
-        if getattr(original, "is_animated", False):
-            return original.size, [], False
-        image = ImageOps.exif_transpose(original)
+    # Only validation of the immutable bytes is permanent. Storage errors can retry.
+    try:
+        if len(raw) > MAX_BYTES:
+            raise ValueError("Image exceeds upload limit")
+        with Image.open(
+            BytesIO(raw), formats=("JPEG", "PNG", "GIF", "WEBP")
+        ) as original:
+            if original.width * original.height > MAX_PIXELS:
+                raise ValueError("Image exceeds pixel limit")
+            # Keep all frames and their timing in the original animation.
+            if getattr(original, "is_animated", False):
+                return original.size, [], False
+            image = ImageOps.exif_transpose(original)
+            # Expand palette colours and colour-key transparency before resizing.
+            mode = "RGBA" if image.has_transparency_data else "RGB"
+            if image.mode != mode:
+                image = image.convert(mode)
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as error:
+        logger.warning("Skipping flatpage image %s: %s", source, error)
+        return None
     widths = []
     for width in (480, 800, 1200, 1600):
         if width >= image.width:
             break
         height = max(1, round(image.height * width / image.width))
+        if height > WEBP_MAX_DIMENSION:
+            break
         small = image.resize((width, height), Image.Resampling.LANCZOS)
         if _store(
             rendition(source, f"{width}.webp"), small, "WEBP", smaller_than=len(raw)
@@ -76,13 +90,17 @@ def _prepare(source, retry_before):
     image, created = FlatPageImage.objects.select_for_update().get_or_create(
         source=source
     )
-    if not created and (image.width or image.modified >= retry_before):
+    if not created and not image.can_retry(retry_before):
         return
     try:
-        (image.width, image.height), image.widths, image.has_preview = _render(source)
+        result = _render(source)
     except Exception:
-        # A missing or damaged upload should not crowd later images out of the batch.
         logger.exception("Could not prepare flatpage image %s", source)
+    else:
+        if result is None:
+            image.rejected = True
+        else:
+            (image.width, image.height), image.widths, image.has_preview = result
     image.save()
 
 
@@ -102,12 +120,16 @@ def prepare_flatpage_images(page_id: int | None = None):
                     if name := source_name(tag):
                         sources.add(name)
     retry_before = timezone.now() - timedelta(hours=1)
-    known = FlatPageImage.objects.filter(source__in=sources).order_by("modified")
+    known = (
+        FlatPageImage.objects.filter(source__in=sources)
+        .only("source", "width", "rejected", "modified")
+        .order_by("modified")
+    )
     retries = []
-    for source, width, modified in known.values_list("source", "width", "modified"):
-        sources.discard(source)
-        if not width and modified < retry_before:
-            retries.append(source)
+    for image in known.iterator():
+        sources.discard(image.source)
+        if image.can_retry(retry_before):
+            retries.append(image.source)
     # New uploads take precedence over retries of unavailable files.
     for source in (sorted(sources) + retries)[:BATCH_SIZE]:
         _prepare(source, retry_before)
