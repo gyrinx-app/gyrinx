@@ -85,14 +85,20 @@ class TestTheDialogs:
         assert f"{gang_url}?refund={armed.pk}" in hrefs
         assert f"{gang_url}?delete={armed.pk}" in hrefs
 
-    def test_the_card_links_to_edit_without_leaving_controls(
+    def test_only_the_owner_gets_edit_and_leaving_controls(
         self, client, owner, gang, armed
     ):
+        path = reverse("n26-gang", args=[gang.pk])
+        public = client.get(path).content.decode()
+        assert f"?refund={armed.pk}" not in public
+        assert f"?delete={armed.pk}" not in public
+
         client.force_login(owner)
-        body = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
-        assert reverse("n26-edit-fighter", args=[armed.pk]) in body
-        assert f"?refund={armed.pk}" not in body
-        assert f"?delete={armed.pk}" not in body
+        (member,) = island_props(client.get(path), "gang-sheet")["members"]
+        assert member["editHref"] == reverse("n26-edit-fighter", args=[armed.pk])
+        links = [item["href"] for item in member["menu"]["items"]]
+        assert f"{path}?refund={armed.pk}" in links
+        assert f"{path}?delete={armed.pk}" in links
 
     def test_the_refund_dialog_quotes_paid_not_worth(self, client, owner, gang, armed):
         """The full refund includes 55 credits for hiring and 30 for the gun; stashing the
