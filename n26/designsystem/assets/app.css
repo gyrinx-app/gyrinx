@@ -1369,6 +1369,16 @@ dialog:modal {
 .n26-inset-list input:checked + label {
     @apply bg-white text-ink-950 dark:bg-surface dark:text-white;
     box-shadow: inset 0 2px var(--color-accent);
+
+    /* Bridge the strip divider without changing tab height. */
+    &::after {
+        content: "";
+        position: absolute;
+        inset: 100% 0 auto;
+        height: 1px;
+        background-color: inherit;
+        pointer-events: none;
+    }
 }
 .n26-tab-actions {
     @apply ms-auto flex items-stretch justify-end border-s border-box-border;
