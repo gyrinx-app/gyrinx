@@ -17,11 +17,11 @@
             <path fill="white" d="M0 0h4v4H2V2H0z"/>
         </pattern>
         <mask id="fade">
-            <rect x="8%" width="88%" height="100%" fill="url(#sparse)"/>
-            <rect x="20%" width="70%" height="100%" fill="url(#quarter)"/>
-            <rect x="31%" width="53%" height="100%" fill="url(#half)"/>
-            <rect x="43%" width="35%" height="100%" fill="url(#dense)"/>
-            <rect x="54%" width="16%" height="100%" fill="white"/>
+            <rect width="100%" height="92%" fill="url(#sparse)"/>
+            <rect width="100%" height="75%" fill="url(#quarter)"/>
+            <rect width="100%" height="57%" fill="url(#half)"/>
+            <rect width="100%" height="39%" fill="url(#dense)"/>
+            <rect width="100%" height="20%" fill="white"/>
         </mask>
     </defs>
     <rect width="100%" height="100%" fill="url(#bands)" opacity=".12" mask="url(#fade)"/>
