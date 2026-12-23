@@ -1,6 +1,6 @@
 """A saved audience drives membership and badges across both editions."""
 
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 import pytest
@@ -267,3 +267,57 @@ def test_missing_first_refresh_cannot_award_a_zero_count():
     assert not AudienceAward.objects.exists()
     refresh_audience_statistics.func()
     assert not AudienceAward.objects.filter(user=user).exists()
+
+
+def test_new_creation_before_group_change_cannot_earn_a_permanent_zero_count_badge(
+    django_capture_on_commit_callbacks,
+):
+    group = Group.objects.create(name="Players")
+    player = User.objects.create_user("Player")
+    beginner = User.objects.create_user("Beginner")
+    refresh_audience_statistics.func()
+    rules = group_rules(group)
+    rules["conditions"].append(
+        {"field": "gangs", "op": "eq", "value": 0, "edition": "combined"}
+    )
+    audience = Audience.objects.create(name="Beginners", rules=rules)
+    AudienceBadge.objects.create(
+        audience=audience, badge=create_badge(), mode="permanent"
+    )
+    CreationFact.objects.create(user=player, metric="gangs_n26", object_id=uuid4())
+    with django_capture_on_commit_callbacks(execute=True):
+        player.groups.add(group)
+        beginner.groups.add(group)
+    assert not AudienceAward.objects.filter(user=player).exists()
+    publish_audiences.func()
+    assert not AudienceAward.objects.filter(user=player).exists()
+    refresh_audience_statistics.func()
+    assert AudienceAward.objects.get().user == beginner
+    publish_audiences.func()
+    assert eligibility(beginner) == {"veteran"}
+
+
+@pytest.mark.parametrize("size", [1, 100])
+def test_bulk_group_edits_queue_one_refresh_after_commit(size, task_queue, rf):
+    from gyrinx.accounts.admin import add_users_to_group, remove_users_from_group
+
+    group = Group.objects.create(name="Players")
+    audience = Audience.objects.create(name="Players", rules=group_rules(group))
+    User.objects.bulk_create([User(username=f"bulk-{i}") for i in range(size)])
+    users = User.objects.filter(username__startswith="bulk-")
+    request = rf.post("/", {"post": "yes", "group": group.pk})
+    for action, before, after in (
+        (add_users_to_group, 0, size),
+        (remove_users_from_group, size, 0),
+    ):
+        with CaptureQueriesContext(connection) as queries, task_queue.capture():
+            action(Mock(), request, users)
+        assert len(queries) <= 10
+        assert task_queue.pending() == 1
+        assert audience.memberships.count() == before
+        task_queue.deliver_all()
+        assert set(task_queue.delivered[-1]["kwargs"]["user_ids"]) == set(
+            users.values_list("pk", flat=True)
+        )
+        task_queue.redeliver_last()
+        assert audience.memberships.count() == after

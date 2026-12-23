@@ -220,6 +220,7 @@ def refresh_audiences(*, user_ids=None, update_stats=False):
         _update_stats(checkpoint, now)
     groups = set(Group.objects.values_list("pk", flat=True))
     audiences = []
+    deferred_awards = set()
     for audience in Audience.objects.filter(enabled=True):
         try:
             validate_rules(audience.rules, group_ids=groups)
@@ -228,11 +229,20 @@ def refresh_audiences(*, user_ids=None, update_stats=False):
             continue
         # A missing first import is not evidence of zero creations, especially
         # for permanent awards that cannot be taken back by the next refresh.
-        if checkpoint.refreshed_at is None and _requires_counts(audience.rules):
-            continue
+        if not update_stats and _requires_counts(audience.rules):
+            if checkpoint.refreshed_at is None:
+                continue
+            # A new creation can invalidate an exact or maximum count before
+            # the next refresh. Only freshly aggregated counts can earn an award.
+            deferred_awards.add(audience.pk)
         audiences.append(audience)
     grants = defaultdict(list)
     for grant in AudienceBadge.objects.filter(badge__archived=False):
+        if (
+            grant.mode == AudienceBadge.Mode.PERMANENT
+            and grant.audience_id in deferred_awards
+        ):
+            continue
         grants[grant.audience_id].append(grant)
     for rows in batched(_accounts(user_ids), BATCH, strict=False):
         _apply_batch(rows, audiences, grants, now.date())

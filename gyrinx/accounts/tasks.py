@@ -12,8 +12,8 @@ def refresh_audience_statistics():
 
 
 @task
-def publish_audiences():
-    refresh_audiences()
+def publish_audiences(user_ids: list[int] | None = None):
+    refresh_audiences(user_ids=user_ids)
 
 
 task_routes = [

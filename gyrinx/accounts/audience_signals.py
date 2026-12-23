@@ -8,7 +8,6 @@ from django.db import transaction
 from django.db.models.signals import m2m_changed, post_delete, post_save
 from django.dispatch import receiver
 
-from gyrinx.accounts.audiences import refresh_audiences
 from gyrinx.accounts.models import Audience, AudienceAward, AudienceBadge, UserProfile
 from gyrinx.accounts.tasks import publish_audiences
 
@@ -36,7 +35,7 @@ def refresh_profile(sender, instance, raw=False, update_fields=None, **kwargs):
     ):
         return
     transaction.on_commit(
-        partial(refresh_audiences, user_ids=[instance.user_id]), robust=True
+        partial(publish_audiences.enqueue, user_ids=[instance.user_id]), robust=True
     )
 
 
@@ -53,7 +52,9 @@ def refresh_groups(sender, instance, action, reverse, pk_set, **kwargs):
     else:
         ids = list(pk_set) if reverse else [instance.pk]
         if ids:
-            transaction.on_commit(partial(refresh_audiences, user_ids=ids), robust=True)
+            transaction.on_commit(
+                partial(publish_audiences.enqueue, user_ids=ids), robust=True
+            )
 
 
 @receiver(post_delete, sender=Group)
