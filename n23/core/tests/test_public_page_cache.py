@@ -391,8 +391,9 @@ def test_campaign_hides_withdrawn_pack_link_and_invitation(
     assert b"Pending crew" not in Client().get(url).content
 
 
+@pytest.mark.parametrize("view", ["core:list", "core:list-about", "core:list-notes"])
 def test_first_visit_batches_weapon_traits_and_categories(
-    make_list, make_list_fighter, make_equipment, make_weapon_profile
+    view, make_list, make_list_fighter, make_equipment, make_weapon_profile
 ):
     gang = make_list("Iron workers")
     trait = ContentWeaponTrait.objects.create(name="Searing")
@@ -405,9 +406,12 @@ def test_first_visit_batches_weapon_traits_and_categories(
             ListFighterEquipmentAssignment.objects.create(
                 list_fighter=fighter, content_equipment=gear
             )
-    url = reverse("core:list", args=[gang.pk])
+    url = reverse(view, args=[gang.pk])
     with CaptureQueriesContext(connection) as queries:
         cold = Client().get(url)
+    assert cold.status_code == 200
+    if view != "core:list":
+        assert_bypassed(queries)
     assert cold.content.count(b"Searing") >= 5
     assert cold.content.count(b"Vest") >= 5
     # One category query for house restrictions and one for the assigned gear.
