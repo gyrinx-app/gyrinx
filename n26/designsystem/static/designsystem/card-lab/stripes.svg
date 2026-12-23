@@ -4,28 +4,19 @@
         <pattern id="bands" patternUnits="userSpaceOnUse" width="24" height="24">
             <path fill="#8391a7" transform="scale(2)" d="M0 0h5v1H4v1H3v1H2v1H1v1H0zM11 1h1v5h-1v1h-1v1H9v1H8v1H7v1H6v1H1v-1h1v-1h1V9h1V8h1V7h1V6h1V5h1V4h1V3h1V2h1z"/>
         </pattern>
-        <!-- Each step leaves 1, 2, 3, 4 or 5 dots per stripe on every row.
-             Black resets the previous level in this luminance mask. -->
-        <pattern id="sparse" patternUnits="userSpaceOnUse" width="8" height="8">
-            <path fill="white" d="M2 0h2v2H2zM4 2h2v2H4zM6 4h2v2H6zM0 6h2v2H0z"/>
+        <!-- Keep the centre diagonal throughout. Add the outer pair of
+             diagonals, then the inner pair, without changing checker phase. -->
+        <pattern id="centre" patternUnits="userSpaceOnUse" width="8" height="8">
+            <path fill="white" d="M4 0h2v2H4zM2 2h2v2H2zM0 4h2v2H0zM6 6h2v2H6z"/>
         </pattern>
-        <pattern id="light" patternUnits="userSpaceOnUse" width="4" height="4">
-            <rect width="4" height="4"/>
-            <path fill="white" d="M2 0h2v2H2zM0 2h2v2H0z"/>
-        </pattern>
-        <pattern id="half" patternUnits="userSpaceOnUse" width="4" height="4">
-            <rect width="4" height="4"/>
+        <pattern id="checker" patternUnits="userSpaceOnUse" width="4" height="4">
             <path fill="white" d="M0 0h2v2H0zM2 2h2v2H2z"/>
         </pattern>
-        <pattern id="dense" patternUnits="userSpaceOnUse" width="8" height="8">
-            <rect width="8" height="8" fill="white"/>
-            <path d="M2 0h2v2H2zM4 2h2v2H4zM6 4h2v2H6zM0 6h2v2H0z"/>
-        </pattern>
         <mask id="fade">
-            <rect width="100%" height="92%" style="height: round(92%, 2px)" fill="url(#sparse)"/>
-            <rect width="100%" height="75%" style="height: round(75%, 2px)" fill="url(#light)"/>
-            <rect width="100%" height="57%" style="height: round(57%, 2px)" fill="url(#half)"/>
-            <rect width="100%" height="39%" style="height: round(39%, 2px)" fill="url(#dense)"/>
+            <rect width="100%" height="92%" style="height: round(92%, 2px)" fill="url(#centre)"/>
+            <rect width="100%" height="75%" style="height: round(75%, 2px)" fill="url(#checker)" opacity=".5"/>
+            <rect width="100%" height="57%" style="height: round(57%, 2px)" fill="url(#checker)"/>
+            <rect width="100%" height="39%" style="height: round(39%, 2px)" fill="white" opacity=".5"/>
             <rect width="100%" height="20%" style="height: round(20%, 2px)" fill="white"/>
         </mask>
     </defs>
