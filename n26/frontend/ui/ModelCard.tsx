@@ -341,24 +341,6 @@ export function ModelCard({
                     ),
                     figures: (
                         <>
-                            {!stored.statusHref && stored.statusLabel && (
-                                <Badge color={stored.statusColour}>
-                                    {stored.statusLabel}
-                                </Badge>
-                            )}
-                            {statusAction ??
-                                (stored.statusHref && (
-                                    <ModelStatusLink
-                                        id={
-                                            stored.id
-                                                ? `n26-status-${stored.id}`
-                                                : undefined
-                                        }
-                                        href={stored.statusHref}
-                                        label={stored.statusLabel}
-                                        colour={stored.statusColour}
-                                    />
-                                ))}
                             {stored.foundingBudget && (
                                 <>
                                     <Tooltip
@@ -446,10 +428,32 @@ export function ModelCard({
                             )}
                         </>
                     ),
-                    actions: !toolsInTabs && (
-                        <div className="col-start-2 row-start-2 flex min-w-0 flex-wrap items-center justify-end">
-                            <ModelCardTools stored={stored} />
-                            {actions}
+                    actions: (
+                        <div className={cotton.modelPreview.headerActions}>
+                            {!toolsInTabs && (
+                                <>
+                                    <ModelCardTools stored={stored} />
+                                    {actions}
+                                </>
+                            )}
+                            {!stored.statusHref && stored.statusLabel && (
+                                <Badge color={stored.statusColour}>
+                                    {stored.statusLabel}
+                                </Badge>
+                            )}
+                            {statusAction ??
+                                (stored.statusHref && (
+                                    <ModelStatusLink
+                                        id={
+                                            stored.id
+                                                ? `n26-status-${stored.id}`
+                                                : undefined
+                                        }
+                                        href={stored.statusHref}
+                                        label={stored.statusLabel}
+                                        colour={stored.statusColour}
+                                    />
+                                ))}
                         </div>
                     ),
                 }}

@@ -7,7 +7,7 @@ import {
     useEffect,
     type ReactNode,
 } from "react";
-import { Button, ButtonLink, Icon, Spinner } from "./index";
+import { Button, ButtonLink, Icon, Spinner, Text } from "./index";
 import { ActionMenu } from "./ActionMenu";
 import cotton from "../generated/cotton.json";
 import { Tooltip } from "./Tooltip";
@@ -901,9 +901,9 @@ export function ModelPreview(
                         )}
                         {props.presentation?.profileExtra}
                         {props.ownerLine && (
-                            <div className={recipe.profile}>
+                            <Text as="div" variant="supporting">
                                 {props.ownerLine}
-                            </div>
+                            </Text>
                         )}
                     </div>
                     <div className={recipe.figures}>

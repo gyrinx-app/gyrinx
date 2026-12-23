@@ -1437,15 +1437,12 @@ dialog:modal {
     @apply outline-2 -outline-offset-2 outline-accent;
 }
 
-/* The profile can span the whole header once the tools are in the strip. */
+/* Keep the roster header compact above the tabs. */
 .n26-model-card:has(
     > :is(.n26-model-card-panel-tabs, .n26-model-card-fallback)
 ) {
     & > :first-child {
         @apply pt-2 pb-1.5;
-    }
-    .n26-model-header-grid > .row-start-2 {
-        @apply col-span-full;
     }
 }
 

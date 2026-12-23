@@ -130,10 +130,16 @@ test("the owner link replaces Rename without hiding the rating and skills action
     const owner = screen.getByRole("link", { name: "Owned by Nell" });
     expect(owner.parentElement?.textContent).toContain("Vex");
     owner.focus();
-    await userEvent.tab();
-    expect(document.activeElement).toBe(
+    for (const control of [
+        screen.getByRole("button", { name: /4 TP/ }),
+        screen.getByRole("button", { name: "35¢" }),
+        screen.getByRole("link", { name: "Override Vex's base rating" }),
+        screen.getByRole("link", { name: "Model cards" }),
         screen.getByRole("link", { name: "Active" }),
-    );
+    ]) {
+        await userEvent.tab();
+        expect(document.activeElement).toBe(control);
+    }
     expect(
         screen
             .getByRole("link", { name: "Override Vex's base rating" })

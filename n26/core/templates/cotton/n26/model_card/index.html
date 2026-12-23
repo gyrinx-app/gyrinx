@@ -61,7 +61,7 @@ status_hx needs the host in n26/includes/status_dialogs.html.
 
             <div class="col-start-1 row-start-2 min-w-0 self-center wrap-anywhere">
 
-                <div id="n26-model-profile-name-{{ card.id }}" class="text-sm text-muted">
+                <div id="n26-model-profile-name-{{ card.id }}" class="n26-model-profile text-xs text-muted">
                     {% if card.profile_name and card.profile_name != card.name %}{{ card.profile_name }}{% endif %}
                 </div>
 
@@ -85,19 +85,6 @@ status_hx needs the host in n26/includes/status_dialogs.html.
             <div class="contents">
                 <div class="col-start-2 row-start-1 flex min-w-0 items-baseline justify-end gap-1 whitespace-nowrap text-sm font-medium tabular-nums has-[.n26-edit-link]:items-center">
 
-                        {% if status_href %}
-                            {% model_status_props card status_href status_hx as status %}
-                            {% react_host "model-card-control" status class="contents" %}
-                                {% if card.status_label %}
-                                    <c-ui.badge size="sm" href="{{ status_href }}" color="{{ card.status_colour }}">{{ card.status_label }}</c-ui.badge>
-                                {% else %}
-                                    <c-ui.button size="xs" variant="ghost" :compact="True" href="{{ status_href }}" class="!text-muted !font-normal">Active</c-ui.button>
-                                {% endif %}
-                            {% endreact_host %}
-                        {% elif card.status_label %}
-                            <c-ui.badge size="sm" color="{{ card.status_colour }}">{{ card.status_label }}</c-ui.badge>
-                        {% endif %}
-
                         {% if card.founding_budget %}
                             <c-n26.model-card.mode when="gang edit">
                                 <c-ui.tooltip size="sm">
@@ -114,13 +101,23 @@ status_hx needs the host in n26/includes/status_dialogs.html.
                     {% include "n26/includes/model_rating.html" with rating_id=card.id rating=card.rating rating_name=card.name rating_href=card.base_rating_href rating_override=card.rating_override rating_breakdown=card.rating_breakdown %}
                 </div>
 
-                {% if not sheet_panels %}
-                    {% if actions or card.image_url or card.model_cards_href %}
-                        <div class="col-start-2 row-start-2 flex min-w-0 flex-wrap items-center justify-end">
-                            {% include "n26/includes/model_tools.html" %}
-                        </div>
+                <div class="col-start-2 row-start-2 flex min-w-0 flex-wrap items-center justify-end gap-x-1 self-center">
+                    {% if not sheet_panels %}
+                        {% include "n26/includes/model_tools.html" %}
                     {% endif %}
-                {% endif %}
+                    {% if status_href %}
+                        {% model_status_props card status_href status_hx as status %}
+                        {% react_host "model-card-control" status class="contents" %}
+                            {% if card.status_label %}
+                                <c-ui.badge size="sm" href="{{ status_href }}" color="{{ card.status_colour }}">{{ card.status_label }}</c-ui.badge>
+                            {% else %}
+                                <c-ui.button size="xs" variant="ghost" :compact="True" href="{{ status_href }}" class="!text-muted !font-normal">Active</c-ui.button>
+                            {% endif %}
+                        {% endreact_host %}
+                    {% elif card.status_label %}
+                        <c-ui.badge size="sm" color="{{ card.status_colour }}">{{ card.status_label }}</c-ui.badge>
+                    {% endif %}
+                </div>
             </div>
         </div>
     </div>
