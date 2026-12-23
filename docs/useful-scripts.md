@@ -21,9 +21,8 @@ Starts the full development environment with a single command. Handles per-workt
 
 The server restarts itself when it grows past 2,048 MB
 (`GYRINX_DEV_MEMORY_LIMIT_MB`); run with `--noreload`, it stops there instead.
-When an agent session started it, it stops when its owning process exits.
-Agent previews also stop after 60 minutes without a request. Servers without
-a verified owner default to 24 hours. Django reloads preserve the idle timer
+Agent previews expire after 12 hours without HTTP requests or agent tool
+activity. Servers without a verified owner default to 24 hours. Django reloads preserve the idle timer
 under `dev.sh`. Set `GYRINX_DEV_IDLE_MINUTES` to override the timeout or pass
 `--keep-alive` at startup to disable idle expiry for that preview. Setting
 either numeric limit to `0` disables that check.
@@ -33,8 +32,16 @@ either numeric limit to `0` disables that check.
 Use `--background` for previews shared by an agent. It captures ownership before
 detaching and returns while setup continues. Check `--status` until it reports
 `running`, and verify the CSS build in `logs/dev-supervisor.log` before sharing
-the URL. Leave it running after the agent finishes its turn. Closing the owning
-agent process still removes the preview; a saved chat is not a running process.
+the URL. Leave it running after the agent finishes its turn.
+
+Codex and Claude Code PostToolUse hooks refresh this worktree's
+`logs/dev-heartbeat` after shell commands and edits, at most once per 15
+minutes. They run locally without a model turn. Run agents from the preview's
+worktree and enable the project hooks if prompted. Check the marker's
+modification time to verify renewal. A heartbeat from any agent in the
+worktree lets the preview survive its original owner's exit for up to 12
+hours from that heartbeat. Further heartbeats extend that window. Without
+one, owner exit still stops the preview, even with `--keep-alive`.
 
 The supervisor locks each worktree against duplicate starts and stops the whole
 Django and watcher process group on exit. `logs/dev-server.json` records its

@@ -129,7 +129,7 @@ def test_a_server_stops_when_its_agent_session_ends():
 @pytest.mark.parametrize("requested", [False, True])
 def test_idle_preview_expires_even_while_its_agent_lives(requested):
     guard, clock, _ = make_guard(owner=AGENT, idle_minutes=None, requested=requested)
-    clock.advance(3600 - 1)
+    clock.advance(12 * 3600 - 1)
     assert guard.check() is None
     clock.advance(1)
     assert guard.check()[0] == STOP
@@ -333,7 +333,7 @@ def test_the_start_up_line_says_what_the_memory_limit_does(monkeypatch):
     assert guard.rules() == [
         "restarts past 2,048 MB",
         "stops when Claude Code (pid 4242) exits",
-        "stops after 120 minutes without a request",
+        "stops after 120 minutes without requests or agent activity",
     ]
     monkeypatch.delenv("RUN_MAIN")
     assert guard.rules()[0] == "stops past 2,048 MB"
@@ -341,4 +341,25 @@ def test_the_start_up_line_says_what_the_memory_limit_does(monkeypatch):
 
 def test_the_startup_line_explains_unowned_expiry():
     guard, _, _ = make_guard(owner=None, idle_minutes=None)
-    assert guard.rules()[-1] == "stops after 1440 minutes without a request"
+    assert (
+        guard.rules()[-1]
+        == "stops after 1440 minutes without requests or agent activity"
+    )
+
+
+def test_agent_heartbeat_survives_owner_exit_and_reload(tmp_path, monkeypatch):
+    marker = tmp_path / "dev-heartbeat"
+    marker.touch()
+    monkeypatch.setenv("GYRINX_DEV_HEARTBEAT", str(marker))
+    guard, clock, state = make_guard(owner=AGENT, idle_minutes=None)
+    clock.advance(12 * 3600)
+    assert guard.check() is None
+    state["alive"] = False
+    assert guard.check() is None
+    restarted, _, _ = make_guard(owner=AGENT, alive=False, requested=False)
+    assert restarted.check() is None
+    old = marker.stat().st_mtime - 12 * 3600
+    os.utime(marker, (old, old))
+    assert restarted.check()[0] == STOP
+    state["alive"] = True
+    assert guard.check()[0] == STOP

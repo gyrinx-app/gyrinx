@@ -66,9 +66,11 @@ scope, and `preview-proof` for a verified UI preview handoff.
 - For agent previews, use `./scripts/dev.sh --background`. Check
   `./scripts/dev.sh --status` until it reports `running`, and confirm the CSS
   lines in `logs/dev-supervisor.log` before sharing its URL. Leave a shared
-  preview running after the turn. Django and its watchers stop when the
-  owning agent exits or after 60 minutes without requests. Use `--keep-alive`
-  only when the user wants a longer review window. Servers without a verified
+  preview running after the turn. Agent previews expire after
+  12 hours without requests or tool activity. Codex and Claude Code hooks
+  renew a shared worktree heartbeat. Owner exit stops a preview unless it
+  has a heartbeat from the last 12 hours. Use `--keep-alive` only when the
+  user wants a longer review window. Servers without a verified
   owner expire after 24 idle hours by default.
 - Use `./scripts/dev.sh --stop` to stop this worktree's managed server and
   `./scripts/dev.sh --prune` to clean abandoned managed servers across this

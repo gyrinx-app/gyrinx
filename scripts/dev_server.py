@@ -23,6 +23,7 @@ from gyrinx.devserver.processes import (  # noqa: E402
     ProcessInspectionError,
     find_owner,
     group_processes,
+    heartbeat_active,
     process_start,
 )
 
@@ -226,6 +227,11 @@ def supervise(root, args, lock):
         raise RuntimeError("Cannot verify the dev-server supervisor process identity.")
     ready = root / "logs/dev-ready"
     ready.unlink(missing_ok=True)
+    # Hooks only touch an existing marker. Start each launch without a lease.
+    heartbeat = root / "logs/dev-heartbeat"
+    heartbeat.unlink(missing_ok=True)
+    heartbeat.touch(exist_ok=False)
+    os.utime(heartbeat, (0, 0))
     write_state(root, state)
     stopping = False
 
@@ -243,7 +249,11 @@ def supervise(root, args, lock):
         child = subprocess.Popen(
             ["/bin/bash", str(root / "scripts/dev.sh"), "--managed-child", *args],
             cwd=root,
-            env={**os.environ, OWNER_ENV: owner.encode() if owner else ""},
+            env={
+                **os.environ,
+                "GYRINX_DEV_HEARTBEAT": str(heartbeat),
+                OWNER_ENV: owner.encode() if owner else "",
+            },
             start_new_session=True,
         )
         state.update(
@@ -262,7 +272,7 @@ def supervise(root, args, lock):
                 break
             if time.monotonic() >= next_owner_check:
                 try:
-                    if owner and not owner.alive():
+                    if owner and not heartbeat_active(heartbeat) and not owner.alive():
                         reason = (
                             f"owning {owner.name} process exited or its PID was reused"
                         )
@@ -299,6 +309,7 @@ def supervise(root, args, lock):
             except ProcessInspectionError as exc:
                 print(str(exc), flush=True)
                 cleaned = False
+        heartbeat.unlink(missing_ok=True)
         if not cleaned:
             reason = "cleanup could not be verified; recovery record retained"
         print(f"Stopping dev server: {reason}.", flush=True)
@@ -381,7 +392,11 @@ def prune(root):
             continue
         owner = Owner.decode(json.dumps(state.get("owner")))
         if supervisor_alive(state):
-            if owner and not owner.alive():
+            if (
+                owner
+                and not owner.alive()
+                and not heartbeat_active(worktree / "logs/dev-heartbeat")
+            ):
                 failures += stop(worktree)
         else:
             if group_state(state) != "gone" and stop(worktree):

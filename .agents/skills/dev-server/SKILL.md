@@ -51,8 +51,8 @@ configuration cannot change their identity.
 `--setup-only` remains synchronous and leaves no server behind.
 
 `--stop` and `--status` apply to the current worktree. `--prune` checks managed
-records across registered worktrees: it stops servers whose owner has exited,
-cleans verified orphan process groups, and removes stale records. It checks
+records across registered worktrees: it stops servers whose owner has exited
+without a recent heartbeat, cleans verified orphan process groups, and removes stale records. It checks
 process birth times before signalling, so PID reuse does not target an unrelated
 process. Unmanaged servers started directly with `manage runserver` are outside
 these lifecycle commands.
@@ -167,20 +167,20 @@ lsof -i :$PORT -sTCP:LISTEN
   With `--noreload` there is no autoreloader to start it again, so it stops
   instead. Set `GYRINX_DEV_MEMORY_LIMIT_MB` to change the limit, or `0` to turn
   it off.
-- Started from an agent session, it stops when that session's process exits.
-  Ownership is captured before detaching and preserved through autoreloads.
-  Claude Code is found through `CLAUDE_PID`, Codex among the process's ancestors.
-  The PID and process start time must still match. A saved chat can outlive this
-  process; closing the owning process also closes its preview.
-- Agent previews expire after 60 minutes without requests, even while the
-  agent is running. Unowned servers default to 24 hours. Active requests
-  finish before expiry and Django reloads preserve the timer under `dev.sh`.
+- Ownership is captured before detaching and preserved through autoreloads.
+  The PID and process start time must still match. Owner exit stops the server
+  unless an agent in this worktree refreshed `logs/dev-heartbeat` in the last
+  12 hours. Codex and Claude Code hooks do this on shell commands and edits,
+  throttled to once per 15 minutes. No manual heartbeat is needed.
+- Agent previews expire after 12 hours without requests or tool activity.
+  Unowned servers default to 24 hours. Active requests finish before idle
+  expiry and Django reloads preserve the timer under `dev.sh`.
   Set `GYRINX_DEV_IDLE_MINUTES` to override the default. Use `--keep-alive`
   (equivalent to setting the limit to `0`) for a requested extended preview.
-  Owner exit still stops it.
+  Neither option changes the owner exit check.
 
 The supervisor stops the whole Django and frontend watcher process group on
-owner exit, explicit stop, worktree removal, or server exit. It escalates from
+owner exit without a recent heartbeat, explicit stop, worktree removal, or server exit. It escalates from
 TERM to KILL after five seconds for descendants which do not stop. Worktree
 cleanup runs `--stop` before removing databases; its dry run only shows status.
 
