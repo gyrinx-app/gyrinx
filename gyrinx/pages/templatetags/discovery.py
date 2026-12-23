@@ -1,4 +1,4 @@
-"""Page-specific head tags for Gyrinx's public editorial pages."""
+"""Head tags for public editorial pages."""
 
 from bs4 import BeautifulSoup
 from django import template
@@ -14,6 +14,7 @@ from gyrinx.pages.discovery import (
     HOME_TITLE,
     absolute_url,
     discoverable_path,
+    markdown_path,
     public_flatpages,
 )
 
@@ -26,14 +27,16 @@ def summary(html):
     soup = BeautifulSoup(html, "html.parser")
     for tag in soup.select("script, style, iframe, .flatpage-heading-link"):
         tag.decompose()
-    for tag in soup.find_all(
-        ["p", "li", "br", "div", "h1", "h2", "h3", "h4", "h5", "h6"]
-    ):
-        tag.insert_after(" ")
+    for br in soup.find_all("br"):
+        br.append(" ")
     # Older guides often start with a heading and a short image caption.
     paragraphs = (" ".join(p.get_text().split()) for p in soup.find_all("p"))
     text = next((p for p in paragraphs if len(p) >= 40), None)
     if not text:
+        for tag in soup.find_all(
+            ["p", "li", "div", "h1", "h2", "h3", "h4", "h5", "h6"]
+        ):
+            tag.append(" ")
         text = " ".join(soup.get_text().split())
     return Truncator(text).chars(160)
 
@@ -123,7 +126,8 @@ def flatpage_metadata(request, page, presentation):
             ],
         }
     result = metadata(request, page.url, page.title, description, **fields)
-    result["markdown"] = result["url"] + "index.md"
+    if alternate := markdown_path(page.url):
+        result["markdown"] = absolute_url(request, alternate)
     return result
 
 

@@ -108,6 +108,16 @@ def markdown_link(request, title, path):
     return f"- [{markdown_label(title)}]({absolute_url(request, path)})"
 
 
+def markdown_path(path):
+    # A legacy route such as /user/<username> can own the alternate URL.
+    candidate = path + "index.md"
+    return candidate if resolve(candidate).url_name == "flatpage-markdown" else None
+
+
+def guide_link(request, page):
+    return markdown_link(request, page.title, markdown_path(page.url) or page.url)
+
+
 @require_safe
 def llms_txt(request):
     """A short Markdown directory. Older releases remain linked from the changelog."""
@@ -122,10 +132,7 @@ def llms_txt(request):
         "",
         markdown_link(request, HOME_TITLE, reverse("core:index")),
     ]
-    lines.extend(
-        markdown_link(request, page.title, page.url + "index.md")
-        for page in listed_pages()
-    )
+    lines.extend(guide_link(request, page) for page in listed_pages())
     lines.extend(
         [
             "",
@@ -163,7 +170,10 @@ def flatpage_markdown(request, url):
     for link in soup.select("a[href], img[src]"):
         attr = "href" if link.name == "a" else "src"
         try:
-            link[attr] = urljoin(canonical, str(link[attr]))
+            # Preserve URL delimiters and existing escapes, but escape Markdown parentheses.
+            link[attr] = quote(
+                urljoin(canonical, str(link[attr])), safe=":/?#[]@!$&'*+,;=%"
+            )
         except ValueError:
             del link[attr]
     # Reserve the top-level heading for the page title.
@@ -171,10 +181,7 @@ def flatpage_markdown(request, url):
         heading.name = "h2"
     body = MarkdownConverter(heading_style="ATX", bullets="-").convert_soup(soup)
     lines = [f"# {markdown_label(page.title)}", f"[View on Gyrinx]({canonical})", body]
-    links = [
-        markdown_link(request, child.title, child.url + "index.md")
-        for child in listed_pages(parent=path)
-    ]
+    links = [guide_link(request, child) for child in listed_pages(parent=path)]
     if links:
         lines.append("\n".join(links))
     directory = absolute_url(request, reverse("llms_txt"))

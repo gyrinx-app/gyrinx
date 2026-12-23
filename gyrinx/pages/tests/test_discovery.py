@@ -202,6 +202,8 @@ def test_markdown_preserves_structure_and_links_without_site_chrome(client, publ
         "Crew [guide]",
         content=(
             '<h2>Choose fighters</h2><ul><li>Check the <a href="../rules/">rules</a>.</li></ul>'
+            '<a href="/files/Gang Sheet.pdf?edition=N26#page=2">Sheet</a>'
+            '<img src="/files/Crew%20photo (1).jpg" alt="Crew">'
             '<script>hidden()</script><iframe src="/private/"></iframe>'
         ),
     )
@@ -221,6 +223,10 @@ def test_markdown_preserves_structure_and_links_without_site_chrome(client, publ
     assert body.startswith(r"# Crew \[guide\]")
     assert body.index("First steps.") < body.index("## Choose fighters")
     assert "- Check the [rules](https://gyrinx.app/help/n26/rules/)." in body
+    assert (
+        "[Sheet](https://gyrinx.app/files/Gang%20Sheet.pdf?edition=N26#page=2)" in body
+    )
+    assert "![Crew](https://gyrinx.app/files/Crew%20photo%20%281%29.jpg)" in body
     assert "[Set up](https://gyrinx.app/help/n26/crew/setup/index.md)" in body
     assert "hidden()" not in body and "private" not in body.lower()
     assert "Sign in" not in body
@@ -285,3 +291,10 @@ def test_unicode_and_markdown_punctuation_do_not_break_discovery(client, publish
     assert url + "index.md" in directory
     assert_metadata(document(client, "/help/caf%C3%A9/"), url)
     assert client.get("/help/caf%C3%A9/index.md").status_code == 200
+
+
+def test_directory_uses_html_if_markdown_path_is_a_legacy_profile(client, publish):
+    page = publish("/user/", "User guide")
+    assert ORIGIN + page.url in sitemap(client)
+    assert "[User guide](https://gyrinx.app/user/)" in agents(client)
+    assert not document(client, page.url).select('link[type="text/markdown"]')
