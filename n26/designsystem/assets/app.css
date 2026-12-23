@@ -1376,6 +1376,11 @@ dialog:modal {
 .n26-tab-actions :is(button, a:not([role], details *), summary) {
     @apply h-full;
 }
+@container inset-tabs (width >= 22rem) {
+    .n26-model-card .n26-inset-tab {
+        @apply px-2.5;
+    }
+}
 @container inset-tabs (width < 20rem) {
     .n26-inset-tab,
     .n26-tab-actions :is(button, a:not([role], details *), summary) {

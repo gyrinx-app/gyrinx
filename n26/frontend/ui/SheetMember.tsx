@@ -90,7 +90,7 @@ export function SheetMember({
                     href={editHref + "#actions"}
                     tone="current"
                     underline="none"
-                    className="flex items-center gap-2 border-b border-box-border bg-blue-50 px-4 py-2 hover:bg-blue-100/70 dark:bg-blue-950/20 dark:hover:bg-blue-950/35 [&>span]:flex [&>span]:min-w-0 [&>span]:flex-1 [&>span]:items-center [&>span]:gap-2"
+                    className="flex items-center gap-2 border-b border-box-border bg-blue-50 px-2 py-2 hover:bg-blue-100/70 dark:bg-blue-950/20 dark:hover:bg-blue-950/35 [&>span]:flex [&>span]:min-w-0 [&>span]:flex-1 [&>span]:items-center [&>span]:gap-2"
                     aria-label={`Actions available for ${card.name}: ${actions.join(", ")}`}
                 >
                     <Icon
