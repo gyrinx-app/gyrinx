@@ -904,6 +904,10 @@ dialog:modal {
         stroke-width: 2;
     }
 
+    .n26-model-card .n26-edit-link svg {
+        @apply size-3;
+    }
+
     .nav-current {
         position: relative;
         background: color-mix(in oklab, var(--color-ink-500) 14%, transparent);
@@ -1664,6 +1668,11 @@ dialog:modal {
     display: inline-flex;
     align-items: stretch;
     gap: 1px;
+    max-width: 100%;
+}
+
+/* Leave space after a selected value, but align a leading prompt with the row. */
+* + .n26-choice-actions {
     margin-inline-start: 0.25rem;
     max-width: calc(100% - 0.25rem);
 }

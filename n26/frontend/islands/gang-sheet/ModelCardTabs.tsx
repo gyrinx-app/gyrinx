@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
-    Link,
+    ButtonLink,
+    Icon,
     ModelCardBody,
     RichText,
     Tabs,
@@ -43,11 +44,16 @@ function ProsePanel({ prose, empty }: { prose: Prose; empty: string }) {
                 )
             )}
             {prose.editHref && (
-                <Text as="div" variant="body" className="mt-2">
-                    <Link href={prose.editHref} tone="muted">
+                <div className="mt-2">
+                    <ButtonLink href={prose.editHref} variant="ghost" size="xs">
+                        <Icon
+                            name="pencil"
+                            className="size-3"
+                            strokeWidth={2}
+                        />
                         Edit
-                    </Link>
-                </Text>
+                    </ButtonLink>
+                </div>
             )}
         </section>
     );

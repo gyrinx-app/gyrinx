@@ -937,6 +937,7 @@ def check_narrow_card_choices(page):
         expect(dismiss).to_be_enabled()
         assert group.evaluate("""el => {
             const box = el.closest("dd").getBoundingClientRect()
+            if (el.getBoundingClientRect().left !== el.parentElement.getBoundingClientRect().left) return false
             return [...el.querySelectorAll("a, button")].every(control => {
                 const rect = control.getBoundingClientRect()
                 return rect.left >= box.left && rect.right <= box.right &&
@@ -954,7 +955,9 @@ def check_narrow_card_choices(page):
         for pencil in (rename, card.get_by_role("link", name="Edit skills & powers")):
             assert pencil.evaluate("""el => {
                 const box = el.getBoundingClientRect()
-                return box.width >= 24 && box.height >= 24
+                const icon = el.querySelector("svg").getBoundingClientRect()
+                return box.width >= 24 && box.height >= 24 &&
+                    icon.width === 12 && icon.height === 12
             }"""), side
         for label in (
             rename.locator(".."),
