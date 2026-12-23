@@ -2,9 +2,11 @@ from django import forms
 from django.contrib import admin, messages
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
+from django.core.files.storage import default_storage
 from django.db import models
 from django.shortcuts import redirect, render
 from django.urls import path
+from django.utils.html import format_html_join
 from django.utils.text import slugify
 
 from gyrinx.forms import choice_field
@@ -12,6 +14,7 @@ from gyrinx.site.models import (
     ChangelogEntry,
     ChangelogEntryTag,
     FeatureFlag,
+    Feedback,
     Notification,
     NotificationType,
     notify_many,
@@ -215,3 +218,43 @@ class FeatureFlagAdmin(admin.ModelAdmin):
         if obj and "slug" not in fixed:
             fixed.append("slug")
         return fixed
+
+
+@admin.register(Feedback)
+class FeedbackAdmin(admin.ModelAdmin):
+    list_display = ("id", "category", "username", "edition", "created", "delivered_at")
+    list_display_links = ("id", "category")
+    list_filter = ("category", "edition")
+    search_fields = ("username", "description", "page")
+    readonly_fields = (
+        "created",
+        "username",
+        "user_id",
+        "category",
+        "edition",
+        "page",
+        "description",
+        "images",
+        "delivered_at",
+    )
+    fields = readonly_fields
+
+    @admin.display(description="Screenshots")
+    def images(self, obj):
+        return (
+            format_html_join(
+                " ",
+                '<a href="{}" target="_blank" rel="noopener">Screenshot {}</a>',
+                (
+                    (default_storage.url(key), i)
+                    for i, key in enumerate(obj.screenshots, 1)
+                ),
+            )
+            or "None"
+        )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

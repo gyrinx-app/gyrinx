@@ -1,0 +1,18 @@
+{% extends "platform/layouts/base.html" %}
+{% load react %}
+{% block head_title %}Feedback{% endblock %}
+{% block site_heading %}Feedback{% endblock %}
+{% block content %}
+    <div class="mx-auto max-w-xl space-y-6">
+        {% if feedback %}
+            <c-n26.page-header title="Give feedback or report a bug" />
+            {% react_island "feedback" feedback %}
+        {% else %}
+            <c-n26.page-header title="Thanks for your feedback"
+                               lead="Your message has been saved for the Gyrinx team." />
+            <c-ui.button href="/">
+                Back to Gyrinx
+            </c-ui.button>
+        {% endif %}
+    </div>
+{% endblock %}

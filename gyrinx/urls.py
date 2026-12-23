@@ -5,7 +5,9 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.contrib.admindocs import urls as admindocs_urls
+from django.contrib.auth.decorators import login_required
 from django.urls import include, path, re_path
+from django.views.generic import TemplateView
 
 from gyrinx import views_debug
 from gyrinx.accounts import views as account_views
@@ -14,6 +16,7 @@ from gyrinx.accounts.profile_settings import profile_settings
 from gyrinx.accounts.public_profiles import user_profile
 from gyrinx.admin_site import admin_gated_patterns
 from gyrinx.pages import discovery, views
+from gyrinx.site.feedback import feedback
 
 admin.site.site_header = "Gyrinx Admin"
 
@@ -45,6 +48,14 @@ _debug_urls = [
 urlpatterns = (
     debug_toolbar_urls()
     + [
+        path("feedback/", feedback, name="feedback"),
+        path(
+            "feedback/thanks/",
+            login_required(
+                TemplateView.as_view(template_name="platform/feedback.html")
+            ),
+            name="feedback-thanks",
+        ),
         path("robots.txt", discovery.robots_txt, name="robots_txt"),
         path("sitemap.xml", discovery.sitemap, name="sitemap"),
         path("llms.txt", discovery.llms_txt, name="llms_txt"),

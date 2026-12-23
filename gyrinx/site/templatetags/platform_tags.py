@@ -499,3 +499,13 @@ def strip_filter(value):
     text = value if isinstance(value, str) else str(value)
     stripped = text.strip()
     return mark_safe(stripped) if isinstance(value, SafeData) else stripped
+
+
+@register.simple_tag
+def feedback_url(request):
+    from django.urls import reverse
+
+    from gyrinx.site.feedback import source_page
+
+    page = source_page(getattr(request, "path", ""))
+    return reverse("feedback", query={"page": page} if page else None)

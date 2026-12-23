@@ -705,3 +705,28 @@ class FeatureFlag(Base):
         if self.group_id is None:
             return False
         return user.groups.filter(pk=self.group_id).exists()
+
+
+class Feedback(models.Model):
+    class Category(models.TextChoices):
+        BUG = "bug", "Bug"
+        CONTENT = "content", "Content error"
+        IDEA = "idea", "Idea"
+        OTHER = "other", "Other"
+
+    created = models.DateTimeField(auto_now_add=True)
+    user_id = models.PositiveBigIntegerField()
+    username = models.CharField(max_length=150)
+    category = models.CharField(max_length=12, choices=Category.choices)
+    description = models.TextField(max_length=5000)
+    edition = models.CharField(max_length=3)
+    page = models.CharField(max_length=1024, blank=True)
+    screenshots = models.JSONField(default=list, blank=True)
+    delivered_at = models.DateTimeField(null=True, editable=False)
+
+    class Meta:
+        verbose_name_plural = "feedback"
+        ordering = ["-created"]
+
+    def __str__(self):
+        return f"Feedback #{self.pk} from {self.username}"
