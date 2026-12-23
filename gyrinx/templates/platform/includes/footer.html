@@ -15,10 +15,7 @@
                 </a>
                 <ul class="list-unstyled fs-7">
                     <li class="mb-2">Designed and built in the UK.</li>
-                    {% load platform_tags %}
-                    {% feedback_url request as feedback_link %}
-                    <li class="mb-2"><a class="linked-secondary"
-                                        href="{{ feedback_link }}">give feedback or report a bug</a></li>
+                    {% include "platform/includes/feedback_link.html" with classic=True %}
                     {% if user.is_staff %}
                         <li class="mb-2">
                             <a class="linked-secondary"

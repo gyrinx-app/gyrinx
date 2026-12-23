@@ -2,6 +2,7 @@ from io import BytesIO
 from unittest.mock import patch
 
 import pytest
+from bs4 import BeautifulSoup
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
@@ -41,9 +42,15 @@ def test_footer_excludes_query_string(client, user):
     for path in ("/", "/n26/"):
         response = client.get(path + "?private=secret")
         assert response.status_code == 200
-        assert b"give feedback or report a bug" in response.content
-        assert b"feedback/?page=" in response.content
-        assert b"private%3Dsecret" not in response.content
+        link = BeautifulSoup(response.content, "html.parser").select_one(
+            'footer a[href^="/feedback/"]'
+        )
+        assert link["href"] == reverse("feedback", query={"page": path})
+        assert link["target"] == "_blank"
+        assert "noopener" in link["rel"]
+        assert link.get_text(" ", strip=True) == "Give feedback or report a bug"
+        assert link.select_one("i.bi-box-arrow-up-right, svg") is not None
+        assert "Opens in a new tab" in link["aria-label"]
 
 
 def test_feedback_and_multiple_screenshots(

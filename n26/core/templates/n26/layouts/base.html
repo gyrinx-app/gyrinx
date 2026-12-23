@@ -340,13 +340,7 @@ impersonation state, gtm_container_id, messages and user.
                         </a>
                     </c-slot>
                     <li>Designed and built in the UK.</li>
-                    {% load platform_tags %}
-                    {% feedback_url request as feedback_link %}
-                    <li>
-                        <c-n26.link href="{{ feedback_link }}" tone="muted">
-                            give feedback or report a bug
-                        </c-n26.link>
-                    </li>
+                    {% include "platform/includes/feedback_link.html" with classic=False %}
                     {% if user.is_staff %}
                         <li><c-n26.link href="{% url 'admin:index' %}" tone="muted">Admin</c-n26.link></li>
                     {% endif %}
