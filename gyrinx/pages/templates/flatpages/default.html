@@ -1,5 +1,9 @@
 {% extends "flatpages/shell.html" %}
-{% block head_title %}{{ flatpage.title|force_escape }}{% endblock head_title %}
+{% load discovery %}
+{% block metadata %}
+    {% flatpage_metadata request flatpage presentation %}
+{% endblock metadata %}
+{% block head_title %}{{ flatpage.title|force_escape }}{% if presentation.parent and not user.is_authenticated %} – {{ presentation.parent.title }}{% endif %}{% endblock head_title %}
 {% block content %}
     <div class="flatpage-layout{% if presentation.navigation_tree %} flatpage-layout--with-navigation{% endif %}{% if presentation.show_toc %} flatpage-layout--with-toc{% endif %}">
         {% if presentation.navigation_tree %}

@@ -1,7 +1,33 @@
 {% extends "n26/layouts/base.html" %}
-{% load react %}
+{% load react discovery %}
+{% block metadata %}
+    {% changelog_metadata request entry %}
+{% endblock metadata %}
 {% block head_title %}{{ changelog.title }}{% endblock head_title %}
 {% block nav_heading %}Changelog{% endblock nav_heading %}
 {% block content %}
-    {% react_island "changelog" changelog %}
+    {% react_host "changelog" changelog %}
+        <article class="space-y-4">
+            {% if changelog.breadcrumb %}
+                <a class="text-accent-text underline"
+                   href="{{ changelog.breadcrumb.0.href }}">Changelog</a>
+            {% endif %}
+            <c-n26.prose>
+                <h1>{{ changelog.title }}</h1>
+                <p>{{ changelog.lead }}</p>
+                {% if changelog.entries %}
+                    <ul>
+                        {% for item in changelog.entries %}
+                            <li>
+                                <a href="{{ item.href }}">{{ item.title }}</a> · {{ item.date }}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% elif changelog.empty %}
+                    <p>{{ changelog.empty }}</p>
+                {% endif %}
+            </c-n26.prose>
+            {% if entry %}<c-n26.rich-text :value="entry.body" />{% endif %}
+        </article>
+    {% endreact_host %}
 {% endblock content %}

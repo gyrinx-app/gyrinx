@@ -1,0 +1,15 @@
+{% if url %}
+    <link rel="canonical" href="{{ url }}">
+    <link rel="describedby" href="{{ directory }}">
+    {% if markdown %}<link rel="alternate" type="text/markdown" href="{{ markdown }}">{% endif %}
+    <meta name="description" content="{{ description }}">
+    <meta property="og:site_name" content="Gyrinx">
+    <meta property="og:type" content="{{ og_type }}">
+    <meta property="og:title" content="{{ title|force_escape }}">
+    <meta property="og:description" content="{{ description }}">
+    <meta property="og:url" content="{{ url }}">
+    <meta name="twitter:card" content="summary">
+    {{ structured_data }}
+{% else %}
+    <meta name="robots" content="noindex">
+{% endif %}

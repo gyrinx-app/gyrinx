@@ -1,10 +1,17 @@
 {% extends "core/layouts/base.html" %}
-{% load static custom_tags pages color_tags %}
+{% load static custom_tags pages color_tags discovery %}
+{% block metadata %}
+    {% if user.is_authenticated %}
+        {{ block.super }}
+    {% else %}
+        {% home_metadata request %}
+    {% endif %}
+{% endblock metadata %}
 {% block head_title %}
     {% if user.is_authenticated %}
         Home
     {% else %}
-        A free set of tools for the Necromunda community
+        {% home_title %}
     {% endif %}
 {% endblock head_title %}
 {% block prebody %}
@@ -12,7 +19,7 @@
          class="hero"
          style="background-image:linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.7)), url({% static 'core/img/content/93daeffd-9587-404a-b3e1-33eff4ce7398.jpg' %})">
         <div class="container h-100 d-flex align-items-end py-4 z-1">
-            <h2 class="h1 fw-light text-light">
+            <h1 class="h1 fw-light text-light">
                 {% if user.is_authenticated %}
                     <strong>Welcome</strong> to Gyrinx’s Necromunda N17/23 tools, <a class="link-light link-underline-opacity-50 link-underline-opacity-100-hover"
                                                                                      href="{% url 'user-profile' user.username %}">{{ user.username }}</a>. <a class="link-light link-underline-opacity-50 link-underline-opacity-100-hover"
@@ -20,7 +27,7 @@
                 {% else %}
                     <strong>Gyrinx</strong> is a free set of tools for the Necromunda community.
                 {% endif %}
-            </h2>
+            </h1>
         </div>
     </div>
 {% endblock prebody %}

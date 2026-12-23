@@ -9,6 +9,7 @@
 
 ## How-To Guides
 
+- [Publish a guide for search engines and AI agents](how-to-guides/public-guides.md)
 - [Maintaining N26 Cotton, Alpine and htmx screens](how-to-guides/n26-frontend-stack.md)
 - [Bootstrap Usage Guide](bootstrap-usage-guide.md)
 - [SQL Debugging Guide](sql-debugging.md)
