@@ -1,5 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Icon, Input, Link, ReactMark, StatusText, Text } from "../../ui";
+import { createPortal } from "react-dom";
+import {
+    Button,
+    Icon,
+    Input,
+    Link,
+    ReactMark,
+    StatusText,
+    Text,
+} from "../../ui";
 
 type NavComponent = {
     slug: string;
@@ -220,8 +229,47 @@ function LevelLinks({ level, query }: { level: Level; query: string }) {
     );
 }
 
+const collapseKey = "n26-catalogue-collapsed";
+
+function SidebarToggle() {
+    const [collapsed, setCollapsed] = useState(() => {
+        try {
+            return localStorage.getItem(collapseKey) === "true";
+        } catch {
+            return false;
+        }
+    });
+    const label = collapsed ? "Expand sidebar" : "Collapse sidebar";
+    return (
+        <Button
+            size="sm"
+            variant="ghost"
+            compact
+            aria-controls="catalogue-content"
+            aria-expanded={!collapsed}
+            aria-label={label}
+            title={label}
+            onClick={() => {
+                setCollapsed(!collapsed);
+                try {
+                    localStorage.setItem(collapseKey, String(!collapsed));
+                } catch {
+                    // The sidebar still works without storage.
+                }
+            }}
+        >
+            <Icon
+                name={collapsed ? "chevron-right" : "chevron-left"}
+                className="size-5"
+            />
+            {!collapsed && "Collapse"}
+        </Button>
+    );
+}
+
 // Mirror the order of the links in the native fallback in designsystem/base.html.
 export function GalleryNav(props: GalleryNavProps) {
+    const toggle = document.getElementById("catalogue-toggle");
     const [query, setQuery] = useState(props.query ?? "");
     const filterRef = useRef<HTMLInputElement>(null);
     const navRef = useRef<HTMLElement>(null);
@@ -357,6 +405,7 @@ export function GalleryNav(props: GalleryNavProps) {
                     </div>
                 )}
             </nav>
+            {toggle && createPortal(<SidebarToggle />, toggle)}
         </>
     );
 }

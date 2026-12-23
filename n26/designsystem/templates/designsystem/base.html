@@ -40,21 +40,9 @@
             <aside id="catalogue"
                    popover="auto"
                    aria-label="Catalogue"
-                   x-data="{
-                       collapsed: false,
-                       init() {
-                           try { this.collapsed = localStorage.getItem('n26-catalogue-collapsed') === 'true' } catch {}
-                       },
-                       toggleSidebar() {
-                           this.collapsed = !this.collapsed
-                           try { localStorage.setItem('n26-catalogue-collapsed', this.collapsed) } catch {}
-                       }
-                   }"
-                   x-bind:data-collapsed="collapsed"
-                   class="fixed inset-y-0 left-0 z-40 m-0 h-dvh max-h-dvh w-72 max-w-full flex-col border-r border-box-border bg-surface text-inherit backdrop:bg-black/40 [&:popover-open]:flex lg:sticky lg:top-0 lg:flex lg:shrink-0 lg:data-[collapsed=true]:w-16">
+                   class="fixed inset-y-0 left-0 z-40 m-0 h-dvh max-h-dvh w-72 max-w-full flex-col border-r border-box-border bg-surface text-inherit backdrop:bg-black/40 [&:popover-open]:flex lg:sticky lg:top-0 lg:flex lg:shrink-0 group/catalogue lg:has-[#catalogue-toggle_button[aria-expanded=false]]:w-16">
                 <div id="catalogue-content"
-                     x-bind:data-collapsed="collapsed"
-                     class="flex min-h-0 flex-1 flex-col lg:data-[collapsed=true]:hidden">
+                     class="flex min-h-0 flex-1 flex-col lg:group-has-[#catalogue-toggle_button[aria-expanded=false]]/catalogue:hidden">
                     <div class="flex items-center justify-between gap-2 border-b border-box-border px-5 py-4">
                         <a href="{% url 'designsystem:index' %}" class="min-w-0 focus-ring">
                             <c-n26.typography variant="small-emphasis">
@@ -78,21 +66,8 @@
                         {% include "designsystem/_navigation.html" with nav=gallery_nav_ %}
                     {% endreact_host %}
                 </div>
-                <div class="mt-auto hidden min-h-14 items-center justify-end border-t border-box-border px-3 lg:flex {% if not gallery_props %}lg:data-[collapsed=true]:mb-14{% endif %}"
-                     x-bind:data-collapsed="collapsed">
-                    <button type="button"
-                            x-cloak
-                            aria-controls="catalogue-content"
-                            x-bind:aria-expanded="(!collapsed).toString()"
-                            x-bind:aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
-                            x-bind:title="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
-                            x-on:click="toggleSidebar()"
-                            class="flex items-center gap-1 rounded-control p-2 text-sm text-muted hover:bg-ink-500/10 focus-ring [&[x-cloak]]:hidden">
-                        <c-n26.icon name="chevron-left"
-                                    class="size-5"
-                                    x-bind:class="{ 'rotate-180': collapsed }" />
-                        <span x-show="!collapsed">Collapse</span>
-                    </button>
+                <div id="catalogue-toggle"
+                     class="mt-auto hidden min-h-14 items-center justify-end border-t border-box-border px-3 lg:has-[button]:flex {% if not gallery_props %}lg:has-[button[aria-expanded=false]]:mb-14{% endif %}">
                 </div>
             </aside>
             <div class="min-w-0 flex-1 [--n26-sticky-top:3.9375rem] lg:[--n26-sticky-top:0px]">
