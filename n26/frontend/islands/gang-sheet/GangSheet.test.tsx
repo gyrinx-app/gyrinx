@@ -332,6 +332,19 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
+it("copies the gang link without carrying over the selected model or closing its Lore", async () => {
+    const user = userEvent.setup();
+    history.replaceState({}, "", here + "?back=/edit/#vex");
+    render(<GangSheet initial={sheet()} />);
+    await user.click(member("Vex").getByRole("tab", { name: "Lore" }));
+    await user.click(link("Share"));
+
+    expect(await navigator.clipboard.readText()).toBe(location.origin + here);
+    expect(
+        member("Vex").getByRole("tabpanel", { name: "Lore" }).textContent,
+    ).toContain("Born in the Reach");
+});
+
 it("keeps the selected panel when a model moves to the dead group", async () => {
     const user = userEvent.setup();
     const next = sheet(
