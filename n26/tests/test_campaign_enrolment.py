@@ -166,6 +166,25 @@ def command(page):
     }
 
 
+def test_arbitrator_reviews_a_changed_budget_before_adding_a_players_gang(
+    client, table, gang_type
+):
+    campaign, player = table
+    accept(campaign, player)
+    client.force_login(campaign.owner)
+    gang = found_gang("Dust Riders", gang_type, owner=player)
+    url = reverse("n26-campaign-add-gang", args=[campaign.pk])
+    picker = client.get(url, **JSON).json()
+    with campaign_operation(campaign, actor=campaign.owner) as op:
+        op.set_budget(800)
+    assert client.post(url, join_data(picker, gang), **JSON).status_code == 409
+    assert not campaign.memberships.exists()
+    current = client.get(url, **JSON).json()
+    assert client.post(url, join_data(current, gang), **JSON).status_code == 200
+    gang.refresh_from_db()
+    assert gang.starting_credits == gang.credits == 800
+
+
 def test_add_gang_updates_picker_once(client, table, gang_type, endpoint_result):
     campaign, player = table
     accept(campaign, player)
@@ -200,10 +219,20 @@ def test_add_gang_updates_picker_once(client, table, gang_type, endpoint_result)
         client.post(url, {**data, "request_key": str(uuid4())}, **JSON).status_code
         == 409
     )
-    second = endpoint_result(
-        client.post(url, join_data(result["picker"], other), **JSON)
-    )
-    assert "unlimited credits" in second["warnings"][0]
+    for _ in range(2):
+        second = endpoint_result(
+            client.post(url, join_data(result["picker"], other), **JSON)
+        )
+        assert not second["warnings"]
+        row = next(
+            row for row in second["picker"]["gangs"] if row["pk"] == str(other.pk)
+        )
+        assert not row["unlimited"] and not row["budgetHref"]
+    other.refresh_from_db()
+    assert other.starting_credits == other.credits == 1000
+    event = LedgerEvent.objects.get(gang=other, kind=LedgerEvent.Kind.BUDGET_SET)
+    assert event.campaign == campaign and event.actor == player
+    assert event.request_key is None
     assert campaign.memberships.count() == 2
     with campaign_operation(campaign, actor=player) as op:
         op.remove_gang(campaign.memberships.get(gang=first))

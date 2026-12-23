@@ -359,8 +359,9 @@ function Picker({
         >
             {props.budget !== null && (
                 <Text variant="supporting">
-                    The campaign's joining budget is {props.budget}¢. Adding a
-                    gang does not change its credits budget.
+                    The campaign's joining budget is {props.budget}¢. Gangs with
+                    unlimited credits automatically use it if it covers their
+                    roster and stash. Gangs with a budget keep it.
                 </Text>
             )}
             <FormSection boxed>
@@ -598,10 +599,7 @@ function GangRow({
                 {gang.unlimited && (
                     <>
                         <div className="mt-1">
-                            <Text variant="supporting">
-                                Unlimited credits: credit balances are not
-                                tracked.
-                            </Text>
+                            <Text variant="supporting">Unlimited credits</Text>
                         </div>
                         {gang.budgetHref && (
                             <Text as="span" variant="small">

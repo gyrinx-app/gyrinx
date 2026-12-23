@@ -32,7 +32,7 @@ gangs. Initially hide gangs already in campaigns while retaining them for filter
             </c-slot>
             {% csrf_token %}
             {% if campaign.budget is not None %}
-                <p class="text-sm text-muted">The campaign's joining budget is {{ campaign.budget }}¢. Adding a gang does not change its credits budget.</p>
+                <p class="text-sm text-muted">The campaign's joining budget is {{ campaign.budget }}¢. Gangs with unlimited credits automatically use it if it covers their roster and stash. Gangs with a budget keep it.</p>
             {% endif %}
             {# Each row submits its gang ID without a separate field widget. #}
             <c-ui.error name="gang" :form="form" />
@@ -65,7 +65,7 @@ gangs. Initially hide gangs already in campaigns while retaining them for filter
                                     </span>
                                 {% endif %}
                                 {% if gang.unlimited %}
-                                    <p class="mt-1 text-sm text-muted">Unlimited credits: credit balances are not tracked.</p>
+                                    <p class="mt-1 text-sm text-muted">Unlimited credits</p>
                                     {% if gang.budgetHref %}
                                         <c-n26.link href="{{ gang.budgetHref }}" class="text-sm">
                                             Review credits budget

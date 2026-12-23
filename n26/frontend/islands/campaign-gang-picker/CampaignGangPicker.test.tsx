@@ -273,6 +273,11 @@ describe("campaign gang picker", () => {
 
     it("names each owner with their badge and shows the credits link", () => {
         render(<CampaignGangPicker {...props} />);
+        expect(
+            screen.getByText(
+                /Gangs with unlimited credits automatically use it/,
+            ),
+        ).toBeTruthy();
         const kings = screen
             .getByRole("link", { name: "Slag Kings" })
             .closest("li")!;

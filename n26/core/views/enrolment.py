@@ -81,11 +81,13 @@ def addable_gangs(campaign, reader, arbitrating):
     )
 
 
-def enrolment_revision(gang):
+def enrolment_revision(gang, campaign):
     return fingerprint(
         gang.pk,
         gang.owner_id,
         gang.player_seat,
+        gang.starting_credits,
+        (campaign.budget, gang.wealth) if gang.credits_unlimited else None,
         gang.latest_enrolment,
         gang.playing_now,
     )
@@ -107,7 +109,7 @@ def picker_context(request, found, *, form=None, offering=None):
     gangs = [
         {
             "pk": str(row.pk),
-            "revision": enrolment_revision(row),
+            "revision": enrolment_revision(row, found),
             "removeHref": reverse("n26-campaign-remove-gang", args=[found.pk, row.pk])
             if row.playing_here
             else "",
@@ -248,10 +250,10 @@ def enrol(request, campaign, form):
             )
         if key and (
             fresh.playing_now
-            or request.POST.get("revision") != enrolment_revision(fresh)
+            or request.POST.get("revision") != enrolment_revision(fresh, campaign)
         ):
             raise CampaignConflict(
-                "This gang's membership has changed. Review the list before adding it."
+                "The gang or campaign has changed. Review the list before adding it."
             )
         op.add_gang(fresh, request_key=key)
         fresh.refresh_from_db()

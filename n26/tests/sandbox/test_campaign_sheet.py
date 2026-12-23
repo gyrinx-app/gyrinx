@@ -10,6 +10,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from n26.core.campaigns import campaign_operation
 from n26.core.models import Campaign
 from n26.core.render import render_campaign
 from n26.flags import STAGED_CONTENT
@@ -55,7 +56,7 @@ def core(default_pack):
 
 @pytest.fixture
 def campaign(arbitrator, core):
-    return found_campaign("Dust Falls", core, owner=arbitrator, budget=1000)
+    return found_campaign("Dust Falls", core, owner=arbitrator)
 
 
 @pytest.fixture
@@ -105,6 +106,8 @@ def gangs(gang_type, campaign):
         gang = found_gang(name, gang_type, owner=User.objects.create_user(owner))
         join_campaign(gang, campaign)
         made.append(gang)
+    with campaign_operation(campaign, actor=campaign.owner) as op:
+        op.set_budget(1000)
     return made
 
 
@@ -211,8 +214,6 @@ class TestTheGangsTable:
         self, campaign, gangs, make_profile, arbitrator, status
     ):
         from datetime import date
-
-        from n26.core.campaigns import campaign_operation
 
         hire_with_option(gangs[0], make_profile("Ganger", price=1200), "Vex")
         assert line_named(render_campaign(campaign), "The Rust Kings").over_budget
