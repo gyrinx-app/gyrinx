@@ -13,7 +13,7 @@ from gyrinx.accounts.profile_pins import profile_pin
 from gyrinx.accounts.profile_settings import profile_settings
 from gyrinx.accounts.public_profiles import user_profile
 from gyrinx.admin_site import admin_gated_patterns
-from gyrinx.pages import views
+from gyrinx.pages import discovery, views
 
 admin.site.site_header = "Gyrinx Admin"
 
@@ -45,7 +45,9 @@ _debug_urls = [
 urlpatterns = (
     debug_toolbar_urls()
     + [
-        path("robots.txt", views.robots_txt, name="robots_txt"),
+        path("robots.txt", discovery.robots_txt, name="robots_txt"),
+        path("sitemap.xml", discovery.sitemap, name="sitemap"),
+        path("llms.txt", discovery.llms_txt, name="llms_txt"),
         # The slash distinguishes this from legacy usernames beginning with "@".
         path("user/@<str:username>/", user_profile, name="user-profile"),
         path("user/@<str:username>/pins/", profile_pin, name="profile-pin"),
@@ -82,7 +84,10 @@ urlpatterns = (
     ]
     + _debug_urls
     + [
-        re_path(r"^(?P<url>.*/)$", views.flatpage),
+        path(
+            "<path:url>/index.md", discovery.flatpage_markdown, name="flatpage-markdown"
+        ),
+        re_path(r"^(?P<url>.*/)$", views.flatpage, name="flatpage"),
     ]
 )
 

@@ -631,6 +631,11 @@ class ChangelogEntry(AppBase):
         verbose_name_plural = "changelog entries"
         ordering = ["-date", "-created"]
 
+    @classmethod
+    def live(cls):
+        """Entries visible in the public changelog and its discovery indexes."""
+        return cls.objects.filter(archived=False)
+
     def __str__(self):
         return f"{self.date}: {self.title}"
 

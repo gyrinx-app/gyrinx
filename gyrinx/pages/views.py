@@ -19,26 +19,6 @@ from django.views.decorators.csrf import csrf_protect
 from gyrinx.pages.access import accessible_flatpages
 from gyrinx.pages.presentation import build_flatpage_presentation
 
-ROBOTS_TXT = """\
-User-agent: Amazonbot
-Disallow: /
-
-User-agent: Bytespider
-Disallow: /
-
-User-agent: *
-Disallow: /n23/list/*/fighter/
-Disallow: /n23/list/*/print
-Disallow: /n23/list/*/print/
-Disallow: /n26/gangs/
-Disallow: /accounts/
-Disallow: /admin/
-"""
-
-
-def robots_txt(request):
-    return HttpResponse(ROBOTS_TXT, content_type="text/plain")
-
 
 def flatpage(request, url):
     if not url.startswith("/"):

@@ -61,7 +61,7 @@ def changelog_entry(request, pk):
     return render(
         request,
         "n26/changelog.html",
-        {"changelog": _entry_page(tag, entry)},
+        {"changelog": _entry_page(tag, entry), "entry": entry},
     )
 
 
@@ -79,7 +79,7 @@ def n26_changelog_entry(request, pk):
 def _live_entries():
     from gyrinx.site.models import ChangelogEntry
 
-    return ChangelogEntry.objects.filter(archived=False)
+    return ChangelogEntry.live()
 
 
 def _page_entries(tag):
