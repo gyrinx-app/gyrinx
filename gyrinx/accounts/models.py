@@ -286,7 +286,23 @@ class UserProfile(Base):
         validators=[validate_profile_colour],
     )
 
-    history = HistoricalRecords(table_name="core_historicaluserprofile")
+    # Derived in bulk. Profile edits must never write back an older snapshot.
+    audience_badges = models.JSONField(default=list, db_default=[], editable=False)
+    history = HistoricalRecords(
+        table_name="core_historicaluserprofile", excluded_fields=["audience_badges"]
+    )
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding and kwargs.get("update_fields") is None:
+            deferred = self.get_deferred_fields()
+            kwargs["update_fields"] = [
+                field.name
+                for field in self._meta.concrete_fields
+                if not field.primary_key
+                and field.name != "audience_badges"
+                and field.attname not in deferred
+            ]
+        super().save(*args, **kwargs)
 
     class Meta:
         db_table = "core_userprofile"
@@ -321,6 +337,7 @@ class UserProfile(Base):
     def granted_badges(self) -> list[BadgeDef]:
         badges = granted_badges_by_id()
         held = self._own_badge_grant_ids | set(everyone_badge_ids())
+        held.update(uuid.UUID(key) for key in self.audience_badges)
         return [badges[badge_id] for badge_id in held if badge_id in badges]
 
     @property
@@ -368,3 +385,137 @@ class ProfilePin(models.Model):
                 fields=["profile", "edition", "record_key"], name="unique_profile_pin"
             ),
         ]
+
+
+class CreationFact(Base):
+    """One original gang or individually created fighter, retained after removal."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    metric = models.CharField(
+        max_length=24,
+        choices=[
+            ("gangs_n23", "N23 gangs"),
+            ("gangs_n26", "N26 gangs"),
+            ("fighters_n23", "N23 fighters"),
+            ("fighters_n26", "N26 fighters"),
+        ],
+    )
+    object_id = models.UUIDField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["metric", "object_id"], name="unique_creation_fact"
+            )
+        ]
+
+
+class AudienceStats(models.Model):
+    """Lifetime creation counts at the last successful scheduled refresh."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, primary_key=True, on_delete=models.CASCADE
+    )
+    gangs_n23 = models.PositiveIntegerField(default=0)
+    gangs_n26 = models.PositiveIntegerField(default=0)
+    fighters_n23 = models.PositiveIntegerField(default=0)
+    fighters_n26 = models.PositiveIntegerField(default=0)
+    refreshed_at = models.DateTimeField()
+
+    def __str__(self):
+        return f"Statistics for account {self.user_id}"
+
+
+class Audience(Base):
+    """A reusable set of conditions evaluated against active accounts."""
+
+    name = models.CharField(max_length=120, unique=True)
+    rules = models.JSONField()
+    enabled = models.BooleanField(
+        default=True,
+        help_text="Turn off to remove current members at the next refresh. Permanent badges stay with their holders.",
+    )
+    refreshed_at = models.DateTimeField(null=True, editable=False)
+
+    def __str__(self):
+        return self.name
+
+
+class AudienceMembership(models.Model):
+    audience = models.ForeignKey(
+        Audience, related_name="memberships", on_delete=models.CASCADE
+    )
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    joined = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["audience", "user"], name="unique_audience_member"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.audience} — {self.user}"
+
+
+class AudienceBadge(models.Model):
+    """A badge available to members of a saved audience."""
+
+    class Mode(models.TextChoices):
+        DYNAMIC = "dynamic", "While a member"
+        PERMANENT = "permanent", "Permanent"
+
+    audience = models.ForeignKey(
+        Audience, on_delete=models.CASCADE, related_name="badge_rules"
+    )
+    badge = models.ForeignKey(
+        Badge, on_delete=models.CASCADE, related_name="audience_rules"
+    )
+    mode = models.CharField(
+        max_length=12,
+        choices=Mode.choices,
+        default=Mode.DYNAMIC,
+        help_text="Permanent grants stay with members even if they leave the audience or you delete this rule.",
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["audience", "badge"], name="unique_audience_badge"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.audience} — {self.badge}"
+
+
+class AudienceRefresh(models.Model):
+    """A singleton lock and checkpoint for the statistics import."""
+
+    refreshed_at = models.DateTimeField(null=True)
+
+    def __str__(self):
+        return f"Audience refresh {self.refreshed_at}"
+
+
+class AudienceAward(models.Model):
+    """Keep a permanent award independently of later rule edits and manual grants."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    badge = models.ForeignKey(Badge, on_delete=models.CASCADE)
+    awarded = models.DateTimeField(auto_now_add=True)
+    revoked = models.BooleanField(
+        default=False,
+        help_text="Withhold this permanent award even if the account qualifies again. Other grants still apply.",
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "badge"], name="unique_audience_award"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.badge} — {self.user}"

@@ -48,6 +48,7 @@ deferred in the queryset helpers.
 | Seam | Constraint |
 | --- | --- |
 | `n26/analytics.py` | Views call the edition seam; they do not import the platform module. |
+| `n26/creation_counts.py` | Records player creations and supplies historical counts for audiences. |
 | `n26/flags.py` | Declare edition feature slugs here and claim them from `n26/core/apps.py`. |
 | `n26/uploads.py` | Reuse the authenticated rich-text image upload handler; widgets opt in through this seam. |
 | `n26/notifications.py` | This is the only N26 file that writes notifications. It registers retryable campaign notification delivery. |

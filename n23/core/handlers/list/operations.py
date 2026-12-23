@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from django.db import transaction
 
+from gyrinx.accounts.creation_counts import record_creation
 from gyrinx.tracing import traced
 from n23.content.models import ContentFighter
 from n23.core.models.action import ListAction, ListActionType
@@ -79,6 +80,7 @@ def handle_list_creation(
         applied=True,
     )
 
+    record_creation(user, "gangs_n23", lst.pk)
     return ListCreationResult(
         lst=lst,
         stash_fighter=stash_fighter,

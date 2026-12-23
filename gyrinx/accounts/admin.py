@@ -18,6 +18,7 @@ from django.utils.safestring import mark_safe
 from django.utils.translation import gettext as _
 
 from gyrinx import artwork
+from gyrinx.accounts import audience_admin as audience_admin
 from gyrinx.accounts.models import Badge, BadgeGrant, UserProfile
 
 BADGE_UPLOAD_PREFIX = "badges/"
@@ -40,14 +41,11 @@ def add_users_to_group(modeladmin, request, queryset):
 
         try:
             group = Group.objects.get(pk=group_id)
-            users_added = 0
-
-            for user in queryset:
-                if not user.groups.filter(pk=group.pk).exists():
-                    user.groups.add(group)
-                    users_added += 1
-
+            ids = set(queryset.exclude(groups=group).values_list("pk", flat=True))
+            users_added = len(ids)
             if users_added:
+                membership = getattr(group, "user_set")  # noqa: B009
+                membership.add(*ids)
                 modeladmin.message_user(
                     request,
                     _("%(count)d user(s) were added to group '%(group)s'.")
@@ -133,14 +131,11 @@ def remove_users_from_group(modeladmin, request, queryset):
 
         try:
             group = Group.objects.get(pk=group_id)
-            users_removed = 0
-
-            for user in queryset:
-                if user.groups.filter(pk=group.pk).exists():
-                    user.groups.remove(group)
-                    users_removed += 1
-
+            ids = set(queryset.filter(groups=group).values_list("pk", flat=True))
+            users_removed = len(ids)
             if users_removed:
+                membership = getattr(group, "user_set")  # noqa: B009
+                membership.remove(*ids)
                 modeladmin.message_user(
                     request,
                     _("%(count)d user(s) were removed from group '%(group)s'.")

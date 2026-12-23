@@ -8,6 +8,7 @@ from django.db import transaction
 
 from n26.core.models import CreationReceipt, Gang, Miniature
 from n26.core.operations import FieldRefusal, Refusal, operation
+from n26.creation_counts import record_fighter, record_founding
 
 
 @dataclass
@@ -112,6 +113,7 @@ def found_gang(actor, form):
     )
     with operation(gang, actor=actor) as op:
         op.found(gang_type)
+        record_founding(actor, gang)
     return Created(gang, written=sorted(op.written))
 
 
@@ -135,4 +137,5 @@ def copy_model(actor, source, name, reviewed):
         if gang.owner_id != actor.pk or gang.archived:
             raise Refusal("You can no longer clone models in this gang.")
         clone = op.clone_miniature(source, name=name, reviewed=reviewed or {})
+        record_fighter(actor, clone, source.membership.profile)
     return Created(gang, clone)

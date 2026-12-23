@@ -15,6 +15,7 @@ class N26Config(AppConfig):
     def ready(self):
         from n26 import (
             analytics,  # noqa: F401  — claims this edition's event nouns
+            creation_counts,  # noqa: F401
             flags,  # noqa: F401  — claims this edition's gated features
             profiles,  # noqa: F401 — registers public account records
             write_pause,  # noqa: F401  — registers this edition's write scope

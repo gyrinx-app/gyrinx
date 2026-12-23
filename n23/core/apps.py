@@ -24,6 +24,7 @@ class CoreConfig(AppConfig):
         allow_many_leaves()
 
         import n23.core.checks  # noqa: F401
+        import n23.core.creation_counts  # noqa: F401
         import n23.core.events  # noqa: F401  — claims this edition's event nouns
         import n23.core.public_profiles  # noqa: F401 — registers public account records
         import n23.core.signals  # noqa: F401
