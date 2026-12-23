@@ -1,0 +1,116 @@
+"""Build public guide images on publication and catch up imported pages."""
+
+import logging
+from datetime import timedelta
+from io import BytesIO
+
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
+from django.db import transaction
+from django.tasks import task
+from django.utils import timezone
+from PIL import Image, ImageOps
+
+from gyrinx.images import flattened
+from gyrinx.pages.discovery import discoverable_path, public_flatpages
+from gyrinx.pages.images import PREVIEW_SIZE, rendition, source_name
+from gyrinx.pages.models import FlatPageImage
+from gyrinx.pages.presentation import sanitised_soup
+from gyrinx.tasks import TaskRoute
+
+logger = logging.getLogger(__name__)
+BATCH_SIZE = 24
+MAX_BYTES = 10 * 1024 * 1024
+MAX_PIXELS = 16_000_000
+
+
+def _store(name, image, kind, *, smaller_than=None):
+    buffer = BytesIO()
+    image.save(buffer, format=kind, quality=88)
+    if smaller_than is not None and buffer.tell() >= smaller_than:
+        return False
+    # A previous delivery may have written the file before its transaction failed.
+    if not default_storage.exists(name):
+        if default_storage.save(name, ContentFile(buffer.getvalue())) != name:
+            raise OSError("Unexpected name for public image")
+    return True
+
+
+def _render(source):
+    with default_storage.open(source, "rb") as stored:
+        raw = stored.read(MAX_BYTES + 1)
+    if len(raw) > MAX_BYTES:
+        raise ValueError("Image exceeds upload limit")
+    with Image.open(BytesIO(raw), formats=("JPEG", "PNG", "GIF", "WEBP")) as original:
+        if original.width * original.height > MAX_PIXELS:
+            raise ValueError("Image exceeds pixel limit")
+        # Keep all frames and their timing in the original animation.
+        if getattr(original, "is_animated", False):
+            return original.size, [], False
+        image = ImageOps.exif_transpose(original)
+    widths = []
+    for width in (480, 800, 1200, 1600):
+        if width >= image.width:
+            break
+        height = max(1, round(image.height * width / image.width))
+        small = image.resize((width, height), Image.Resampling.LANCZOS)
+        if _store(
+            rendition(source, f"{width}.webp"), small, "WEBP", smaller_than=len(raw)
+        ):
+            widths.append(width)
+    preview = image.width >= 600 and image.height >= 315 and image.width >= image.height
+    if preview:
+        card = ImageOps.pad(
+            flattened(image),
+            PREVIEW_SIZE,
+            color="white",
+            method=Image.Resampling.LANCZOS,
+        )
+        _store(rendition(source, "preview.jpg"), card, "JPEG")
+    return image.size, widths, preview
+
+
+@transaction.atomic
+def _prepare(source, retry_before):
+    # The unique source serialises concurrent deliveries without locking a page.
+    image, created = FlatPageImage.objects.select_for_update().get_or_create(
+        source=source
+    )
+    if not created and (image.width or image.modified >= retry_before):
+        return
+    try:
+        (image.width, image.height), image.widths, image.has_preview = _render(source)
+    except Exception:
+        # A missing or damaged upload should not crowd later images out of the batch.
+        logger.exception("Could not prepare flatpage image %s", source)
+    image.save()
+
+
+@task
+def prepare_flatpage_images(page_id: int | None = None):
+    pages = public_flatpages().select_related("options")
+    if page_id is not None:
+        pages = pages.filter(pk=page_id)
+    sources = set()
+    for page in pages.iterator():
+        if not discoverable_path(page.url):
+            continue
+        options = getattr(page, "options", None)
+        for html in (options.introduction if options else "", page.content):
+            if "<img" in html.lower():
+                for tag in sanitised_soup(html).select("img[src]"):
+                    if name := source_name(tag):
+                        sources.add(name)
+    retry_before = timezone.now() - timedelta(hours=1)
+    known = FlatPageImage.objects.filter(source__in=sources).order_by("modified")
+    retries = []
+    for source, width, modified in known.values_list("source", "width", "modified"):
+        sources.discard(source)
+        if not width and modified < retry_before:
+            retries.append(source)
+    # New uploads take precedence over retries of unavailable files.
+    for source in (sorted(sources) + retries)[:BATCH_SIZE]:
+        _prepare(source, retry_before)
+
+
+task_routes = [TaskRoute(prepare_flatpage_images, schedule="9,24,39,54 * * * *")]

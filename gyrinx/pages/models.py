@@ -51,3 +51,13 @@ class FlatPageOptions(Base):
     class Meta:
         verbose_name = "flat page options"
         verbose_name_plural = "flat page options"
+
+
+class FlatPageImage(Base):
+    """Shared renditions of an immutable upload. Alt text belongs to each use."""
+
+    source = models.CharField(max_length=48, unique=True)
+    width = models.PositiveIntegerField(default=0)
+    height = models.PositiveIntegerField(default=0)
+    widths = models.JSONField(default=list)
+    has_preview = models.BooleanField(default=False)
