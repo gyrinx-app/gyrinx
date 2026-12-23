@@ -8,6 +8,7 @@ from django.contrib.flatpages.models import FlatPage
 from django.utils.safestring import SafeString, mark_safe
 
 from gyrinx.pages.access import accessible_flatpages
+from gyrinx.pages.images import Preview, prepare_markup
 from gyrinx.site.templatetags.platform_tags import safe_rich_text
 
 
@@ -37,6 +38,7 @@ class PageNavigationNode:
 class FlatPagePresentation:
     content_html: SafeString
     introduction_html: SafeString
+    preview: Preview | None
     headings: tuple[Heading, ...]
     toc: tuple[Heading, ...]
     show_toc: bool
@@ -54,7 +56,7 @@ def slugify_heading(text: str) -> str:
     return text.strip("-")
 
 
-def sanitise_flatpage_html(html: str) -> SafeString:
+def sanitised_soup(html: str) -> BeautifulSoup:
     source = BeautifulSoup(html or "", "html.parser")
     for element in source.find_all(["script", "style"]):
         element.decompose()
@@ -110,11 +112,18 @@ def sanitise_flatpage_html(html: str) -> SafeString:
         embed = cleaned.new_tag("iframe", attrs=attributes)
         marker.replace_with(embed)
 
-    return mark_safe(str(cleaned))  # nosec B703 B308
+    return cleaned
+
+
+def sanitise_flatpage_html(html: str) -> SafeString:
+    return mark_safe(str(sanitised_soup(html)))  # nosec B703 B308
 
 
 def parse_content(html: str) -> ParsedContent:
-    soup = BeautifulSoup(str(sanitise_flatpage_html(html)), "html.parser")
+    return _with_heading_links(sanitised_soup(html))
+
+
+def _with_heading_links(soup: BeautifulSoup) -> ParsedContent:
     headings: list[Heading] = []
     seen = {tag["id"] for tag in soup.find_all(id=True)}
 
@@ -244,7 +253,13 @@ def _navigation_context(*, page: FlatPage, site_id: int, user):
 def build_flatpage_presentation(
     *, page: FlatPage, site_id: int, user
 ) -> FlatPagePresentation:
-    parsed = parse_content(page.content)
+    options = getattr(page, "options", None)
+    introduction = sanitised_soup(options.introduction if options else "")
+    content = sanitised_soup(page.content)
+    preview = prepare_markup(
+        [*introduction.select("img[src]"), *content.select("img[src]")]
+    )
+    parsed = _with_heading_links(content)
     toc_headings = tuple(
         heading for heading in parsed.headings if heading.level in (2, 3)
     )
@@ -254,16 +269,10 @@ def build_flatpage_presentation(
         page=page, site_id=site_id, user=user
     )
 
-    try:
-        # Reverse one-to-one from FlatPageOptions. Stubs on FlatPage do not
-        # see a related name declared on the other model.
-        introduction = page.options.introduction  # ty: ignore[missing-attribute]
-    except FlatPage.options.RelatedObjectDoesNotExist:  # ty: ignore[invalid-attribute-access, missing-attribute]
-        introduction = ""
-
     return FlatPagePresentation(
         content_html=parsed.html,
-        introduction_html=sanitise_flatpage_html(introduction),
+        introduction_html=mark_safe(str(introduction)),  # nosec B703 B308
+        preview=preview,
         headings=parsed.headings,
         toc=nest_headings(toc_headings),
         show_toc=len(toc_headings) >= 2,

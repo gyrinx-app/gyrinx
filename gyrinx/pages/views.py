@@ -27,7 +27,10 @@ def flatpage(request, url):
     site_id = current.id if isinstance(current, Site) else settings.SITE_ID
     try:
         f = get_object_or_404(
-            accessible_flatpages(site_id=site_id, user=request.user), url=url
+            accessible_flatpages(site_id=site_id, user=request.user).select_related(
+                "options"
+            ),
+            url=url,
         )
     except Http404:
         if not url.endswith("/") and settings.APPEND_SLASH:

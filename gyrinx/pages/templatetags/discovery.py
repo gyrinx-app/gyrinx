@@ -17,6 +17,7 @@ from gyrinx.pages.discovery import (
     markdown_path,
     public_flatpages,
 )
+from gyrinx.pages.images import PREVIEW_SIZE
 
 register = template.Library()
 
@@ -125,7 +126,19 @@ def flatpage_metadata(request, page, presentation):
                 for position, item in enumerate((*ancestors, page), 1)
             ],
         }
+    if preview := presentation.preview:
+        url = preview.url
+        if url.startswith("/"):
+            url = absolute_url(request, url)
+        fields["primaryImageOfPage"] = {
+            "@type": "ImageObject",
+            "url": url,
+            "width": PREVIEW_SIZE[0],
+            "height": PREVIEW_SIZE[1],
+            "description": preview.alt,
+        }
     result = metadata(request, page.url, page.title, description, **fields)
+    result["image"] = fields.get("primaryImageOfPage")
     if alternate := markdown_path(page.url):
         result["markdown"] = absolute_url(request, alternate)
     return result

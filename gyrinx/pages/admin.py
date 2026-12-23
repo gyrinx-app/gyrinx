@@ -1,10 +1,14 @@
+from functools import partial
+
 from django.contrib import admin
 from django.contrib.flatpages.admin import FlatPageAdmin as BaseFlatPageAdmin
 from django.contrib.flatpages.models import FlatPage
+from django.db import transaction
 from django.http import HttpRequest
 from django.urls import reverse
 
 from gyrinx.pages.models import FlatPageOptions, FlatPageVisibility
+from gyrinx.pages.tasks import prepare_flatpage_images
 from gyrinx.widgets import TinyMCEWithUpload
 
 
@@ -18,6 +22,11 @@ def rich_text_widget(*, rows, height):
         attrs={"cols": 120, "rows": rows},
         mce_attrs={
             "height": height,
+            "image_class_list": [
+                {"title": "Automatic", "value": ""},
+                {"title": "Use for link previews", "value": "link-preview"},
+                {"title": "Exclude from link previews", "value": "no-preview"},
+            ],
             "external_link_list_url": reverse("tinymce-linklist"),
             "menu": {
                 "edit": {
@@ -87,11 +96,26 @@ class FlatPageOptionsInline(admin.StackedInline):
 
 
 class FlatPageAdmin(BaseFlatPageAdmin):
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        # The introduction, sites and visibility rules are saved with the page.
+        transaction.on_commit(
+            partial(prepare_flatpage_images.enqueue, form.instance.pk), robust=True
+        )
+
     def formfield_for_dbfield(
         self, db_field, request: HttpRequest | None = None, **kwargs
     ):
         if db_field.name == "content":
-            return db_field.formfield(widget=rich_text_widget(rows=30, height="66vh"))
+            return db_field.formfield(
+                widget=rich_text_widget(rows=30, height="66vh"),
+                help_text=(
+                    "Link previews use the first suitable upload with an alternative description. "
+                    "Use a still landscape image at least 600 × 315 pixels. "
+                    "To choose an image, set Class to “Use for link previews”. "
+                    "If you change your choice, set the previous image back to “Automatic”."
+                ),
+            )
         # The stub requires HttpRequest. Callers omit request, and Django accepts None.
         return super().formfield_for_dbfield(
             db_field,
