@@ -93,3 +93,22 @@
     );
     --paper: var(--color-surface);
 }
+
+/* The stepped tile fades behind the name and rating. */
+.n26-lab-grid[data-pixel-stripes="true"]
+    .n26-model-card
+    > :has(> .n26-model-header-grid) {
+    background-image:
+        linear-gradient(
+            90deg,
+            color-mix(in srgb, var(--color-surface) 80%, transparent),
+            color-mix(in srgb, var(--color-surface) 30%, transparent) 65%,
+            color-mix(in srgb, var(--color-surface) 75%, transparent)
+        ),
+        url("./card-lab/stripes.svg");
+}
+.n26-lab-grid[data-pixel-stripes="true"]
+    .n26-model-header-grid
+    .n26-model-profile {
+    @apply text-ink-700 dark:text-ink-200;
+}

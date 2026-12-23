@@ -138,6 +138,7 @@ export function CardLab({ cases, colours }: CardLabProps) {
         [colour, tint] = useState("sky");
     const [picture, show] = useState(true),
         [notes, write] = useState(true);
+    const [stripes, setStripes] = useState(false);
     const [stack, arrange] = useState(window.innerWidth < 900),
         [size, resize] = useState(0),
         [room, measure] = useState(1080);
@@ -190,6 +191,7 @@ export function CardLab({ cases, colours }: CardLabProps) {
         resize(0);
         arrange(window.innerWidth < 900);
         write(true);
+        setStripes(false);
         tint("sky");
     }
     const controls = {
@@ -333,6 +335,13 @@ export function CardLab({ cases, colours }: CardLabProps) {
                     />{" "}
                     Portrait
                 </label>
+                <label>
+                    <Checkbox
+                        checked={stripes}
+                        onChange={(e) => setStripes(e.target.checked)}
+                    />{" "}
+                    Pixel stripes
+                </label>
                 {!reader && (
                     <label>
                         <Checkbox
@@ -385,6 +394,7 @@ export function CardLab({ cases, colours }: CardLabProps) {
                 <div
                     key={sample.key + mode}
                     className="n26-lab-grid"
+                    data-pixel-stripes={stripes}
                     style={
                         {
                             "--lab-width": width + "px",
