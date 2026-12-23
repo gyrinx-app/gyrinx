@@ -23,6 +23,9 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# Enable only once every serving and rollback revision knows the accounts.0006 relations.
+AUDIENCE_WRITES_ENABLED = os.getenv("AUDIENCE_WRITES_ENABLED", "").lower() == "true"
+
 logger = logging.getLogger(__name__)
 
 

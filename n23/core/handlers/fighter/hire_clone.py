@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from django.db import transaction
 
+from gyrinx.accounts.creation_counts import record_creation
 from gyrinx.tracing import traced
 from n23.content.models import ContentFighter
 from n23.core.cost.propagation import Delta, propagate_from_fighter
@@ -131,6 +132,8 @@ def handle_fighter_hire(
         credits_before=credits_before,
     )
 
+    if not fighter.is_stash and not fighter.is_vehicle:
+        record_creation(user, "fighters_n23", fighter.pk)
     return FighterHireResult(
         fighter=fighter,
         fighter_cost=fighter_cost,
@@ -235,6 +238,8 @@ def handle_fighter_clone(
         credits_before=credits_before,
     )
 
+    if not new_fighter.is_stash and not new_fighter.is_vehicle:
+        record_creation(user, "fighters_n23", new_fighter.pk)
     return FighterCloneResult(
         fighter=new_fighter,
         source_fighter=source_fighter,

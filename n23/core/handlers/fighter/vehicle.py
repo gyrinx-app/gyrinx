@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from django.db import transaction
 
+from gyrinx.accounts.creation_counts import record_creation
 from gyrinx.tracing import traced
 from n23.content.models import (
     ContentEquipment,
@@ -157,6 +158,8 @@ def handle_vehicle_purchase(
     # Useful to have separate actions for crew and vehicle for easier tracking of what happened
     crew_list_action = None
     if not is_stash:
+        # Only the player-selected crew counts. The equipment creates the vehicle.
+        record_creation(user, "fighters_n23", crew.pk)
         crew_list_action = lst.create_action(
             user=user,
             action_type=ListActionType.ADD_FIGHTER,

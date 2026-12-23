@@ -23,6 +23,7 @@ from .settings import LOGGING as BASE_LOGGING
 logger = logging.getLogger(__name__)
 
 DEBUG = True
+AUDIENCE_WRITES_ENABLED = True
 WHITENOISE_AUTOREFRESH = True
 
 # Keep Cotton component guards enabled under pytest, which forces DEBUG=False.

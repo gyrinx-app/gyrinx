@@ -345,6 +345,7 @@ broken_contract_guidance = "Extend a seam in n26/AGENTS.md and add its ignore_im
 ignore_imports = [
     # One edge per seam in n26/AGENTS.md. ** is submodules, not the package itself.
     "n26.analytics -> gyrinx.analytics.**",
+    "n26.creation_counts -> gyrinx.accounts.creation_counts",
     "n26.flags -> gyrinx.site.flags",
     "n26.uploads -> gyrinx.widgets",
     "n26.notifications -> gyrinx.site.models",

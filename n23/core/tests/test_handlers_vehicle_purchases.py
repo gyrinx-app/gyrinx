@@ -9,6 +9,7 @@ correctly without involving HTTP machinery.
 import pytest
 from django.core.exceptions import ValidationError
 
+from gyrinx.accounts.creation_counts import creation_counts
 from n23.core.handlers.fighter import handle_vehicle_purchase
 from n23.core.models.action import ListAction, ListActionType
 from n23.core.models.list import ListFighter, ListFighterEquipmentAssignment
@@ -63,6 +64,7 @@ def test_handle_vehicle_purchase_campaign_mode_with_crew(
     assert result.vehicle_cost == 180
     assert result.crew_cost == 50
     assert result.total_cost == 230
+    assert creation_counts()[user.pk]["fighters_n23"] == 1
     assert result.is_stash is False
     assert "Purchased Ridgehauler and crew Test Crew (230¢)" in result.description
 
@@ -147,6 +149,7 @@ def test_handle_vehicle_purchase_list_building_mode(
 
     # Verify result
     assert result.total_cost == 230
+    assert creation_counts()[user.pk]["fighters_n23"] == 1
     assert result.campaign_action is None  # No campaign mode
 
     # Verify ListActions created with no credit deltas

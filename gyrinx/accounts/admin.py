@@ -18,6 +18,7 @@ from django.utils.safestring import mark_safe
 from django.utils.translation import gettext as _
 
 from gyrinx import artwork
+from gyrinx.accounts import audience_admin as audience_admin
 from gyrinx.accounts.models import Badge, BadgeGrant, UserProfile
 
 BADGE_UPLOAD_PREFIX = "badges/"

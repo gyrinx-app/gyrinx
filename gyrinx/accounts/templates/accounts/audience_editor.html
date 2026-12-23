@@ -1,0 +1,26 @@
+<div class="audience-editor"
+     data-preview="{% url 'admin:accounts_audience_preview' %}">
+    {{ criteria|json_script:"audience-criteria" }}
+    <textarea name="{{ widget.name }}"
+              hidden
+              {% include "django/forms/widgets/attrs.html" %}>{{ widget.value|default_if_none:"" }}</textarea>
+    <noscript>Enable JavaScript to edit and preview conditions.</noscript>
+    <div class="audience-rules"></div>
+    <div class="audience-preview">
+        <strong>Preview active accounts</strong>
+        <p class="help">Check who would match if you enabled this audience. Previewing leaves memberships unchanged.</p>
+        <div class="audience-controls">
+            <input type="search"
+                   placeholder="Filter matching usernames"
+                   aria-label="Filter matching usernames"
+                   maxlength="150">
+            <input type="text"
+                   placeholder="Test an exact username"
+                   aria-label="Test an exact username"
+                   maxlength="150"
+                   autocomplete="off">
+            <button type="button" class="button">Preview</button>
+        </div>
+        <div role="status"></div>
+    </div>
+</div>

@@ -12,6 +12,7 @@ from n26.core.forms import HireFighterForm
 from n26.core.models import HireReceipt
 from n26.core.operations import NotEnoughCredits, Refusal, operation
 from n26.core.prices import PRICE_CEILING, BadPrice, price_floor, price_typed
+from n26.creation_counts import record_fighter
 from n26.library.staged import sees_staged
 
 
@@ -67,7 +68,7 @@ def resolve_offer(raw, offers, *, include_staged=False):
         if not include_staged:
             profiles = profiles.live()
         profile = (
-            profiles.select_related("built_ins")
+            profiles.select_related("built_ins", "profile_type")
             .prefetch_related("options__group", "options__default_set")
             .first()
         )
@@ -337,6 +338,7 @@ def change(gang, user, data, *, reviewed=False):
                 )
             except ValueError:
                 raise UnavailableHire("No such option") from None
+            record_fighter(user, miniature, profile)
             result.receipt = op.record_hire_receipt(
                 key, payload, miniature, profile.name
             )
