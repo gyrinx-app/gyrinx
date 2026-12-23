@@ -21,6 +21,8 @@ GOOGLE_CLOUD_PROJECT=your-project-id
 
 Use the [release pipeline](deployment.md) for deployment. The job uses `gyrinx.settings_release` with an unpooled database session. The provisioning script copies the database socket and name, administrator username and email, and only the three required secret references. Reconcile both templates when rotating references. The service uses `GYRINX_VERIFY_DATABASE=1` for a startup query. Reserve `GYRINX_SKIP_TASK_PROVISIONING=1` for isolated rehearsals.
 
+The production `gyrinx` service handles web requests and Pub/Sub tasks. Apply-mode releases set `AUDIENCE_WRITES_ENABLED=true` on that service. Before the first such deployment, verify that both the serving and previous revisions include `accounts.0006_reusable_audiences` and older workers have drained. Once writes start, roll back only to compatible revisions. Check the first hourly refresh at minute 17 UTC for imported creation facts, statistics and the `AudienceRefresh.refreshed_at` checkpoint.
+
 ### Bucket Setup Checklist
 
 1. Create bucket in europe-west2 with uniform access:

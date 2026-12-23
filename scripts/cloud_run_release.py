@@ -260,6 +260,9 @@ def run_release(service, job, region, build, commit, image, state, lock, flags):
         candidate_revision=revision,
     )
     require(serving(current()) == old, "Traffic changed during migration")
+    service_env = "GYRINX_VERIFY_DATABASE=1"
+    if service == "gyrinx" and state["mode"] == "apply":
+        service_env += ",AUDIENCE_WRITES_ENABLED=true"
     run(
         "services",
         "update",
@@ -268,7 +271,7 @@ def run_release(service, job, region, build, commit, image, state, lock, flags):
         "--no-traffic",
         "--tag=preflight",
         "--revision-suffix=" + suffix,
-        "--update-env-vars=GYRINX_VERIFY_DATABASE=1",
+        "--update-env-vars=" + service_env,
         *flags,
     )
     candidate = run("revisions", "describe", revision)

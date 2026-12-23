@@ -60,14 +60,19 @@ def test_lock_writes_are_conditional(monkeypatch):
 @pytest.mark.parametrize(
     "failure", ["migration", "digest", "ready", "cold", "traffic", "tags", None]
 )
-def test_release_sequence(monkeypatch, failure):
+@pytest.mark.parametrize(
+    "service, mode",
+    [("web", "check"), ("gyrinx", "apply"), ("web", "apply"), ("gyrinx", "check")],
+)
+def test_release_sequence(monkeypatch, failure, service, mode):
+    revision = service + "-b123"
     lock = Mock()
     phases = []
     lock.write.side_effect = lambda value: phases.append(value["phase"])
     image = "repo@sha256:abcd"
     state = {
         "revision": "old",
-        "mode": "check",
+        "mode": mode,
         "database": "app",
         "instance": "db",
         "job_account": "job",
@@ -87,7 +92,7 @@ def test_release_sequence(monkeypatch, failure):
                 "status": {
                     "traffic": [{"percent": 100, "revisionName": routes[0]}]
                     + (
-                        [{"tag": "preflight", "revisionName": "web-b123"}]
+                        [{"tag": "preflight", "revisionName": revision}]
                         if ("services", "update") in writes
                         and ("services", "update-traffic") not in writes
                         else []
@@ -111,7 +116,7 @@ def test_release_sequence(monkeypatch, failure):
         if action == "execute":
             assert "--wait" in args
             cmd = next(v for v in args if v.startswith("--args="))[7:].split(",")
-            assert "--mode=check" in cmd
+            assert "--mode=" + mode in cmd
             app = {
                 "args": cmd,
                 "image": image if failure != "digest" else "other",
@@ -126,11 +131,13 @@ def test_release_sequence(monkeypatch, failure):
                 "spec": {"template": {"spec": {"containers": [app]}}},
             }
         if action == "update-traffic":
-            assert "--to-revisions=web-b123=100" in args
+            assert f"--to-revisions={revision}=100" in args
             if failure != "traffic":
-                routes[0] = "web-b123"
+                routes[0] = revision
         else:
             assert "--image=" + image in args
+            enabled = kind == "services" and service == "gyrinx" and mode == "apply"
+            assert ("AUDIENCE_WRITES_ENABLED=true" in " ".join(args)) == enabled
             if kind == "services":
                 assert "--no-traffic" in args and "--tag=preflight" in args
 
@@ -141,7 +148,7 @@ def test_release_sequence(monkeypatch, failure):
 
     def deploy():
         release.run_release(
-            "web", "job", "region", "123", "sha", image, state, lock, []
+            service, "job", "region", "123", "sha", image, state, lock, []
         )
 
     if failure:
@@ -158,7 +165,7 @@ def test_release_sequence(monkeypatch, failure):
         deploy()
         assert phases[-1] == "idle"
         assert tags.call_count == 2
-        assert routes == ["web-b123"]
+        assert routes == [revision]
 
 
 def test_job_checks_execution_template_and_secret_bindings():
