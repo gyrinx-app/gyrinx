@@ -126,13 +126,14 @@ class ListQuerySet(models.QuerySet):
 
         return qs
 
-    def with_fighter_data(self, packs=None):
+    def with_fighter_data(self, packs=None, *, prefetch_list=True):
         """
         Prefetch related fighter data for each list.
 
         Args:
             packs: Optional queryset of CustomContentPack for pack-aware
                 skill/rule prefetching.
+            prefetch_list: Set to False to reuse this list on the fighter cards.
         """
         from n23.core.models.list.fighter import ListFighter
 
@@ -140,7 +141,7 @@ class ListQuerySet(models.QuerySet):
             Prefetch(
                 "listfighter_set",
                 queryset=ListFighter.objects.with_group_keys().with_related_data(
-                    packs=packs
+                    packs=packs, prefetch_list=prefetch_list
                 ),
             ),
         )
