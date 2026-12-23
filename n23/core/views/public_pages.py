@@ -5,7 +5,6 @@ import logging
 import os
 from datetime import timedelta
 
-from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.postgres.expressions import ArraySubquery
 from django.core import signing
@@ -63,6 +62,13 @@ def public_lists():
             campaign="campaign__modified",
             campaign_public="campaign__public",
             original="original_list__modified",
+            active_clones=Exists(
+                List.objects.filter(
+                    original_list_id=OuterRef("pk"),
+                    status=List.CAMPAIGN_MODE,
+                    campaign__status=Campaign.IN_PROGRESS,
+                )
+            ),
             packs=_pack_versions(subscribed_lists=OuterRef("pk")),
             action=Subquery(
                 ListAction.objects.filter(list_id=OuterRef("pk"))
@@ -181,6 +187,9 @@ class PublicDetailView(generic.DetailView):
     def get_live(self, request, *args, **kwargs):
         return super().get(request, *args, **kwargs)
 
+    def can_share(self, context):
+        return self.object.public and not self.object.archived
+
     def get(self, request, *args, **kwargs):
         pk = kwargs["id"]
         if (
@@ -190,7 +199,6 @@ class PublicDetailView(generic.DetailView):
             and not request.META.get("QUERY_STRING")
             and "Authorization" not in request.headers
             and not request.headers.get("HX-Request")
-            and timezone.get_current_timezone_name() == settings.TIME_ZONE
             and is_valid_uuid(str(pk))
             and request.path == reverse(self.view_name, args=[pk])
         ):
@@ -252,14 +260,15 @@ class PublicDetailView(generic.DetailView):
                     salt = _salt(cls.view_name, obj)
                     body = _read(obj, salt)
                 if body is None:
-                    return cls._build(obj, salt, warming)
+                    # These bodies use date-only fields and relative times.
+                    # Keep visitor-local clock times in the per-request layout.
+                    with timezone.override(None):
+                        return cls._build(obj, salt, warming)
         track("public_page_cache", view=cls.view_name, result="hit")
         return {"object": obj, cls.context_object_name: obj, "public_body": body}
 
     @classmethod
     def _build(cls, obj, salt, warming):
-        # Construct the entire context as a new visitor. Neither a view nor a
-        # template can accidentally read the initiating client's cookies.
         pk = str(obj.pk)
         guest = anonymous_request(reverse(cls.view_name, args=[pk]))
         view = cls(rendering_public=True, warming=warming)
@@ -272,11 +281,7 @@ class PublicDetailView(generic.DetailView):
         if not isinstance(response, TemplateResponse) or response.status_code != 200:
             return None
         context = response.context_data
-        if (
-            context.get("has_cloning_lists")
-            or not view.object.public
-            or view.object.archived
-        ):
+        if not view.can_share(context):
             return None
         body = render_to_string(f"{view.template_name}#detail", context, request=guest)
         if guest.META.get("CSRF_COOKIE_NEEDS_UPDATE") or "csrfmiddlewaretoken" in body:
@@ -317,16 +322,25 @@ def refresh_snapshots(view):
     )
     pages.filter(pk__in=obsolete).delete()
 
-    # Never render the whole catalogue, nor re-render during a burst of
-    # editing. Membership and other dependencies are still checked on read.
+    # Give edits two minutes to settle before selecting a page for refresh.
     changed = public.filter(
         modified__gt=OuterRef("modified"), modified__lt=now - timedelta(minutes=2)
     )
     recent = (
         pages.filter(Exists(changed), created__gte=now - RETENTION)
         .order_by("-modified")
-        .values_list("object_id", flat=True)[:REFRESH_LIMIT]
+        .values_list("pk", "object_id", "modified")[:REFRESH_LIMIT]
     )
-    with timezone.override(settings.TIME_ZONE):
-        for pk in recent:
-            view.public_context(pk, warming=True)
+    for row_id, pk, modified in recent:
+        try:
+            if view.public_context(pk, warming=True) is not None:
+                continue
+        except DatabaseError:
+            raise
+        except Exception:
+            # One malformed card must not prevent the rest of the batch
+            # or the next view's cleanup from running.
+            logger.exception("Failed to refresh public %s %s", view.view_name, pk)
+        # A skipped page can rejoin after a live visit. Never remove an
+        # entry replaced by a concurrent request.
+        pages.filter(pk=row_id, modified=modified).delete()

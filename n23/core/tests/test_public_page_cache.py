@@ -1,7 +1,7 @@
 """Signed-out detail pages reuse only the public body of a canonical request."""
 
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import date, timedelta
 from threading import Barrier
 from unittest.mock import patch
 
@@ -15,11 +15,19 @@ from django.utils import timezone
 from gyrinx.pages.models import PublicPageSnapshot
 from n23.content.models import ContentWeaponTrait
 from n23.core.models import List
+from n23.core.models.battle import Battle
+from n23.core.models.campaign import (
+    Campaign,
+    CampaignAction,
+    CampaignListResource,
+    CampaignResourceType,
+)
 from n23.core.models.invitation import CampaignInvitation
 from n23.core.models.list import ListFighterEquipmentAssignment
 from n23.core.models.pack import CustomContentPack
 from n23.core.tasks import refresh_public_pages
 from n23.core.views import public_pages
+from n23.core.views.campaign.views import CampaignDetailView
 from n23.core.views.list.views import ListDetailView
 from n23.core.views.public_pages import MAX_AGE, RETENTION
 
@@ -109,12 +117,101 @@ def test_canonical_body_matches_live_detail_and_query_variants_bypass(page):
             assert override.encode() in visitor.get(f"{url}?{override}").content
         else:
             visitor.get(f"{url}?group=0&sort=name")
-        visitor.cookies["gyrinx_tz"] = "Pacific/Auckland"
-        visitor.get(url)
     assert_bypassed(queries)
     assert not PublicPageSnapshot.objects.exists()
     assert Client().get(url).content.split() == live.content.split()
     assert Client().get(url).content.split() == live.content.split()
+
+
+def test_guest_timezone_cookie_and_geoip_share_the_same_body(page, user):
+    obj, url = page
+    if isinstance(obj, Campaign):
+        CampaignAction.objects.create(
+            campaign=obj, user=user, owner=user, description="Captured the bridge"
+        )
+        Battle.objects.create(
+            campaign=obj, owner=user, mission="Hold the line", date=date(2026, 1, 2)
+        )
+    first = Client()
+    first.cookies["gyrinx_tz"] = "Pacific/Auckland"
+    live = first.get(url, HTTP_HX_REQUEST="true")
+    if isinstance(obj, Campaign):
+        assert b"Jan 02, 2026" in live.content and b"ago" in live.content
+    assert first.get(url).content.split() == live.content.split()
+    assert PublicPageSnapshot.objects.count() == 1
+    second = Client()
+    other = second.get(
+        url, HTTP_X_TIMEZONE="America/Los_Angeles", HTTP_HX_REQUEST="true"
+    )
+    with CaptureQueriesContext(connection) as queries:
+        warm = second.get(url, HTTP_X_TIMEZONE="America/Los_Angeles")
+    assert warm.content.split() == other.content.split()
+    assert len(queries) <= 5
+
+
+def test_guest_cache_tracks_campaign_clone_status(make_list, campaign):
+    original = make_list("Original")
+    make_list(
+        "Clone", original_list=original, campaign=campaign, status=List.CAMPAIGN_MODE
+    )
+    url = reverse("core:list", args=[original.pk])
+    assert b"Active in Campaigns" in Client().get(url).content
+    Campaign.objects.filter(pk=campaign.pk).update(status=Campaign.POST_CAMPAIGN)
+    assert b"Active in Campaigns" not in Client().get(url).content
+
+
+def test_warmer_skips_missing_resources_and_guest_sees_repaired_amount(
+    campaign, make_list, user
+):
+    gang = make_list("The watch")
+    campaign.lists.add(gang)
+    resource_type = CampaignResourceType.objects.create(
+        campaign=campaign, name="Rations", default_amount=357, owner=user
+    )
+    resources = CampaignListResource.objects.filter(
+        campaign=campaign, resource_type=resource_type, list=gang
+    )
+    resources.delete()
+    assert CampaignDetailView.public_context(campaign.pk, warming=True) is None
+    assert not resources.exists()
+    assert not PublicPageSnapshot.objects.exists()
+    url = reverse("core:campaign", args=[campaign.pk])
+    repaired = Client().get(url)
+    assert resources.get().amount == 357
+    assert repaired.context["resource_lookup"][gang.pk][resource_type.pk].amount == 357
+    assert b"357" in Client().get(url).content
+
+
+def test_broken_render_does_not_prevent_other_refreshes_or_cleanup(
+    make_list, make_campaign, caplog
+):
+    broken = make_list("Broken")
+    ready = make_list("Ready")
+    obsolete = make_campaign("Obsolete")
+    for obj, route in ((broken, "list"), (ready, "list"), (obsolete, "campaign")):
+        Client().get(reverse(f"core:{route}", args=[obj.pk]))
+    before = timezone.now() - timedelta(minutes=10)
+    PublicPageSnapshot.objects.update(modified=before)
+    Campaign.objects.filter(pk=obsolete.pk).update(archived=True)
+    List.objects.filter(pk__in=[broken.pk, ready.pk]).update(
+        modified=before + timedelta(minutes=1)
+    )
+    build = ListDetailView._build
+
+    def render(obj, *args):
+        if obj.pk == broken.pk:
+            raise ValueError("Broken card")
+        return build(obj, *args)
+
+    with patch.object(ListDetailView, "_build", side_effect=DatabaseError):
+        with pytest.raises(DatabaseError):
+            refresh_public_pages.func()
+    with patch.object(ListDetailView, "_build", side_effect=render):
+        refresh_public_pages.func()
+    assert "Broken card" in caplog.text
+    assert PublicPageSnapshot.objects.get(object_id=ready.pk).modified > before
+    assert not PublicPageSnapshot.objects.filter(object_id=obsolete.pk).exists()
+    assert not PublicPageSnapshot.objects.filter(object_id=broken.pk).exists()
 
 
 @pytest.mark.parametrize("flag", ["public", "archived"])

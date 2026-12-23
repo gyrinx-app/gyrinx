@@ -164,6 +164,19 @@ class CampaignDetailView(PublicDetailView):
     view_name = "core:campaign"
     public_queryset = public_campaigns()
 
+    def can_share(self, context):
+        if not super().can_share(context) or context["has_cloning_lists"]:
+            return False
+        if not self.object.is_in_progress:
+            return True
+        # A background refresh must leave incomplete grids to a live visit,
+        # which can repair them before publishing the amounts.
+        required = len(context["resource_types"])
+        return all(
+            len(context["resource_lookup"].get(gang.pk, {})) == required
+            for gang in self.object.lists.all()
+        )
+
     def get_object(self, queryset=None):
         """
         Retrieve the :model:`core.Campaign` by its `id` with prefetched lists and admins.
@@ -285,11 +298,15 @@ class CampaignDetailView(PublicDetailView):
         # when its background clone task finishes (#1222).
         if campaign.is_in_progress and not self.warming:
             campaign_lists = campaign.active_lists()
-            ensure_campaign_list_resources(
+            created = ensure_campaign_list_resources(
                 campaign=campaign,
                 resource_types=context["resource_types"],
                 campaign_lists=campaign_lists,
             )
+            if created and self.rendering_public:
+                context["resource_types"] = get_campaign_resource_types_with_resources(
+                    campaign
+                )
 
         # Create a resource lookup dictionary for efficient template rendering
         # Structure: {list_id: {resource_type_id: resource}}
