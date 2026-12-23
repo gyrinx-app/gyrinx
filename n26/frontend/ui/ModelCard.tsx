@@ -13,6 +13,7 @@ import {
 import { useAnchoredPlacement, useDismiss } from "./anchoredPanel";
 import {
     Badge,
+    Button,
     ButtonLink,
     HelpPopover,
     Icon,
@@ -31,6 +32,7 @@ import {
 type StoredFacts = {
     id: string;
     renameHref: string;
+    ownerLabel?: string;
     status: string;
     statusLabel: string;
     statusColour: "ink" | "amber" | "red";
@@ -53,6 +55,27 @@ export function FoundingMark({ className = "size-4" }: { className?: string }) {
     );
 }
 export type ModelCardData = ModelPreviewProps & { stored: StoredFacts };
+
+export function ModelCardTools({ stored }: { stored: StoredFacts }) {
+    return (
+        <>
+            {stored.imageHref && <ModelPicture href={stored.imageHref} />}
+            {stored.modelCardsHref && (
+                <ButtonLink
+                    href={stored.modelCardsHref}
+                    variant="ghost"
+                    size="xs"
+                    className={cotton.modelCard.compactLink}
+                    aria-label="Model cards"
+                >
+                    <span className="n26-icon-only">
+                        <Icon name="layers" className="size-3.5" />
+                    </span>
+                </ButtonLink>
+            )}
+        </>
+    );
+}
 
 export function ModelPicture({ href }: { href: string }) {
     const id = useId();
@@ -271,6 +294,7 @@ export function ModelCard({
     ownerAction,
     statusAction,
     actions,
+    toolsInTabs = false,
     children,
     ...controls
 }: CardControls & {
@@ -279,6 +303,7 @@ export function ModelCard({
     ownerAction?: ReactNode;
     statusAction?: ReactNode;
     actions?: ReactNode;
+    toolsInTabs?: boolean;
     children?: ReactNode;
 }) {
     const stored = card.stored;
@@ -291,7 +316,27 @@ export function ModelCard({
                     id: stored.id ? `model-${stored.id}` : undefined,
                     label: label ?? `${card.name} model card`,
                     dead: stored.status === "dead",
-                    ownerAction,
+                    ownerAction:
+                        ownerAction ??
+                        (stored.ownerLabel && (
+                            <Tooltip
+                                size="sm"
+                                label={stored.ownerLabel}
+                                closeOnActivate={false}
+                            >
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="xs"
+                                    compact
+                                    aria-label={stored.ownerLabel}
+                                >
+                                    <span className="n26-icon-only">
+                                        <Icon name="cat" className="size-3.5" />
+                                    </span>
+                                </Button>
+                            </Tooltip>
+                        )),
                     renameAction: ownerAction == null && stored.renameHref && (
                         <ButtonLink
                             href={stored.renameHref}
@@ -318,24 +363,6 @@ export function ModelCard({
                     ),
                     figures: (
                         <>
-                            {!stored.statusHref && stored.statusLabel && (
-                                <Badge color={stored.statusColour}>
-                                    {stored.statusLabel}
-                                </Badge>
-                            )}
-                            {statusAction ??
-                                (stored.statusHref && (
-                                    <ModelStatusLink
-                                        id={
-                                            stored.id
-                                                ? `n26-status-${stored.id}`
-                                                : undefined
-                                        }
-                                        href={stored.statusHref}
-                                        label={stored.statusLabel}
-                                        colour={stored.statusColour}
-                                    />
-                                ))}
                             {stored.foundingBudget && (
                                 <>
                                     <Tooltip
@@ -424,27 +451,31 @@ export function ModelCard({
                         </>
                     ),
                     actions: (
-                        <div className="col-start-2 row-start-2 flex min-w-0 flex-wrap items-center justify-end">
-                            {stored.imageHref && (
-                                <ModelPicture href={stored.imageHref} />
+                        <div className={cotton.modelPreview.headerActions}>
+                            {!toolsInTabs && (
+                                <>
+                                    <ModelCardTools stored={stored} />
+                                    {actions}
+                                </>
                             )}
-                            {stored.modelCardsHref && (
-                                <ButtonLink
-                                    href={stored.modelCardsHref}
-                                    variant="ghost"
-                                    size="xs"
-                                    className={cotton.modelCard.compactLink}
-                                    aria-label="Model cards"
-                                >
-                                    <span className="n26-icon-only">
-                                        <Icon
-                                            name="layers"
-                                            className="size-3.5"
-                                        />
-                                    </span>
-                                </ButtonLink>
+                            {!stored.statusHref && stored.statusLabel && (
+                                <Badge color={stored.statusColour}>
+                                    {stored.statusLabel}
+                                </Badge>
                             )}
-                            {actions}
+                            {statusAction ??
+                                (stored.statusHref && (
+                                    <ModelStatusLink
+                                        id={
+                                            stored.id
+                                                ? `n26-status-${stored.id}`
+                                                : undefined
+                                        }
+                                        href={stored.statusHref}
+                                        label={stored.statusLabel}
+                                        colour={stored.statusColour}
+                                    />
+                                ))}
                         </div>
                     ),
                 }}
@@ -531,6 +562,8 @@ export function isModelCard(value: unknown): value is ModelCardData {
             "modelCardsHref",
             "personalAction",
         ]) &&
+        (stored.ownerLabel === undefined ||
+            typeof stored.ownerLabel === "string") &&
         [stored.renameHref, stored.statusHref, stored.modelCardsHref].every(
             sameOrigin,
         ) &&

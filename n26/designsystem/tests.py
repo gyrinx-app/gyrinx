@@ -1461,6 +1461,7 @@ class TestGalleryPageShell:
             "react",
             "react_ui",
             "print_lab",
+            "card_lab",
             "refinement_lab",
         ],
     )
@@ -1552,3 +1553,45 @@ class TestShellHireRedirect:
         response = reader.post(here, {"hire": hire})
         assert response.status_code == 302
         assert response["Location"] == here
+
+
+@pytest.mark.django_db
+def test_card_lab_requires_staff(client):
+    assert client.get(reverse("designsystem:card_lab")).status_code == 302
+    client.force_login(get_user_model().objects.create_user("player"))
+    assert client.get(reverse("designsystem:card_lab")).status_code == 302
+
+
+def test_card_lab_pairs_roster_and_print_examples(reader):
+    from n26.tests.fixtures import island_props
+
+    response = reader.get(reverse("designsystem:card_lab"))
+    cases = island_props(response.content, "card-lab")["cases"]
+    page = BeautifulSoup(response.content, "html.parser")
+    by_label = {example["label"]: example["selections"] for example in cases}
+    assert {"Dead", "Critical injury", "Pet", "Vehicle", "Veteran"} <= by_label.keys()
+    assert [s["owner"]["card"]["rating"] for s in by_label["Champion"]] == [
+        260,
+        205,
+        190,
+    ]
+    for selections in by_label.values():
+        for sample in selections:
+            card = sample["owner"]["card"]
+            assert sample["owner"]["menu"]
+            assert not sample["visitor"]["menu"]
+            assert not sample["visitor"]["editHref"]
+            paper = page.select_one(f"template#paper-{sample['key']}")
+            assert (
+                paper.select_one(".n26-print-card-title").get_text(
+                    strip=True, types=None
+                )
+                == card["name"]
+            )
+            assert (
+                paper.select_one(".n26-print-card-badge").get_text(
+                    strip=True, types=None
+                )
+                == f"{card['rating']}¢"
+            )
+            assert "Primary skill" not in paper.decode_contents()

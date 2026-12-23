@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
     ButtonLink,
     Icon,
@@ -8,7 +8,7 @@ import {
     Text,
     type ModelPreviewProps,
     type RichTextNode,
-} from "../../ui";
+} from "./index";
 
 type Prose = {
     written: boolean;
@@ -20,6 +20,7 @@ export type ModelCardTabsProps = {
     card: ModelPreviewProps;
     lore: Prose;
     notes: Prose;
+    actions?: ReactNode;
     initialPanel?: "card" | "lore" | "notes";
 };
 
@@ -63,6 +64,7 @@ export function ModelCardTabs({
     card,
     lore,
     notes,
+    actions,
     initialPanel = "card",
 }: ModelCardTabsProps) {
     const [selected, setSelected] = useState<string>(initialPanel);
@@ -71,9 +73,8 @@ export function ModelCardTabs({
         <div className="n26-model-card-panel-tabs">
             <Tabs
                 label={`${card.name} card panels`}
-                variant="segmented"
-                fill
-                size="sm"
+                variant="inset"
+                actions={actions}
                 value={selected}
                 onChange={setSelected}
                 tabs={[

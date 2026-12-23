@@ -21,6 +21,7 @@
 @source "../../../n23/core/templates/core/timezone_settings.html";
 
 @import "./print.css";
+@import "./card-lab.css";
 @import "./tactics.css";
 
 /* A busy control still owns the pointer and shows progress. Only an
@@ -1341,6 +1342,85 @@ dialog:modal {
     }
 }
 
+/* Keep short panel labels at the start and independent actions at the end. */
+.n26-inset-tabs {
+    container: inset-tabs / inline-size;
+    @apply flex items-stretch border-b border-box-border bg-ink-100 dark:bg-ink-800;
+}
+.n26-inset-list {
+    @apply flex items-stretch;
+}
+.n26-inset-tab,
+.n26-tab-actions :is(button, a:not([role], details *), summary) {
+    --focus-ring-offset: -2px;
+    @apply inline-flex min-h-8 min-w-7 cursor-pointer items-center justify-center gap-0 rounded-none border-0 bg-transparent px-1 py-1 text-xs font-medium whitespace-nowrap text-ink-700 dark:text-ink-200;
+    @apply hover:bg-ink-200 dark:hover:bg-ink-700;
+}
+.n26-inset-tab {
+    @apply relative px-1.5;
+}
+.n26-inset-tab > span[aria-hidden] {
+    @apply m-0 flex size-2.5 items-center justify-center;
+}
+.n26-inset-tab > span[aria-hidden] svg {
+    @apply size-3.5 shrink-0;
+}
+.n26-inset-tab[aria-selected="true"],
+.n26-inset-list input:checked + label {
+    @apply bg-white text-ink-950 dark:bg-surface dark:text-white;
+    box-shadow: inset 0 2px var(--color-accent);
+
+    /* Bridge the strip divider without changing tab height. */
+    &::after {
+        content: "";
+        position: absolute;
+        inset: 100% 0 auto;
+        height: 1px;
+        background-color: inherit;
+        pointer-events: none;
+    }
+}
+.n26-tab-actions {
+    @apply ms-auto flex items-stretch justify-end border-s border-box-border;
+}
+.n26-tab-actions :is(button, a:not([role], details *), summary) {
+    @apply h-full;
+}
+.n26-tab-actions :is([aria-haspopup="menu"], summary) svg {
+    /* Keep the menu trigger's hit area intact. */
+    scale: 0.85;
+}
+@container inset-tabs (width >= 22rem) {
+    .n26-model-card .n26-inset-tab {
+        @apply px-2.5;
+    }
+}
+@container inset-tabs (width < 20rem) {
+    .n26-inset-tab,
+    .n26-tab-actions :is(button, a:not([role], details *), summary) {
+        @apply min-w-6 px-0.5!;
+    }
+    .n26-inset-tab > span[aria-hidden] {
+        @apply w-2;
+    }
+}
+@container inset-tabs (width < 18rem) {
+    .n26-inset-tab > span[aria-hidden] {
+        @apply absolute top-0.5 end-0;
+    }
+    .n26-tab-actions :is([aria-haspopup="menu"], summary) svg:last-child {
+        display: none;
+    }
+}
+.n26-tab-actions [aria-expanded="true"] {
+    @apply bg-ink-200 dark:bg-ink-700;
+}
+@media (pointer: coarse) {
+    .n26-inset-tab,
+    .n26-tab-actions :is(button, a:not([role], details *), summary) {
+        @apply min-h-9;
+    }
+}
 .n26-card-tabs > div > div:first-child,
 .n26-model-card-panel-tabs > div:first-child {
     margin: 0;
@@ -1358,21 +1438,55 @@ dialog:modal {
     display: none;
 }
 
-.n26-model-card-fallback:has(> div:first-child > [value="card"]:checked)
+.n26-model-card-fallback:has(.n26-inset-list > [value="card"]:checked)
     > [data-panel="card"],
-.n26-model-card-fallback:has(> div:first-child > [value="lore"]:checked)
+.n26-model-card-fallback:has(.n26-inset-list > [value="lore"]:checked)
     > [data-panel="lore"],
-.n26-model-card-fallback:has(> div:first-child > [value="notes"]:checked)
+.n26-model-card-fallback:has(.n26-inset-list > [value="notes"]:checked)
     > [data-panel="notes"] {
     display: block;
 }
 
-.n26-model-card-fallback > div:first-child > input:checked + label {
-    @apply bg-white text-ink-950 shadow-sm dark:bg-ink-950 dark:text-ink-50;
+.n26-inset-list input:focus-visible + label {
+    @apply outline-2 -outline-offset-2 outline-accent;
 }
 
-.n26-model-card-fallback > div:first-child > input:focus-visible + label {
-    @apply outline-2 outline-offset-2 outline-accent;
+/* Fit the vertical fade to each header while keeping the pixels fixed. */
+@media screen {
+    .n26-model-header {
+        background-image: var(--n26-model-texture, url("./model-stripes.svg"));
+        background-size: 100% 100%;
+        background-repeat: no-repeat;
+    }
+    .n26-model-header .n26-model-profile {
+        @apply text-ink-700 dark:text-ink-200;
+    }
+}
+
+/* Keep the shared statline and print tables at their own density. */
+.n26-model-card .n26-model-details {
+    @apply gap-x-2 gap-y-1 px-2 py-2;
+}
+.n26-model-card .n26-model-weapons {
+    :is(th, td):first-child {
+        @apply px-2;
+    }
+    :is(th, td):not(:first-child) {
+        @apply px-1;
+    }
+    th:first-child,
+    td:first-child:not([colspan]) {
+        @apply py-1;
+    }
+    td[colspan]:first-child {
+        @apply pt-1;
+    }
+    td[colspan] {
+        @apply pb-0.5;
+    }
+    tbody > tr:last-child > td {
+        @apply pb-1;
+    }
 }
 
 /* Override the standalone section offset only inside a page with a

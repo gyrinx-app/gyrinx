@@ -232,11 +232,17 @@ class TestNamingAModelClone:
         ]
         assert props["breadcrumbs"][2]["href"] == props["cancelUrl"]
 
-    def test_the_gang_sheet_does_not_offer_model_clone(self, client, tester, gang, vex):
-        client.force_login(tester)
-        body = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
+    def test_only_the_owner_gets_model_clone_on_the_gang_sheet(
+        self, client, tester, gang, vex
+    ):
+        path = reverse("n26-gang", args=[gang.pk])
+        assert fighter_clone_url(vex) not in client.get(path).content.decode()
 
-        assert fighter_clone_url(vex) not in body
+        client.force_login(tester)
+        (member,) = island_props(client.get(path), "gang-sheet")["members"]
+        assert fighter_clone_url(vex) in [
+            item["href"] for item in member["menu"]["items"]
+        ]
 
     def test_reading_the_form_creates_nothing(self, client, tester, vex):
         client.force_login(tester)

@@ -1138,6 +1138,11 @@ def _by_slug() -> dict[str, Component]:
                 tag="c-ui.tabs",
                 template="tabs/index.html",
                 react_adapters=("Tabs",),
+                react_note=(
+                    "Use the inset variant for short panels within a card. Pass "
+                    "links and menus as actions to keep them beside the tabs and "
+                    "outside the panel selection and arrow-key order."
+                ),
                 summary=(
                     "In-page panels, with a tab bar generated from the panels "
                     "themselves."
@@ -2875,6 +2880,9 @@ def _by_slug() -> dict[str, Component]:
                     "ModelCardBody",
                     "ModelPreview",
                     "ModelPicture",
+                    "ModelCardTools",
+                    "SheetMember",
+                    "ModelCardTabs",
                     "ModelStatusLink",
                     "ChoiceDismiss",
                 ),

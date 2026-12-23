@@ -452,6 +452,27 @@ class TestRemovingThroughThePetsCard:
         gang.refresh_from_db()
         assert_reconciled(gang)
 
+    def test_unlimited_roster_refunds_share_the_purchase_queries(
+        self,
+        gang_type,
+        player,
+        mastiff_wargear,
+        make_profile,
+        django_assert_num_queries,
+    ):
+        from n26.core.departure import trade_point_refund_ids
+
+        gang = found_gang("Unlimited gang", gang_type, owner=player)
+        profile = make_profile("Handler")
+        for number in range(4):
+            handler = hire(gang, profile, f"Handler {number}")
+            assign(mastiff_wargear, miniature=handler, paid=0, trade_points=2)
+            with django_assert_num_queries(3):
+                eligible = trade_point_refund_ids(gang)
+            # Either removing the handler with its kit or removing the pet
+            # directly returns the points paid for the collar.
+            assert len(eligible) == 2 * (number + 1)
+
     @pytest.mark.parametrize("points", [0, 2])
     @pytest.mark.parametrize("in_stash", [False, True])
     def test_an_unlimited_gang_can_remove_the_purchase_and_refund_its_trade_points(
@@ -475,6 +496,13 @@ class TestRemovingThroughThePetsCard:
         assert edit.context["may_refund"] is bool(points)
         links = {item["href"] for item in fighter_edit_props(edit)["menu"]}
         assert (f"{url}?refund={pet.pk}" in links) is bool(points)
+        sheet = island_props(client.get(url).content.decode(), "gang-sheet")
+        menu_links = {
+            item["href"]
+            for member in sheet["members"]
+            for item in member["menu"]["items"]
+        }
+        assert (f"{url}?refund={pet.pk}" in menu_links) is bool(points)
         leaving = client.get(f"{url}?refund={pet.pk}").context["leaving"]
         assert leaving["kind"] == ("refund" if points else "delete")
         if points:
@@ -700,13 +728,14 @@ class TestThePetCardNamesItsOwner:
         body = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
         assert f'href="#model-{yolanda.pk}"' in body
 
-    def test_the_models_own_page_says_it_in_words(self, client, gang, bought):
+    def test_edit_keeps_the_owner_icon_by_the_name(self, client, gang, bought):
         client.force_login(gang.owner)
         url = reverse("n26-edit-fighter", args=[pet_of(gang).pk])
         body = client.get(url).content.decode()
 
-        assert "Owned by" in body
-        assert "Yolanda" in body
+        card = island_props(body, "fighter-edit")["card"]
+        assert card["stored"]["ownerLabel"] == "Owned by Yolanda"
+        assert not card["ownerLine"]
         assert 'href="#model-' not in body
 
     def test_a_pet_bought_into_the_stash_says_so(self, gang, mastiff_wargear):

@@ -2,6 +2,8 @@
 
 from dataclasses import asdict
 
+from django.urls import reverse
+
 from n26.core.model_preview import model_card_facts
 from n26.core.rows import PartKind, visible_parts
 
@@ -76,6 +78,9 @@ def model_card_props(card, *, rename_href, status_href, mode="edit"):
         "personalAction": card.personal_tp_action,
         "ratingOverride": card.rating_override,
     }
+    if mode == "edit" and card.owned_by:
+        data["stored"]["ownerLabel"] = data["ownerLine"]
+        data["ownerLine"] = ""
     return data
 
 
@@ -134,3 +139,32 @@ def model_card_body_props(card, *, mode="edit"):
         ):
             item_controls(source, accessory, mode=mode)
     return data
+
+
+def model_management_links(
+    model_id, gang_href, *, mark_href, ransom_href, may_clone, may_refund
+):
+    """Owner links open the existing editor or confirmation before any change."""
+    menu = []
+    if mark_href:
+        if ransom_href:
+            menu.append({"label": "Pay ransom…", "href": ransom_href})
+        menu.append({"label": "Mark as…", "href": mark_href})
+    if may_clone:
+        menu.append(
+            {
+                "label": "Clone model",
+                "href": reverse("n26-clone-fighter", args=[model_id]),
+            }
+        )
+    if may_refund:
+        menu.append({"label": "Refund", "href": f"{gang_href}?refund={model_id}"})
+    menu.append(
+        {
+            "label": "Delete",
+            "href": f"{gang_href}?delete={model_id}",
+            "tone": "danger",
+        }
+    )
+
+    return tuple(menu)

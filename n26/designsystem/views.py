@@ -33,7 +33,6 @@ def _base_context(page=None):
     return {
         "gallery_page": pages.PAGES[page] if page else None,
         "comparison_title": pages.COMPARISON.title,
-        "component_count": len(catalog.COMPONENTS),
         "kit_version": introspect.kit_version(),
     }
 
@@ -506,6 +505,15 @@ def react_model_preview(request):
             ],
             "stored_examples": stored_examples,
         },
+    )
+
+
+@staff_member_required
+def card_lab(request):
+    from .cardlab import examples
+
+    return render(
+        request, "designsystem/card_lab.html", _base_context("card_lab") | examples()
     )
 
 

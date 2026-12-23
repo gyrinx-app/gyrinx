@@ -1758,3 +1758,91 @@ def test_a_second_small_campaign_link_fails_even_with_linux_fonts(monkeypatch):
     result["violations"].append({"id": "target-size", "label": "Invite players"})
     with pytest.raises(AssertionError, match="Invite players"):
         check_workflow("campaign", "light", result)
+
+
+@pytest.mark.skipif(not CAPTURE, reason="requires the design browser and stylesheet")
+@pytest.mark.django_db(transaction=True)
+def test_card_lab_keeps_actions_inline_and_equipment_in_sync(live_server, client):
+    client.force_login(User.objects.create_user("lab-reader", is_staff=True))
+    cookie = settings.SESSION_COOKIE_NAME
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 375, "height": 812}, has_touch=True)
+        page.route("**/*", lambda route: local_asset(route, live_server.url))
+        page.context.add_cookies(
+            [
+                {
+                    "url": live_server.url,
+                    "name": cookie,
+                    "value": client.cookies[cookie].value,
+                }
+            ]
+        )
+        page.goto(live_server.url + reverse("designsystem:card_lab"))
+        current = page.locator(".n26-lab-grid > section").first
+        row = current.locator(".n26-inset-tabs")
+        stripes = page.get_by_role("checkbox", name="Pixel stripes")
+        header = current.locator(".n26-model-header-grid").locator("..")
+        expect(stripes).to_be_checked()
+        expect(header).not_to_have_css("background-image", "none")
+        stripes.uncheck()
+        expect(header).to_have_css("background-image", "none")
+        page.get_by_role("button", name="Reset", exact=True).first.click()
+        expect(stripes).to_be_checked()
+        expect(header).not_to_have_css("background-image", "none")
+        for width in (260, 290, 322, 358):
+            page.get_by_role("slider", name="Card width").fill(str(width))
+            expect(row).to_have_css("width", f"{width - 2}px")
+            assert row.evaluate(
+                "el => el.scrollWidth <= el.clientWidth + 1 && el.offsetHeight < 40"
+            )
+        current.get_by_role("tab", name="Notes").click()
+        expect(current.get_by_text("Keep the crew together.")).to_be_visible()
+        page.locator("#lab-model").select_option(label="Nyx · Champion")
+        page.get_by_role("slider", name="Card width").fill("260")
+        weapons = current.locator(".n26-model-weapons")
+        expect(weapons).to_have_css("width", "258px")
+        assert weapons.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        for kit, rating in (("Breach", 205), ("Light kit", 190)):
+            page.locator("#lab-kit").select_option(label=f"{kit} · {rating}¢")
+            expect(current).to_contain_text(f"{rating}¢")
+            expect(page.locator(".n26-print-card-badge")).to_have_text(f"{rating}¢")
+        page.locator("#lab-view").select_option(label="Logged out")
+        expect(current.get_by_role("button", name="More actions for")).to_have_count(0)
+        browser.close()
+
+
+@pytest.mark.skipif(not CAPTURE, reason="requires the design browser and stylesheet")
+@pytest.mark.django_db(transaction=True)
+def test_catalogue_remembers_desktop_collapse_without_hiding_mobile_navigation(
+    live_server, client
+):
+    client.force_login(User.objects.create_user("catalogue-reader", is_staff=True))
+    cookie = settings.SESSION_COOKIE_NAME
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 800})
+        page.route("**/*", lambda route: local_asset(route, live_server.url))
+        page.context.add_cookies(
+            [
+                {
+                    "url": live_server.url,
+                    "name": cookie,
+                    "value": client.cookies[cookie].value,
+                }
+            ]
+        )
+        page.goto(live_server.url + reverse("designsystem:index"))
+        page.get_by_role("button", name="Collapse sidebar").press("Enter")
+        expect(page.locator("#component-filter")).to_be_hidden()
+        page.goto(live_server.url + reverse("designsystem:card_lab"))
+        expand = page.get_by_role("button", name="Expand sidebar")
+        expect(expand).to_have_attribute("aria-expanded", "false")
+        page.set_viewport_size({"width": 375, "height": 800})
+        page.get_by_role("button", name="Open navigation").click()
+        expect(page.locator("#component-filter")).to_be_visible()
+        page.keyboard.press("Escape")
+        page.set_viewport_size({"width": 1280, "height": 800})
+        expand.click()
+        expect(page.locator("#component-filter")).to_be_visible()
+        browser.close()

@@ -40,33 +40,35 @@
             <aside id="catalogue"
                    popover="auto"
                    aria-label="Catalogue"
-                   class="fixed inset-y-0 left-0 z-40 m-0 h-dvh max-h-dvh w-72 max-w-full flex-col border-r border-box-border bg-surface text-inherit backdrop:bg-black/40 [&:popover-open]:flex lg:sticky lg:top-0 lg:flex lg:shrink-0">
-                <div class="flex items-center justify-between gap-2 border-b border-box-border px-5 py-4">
-                    <a href="{% url 'designsystem:index' %}" class="min-w-0 focus-ring">
-                        <c-n26.typography variant="small-emphasis">
-                            Design system
-                        </c-n26.typography>
-                        <c-n26.typography variant="caption" class="truncate">
-                            django-cotton-ui {{ kit_version }}
-                        </c-n26.typography>
-                    </a>
-                    <c-ui.mode-toggle storage_key="n26-theme" default="system" size="sm" />
-                    <button type="button"
-                            popovertarget="catalogue"
-                            popovertargetaction="hide"
-                            aria-label="Close navigation"
-                            class="rounded-control p-2 hover:bg-ink-500/10 focus-ring lg:hidden">
-                        <c-n26.icon name="x" class="size-5" />
-                    </button>
+                   class="fixed inset-y-0 left-0 z-40 m-0 h-dvh max-h-dvh w-72 max-w-full flex-col border-r border-box-border bg-surface text-inherit backdrop:bg-black/40 [&:popover-open]:flex lg:sticky lg:top-0 lg:flex lg:shrink-0 group/catalogue lg:has-[#catalogue-toggle_button[aria-expanded=false]]:w-16">
+                <div id="catalogue-content"
+                     class="flex min-h-0 flex-1 flex-col lg:group-has-[#catalogue-toggle_button[aria-expanded=false]]/catalogue:hidden">
+                    <div class="flex items-center justify-between gap-2 border-b border-box-border px-5 py-4">
+                        <a href="{% url 'designsystem:index' %}" class="min-w-0 focus-ring">
+                            <c-n26.typography variant="small-emphasis">
+                                Design system
+                            </c-n26.typography>
+                            <c-n26.typography variant="caption" class="truncate">
+                                django-cotton-ui {{ kit_version }}
+                            </c-n26.typography>
+                        </a>
+                        <c-ui.mode-toggle storage_key="n26-theme" default="system" size="sm" />
+                        <button type="button"
+                                popovertarget="catalogue"
+                                popovertargetaction="hide"
+                                aria-label="Close navigation"
+                                class="rounded-control p-2 hover:bg-ink-500/10 focus-ring lg:hidden">
+                            <c-n26.icon name="x" class="size-5" />
+                        </button>
+                    </div>
+                    {% gallery_nav as gallery_nav_ %}
+                    {% react_host "gallery-nav" gallery_nav_ class="flex min-h-0 flex-1 flex-col" %}
+                        {% include "designsystem/_navigation.html" with nav=gallery_nav_ %}
+                    {% endreact_host %}
                 </div>
-                {% gallery_nav as gallery_nav_ %}
-                {% react_host "gallery-nav" gallery_nav_ class="flex min-h-0 flex-1 flex-col" %}
-                    {% include "designsystem/_navigation.html" with nav=gallery_nav_ %}
-                {% endreact_host %}
-                <c-n26.typography variant="caption"
-                                  class="border-t border-box-border px-5 py-3 {% if not gallery_props %}lg:flex lg:min-h-14 lg:items-center lg:justify-end{% endif %}">
-                    {{ component_count }} entries
-                </c-n26.typography>
+                <div id="catalogue-toggle"
+                     class="mt-auto hidden min-h-14 items-center justify-end border-t border-box-border px-3 lg:has-[button]:flex {% if not gallery_props %}lg:has-[button[aria-expanded=false]]:mb-14{% endif %}">
+                </div>
             </aside>
             <div class="min-w-0 flex-1 [--n26-sticky-top:3.9375rem] lg:[--n26-sticky-top:0px]">
                 <header class="sticky top-0 z-30 flex items-center gap-3 border-b border-box-border bg-surface/80 px-5 py-3 backdrop-blur lg:hidden">

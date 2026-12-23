@@ -116,6 +116,22 @@ test("stored cards keep workflow links and hand dismissal to their owner", async
     expect(screen.queryByText("Lore")).toBeNull();
 });
 
+test("a pet keeps its owner tooltip and rename pencil beside its name in edit", async () => {
+    const stored = { ...card.stored, ownerLabel: "Owned by Nell" };
+    render(
+        <ModelCard
+            card={{ ...card, stored }}
+            csrfToken="fresh"
+            frozen={false}
+        />,
+    );
+    const name = screen.getByText("Vex");
+    const owner = within(name).getByRole("button", { name: "Owned by Nell" });
+    expect(within(name).getByRole("link", { name: "Rename Vex" })).toBeTruthy();
+    await userEvent.click(owner);
+    expect(screen.getByRole("tooltip").textContent).toBe("Owned by Nell");
+});
+
 test("the owner link replaces Rename without hiding the rating and skills actions", async () => {
     const stored = { ...card.stored, baseRatingHref: "/rating/" };
     render(
@@ -130,10 +146,16 @@ test("the owner link replaces Rename without hiding the rating and skills action
     const owner = screen.getByRole("link", { name: "Owned by Nell" });
     expect(owner.parentElement?.textContent).toContain("Vex");
     owner.focus();
-    await userEvent.tab();
-    expect(document.activeElement).toBe(
+    for (const control of [
+        screen.getByRole("button", { name: /4 TP/ }),
+        screen.getByRole("button", { name: "35¢" }),
+        screen.getByRole("link", { name: "Override Vex's base rating" }),
+        screen.getByRole("link", { name: "Model cards" }),
         screen.getByRole("link", { name: "Active" }),
-    );
+    ]) {
+        await userEvent.tab();
+        expect(document.activeElement).toBe(control);
+    }
     expect(
         screen
             .getByRole("link", { name: "Override Vex's base rating" })

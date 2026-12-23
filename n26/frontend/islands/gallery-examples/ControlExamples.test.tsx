@@ -1,3 +1,4 @@
+import Inset from "./tabs/30-inset";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
@@ -51,4 +52,23 @@ it("explains a removal at zero until a positive change is entered", async () => 
     await user.type(change, "4");
     expect(screen.queryByText(/The recorded value is 0/)).toBeNull();
     expect(screen.getByText("+4")).toBeTruthy();
+});
+
+it("keeps inset actions out of the tablist and its arrow key order", async () => {
+    const user = userEvent.setup();
+    render(<Inset />);
+    await user.click(screen.getByRole("tab", { name: "Notes" }));
+    await user.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(
+        screen.getByRole("tab", { name: "Card" }),
+    );
+    await user.tab();
+    expect(document.activeElement).toBe(
+        screen.getByRole("link", { name: "Show picture" }),
+    );
+    await user.click(
+        screen.getByRole("button", { name: "More actions for Vex" }),
+    );
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("tabpanel", { name: "Card" })).toBeTruthy();
 });

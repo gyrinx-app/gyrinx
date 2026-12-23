@@ -1023,6 +1023,9 @@ class ModelCard:
     #: Actions the roster flags: an earned use, an unfinished draft, or an
     #: affordable counter price. The gang view fills these for the owner only.
     action_names: tuple[str, ...] = ()
+    # Generated models cannot be cloned independently, even from the stash.
+    generated_member: bool = False
+    sheet_actions: tuple = ()
     #: Authored standing in each effective rank table. A roster supplies these
     #: in one batch; a standalone card derives its own without writing history.
     rank_summaries: tuple[RankSummary, ...] = ()
@@ -2764,6 +2767,7 @@ def build_model_card(
     )
     if budget is not None:
         rendered.personal_tp_action = budget.action_label
+    rendered.generated_member = cause is not None
     rendered.hire_time_state = hire_time_state
     if not open_lasting_effects:
         hide_open_lasting_effects(rendered)

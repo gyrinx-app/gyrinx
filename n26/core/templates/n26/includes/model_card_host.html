@@ -8,6 +8,7 @@ whose URL otherwise opens Edit.
      {% if redrawn %}hx-swap-oob="true"{% endif %}>
     <c-n26.model-card :card="card"
                       mode="edit"
+                      :owner_icon="card.owned_by"
                       :tabs="False"
                       :htmx="htmx"
                       status_href="{{ status_href }}"

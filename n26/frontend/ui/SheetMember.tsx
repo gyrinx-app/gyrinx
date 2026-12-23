@@ -1,16 +1,32 @@
 import { useContext, type MouseEvent } from "react";
 import {
+    ActionMenu,
+    type ActionMenuProps,
+    type ModelCardData,
+    type RichTextNode,
     ButtonLink,
     CardControlsContext,
     Icon,
     Link,
     ModelCard,
+    ModelCardTools,
     Text,
     Tooltip,
-} from "../../ui";
-import { StatusTrigger } from "../../ui/ModelCard";
+} from "./index";
+import { StatusTrigger } from "./ModelCard";
 import { ModelCardTabs, type ModelCardTabsProps } from "./ModelCardTabs";
-import type { Member } from "./sheet";
+type Writing = { written: boolean; content: RichTextNode[] };
+export type Member = {
+    card: ModelCardData;
+    ownerHref: string;
+    ownedBy: string | null;
+    editHref: string;
+    equipHref: string;
+    actions: string[];
+    menu: ActionMenuProps | null;
+    notes: Writing;
+    lore: Writing;
+};
 
 export type OpenLink = (event: MouseEvent<HTMLAnchorElement>) => void;
 
@@ -67,37 +83,14 @@ export function SheetMember({
                     />
                 ) : null
             }
-            actions={
-                <>
-                    {equipHref && (
-                        <ButtonLink
-                            size="xs"
-                            variant="ghost"
-                            compact
-                            href={equipHref}
-                        >
-                            Equip
-                        </ButtonLink>
-                    )}
-                    {editHref && (
-                        <ButtonLink
-                            size="xs"
-                            variant="ghost"
-                            compact
-                            href={editHref}
-                        >
-                            Edit
-                        </ButtonLink>
-                    )}
-                </>
-            }
+            toolsInTabs
         >
             {actions.length > 0 && (
                 <Link
                     href={editHref + "#actions"}
                     tone="current"
                     underline="none"
-                    className="flex items-center gap-2 border-b border-box-border bg-blue-50 px-4 py-2 hover:bg-blue-100/70 dark:bg-blue-950/20 dark:hover:bg-blue-950/35 [&>span]:flex [&>span]:min-w-0 [&>span]:flex-1 [&>span]:items-center [&>span]:gap-2"
+                    className="flex items-center gap-2 border-b border-box-border bg-blue-50 px-2 py-2 hover:bg-blue-100/70 dark:bg-blue-950/20 dark:hover:bg-blue-950/35 [&>span]:flex [&>span]:min-w-0 [&>span]:flex-1 [&>span]:items-center [&>span]:gap-2"
                     aria-label={`Actions available for ${card.name}: ${actions.join(", ")}`}
                 >
                     <Icon
@@ -125,6 +118,38 @@ export function SheetMember({
                 card={card}
                 notes={{ ...member.notes, editHref }}
                 lore={{ ...member.lore, editHref }}
+                actions={
+                    (card.stored.imageHref ||
+                        card.stored.modelCardsHref ||
+                        equipHref ||
+                        editHref ||
+                        member.menu) && (
+                        <>
+                            <ModelCardTools stored={card.stored} />
+                            {equipHref && (
+                                <ButtonLink
+                                    size="xs"
+                                    variant="ghost"
+                                    compact
+                                    href={equipHref}
+                                >
+                                    Equip
+                                </ButtonLink>
+                            )}
+                            {editHref && (
+                                <ButtonLink
+                                    size="xs"
+                                    variant="ghost"
+                                    compact
+                                    href={editHref}
+                                >
+                                    Edit
+                                </ButtonLink>
+                            )}
+                            {member.menu && <ActionMenu {...member.menu} />}
+                        </>
+                    )
+                }
                 initialPanel={initialPanel}
             />
         </ModelCard>

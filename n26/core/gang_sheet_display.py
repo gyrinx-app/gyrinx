@@ -25,7 +25,7 @@ def _writing(value):
     return {"written": bool(value), "content": rich_text_nodes(value)}
 
 
-def _member(member, *, yours, may_mark, sheet_url):
+def member_props(member, *, yours, may_mark, sheet_url):
     dead = member.status == Status.DEAD
     key = "ransom" if member.status == Status.RANSOMED else "status"
     data = model_card_props(
@@ -39,6 +39,14 @@ def _member(member, *, yours, may_mark, sheet_url):
         data["ownerLine"] = ""
     return {
         "card": data,
+        "menu": action_menu_props(
+            member.sheet_actions,
+            f"More actions for {member.name}",
+            trigger="inline-ellipsis",
+            align="end",
+        )
+        if yours and member.sheet_actions
+        else None,
         "ownerHref": member.owner_href,
         "ownedBy": member.owned_by,
         "editHref": reverse("n26-edit-fighter", args=[member.id]) if yours else "",
@@ -276,7 +284,9 @@ def sheet_props(request, context):
             for kind, lines in groupby(sorted(sheet.stash, key=by_kind), by_kind)
         ],
         "members": [
-            _member(member, yours=yours, may_mark=context["may_mark"], sheet_url=at)
+            member_props(
+                member, yours=yours, may_mark=context["may_mark"], sheet_url=at
+            )
             for member in [*sheet.models, *sheet.dead]
         ],
         "commands": {

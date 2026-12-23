@@ -29,12 +29,13 @@ status_hx needs the host in n26/includes/status_dialogs.html.
     actions=""
     name_action=""
     owner_href=""
+    owner_icon=""
     class=""
 />
 
 <c-ui.card padding="none" class="n26-model-card {% if card.status == 'dead' %}opacity-60 {% endif %}{{ class }}">
 
-    <div class="border-b border-box-border px-4 py-3"{% if card.id %} id="model-{{ card.id }}"{% endif %}>
+    <div class="n26-model-header border-b border-box-border px-2 py-1"{% if card.id %} id="model-{{ card.id }}"{% endif %}>
 
         <div class="n26-model-header-grid grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3">
 
@@ -43,17 +44,17 @@ status_hx needs the host in n26/includes/status_dialogs.html.
                 <div class="flow-root w-fit max-w-full font-semibold wrap-anywhere [&_.n26-edit-link]:float-end">
                     <span id="n26-model-name-{{ card.id }}">{% if name_action %}{{ name_action }}{% endif %}{{ card.name }}</span>
 
-                    {% if owner_href and card.owned_by %}
+                    {% if owner_icon or owner_href and card.owned_by %}
                         <c-ui.tooltip size="sm">
                             <c-ui.button size="xs"
                                          variant="ghost" :compact="True"
                                          href="{{ owner_href }}"
-                                         aria-label="Owned by {{ card.owned_by }}">
+                                         aria-label="{{ card.owner_line }}">
                                 <span class="n26-icon-only">
                                     <c-n26.icon name="cat" class="size-3" />
                                 </span>
                             </c-ui.button>
-                            <c-slot name="content">Owned by {{ card.owned_by }}</c-slot>
+                            <c-slot name="content">{{ card.owner_line }}</c-slot>
                         </c-ui.tooltip>
                     {% endif %}
                 </div>
@@ -61,7 +62,7 @@ status_hx needs the host in n26/includes/status_dialogs.html.
 
             <div class="col-start-1 row-start-2 min-w-0 self-center wrap-anywhere">
 
-                <div id="n26-model-profile-name-{{ card.id }}" class="text-sm text-muted">
+                <div id="n26-model-profile-name-{{ card.id }}" class="n26-model-profile text-xs text-muted">
                     {% if card.profile_name and card.profile_name != card.name %}{{ card.profile_name }}{% endif %}
                 </div>
 
@@ -77,26 +78,13 @@ status_hx needs the host in n26/includes/status_dialogs.html.
                     </div>
                 {% endif %}
 
-                {% if card.owner_line and not owner_href %}
+                {% if card.owner_line and not owner_href and not owner_icon %}
                     <div class="text-sm text-muted">{{ card.owner_line }}</div>
                 {% endif %}
             </div>
 
             <div class="contents">
                 <div class="col-start-2 row-start-1 flex min-w-0 items-baseline justify-end gap-1 whitespace-nowrap text-sm font-medium tabular-nums has-[.n26-edit-link]:items-center">
-
-                        {% if status_href %}
-                            {% model_status_props card status_href status_hx as status %}
-                            {% react_host "model-card-control" status class="contents" %}
-                                {% if card.status_label %}
-                                    <c-ui.badge size="sm" href="{{ status_href }}" color="{{ card.status_colour }}">{{ card.status_label }}</c-ui.badge>
-                                {% else %}
-                                    <c-ui.button size="xs" variant="ghost" :compact="True" href="{{ status_href }}" class="!text-muted !font-normal">Active</c-ui.button>
-                                {% endif %}
-                            {% endreact_host %}
-                        {% elif card.status_label %}
-                            <c-ui.badge size="sm" color="{{ card.status_colour }}">{{ card.status_label }}</c-ui.badge>
-                        {% endif %}
 
                         {% if card.founding_budget %}
                             <c-n26.model-card.mode when="gang edit">
@@ -114,44 +102,30 @@ status_hx needs the host in n26/includes/status_dialogs.html.
                     {% include "n26/includes/model_rating.html" with rating_id=card.id rating=card.rating rating_name=card.name rating_href=card.base_rating_href rating_override=card.rating_override rating_breakdown=card.rating_breakdown %}
                 </div>
 
-                {% if actions or card.image_url or card.model_cards_href %}
-
-                    <div class="col-start-2 row-start-2 flex min-w-0 flex-wrap items-center justify-end">
-                        {% if card.image_url %}
-                            {% model_picture_props card as picture %}
-                            {% react_host "model-card-control" picture class="contents" %}
-                                <c-ui.button size="xs" variant="ghost" :compact="True"
-                                             href="{{ card.image_url }}"
-                                             aria-label="Show this model's picture">
-                                    <span class="n26-icon-only">
-                                        <c-n26.icon name="image" class="size-3.5" />
-                                    </span>
-                                </c-ui.button>
-                            {% endreact_host %}
-                        {% endif %}
-                        {% if card.model_cards_href %}
-                            <c-ui.tooltip size="sm">
-                                <c-ui.button size="xs"
-                                             variant="ghost" :compact="True"
-                                             href="{{ card.model_cards_href }}"
-                                             aria-label="Model cards">
-                                    <span class="n26-icon-only">
-                                        <c-n26.icon name="layers" class="size-3.5" />
-                                    </span>
-                                </c-ui.button>
-                                <c-slot name="content">Model cards</c-slot>
-                            </c-ui.tooltip>
-                        {% endif %}
-                        {{ actions }}
-                    </div>
-                {% endif %}
+                <div class="col-start-2 row-start-2 flex min-w-0 flex-wrap items-center justify-end gap-x-1 self-center">
+                    {% if not sheet_panels %}
+                        {% include "n26/includes/model_tools.html" %}
+                    {% endif %}
+                    {% if status_href %}
+                        {% model_status_props card status_href status_hx as status %}
+                        {% react_host "model-card-control" status class="contents" %}
+                            {% if card.status_label %}
+                                <c-ui.badge size="sm" href="{{ status_href }}" color="{{ card.status_colour }}">{{ card.status_label }}</c-ui.badge>
+                            {% else %}
+                                <c-ui.button size="xs" variant="ghost" :compact="True" href="{{ status_href }}" class="!text-muted !font-normal">Active</c-ui.button>
+                            {% endif %}
+                        {% endreact_host %}
+                    {% elif card.status_label %}
+                        <c-ui.badge size="sm" color="{{ card.status_colour }}">{{ card.status_label }}</c-ui.badge>
+                    {% endif %}
+                </div>
             </div>
         </div>
     </div>
 
     {% if mode == 'gang' and card.action_names %}
         <a href="{% url 'n26-edit-fighter' card.id %}#actions"
-           class="flex items-center gap-2 border-b border-box-border bg-blue-50 px-4 py-2 text-sm text-ink-900 hover:bg-blue-100/70 focus-visible:outline-2 focus-visible:outline-offset-2 dark:bg-blue-950/20 dark:text-ink-100 dark:hover:bg-blue-950/35"
+           class="flex items-center gap-2 border-b border-box-border bg-blue-50 px-2 py-2 text-sm text-ink-900 hover:bg-blue-100/70 focus-visible:outline-2 focus-visible:outline-offset-2 dark:bg-blue-950/20 dark:text-ink-100 dark:hover:bg-blue-950/35"
            aria-label="Actions available for {{ card.name }}: {{ card.action_names|join:', ' }}">
             <c-n26.icon name="circle-fading-arrow-up" class="size-4 shrink-0 text-blue-600 dark:text-blue-400" />
             {% if card.action_names|length > 1 %}
@@ -166,21 +140,41 @@ status_hx needs the host in n26/includes/status_dialogs.html.
 
     {% if card.id and tabs and sheet_panels %}
             <div class="n26-model-card-fallback" data-member="{{ card.id }}">
-                <div class="grid grid-cols-3 gap-0 border-b border-box-border bg-ink-100 p-1 dark:bg-ink-800">
+                <div class="n26-inset-tabs">
+                    <div class="n26-inset-list">
                     {% model_card_fallback_labels card as fallback_labels %}
                     {% for panel in fallback_labels %}
                         <input id="model-{{ card.id }}-panel-{{ panel.id }}" name="model-{{ card.id }}-panel"
                                type="radio" value="{{ panel.id }}" class="sr-only" {% if forloop.first %}checked{% endif %}>
                         <label for="model-{{ card.id }}-panel-{{ panel.id }}"
-                               class="inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-control px-2.5 py-1 text-xs font-medium text-ink-500 dark:text-ink-400">
+                               class="n26-inset-tab">
                             {% if panel.written %}
-                                <svg viewBox="0 0 24 24" fill="currentColor" class="mr-2 size-4" aria-hidden="true">
+                                <span aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor">
                                     <circle cx="12" cy="12" r="4" />
-                                </svg>
+                                </svg></span>
                             {% endif %}
                             {{ panel.label }}
                         </label>
                     {% endfor %}
+                    </div>
+                    {% if actions or card.image_url or card.model_cards_href or card.sheet_actions %}
+                        <div class="n26-tab-actions">
+                            {% include "n26/includes/model_tools.html" %}
+                            {% if card.sheet_actions %}
+                                <details class="relative">
+                                    <summary class="list-none focus-ring" aria-label="More actions for {{ card.name }}">
+                                        <c-n26.icon name="ellipsis-vertical" class="size-4" />
+                                        <c-n26.icon name="chevron-down" class="size-3" />
+                                    </summary>
+                                    <div class="absolute end-0 z-10 grid w-44 rounded-control border border-box-border bg-white p-1 shadow-sm dark:bg-ink-900">
+                                        {% for item in card.sheet_actions %}
+                                            <c-ui.button size="sm" href="{{ item.href }}" variant="{% if item.tone == 'danger' %}text-danger{% else %}ghost{% endif %}">{{ item.label }}</c-ui.button>
+                                        {% endfor %}
+                                    </div>
+                                </details>
+                            {% endif %}
+                        </div>
+                    {% endif %}
                 </div>
                 <div data-panel="card">
                         <c-n26.model-card.body :card="card" mode="{{ mode }}" :htmx="htmx" />

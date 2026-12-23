@@ -6,6 +6,7 @@ import { useDetails } from "./useDetails";
 import {
     Card,
     SectionHeading,
+    SheetMember,
     SectionNav,
     Text,
     ActionLinks,
@@ -34,7 +35,6 @@ import { Notices } from "./Notices";
 import { CampaignBlock, Details } from "./Details";
 import { ChoiceHost } from "../../choices/useChoicePicker";
 import { useSheet } from "./useSheet";
-import { SheetMember } from "./SheetMember";
 import type { Sheet } from "./sheet";
 
 function Heading({ sheet, children }: { sheet: Sheet; children: ReactNode }) {

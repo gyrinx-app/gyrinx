@@ -2123,7 +2123,12 @@ export {
     type EquipmentChoice,
 } from "./Equipment";
 
-export { ModelCard, isModelCard, type ModelCardData } from "./ModelCard";
+export {
+    ModelCard,
+    ModelCardTools,
+    isModelCard,
+    type ModelCardData,
+} from "./ModelCard";
 export { ModelScreenTabs, type ModelScreenTab };
 
 export {
@@ -2177,3 +2182,5 @@ export {
 export { SelectionLinks } from "./FilterMenu";
 
 export { BulkSelection } from "./BulkSelection";
+export { SheetMember, type Member } from "./SheetMember";
+export { ModelCardTabs } from "./ModelCardTabs";
