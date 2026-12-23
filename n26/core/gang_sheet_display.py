@@ -25,7 +25,7 @@ def _writing(value):
     return {"written": bool(value), "content": rich_text_nodes(value)}
 
 
-def _member(member, *, yours, may_mark, sheet_url):
+def member_props(member, *, yours, may_mark, sheet_url):
     dead = member.status == Status.DEAD
     key = "ransom" if member.status == Status.RANSOMED else "status"
     data = model_card_props(
@@ -284,7 +284,9 @@ def sheet_props(request, context):
             for kind, lines in groupby(sorted(sheet.stash, key=by_kind), by_kind)
         ],
         "members": [
-            _member(member, yours=yours, may_mark=context["may_mark"], sheet_url=at)
+            member_props(
+                member, yours=yours, may_mark=context["may_mark"], sheet_url=at
+            )
             for member in [*sheet.models, *sheet.dead]
         ],
         "commands": {

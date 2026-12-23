@@ -1,6 +1,9 @@
 import { useContext, type MouseEvent } from "react";
 import {
     ActionMenu,
+    type ActionMenuProps,
+    type ModelCardData,
+    type RichTextNode,
     ButtonLink,
     CardControlsContext,
     Icon,
@@ -9,10 +12,21 @@ import {
     ModelCardTools,
     Text,
     Tooltip,
-} from "../../ui";
-import { StatusTrigger } from "../../ui/ModelCard";
+} from "./index";
+import { StatusTrigger } from "./ModelCard";
 import { ModelCardTabs, type ModelCardTabsProps } from "./ModelCardTabs";
-import type { Member } from "./sheet";
+type Writing = { written: boolean; content: RichTextNode[] };
+export type Member = {
+    card: ModelCardData;
+    ownerHref: string;
+    ownedBy: string | null;
+    editHref: string;
+    equipHref: string;
+    actions: string[];
+    menu: ActionMenuProps | null;
+    notes: Writing;
+    lore: Writing;
+};
 
 export type OpenLink = (event: MouseEvent<HTMLAnchorElement>) => void;
 

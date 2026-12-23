@@ -2881,6 +2881,8 @@ def _by_slug() -> dict[str, Component]:
                     "ModelPreview",
                     "ModelPicture",
                     "ModelCardTools",
+                    "SheetMember",
+                    "ModelCardTabs",
                     "ModelStatusLink",
                     "ChoiceDismiss",
                 ),

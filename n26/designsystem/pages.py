@@ -56,6 +56,11 @@ PAGES = {
         "Drag and drop",
         "Move groups and table rows with handles or the keyboard.",
     ),
+    "card_lab": GalleryPage(
+        "Card lab",
+        "Card lab",
+        "Compare the gang sheet, Louis’s prototype and the printed card. Sample actions stay on this page.",
+    ),
     "print_lab": GalleryPage(
         "Print lab",
         "Print lab",

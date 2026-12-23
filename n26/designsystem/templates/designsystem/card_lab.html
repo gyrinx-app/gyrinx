@@ -1,0 +1,10 @@
+{% extends "designsystem/page.html" %}
+{% load react static %}
+{% block page_content %}
+    {% for row in paper %}
+        <template id="paper-{{ row.key }}">
+            {% include "n26/includes/print_model.html" with include_notes=True %}
+        </template>
+    {% endfor %}
+    {% react_island "card-lab" lab %}
+{% endblock %}

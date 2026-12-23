@@ -57,6 +57,8 @@
                                 class="inline-flex py-1">{{ comparison_title }}</c-n26.link>
                 {% endif %}
                 {% if component.slug == "model-card" %}
+                    <c-n26.link href="{% url 'designsystem:card_lab' %}"
+                                class="inline-flex py-1">Open Card lab</c-n26.link>
                     <c-n26.link href="{% url 'designsystem:react_model_preview' %}"
                                 class="inline-flex py-1">Compare model previews</c-n26.link>
                 {% endif %}

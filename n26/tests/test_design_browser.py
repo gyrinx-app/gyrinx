@@ -1758,3 +1758,42 @@ def test_a_second_small_campaign_link_fails_even_with_linux_fonts(monkeypatch):
     result["violations"].append({"id": "target-size", "label": "Invite players"})
     with pytest.raises(AssertionError, match="Invite players"):
         check_workflow("campaign", "light", result)
+
+
+@pytest.mark.skipif(not CAPTURE, reason="requires the design browser and stylesheet")
+@pytest.mark.django_db(transaction=True)
+def test_card_lab_keeps_actions_inline_and_equipment_in_sync(live_server, client):
+    client.force_login(User.objects.create_user("lab-reader", is_staff=True))
+    cookie = settings.SESSION_COOKIE_NAME
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 375, "height": 812}, has_touch=True)
+        page.route("**/*", lambda route: local_asset(route, live_server.url))
+        page.context.add_cookies(
+            [
+                {
+                    "url": live_server.url,
+                    "name": cookie,
+                    "value": client.cookies[cookie].value,
+                }
+            ]
+        )
+        page.goto(live_server.url + reverse("designsystem:card_lab"))
+        current = page.locator(".n26-lab-grid > section").first
+        row = current.locator(".n26-inset-tabs")
+        for width in (260, 290, 322, 358):
+            page.get_by_role("slider", name="Card width").fill(str(width))
+            expect(row).to_have_css("width", f"{width - 2}px")
+            assert row.evaluate(
+                "el => el.scrollWidth <= el.clientWidth + 1 && el.offsetHeight < 40"
+            )
+        current.get_by_role("tab", name="Notes").click()
+        expect(current.get_by_text("Keep the crew together.")).to_be_visible()
+        page.locator("#lab-model").select_option(label="Nyx · Champion")
+        for kit, rating in (("Breach", 205), ("Light kit", 190)):
+            page.locator("#lab-kit").select_option(label=f"{kit} · {rating}¢")
+            expect(current).to_contain_text(f"{rating}¢")
+            expect(page.locator(".n26-print-card-badge")).to_have_text(f"{rating}¢")
+        page.locator("#lab-view").select_option(label="Logged out")
+        expect(current.get_by_role("button", name="More actions for")).to_have_count(0)
+        browser.close()

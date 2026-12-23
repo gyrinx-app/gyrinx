@@ -8,7 +8,7 @@ import {
     Text,
     type ModelPreviewProps,
     type RichTextNode,
-} from "../../ui";
+} from "./index";
 
 type Prose = {
     written: boolean;

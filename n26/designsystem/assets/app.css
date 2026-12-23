@@ -21,6 +21,7 @@
 @source "../../../n23/core/templates/core/timezone_settings.html";
 
 @import "./print.css";
+@import "./card-lab.css";
 @import "./tactics.css";
 
 /* A busy control still owns the pointer and shows progress. Only an

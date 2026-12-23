@@ -125,60 +125,7 @@
             <c-n26.print.grid columns="{{ grid_columns|default:2 }}" gutter="4mm">
                 {% for row in rows %}
                     {% if row.card %}
-                        <c-n26.print.card title="{{ row.card.name }}"
-                                          subtitle="{{ row.subtitle }}"
-                                          badge="{{ row.card.rating }}¢">
-                            {% if include_notes %}
-                                {% comment %}
-                                Group notes, picture and writing space in one optional
-                                footer. Lore is excluded from the print.
-                                {% endcomment %}
-                                <c-slot name="foot">
-                                    <div class="n26-print-foot">
-                                        <div class="n26-print-foot-fields">
-                                            {% if row.card.notes %}
-                                                <div class="n26-print-notes">
-                                                    <div class="n26-print-label">Notes</div>
-                                                    <div class="n26-print-notes-body">{{ row.card.notes|safe_rich_text }}</div>
-                                                </div>
-                                            {% endif %}
-                                            <c-n26.print.field height="10mm"
-                                                               label="{% if not row.card.notes %}Notes{% endif %}" />
-                                        </div>
-                                        {% if row.card.image_url %}
-                                            <div class="n26-print-photo">
-                                                <img src="{{ row.card.image_url }}"
-                                                     alt="A picture of {{ row.card.name }}">
-                                            </div>
-                                        {% endif %}
-                                    </div>
-                                </c-slot>
-                            {% endif %}
-                            <c-n26.print.statline :statline="row.card.statline"
-                                                  type_line="{{ row.card.type_line }}"
-                                                  xp="{{ row.card.xp_display }}"
-                                                  class="n26-print-bleed" />
-                            {% if row.card.weapons %}
-                                <c-n26.print.weapons :card="row.card" />
-                            {% endif %}
-                            <c-n26.print.columns class="n26-print-mt">
-                                {% for column in row.columns %}
-                                    <c-n26.print.column>
-                                        {% for group in column %}
-                                            <c-n26.print.entry label="{{ group.label }}">
-                                                {% include "n26/includes/print_row_parts.html" %}
-                                            </c-n26.print.entry>
-                                        {% endfor %}
-                                    </c-n26.print.column>
-                                {% endfor %}
-                            </c-n26.print.columns>
-                            {% if row.missing_equipment %}
-                                <p class="n26-print-mt">Some saved equipment is no longer on this model. It is not shown on the card.</p>
-                            {% endif %}
-                            {% if row.member.eligibility_override %}
-                                <p class="n26-print-mt">Selected with an availability override.</p>
-                            {% endif %}
-                        </c-n26.print.card>
+                        {% include "n26/includes/print_model.html" %}
                     {% else %}
                         <c-n26.print.card title="{{ row.member.miniature_name }}" subtitle="{{ row.subtitle }}">
                             This model is no longer on the roster.

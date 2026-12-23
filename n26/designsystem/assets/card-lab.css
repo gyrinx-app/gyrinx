@@ -1,0 +1,107 @@
+/* Only the staff comparison page mounts these reference styles. */
+.n26-lab-grid {
+    display: grid;
+    align-items: start;
+    gap: 1rem;
+    width: max-content;
+    margin-inline: auto;
+}
+.n26-lab-grid > section {
+    min-width: 0;
+}
+[data-square="true"]
+    .n26-lab-grid
+    :is(.n26-model-card, .n26-inset-tab, .n26-card-reference) {
+    border-radius: 0 !important;
+    corner-shape: round !important;
+}
+.n26-card-reference {
+    --plate: black;
+    --paper:
+        linear-gradient(#ffffffd9, #ffffffd9),
+        url("./print/tactics-paper.jpg") center / cover;
+    @apply border border-ink-400;
+    background: var(--paper);
+    & > header {
+        position: relative;
+        background: var(--plate);
+        color: white;
+        margin-block: 6px;
+    }
+    & > header::after {
+        content: "";
+        position: absolute;
+        inset: calc(100% - 2px) 0 auto;
+        height: 7px;
+        clip-path: var(--tear);
+        background: var(--plate);
+    }
+    .gang-name-copy {
+        position: relative;
+        min-width: 0;
+        margin: 0 12px;
+    }
+    h2 {
+        font-weight: 650;
+        font-size: 18px;
+        line-height: 22px;
+    }
+    .gang-name-line {
+        display: flex;
+        align-items: center;
+        min-width: 0;
+    }
+    .gang-name-part {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+    .gang-name-copy[data-wrapped="true"] {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        padding-top: 22px;
+        h2 {
+            display: contents;
+        }
+        .gang-name-line:first-child {
+            position: absolute;
+            inset: 0 0 auto;
+        }
+        .gang-name-continuation {
+            max-width: calc(100% - var(--name-profile-reserve));
+        }
+    }
+    .n26-inset-tabs {
+        @apply bg-ink-700 pt-1;
+    }
+    .n26-inset-tab,
+    .n26-tab-actions :is(button, a:not([role])) {
+        color: white;
+    }
+    .n26-inset-tab[aria-selected="true"] {
+        color: var(--reference-colour);
+        background: var(--paper);
+        box-shadow: none;
+    }
+    .n26-model-card-panel-tabs > [role="tabpanel"] > dl {
+        @apply text-sm;
+    }
+    table[aria-label="Weapons"] :is(th, td) {
+        @apply border border-box-border;
+    }
+}
+.dark .n26-card-reference {
+    --plate: color-mix(
+        in srgb,
+        var(--reference-colour) 33%,
+        var(--color-surface)
+    );
+    --paper: var(--color-surface);
+}
+@supports (corner-shape: bevel) {
+    .n26-card-reference {
+        corner-shape: bevel;
+        border-radius: 0 1rem 1rem 0;
+    }
+}

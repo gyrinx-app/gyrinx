@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { CardControlsContext } from "../../ui";
-import { ModelCardTabs, type ModelCardTabsProps } from "./ModelCardTabs";
+import { ModelCardTabs, type ModelCardTabsProps } from "../../ui/ModelCardTabs";
 import { initialPanels } from "./entry";
 
 const props: ModelCardTabsProps = {

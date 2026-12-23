@@ -510,6 +510,15 @@ def react_model_preview(request):
 
 
 @staff_member_required
+def card_lab(request):
+    from .cardlab import examples
+
+    return render(
+        request, "designsystem/card_lab.html", _base_context("card_lab") | examples()
+    )
+
+
+@staff_member_required
 def print_lab(request):
     options = printlab.Options.from_request(request)
     return render(

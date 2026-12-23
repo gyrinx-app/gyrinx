@@ -5,9 +5,8 @@ import {
     type ActionMenuProps,
     type CountedName,
     type GangFiguresData,
-    type ModelCardData,
+    type Member,
     type QuickSwitcherProps,
-    type RichTextNode,
     type SvgNode,
     type UserLink,
 } from "../../ui";
@@ -16,18 +15,7 @@ import type { CardChoiceControl } from "../../ui/ModelPreview";
 import type { StatusDialogData } from "../../ui/StatusDialog";
 import type { IncomeTooltipProps } from "../../ui/IncomeTooltip";
 
-type Writing = { written: boolean; content: RichTextNode[] };
-export type Member = {
-    card: ModelCardData;
-    ownerHref: string;
-    ownedBy: string | null;
-    editHref: string;
-    equipHref: string;
-    actions: string[];
-    menu: ActionMenuProps | null;
-    notes: Writing;
-    lore: Writing;
-};
+export type { Member } from "../../ui";
 export type SheetChoice = {
     kind: "choice";
     control: CardChoiceControl;
