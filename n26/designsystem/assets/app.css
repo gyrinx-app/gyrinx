@@ -1402,14 +1402,6 @@ dialog:modal {
         @apply min-h-9;
     }
 }
-@supports (corner-shape: bevel) {
-    .n26-inset-tab[aria-selected="true"],
-    .n26-inset-list input:checked + label {
-        corner-shape: bevel;
-        border-start-end-radius: 0.4rem;
-    }
-}
-
 .n26-card-tabs > div > div:first-child,
 .n26-model-card-panel-tabs > div:first-child {
     margin: 0;
@@ -1450,11 +1442,31 @@ dialog:modal {
     .n26-model-header-grid > .row-start-2 {
         @apply col-span-full;
     }
-    @supports (corner-shape: bevel) {
-        corner-shape: bevel;
-        border-radius: 0;
-        border-start-start-radius: 0.625rem;
-        border-end-end-radius: 0.625rem;
+}
+
+/* Keep the shared statline and print tables at their own density. */
+.n26-model-card .n26-model-details {
+    @apply gap-x-2 gap-y-1 px-2 py-2;
+}
+.n26-model-card .n26-model-weapons {
+    :is(th, td):first-child {
+        @apply px-2;
+    }
+    :is(th, td):not(:first-child) {
+        @apply px-1;
+    }
+    th:first-child,
+    td:first-child:not([colspan]) {
+        @apply py-1;
+    }
+    td[colspan]:first-child {
+        @apply pt-1;
+    }
+    td[colspan] {
+        @apply pb-0.5;
+    }
+    tbody > tr:last-child > td {
+        @apply pb-1;
     }
 }
 

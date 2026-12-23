@@ -137,8 +137,7 @@ export function CardLab({ cases, colours }: CardLabProps) {
         [status, mark] = useState(""),
         [colour, tint] = useState("sky");
     const [picture, show] = useState(true),
-        [notes, write] = useState(true),
-        [square, flatten] = useState(false);
+        [notes, write] = useState(true);
     const [stack, arrange] = useState(window.innerWidth < 900),
         [size, resize] = useState(0),
         [room, measure] = useState(1080);
@@ -191,7 +190,6 @@ export function CardLab({ cases, colours }: CardLabProps) {
         resize(0);
         arrange(window.innerWidth < 900);
         write(true);
-        flatten(false);
         tint("sky");
     }
     const controls = {
@@ -335,13 +333,6 @@ export function CardLab({ cases, colours }: CardLabProps) {
                     />{" "}
                     Portrait
                 </label>
-                <label>
-                    <Checkbox
-                        checked={square}
-                        onChange={(e) => flatten(e.target.checked)}
-                    />{" "}
-                    Force square corners
-                </label>
                 {!reader && (
                     <label>
                         <Checkbox
@@ -372,7 +363,6 @@ export function CardLab({ cases, colours }: CardLabProps) {
             <div
                 ref={stage}
                 className="overflow-x-auto pb-4"
-                data-square={square || !CSS.supports("corner-shape", "bevel")}
                 onSubmitCapture={(e) => e.preventDefault()}
                 onClick={(e) => {
                     const link = (e.target as Element).closest("a");

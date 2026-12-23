@@ -9,12 +9,6 @@
 .n26-lab-grid > section {
     min-width: 0;
 }
-[data-square="true"]
-    .n26-lab-grid
-    :is(.n26-model-card, .n26-inset-tab, .n26-card-reference) {
-    border-radius: 0 !important;
-    corner-shape: round !important;
-}
 .n26-card-reference {
     --plate: black;
     --paper:
@@ -98,10 +92,4 @@
         var(--color-surface)
     );
     --paper: var(--color-surface);
-}
-@supports (corner-shape: bevel) {
-    .n26-card-reference {
-        corner-shape: bevel;
-        border-radius: 0 1rem 1rem 0;
-    }
 }

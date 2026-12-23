@@ -1790,6 +1790,10 @@ def test_card_lab_keeps_actions_inline_and_equipment_in_sync(live_server, client
         current.get_by_role("tab", name="Notes").click()
         expect(current.get_by_text("Keep the crew together.")).to_be_visible()
         page.locator("#lab-model").select_option(label="Nyx · Champion")
+        page.get_by_role("slider", name="Card width").fill("260")
+        weapons = current.locator(".n26-model-weapons")
+        expect(weapons).to_have_css("width", "258px")
+        assert weapons.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
         for kit, rating in (("Breach", 205), ("Light kit", 190)):
             page.locator("#lab-kit").select_option(label=f"{kit} · {rating}¢")
             expect(current).to_contain_text(f"{rating}¢")
