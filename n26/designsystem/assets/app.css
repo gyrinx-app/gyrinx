@@ -1451,6 +1451,18 @@ dialog:modal {
     @apply outline-2 -outline-offset-2 outline-accent;
 }
 
+/* Fit the vertical fade to each header while keeping the pixels fixed. */
+@media screen {
+    .n26-model-header {
+        background-image: var(--n26-model-texture, url("./model-stripes.svg"));
+        background-size: 100% 100%;
+        background-repeat: no-repeat;
+    }
+    .n26-model-header .n26-model-profile {
+        @apply text-ink-700 dark:text-ink-200;
+    }
+}
+
 /* Keep the shared statline and print tables at their own density. */
 .n26-model-card .n26-model-details {
     @apply gap-x-2 gap-y-1 px-2 py-2;

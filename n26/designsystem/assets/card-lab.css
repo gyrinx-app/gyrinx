@@ -94,16 +94,6 @@
     --paper: var(--color-surface);
 }
 
-/* Scale the dither envelope with the header while keeping the pixels fixed. */
-.n26-lab-grid[data-pixel-stripes="true"]
-    .n26-model-card
-    > :has(> .n26-model-header-grid) {
-    background-image: url("./card-lab/stripes.svg");
-    background-size: 100% 100%;
-    background-repeat: no-repeat;
-}
-.n26-lab-grid[data-pixel-stripes="true"]
-    .n26-model-header-grid
-    .n26-model-profile {
-    @apply text-ink-700 dark:text-ink-200;
+.n26-lab-grid[data-pixel-stripes="false"] {
+    --n26-model-texture: none;
 }

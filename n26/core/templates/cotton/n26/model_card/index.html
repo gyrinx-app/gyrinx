@@ -35,7 +35,7 @@ status_hx needs the host in n26/includes/status_dialogs.html.
 
 <c-ui.card padding="none" class="n26-model-card {% if card.status == 'dead' %}opacity-60 {% endif %}{{ class }}">
 
-    <div class="border-b border-box-border px-2 py-1"{% if card.id %} id="model-{{ card.id }}"{% endif %}>
+    <div class="n26-model-header border-b border-box-border px-2 py-1"{% if card.id %} id="model-{{ card.id }}"{% endif %}>
 
         <div class="n26-model-header-grid grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3">
 
