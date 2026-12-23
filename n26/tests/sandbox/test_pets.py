@@ -700,13 +700,14 @@ class TestThePetCardNamesItsOwner:
         body = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
         assert f'href="#model-{yolanda.pk}"' in body
 
-    def test_the_models_own_page_says_it_in_words(self, client, gang, bought):
+    def test_edit_keeps_the_owner_icon_by_the_name(self, client, gang, bought):
         client.force_login(gang.owner)
         url = reverse("n26-edit-fighter", args=[pet_of(gang).pk])
         body = client.get(url).content.decode()
 
-        assert "Owned by" in body
-        assert "Yolanda" in body
+        card = island_props(body, "fighter-edit")["card"]
+        assert card["stored"]["ownerLabel"] == "Owned by Yolanda"
+        assert not card["ownerLine"]
         assert 'href="#model-' not in body
 
     def test_a_pet_bought_into_the_stash_says_so(self, gang, mastiff_wargear):

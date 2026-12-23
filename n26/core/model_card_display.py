@@ -78,6 +78,9 @@ def model_card_props(card, *, rename_href, status_href, mode="edit"):
         "personalAction": card.personal_tp_action,
         "ratingOverride": card.rating_override,
     }
+    if mode == "edit" and card.owned_by:
+        data["stored"]["ownerLabel"] = data["ownerLine"]
+        data["ownerLine"] = ""
     return data
 
 

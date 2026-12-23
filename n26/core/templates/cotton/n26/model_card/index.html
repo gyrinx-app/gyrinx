@@ -29,12 +29,13 @@ status_hx needs the host in n26/includes/status_dialogs.html.
     actions=""
     name_action=""
     owner_href=""
+    owner_icon=""
     class=""
 />
 
 <c-ui.card padding="none" class="n26-model-card {% if card.status == 'dead' %}opacity-60 {% endif %}{{ class }}">
 
-    <div class="border-b border-box-border px-2 py-3"{% if card.id %} id="model-{{ card.id }}"{% endif %}>
+    <div class="border-b border-box-border px-2 py-1"{% if card.id %} id="model-{{ card.id }}"{% endif %}>
 
         <div class="n26-model-header-grid grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3">
 
@@ -43,17 +44,17 @@ status_hx needs the host in n26/includes/status_dialogs.html.
                 <div class="flow-root w-fit max-w-full font-semibold wrap-anywhere [&_.n26-edit-link]:float-end">
                     <span id="n26-model-name-{{ card.id }}">{% if name_action %}{{ name_action }}{% endif %}{{ card.name }}</span>
 
-                    {% if owner_href and card.owned_by %}
+                    {% if owner_icon or owner_href and card.owned_by %}
                         <c-ui.tooltip size="sm">
                             <c-ui.button size="xs"
                                          variant="ghost" :compact="True"
                                          href="{{ owner_href }}"
-                                         aria-label="Owned by {{ card.owned_by }}">
+                                         aria-label="{{ card.owner_line }}">
                                 <span class="n26-icon-only">
                                     <c-n26.icon name="cat" class="size-3" />
                                 </span>
                             </c-ui.button>
-                            <c-slot name="content">Owned by {{ card.owned_by }}</c-slot>
+                            <c-slot name="content">{{ card.owner_line }}</c-slot>
                         </c-ui.tooltip>
                     {% endif %}
                 </div>
@@ -77,7 +78,7 @@ status_hx needs the host in n26/includes/status_dialogs.html.
                     </div>
                 {% endif %}
 
-                {% if card.owner_line and not owner_href %}
+                {% if card.owner_line and not owner_href and not owner_icon %}
                     <div class="text-sm text-muted">{{ card.owner_line }}</div>
                 {% endif %}
             </div>

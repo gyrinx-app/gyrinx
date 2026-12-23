@@ -13,6 +13,7 @@ import {
 import { useAnchoredPlacement, useDismiss } from "./anchoredPanel";
 import {
     Badge,
+    Button,
     ButtonLink,
     HelpPopover,
     Icon,
@@ -31,6 +32,7 @@ import {
 type StoredFacts = {
     id: string;
     renameHref: string;
+    ownerLabel?: string;
     status: string;
     statusLabel: string;
     statusColour: "ink" | "amber" | "red";
@@ -314,7 +316,27 @@ export function ModelCard({
                     id: stored.id ? `model-${stored.id}` : undefined,
                     label: label ?? `${card.name} model card`,
                     dead: stored.status === "dead",
-                    ownerAction,
+                    ownerAction:
+                        ownerAction ??
+                        (stored.ownerLabel && (
+                            <Tooltip
+                                size="sm"
+                                label={stored.ownerLabel}
+                                closeOnActivate={false}
+                            >
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="xs"
+                                    compact
+                                    aria-label={stored.ownerLabel}
+                                >
+                                    <span className="n26-icon-only">
+                                        <Icon name="cat" className="size-3.5" />
+                                    </span>
+                                </Button>
+                            </Tooltip>
+                        )),
                     renameAction: ownerAction == null && stored.renameHref && (
                         <ButtonLink
                             href={stored.renameHref}
@@ -540,6 +562,8 @@ export function isModelCard(value: unknown): value is ModelCardData {
             "modelCardsHref",
             "personalAction",
         ]) &&
+        (stored.ownerLabel === undefined ||
+            typeof stored.ownerLabel === "string") &&
         [stored.renameHref, stored.statusHref, stored.modelCardsHref].every(
             sameOrigin,
         ) &&
