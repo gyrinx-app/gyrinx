@@ -38,6 +38,7 @@ from n26.library.forms import (
     statline_form_for,
     suggestion_form_for,
 )
+from n26.library.models import ProfileType
 from n26.library.models.assignable import Assignable, Family
 from n26.library.references import carrying_models as _assignable_models
 from n26.library.references import forward_relations as _forward_relations
@@ -953,6 +954,11 @@ def _has_detail(kind):
 MAX_CHIPS = 20
 
 
+def _modifier_carriers():
+    """Types contribute modifiers through profiles without being assignable."""
+    return [*_assignable_models(), ProfileType]
+
+
 def _carrier_counts(modifiers):
     """Count carriers by modifier primary key with one query per carrier kind.
 
@@ -962,7 +968,7 @@ def _carrier_counts(modifiers):
     pks = [modifier.pk for modifier in modifiers]
     if not pks:
         return counts
-    for model in _assignable_models():
+    for model in _modifier_carriers():
         counts.update(
             model.objects.filter(modifiers__in=pks).values_list("modifiers", flat=True)
         )
@@ -1021,9 +1027,9 @@ def _named_row(row, model, slugs):
 
 def _carriers(modifier):
     """Return named, linked carriers with one query per content kind."""
-    slugs = _kind_slugs()
+    slugs = {**_kind_slugs(), ProfileType: "profile-type"}
     found = []
-    for model in _assignable_models():
+    for model in _modifier_carriers():
         rows = model.objects.select_related(*_forward_relations(model))
         for row in rows.filter(modifiers=modifier):
             found.append(_named_row(row, model, slugs))
@@ -2862,6 +2868,28 @@ def _refuse_content_form(form, refused):
         form.add_error(None, refused)
 
 
+def _profile_type_detail(request, pk):
+    """Keep the two standard types fixed while authors manage their modifiers."""
+    thing = get_object_or_404(ProfileType.objects.in_default_pack(), pk=pk)
+    kind = "profile-type"
+    if request.method == "POST":
+        act = request.POST.get("act")
+        if act not in ("attach", "detach"):
+            raise Http404
+        response, _ = _modifier_action(request, kind, thing, act)
+        return response
+    return render(
+        request,
+        "authoring/profile_type.html",
+        {
+            "kind": kind,
+            "thing": thing,
+            "verbose_name": "type",
+            **_modifier_section(request, thing),
+        },
+    )
+
+
 def _modifier_action(request, kind, thing, act):
     """Compose, attach or detach a modifier for a carrier.
 
@@ -4285,6 +4313,8 @@ def _composing_for(request):
     """
     kind = request.POST.get("for_kind", request.GET.get("for_kind", ""))
     pk = request.POST.get("for", request.GET.get("for", ""))
+    if kind == "profile-type":
+        return kind, get_object_or_404(ProfileType.objects.in_default_pack(), pk=pk)
     if not kind or not pk or kind not in LEAF_KINDS or not _carries_modifiers(kind):
         return None, None
     model = _model_for(_spec_for(kind))
@@ -5238,6 +5268,7 @@ def _slot_type_rows(slot_type, part):
 
 #: Specialised detail views checked before the generic parts-and-form renderer.
 DETAIL_VIEWS = {
+    "profile-type": _profile_type_detail,
     "collection": collection_page,
     "slot-type": slot_type_page,
     "scenario-table": scenario_table_page,
@@ -5341,7 +5372,7 @@ def foundations(request):
                 "total": total,
             }
         )
-    from n26.library.models import Hidden, ProfileType
+    from n26.library.models import Hidden
 
     return render(
         request,
@@ -5360,7 +5391,9 @@ def foundations(request):
             "progression_ready": Hidden.objects.in_default_pack()
             .filter(name=PROMOTION_MARKER, qualifier="")
             .first(),
-            "profile_types": ProfileType.objects.select_related("statline_type"),
+            "profile_types": ProfileType.objects.in_default_pack()
+            .select_related("statline_type")
+            .prefetch_related("modifiers"),
             "kinds": [
                 {
                     "kind": kind,

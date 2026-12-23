@@ -498,7 +498,8 @@ class TestThePage:
         STANDARD_CONTENT["model-characteristics"].create()
         body = client.get("/n26/authoring/foundations/").content.decode()
         assert "Fighter" in body and "Vehicle" in body
-        assert "Fighter or Vehicle and nothing else" in body
+        for profile_type in ProfileType.objects.in_default_pack():
+            assert f'href="/n26/authoring/profile-type/{profile_type.pk}/"' in body
 
     def test_it_links_to_each_kinds_own_page(self, author, client, default_pack):
         body = client.get("/n26/authoring/foundations/").content.decode()

@@ -282,66 +282,7 @@
                 {% include "authoring/_hire_options.html" %}
             {% endif %}
             {% if with_modifiers %}
-                <c-n26.form-section title="Modifiers"
-                                    description="What this {{ verbose_name }} does once assigned — each modifier is one scope and one effect, computed onto cards."
-                                    class="mt-10"
-                                    :boxed="True">
-                    {% if modifier_rows %}
-                        <c-ui.table>
-                            <tbody>
-                                {% for row in modifier_rows %}
-                                    <tr>
-                                        {# The modifier link opens editing; Detach removes it only from this carrier. #}
-                                        <td class="whitespace-nowrap">
-                                            <c-n26.link href="{% url 'authoring-modifier' row.pk %}">{{ row.label }}</c-n26.link>
-                                        </td>
-                                        <td class="w-full text-muted">{{ row.notes|join:" · " }}</td>
-                                        <td class="text-right">
-                                            <form method="post">
-                                                {% csrf_token %}
-                                                <input type="hidden" name="act" value="detach">
-                                                <input type="hidden" name="modifier" value="{{ row.pk }}">
-                                                <c-ui.button type="submit" size="sm" variant="ghost">
-                                                    Detach
-                                                </c-ui.button>
-                                            </form>
-                                        </td>
-                                    </tr>
-                                {% endfor %}
-                            </tbody>
-                        </c-ui.table>
-                    {% else %}
-                        <c-ui.description>
-                            None yet — the {{ verbose_name }} does nothing special until a modifier hangs here.
-                        </c-ui.description>
-                    {% endif %}
-                    {% if attachable_modifiers %}
-                        <form method="post" class="flex max-w-xl items-end gap-3">
-                            {% csrf_token %}
-                            <input type="hidden" name="act" value="attach">
-                            <div class="grow">
-                                <c-ui.field data-field label="Attach an existing modifier" for="attach-modifier">
-                                    <c-n26.filter-select placeholder="Type to filter modifiers">
-                                        <c-ui.select.native name="modifier"
-                                                            id="attach-modifier"
-                                                            placeholder="Pick a modifier">
-                                            {% for mod in attachable_modifiers %}
-                                                <c-ui.select.option value="{{ mod.pk }}">
-                                                    {{ mod.label }}
-                                                </c-ui.select.option>
-                                            {% endfor %}
-                                        </c-ui.select.native>
-                                    </c-n26.filter-select>
-                                </c-ui.field>
-                            </div>
-                            <c-ui.button type="submit">
-                                Attach
-                            </c-ui.button>
-                        </form>
-                    {% endif %}
-                    {% url 'authoring-modifier-create' as compose_url %}
-                    {% include "authoring/_composer.html" with composer_action=compose_url composer_carrier_kind=kind composer_carrier_pk=thing.pk composer_title="Build a new modifier" composer_description="Pick who it reaches and what it does; the fields for both follow." composer_class="rounded-box border border-box-border p-4" composer_submit_label="Add modifier" composer_cancel_url="" %}
-                </c-n26.form-section>
+                {% include "authoring/_modifier_section.html" %}
             {% endif %}
         </div>
         <c-n26.about :prose="prose" class="xl:sticky xl:top-24" />
