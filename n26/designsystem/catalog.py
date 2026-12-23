@@ -2880,6 +2880,7 @@ def _by_slug() -> dict[str, Component]:
                     "ModelCardBody",
                     "ModelPreview",
                     "ModelPicture",
+                    "ModelCardTools",
                     "ModelStatusLink",
                     "ChoiceDismiss",
                 ),

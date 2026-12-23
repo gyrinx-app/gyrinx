@@ -1,10 +1,12 @@
 import { useContext, type MouseEvent } from "react";
 import {
+    ActionMenu,
     ButtonLink,
     CardControlsContext,
     Icon,
     Link,
     ModelCard,
+    ModelCardTools,
     Text,
     Tooltip,
 } from "../../ui";
@@ -67,30 +69,7 @@ export function SheetMember({
                     />
                 ) : null
             }
-            actions={
-                <>
-                    {equipHref && (
-                        <ButtonLink
-                            size="xs"
-                            variant="ghost"
-                            compact
-                            href={equipHref}
-                        >
-                            Equip
-                        </ButtonLink>
-                    )}
-                    {editHref && (
-                        <ButtonLink
-                            size="xs"
-                            variant="ghost"
-                            compact
-                            href={editHref}
-                        >
-                            Edit
-                        </ButtonLink>
-                    )}
-                </>
-            }
+            toolsInTabs
         >
             {actions.length > 0 && (
                 <Link
@@ -125,6 +104,38 @@ export function SheetMember({
                 card={card}
                 notes={{ ...member.notes, editHref }}
                 lore={{ ...member.lore, editHref }}
+                actions={
+                    (card.stored.imageHref ||
+                        card.stored.modelCardsHref ||
+                        equipHref ||
+                        editHref ||
+                        member.menu) && (
+                        <>
+                            <ModelCardTools stored={card.stored} />
+                            {equipHref && (
+                                <ButtonLink
+                                    size="xs"
+                                    variant="ghost"
+                                    compact
+                                    href={equipHref}
+                                >
+                                    Equip
+                                </ButtonLink>
+                            )}
+                            {editHref && (
+                                <ButtonLink
+                                    size="xs"
+                                    variant="ghost"
+                                    compact
+                                    href={editHref}
+                                >
+                                    Edit
+                                </ButtonLink>
+                            )}
+                            {member.menu && <ActionMenu {...member.menu} />}
+                        </>
+                    )
+                }
                 initialPanel={initialPanel}
             />
         </ModelCard>

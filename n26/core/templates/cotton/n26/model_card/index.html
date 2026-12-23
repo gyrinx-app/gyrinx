@@ -114,36 +114,12 @@ status_hx needs the host in n26/includes/status_dialogs.html.
                     {% include "n26/includes/model_rating.html" with rating_id=card.id rating=card.rating rating_name=card.name rating_href=card.base_rating_href rating_override=card.rating_override rating_breakdown=card.rating_breakdown %}
                 </div>
 
-                {% if actions or card.image_url or card.model_cards_href %}
-
-                    <div class="col-start-2 row-start-2 flex min-w-0 flex-wrap items-center justify-end">
-                        {% if card.image_url %}
-                            {% model_picture_props card as picture %}
-                            {% react_host "model-card-control" picture class="contents" %}
-                                <c-ui.button size="xs" variant="ghost" :compact="True"
-                                             href="{{ card.image_url }}"
-                                             aria-label="Show this model's picture">
-                                    <span class="n26-icon-only">
-                                        <c-n26.icon name="image" class="size-3.5" />
-                                    </span>
-                                </c-ui.button>
-                            {% endreact_host %}
-                        {% endif %}
-                        {% if card.model_cards_href %}
-                            <c-ui.tooltip size="sm">
-                                <c-ui.button size="xs"
-                                             variant="ghost" :compact="True"
-                                             href="{{ card.model_cards_href }}"
-                                             aria-label="Model cards">
-                                    <span class="n26-icon-only">
-                                        <c-n26.icon name="layers" class="size-3.5" />
-                                    </span>
-                                </c-ui.button>
-                                <c-slot name="content">Model cards</c-slot>
-                            </c-ui.tooltip>
-                        {% endif %}
-                        {{ actions }}
-                    </div>
+                {% if not sheet_panels %}
+                    {% if actions or card.image_url or card.model_cards_href %}
+                        <div class="col-start-2 row-start-2 flex min-w-0 flex-wrap items-center justify-end">
+                            {% include "n26/includes/model_tools.html" %}
+                        </div>
+                    {% endif %}
                 {% endif %}
             </div>
         </div>
@@ -166,21 +142,41 @@ status_hx needs the host in n26/includes/status_dialogs.html.
 
     {% if card.id and tabs and sheet_panels %}
             <div class="n26-model-card-fallback" data-member="{{ card.id }}">
-                <div class="grid grid-cols-3 gap-0 border-b border-box-border bg-ink-100 p-1 dark:bg-ink-800">
+                <div class="n26-inset-tabs">
+                    <div class="n26-inset-list">
                     {% model_card_fallback_labels card as fallback_labels %}
                     {% for panel in fallback_labels %}
                         <input id="model-{{ card.id }}-panel-{{ panel.id }}" name="model-{{ card.id }}-panel"
                                type="radio" value="{{ panel.id }}" class="sr-only" {% if forloop.first %}checked{% endif %}>
                         <label for="model-{{ card.id }}-panel-{{ panel.id }}"
-                               class="inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-control px-2.5 py-1 text-xs font-medium text-ink-500 dark:text-ink-400">
+                               class="n26-inset-tab">
                             {% if panel.written %}
-                                <svg viewBox="0 0 24 24" fill="currentColor" class="mr-2 size-4" aria-hidden="true">
+                                <span aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor">
                                     <circle cx="12" cy="12" r="4" />
-                                </svg>
+                                </svg></span>
                             {% endif %}
                             {{ panel.label }}
                         </label>
                     {% endfor %}
+                    </div>
+                    {% if actions or card.image_url or card.model_cards_href or card.sheet_actions %}
+                        <div class="n26-tab-actions">
+                            {% include "n26/includes/model_tools.html" %}
+                            {% if card.sheet_actions %}
+                                <details class="relative">
+                                    <summary class="list-none focus-ring" aria-label="More actions for {{ card.name }}">
+                                        <c-n26.icon name="ellipsis-vertical" class="size-4" />
+                                        <c-n26.icon name="chevron-down" class="size-3" />
+                                    </summary>
+                                    <div class="absolute end-0 z-10 grid w-44 rounded-control border border-box-border bg-white p-1 shadow-sm dark:bg-ink-900">
+                                        {% for item in card.sheet_actions %}
+                                            <c-ui.button size="sm" href="{{ item.href }}" variant="{% if item.tone == 'danger' %}text-danger{% else %}ghost{% endif %}">{{ item.label }}</c-ui.button>
+                                        {% endfor %}
+                                    </div>
+                                </details>
+                            {% endif %}
+                        </div>
+                    {% endif %}
                 </div>
                 <div data-panel="card">
                         <c-n26.model-card.body :card="card" mode="{{ mode }}" :htmx="htmx" />

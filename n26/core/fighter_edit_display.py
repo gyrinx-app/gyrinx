@@ -10,7 +10,11 @@ from n26.core.equip_display import choices_data, dialog_data
 from n26.core.fighter_edit_activity import activity_props
 from n26.core.fighter_edit_status import status_dialog_props
 from n26.core.hire_display import figures_data
-from n26.core.model_card_display import choice_control, model_card_props
+from n26.core.model_card_display import (
+    choice_control,
+    model_card_props,
+    model_management_links,
+)
 from n26.core.navigation import (
     fighter_switcher,
     model_navigation_key,
@@ -166,25 +170,17 @@ def fighter_edit_props(request, context, host):
     menu = []
     if context["result_history"]:
         menu.append({"label": "Result history", "href": "#n26-result-history"})
-    if context["mark_href"]:
-        if miniature.status == "ransomed":
-            menu.append({"label": "Pay ransom…", "href": context["status_href"]})
-        menu.append({"label": "Mark as…", "href": context["mark_href"]})
-    if context["may_clone"]:
-        menu.append(
-            {
-                "label": "Clone model",
-                "href": reverse("n26-clone-fighter", args=[miniature.pk]),
-            }
+    menu.extend(
+        model_management_links(
+            miniature.pk,
+            gang_href,
+            mark_href=context["mark_href"],
+            ransom_href=context["status_href"]
+            if miniature.status == "ransomed"
+            else "",
+            may_clone=context["may_clone"],
+            may_refund=context["may_refund"],
         )
-    if context["may_refund"]:
-        menu.append({"label": "Refund", "href": f"{gang_href}?refund={miniature.pk}"})
-    menu.append(
-        {
-            "label": "Delete",
-            "href": f"{gang_href}?delete={miniature.pk}",
-            "tone": "danger",
-        }
     )
 
     return {

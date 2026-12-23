@@ -100,6 +100,13 @@ def test_model_panels_keep_rich_text_and_owner_links(
     (props,) = island_props(response, "gang-sheet")["members"]
     assert props["card"]["name"] == "Vex"
     assert props["editHref"] == reverse("n26-edit-fighter", args=[model.pk])
+    assert [(item["label"], item["href"]) for item in props["menu"]["items"]] == [
+        ("Mark as…", f"{path}?status={model.pk}"),
+        ("Clone model", reverse("n26-clone-fighter", args=[model.pk])),
+        ("Refund", f"{path}?refund={model.pk}"),
+        ("Delete", f"{path}?delete={model.pk}"),
+    ]
+    assert props["menu"]["items"][-1]["tone"] == "danger"
     (paragraph,) = props["lore"]["content"]
     assert paragraph["children"][1] == {
         "tag": "strong",
@@ -115,6 +122,7 @@ def test_model_panels_keep_rich_text_and_owner_links(
     (read_only,) = public["members"]
     assert read_only["lore"]["content"] == props["lore"]["content"]
     assert read_only["editHref"] == ""
+    assert read_only["menu"] is None
     assert public["csrfToken"] == ""
 
 

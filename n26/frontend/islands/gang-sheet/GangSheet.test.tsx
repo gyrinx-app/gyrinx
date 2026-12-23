@@ -59,6 +59,7 @@ const people = (
     ownedBy: "",
     editHref: "/edit/",
     equipHref: "/equip/",
+    menu: null,
     actions: [],
     lore: { written: true, content: ["Born in the Reach"] },
     notes: { written: false, content: [] },
@@ -1427,4 +1428,49 @@ it("answers a model choice and a follow-up question without losing the selected 
     expect(payload(1).get("__choice_inline_return")).toBe(here);
     expect(payload(3).get("__choice_inline_return")).toBe(here);
     expect(request.mock.calls[4][0]).toBe(here + "sheet/");
+});
+
+it("keeps roster tools beside the selected panel without adding extra tabs", async () => {
+    const user = userEvent.setup();
+    const vex = people("active", "");
+    vex.card.stored.imageHref = "/portrait.jpg";
+    vex.card.stored.modelCardsHref = "/cards/";
+    vex.menu = {
+        label: "More actions for Vex",
+        trigger: "inline-ellipsis",
+        items: [
+            {
+                label: "Delete",
+                href: "?delete=vex",
+                tone: "danger",
+                separatorBefore: false,
+            },
+        ],
+    };
+    render(<GangSheet initial={sheet(vex)} />);
+    const roster = member("Vex");
+    await user.click(roster.getByRole("tab", { name: "Lore" }));
+    const list = roster.getByRole("tablist");
+    expect(within(list).getAllByRole("tab")).toHaveLength(3);
+    const row = within(list.parentElement!);
+    expect(row.getByRole("link", { name: "Equip" }).getAttribute("href")).toBe(
+        "/equip/",
+    );
+    expect(row.getByRole("link", { name: "Edit" }).getAttribute("href")).toBe(
+        "/edit/",
+    );
+    expect(
+        row.getByRole("link", { name: "Model cards" }).getAttribute("href"),
+    ).toBe("/cards/");
+    await user.click(
+        row.getByRole("button", { name: "Show this model's picture" }),
+    );
+    expect(screen.getByRole("dialog", { name: "Model picture" })).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await user.click(row.getByRole("button", { name: "More actions for Vex" }));
+    expect(
+        screen.getByRole("menuitem", { name: "Delete" }).getAttribute("href"),
+    ).toBe("?delete=vex");
+    await user.keyboard("{Escape}");
+    expect(roster.getByRole("tabpanel", { name: "Lore" })).toBeTruthy();
 });

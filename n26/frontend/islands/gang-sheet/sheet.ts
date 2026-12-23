@@ -24,6 +24,7 @@ export type Member = {
     editHref: string;
     equipHref: string;
     actions: string[];
+    menu: ActionMenuProps | null;
     notes: Writing;
     lore: Writing;
 };
@@ -334,6 +335,7 @@ export function isSheet(value: unknown, prior: Sheet): value is Sheet {
                 localHref(row.editHref) &&
                 localHref(row.equipHref) &&
                 Array.isArray(row.actions) &&
+                menu(row.menu) &&
                 Array.isArray(row.lore?.content) &&
                 Array.isArray(row.notes?.content),
         )

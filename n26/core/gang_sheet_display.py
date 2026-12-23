@@ -39,6 +39,14 @@ def _member(member, *, yours, may_mark, sheet_url):
         data["ownerLine"] = ""
     return {
         "card": data,
+        "menu": action_menu_props(
+            member.sheet_actions,
+            f"More actions for {member.name}",
+            trigger="inline-ellipsis",
+            align="end",
+        )
+        if yours and member.sheet_actions
+        else None,
         "ownerHref": member.owner_href,
         "ownedBy": member.owned_by,
         "editHref": reverse("n26-edit-fighter", args=[member.id]) if yours else "",

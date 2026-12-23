@@ -59,10 +59,16 @@ it("keeps inset actions out of the tablist and its arrow key order", async () =>
     render(<Inset />);
     await user.click(screen.getByRole("tab", { name: "Notes" }));
     await user.keyboard("{ArrowRight}");
-    expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Card" }));
+    expect(document.activeElement).toBe(
+        screen.getByRole("tab", { name: "Card" }),
+    );
     await user.tab();
-    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Show picture" }));
-    await user.click(screen.getByRole("button", {name: "More actions for Vex"}));
+    expect(document.activeElement).toBe(
+        screen.getByRole("link", { name: "Show picture" }),
+    );
+    await user.click(
+        screen.getByRole("button", { name: "More actions for Vex" }),
+    );
     await user.keyboard("{Escape}");
-    expect(screen.getByRole("tabpanel", {name:"Card"})).toBeTruthy();
+    expect(screen.getByRole("tabpanel", { name: "Card" })).toBeTruthy();
 });

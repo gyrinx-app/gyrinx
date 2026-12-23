@@ -1341,26 +1341,25 @@ dialog:modal {
     }
 }
 
-/* Panel navigation and independent actions share an edge. On narrow
-   surfaces either group can wrap without hiding the active tab or menu. */
+/* Keep short panel labels at the start and independent actions at the end. */
 .n26-inset-tabs {
     container: inset-tabs / inline-size;
-    @apply flex flex-wrap items-stretch border-b border-box-border bg-ink-100 dark:bg-ink-800;
+    @apply flex items-stretch border-b border-box-border bg-ink-100 dark:bg-ink-800;
 }
 .n26-inset-list {
-    @apply flex flex-auto flex-wrap items-stretch;
+    @apply flex items-stretch;
 }
 .n26-inset-tab,
-.n26-tab-actions :is(button, a:not([role]), summary) {
+.n26-tab-actions :is(button, a:not([role], details *), summary) {
     --focus-ring-offset: -2px;
     @apply inline-flex min-h-8 min-w-7 cursor-pointer items-center justify-center gap-0 rounded-none border-0 bg-transparent px-1 py-1 text-xs font-medium whitespace-nowrap text-ink-700 dark:text-ink-200;
     @apply hover:bg-ink-200 dark:hover:bg-ink-700;
 }
 .n26-inset-tab {
-    @apply flex-auto;
+    @apply relative px-1.5;
 }
 .n26-inset-tab > span[aria-hidden] {
-    @apply flex size-2.5 items-center justify-center;
+    @apply m-0 flex size-2.5 items-center justify-center;
 }
 .n26-inset-tab > span[aria-hidden] svg {
     @apply size-3.5 shrink-0;
@@ -1371,18 +1370,26 @@ dialog:modal {
     box-shadow: inset 0 2px var(--color-accent);
 }
 .n26-tab-actions {
-    @apply ms-auto flex flex-wrap items-stretch justify-end border-s border-box-border;
+    @apply ms-auto flex items-stretch justify-end border-s border-box-border;
 }
-.n26-tab-actions :is(button, a:not([role]), summary) {
+.n26-tab-actions :is(button, a:not([role], details *), summary) {
     @apply h-full;
 }
 @container inset-tabs (width < 20rem) {
     .n26-inset-tab,
-    .n26-tab-actions :is(button, a:not([role]), summary) {
+    .n26-tab-actions :is(button, a:not([role], details *), summary) {
         @apply min-w-6 px-0.5!;
     }
     .n26-inset-tab > span[aria-hidden] {
         @apply w-2;
+    }
+}
+@container inset-tabs (width < 18rem) {
+    .n26-inset-tab > span[aria-hidden] {
+        @apply absolute top-0.5 end-0;
+    }
+    .n26-tab-actions :is([aria-haspopup="menu"], summary) svg:last-child {
+        display: none;
     }
 }
 .n26-tab-actions [aria-expanded="true"] {
@@ -1390,7 +1397,7 @@ dialog:modal {
 }
 @media (pointer: coarse) {
     .n26-inset-tab,
-    .n26-tab-actions :is(button, a:not([role]), summary) {
+    .n26-tab-actions :is(button, a:not([role], details *), summary) {
         @apply min-h-9;
     }
 }
@@ -1419,21 +1426,35 @@ dialog:modal {
     display: none;
 }
 
-.n26-model-card-fallback:has(> div:first-child > [value="card"]:checked)
+.n26-model-card-fallback:has(.n26-inset-list > [value="card"]:checked)
     > [data-panel="card"],
-.n26-model-card-fallback:has(> div:first-child > [value="lore"]:checked)
+.n26-model-card-fallback:has(.n26-inset-list > [value="lore"]:checked)
     > [data-panel="lore"],
-.n26-model-card-fallback:has(> div:first-child > [value="notes"]:checked)
+.n26-model-card-fallback:has(.n26-inset-list > [value="notes"]:checked)
     > [data-panel="notes"] {
     display: block;
 }
 
-.n26-model-card-fallback > div:first-child > input:checked + label {
-    @apply bg-white text-ink-950 shadow-sm dark:bg-ink-950 dark:text-ink-50;
+.n26-inset-list input:focus-visible + label {
+    @apply outline-2 -outline-offset-2 outline-accent;
 }
 
-.n26-model-card-fallback > div:first-child > input:focus-visible + label {
-    @apply outline-2 outline-offset-2 outline-accent;
+/* The profile can span the whole header once the tools are in the strip. */
+.n26-model-card:has(
+    > :is(.n26-model-card-panel-tabs, .n26-model-card-fallback)
+) {
+    & > :first-child {
+        @apply pt-2 pb-1.5;
+    }
+    .n26-model-header-grid > .row-start-2 {
+        @apply col-span-full;
+    }
+    @supports (corner-shape: bevel) {
+        corner-shape: bevel;
+        border-radius: 0;
+        border-start-start-radius: 0.625rem;
+        border-end-end-radius: 0.625rem;
+    }
 }
 
 /* Override the standalone section offset only inside a page with a

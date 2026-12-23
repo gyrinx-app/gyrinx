@@ -1,0 +1,32 @@
+{% load model_card_panels react %}
+{% if card.image_url %}
+    {% model_picture_props card as picture %}
+    {% react_host "model-card-control" picture class="contents" %}
+        <c-ui.button size="xs"
+                     variant="ghost"
+                     :compact="True"
+                     href="{{ card.image_url }}"
+                     aria-label="Show this model's picture">
+            <span class="n26-icon-only">
+                <c-n26.icon name="image" class="size-3.5" />
+            </span>
+        </c-ui.button>
+    {% endreact_host %}
+{% endif %}
+{% if card.model_cards_href %}
+    <c-ui.tooltip size="sm">
+        <c-ui.button size="xs"
+                     variant="ghost"
+                     :compact="True"
+                     href="{{ card.model_cards_href }}"
+                     aria-label="Model cards">
+            <span class="n26-icon-only">
+                <c-n26.icon name="layers" class="size-3.5" />
+            </span>
+        </c-ui.button>
+        <c-slot name="content">
+            Model cards
+        </c-slot>
+    </c-ui.tooltip>
+{% endif %}
+{{ actions }}

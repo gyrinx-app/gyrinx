@@ -2123,7 +2123,12 @@ export {
     type EquipmentChoice,
 } from "./Equipment";
 
-export { ModelCard, isModelCard, type ModelCardData } from "./ModelCard";
+export {
+    ModelCard,
+    ModelCardTools,
+    isModelCard,
+    type ModelCardData,
+} from "./ModelCard";
 export { ModelScreenTabs, type ModelScreenTab };
 
 export {

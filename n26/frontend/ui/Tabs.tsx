@@ -101,8 +101,20 @@ export function Tabs({
     }
 
     const strip = selected ? (
-        <div className={inset ? "n26-inset-tabs" : counted ? `relative ${style.list}` : style.list}>
-            <div className={inset ? "n26-inset-list" : "contents"} role="tablist" aria-label={label}>
+        <div
+            className={
+                inset
+                    ? "n26-inset-tabs"
+                    : counted
+                      ? `relative ${style.list}`
+                      : style.list
+            }
+        >
+            <div
+                className={inset ? "n26-inset-list" : "contents"}
+                role="tablist"
+                aria-label={label}
+            >
                 {tabs.map((tab, index) => (
                     <button
                         key={tab.id}
@@ -115,7 +127,11 @@ export function Tabs({
                         aria-controls={`${id}-panel-${index}`}
                         aria-selected={tab === selected}
                         tabIndex={tab === selected ? 0 : -1}
-                        className={inset ? "n26-inset-tab focus-ring" : `${buttonStyle} ${tab === selected ? active : inactive} ${fill ? "flex-1" : ""} ${overflow && tab !== selected ? "hidden! sm:inline-flex!" : ""}`}
+                        className={
+                            inset
+                                ? "n26-inset-tab focus-ring"
+                                : `${buttonStyle} ${tab === selected ? active : inactive} ${fill ? "flex-1" : ""} ${overflow && tab !== selected ? "hidden! sm:inline-flex!" : ""}`
+                        }
                         onClick={() => onChange(tab.id)}
                         onKeyDown={(event) => move(event, index)}
                     >

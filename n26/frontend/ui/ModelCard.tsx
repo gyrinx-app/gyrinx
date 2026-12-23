@@ -54,6 +54,27 @@ export function FoundingMark({ className = "size-4" }: { className?: string }) {
 }
 export type ModelCardData = ModelPreviewProps & { stored: StoredFacts };
 
+export function ModelCardTools({ stored }: { stored: StoredFacts }) {
+    return (
+        <>
+            {stored.imageHref && <ModelPicture href={stored.imageHref} />}
+            {stored.modelCardsHref && (
+                <ButtonLink
+                    href={stored.modelCardsHref}
+                    variant="ghost"
+                    size="xs"
+                    className={cotton.modelCard.compactLink}
+                    aria-label="Model cards"
+                >
+                    <span className="n26-icon-only">
+                        <Icon name="layers" className="size-3.5" />
+                    </span>
+                </ButtonLink>
+            )}
+        </>
+    );
+}
+
 export function ModelPicture({ href }: { href: string }) {
     const id = useId();
     const root = useRef<HTMLSpanElement>(null);
@@ -271,6 +292,7 @@ export function ModelCard({
     ownerAction,
     statusAction,
     actions,
+    toolsInTabs = false,
     children,
     ...controls
 }: CardControls & {
@@ -279,6 +301,7 @@ export function ModelCard({
     ownerAction?: ReactNode;
     statusAction?: ReactNode;
     actions?: ReactNode;
+    toolsInTabs?: boolean;
     children?: ReactNode;
 }) {
     const stored = card.stored;
@@ -423,27 +446,9 @@ export function ModelCard({
                             )}
                         </>
                     ),
-                    actions: (
+                    actions: !toolsInTabs && (
                         <div className="col-start-2 row-start-2 flex min-w-0 flex-wrap items-center justify-end">
-                            {stored.imageHref && (
-                                <ModelPicture href={stored.imageHref} />
-                            )}
-                            {stored.modelCardsHref && (
-                                <ButtonLink
-                                    href={stored.modelCardsHref}
-                                    variant="ghost"
-                                    size="xs"
-                                    className={cotton.modelCard.compactLink}
-                                    aria-label="Model cards"
-                                >
-                                    <span className="n26-icon-only">
-                                        <Icon
-                                            name="layers"
-                                            className="size-3.5"
-                                        />
-                                    </span>
-                                </ButtonLink>
-                            )}
+                            <ModelCardTools stored={stored} />
                             {actions}
                         </div>
                     ),
