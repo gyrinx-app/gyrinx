@@ -1,6 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 12 12" shape-rendering="crispEdges">
-    <g fill="#8391a7">
-        <path opacity=".32" d="M0 0h5v1H4v1H3v1H2v1H1v1H0zM11 1h1v5h-1v1h-1v1H9v1H8v1H7v1H6v1H1v-1h1v-1h1V9h1V8h1V7h1V6h1V5h1V4h1V3h1V2h1z"/>
-        <path opacity=".18" d="M6 0h1v1H6zM4 2h1v1H4zM2 4h1v1H2zM0 6h1v1H0zM10 8h1v1h-1zM8 10h1v1H8z"/>
-    </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" shape-rendering="crispEdges">
+    <defs>
+        <!-- Stepped diagonal bands and ordered dithering share a 2px grid. -->
+        <pattern id="bands" patternUnits="userSpaceOnUse" width="24" height="24">
+            <path fill="#8391a7" transform="scale(2)" d="M0 0h5v1H4v1H3v1H2v1H1v1H0zM11 1h1v5h-1v1h-1v1H9v1H8v1H7v1H6v1H1v-1h1v-1h1V9h1V8h1V7h1V6h1V5h1V4h1V3h1V2h1z"/>
+        </pattern>
+        <pattern id="sparse" patternUnits="userSpaceOnUse" width="8" height="8">
+            <path fill="white" d="M0 0h2v2H0zM4 4h2v2H4z"/>
+        </pattern>
+        <pattern id="quarter" patternUnits="userSpaceOnUse" width="4" height="4">
+            <path fill="white" d="M0 0h2v2H0z"/>
+        </pattern>
+        <pattern id="half" patternUnits="userSpaceOnUse" width="4" height="4">
+            <path fill="white" d="M0 0h2v2H0zM2 2h2v2H2z"/>
+        </pattern>
+        <pattern id="dense" patternUnits="userSpaceOnUse" width="4" height="4">
+            <path fill="white" d="M0 0h4v4H2V2H0z"/>
+        </pattern>
+        <mask id="fade">
+            <rect x="8%" width="88%" height="100%" fill="url(#sparse)"/>
+            <rect x="20%" width="70%" height="100%" fill="url(#quarter)"/>
+            <rect x="31%" width="53%" height="100%" fill="url(#half)"/>
+            <rect x="43%" width="35%" height="100%" fill="url(#dense)"/>
+            <rect x="54%" width="16%" height="100%" fill="white"/>
+        </mask>
+    </defs>
+    <rect width="100%" height="100%" fill="url(#bands)" opacity=".12" mask="url(#fade)"/>
 </svg>
