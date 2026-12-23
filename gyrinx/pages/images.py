@@ -9,7 +9,7 @@ from django.conf import settings
 from gyrinx.artwork import storage_bases
 from gyrinx.pages.models import FlatPageImage
 
-# TinyMCE uploads have immutable names at the root of the public media store.
+# Guide uploads have immutable names at the root of the public media store.
 UPLOAD = re.compile(
     r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.(?:jpe?g|png|webp|gif)", re.I
 )
@@ -53,7 +53,7 @@ def _dimensions(tag: Tag, image: FlatPageImage, *, use_auto: bool) -> str:
         tag["style"] = ratio + str(tag.get("style", ""))
         use_auto = False
 
-    # The guide has 1rem gutters and a 43rem column between its sidebars.
+    # Estimate the guide's text column at 43rem and allow 1rem for each gutter.
     sizes = "43rem, 100vw - 2rem"
     if PIXELS.fullmatch(width):
         sizes += f", {width}px"

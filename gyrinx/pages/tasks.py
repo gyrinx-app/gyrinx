@@ -28,17 +28,25 @@ WEBP_MAX_DIMENSION = 16_383
 def _store(name, image, kind, *, smaller_than=None):
     buffer = BytesIO()
     image.save(buffer, format=kind, quality=88)
-    if smaller_than is not None and buffer.tell() >= smaller_than:
+    size = buffer.tell()
+    if smaller_than is not None and size >= smaller_than:
         return False
-    # A previous delivery may have written the file before its transaction failed.
-    if not default_storage.exists(name):
-        if default_storage.save(name, ContentFile(buffer.getvalue())) != name:
-            raise OSError("Unexpected name for public image")
+    # An interrupted delivery can leave complete renditions and a partial file.
+    if default_storage.exists(name):
+        if default_storage.size(name) == size:
+            return True
+        default_storage.delete(name)
+    if default_storage.save(name, ContentFile(buffer.getvalue())) != name:
+        raise OSError("Unexpected name for public image")
     return True
 
 
 def _render(source):
     with default_storage.open(source, "rb") as stored:
+        # A bounded read can still download the entire object.
+        if stored.size > MAX_BYTES:
+            logger.warning("Skipping oversized flatpage image %s", source)
+            return None
         raw = stored.read(MAX_BYTES + 1)
     # Only validation of the immutable bytes is permanent. Storage errors can retry.
     try:
@@ -72,7 +80,7 @@ def _render(source):
             rendition(source, f"{width}.webp"), small, "WEBP", smaller_than=len(raw)
         ):
             widths.append(width)
-    preview = image.width >= 600 and image.height >= 315 and image.width >= image.height
+    preview = image.width >= 600 and image.height >= 315 and image.width > image.height
     if preview:
         card = ImageOps.pad(
             flattened(image),

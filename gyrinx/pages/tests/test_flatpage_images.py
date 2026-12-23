@@ -141,6 +141,7 @@ def test_retry_after_partial_writes_keeps_original_until_ready(
 
     def interrupted(name, content):
         if name.endswith("preview.jpg"):
+            save(name, ContentFile(content.read(32)))
             raise OSError("Upload interrupted")
         return save(name, content)
 
@@ -155,6 +156,10 @@ def test_retry_after_partial_writes_keeps_original_until_ready(
     prepare()
     assert len(list(tmp_path.rglob("*.webp"))) == 3
     assert guide(client, page).select_one('meta[property="og:image"]')
+    [preview] = tmp_path.rglob("preview.jpg")
+    with Image.open(preview) as card:
+        card.load()
+        assert card.size == (1200, 630)
 
 
 def test_public_guide_has_responsive_images_and_one_preview(
@@ -194,6 +199,18 @@ def test_public_guide_has_responsive_images_and_one_preview(
     assert image["url"] == tags["og:image"] and image["width"] == 1200
     markdown = client.get(page.url + "index.md").content.decode()
     assert src in markdown and "srcset" not in markdown
+
+
+def test_square_upload_leaves_preview_to_next_landscape_image(client, publish):
+    square = upload((800, 800))
+    landscape = upload((600, 315))
+    page = publish(
+        f'<img src="{square}" alt="Gang logo"><img src="{landscape}" alt="Gang roster">'
+    )
+    prepare()
+    html = guide(client, page)
+    assert html.select_one('[property="og:image:alt"]')["content"] == "Gang roster"
+    assert html.select_one("article img")["src"] == square
 
 
 def test_editor_selection_uses_the_current_description_and_order(client, publish):
@@ -404,6 +421,20 @@ def test_rotated_photo_uses_display_dimensions_and_leaves_original_intact(
     assert html.select_one('meta[property="og:image"]')
     with default_storage.open(key) as src:
         assert src.read() == data.getvalue()
+
+
+def test_oversized_upload_is_rejected_before_download(publish, monkeypatch):
+    from gyrinx.pages import tasks
+
+    publish(f'<img src="{upload()}">')
+    oversized = ContentFile(b"oversized")
+    monkeypatch.setattr(tasks, "MAX_BYTES", oversized.size - 1)
+    monkeypatch.setattr(
+        oversized.file, "read", lambda *args: pytest.fail("downloaded oversized file")
+    )
+    monkeypatch.setattr(storages["default"], "open", lambda *args: oversized)
+    prepare()
+    assert FlatPageImage.objects.get().rejected
 
 
 def test_invalid_and_oversized_uploads_leave_usable_article(
