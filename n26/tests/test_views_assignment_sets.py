@@ -14,6 +14,7 @@ from n26.core.operations import operation
 from n26.core.reconcile import assert_reconciled
 from n26.library.authoring import (
     add_rank_threshold,
+    add_weapon_profile,
     create_counter,
     create_rank_table,
     create_skill,
@@ -28,6 +29,7 @@ from n26.library.authoring import (
 from n26.tests.sandbox.actions import (
     assign,
     attach,
+    buy_weapon_profile,
     found_gang,
     give_weapon,
     hire,
@@ -470,6 +472,32 @@ def preview(client, model, data):
         },
         HTTP_ACCEPT="application/json",
     )
+
+
+def test_a_draft_leaves_the_saved_cards_and_their_weapon_children_intact(
+    client, model, named, kit
+):
+    shotgun = kit["Combat shotgun"]
+    attach(shotgun, create_weapon_accessory("Telescopic sight", price=25))
+    buy_weapon_profile(
+        shotgun, add_weapon_profile(shotgun.weapon, "Firestorm", price=30)
+    )
+    page = cards_json(client, model)
+    edit = command(
+        page, "edit", card=page["cards"][1], selected=[kit["Stiletto knife"]]
+    )
+    draft = preview(client, model, edit).json()["card"]
+    assert draft["rating"] == 55 + 20
+    assert [weapon["name"] for weapon in draft["weapons"]] == ["Stiletto knife"]
+
+    everything, saved = cards_json(client, model)["cards"]
+    assert everything["card"]["rating"] == 55 + 35 + 20 + 75 + 25 + 30
+    assert saved["id"] == str(named.pk)
+    assert saved["card"]["rating"] == 55 + 35 + 25 + 30
+    (gun,) = saved["card"]["weapons"]
+    assert gun["name"] == "Combat shotgun"
+    assert [item["text"] for item in gun["accessories"]] == ["Telescopic sight"]
+    assert "Firestorm" in [profile["name"] for profile in gun["profiles"]]
 
 
 def test_manage_model_cards(client, model, kit, endpoint_result):
