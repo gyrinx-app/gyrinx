@@ -11,12 +11,16 @@ it("keeps the description and checks the number and size of screenshots", () => 
             categories={[["bug", "Bug"]]}
             maxImages={5}
             maxMB={5}
-            errors={{ screenshots: ["Invalid image"] }}
+            errors={{
+                __all__: ["Could not save"],
+                screenshots: ["Invalid image"],
+            }}
         />,
     );
     expect(
         (screen.getByLabelText("Description") as HTMLTextAreaElement).value,
     ).toBe("Saved text");
+    expect(screen.getByRole("alert").textContent).toContain("Could not save");
     expect(screen.getByText("Invalid image")).toBeTruthy();
     expect(
         screen.getByText("Do not upload private information using this form."),

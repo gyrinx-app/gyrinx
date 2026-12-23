@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import {
+    Alert,
     Field,
     FormActions,
     Input,
@@ -39,9 +40,9 @@ export function Feedback({
         >
             <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />
             {errors.__all__?.map((error) => (
-                <p role="alert" key={error}>
+                <Alert tone="error" dismissible={false} key={error}>
                     {error}
-                </p>
+                </Alert>
             ))}
             <Field
                 htmlFor={id + "-category"}
