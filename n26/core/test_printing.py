@@ -4,6 +4,8 @@ order or allocating empty columns.
 
 from dataclasses import dataclass
 
+from django.template.loader import render_to_string
+
 from n26.core.printing import balance_columns, detail_groups, estimate_lines
 from n26.core.render import AssignableLine, ChoiceLine, EffectLine, ModelCard, Statline
 
@@ -77,6 +79,25 @@ def card_with(*choices):
 
 class TestDetailGroups:
     """Printed detail groups show current content without interactive picker prompts."""
+
+    def test_an_open_skill_prompt_leaves_the_learned_skill_on_its_own(self):
+        card = card_with()
+        card.skills = [AssignableLine("True Grit")]
+        card.skill_choices = [ChoiceLine("Primary skill", None)]
+        (group,) = detail_groups(card)
+        assert group.text == "True Grit"
+        assert (
+            render_to_string(
+                "n26/includes/print_row_parts.html", {"group": group}
+            ).strip()
+            == "True Grit"
+        )
+
+    def test_printed_values_share_a_comma_with_no_space_before_it(self):
+        card = card_with(ChoiceLine("Name", "One Shot"), ChoiceLine("Name", "Ace"))
+        (group,) = detail_groups(card)
+        html = render_to_string("n26/includes/print_row_parts.html", {"group": group})
+        assert " ".join(html.split()) == "One Shot, Ace"
 
     def test_a_partial_several_pick_prints_what_it_holds(self):
         """Print existing picks without the on-screen Add prompt, which cannot be

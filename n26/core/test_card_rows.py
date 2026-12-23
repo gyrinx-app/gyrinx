@@ -87,10 +87,7 @@ class TestTheCardRows:
             ).render(Context({"card": card}))
             assert choice.href in html, f"The {row} question has no visible picker."
             label = definition.metadata["row_label"]
-            assert any(
-                group.label == label and "—" in group.text
-                for group in detail_groups(card)
-            )
+            assert all(group.label != label for group in detail_groups(card))
             assert any(
                 f"{label}: {row}: — (not chosen)" in line
                 for line in render_model_card(card)

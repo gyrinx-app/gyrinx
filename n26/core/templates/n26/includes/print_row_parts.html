@@ -7,9 +7,7 @@ accessible list so punctuation inside a name is not mistaken for a separator.
     {% if part.kind == "asset_group" and part.value.names %}
         <c-n26.name-list :names="part.value.names" label="{{ part.value.label }}" />
     {% else %}
-        {{ part|read_part }}
-    {% endif %}
-    {% if not forloop.last %},{% endif %}
+        {{ part|read_part }}{% endif %}{% if not forloop.last %},{% endif %}
 {% empty %}
     {{ group.text }}
 {% endfor %}

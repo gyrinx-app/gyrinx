@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from n26.core.rows import readable_parts, row_text
+from n26.core.rows import part_text, readable_parts, row_text
 
 
 class HasHeight(Protocol):
@@ -57,7 +57,8 @@ def _item_choices(lines) -> list[DetailGroup]:
 def detail_groups(card) -> list[DetailGroup]:
     """Group card details into labelled runs for printing.
 
-    Include unresolved choices as blanks and selected item tiers beside names.
+    Omit skill and power prompts. Learned skills and powers already have their
+    own entries. Keep standalone write-in blanks and selected item tiers.
     Omit equipment collections, which describe application purchase access.
     Omit XP counter lines because XP already appears in the statline.
 
@@ -65,15 +66,16 @@ def detail_groups(card) -> list[DetailGroup]:
     status, counter or pet displays, and the original operation can disagree
     with later state changes.
     """
-    groups = [
-        DetailGroup(
-            row.label,
-            text,
-            parts=tuple(readable_parts(row, skip_xp=hasattr(card, "statline"))),
+    groups = []
+    for row in card.detail_rows:
+        parts = tuple(
+            part
+            for part in readable_parts(row, skip_xp=hasattr(card, "statline"))
+            if not part.named_prompt
         )
-        for row in card.detail_rows
-        if (text := row_text(row, skip_xp=hasattr(card, "statline")))
-    ]
+        if parts:
+            text = ", ".join(part_text(part) for part in parts)
+            groups.append(DetailGroup(row.label, text, parts=parts))
     groups.extend(
         DetailGroup(
             row.label,
