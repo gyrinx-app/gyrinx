@@ -47,7 +47,7 @@ def to_shape(upload, ratio):
         with Image.open(upload) as source:
             image = ImageOps.exif_transpose(source)
             image = ImageOps.fit(
-                _flattened(image),
+                flattened(image),
                 _fitted(image.size, ratio),
                 method=Image.Resampling.LANCZOS,
             )
@@ -63,14 +63,12 @@ def to_shape(upload, ratio):
     return SimpleUploadedFile(name, buffer.getvalue(), content_type="image/jpeg")
 
 
-def _flattened(image):
+def flattened(image):
     """Composite transparency onto white before JPEG conversion.
 
     Discarding alpha alone can reveal hidden palette or editor pixel colours.
     """
-    if image.mode in ("RGBA", "LA", "PA") or (
-        image.mode == "P" and "transparency" in image.info
-    ):
+    if image.mode in ("RGBA", "LA", "PA") or ("transparency" in image.info):
         image = image.convert("RGBA")
         ground = Image.new("RGB", image.size, (255, 255, 255))
         ground.paste(image, mask=image.getchannel("A"))

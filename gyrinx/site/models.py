@@ -1,5 +1,6 @@
 import logging
 import uuid
+from functools import partial
 from itertools import islice
 from typing import Self
 
@@ -8,8 +9,11 @@ from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.core.files.storage import default_storage
+from django.db import models, transaction
 from django.db.models import Q
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 from django.utils import timezone
 from simple_history.models import HistoricalRecords
 
@@ -730,3 +734,11 @@ class Feedback(models.Model):
 
     def __str__(self):
         return f"Feedback #{self.pk} from {self.username}"
+
+
+@receiver(post_delete, sender=Feedback)
+def remove_feedback_screenshots(sender, instance, using, **kwargs):
+    for key in instance.screenshots:
+        transaction.on_commit(
+            partial(default_storage.delete, key), using=using, robust=True
+        )

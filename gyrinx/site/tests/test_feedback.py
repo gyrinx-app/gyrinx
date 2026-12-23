@@ -143,3 +143,30 @@ def test_enqueue_failure_keeps_feedback(
         response = client.post(URL, DATA)
     assert response.status_code == 302
     task.enqueue.assert_called_once_with(Feedback.objects.get().pk)
+
+
+def test_transparent_screenshot_hides_underlying_colours(client, user):
+    client.force_login(user)
+    buffer = BytesIO()
+    Image.new("RGBA", (80, 80), (0, 0, 0, 0)).save(buffer, "PNG")
+    shot = SimpleUploadedFile(
+        "transparent.png", buffer.getvalue(), content_type="image/png"
+    )
+    client.post(URL, {**DATA, "screenshots": [shot]})
+    with (
+        default_storage.open(Feedback.objects.get().screenshots[0]) as file,
+        Image.open(file) as img,
+    ):
+        assert img.getpixel((40, 40)) == (255, 255, 255)
+
+
+def test_feedback_deletion_removes_files_only_after_commit(
+    client, user, django_capture_on_commit_callbacks
+):
+    client.force_login(user)
+    client.post(URL, {**DATA, "screenshots": [screenshot(), screenshot()]})
+    files = Feedback.objects.get().screenshots
+    with django_capture_on_commit_callbacks(execute=True):
+        Feedback.objects.all().delete()
+        assert all(default_storage.exists(key) for key in files)
+    assert not any(default_storage.exists(key) for key in files)

@@ -18,6 +18,7 @@ from django.views.decorators.http import require_http_methods
 from PIL import Image, ImageOps
 
 from gyrinx.editions import edition_for_path
+from gyrinx.images import flattened
 from gyrinx.site.models import Feedback
 from gyrinx.site.tasks import notify_feedback
 
@@ -69,7 +70,7 @@ class Screenshots(forms.FileField):
                             "Choose screenshots smaller than 20 megapixels."
                         )
                     source.thumbnail((2400, 2400))
-                    image = ImageOps.exif_transpose(source).convert("RGB")
+                    image = flattened(ImageOps.exif_transpose(source))
                     buffer = BytesIO()
                     image.save(buffer, format="JPEG", quality=90)
             except (OSError, ValueError, Image.DecompressionBombError) as exc:
