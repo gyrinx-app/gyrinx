@@ -1,10 +1,13 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
+    Button,
     Field,
+    InlineGroup,
     Input,
     NativeSelect,
     SectionHeading,
     Stack,
+    StatusText,
     Text,
 } from "../../ui";
 
@@ -100,4 +103,68 @@ export function Section({
             {children}
         </Stack>
     );
+}
+
+/** The chosen item, with its controls beside it and examples of it below. */
+export function Editor({
+    heading,
+    lead,
+    actions,
+    preview,
+    controls,
+    children,
+}: {
+    heading: string;
+    lead: string;
+    actions: ReactNode;
+    preview: ReactNode;
+    controls: ReactNode;
+    children: ReactNode;
+}) {
+    return (
+        <Section heading={heading} lead={lead}>
+            <InlineGroup>{actions}</InlineGroup>
+            <div className="n26-lab-editor">
+                <div className="n26-lab-columns">
+                    <div>{preview}</div>
+                    <Stack spacing="generous">{controls}</Stack>
+                    <Stack spacing="page">{children}</Stack>
+                </div>
+            </div>
+        </Section>
+    );
+}
+
+export function ZoomButtons({
+    zoom,
+    setZoom,
+}: {
+    zoom: number;
+    setZoom: (zoom: number) => void;
+}) {
+    return [0.75, 1, 1.25, 2, 4].map((level) => (
+        <Button
+            key={level}
+            size="xs"
+            variant={level === zoom ? "primary" : "ghost"}
+            aria-pressed={level === zoom}
+            onClick={() => setZoom(level)}
+        >
+            {level * 100}%
+        </Button>
+    ));
+}
+
+/** Copy text and report the result in `message`. */
+export function useCopy() {
+    const [result, setResult] = useState("");
+    async function copy(text: string, done: string) {
+        try {
+            await navigator.clipboard.writeText(text);
+            setResult(done);
+        } catch {
+            setResult("Your browser blocked copying.");
+        }
+    }
+    return { copy, message: <StatusText>{result}</StatusText> };
 }

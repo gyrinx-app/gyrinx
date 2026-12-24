@@ -1,6 +1,7 @@
 import {
     every,
     frames,
+    inventFrame,
     plain,
     recipes,
     type EdgeStyle,
@@ -184,17 +185,34 @@ export const frameRanges = {
 } satisfies Partial<Record<keyof FrameRecipe, [number, number, number]>>;
 export type FrameAmount = keyof typeof frameRanges;
 
+export type FrameSettings = {
+    /** A made frame's name, or the text an invented frame came from. */
+    from: string;
+    recipe: FrameRecipe;
+};
+
+export const startFrame = (from: string): FrameSettings => ({
+    from,
+    recipe: Object.hasOwn(frames, from)
+        ? frames[from as FrameName]
+        : inventFrame(from),
+});
+
 /** Frame settings share the address with the texture, under their own prefix. */
-export function frameToQuery(recipe: FrameRecipe): string {
-    return Object.entries(recipe)
-        .map(([key, value]) => `frame.${key}=${value}`)
-        .join("&");
+export function frameToQuery({ from, recipe }: FrameSettings): string {
+    const first = startFrame(from).recipe;
+    const query = new URLSearchParams({ "frame.from": from });
+    for (const key of Object.keys(recipe) as (keyof FrameRecipe)[])
+        if (recipe[key] !== first[key])
+            query.set(`frame.${key}`, String(recipe[key]));
+    return query.toString();
 }
 
 /** Read a frame from a link, ignoring anything the controls cannot produce. */
-export function frameFromQuery(search: string): FrameRecipe {
+export function frameFromQuery(search: string): FrameSettings {
     const query = new URLSearchParams(search);
-    const recipe: FrameRecipe = { ...frames.hatch };
+    const first = startFrame(query.get("frame.from") || "hatch");
+    const recipe = { ...first.recipe };
     for (const key of Object.keys(frameRanges) as FrameAmount[]) {
         const text = query.get(`frame.${key}`);
         const [least, most] = frameRanges[key];
@@ -214,7 +232,22 @@ export function frameFromQuery(search: string): FrameRecipe {
         const value = query.get(`frame.${key}`);
         if (value) recipe[key] = value === "true";
     }
-    return recipe;
+    return { from: first.from, recipe };
 }
 
 export const frameNames = Object.keys(frames) as FrameName[];
+
+export const tabs = ["textures", "frames"] as const;
+export type Tab = (typeof tabs)[number];
+
+/** The whole address of the lab, so a link reopens the same tab and settings. */
+export const labToQuery = (
+    tab: Tab,
+    texture: Settings,
+    frame: FrameSettings,
+): string => `?tab=${tab}&${toQuery(texture)}&${frameToQuery(frame)}`;
+
+export function tabFromQuery(search: string): Tab {
+    const tab = new URLSearchParams(search).get("tab");
+    return includes(tabs, tab) ? tab : "textures";
+}
