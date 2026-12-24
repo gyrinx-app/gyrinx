@@ -5,7 +5,6 @@ import {
     useRef,
     useState,
     type CSSProperties,
-    type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -15,7 +14,6 @@ import {
     Field,
     InlineGroup,
     Input,
-    NativeSelect,
     SectionHeading,
     SheetMember,
     Stack,
@@ -35,10 +33,14 @@ import {
     type RecipeName,
     type Side,
 } from "../../pixel-texture";
+import { Choice, ditherNames, Section, Slider, title } from "./controls";
+import { FrameLab } from "./FrameLab";
 import {
     choices,
     edgeSides,
     edgeStyles,
+    frameFromQuery,
+    frameToQuery,
     fromQuery,
     isShaped,
     ranges,
@@ -86,13 +88,6 @@ const groups: { title: string; amounts: Amount[] }[] = [
     },
     { title: "Stripes", amounts: ["stripes", "stripeWidth"] },
 ];
-const ditherNames = {
-    blue: "Blue noise",
-    bayer2: "Bayer 2 × 2",
-    bayer4: "Bayer 4 × 4",
-    bayer8: "Bayer 8 × 8",
-    random: "Random",
-};
 const surfaceNames: Record<string, string> = {
     page: "Page surface",
     paper: "Paper",
@@ -114,90 +109,6 @@ const underLabel = (recipe: Recipe): Recipe => ({
 const thumbnails = Object.fromEntries(
     Object.entries(recipes).map(([name, recipe]) => [name, small(recipe)]),
 ) as Record<RecipeName, Recipe>;
-const title = (text: string) =>
-    text[0].toUpperCase() + text.slice(1).replaceAll("-", " ");
-
-function Slider({
-    name,
-    value,
-    onChange,
-}: {
-    name: Amount;
-    value: number;
-    onChange: (value: number) => void;
-}) {
-    const [least, most, step] = ranges[name];
-    return (
-        <Text as="label" variant="small" className="block">
-            <span className="flex justify-between">
-                {labels[name]}
-                <span className="tabular-nums">{value}</span>
-            </span>
-            <Input
-                className="accent-accent border-0! p-0! bg-transparent!"
-                type="range"
-                min={least}
-                max={most}
-                step={step}
-                value={value}
-                onChange={(event) => onChange(Number(event.target.value))}
-            />
-        </Text>
-    );
-}
-
-function Choice<T extends string>({
-    id,
-    label,
-    value,
-    options,
-    name = title,
-    onChange,
-}: {
-    id: string;
-    label: string;
-    value: T;
-    options: readonly T[];
-    name?: (option: T) => string;
-    onChange: (value: T) => void;
-}) {
-    return (
-        <Field label={label} htmlFor={id}>
-            <NativeSelect
-                id={id}
-                controlSize="sm"
-                value={value}
-                onChange={(event) => onChange(event.target.value as T)}
-            >
-                {options.map((option) => (
-                    <option key={option} value={option}>
-                        {name(option)}
-                    </option>
-                ))}
-            </NativeSelect>
-        </Field>
-    );
-}
-
-function Section({
-    heading,
-    lead,
-    children,
-}: {
-    heading: string;
-    lead: string;
-    children: ReactNode;
-}) {
-    return (
-        <Stack as="section">
-            <div>
-                <SectionHeading level={2}>{heading}</SectionHeading>
-                <Text variant="caption">{lead}</Text>
-            </div>
-            {children}
-        </Stack>
-    );
-}
 
 /** The live card, with the texture placed in its own header or behind it. */
 function TexturedFighter({
@@ -243,6 +154,9 @@ function TexturedFighter({
 
 export function TextureLab({ fighters }: TextureLabProps) {
     const [settings, set] = useState(() => fromQuery(window.location.search));
+    const [frame, setFrame] = useState(() =>
+        frameFromQuery(window.location.search),
+    );
     const [whole, setWhole] = useState(true);
     const [zoom, setZoom] = useState(1);
     const [message, notify] = useState("");
@@ -260,12 +174,12 @@ export function TextureLab({ fighters }: TextureLabProps) {
                 window.history.replaceState(
                     window.history.state,
                     "",
-                    `?${toQuery(settings)}`,
+                    `?${toQuery(settings)}&${frameToQuery(frame)}`,
                 ),
             250,
         );
         return () => clearTimeout(timer);
-    }, [settings]);
+    }, [settings, frame]);
 
     useEffect(() => {
         const element = swatch.current!;
@@ -472,7 +386,8 @@ export function TextureLab({ fighters }: TextureLabProps) {
                         {group.amounts.map((amount) => (
                             <Slider
                                 key={amount}
-                                name={amount}
+                                label={labels[amount]}
+                                range={ranges[amount]}
                                 value={recipe[amount]}
                                 onChange={(value) =>
                                     change({ [amount]: value })
@@ -496,7 +411,8 @@ export function TextureLab({ fighters }: TextureLabProps) {
                         onChange={(fade) => change({ fade })}
                     />
                     <Slider
-                        name="fadeLength"
+                        label={labels.fadeLength}
+                        range={ranges.fadeLength}
                         value={recipe.fadeLength}
                         onChange={(fadeLength) => change({ fadeLength })}
                     />
@@ -541,7 +457,8 @@ export function TextureLab({ fighters }: TextureLabProps) {
                         (amount) => (
                             <Slider
                                 key={amount}
-                                name={amount}
+                                label={labels[amount]}
+                                range={ranges[amount]}
                                 value={recipe[amount]}
                                 onChange={(value) =>
                                     change({ [amount]: value })
@@ -562,6 +479,13 @@ export function TextureLab({ fighters }: TextureLabProps) {
             </Stack>
 
             <Stack spacing="page">
+                <FrameLab
+                    seed={seed}
+                    fill={recipe}
+                    frame={frame}
+                    setFrame={setFrame}
+                />
+
                 <Section
                     heading="Fighter cards"
                     lead="Each fighter’s name is its seed, so every card differs and stays the same on each visit."

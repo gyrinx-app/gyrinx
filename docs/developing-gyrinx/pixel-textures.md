@@ -42,6 +42,35 @@ a higher `z-index`. It overlaps the second element.
 
 Use `contained` to keep the cuts inside the element's box.
 
+## Draw a frame
+
+`PixelFrame` draws a metal ring, hexagon, box, cut-corner box or bar, with
+optional blocks, rivets, plate seams and printed inner rings:
+
+```tsx
+import { frameInset, frames, PixelFrame, recipes } from "../../pixel-texture";
+
+<div
+    className="n26-texture-host"
+    style={{ padding: frameInset(frames.bulkhead) + 12 }}
+>
+    <PixelFrame
+        seed={fighter.id}
+        recipe={frames.bulkhead}
+        fill={recipes["old-paper"]}
+    />
+    {children}
+</div>;
+```
+
+- `frameInset` gives the space the frame takes from each side. A ring or
+  hexagon is centred in its element, so keep its content near the middle.
+- Set `lugWidth` and `lugGap` to the same value for crenellations.
+- `fill` textures the opening. `--n26-texture-backing` sets its colour.
+- `inventFrame(seed)` makes up a whole recipe, so each gang could have its own.
+
+Metal looks the same in both themes. The opening follows the theme.
+
 ## How it works
 
 1. `noise.ts` hashes the seed and each position into repeatable noise.
@@ -50,6 +79,11 @@ Use `contained` to keep the cuts inside the element's box.
    pixel is inked. Blue noise looks organic. Bayer looks mechanical.
 4. Fibres, creases, scratches and chips are drawn on top as pixel strokes.
 5. Neighbouring pixels of one ink join into rectangles in one SVG path.
+
+Frames start from the distance to an outline, which gives the band and the
+rings inside it. Blocks and rivets sit at even points along that outline, moved
+or dropped by the seed. The height of the metal decides how light from the top
+left falls on it, and dithering turns that light into pixels.
 
 Patterns are positioned on an endless grid. A larger element reveals more of
 the texture, without stretching or tiling it. Wear, fades and edges follow the
@@ -81,4 +115,4 @@ template. Gyrinx has no Node server, so islands generate textures as they mount.
 - Texture lowers the contrast of small muted text. Check it before using a
   strong recipe behind content.
 - Changing the generator changes the texture of every existing fighter. The
-  digest test in `engine.test.ts` fails when that happens.
+  digest tests fail when that happens.
