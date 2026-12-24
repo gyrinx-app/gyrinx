@@ -39,6 +39,7 @@ from n23.core.events import EventNoun
 from n23.core.forms.list import CloneListForm, EditListForm, NewListForm
 from n23.core.handlers.list import handle_list_clone, handle_list_creation
 from n23.core.models.list import List, ListFighter
+from n23.core.models.list.fighter import FighterCardData
 from n23.core.utils import (
     get_list_attributes,
     get_list_campaign_resources,
@@ -234,10 +235,12 @@ class ListsListView(generic.ListView):
 
 
 def _prepare_public_cards(fighters):
-    """Load categories and traits once for a cold render of a public gang."""
+    """Load shared card data once for a cold render of a public gang."""
+    card_data = FighterCardData(fighters)
     equipment = []
     profiles = []
     for fighter in fighters:
+        fighter.card_data = card_data
         for assignment in fighter.listfighterequipmentassignment_set.all():
             item = getattr(assignment, "content_equipment", None)
             if item:
@@ -324,8 +327,10 @@ class ListDetailView(PublicDetailView):
         list_id = self.kwargs["id"]
         packs = CustomContentPack.objects.filter(subscribed_lists__id=list_id)
         queryset = (
+            # Expansion rules on public cards need the prefetched roster.
+            List.objects.with_related_data()
+            .with_fighter_data(packs=packs, prefetch_list=not self.rendering_public)
             # owner__profile and the grants are for the breadcrumb supporter badge.
-            List.objects.with_related_data(with_fighters=True, packs=packs)
             .select_related("owner__profile")
             .prefetch_related("owner__badge_grants")
         )

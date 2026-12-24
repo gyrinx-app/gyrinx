@@ -1,6 +1,6 @@
 import logging
 import re
-from collections import namedtuple
+from collections import defaultdict, namedtuple
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, Self
 from uuid import UUID
@@ -36,6 +36,7 @@ from n23.content.models import (
     ContentFighter,
     ContentFighterCategoryTerms,
     ContentFighterDefaultAssignment,
+    ContentFighterEquipmentCategoryLimit,
     ContentFighterEquipmentListItem,
     ContentFighterHouseOverride,
     ContentFighterPsykerPowerDefaultAssignment,
@@ -331,7 +332,7 @@ class ListFighterQuerySet[ModelT: models.Model](models.QuerySet[ModelT]):
     Custom QuerySet for :model:`content.ListFighter`.
     """
 
-    def with_related_data(self, packs=None):
+    def with_related_data(self, packs=None, *, prefetch_list=True):
         """
         Optimize queries by selecting related content_fighter and list,
         and prefetching injuries and equipment assignments.
@@ -344,6 +345,8 @@ class ListFighterQuerySet[ModelT: models.Model](models.QuerySet[ModelT]):
                 prefetches for skills/rules use with_packs() so that
                 ruleline/skilline can read from the prefetch cache instead
                 of issuing per-fighter queries.
+            prefetch_list: Set to False when prefetching fighters from a
+                fully loaded list. Django then binds each fighter to that list.
         """
         from n23.core.models.list.campaign_state import ListFighterStatOverride
 
@@ -382,6 +385,12 @@ class ListFighterQuerySet[ModelT: models.Model](models.QuerySet[ModelT]):
                 "promoted_content_fighter__rules",
             ]
 
+        # Prefetching the parent list's fighters here would recurse.
+        list_prefetch = (
+            [Prefetch("list", queryset=List.objects.with_related_data())]
+            if prefetch_list
+            else []
+        )
         return (
             self.prefetch_related(None)  # Clear inherited lookups to prevent
             # doubling when called on a cached queryset (e.g. from
@@ -499,11 +508,7 @@ class ListFighterQuerySet[ModelT: models.Model](models.QuerySet[ModelT]):
                 # collection, so no select_related is needed.
                 "equipment_sets",
                 "equipment_sets__assignments",
-                Prefetch(
-                    "list",
-                    # DO NOT add with_fighters=True here, it will cause infinite recursion
-                    queryset=List.objects.with_related_data(),
-                ),
+                *list_prefetch,
             )
             .annotate(
                 prefetched=Value(True),
@@ -655,8 +660,81 @@ class _PrefetchedRow(Protocol):
 TOOLS_OF_THE_TRADE_RULE_NAME = "Tools of the Trade"
 
 
+def _stat_mod_context() -> ModContext:
+    return ModContext(
+        all_stats={s["field_name"]: s for s in ContentStat.objects.all().values()}
+    )
+
+
+class FighterCardData:
+    """Reference data shared by the cards in one roster render."""
+
+    def __init__(self, fighters: list[ListFighter]):
+        self.profile_ids = {
+            profile.pk
+            for fighter in fighters
+            for profile in fighter.equipment_list_fighters
+        }
+
+    @cached_property
+    def mod_context(self) -> ModContext:
+        return _stat_mod_context()
+
+    @cached_property
+    def restrictions(self):
+        by_category = defaultdict(set)
+        for (
+            equipment_category,
+            fighter_category,
+        ) in ContentEquipmentCategoryFighterRestriction.objects.values_list(
+            "equipment_category_id", "fighter_category"
+        ):
+            by_category[fighter_category].add(equipment_category)
+        return by_category
+
+    @cached_property
+    def all_restricted_ids(self):
+        return set().union(*self.restrictions.values())
+
+    def restricted_ids_for(self, fighter: ListFighter):
+        if fighter.is_stash:
+            return self.all_restricted_ids
+        return self.restrictions[fighter.content_fighter_cached.category]
+
+    @cached_property
+    def restricted_categories(self):
+        return list(
+            ContentEquipmentCategory.objects.filter(pk__in=self.all_restricted_ids)
+        )
+
+    @cached_property
+    def equipment_categories(self):
+        by_profile = defaultdict(set)
+        for profile, category in (
+            ContentFighterEquipmentListItem.objects.filter(
+                fighter_id__in=self.profile_ids
+            )
+            .order_by()
+            .values_list("fighter_id", "equipment__category_id")
+            .distinct()
+        ):
+            by_profile[profile].add(category)
+        return by_profile
+
+    @cached_property
+    def limits(self):
+        return {
+            (limit.fighter_id, limit.equipment_category_id): limit
+            for limit in ContentFighterEquipmentCategoryLimit.objects.filter(
+                fighter_id__in=self.profile_ids
+            ).order_by()
+        }
+
+
 class ListFighter(AppBase):
     """A Fighter is a member of a List."""
+
+    card_data: FighterCardData | None = None
 
     equipment_sets: RelatedManager[ListFighterEquipmentSet]
     # Default reverse name of ListFighterEquipmentAssignment.list_fighter.
@@ -1756,13 +1834,7 @@ class ListFighter(AppBase):
                 if not override.archived
             }
 
-        # Prefetch all stats because we're going to use them later
-        # This is better than querying each stat individually
-        mod_ctx = ModContext(
-            all_stats={
-                stat["field_name"]: stat for stat in ContentStat.objects.all().values()
-            }
-        )
+        mod_ctx = self.card_data.mod_context if self.card_data else _stat_mod_context()
 
         for stat in self.content_fighter_statline:
             input_value = stat_overrides.get(stat["field_name"], stat["value"])
@@ -2251,7 +2323,9 @@ class ListFighter(AppBase):
 
         # Get categories that have fighter restrictions
         restricted_category_ids = (
-            ContentEquipmentCategoryFighterRestriction.objects.values_list(
+            self.card_data.all_restricted_ids
+            if self.card_data
+            else ContentEquipmentCategoryFighterRestriction.objects.values_list(
                 "equipment_category_id", flat=True
             ).distinct()
         )
@@ -2344,12 +2418,18 @@ class ListFighter(AppBase):
                 seen_equipment_ids.add(eq.id)
         expansion_category_ids = {eq.category_id for eq in expansion_equipment_list}
 
-        # 2. Get all equipment list category IDs for this fighter (single query)
-        equipment_list_category_ids = set(
-            ContentFighterEquipmentListItem.objects.filter(
-                fighter__in=self.equipment_list_fighters
-            ).values_list("equipment__category_id", flat=True)
-        )
+        if self.card_data:
+            equipment_list_category_ids = {
+                category
+                for profile in self.equipment_list_fighters
+                for category in self.card_data.equipment_categories[profile.pk]
+            }
+        else:
+            equipment_list_category_ids = set(
+                ContentFighterEquipmentListItem.objects.filter(
+                    fighter__in=self.equipment_list_fighters
+                ).values_list("equipment__category_id", flat=True)
+            )
 
         # === PROCESS CATEGORIES ===
 
@@ -2526,6 +2606,9 @@ class ListFighter(AppBase):
     def has_category_restricted_gear(self):
         """Check if this fighter has access to any category-restricted equipment."""
 
+        if self.card_data:
+            return bool(self.card_data.restricted_ids_for(self))
+
         # Stash fighters can see all categories
         if self.is_stash:
             return ContentEquipmentCategoryFighterRestriction.objects.exists()
@@ -2545,7 +2628,12 @@ class ListFighter(AppBase):
 
         # Get all categories restricted to this fighter's category
         # Stash fighters can see all restricted categories
-        if self.is_stash:
+        if self.card_data:
+            ids = self.card_data.restricted_ids_for(self)
+            restricted_categories = [
+                cat for cat in self.card_data.restricted_categories if cat.pk in ids
+            ]
+        elif self.is_stash:
             restricted_categories = ContentEquipmentCategory.objects.filter(
                 fighter_restrictions__isnull=False
             ).distinct()
@@ -2556,34 +2644,25 @@ class ListFighter(AppBase):
 
         for cat in restricted_categories:
             assignments = self.category_restricted_assignments(cat)
-            # Check if this category should be visible
-            if cat.visible_only_if_in_equipment_list:
-                # Only show if the fighter has equipment in this category
-                has_equipment_in_category = False
-
-                # Check if any assignments exist for this category
-                if assignments:
-                    has_equipment_in_category = True
+            if cat.visible_only_if_in_equipment_list and not assignments:
+                # This check uses the preferred profile, unlike house gear
+                # which combines base, promoted and legacy equipment lists.
+                profile = self.equipment_list_fighter
+                if self.card_data:
+                    visible = cat.pk in self.card_data.equipment_categories[profile.pk]
                 else:
-                    # Check equipment list items for this fighter
-                    equipment_list_items = (
-                        ContentFighterEquipmentListItem.objects.filter(
-                            fighter=self.equipment_list_fighter, equipment__category=cat
-                        ).exists()
-                    )
-                    if equipment_list_items:
-                        has_equipment_in_category = True
-
-                # Skip this category if no equipment found
-                if not has_equipment_in_category:
+                    visible = ContentFighterEquipmentListItem.objects.filter(
+                        fighter=profile, equipment__category=cat
+                    ).exists()
+                if not visible:
                     continue
 
-            # Get limit for this category and fighter if it exists
-            from n23.content.models import ContentFighterEquipmentCategoryLimit
-
-            limit_obj = ContentFighterEquipmentCategoryLimit.objects.filter(
-                fighter=self.content_fighter_cached, equipment_category=cat
-            ).first()
+            if self.card_data:
+                limit_obj = self.card_data.limits.get((self.content_fighter_id, cat.pk))
+            else:
+                limit_obj = ContentFighterEquipmentCategoryLimit.objects.filter(
+                    fighter=self.content_fighter_cached, equipment_category=cat
+                ).first()
 
             # Build category display string with limit if applicable
             category_display = cat.name

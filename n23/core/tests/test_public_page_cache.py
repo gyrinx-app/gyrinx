@@ -13,7 +13,13 @@ from django.urls import reverse
 from django.utils import timezone
 
 from gyrinx.pages.models import PublicPageSnapshot
-from n23.content.models import ContentWeaponTrait
+from n23.content.models import (
+    ContentEquipmentCategory,
+    ContentEquipmentCategoryFighterRestriction,
+    ContentFighterEquipmentCategoryLimit,
+    ContentFighterEquipmentListItem,
+    ContentWeaponTrait,
+)
 from n23.core.models import List
 from n23.core.models.battle import Battle
 from n23.core.models.campaign import (
@@ -30,6 +36,7 @@ from n23.core.views import public_pages
 from n23.core.views.campaign.views import CampaignDetailView
 from n23.core.views.list.views import ListDetailView
 from n23.core.views.public_pages import MAX_AGE, RETENTION
+from n23.models import FighterCategoryChoices
 
 pytestmark = pytest.mark.django_db
 
@@ -93,6 +100,9 @@ def test_signed_in_requests_never_read_or_populate_the_cache(page, make_user, ow
         assert b"csrfmiddlewaretoken" in response.content
         if isinstance(obj, List):
             assert (b"Owner only notes" in response.content) == owner
+            assert all(
+                f.card_data is None for f in response.context["fighters_with_groups"]
+            )
         else:
             assert response.context["is_admin"] == owner
 
@@ -426,6 +436,121 @@ def test_first_visit_batches_weapon_traits_and_categories(
     with patch("n23.core.views.list.views._prepare_public_cards"):
         unbatched = Client().get(url, HTTP_HX_REQUEST="true")
     assert cold.content.split() == unbatched.content.split()
+
+
+@pytest.fixture
+def restricted_harness(make_equipment, content_fighter):
+    category = ContentEquipmentCategory.objects.create(
+        name="Harnesses", group="Gear", visible_only_if_in_equipment_list=True
+    )
+    ContentEquipmentCategoryFighterRestriction.objects.create(
+        equipment_category=category, fighter_category=content_fighter.category
+    )
+    harness = make_equipment("Harness", cost="5", category=category)
+    ContentFighterEquipmentListItem.objects.create(
+        fighter=content_fighter, equipment=harness
+    )
+    ContentFighterEquipmentCategoryLimit.objects.create(
+        fighter=content_fighter, equipment_category=category, limit=2
+    )
+    return harness
+
+
+def test_first_visit_shares_stat_and_gear_queries_across_fighters(
+    make_list, make_list_fighter, make_equipment, content_fighter, restricted_harness
+):
+    house_gear = make_equipment("Scanner", cost="10", category="Survey gear")
+    house_gear.category.restricted_to.add(content_fighter.house)
+    house_gear.category.visible_only_if_in_equipment_list = True
+    house_gear.category.save()
+    ContentFighterEquipmentListItem.objects.create(
+        fighter=content_fighter, equipment=house_gear
+    )
+    vest = make_equipment("Mesh vest", cost="15", category="Armour")
+
+    def first_visit(size):
+        gang = make_list(f"Crew of {size}")
+        for index in range(size):
+            fighter = make_list_fighter(gang, f"Digger {index}")
+            ListFighterEquipmentAssignment.objects.create(
+                list_fighter=fighter, content_equipment=vest
+            )
+        url = gang.get_absolute_url()
+        with CaptureQueriesContext(connection) as queries:
+            cold = Client().get(url)
+        counts = {
+            table: sum(f'FROM "{table}"' in q["sql"] for q in queries)
+            for table in (
+                "content_contentstat",
+                "content_contentfighter",
+                "content_contentequipmentcategory",
+                "content_contentequipmentcategoryfighterrestriction",
+                "content_contentfighterequipmentlistitem",
+                "content_contentfighterequipmentcategorylimit",
+                "core_listattributeassignment",
+            )
+        }
+        assert PublicPageSnapshot.objects.filter(object_id=gang.pk).exists()
+        for text in (
+            b"Mesh vest",
+            b"Survey gear",
+            restricted_harness.category.name.encode(),
+            b"(0/2)",
+        ):
+            assert cold.content.count(text) >= size
+        assert (
+            cold.content.split()
+            == Client().get(url, HTTP_HX_REQUEST="true").content.split()
+        )
+        return counts
+
+    one = first_visit(1)
+    assert one["core_listattributeassignment"] == 1
+    assert one["content_contentstat"] == 1
+    assert one["content_contentfighter"] == 0
+    assert first_visit(6) == one
+
+
+@pytest.mark.parametrize(
+    "profile", ["legacy_content_fighter", "promoted_content_fighter"]
+)
+def test_public_cards_keep_each_fighters_equipment_lists_separate(
+    profile,
+    make_list,
+    make_list_fighter,
+    make_content_fighter,
+    content_fighter,
+    make_equipment,
+    restricted_harness,
+):
+    gang = make_list("Survey crew")
+    specialist = make_content_fighter(
+        "Engineer", FighterCategoryChoices.SPECIALIST, gang.content_house, 90
+    )
+    make_list_fighter(gang, "Digger")
+    make_list_fighter(gang, "Surveyor", **{profile: specialist})
+    for label, source in (("Drills", content_fighter), ("Lenses", specialist)):
+        category = ContentEquipmentCategory.objects.create(
+            name=label, group="Gear", visible_only_if_in_equipment_list=True
+        )
+        category.restricted_to.add(gang.content_house)
+        ContentFighterEquipmentListItem.objects.create(
+            fighter=source,
+            equipment=make_equipment(f"Spare {label}", category=category, cost="5"),
+        )
+    url = gang.get_absolute_url()
+    cold = Client().get(url)
+    assert PublicPageSnapshot.objects.filter(
+        view_name="core:list", object_id=gang.pk
+    ).exists()
+    assert cold.content.count(b"Drills") == 2
+    assert cold.content.count(b"Lenses") == 1
+    assert cold.content.count(restricted_harness.category.name.encode()) == 1
+    assert cold.content.count(b"(0/2)") == 1
+    assert (
+        cold.content.split()
+        == Client().get(url, HTTP_HX_REQUEST="true").content.split()
+    )
 
 
 @pytest.mark.django_db(transaction=True)
