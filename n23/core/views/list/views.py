@@ -502,64 +502,26 @@ class ListPerformanceView(generic.DetailView):
         return context
 
 
-class ListAboutDetailView(generic.DetailView):
-    """
-    Display a narrative view of a single :model:`core.List` object.
+class _ListLoreNotesView(generic.DetailView):
+    """Render compact fighter cards alongside the gang's lore or notes."""
 
-    **Context**
+    context_object_name = "list"
 
-    ``list``
-        The requested :model:`core.List` object.
+    def get_object(self, queryset=None):
+        gang = get_clean_list_or_404(
+            List.objects.with_related_data(), id=self.kwargs["id"]
+        )
+        if self.request.user.is_anonymous:
+            _prepare_public_cards(list(gang.active_fighters))
+        return gang
 
-    **Template**
 
-    :template:`core/list_about.html`
-    """
-
+class ListAboutDetailView(_ListLoreNotesView):
     template_name = "core/list_about.html"
-    context_object_name = "list"
-
-    def get_object(self, queryset=None):
-        """
-        Retrieve the :model:`core.List` by its `id`.
-
-        Uses get_clean_list_or_404 to ensure dirty lists are refreshed
-        before display (e.g., after content cost changes).
-        Uses with_related_data() to optimize queries for the list_common_header.
-        """
-        return get_clean_list_or_404(
-            List.objects.with_related_data(), id=self.kwargs["id"]
-        )
 
 
-class ListNotesDetailView(generic.DetailView):
-    """
-    Display a notes view of a single :model:`core.List` object.
-
-    **Context**
-
-    ``list``
-        The requested :model:`core.List` object.
-
-    **Template**
-
-    :template:`core/list_notes.html`
-    """
-
+class ListNotesDetailView(_ListLoreNotesView):
     template_name = "core/list_notes.html"
-    context_object_name = "list"
-
-    def get_object(self, queryset=None):
-        """
-        Retrieve the :model:`core.List` by its `id`.
-
-        Uses get_clean_list_or_404 to ensure dirty lists are refreshed
-        before display (e.g., after content cost changes).
-        Uses with_related_data() to optimize queries for the list_common_header.
-        """
-        return get_clean_list_or_404(
-            List.objects.with_related_data(), id=self.kwargs["id"]
-        )
 
 
 def _print_orientation(request, print_config=None):
