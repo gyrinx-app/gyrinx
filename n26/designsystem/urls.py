@@ -18,6 +18,7 @@ urlpatterns = [
     path("react/model-preview/", views.react_model_preview, name="react_model_preview"),
     path("tokens/", views.token_reference, name="tokens"),
     path("cards/", views.card_lab, name="card_lab"),
+    path("textures/", views.texture_lab, name="texture_lab"),
     path("print/", views.print_lab, name="print_lab"),
     path("print/sheet/", views.print_sheet, name="print_sheet"),
     path("shell/", views.shell_home, name="shell_home"),

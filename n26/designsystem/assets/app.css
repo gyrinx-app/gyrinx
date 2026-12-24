@@ -22,6 +22,8 @@
 
 @import "./print.css";
 @import "./card-lab.css";
+@import "./pixel-texture.css";
+@import "./texture-lab.css";
 @import "./tactics.css";
 
 /* A busy control still owns the pointer and shows progress. Only an
