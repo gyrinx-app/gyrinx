@@ -518,6 +518,19 @@ def card_lab(request):
 
 
 @staff_member_required
+def texture_lab(request):
+    from .cardlab import examples
+
+    # The lab textures cards of different heights, so take varied examples.
+    fighters = [case["selections"][0]["visitor"] for case in examples()["lab"]["cases"]]
+    return render(
+        request,
+        "designsystem/texture_lab.html",
+        _base_context("texture_lab") | {"lab": {"fighters": fighters[:3]}},
+    )
+
+
+@staff_member_required
 def print_lab(request):
     options = printlab.Options.from_request(request)
     return render(
