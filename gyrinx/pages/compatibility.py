@@ -226,16 +226,37 @@ def assess(source: str) -> Result:
     return Result("editable")
 
 
+def _conversion(source):
+    from django.core.exceptions import ValidationError
+
+    from gyrinx.pages.documents import import_body
+
+    try:
+        _, protected = import_body(source)
+    except ValidationError:
+        return Result("legacy", reasons=assess(source).reasons or ("unsupported-body",))
+    if not protected:
+        return Result("editable")
+    reasons = set()
+    for fragment in protected.values():
+        reasons.update(assess(fragment).reasons or ("existing-formatting",))
+    return Result("protected", len(protected), tuple(sorted(reasons)))
+
+
 def report() -> dict:
+    """Audit pending conversions only. Published documents use their stored blocks."""
     counts = dict.fromkeys(["editable", "protected", "legacy"], 0)
     pages = []
     for pk, template, body in (
-        FlatPage.objects.order_by("pk")
+        FlatPage.objects.filter(document__isnull=True)
+        .order_by("pk")
         .values_list("pk", "template_name", "content")
         .iterator(chunk_size=50)
     ):
         result = (
-            Result("legacy", reasons=("custom-template",)) if template else assess(body)
+            Result("legacy", reasons=("custom-template",))
+            if template
+            else _conversion(body)
         )
         counts[result.status] += 1
         pages.append(

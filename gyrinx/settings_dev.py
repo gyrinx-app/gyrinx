@@ -23,6 +23,7 @@ from .settings import LOGGING as BASE_LOGGING
 logger = logging.getLogger(__name__)
 
 DEBUG = True
+FLATPAGE_EDITOR_ENABLED = os.getenv("FLATPAGE_EDITOR_ENABLED", "true").lower() == "true"
 AUDIENCE_WRITES_ENABLED = True
 WHITENOISE_AUTOREFRESH = True
 

@@ -661,6 +661,7 @@ urlpatterns = [
     ),
     path("design/", include("n26.designsystem.urls")),
     path("authoring/", authoring_views.index, name="authoring-index"),
+    path("authoring/pages/", include("gyrinx.pages.editor_urls")),
     path(
         "authoring/built-in-actions/trading-post-visit/",
         authoring_views.trading_post_visit_settings,

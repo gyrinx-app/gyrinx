@@ -1,0 +1,17 @@
+{% extends "n26/layouts/base.html" %}
+{% block head_title %}Pages{% endblock %}
+{% block content %}
+    <div class="mx-auto max-w-3xl">
+        <h1 class="mb-6 text-3xl font-bold">Pages</h1>
+        <ul class="divide-y divide-current/15">
+            {% for page in pages %}
+                <li class="py-3">
+                    <c-n26.link href="{% url 'flatpage-edit' page.pk %}">{{ page.title }}</c-n26.link>
+                    <p class="text-sm break-all opacity-75">{{ page.url }}</p>
+                </li>
+            {% empty %}
+                <li>No pages available.</li>
+            {% endfor %}
+        </ul>
+    </div>
+{% endblock %}

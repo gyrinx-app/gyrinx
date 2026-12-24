@@ -1,0 +1,224 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createPlateEditor } from "platejs/react";
+import { FlatpageEditor, type EditorProps } from "./FlatpageEditor";
+import { features, plugins, translateLists, type Block } from "./blocks";
+
+const page: EditorProps = {
+    title: "Rules",
+    version: "v1",
+    csrfToken: "token",
+    url: "/rules/",
+    endpoints: {
+        list: "/pages/",
+        upload: "/upload/",
+        save: "/save/",
+        restore: "/restore/",
+        preview: "/preview/",
+    },
+    blocks: [
+        {
+            type: "p",
+            id: "first",
+            children: [{ text: "Read this", bold: true }],
+        },
+        {
+            type: "protected",
+            id: "second",
+            reason: "Table",
+            ref: "1",
+            children: [{ text: "" }],
+        },
+    ],
+    history: [
+        {
+            number: 1,
+            created: "2026-04-01T12:00:00Z",
+            author: "L",
+            title: "Original",
+        },
+    ],
+};
+const button = (name: string) => screen.getByRole("button", { name });
+const post = vi.fn();
+beforeEach(() => {
+    vi.stubGlobal("fetch", post);
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            observe() {}
+            disconnect() {}
+        },
+    );
+    vi.stubGlobal("scrollTo", vi.fn());
+    Element.prototype.scrollIntoView = vi.fn();
+    HTMLDialogElement.prototype.showModal = function () {
+        this.open = true;
+    };
+    HTMLDialogElement.prototype.close = vi.fn();
+});
+afterEach(() => {
+    vi.unstubAllGlobals();
+    post.mockReset();
+});
+
+it("preserves existing lists and marks when another paragraph changes", () => {
+    const list: Block = {
+        type: "ol",
+        id: "list",
+        children: [
+            {
+                type: "li",
+                children: [
+                    { text: "One", italic: true },
+                    {
+                        type: "ul",
+                        children: [{ type: "li", children: [{ text: "Two" }] }],
+                    },
+                ],
+            },
+        ],
+    };
+    const editor = createPlateEditor({
+        plugins,
+        value: translateLists([...page.blocks, list]),
+    });
+    editor.tf.insertText("!", { at: { path: [0, 0], offset: 9 } });
+    expect(translateLists(editor.children, true)).toEqual([
+        { ...page.blocks[0], children: [{ text: "Read this!", bold: true }] },
+        page.blocks[1],
+        list,
+    ]);
+});
+
+it("sends the original body on a title edit and keeps it on conflict", async () => {
+    post.mockResolvedValue(
+        Response.json({ error: "Conflict" }, { status: 409 }),
+    );
+    render(<FlatpageEditor {...page} />);
+    fireEvent.change(screen.getByLabelText("Page title"), {
+        target: { value: "New rules" },
+    });
+    fireEvent.click(button("Save"));
+    await screen.findByText(/This page has changed/);
+    expect(post.mock.calls[0][0]).toBe("/save/");
+    expect(post.mock.calls[0][1].headers["X-CSRFToken"]).toBe("token");
+    expect(JSON.parse(post.mock.calls[0][1].body)).toEqual({
+        version: "v1",
+        blocks: page.blocks,
+        title: "New rules",
+    });
+    expect(screen.getByDisplayValue("New rules")).toBeTruthy();
+});
+
+it("previews the requested revision in a sandbox before confirming restoration", async () => {
+    post.mockResolvedValueOnce(
+        Response.json({ html: "<p>Old</p>", body: "Old" }),
+    ).mockResolvedValueOnce(
+        Response.json({ ...page, title: "Original", version: "v2" }),
+    );
+    render(<FlatpageEditor {...page} />);
+    fireEvent.click(button("Version history"));
+    fireEvent.click(button("Preview version 1"));
+    const frame = await screen.findByTitle("Page preview");
+    expect(frame.getAttribute("sandbox")).toBe("");
+    expect(frame.getAttribute("srcdoc")).toBe("<p>Old</p>");
+    fireEvent.click(button("Restore"));
+    expect(post).toHaveBeenCalledTimes(1);
+    fireEvent.click(button("Restore version"));
+    await screen.findByDisplayValue("Original");
+    expect(post.mock.calls[1][0]).toBe("/restore/");
+    expect(JSON.parse(post.mock.calls[1][1].body)).toEqual({
+        version: "v1",
+        revision: 1,
+    });
+});
+
+it("inserts a configured block and saves a structured document", async () => {
+    post.mockResolvedValueOnce(Response.json({ ...page, version: "v2" }));
+    render(<FlatpageEditor {...page} />);
+    fireEvent.click(button("Insert"));
+    Object.values(features).forEach((label) =>
+        expect(button(label)).toBeTruthy(),
+    );
+    fireEvent.click(button("Information"));
+    fireEvent.change(screen.getByLabelText("Heading"), {
+        target: { value: "Caution" },
+    });
+    fireEvent.click(button("Apply"));
+    await screen.findByText("Caution");
+    fireEvent.click(button("Save"));
+    await screen.findByText("Saved");
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(post.mock.calls[0][1].body).blocks).toEqual([
+        page.blocks[0],
+        {
+            type: "note",
+            label: "Caution",
+            children: [{ text: "" }],
+            id: expect.any(String),
+        },
+        page.blocks[1],
+    ]);
+});
+
+it("never offers duplicate or delete for protected content", () => {
+    render(<FlatpageEditor {...page} />);
+    fireEvent.click(button("Move or edit block 2"));
+    expect(screen.queryByText("Duplicate")).toBeNull();
+    expect(screen.queryByText("Delete block")).toBeNull();
+    expect(button("Move up")).toBeTruthy();
+});
+
+it("moves protected content without changing it or its reference", async () => {
+    post.mockResolvedValueOnce(Response.json({ ...page, version: "v2" }));
+    render(<FlatpageEditor {...page} />);
+    fireEvent.click(button("Move or edit block 2"));
+    fireEvent.click(button("Move up"));
+    await screen.findByText("Unsaved changes");
+    fireEvent.click(button("Save"));
+    await screen.findByText("Saved");
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(post.mock.calls[0][1].body).blocks).toEqual(
+        [...page.blocks].reverse(),
+    );
+});
+it("uses unique IDs on duplicates and supports undo and redo", async () => {
+    post.mockResolvedValueOnce(Response.json({ ...page, version: "v2" }));
+    render(<FlatpageEditor {...page} />);
+    fireEvent.click(button("Move or edit block 1"));
+    fireEvent.click(button("Duplicate"));
+    await waitFor(() =>
+        expect(screen.getAllByText("Read this")).toHaveLength(2),
+    );
+    fireEvent.click(button("Undo"));
+    await waitFor(() =>
+        expect(screen.getAllByText("Read this")).toHaveLength(1),
+    );
+    fireEvent.click(button("Redo"));
+    await waitFor(() =>
+        expect(screen.getAllByText("Read this")).toHaveLength(2),
+    );
+    fireEvent.click(button("Save"));
+    await screen.findByText("Saved");
+    expect(post).toHaveBeenCalledTimes(1);
+    const blocks = JSON.parse(post.mock.calls[0][1].body).blocks;
+    expect(blocks[1].id).toEqual(expect.any(String));
+    expect(blocks[1].id).not.toBe(blocks[0].id);
+});
+it("reorders blocks by dragging a grip", async () => {
+    post.mockResolvedValueOnce(Response.json({ ...page, version: "v2" }));
+    render(<FlatpageEditor {...page} />);
+    const grip = button("Move or edit block 1");
+    grip.setPointerCapture = vi.fn();
+    grip.hasPointerCapture = () => true;
+    fireEvent.pointerDown(grip, { pointerId: 1, clientY: 0 });
+    fireEvent.pointerMove(grip, { pointerId: 1, clientY: 120 });
+    fireEvent.pointerUp(grip, { pointerId: 1, clientY: 120 });
+    await screen.findByText("Unsaved changes");
+    fireEvent.click(button("Save"));
+    await screen.findByText("Saved");
+    expect(JSON.parse(post.mock.calls[0][1].body).blocks).toEqual(
+        [...page.blocks].reverse(),
+    );
+});

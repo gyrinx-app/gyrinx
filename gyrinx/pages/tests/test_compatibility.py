@@ -101,3 +101,15 @@ def test_report_reads_all_bodies_in_one_query_without_disclosing_content(
     assert data["counts"] == {"editable": 1, "protected": 1, "legacy": 1}
     assert [p["id"] for p in data["pages"]] == [p["id"] for p in before]
     assert data["pages"][-1]["reasons"] == ["custom-template"]
+
+
+@pytest.mark.django_db
+def test_report_uses_editor_import_for_tinymce_metadata():
+    from gyrinx.pages.compatibility import report
+
+    FlatPage.objects.create(
+        title="Test",
+        url="/editor-audit/",
+        content='<h2 data-heading="a">Heading</h2><p dir="ltr">Text</p>',
+    )
+    assert report()["counts"] == {"editable": 1, "protected": 0, "legacy": 0}
