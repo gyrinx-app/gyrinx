@@ -115,3 +115,25 @@
         filter: brightness(1.08);
     }
 }
+[data-texture-surface] {
+    --n26-texture-backing: var(--lab-surface);
+}
+.n26-frame-demo {
+    display: grid;
+    align-items: center;
+    gap: 1.5rem;
+    @media (width >= 48rem) {
+        grid-template-columns: 16rem minmax(0, 1fr);
+    }
+}
+.n26-frame-sample {
+    display: grid;
+    place-items: center;
+    width: 16rem;
+    max-width: 100%;
+    aspect-ratio: 1;
+    margin-inline: auto;
+}
+.n26-frame-panel {
+    padding: calc(var(--frame-inset) + 0.75rem);
+}

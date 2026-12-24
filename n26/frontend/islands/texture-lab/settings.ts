@@ -1,8 +1,11 @@
 import {
     every,
+    frames,
     plain,
     recipes,
     type EdgeStyle,
+    type FrameName,
+    type FrameRecipe,
     type Recipe,
     type RecipeName,
     type Side,
@@ -155,3 +158,63 @@ export function seam(recipe: Recipe, side: Side): Recipe {
         shadow: Math.max(2, recipe.shadow),
     };
 }
+
+export const frameChoices = {
+    shape: ["ring", "hexagon", "box", "cut-box", "bar"],
+    metal: ["iron", "steel", "brass"],
+    dither: choices.dither,
+    lugSide: ["outside", "inside", "both"],
+} as const;
+
+export const frameRanges = {
+    pixel: [1, 6, 1],
+    band: [2, 24, 1],
+    lugDepth: [0, 14, 1],
+    lugWidth: [2, 36, 1],
+    lugGap: [2, 60, 1],
+    irregular: [0, 1, 0.05],
+    rivetSize: [0, 5, 0.2],
+    rivetGap: [6, 60, 1],
+    plateGap: [0, 120, 5],
+    rings: [0, 4, 1],
+    mottle: [0, 1, 0.05],
+    rust: [0, 1, 0.05],
+    damage: [0, 1, 0.05],
+    shadow: [0, 8, 1],
+} satisfies Partial<Record<keyof FrameRecipe, [number, number, number]>>;
+export type FrameAmount = keyof typeof frameRanges;
+
+/** Frame settings share the address with the texture, under their own prefix. */
+export function frameToQuery(recipe: FrameRecipe): string {
+    return Object.entries(recipe)
+        .map(([key, value]) => `frame.${key}=${value}`)
+        .join("&");
+}
+
+/** Read a frame from a link, ignoring anything the controls cannot produce. */
+export function frameFromQuery(search: string): FrameRecipe {
+    const query = new URLSearchParams(search);
+    const recipe: FrameRecipe = { ...frames.hatch };
+    for (const key of Object.keys(frameRanges) as FrameAmount[]) {
+        const text = query.get(`frame.${key}`);
+        const [least, most] = frameRanges[key];
+        const value = Number(text);
+        if (text && value >= least && value <= most) recipe[key] = value;
+    }
+    const choose = <K extends keyof typeof frameChoices>(key: K) => {
+        const value = query.get(`frame.${key}`);
+        if (includes(frameChoices[key] as readonly string[], value))
+            recipe[key] = value as FrameRecipe[K];
+    };
+    choose("shape");
+    choose("metal");
+    choose("dither");
+    choose("lugSide");
+    for (const key of ["outline", "backing"] as const) {
+        const value = query.get(`frame.${key}`);
+        if (value) recipe[key] = value === "true";
+    }
+    return recipe;
+}
+
+export const frameNames = Object.keys(frames) as FrameName[];

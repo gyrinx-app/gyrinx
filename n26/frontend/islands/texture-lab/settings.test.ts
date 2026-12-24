@@ -1,6 +1,18 @@
 import { expect, it } from "vitest";
-import { recipes, type RecipeName } from "../../pixel-texture";
-import { fromQuery, start, toCode, toQuery } from "./settings";
+import {
+    frames,
+    inventFrame,
+    recipes,
+    type RecipeName,
+} from "../../pixel-texture";
+import {
+    frameFromQuery,
+    frameToQuery,
+    fromQuery,
+    start,
+    toCode,
+    toQuery,
+} from "./settings";
 
 it.each(Object.keys(recipes) as RecipeName[])(
     "restores %s from its link",
@@ -30,4 +42,17 @@ it("copies only what differs from the plain recipe", () => {
         fibres: 0.45,
         scale: 34,
     });
+});
+
+it("restores made and invented frames from their links", () => {
+    const made = Object.values(frames);
+    const invented = Array.from({ length: 40 }, (_, i) => inventFrame(`${i}`));
+    for (const frame of [...made, ...invented])
+        expect(frameFromQuery(frameToQuery(frame))).toEqual(frame);
+});
+
+it("ignores frame values the controls cannot produce", () => {
+    expect(
+        frameFromQuery("frame.band=900&frame.shape=star&frame.pixel=0"),
+    ).toEqual(frames.hatch);
 });
