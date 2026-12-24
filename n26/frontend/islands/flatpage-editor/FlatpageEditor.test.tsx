@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+    cleanup,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createPlateEditor } from "platejs/react";
 import { FlatpageEditor, type EditorProps } from "./FlatpageEditor";
@@ -58,6 +64,7 @@ beforeEach(() => {
     HTMLDialogElement.prototype.close = vi.fn();
 });
 afterEach(() => {
+    cleanup();
     vi.unstubAllGlobals();
     post.mockReset();
 });
@@ -221,4 +228,47 @@ it("reorders blocks by dragging a grip", async () => {
     expect(JSON.parse(post.mock.calls[0][1].body).blocks).toEqual(
         [...page.blocks].reverse(),
     );
+});
+
+it.each(["backward", "forward"])(
+    "keeps FAQ metadata when deleting %s across its boundary",
+    (direction) => {
+        const faq: Block = {
+            type: "carousel",
+            id: "faq",
+            label: "FAQs",
+            items: [["What?", "Answer"]],
+            children: [{ text: "Questions" }],
+        };
+        const editor = createPlateEditor({
+            plugins,
+            value: structuredClone([page.blocks[0], faq]),
+        });
+        if (direction === "backward") {
+            editor.tf.select({ path: [1, 0], offset: 0 });
+            editor.tf.deleteBackward("character");
+        } else {
+            editor.tf.select({ path: [0, 0], offset: 9 });
+            editor.tf.deleteForward("character");
+        }
+        expect(editor.children).toEqual([page.blocks[0], faq]);
+    },
+);
+
+it("discards unsaved edits when restoring the current version", async () => {
+    post.mockResolvedValueOnce(
+        Response.json({ html: "<p>Read this</p>", body: "Read this" }),
+    ).mockResolvedValueOnce(Response.json(page));
+    render(<FlatpageEditor {...page} />);
+    fireEvent.change(screen.getByLabelText("Page title"), {
+        target: { value: "Discard this" },
+    });
+    fireEvent.click(button("Version history"));
+    fireEvent.click(button("Preview version 1"));
+    await screen.findByTitle("Page preview");
+    fireEvent.click(button("Restore"));
+    fireEvent.click(button("Restore version"));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    await screen.findByDisplayValue("Rules");
+    expect(screen.queryByDisplayValue("Discard this")).toBeNull();
 });

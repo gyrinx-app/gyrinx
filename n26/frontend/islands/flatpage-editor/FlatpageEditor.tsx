@@ -69,8 +69,21 @@ const noLink = (node: Block) =>
     node.type === "protected" || node.type === "hr" || node.type === "img";
 
 export function FlatpageEditor(props: EditorProps) {
-    const [page, update] = useState<Page>(props);
-    return <Document key={page.version} {...props} {...page} update={update} />;
+    // Restoring the current version still discards the local Plate state.
+    const [{ page, generation }, setPage] = useState<{
+        page: Page;
+        generation: number;
+    }>({ page: props, generation: 0 });
+    return (
+        <Document
+            key={generation}
+            {...props}
+            {...page}
+            update={(next) =>
+                setPage({ page: next, generation: generation + 1 })
+            }
+        />
+    );
 }
 
 function Document({
@@ -176,7 +189,6 @@ function Document({
                 )
                     throw new Error();
                 show(undefined);
-                setValue(baseline);
                 update(data);
             }
         } catch {

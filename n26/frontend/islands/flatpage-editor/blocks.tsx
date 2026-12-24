@@ -203,7 +203,39 @@ function Fixed({ attributes, children, element }: PlateElementProps) {
     );
 }
 
+// Slate merges the right block's text into its neighbour and discards the
+// other fields. Guard the transform itself, including mobile deletion.
+const blockBoundaries = createPlatePlugin({
+    key: "flatpageBoundaries",
+}).overrideEditor(({ editor, tf: { deleteBackward, deleteForward } }) => {
+    function wouldMerge(direction: -1 | 1) {
+        const point = editor.selection?.anchor;
+        if (!point || editor.api.isExpanded()) return false;
+        const i = point.path[0];
+        const boundary =
+            direction === -1
+                ? editor.api.isStart(point, [i])
+                : editor.api.isEnd(point, [i]);
+        if (!boundary) return false;
+        return [editor.children[i], editor.children[i + direction]].some(
+            (node) =>
+                node && (editable(node.type) || node.type === "protected"),
+        );
+    }
+    return {
+        transforms: {
+            deleteBackward(unit) {
+                if (!wouldMerge(-1)) deleteBackward(unit);
+            },
+            deleteForward(unit) {
+                if (!wouldMerge(1)) deleteForward(unit);
+            },
+        },
+    };
+});
+
 export const plugins = [
+    blockBoundaries,
     BasicMarksPlugin,
     HeadingPlugin,
     BlockquotePlugin,
