@@ -385,7 +385,7 @@ class ListFighterQuerySet[ModelT: models.Model](models.QuerySet[ModelT]):
                 "promoted_content_fighter__rules",
             ]
 
-        # Including fighters in this reverse lookup would recurse.
+        # Prefetching the parent list's fighters here would recurse.
         list_prefetch = (
             [Prefetch("list", queryset=List.objects.with_related_data())]
             if prefetch_list

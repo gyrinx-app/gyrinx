@@ -537,6 +537,9 @@ def test_public_cards_keep_each_fighters_equipment_lists_separate(
         )
     url = gang.get_absolute_url()
     cold = Client().get(url)
+    assert PublicPageSnapshot.objects.filter(
+        view_name="core:list", object_id=gang.pk
+    ).exists()
     assert cold.content.count(b"Drills") == 2
     assert cold.content.count(b"Lenses") == 1
     assert cold.content.count(restricted_harness.category.name.encode()) == 1
