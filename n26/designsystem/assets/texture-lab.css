@@ -1,18 +1,21 @@
 /* Only the staff texture lab uses these surfaces and frames. */
-.n26-texture-lab {
+.n26-lab-editor {
+    container-type: inline-size;
+}
+.n26-lab-columns {
     display: grid;
     align-items: start;
     gap: 2rem 1.5rem;
     & > * {
         min-width: 0;
     }
-    @media (width >= 64rem) {
+    @container (width >= 40rem) {
         grid-template-columns: 17rem minmax(0, 1fr);
         grid-template-rows: auto 1fr;
         & > * {
             grid-column: 2;
         }
-        /* The controls follow the sample in reading order, for narrow screens. */
+        /* The controls follow the preview in reading order, for narrow screens. */
         & > :nth-child(2) {
             grid-area: 1 / 1 / span 2;
             position: sticky;
@@ -66,7 +69,7 @@
 .n26-texture-thumb {
     display: block;
     width: 100%;
-    height: 3rem;
+    height: 4.5rem;
 }
 .n26-texture-members .n26-texture-host {
     background-color: var(--lab-surface);
@@ -118,21 +121,22 @@
 [data-texture-surface] {
     --n26-texture-backing: var(--lab-surface);
 }
-.n26-frame-demo {
+.n26-frame-gallery {
     display: grid;
-    align-items: center;
-    gap: 1.5rem;
-    @media (width >= 48rem) {
-        grid-template-columns: 16rem minmax(0, 1fr);
-    }
+    grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+    gap: 0.75rem;
 }
 .n26-frame-sample {
     display: grid;
     place-items: center;
-    width: 16rem;
+    width: 18rem;
     max-width: 100%;
-    aspect-ratio: 1;
+    height: 18rem;
+    min-width: 6rem;
+    min-height: 3rem;
     margin-inline: auto;
+    overflow: hidden;
+    resize: both;
 }
 .n26-frame-panel {
     padding: calc(var(--frame-inset) + 0.75rem);

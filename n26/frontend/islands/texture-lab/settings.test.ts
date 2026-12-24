@@ -1,15 +1,13 @@
 import { expect, it } from "vitest";
-import {
-    frames,
-    inventFrame,
-    recipes,
-    type RecipeName,
-} from "../../pixel-texture";
+import { frames, recipes, type RecipeName } from "../../pixel-texture";
 import {
     frameFromQuery,
     frameToQuery,
     fromQuery,
+    labToQuery,
     start,
+    startFrame,
+    tabFromQuery,
     toCode,
     toQuery,
 } from "./settings";
@@ -44,15 +42,31 @@ it("copies only what differs from the plain recipe", () => {
     });
 });
 
-it("restores made and invented frames from their links", () => {
-    const made = Object.values(frames);
-    const invented = Array.from({ length: 40 }, (_, i) => inventFrame(`${i}`));
-    for (const frame of [...made, ...invented])
-        expect(frameFromQuery(frameToQuery(frame))).toEqual(frame);
+it("restores made, invented and changed frames from their links", () => {
+    const names = [
+        ...Object.keys(frames),
+        ...Array.from({ length: 40 }, (_, i) => `Wren & Nyx ${i}`),
+    ];
+    for (const name of names) {
+        const settings = startFrame(name);
+        expect(frameFromQuery(frameToQuery(settings))).toEqual(settings);
+        settings.recipe = { ...settings.recipe, band: 21, metal: "brass" };
+        expect(frameFromQuery(frameToQuery(settings))).toEqual(settings);
+    }
+});
+
+it("restores the tab, texture and frame from one link", () => {
+    const texture = start("rust", "Nyx");
+    const frame = startFrame("Nyx 3");
+    const link = labToQuery("frames", texture, frame);
+    expect(tabFromQuery(link)).toBe("frames");
+    expect(fromQuery(link)).toEqual(texture);
+    expect(frameFromQuery(link)).toEqual(frame);
+    expect(tabFromQuery("?tab=other")).toBe("textures");
 });
 
 it("ignores frame values the controls cannot produce", () => {
     expect(
         frameFromQuery("frame.band=900&frame.shape=star&frame.pixel=0"),
-    ).toEqual(frames.hatch);
+    ).toEqual(startFrame("hatch"));
 });

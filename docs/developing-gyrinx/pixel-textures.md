@@ -2,7 +2,9 @@
 
 `n26/frontend/pixel-texture/` draws pixel art textures and cut edges from a
 seed. The same seed, recipe and size give the same pixels in every browser.
-Staff can try every setting in the Texture lab at `/n26/design/textures/`.
+Staff can try every setting in the Texture lab at `/n26/design/textures/`. It
+has one tab for textures and one for frames. A texture you edit on the first tab
+fills the frames on the second.
 
 No player page uses it yet.
 
