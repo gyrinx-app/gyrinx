@@ -107,7 +107,8 @@ class TestChoiceControls:
         assert dismiss["aria-label"] == "Dismiss Primary skill"
         legacy_group = legacy.find_parent(attrs={"role": "group"})
         assert legacy_group.find("form", action="/dismiss-legacy/")
-        assert "py-0.5!" in held["class"]
+        assert "bg-ink-100" in held["class"]
+        assert "n26-inline-choice" in held["class"]
         assert held.find_parent(attrs={"role": "group"}) is None
 
     def test_a_held_injury_matches_the_add_button_beside_it(self):
@@ -130,8 +131,8 @@ class TestChoiceControls:
             link for link in links if link.get_text(strip=True) == "Head Injury"
         )
         add = next(link for link in links if link.get_text(strip=True) == "Add")
-        assert "py-0.5!" in injury["class"]
-        assert "py-0.5!" in add["class"]
+        assert "n26-inline-choice" in injury["class"]
+        assert "n26-inline-choice" in add["class"]
         assert injury.find_parent("dd") is add.find_parent("dd")
 
 
