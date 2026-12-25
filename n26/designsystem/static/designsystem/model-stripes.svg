@@ -20,5 +20,5 @@
             <rect width="100%" height="20%" style="height: round(20%, 2px)" fill="white"/>
         </mask>
     </defs>
-    <rect width="100%" height="100%" fill="url(#bands)" opacity=".12" mask="url(#fade)"/>
+    <rect width="100%" height="100%" fill="url(#bands)" opacity=".22" mask="url(#fade)"/>
 </svg>

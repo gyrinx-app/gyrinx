@@ -1782,10 +1782,24 @@ def test_card_lab_keeps_actions_inline_and_equipment_in_sync(live_server, client
         current = page.locator(".n26-lab-grid > section").first
         row = current.locator(".n26-inset-tabs")
         stripes = page.get_by_role("checkbox", name="Pixel stripes")
-        header = current.locator(".n26-model-header-grid").locator("..")
+        header = current.locator(".n26-model-header")
+        for dark in (False, True):
+            page.evaluate(
+                "dark => document.documentElement.classList.toggle('dark', dark)", dark
+            )
+            expect(header).to_have_css("background-color", "rgb(0, 0, 0)")
+            expect(header).to_have_css("color", "rgb(255, 255, 255)")
+            expect(header.locator(".n26-model-profile")).to_have_css(
+                "color", "rgb(255, 255, 255)"
+            )
+        page.emulate_media(media="print")
+        expect(header).to_have_css("background-image", "none")
+        expect(header).to_have_css("background-color", "rgba(0, 0, 0, 0)")
+        page.emulate_media(media="screen")
         expect(stripes).to_be_checked()
         expect(header).not_to_have_css("background-image", "none")
         stripes.uncheck()
+        expect(header).to_have_css("background-color", "rgb(0, 0, 0)")
         expect(header).to_have_css("background-image", "none")
         page.get_by_role("button", name="Reset", exact=True).first.click()
         expect(stripes).to_be_checked()
