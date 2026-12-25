@@ -1,5 +1,3 @@
-"""Supply actual die faces to an action, from either the table or Gyrinx."""
-
 import json
 
 from n26.core.operations import Refusal

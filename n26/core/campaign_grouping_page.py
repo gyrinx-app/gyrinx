@@ -1,5 +1,3 @@
-"""Display props for selecting a campaign's default grouping and colours."""
-
 import hashlib
 import json
 
