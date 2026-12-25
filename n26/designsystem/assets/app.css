@@ -395,7 +395,20 @@ dialog:modal {
         align-items: center;
         justify-content: flex-start;
         gap: 0.75rem;
+        position: sticky;
+        top: var(--n26-sticky-top, 3.5rem);
+        z-index: 10;
         margin-bottom: 0.5rem;
+        padding-block: 0.25rem;
+        background: var(--color-bg);
+        border-bottom: 1px solid var(--color-box-border);
+    }
+    /* Keep heading jumps below the sticky site header and mobile tools bar. */
+    @media (max-width: 79.99rem) {
+        .flatpage-prose :is(h2, h3, h4, h5, h6),
+        .flatpage-prose.rich-text :is(h1, h2, h3, h4)[id] {
+            scroll-margin-top: calc(var(--n26-sticky-top, 3.5rem) + 3.5rem);
+        }
     }
     .flatpage-help-nav,
     .flatpage-toc {

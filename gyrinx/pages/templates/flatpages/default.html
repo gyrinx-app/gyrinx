@@ -128,8 +128,19 @@
                 let frame;
                 const update = () => {
                     frame = undefined;
+                    const currentOffset = () => {
+                        const tools = document.querySelector('.flatpage-mobile-tools');
+                        const toolsVisible =
+                            tools && getComputedStyle(tools).display !== 'none';
+                        const toolsBottom = toolsVisible
+                            ? tools.getBoundingClientRect().bottom
+                            : 0;
+                        return Math.max(96, toolsBottom + 8);
+                    };
                     const current = headings.reduce((found, heading) => {
-                        return heading.getBoundingClientRect().top <= 96 ? heading : found;
+                        return heading.getBoundingClientRect().top <= currentOffset()
+                            ? heading
+                            : found;
                     }, headings[0]);
                     setCurrent(current.id);
                 };
