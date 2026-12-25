@@ -403,8 +403,10 @@ changed-file filter.
 
 `exclude` wins over `include`. `respect-ignore-files` stays at ty's default
 (`true`), so a `.gitignore` rule still keeps generated trees out. Rule
-severities stay at ty's defaults. Fix a diagnostic in the file. The config
-does not use `ty: ignore` comments.
+severities stay at ty's defaults. Fix a diagnostic in the file. Suppressions
+use a scoped `# ty: ignore[rule-code]` comment only. A bare `# ty: ignore`
+is unused. Keep each suppression narrow, for a Django stub or descriptor
+gap.
 
 `ty` 1.4.0 reads the installed `django-stubs` 6.1.3 package directly. The
 mypy plugin is not configured. Field descriptors, `Manager`, and `QuerySet`
@@ -438,26 +440,24 @@ Every Django app in `INSTALLED_APPS` lives under `n26`, `n23`, or `gyrinx`
 the `gyrinx.*` apps, including `gyrinx.devserver`). `analytics` is the
 warehouse dashboard package. `scripts/` is tooling, so it is outside `include`.
 
-Three exclude groups come before the per-file backlog:
+`[tool.ty.src] exclude` keeps these groups out of the check:
 
 - `**/migrations/**` — historical, generated migration modules. The group
   stays excluded.
 - `**/tests/**` and `**/test_*.py` — test modules. Clean modules stay in the
   group. A `tests.py` or `conftest.py` outside a `tests/` directory does not
-  match these patterns: a clean one is checked, and a failing one is a
-  backlog line.
+  match these patterns, so `uv run ty check` includes it.
 - `analytics` — third-party stub limits (streamlit, pandas, plotly). All 9
   modules fail. sqlalchemy does not resolve in that package either. This is
   the warehouse tree, not the `gyrinx.analytics` Django app.
 
-Every other file with a diagnostic is one path in `[tool.ty.src] exclude`,
-after the analytics group. Those entries are files, not directory globs, so
-a new file is always checked. On ty 1.4.0 with django-stubs 6.1.3,
-`uv run ty check -v` reports `Indexed 744 file(s)`: 368 under `n26`, 226
-under `n23`, and 150 under `gyrinx`. The per-file backlog is 2 paths
-(2 `n26`, 0 `n23`, 0 `gyrinx`). A warning fails the check, so a file
-with only a warning stays on the backlog. Fixing a backlog file means
-removing its line in the same pull request.
+Two non-application files stay in `[tool.ty.src] exclude` after those
+groups: `n26/designsystem/tests.py` and
+`n26/frontend/tooling/export_cotton_recipes.py`. Application backlog
+exclusions remaining: 0. Those two entries are files, not directory globs,
+so a new application file is always checked. On ty 1.4.0 with django-stubs
+6.1.3, `uv run ty check -v` reports `Indexed 793 file(s)`: 393 under `n26`,
+228 under `n23`, and 172 under `gyrinx`. A warning fails the check.
 
 ### Reading a failed job while the run is still going
 
