@@ -80,6 +80,7 @@ Documentation for Necromunda 2023, the edition Gyrinx currently implements. Ever
 - [N26 form hierarchy](developing-gyrinx/n26-form-hierarchy.md)
 - [Incremental React in N26](developing-gyrinx/react.md)
 - [How React workflows fit into N26](developing-gyrinx/react-workflow-anatomy.md)
+- [Generating pixel art textures](developing-gyrinx/pixel-textures.md)
 - [Testing](developing-gyrinx/testing.md)
 - [Integration Testing](integration_testing.md)
 - [Test Performance Improvements](test-performance-improvements.md)

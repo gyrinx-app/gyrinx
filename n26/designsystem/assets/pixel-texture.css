@@ -1,0 +1,168 @@
+/* Inks for generated pixel textures. Tones are translucent, so one texture
+   works over any surface colour. The host decides that colour. */
+.n26-texture-host {
+    position: relative;
+    isolation: isolate;
+}
+.n26-texture {
+    --shade: 40 44 52;
+    --stain: 92 84 70;
+    --deep: 24 27 33;
+    --shade-alpha: 0.12;
+    --stain-alpha: 0.2;
+    --deep-alpha: 0.5;
+    --light-alpha: 0.55;
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+    & > svg {
+        /* The base stylesheet smooths every SVG. */
+        shape-rendering: crispEdges;
+        display: block;
+        max-width: none;
+    }
+    &[data-shaped] {
+        overflow: visible;
+    }
+    &[data-ink-set="sepia"],
+    [data-ink-set="sepia"] {
+        --shade: 92 66 30;
+        --stain: 160 100 32;
+        --deep: 62 38 16;
+        --shade-alpha: 0.15;
+        --stain-alpha: 0.26;
+    }
+    &[data-ink-set="rust"],
+    [data-ink-set="rust"] {
+        --shade: 110 70 50;
+        --stain: 178 78 24;
+        --deep: 84 34 14;
+        --stain-alpha: 0.42;
+        --deep-alpha: 0.6;
+    }
+    [data-ink="shade"] {
+        fill: rgb(
+            var(--shade) /
+                calc(var(--shade-alpha) * var(--n26-texture-contrast, 1))
+        );
+    }
+    [data-ink="stain"] {
+        fill: rgb(
+            var(--stain) /
+                calc(var(--stain-alpha) * var(--n26-texture-contrast, 1))
+        );
+    }
+    [data-ink="deep"] {
+        fill: rgb(
+            var(--deep) /
+                calc(var(--deep-alpha) * var(--n26-texture-contrast, 1))
+        );
+    }
+    [data-ink="light"] {
+        fill: rgb(
+            255 255 255 /
+                calc(var(--light-alpha) * var(--n26-texture-contrast, 1))
+        );
+    }
+    [data-ink="shadow"] {
+        fill: rgb(0 0 0 / 0.28);
+    }
+    [data-ink="backing"] {
+        fill: var(--n26-texture-backing, var(--color-surface));
+    }
+    [data-ink="etching"] {
+        fill: rgb(24 20 18 / 0.6);
+    }
+    [data-ink="sheet"] {
+        fill: var(--n26-texture-sheet, var(--color-surface));
+    }
+    [data-ink="fibre"] {
+        fill: var(
+            --n26-texture-fibre,
+            color-mix(
+                in srgb,
+                var(--n26-texture-sheet, var(--color-surface)) 45%,
+                white
+            )
+        );
+    }
+    [data-ink="outline"] {
+        fill: rgb(var(--deep) / 0.88);
+    }
+}
+.dark .n26-texture {
+    --shade: 220 226 236;
+    --stain: 190 176 150;
+    --shade-alpha: 0.07;
+    --stain-alpha: 0.12;
+    --light-alpha: 0.16;
+    --deep: 0 0 0;
+    &[data-ink-set="sepia"],
+    [data-ink-set="sepia"] {
+        --shade: 236 208 160;
+        --stain: 214 146 66;
+        --shade-alpha: 0.07;
+        --stain-alpha: 0.17;
+    }
+    &[data-ink-set="rust"],
+    [data-ink-set="rust"] {
+        --shade: 230 180 150;
+        --stain: 208 96 36;
+        --stain-alpha: 0.3;
+    }
+    [data-ink="shadow"] {
+        fill: rgb(0 0 0 / 0.6);
+    }
+    [data-ink="etching"] {
+        fill: rgb(255 255 255 / 0.24);
+    }
+    [data-ink="fibre"] {
+        fill: var(
+            --n26-texture-fibre,
+            color-mix(
+                in srgb,
+                var(--n26-texture-sheet, var(--color-surface)) 45%,
+                #b8ae98
+            )
+        );
+    }
+    [data-ink="outline"] {
+        fill: rgb(0 0 0 / 0.85);
+    }
+}
+/* Metal keeps its colour in both themes. These rules follow the theme's. */
+:is(.n26-texture, .dark .n26-texture)[data-metal] {
+    /* The opening is lit by the page, so its texture keeps the theme's inks. */
+    & > svg > [data-ink] {
+        --shade: 20 18 17;
+        --stain: 158 74 32;
+        --deep: 14 12 12;
+        --shade-alpha: 0.3;
+        --stain-alpha: 0.6;
+        --deep-alpha: 0.62;
+        --light-alpha: 0.24;
+    }
+    & > svg > [data-ink="sheet"] {
+        fill: var(--n26-frame-metal, #5d5753);
+    }
+    & > svg > [data-ink="fibre"] {
+        fill: rgb(255 255 255 / 0.55);
+    }
+    & > svg > [data-ink="outline"] {
+        fill: #1b1716;
+    }
+}
+.n26-texture[data-metal="steel"] {
+    --n26-frame-metal: #8b949c;
+}
+.n26-texture[data-metal="brass"] {
+    --n26-frame-metal: #b08a3c;
+}
+@media (forced-colors: active) {
+    .n26-texture {
+        display: none;
+    }
+}

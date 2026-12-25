@@ -19,6 +19,7 @@ n26/frontend/
 ├── campaign-settings/         # Forms shared by settings and their direct links
 ├── choices/                   # Picker screens shared by standalone and embedded flows
 ├── scenarios/                 # Scenario choices shared by the generator and battles
+├── pixel-texture/             # Seeded pixel art textures and cut edges
 ├── runtime/                   # Generic island mounting and lifecycle code
 ├── http/                      # Shared form-encoded JSON transport
 ├── ui/                        # Shared Cotton-derived React primitives

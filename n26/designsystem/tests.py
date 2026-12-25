@@ -1462,6 +1462,7 @@ class TestGalleryPageShell:
             "react_ui",
             "print_lab",
             "card_lab",
+            "texture_lab",
             "refinement_lab",
         ],
     )
@@ -1553,6 +1554,20 @@ class TestShellHireRedirect:
         response = reader.post(here, {"hire": hire})
         assert response.status_code == 302
         assert response["Location"] == here
+
+
+@pytest.mark.django_db
+def test_texture_lab_requires_staff(client):
+    url = reverse("designsystem:texture_lab")
+    assert client.get(url).status_code == 302
+
+
+def test_texture_lab_renders_sample_fighters(reader):
+    response = reader.get(reverse("designsystem:texture_lab"))
+    assert response.status_code == 200
+    names = [member["card"]["name"] for member in response.context["lab"]["fighters"]]
+    assert len(set(names)) == 3
+    assert 'data-react-name="texture-lab"' in response.content.decode()
 
 
 @pytest.mark.django_db
