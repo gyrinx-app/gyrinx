@@ -272,7 +272,11 @@ export function ChoiceDismiss({
             onClick={() => controls.onChoiceVisibility?.(choice)}
             disabled={controls.frozen}
             busy={controls.pendingChoice === href}
-            className={`shrink-0 pointer-coarse:min-h-9 pointer-coarse:min-w-9 ${variant === "tint" ? "py-0.5!" : ""}`}
+            className={
+                variant === "tint"
+                    ? "n26-inline-choice shrink-0"
+                    : "shrink-0 pointer-coarse:min-h-9 pointer-coarse:min-w-9"
+            }
             aria-label={`${choice.restoreHref ? "Restore" : "Dismiss"} ${choice.label}`}
         >
             {choice.restoreHref ? (
@@ -313,7 +317,7 @@ function ChoicePrompt({
                 href={control.href}
                 variant="tint"
                 size="xs"
-                className="py-0.5! pointer-coarse:min-h-9"
+                className="n26-inline-choice"
             >
                 {control.followsStatus && prompt === "Resolve" ? (
                     <span className="inline-flex items-center gap-1">
@@ -537,9 +541,9 @@ function DetailPart({ part }: { part: Part }) {
                     (part.control?.href ? (
                         <ButtonLink
                             href={part.control.href}
-                            variant="ghost"
+                            variant="tint"
                             size="xs"
-                            className="max-w-full whitespace-normal! text-left px-0! py-0.5!"
+                            className="n26-inline-choice text-left"
                         >
                             {part.chosen}
                         </ButtonLink>

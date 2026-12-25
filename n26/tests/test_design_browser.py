@@ -936,15 +936,27 @@ def check_narrow_card_choices(page):
         expect(dismiss).to_be_visible()
         expect(dismiss).to_be_enabled()
         assert group.evaluate("""el => {
-            const box = el.closest("dd").getBoundingClientRect()
+            const row = el.closest("dd")
+            const box = row.getBoundingClientRect()
+            const line = parseFloat(getComputedStyle(row).lineHeight)
             if (el.getBoundingClientRect().left !== el.parentElement.getBoundingClientRect().left) return false
             return [...el.querySelectorAll("a, button")].every(control => {
                 const rect = control.getBoundingClientRect()
                 return rect.left >= box.left && rect.right <= box.right &&
                     control.scrollWidth <= control.clientWidth &&
-                    rect.height === el.getBoundingClientRect().height
+                    (control.matches("button")
+                        ? rect.height <= line && rect.width >= 24
+                        : rect.height === el.getBoundingClientRect().height)
             })
         }"""), side
+        # A short prompt fits one line even on touch screens.
+        short = (
+            card.locator(".n26-choice-actions")
+            .get_by_role("link", name="Choose", exact=True)
+            .first
+        )
+        assert short.evaluate("""el => el.getBoundingClientRect().height <=
+            parseFloat(getComputedStyle(el.closest("dd")).lineHeight)"""), side
         choose.evaluate("el => el.scrollIntoView({block: 'center'})")
         choose.focus()
         page.keyboard.press("Tab")

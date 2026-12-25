@@ -10,10 +10,13 @@ A held name that is still a link uses the same vertical padding as the action be
     <c-n26.model-card.mode when="gang view edit">
         {% if choice.href %}
             <span class="n26-choice-actions" role="group">
-                <c-ui.button href="{{ choice.href }}" variant="tint" size="xs" class="py-0.5!">
+                <c-ui.button href="{{ choice.href }}"
+                             variant="tint"
+                             size="xs"
+                             class="n26-inline-choice">
                     Choose {{ choice.kind_label|lower }}
                 </c-ui.button>
-                <c-n26.choice-dismiss :choice="choice" variant="tint" button_class="py-0.5!" />
+                <c-n26.choice-dismiss :choice="choice" variant="tint" button_class="n26-inline-choice" />
             </span>
         {% else %}
             <span class="inline-flex items-center gap-0">
@@ -29,9 +32,9 @@ A held name that is still a link uses the same vertical padding as the action be
         {% if choice.is_resolved %}
             {% if choice.href %}
                 <c-ui.button href="{{ choice.href }}"
-                             variant="ghost"
+                             variant="tint"
                              size="xs"
-                             class="max-w-full whitespace-normal! text-left px-0! py-0.5!">
+                             class="n26-inline-choice text-left">
                     {{ choice.chosen }}
                 </c-ui.button>
             {% else %}
@@ -42,11 +45,17 @@ A held name that is still a link uses the same vertical padding as the action be
             {% if choice.takes_several or not choice.is_resolved %}
                 <span class="n26-choice-actions" role="group">
                     {% if choice.takes_several %}
-                        <c-ui.button href="{{ choice.href }}" variant="tint" size="xs" class="py-0.5!">
+                        <c-ui.button href="{{ choice.href }}"
+                                     variant="tint"
+                                     size="xs"
+                                     class="n26-inline-choice">
                             Add
                         </c-ui.button>
                     {% else %}
-                        <c-ui.button href="{{ choice.href }}" variant="tint" size="xs" class="py-0.5!">
+                        <c-ui.button href="{{ choice.href }}"
+                                     variant="tint"
+                                     size="xs"
+                                     class="n26-inline-choice">
                             {% if choice.follows_status %}
                                 <span class="inline-flex items-center gap-1">Resolve
                                     <c-n26.icon name="arrow-right" class="size-3.5 shrink-0" />
@@ -56,7 +65,7 @@ A held name that is still a link uses the same vertical padding as the action be
                             {% endif %}
                         </c-ui.button>
                     {% endif %}
-                    <c-n26.choice-dismiss :choice="choice" variant="tint" button_class="py-0.5!" />
+                    <c-n26.choice-dismiss :choice="choice" variant="tint" button_class="n26-inline-choice" />
                 </span>
             {% else %}
                 <c-n26.choice-dismiss :choice="choice" />

@@ -337,8 +337,8 @@ test("an open choice and its dismiss share one tinted group", () => {
     const group = choose.parentElement;
     expect(group?.getAttribute("role")).toBe("group");
     expect(group?.className).toContain("n26-choice-actions");
-    expect(choose.className).toContain("py-0.5!");
-    expect(dismiss.className).toContain("py-0.5!");
+    expect(choose.className).toContain("n26-inline-choice");
+    expect(dismiss.className).toContain("n26-inline-choice");
     expect(dismiss.closest("[role=group]")).toBe(group);
     expect(choose.className).toContain("bg-ink-100");
     expect(choose.className).not.toContain("bg-transparent");
@@ -384,7 +384,8 @@ test("a held injury uses the same vertical padding as Add", () => {
     );
     const injury = screen.getByRole("link", { name: "Head Injury" });
     const add = screen.getByRole("link", { name: "Add" });
-    expect(injury.className).toContain("py-0.5!");
-    expect(add.className).toContain("py-0.5!");
+    expect(injury.className).toContain("bg-ink-100");
+    expect(injury.className).toContain("n26-inline-choice");
+    expect(add.className).toContain("n26-inline-choice");
     expect(injury.closest("dd")).toBe(add.closest("dd"));
 });
