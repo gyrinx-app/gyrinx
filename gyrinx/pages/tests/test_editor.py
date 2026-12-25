@@ -87,6 +87,9 @@ def test_open_preview_publish_and_restore(admin_client, page):
     preview = submit(admin_client, page, "preview", **draft).json()
     assert "<strong>After</strong>" in preview["body"]
     assert "<summary>Why?</summary>" in preview["html"]
+    assert "<nav" not in preview["html"]
+    assert "<footer" not in preview["html"]
+    assert "flatpage-prose" in preview["html"]
     assert "My guide" in preview["html"]
     page.refresh_from_db()
     assert page.title == "Original"
@@ -185,3 +188,28 @@ def test_reader_query_count_is_independent_of_block_count(
     with django_assert_num_queries(len(queries)):
         response = client.get(page.url)
     assert response.content.count(b"feature hue-blue") == 100
+
+
+def test_directory_read_is_bounded_and_hides_unavailable_pages(
+    admin_client, page, site, django_assert_num_queries, admin_user
+):
+    from django.test import RequestFactory
+
+    from gyrinx.pages.editor import _directory
+
+    request = RequestFactory().get(reverse("flatpage-list"))
+    request.user = admin_user
+    hidden = FlatPage.objects.create(title="Not shared", url="/not-shared/")
+    hidden.sites.add(site)
+    FlatPageVisibility.objects.create(page=hidden)
+    for i in range(12):
+        other = FlatPage.objects.create(
+            title=f"Article {i}", url=f"/guide/{i}/", registration_required=True
+        )
+        other.sites.add(site)
+    with django_assert_num_queries(1):
+        rows = _directory(request)
+    assert len(rows) == 13
+    assert {row["access"] for row in rows} == {"Public", "Signed in"}
+    assert b"Not shared" not in admin_client.get(url(page)).content
+    assert b"Not shared" not in admin_client.get(reverse("flatpage-list")).content

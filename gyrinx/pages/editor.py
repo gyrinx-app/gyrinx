@@ -1,16 +1,17 @@
 """Staff editing of existing pages. The public reader never loads editor data."""
 
 import json
-from copy import copy
 from dataclasses import asdict
 from functools import wraps
 
 from django import forms
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Exists, Max, OuterRef
 from django.http import Http404, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
@@ -18,8 +19,11 @@ from django.views.decorators.http import require_GET, require_POST
 
 from gyrinx.pages import revisions
 from gyrinx.pages.access import accessible_flatpages
-from gyrinx.pages.presentation import sanitise_flatpage_html
-from gyrinx.pages.views import render_flatpage
+from gyrinx.pages.models import FlatPageVisibility
+from gyrinx.pages.presentation import (
+    build_flatpage_presentation,
+    sanitise_flatpage_html,
+)
 from n23.core.views.upload import tinymce_upload
 
 
@@ -31,11 +35,49 @@ def _pages(request):
     return accessible_flatpages(site_id=settings.SITE_ID, user=request.user)
 
 
+def _directory(request):
+    pages = (
+        _pages(request)
+        .annotate(
+            restricted=Exists(
+                FlatPageVisibility.objects.filter(page_id=OuterRef("pk"))
+            ),
+            edited=Max("document__revisions__created"),
+        )
+        .order_by("url")
+        .values(
+            "pk",
+            "url",
+            "title",
+            "registration_required",
+            "restricted",
+            "edited",
+            "template_name",
+        )
+    )
+    return [
+        {
+            "label": row["title"],
+            "description": row["url"],
+            "href": reverse("flatpage-edit", args=[row["pk"]]),
+            "access": "Groups"
+            if row["restricted"]
+            else "Signed in"
+            if row["registration_required"]
+            else "Public",
+            "edited": row["edited"].isoformat() if row["edited"] else None,
+            "custom": bool(row["template_name"]),
+        }
+        for row in pages
+    ]
+
+
 @never_cache
 @require_GET
 def index(request):
-    pages = _pages(request).only("title", "url", "template_name").order_by("url")
-    return render(request, "flatpages/index.html", {"pages": pages})
+    return render(
+        request, "flatpages/index.html", {"directory": {"pages": _directory(request)}}
+    )
 
 
 @never_cache
@@ -57,6 +99,11 @@ def edit(request, pk):
     props = {
         **asdict(document),
         "url": page.get_absolute_url(),
+        "pages": sorted(
+            _directory(request),
+            key=lambda row: (row["href"] == request.path, row["edited"] or ""),
+            reverse=True,
+        ),
         "endpoints": endpoints,
         "csrfToken": get_token(request),
     }
@@ -98,12 +145,18 @@ def preview(request, page, data):
             title=data.get("title"),
             blocks=data.get("blocks"),
         )
-    reader = copy(request)
-    reader.method = "GET"
-    reader.path = reader.path_info = page.get_absolute_url()
-    response = render_flatpage(reader, draft, site_id=settings.SITE_ID)
+    presentation = build_flatpage_presentation(
+        page=draft, site_id=settings.SITE_ID, user=request.user
+    )
     return {
-        "html": response.content.decode(),
+        "html": render_to_string(
+            "flatpages/preview.html",
+            {
+                "flatpage": draft,
+                "presentation": presentation,
+                "dark": data.get("dark") is True,
+            },
+        ),
         "body": sanitise_flatpage_html(draft.content),
     }
 

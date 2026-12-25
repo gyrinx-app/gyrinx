@@ -136,7 +136,7 @@ export function Dialog({
             >
                 {footer ? (
                     <>
-                        <div className="-mx-1 has-[fieldset]:min-h-[min(12rem,50dvh)] space-y-5 overflow-y-auto px-1 [&_fieldset]:min-w-0 @max-[15rem]/dialog:[&_.n26-form-section-card]:p-2!">
+                        <div className="-mx-1 has-[fieldset]:min-h-[min(12rem,50dvh)] space-y-5 overflow-y-auto p-1 [&_fieldset]:min-w-0 @max-[15rem]/dialog:[&_.n26-form-section-card]:p-2!">
                             {body}
                         </div>
                         <div className="shrink-0">{footer}</div>

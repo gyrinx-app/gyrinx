@@ -272,3 +272,30 @@ it("discards unsaved edits when restoring the current version", async () => {
     await screen.findByDisplayValue("Rules");
     expect(screen.queryByDisplayValue("Discard this")).toBeNull();
 });
+
+it("finds a page by its path in the editor switcher", async () => {
+    render(
+        <FlatpageEditor
+            {...page}
+            pages={[
+                {
+                    href: "/1/edit/",
+                    label: "Starting out",
+                    description: "/guide/first/",
+                },
+                {
+                    href: "/2/edit/",
+                    label: "Later",
+                    description: "/guide/second/",
+                },
+            ]}
+        />,
+    );
+    fireEvent.click(button("Switch page"));
+    fireEvent.change(
+        await screen.findByPlaceholderText("Search by title or path"),
+        { target: { value: "/first/" } },
+    );
+    expect(screen.getByText("Starting out")).toBeTruthy();
+    expect(screen.queryByText("Later")).toBeNull();
+});

@@ -10,6 +10,8 @@ import {
     Input,
     NativeSelect,
     StatusText,
+    QuickSwitcher,
+    type QuickSwitcherProps,
 } from "../../ui";
 import {
     type Block,
@@ -23,6 +25,7 @@ import {
     translateLists,
 } from "./blocks";
 import { Picker, Settings } from "./Settings";
+import { Outline } from "./Outline";
 import { Grips } from "./Grips";
 
 type Revision = {
@@ -38,6 +41,7 @@ type Page = {
     history: Revision[];
 };
 export type EditorProps = Page & {
+    pages?: QuickSwitcherProps["items"];
     url: string;
     csrfToken: string;
     endpoints: Record<
@@ -74,8 +78,11 @@ export function FlatpageEditor(props: EditorProps) {
         page: Page;
         generation: number;
     }>({ page: props, generation: 0 });
+    const [outline, toggle] = useState(false);
     return (
         <Document
+            outline={outline}
+            toggle={toggle}
             key={generation}
             {...props}
             {...page}
@@ -87,15 +94,22 @@ export function FlatpageEditor(props: EditorProps) {
 }
 
 function Document({
+    outline,
+    toggle,
     title: initialTitle,
     blocks: initialBlocks,
     history,
     version,
+    pages = [],
     url,
     endpoints,
     csrfToken,
     update,
-}: EditorProps & { update: (page: Page) => void }) {
+}: EditorProps & {
+    outline: boolean;
+    toggle: (value: boolean) => void;
+    update: (page: Page) => void;
+}) {
     const [title, setTitle] = useState(initialTitle);
     const [value, setValue] = useState(() => translateLists(initialBlocks));
     const [baseline] = useState(value);
@@ -107,7 +121,7 @@ function Document({
     const { tf, api } = editor;
     const [selected, select] = useState(0);
     const [active, highlight] = useState<Record<string, unknown>>({});
-    const [outline, toggle] = useState(false);
+
     const [picker, pick] = useState<number>();
     const [actions, open] = useState<number>();
     const [options, configure] = useState<Options>();
@@ -120,6 +134,26 @@ function Document({
     const [error, fail] = useState("");
     const [floating, float] = useState<{ top: number; left: number }>();
     const root = useRef<HTMLDivElement>(null);
+    const outlineButton = useRef<HTMLButtonElement>(null);
+    const sidebar = useRef<HTMLElement>(null);
+    useEffect(() => {
+        if (!outline || preview) return;
+        const panel = sidebar.current;
+        const trigger = outlineButton.current;
+        if (!panel || !trigger || !window.matchMedia) return;
+        const mobile = window.matchMedia("(max-width: 60rem)");
+        function size() {
+            if (mobile.matches)
+                panel?.querySelector("button")?.focus({ preventScroll: true });
+        }
+        size();
+        mobile.addEventListener("change", size);
+        return () => {
+            mobile.removeEventListener("change", size);
+            if (mobile.matches && panel.contains(document.activeElement))
+                trigger.focus({ preventScroll: true });
+        };
+    }, [outline, preview]);
     const current = value[selected] || value[0];
     const dirty = title !== initialTitle || value !== baseline;
     const body = () =>
@@ -145,7 +179,6 @@ function Document({
         fail("");
         browse(false);
         confirm(false);
-        toggle(false);
         float(undefined);
         try {
             const response = await fetch(endpoints[action], {
@@ -157,11 +190,15 @@ function Document({
                     "X-CSRFToken": csrfToken,
                     Accept: "application/json",
                 },
-                body: JSON.stringify(
-                    revision
+                body: JSON.stringify({
+                    ...(action === "preview" &&
+                    document.documentElement.classList.contains("dark")
+                        ? { dark: true }
+                        : {}),
+                    ...(revision
                         ? { revision: revision.number, version }
-                        : { title, blocks: body(), version },
-                ),
+                        : { title, blocks: body(), version }),
+                }),
             });
             const data = await response.json();
             if (!response.ok) {
@@ -436,15 +473,42 @@ function Document({
             <div className="fp-header">
                 <div className="fp-row">
                     <Button
-                        variant={outline ? "tint" : "ghost"}
+                        variant={outline && !preview ? "tint" : "ghost"}
                         size="sm"
                         aria-label="Page outline"
-                        aria-expanded={outline}
+                        ref={outlineButton}
+                        aria-expanded={outline && !preview}
+                        title="Page outline"
+                        aria-controls={
+                            outline && !preview ? "page-outline" : undefined
+                        }
                         disabled={pending}
-                        onClick={() => toggle(!outline)}
+                        onClick={() => {
+                            if (preview) show(undefined);
+                            toggle(!!preview || !outline);
+                        }}
                     >
-                        <Icon name="layers" />
+                        <Icon name="panel-left" />
                     </Button>
+                    <QuickSwitcher
+                        heading="Pages"
+                        menuLabel="Switch page"
+                        label="Pages"
+                        href={endpoints.list}
+                        placeholder="Search by title or path"
+                        items={pages.map((item) =>
+                            item.description === url
+                                ? { ...item, label: initialTitle }
+                                : item,
+                        )}
+                        current={
+                            pages.find((item) => item.description === url)?.href
+                        }
+                        minWidth="21rem"
+                        hotkey="p"
+                        disabled={pending}
+                        empty="No matching pages"
+                    />
                     <span className="fp-meta fp-hint">
                         Type <kbd>/</kbd> to insert a block
                     </span>
@@ -629,133 +693,152 @@ function Document({
                         </Button>
                     </Alert>
                 )}
-                {outline && (
-                    <div className="fp-outline">
-                        <ButtonLink size="sm" href={endpoints.list}>
-                            All pages
-                        </ButtonLink>{" "}
-                        <ButtonLink
-                            size="sm"
-                            href={url}
-                            target="_blank"
-                            rel="noopener"
-                        >
-                            Live page <Icon name="external-link" />
-                        </ButtonLink>
-                        {value.map((node, i) => (
-                            <div className="fp-row" key={String(node.id)}>
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="min-w-0 flex-1 justify-start!"
-                                    onClick={() => {
-                                        toggle(false);
-                                        show(undefined);
-                                        requestAnimationFrame(() => focus(i));
-                                    }}
-                                >
-                                    <span className="truncate">
-                                        {i + 1}.{" "}
-                                        {node.label ||
-                                            NodeApi.string(node) ||
-                                            choices[node.type] ||
-                                            "Protected"}
-                                    </span>
-                                </Button>
-                                <Button
-                                    aria-label={"Actions for block " + (i + 1)}
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => {
-                                        toggle(false);
-                                        show(undefined);
-                                        open(i);
-                                    }}
-                                >
-                                    <Icon name="cog" />
-                                </Button>
-                            </div>
-                        ))}
-                    </div>
-                )}
             </div>
-            <div className="fp-page" hidden={!!preview} inert={pending}>
-                <Input
-                    className="fp-title"
-                    aria-label="Page title"
-                    required
-                    value={title}
-                    maxLength={200}
-                    onChange={(event) => setTitle(event.target.value)}
-                    placeholder="Page title"
-                />
-                {!title.trim() && (
-                    <Alert tone="warning" dismissible={false}>
-                        Enter a page title before saving.
-                    </Alert>
-                )}
-                <div ref={root} className="fp-canvas">
-                    <EditBlock.Provider value={edit}>
-                        <Plate
-                            editor={editor}
-                            onSelectionChange={selection}
-                            onValueChange={({ value: next }) => {
-                                const refs = (nodes: Block[]) =>
-                                    nodes
-                                        .filter(
-                                            (node) => node.type === "protected",
-                                        )
-                                        .map((node) => node.ref)
-                                        .sort();
+            <div className="fp-workspace" hidden={!!preview}>
+                {outline && !preview && (
+                    <>
+                        <div
+                            className="fp-shade"
+                            aria-hidden="true"
+                            onClick={() => toggle(false)}
+                        />
+                        <aside
+                            ref={sidebar}
+                            className="fp-sidebar"
+                            aria-label="Page outline"
+                            id="page-outline"
+                            inert={pending}
+                            onKeyDown={(event) => {
                                 if (
-                                    JSON.stringify(refs(next)) !==
-                                    JSON.stringify(refs(initialBlocks))
-                                ) {
-                                    tf.undo();
-                                    fail(
-                                        "Protected sections can only be moved.",
-                                    );
-                                    return;
-                                }
-                                setValue(next);
-                                selection();
+                                    event.key === "Escape" &&
+                                    !event.defaultPrevented
+                                )
+                                    toggle(false);
                             }}
                         >
-                            <PlateContent
-                                className="fp-body"
-                                aria-label="Page content"
-                                onKeyDown={key}
-                                onPaste={(event) => {
-                                    event.preventDefault();
-                                    tf.insertText(
-                                        event.clipboardData.getData(
-                                            "text/plain",
-                                        ),
-                                    );
-                                    return true;
+                            <Outline
+                                blocks={value}
+                                selected={selected}
+                                close={() => toggle(false)}
+                                focus={(i) => {
+                                    if (
+                                        window.matchMedia("(max-width: 60rem)")
+                                            .matches
+                                    )
+                                        toggle(false);
+                                    focus(i);
                                 }}
-                                onDrop={(event) => {
-                                    event.preventDefault();
-                                    return true;
-                                }}
+                                actions={open}
+                                move={move}
                             />
-                        </Plate>
-                    </EditBlock.Provider>
-                    <Grips root={root} blocks={value} move={move} open={open} />
-                    {floating && (
-                        <div className="fp-floating fp-row" style={floating}>
-                            {formatting(true)}
-                        </div>
+                            <div className="fp-side-links">
+                                <ButtonLink
+                                    size="sm"
+                                    variant="ghost"
+                                    href={endpoints.list}
+                                >
+                                    <Icon name="file-text" /> All pages
+                                </ButtonLink>
+                                <ButtonLink
+                                    size="sm"
+                                    variant="ghost"
+                                    href={url}
+                                    target="_blank"
+                                    rel="noopener"
+                                >
+                                    Live page <Icon name="external-link" />
+                                </ButtonLink>
+                            </div>
+                        </aside>
+                    </>
+                )}
+                <div className="fp-page" hidden={!!preview} inert={pending}>
+                    <Input
+                        className="fp-title"
+                        aria-label="Page title"
+                        required
+                        value={title}
+                        maxLength={200}
+                        onChange={(event) => setTitle(event.target.value)}
+                        placeholder="Page title"
+                    />
+                    {!title.trim() && (
+                        <Alert tone="warning" dismissible={false}>
+                            Enter a page title before saving.
+                        </Alert>
                     )}
+                    <div ref={root} className="fp-canvas">
+                        <EditBlock.Provider value={edit}>
+                            <Plate
+                                editor={editor}
+                                onSelectionChange={selection}
+                                onValueChange={({ value: next }) => {
+                                    const refs = (nodes: Block[]) =>
+                                        nodes
+                                            .filter(
+                                                (node) =>
+                                                    node.type === "protected",
+                                            )
+                                            .map((node) => node.ref)
+                                            .sort();
+                                    if (
+                                        JSON.stringify(refs(next)) !==
+                                        JSON.stringify(refs(initialBlocks))
+                                    ) {
+                                        tf.undo();
+                                        fail(
+                                            "Protected sections can only be moved.",
+                                        );
+                                        return;
+                                    }
+                                    setValue(next);
+                                    selection();
+                                }}
+                            >
+                                <PlateContent
+                                    className="fp-body flatpage-prose rich-text"
+                                    aria-label="Page content"
+                                    onKeyDown={key}
+                                    onPaste={(event) => {
+                                        event.preventDefault();
+                                        tf.insertText(
+                                            event.clipboardData.getData(
+                                                "text/plain",
+                                            ),
+                                        );
+                                        return true;
+                                    }}
+                                    onDrop={(event) => {
+                                        event.preventDefault();
+                                        return true;
+                                    }}
+                                />
+                            </Plate>
+                        </EditBlock.Provider>
+                        <Grips
+                            root={root}
+                            blocks={value}
+                            move={move}
+                            open={open}
+                        />
+                        {floating && (
+                            <div
+                                className="fp-floating fp-row"
+                                style={floating}
+                            >
+                                {formatting(true)}
+                            </div>
+                        )}
+                    </div>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => pick(value.length - 1)}
+                    >
+                        <Icon name="plus" />
+                        Add block
+                    </Button>
                 </div>
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => pick(value.length - 1)}
-                >
-                    <Icon name="plus" />
-                    Add block
-                </Button>
             </div>
             {preview &&
                 (source ? (

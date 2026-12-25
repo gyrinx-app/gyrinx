@@ -116,54 +116,108 @@ export function translateLists(blocks: Block[], write = false): Block[] {
 
 export const EditBlock = createContext<(node: Block) => void>(() => {});
 
+// Render the same semantic structure as the server. The body stays editable,
+// while destinations are inert until the author opens the preview.
 function Feature({ attributes, children, element }: PlateElementProps) {
     const edit = useContext(EditBlock);
     const node = element as Block;
+    const control = (
+        <span className="fp-feature-edit">
+            <Button
+                variant="ghost"
+                size="sm"
+                aria-label={"Edit " + node.label}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={(event) => {
+                    event.preventDefault();
+                    edit(node);
+                }}
+            >
+                <Icon name="pencil" />
+            </Button>
+        </span>
+    );
+    if (node.type === "faq") {
+        return (
+            <details {...attributes} open>
+                <summary contentEditable={false}>
+                    {node.label}
+                    {control}
+                </summary>
+                <p>{children}</p>
+            </details>
+        );
+    }
+    if (node.type === "dice") {
+        return (
+            <aside {...attributes} className="dice-roll">
+                <strong contentEditable={false}>
+                    {node.label}
+                    {control}
+                </strong>
+                <p>{children}</p>
+            </aside>
+        );
+    }
     const tone = colours.includes(node.colour ?? "") ? node.colour : "ink";
+    const icon =
+        node.icon && Object.hasOwn(symbols, node.icon) ? node.icon : "Info";
+    const classes = [
+        "feature",
+        "hue-" + tone,
+        "icon-" + icon,
+        node.stripe && "striped",
+        node.glow && "glow",
+    ]
+        .filter(Boolean)
+        .join(" ");
     return (
-        <div
-            {...attributes}
-            className="fp-feature"
-            data-striped={node.stripe}
-            data-glow={node.glow}
-            style={{
-                borderColor: "var(--color-" + tone + "-500)",
-                backgroundColor:
-                    "color-mix(in srgb, var(--color-" +
-                    tone +
-                    "-500) 8%, transparent)",
-            }}
-        >
-            <div contentEditable={false} className="fp-row">
-                <Icon name={symbols[node.icon || "Info"] || "info"} />
-                <div className="fp-grow">
-                    {node.eyebrow && (
-                        <div className="fp-meta">{node.eyebrow}</div>
-                    )}
-                    <strong>{node.label}</strong>
-                </div>
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={"Edit " + node.label}
-                    onClick={() => edit(node)}
+        <aside {...attributes} className={classes}>
+            <header contentEditable={false}>
+                {node.eyebrow && <small>{node.eyebrow}</small>}
+                <strong>{node.label}</strong>
+                {control}
+            </header>
+            <p>{children}</p>
+            {(node.type === "expand" || node.type === "example") && (
+                <details contentEditable={false}>
+                    <summary>
+                        {node.type === "expand"
+                            ? "More information"
+                            : "Show worked example"}
+                    </summary>
+                    <p>{node.detail}</p>
+                </details>
+            )}
+            {node.type === "carousel" && (
+                <ol className="slides" contentEditable={false}>
+                    {node.items?.map(([title, value], i) => (
+                        <li key={i}>
+                            <strong>{title}</strong>
+                            <p>{value}</p>
+                        </li>
+                    ))}
+                </ol>
+            )}
+            {node.type === "links" && (
+                <ul contentEditable={false}>
+                    {node.items?.map(([title, value], i) => (
+                        <li key={i}>
+                            <a title={value}>{title}</a>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {(node.type === "download" || node.type === "email") && (
+                <a
+                    className="action"
+                    contentEditable={false}
+                    title={node.href || node.recipient}
                 >
-                    <Icon name="pencil" />
-                </Button>
-            </div>
-            <div>{children}</div>
-            <div contentEditable={false}>
-                {node.detail && <div className="fp-detail">{node.detail}</div>}
-                {node.items?.map(([title, value], i) => (
-                    <div key={i} className="fp-detail">
-                        <strong>{title}</strong> {value}
-                    </div>
-                ))}
-                {node.action && (
-                    <strong className="fp-link">{node.action} ↗</strong>
-                )}
-            </div>
-        </div>
+                    {node.action}
+                </a>
+            )}
+        </aside>
     );
 }
 
@@ -192,7 +246,7 @@ function Fixed({ attributes, children, element }: PlateElementProps) {
                 ) : node.type === "hr" ? (
                     <hr />
                 ) : (
-                    <div className="fp-feature">
+                    <div className="fp-protected">
                         <strong>Protected section</strong> {node.reason} See
                         this section in preview.
                     </div>
