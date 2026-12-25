@@ -1,10 +1,29 @@
 import json
 import os
 import subprocess  # nosec B404
+import time
 from dataclasses import asdict, dataclass
 
 AGENT_COMMANDS = {"claude": "Claude Code", "codex": "Codex"}
 OWNER_ENV = "GYRINX_DEV_OWNER"
+AGENT_IDLE_MINUTES = 12 * 60
+
+
+def heartbeat_age(marker):
+    """Seconds since a worktree agent ran a tool, or infinity without a lease."""
+    if marker:
+        try:
+            stamp = os.path.getmtime(marker)
+            age = time.time() - stamp
+            if stamp > 0 and age >= 0:
+                return age
+        except OSError:
+            pass
+    return float("inf")
+
+
+def heartbeat_active(marker):
+    return heartbeat_age(marker) < AGENT_IDLE_MINUTES * 60
 
 
 class ProcessInspectionError(RuntimeError):

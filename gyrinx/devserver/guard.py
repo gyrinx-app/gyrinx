@@ -8,7 +8,13 @@ import time
 
 from django.core.signals import request_finished, request_started
 
-from gyrinx.devserver.processes import ProcessInspectionError, find_owner
+from gyrinx.devserver.processes import (
+    AGENT_IDLE_MINUTES,
+    ProcessInspectionError,
+    find_owner,
+    heartbeat_active,
+    heartbeat_age,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +104,7 @@ class Guard:
         self.last_request = clock()
         self.over_limit_since = None
 
+        self.heartbeat = os.environ.get("GYRINX_DEV_HEARTBEAT")
         # dev.sh creates this file once per launch. Its mtime survives Django
         # replacing the serving process on code changes and memory restarts.
         self.activity_file = os.environ.get("GYRINX_DEV_READY_FILE")
@@ -112,7 +119,7 @@ class Guard:
     def idle_minutes(self):
         if self._idle_minutes is not None:
             return self._idle_minutes
-        return 60 if self.owner else 1440
+        return AGENT_IDLE_MINUTES if self.owner else 1440
 
     def request_started(self, **kwargs):
         with self.lock:
@@ -138,7 +145,11 @@ class Guard:
             requested = self.requested
             idle_for = now - self.last_request
 
-        if self.owner and not self.alive(self.owner):
+        if (
+            self.owner
+            and not heartbeat_active(self.heartbeat)
+            and not self.alive(self.owner)
+        ):
             return STOP, (
                 f"the {self.owner.name} session that started it "
                 f"(pid {self.owner.pid}) has ended"
@@ -161,8 +172,12 @@ class Guard:
             self.idle_minutes > 0
             and not in_flight
             and idle_for >= self.idle_minutes * 60
+            and heartbeat_age(self.heartbeat) >= self.idle_minutes * 60
         ):
-            return STOP, f"it has had no requests for {minutes(self.idle_minutes)}"
+            return (
+                STOP,
+                f"it has had no requests or agent activity for {minutes(self.idle_minutes)}",
+            )
         return None
 
     def rules(self):
@@ -172,9 +187,14 @@ class Guard:
             action = "restarts" if under_autoreloader else "stops"
             rules.append(f"{action} past {self.memory_limit_mb:,} MB")
         if self.owner:
-            rules.append(f"stops when {self.owner.name} (pid {self.owner.pid}) exits")
+            rule = f"stops when {self.owner.name} (pid {self.owner.pid}) exits"
+            if self.heartbeat:
+                rule += " unless an agent heartbeat is active"
+            rules.append(rule)
         if self.idle_minutes > 0:
-            rules.append(f"stops after {minutes(self.idle_minutes)} without a request")
+            rules.append(
+                f"stops after {minutes(self.idle_minutes)} without requests or agent activity"
+            )
         return rules
 
     def watch(self, interval=5.0):

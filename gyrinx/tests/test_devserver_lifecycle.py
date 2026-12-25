@@ -478,3 +478,61 @@ def test_old_bootstrap_python_uses_uv_without_project_dependencies(tmp_path, act
         str(root / "scripts/dev_server.py"),
         action,
     ]
+
+
+@pytest.mark.parametrize("config", [".codex/hooks.json", ".claude/settings.json"])
+def test_agent_hook_only_renews_an_existing_local_heartbeat(tmp_path, config):
+    path = Path(__file__).resolve().parents[2] / config
+    hooks = json.loads(path.read_text())["hooks"]["PostToolUse"]
+    command = next(
+        h["command"]
+        for entry in hooks
+        for h in entry["hooks"]
+        if "dev-heartbeat" in h["command"]
+    )
+    root = tmp_path / "with spaces"
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    logs = root / "logs"
+    logs.mkdir()
+    marker = logs / "dev-heartbeat"
+
+    def run_hook():
+        result = subprocess.run(
+            ["sh", "-c", command], cwd=logs, capture_output=True, check=True
+        )
+        assert result.stdout == result.stderr == b""
+
+    run_hook()
+    assert not marker.exists()
+    marker.touch()
+    os.utime(marker, (0, 0))
+    run_hook()
+    assert marker.stat().st_mtime > 0
+    recent = int(time.time()) - 600
+    os.utime(marker, (recent, recent))
+    run_hook()
+    assert marker.stat().st_mtime == recent
+    old = recent - 400
+    os.utime(marker, (old, old))
+    run_hook()
+    assert marker.stat().st_mtime > recent
+
+
+def test_another_agent_can_keep_a_detached_preview_after_owner_exit(
+    preview, monkeypatch
+):
+    root, owner, _ = preview
+    state = launch_from_short_lived_process(root)
+    pids = descendant_pids(root)
+    marker = root / "logs/dev-heartbeat"
+    marker.touch(exist_ok=True)
+    owner.terminate()
+    owner.wait(timeout=5)
+    only_worktree(monkeypatch, root)
+    assert dev_server.prune(root) == 0
+    time.sleep(6)  # Cross the supervisor's five-second owner check.
+    assert dev_server.supervisor_alive(state)
+    assert all(process_start(pid) for pid in pids)
+    os.utime(marker, (0, 0))
+    wait_for(lambda: not dev_server.supervisor_alive(state))
+    assert not marker.exists()

@@ -1,3 +1,15 @@
 {
-  "hooks": {}
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "^(Bash|apply_patch)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null) && file=\"$root/logs/dev-heartbeat\" && [ -f \"$file\" ] && find \"$file\" -type f -mmin +14 -exec touch -c {} + 2>/dev/null || true"
+          }
+        ]
+      }
+    ]
+  }
 }
