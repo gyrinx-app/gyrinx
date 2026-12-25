@@ -233,7 +233,10 @@
             </c-slot>
             <c-slot name="members">
                 {% for member in sheet.models %}
-                    <c-n26.model-card :card="member" :sheet_panels="True" mode="{{ card_mode }}" notes_href="{% if yours %}{% url 'n26-edit-fighter' member.id %}{% endif %}" lore_href="{% if yours %}{% url 'n26-edit-fighter' member.id %}{% endif %}" status_href="{% if may_mark %}{% if member.status == 'ransomed' %}?ransom={{ member.id }}{% else %}?status={{ member.id }}{% endif %}{% endif %}" :status_hx="True" owner_href="{{ member.owner_href }}">
+                    {% if yours %}
+                        {% url 'n26-edit-fighter' member.id as member_edit_href %}
+                    {% endif %}
+                    <c-n26.model-card :card="member" :sheet_panels="True" edit_href="{{ member_edit_href }}" mode="{{ card_mode }}" notes_href="{{ member_edit_href }}" lore_href="{{ member_edit_href }}" status_href="{% if may_mark %}{% if member.status == 'ransomed' %}?ransom={{ member.id }}{% else %}?status={{ member.id }}{% endif %}{% endif %}" :status_hx="True" owner_href="{{ member.owner_href }}">
                         {% if yours %}
                             <c-slot name="actions">
                                 <c-ui.button size="xs"
@@ -245,7 +248,7 @@
                                 <c-ui.button size="xs"
                                              variant="ghost"
                                              :compact="True"
-                                             href="{% url 'n26-edit-fighter' member.id %}">
+                                             href="{{ member_edit_href }}">
                                     Edit
                                 </c-ui.button>
                             </c-slot>
@@ -259,11 +262,15 @@
                 {% if sheet.dead %}
                     <c-n26.divider label="Dead/Destroyed" class="col-span-full py-2" />
                     {% for member in sheet.dead %}
+                        {% if yours %}
+                            {% url 'n26-edit-fighter' member.id as member_edit_href %}
+                        {% endif %}
                         <c-n26.model-card :card="member"
                                           :sheet_panels="True"
+                                          edit_href="{{ member_edit_href }}"
                                           mode="view"
-                                          notes_href="{% if yours %}{% url 'n26-edit-fighter' member.id %}{% endif %}"
-                                          lore_href="{% if yours %}{% url 'n26-edit-fighter' member.id %}{% endif %}"
+                                          notes_href="{{ member_edit_href }}"
+                                          lore_href="{{ member_edit_href }}"
                                           status_href="{% if may_mark %}?status={{ member.id }}{% endif %}"
                                           :status_hx="True"
                                           owner_href="{{ member.owner_href }}">
@@ -272,7 +279,7 @@
                                     <c-ui.button size="xs"
                                                  variant="ghost"
                                                  :compact="True"
-                                                 href="{% url 'n26-edit-fighter' member.id %}">
+                                                 href="{{ member_edit_href }}">
                                         Edit
                                     </c-ui.button>
                                 </c-slot>

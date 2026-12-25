@@ -1447,6 +1447,12 @@ dialog:modal {
     display: block;
 }
 
+@media print {
+    .n26-model-header .n26-row-link::after {
+        content: none;
+    }
+}
+
 .n26-inset-list input:focus-visible + label {
     @apply outline-2 -outline-offset-2 outline-accent;
 }
@@ -1459,6 +1465,22 @@ dialog:modal {
         background-size: 100% 100%;
         background-repeat: no-repeat;
     }
+    /* Stretch only the name link. Keep sibling controls above its hit area. */
+    .n26-model-header:has(.n26-row-link) {
+        position: relative;
+    }
+    .n26-model-header:has(.n26-row-link)
+        :is(a:not(.n26-row-link), button, [id^="n26-model-rating-"]) {
+        position: relative;
+    }
+    .n26-model-header .n26-row-link:focus-visible {
+        outline: none;
+    }
+    .n26-model-header .n26-row-link:focus-visible::after {
+        outline: 2px solid var(--color-white);
+        outline-offset: -2px;
+    }
+
     /* Dim a dead fighter's details without fading the name and status. */
     .n26-model-card.opacity-60 {
         opacity: 1;
@@ -1480,7 +1502,8 @@ dialog:modal {
     .n26-model-header .n26-edit-link {
         @apply text-accent;
     }
-    .n26-model-header :is(a, button):not([role="dialog"] *):focus-visible {
+    .n26-model-header
+        :is(a, button):not(.n26-row-link, [role="dialog"] *):focus-visible {
         outline: 2px solid var(--color-white);
     }
 }

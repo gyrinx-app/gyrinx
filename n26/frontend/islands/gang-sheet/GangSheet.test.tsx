@@ -1443,6 +1443,34 @@ it("answers a model choice and a follow-up question without losing the selected 
     expect(request.mock.calls[4][0]).toBe(here + "sheet/");
 });
 
+it("links the name to Edit without wrapping the pet owner or status links", () => {
+    const vex = people("active", "");
+    vex.ownerHref = "#model-echo";
+    vex.ownedBy = "Echo";
+    render(<GangSheet initial={sheet(vex)} />);
+    const roster = member("Vex");
+    const edit = roster.getByRole("link", { name: "Edit Vex" });
+    expect(edit.getAttribute("href")).toBe(vex.editHref);
+    expect(edit.textContent).toBe("Vex");
+    expect(edit.querySelector("a, button")).toBeNull();
+    expect(
+        roster
+            .getByRole("link", { name: "Owned by Echo" })
+            .getAttribute("href"),
+    ).toBe(vex.ownerHref);
+    expect(
+        roster.getByRole("link", { name: "Active" }).getAttribute("href"),
+    ).toBe(statusUrl);
+});
+
+it("leaves the fighter name as text without an edit destination", () => {
+    const vex = people("active", "");
+    vex.editHref = "";
+    render(<GangSheet initial={sheet(vex)} />);
+    expect(member("Vex").queryByRole("link", { name: "Edit Vex" })).toBeNull();
+    expect(member("Vex").getByText("Vex").closest("a")).toBeNull();
+});
+
 it("keeps roster tools beside the selected panel without adding extra tabs", async () => {
     const user = userEvent.setup();
     const vex = people("active", "");

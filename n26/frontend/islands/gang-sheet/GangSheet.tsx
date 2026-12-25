@@ -232,6 +232,7 @@ export function GangSheet({
         <SheetMember
             key={member.card.stored.id}
             member={member}
+            linkHeader
             csrfToken={sheet.csrfToken}
             initialPanel={panels[member.card.stored.id]}
             openStatus={actions.openStatus}

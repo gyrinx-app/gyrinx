@@ -28,6 +28,7 @@ from n26.tests.sandbox.actions import (
     found_gang,
     hire_with_option,
     join_campaign,
+    open_founding,
 )
 
 CAPTURE = os.environ.get("N26_DESIGN_CAPTURE")
@@ -1277,6 +1278,105 @@ def test_sign_in_and_home_search_use_larger_text_only_on_touch_screens(
                 "font-size", "18px"
             )
             page.context.close()
+        browser.close()
+
+
+@pytest.mark.skipif(not CAPTURE, reason="requires the design browser and stylesheet")
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("javascript", [True, False])
+def test_fighter_header_opens_edit_for_owners_only(
+    live_server, client, gang_type, make_profile, make_statline, javascript
+):
+    from n26.core.operations import operation
+    from n26.core.status import Status
+    from n26.library.authoring import (
+        add_built_in,
+        create_counter,
+        create_hidden,
+        ef_contributes_to_counter,
+        targets_model,
+    )
+    from n26.library.standard_content import FOUNDING_BUDGET_COUNTER
+
+    owner = User.objects.create_user("card-owner")
+    gang = found_gang("Ashen Choir", gang_type, owner=owner, budget=1000)
+    profile = make_profile("Sister", price=50)
+    make_statline(profile)
+    counter = create_counter(FOUNDING_BUDGET_COUNTER)
+    allowance = create_hidden(
+        "Founding allowance",
+        effects=[(targets_model(), ef_contributes_to_counter(counter, 3))],
+    )
+    add_built_in(profile, allowance)
+    name = "Aster of the Northern Industrial District Exchange"
+    fighter = hire_with_option(gang, profile, name)
+    dead = hire_with_option(gang, profile, "Briar" * 14)
+    with operation(gang, actor=owner) as op:
+        op.set_status(dead, Status.DEAD)
+    open_founding(gang)
+    sheet = live_server.url + reverse("n26-gang", args=[gang.pk])
+    edit = reverse("n26-edit-fighter", args=[fighter.pk])
+    client.force_login(owner)
+    cookie = settings.SESSION_COOKIE_NAME
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(
+            java_script_enabled=javascript, viewport={"width": 320, "height": 812}
+        )
+        page.route("**/*", lambda route: local_asset(route, live_server.url))
+        headers = page.locator(".n26-model-header")
+        for signed_in in (False, True):
+            if signed_in:
+                page.context.add_cookies(
+                    [
+                        {
+                            "url": live_server.url,
+                            "name": cookie,
+                            "value": client.cookies[cookie].value,
+                        }
+                    ]
+                )
+            page.goto(sheet)
+            if javascript:
+                page.get_by_role("tab", name="Card", exact=True).first.wait_for()
+            expect(headers).to_have_count(2)
+            for model in (fighter, dead):
+                header = headers.filter(has_text=model.name)
+                expect(header).to_contain_text("¢")
+                assert header.evaluate("el => el.scrollWidth <= el.clientWidth")
+                link = header.get_by_role("link", name=f"Edit {model.name}", exact=True)
+                if signed_in:
+                    expect(link).to_have_attribute(
+                        "href", reverse("n26-edit-fighter", args=[model.pk])
+                    )
+                    expect(link).to_have_css("text-wrap-style", "balance")
+                else:
+                    expect(link).to_have_count(0)
+            expect(headers.filter(has_text=dead.name)).to_contain_text("Dead")
+
+            if not signed_in:
+                expect(headers.filter(has_text="3 TP")).to_have_count(0)
+
+        if not javascript:
+            # Playwright checks the pointer hits the trigger, not the stretched link.
+            points = headers.get_by_title(
+                "This model can spend these Trade Points at the Trading Post while the Spend founding TP action is open."
+            )
+            expect(points).to_contain_text("3 TP")
+            points.hover()
+            points.click()
+            expect(page).to_have_url(sheet)
+
+        headers.filter(has_text=name).click(position={"x": 3, "y": 3})
+        expect(page).to_have_url(live_server.url + edit)
+        expect(
+            headers.get_by_role("link", name=f"Edit {name}", exact=True)
+        ).to_have_count(0)
+        page.goto(sheet)
+        headers.get_by_role("link", name=f"Edit {dead.name}", exact=True).press("Enter")
+        expect(page).to_have_url(
+            live_server.url + reverse("n26-edit-fighter", args=[dead.pk])
+        )
         browser.close()
 
 
