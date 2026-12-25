@@ -291,6 +291,7 @@ export function ModelStatusLink({
 export function ModelCard({
     card,
     label,
+    editHref,
     ownerAction,
     statusAction,
     actions,
@@ -300,6 +301,7 @@ export function ModelCard({
 }: CardControls & {
     card: ModelCardData;
     label?: string;
+    editHref?: string;
     ownerAction?: ReactNode;
     statusAction?: ReactNode;
     actions?: ReactNode;
@@ -315,6 +317,7 @@ export function ModelCard({
                 presentation={{
                     id: stored.id ? `model-${stored.id}` : undefined,
                     label: label ?? `${card.name} model card`,
+                    editHref,
                     dead: stored.status === "dead",
                     ownerAction:
                         ownerAction ??

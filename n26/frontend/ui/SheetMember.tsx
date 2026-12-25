@@ -32,6 +32,7 @@ export type OpenLink = (event: MouseEvent<HTMLAnchorElement>) => void;
 
 export function SheetMember({
     member,
+    linkHeader = false,
     initialPanel,
     csrfToken,
     pending,
@@ -39,6 +40,7 @@ export function SheetMember({
     frozen,
 }: {
     member: Member;
+    linkHeader?: boolean;
     initialPanel?: ModelCardTabsProps["initialPanel"];
     csrfToken: string;
     pending: string;
@@ -51,6 +53,7 @@ export function SheetMember({
     return (
         <ModelCard
             card={card}
+            editHref={linkHeader ? editHref : undefined}
             csrfToken={csrfToken}
             frozen={frozen}
             onChoiceVisibility={controls?.onChoiceVisibility}

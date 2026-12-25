@@ -7,7 +7,7 @@ import {
     useEffect,
     type ReactNode,
 } from "react";
-import { Button, ButtonLink, Icon, Spinner, Text } from "./index";
+import { Button, ButtonLink, Icon, Link, Spinner, Text } from "./index";
 import { ActionMenu } from "./ActionMenu";
 import cotton from "../generated/cotton.json";
 import { Tooltip } from "./Tooltip";
@@ -867,6 +867,7 @@ export function ModelPreview(
         presentation?: {
             id?: string;
             label: string;
+            editHref?: string;
             renameAction: ReactNode;
             ownerAction: ReactNode;
             profileExtra: ReactNode;
@@ -889,7 +890,18 @@ export function ModelPreview(
                     <div className={recipe.heading}>
                         <div className={recipe.name}>
                             {props.presentation?.renameAction}
-                            {props.name}
+                            {props.presentation?.editHref ? (
+                                <Link
+                                    href={props.presentation.editHref}
+                                    tone="current"
+                                    className="n26-row-link"
+                                    aria-label={`Edit ${props.name}`}
+                                >
+                                    {props.name}
+                                </Link>
+                            ) : (
+                                props.name
+                            )}
                             {props.presentation?.ownerAction}
                         </div>
                     </div>
