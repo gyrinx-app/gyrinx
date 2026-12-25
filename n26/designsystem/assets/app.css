@@ -1454,12 +1454,34 @@ dialog:modal {
 /* Fit the vertical fade to each header while keeping the pixels fixed. */
 @media screen {
     .n26-model-header {
+        @apply bg-black text-white;
         background-image: var(--n26-model-texture, url("./model-stripes.svg"));
         background-size: 100% 100%;
         background-repeat: no-repeat;
     }
-    .n26-model-header .n26-model-profile {
-        @apply text-ink-700 dark:text-ink-200;
+    /* Dim a dead fighter's details without fading the name and status. */
+    .n26-model-card.opacity-60 {
+        opacity: 1;
+    }
+    .n26-model-card.opacity-60 > :not(.n26-model-header) {
+        opacity: 0.6;
+    }
+
+    /* Keep the rating popover and coloured status badges on their own surfaces. */
+    .n26-model-header .col-start-1 :is(.n26-model-profile, .text-ink-900) {
+        @apply text-white;
+    }
+    .n26-model-header :is(.text-muted, .bg-transparent):not([role="dialog"] *) {
+        --color-muted: var(--color-ink-200);
+    }
+    .n26-model-header :is(a, button).bg-transparent:not(.n26-edit-link) {
+        @apply text-white available:hover:bg-ink-800 available:active:bg-ink-700;
+    }
+    .n26-model-header .n26-edit-link {
+        @apply text-accent;
+    }
+    .n26-model-header :is(a, button):not([role="dialog"] *):focus-visible {
+        outline: 2px solid var(--color-white);
     }
 }
 
