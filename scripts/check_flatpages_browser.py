@@ -140,6 +140,9 @@ def check(
         assert heading_top >= tools_bottom - 1, (
             "The selected heading must sit below the sticky mobile tools bar."
         )
+        expect(
+            page.locator(f'.flatpage-toc-list a[href="{target}"]').first
+        ).to_have_attribute("aria-current", "location")
         page.evaluate("window.scrollTo(0, 900)")
         tools = page.locator(".flatpage-mobile-tools")
         expect(tools).to_have_css("position", "sticky")

@@ -135,7 +135,10 @@
                         const toolsBottom = toolsVisible
                             ? tools.getBoundingClientRect().bottom
                             : 0;
-                        return Math.max(96, toolsBottom + 8);
+                        const jumpOffset =
+                            parseFloat(getComputedStyle(headings[0]).scrollMarginTop) ||
+                            0;
+                        return Math.max(96, toolsBottom + 8, jumpOffset);
                     };
                     const current = headings.reduce((found, heading) => {
                         return heading.getBoundingClientRect().top <= currentOffset()
