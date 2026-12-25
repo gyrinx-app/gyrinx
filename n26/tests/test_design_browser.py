@@ -28,6 +28,7 @@ from n26.tests.sandbox.actions import (
     found_gang,
     hire_with_option,
     join_campaign,
+    open_founding,
 )
 
 CAPTURE = os.environ.get("N26_DESIGN_CAPTURE")
@@ -1276,16 +1277,31 @@ def test_fighter_header_opens_edit_for_owners_only(
 ):
     from n26.core.operations import operation
     from n26.core.status import Status
+    from n26.library.authoring import (
+        add_built_in,
+        create_counter,
+        create_hidden,
+        ef_contributes_to_counter,
+        targets_model,
+    )
+    from n26.library.standard_content import FOUNDING_BUDGET_COUNTER
 
     owner = User.objects.create_user("card-owner")
     gang = found_gang("Ashen Choir", gang_type, owner=owner, budget=1000)
     profile = make_profile("Sister", price=50)
     make_statline(profile)
+    counter = create_counter(FOUNDING_BUDGET_COUNTER)
+    allowance = create_hidden(
+        "Founding allowance",
+        effects=[(targets_model(), ef_contributes_to_counter(counter, 3))],
+    )
+    add_built_in(profile, allowance)
     name = "Aster of the Northern Industrial District Exchange"
     fighter = hire_with_option(gang, profile, name)
     dead = hire_with_option(gang, profile, "Briar" * 14)
     with operation(gang, actor=owner) as op:
         op.set_status(dead, Status.DEAD)
+    open_founding(gang)
     sheet = live_server.url + reverse("n26-gang", args=[gang.pk])
     edit = reverse("n26-edit-fighter", args=[fighter.pk])
     client.force_login(owner)
@@ -1325,6 +1341,19 @@ def test_fighter_header_opens_edit_for_owners_only(
                 else:
                     expect(link).to_have_count(0)
             expect(headers.filter(has_text=dead.name)).to_contain_text("Dead")
+
+            if not signed_in:
+                expect(headers.filter(has_text="3 TP")).to_have_count(0)
+
+        if not javascript:
+            # Playwright checks the pointer hits the trigger, not the stretched link.
+            points = headers.get_by_title(
+                "This model can spend these Trade Points at the Trading Post while the Spend founding TP action is open."
+            )
+            expect(points).to_contain_text("3 TP")
+            points.hover()
+            points.click()
+            expect(page).to_have_url(sheet)
 
         headers.filter(has_text=name).click(position={"x": 3, "y": 3})
         expect(page).to_have_url(live_server.url + edit)

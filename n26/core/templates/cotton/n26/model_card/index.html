@@ -98,7 +98,8 @@ status_hx needs the host in n26/includes/status_dialogs.html.
                             <c-n26.model-card.mode when="gang edit">
                                 <c-ui.tooltip size="sm">
 
-                                    <span class="text-muted">
+                                    {# The static gang sheet strips the tooltip template and its Alpine bindings. #}
+                                    <span class="relative text-muted"{% if edit_href %} title="This model can spend these Trade Points at the Trading Post while the {{ card.personal_tp_action }} action is open."{% endif %}>
                                         <span class="inline-block align-[-0.1875em]"><c-n26.founding-mark class="size-3.5" /></span>
                                         <span>{{ card.trade_points_left }} TP<span class="sr-only"> Trade Points left to spend at the Trading Post during this action</span></span>
                                     </span>
