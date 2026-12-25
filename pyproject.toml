@@ -279,7 +279,6 @@ exclude = [
     "n26/designsystem/tests.py",
     # Codegen. FlowStep state flags are bools where the drawn fields want str.
     "n26/frontend/tooling/export_cotton_recipes.py",
-    "n26/library/standard_content.py",
 ]
 
 [tool.bandit]

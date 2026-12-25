@@ -1841,12 +1841,13 @@ def _create_escape_status_modifier(slot):
     if row is not None:
         scope = row.targets_miniature
         conditions = scope._condition_rows() if scope is not None else []
+        grant = row.adds_assignable
         if not (
             slot is not None
             and scope is not None
             and scope.reach == "every_model"
-            and row.adds_assignable_id is not None
-            and row.adds_assignable.slot_id == slot.pk
+            and grant is not None
+            and grant.slot_id == slot.pk
             and len(conditions) == 1
             and isinstance(conditions[0], HasStatus)
             and conditions[0].status == Status.CAPTURED
@@ -2563,12 +2564,13 @@ def _create_fighter_actions():
             if action.recruitment_allowance_rule_id is not None:
                 action.recruitment_allowance_rule = None
                 changed_fields.append("recruitment_allowance_rule")
-            if action.rank_allowance_rule_id is None:
+            rank_rule = action.rank_allowance_rule
+            if rank_rule is None:
                 action.rank_allowance_rule = authoring.rank_allowance_rule(xp)
                 changed_fields.append("rank_allowance_rule")
-            elif action.rank_allowance_rule.counter_id != xp.pk:
-                action.rank_allowance_rule.counter = xp
-                action.rank_allowance_rule.save(update_fields=["counter", "modified"])
+            elif rank_rule.counter_id != xp.pk:
+                rank_rule.counter = xp
+                rank_rule.save(update_fields=["counter", "modified"])
         else:
             if action.recruitment_allowance_rule_id is not None:
                 action.recruitment_allowance_rule = None
@@ -2682,8 +2684,6 @@ def _check_fighter_actions():
         return incomplete()
     if not actions["Recruitment augmentation"].recruitment_allowance_rule_id:
         return incomplete()
-    if not actions["Advancement"].rank_allowance_rule_id:
-        return incomplete()
     if not actions["Suit Evolution"].allow_repeat_in_cycle:
         return incomplete()
     evolution_price = list(
@@ -2732,6 +2732,7 @@ def _check_fighter_actions():
     glitches = Counter.objects.filter(
         pack=pack, name__iexact="Glitch count", qualifier=""
     ).first()
+    rank_rule = actions["Advancement"].rank_allowance_rule
     if (
         table is None
         or table.dice != "2d6"
@@ -2747,7 +2748,8 @@ def _check_fighter_actions():
         or ranks.counter.pack_id != pack.pk
         or ranks.counter.qualifier != ""
         or ranks.initial_title != "Rookie"
-        or actions["Advancement"].rank_allowance_rule.counter_id != ranks.counter_id
+        or rank_rule is None
+        or rank_rule.counter_id != ranks.counter_id
         or advance_outcome is None
         or advance_outcome.resolve_advancement_id is None
         or advance_outcome.resolve_advancement.slot_id != slot.pk
