@@ -35,7 +35,7 @@ class Opportunity:
 
 
 def opportunities(gang, cycle, *, card=None):
-    from n26.core.alliance_cycle import accepted_grants
+    from n26.core.alliance_cycle import accepted_grants, available_sources
     from n26.core.post_cycle import ending_for
 
     grants = gang_actions.grants(
@@ -51,9 +51,9 @@ def opportunities(gang, cycle, *, card=None):
     current = {
         str(key)
         for key in Assignment.objects.filter(
+            available_sources(cycle),
             gang_root=gang,
             pk__in=[g.source_id for g in grants],
-            archived=False,
             created__lte=end.occurred_at,
         ).values_list("pk", flat=True)
     }

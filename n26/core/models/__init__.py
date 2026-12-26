@@ -10,6 +10,7 @@ from n26.core.models.activity import Activity
 from n26.core.models.alliance import (
     AllianceAgreement,
     AllianceCommand,
+    AllianceFinalCycle,
     AllianceInjury,
     AlliancePermission,
 )
@@ -69,6 +70,7 @@ from n26.core.models.table_command import TableCommandReceipt
 __all__ = [
     "AllianceAgreement",
     "AllianceCommand",
+    "AllianceFinalCycle",
     "AllianceInjury",
     "AlliancePermission",
     "SETTING_GROUPS",

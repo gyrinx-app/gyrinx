@@ -259,6 +259,7 @@ def fighter_label(fighter):
 
 
 def fighter_rows(gang, card, index, cycle, drafts, *, tracking=None):
+    from n26.core import final_tithe
     from n26.core.deferred_actions import restricted_fighters
     from n26.core.render import roster, roster_order
 
@@ -291,6 +292,7 @@ def fighter_rows(gang, card, index, cycle, drafts, *, tracking=None):
     offers = {}
     if tracking:
         compute_gang(card, index)
+        closing = final_tithe.for_cycle(gang, cycle.pk)
         for fighter in fighters:
             member = card.members.get(fighter.pk)
             if member is None:
@@ -307,6 +309,13 @@ def fighter_rows(gang, card, index, cycle, drafts, *, tracking=None):
                 )
                 and (fighter.pk, offer.action.pk) not in blocked
             }
+            tithe = closing.get(str(fighter.pk))
+            if (
+                tithe
+                and fighter.status == Status.ACTIVE
+                and (fighter.pk, tithe.pk) not in blocked
+            ):
+                options[tithe.pk] = tithe
             offers[fighter.pk] = options, computed
 
     recategorised = {

@@ -577,7 +577,14 @@ def _persist(act, before, change, *, command=None, transition_id=None):
         if after.status == "post_campaign":
             from n26.core.alliances import expire
 
-            expire(campaign, act.actor)
+            closing = change.transition
+            expire(
+                campaign,
+                act.actor,
+                final_cycle_id=closing.current_cycle.id
+                if closing and closing.kind == "finished"
+                else None,
+            )
         was = campaign.get_status_display()
         campaign.status = after.status
         campaign.save(update_fields=["status", "modified"])

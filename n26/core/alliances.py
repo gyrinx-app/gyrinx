@@ -707,13 +707,22 @@ def end(op, agreement, reason):
     op.retire_agreement(agreement)
 
 
-def expire(campaign, actor):
+def expire(campaign, actor, *, final_cycle_id=None):
+    from n26.core import final_tithe
+    from n26.core.models.alliance import AllianceFinalCycle
+
     for agreement in (
         AllianceAgreement.objects.filter(membership__campaign=campaign, ended="")
         .select_related("source__gang")
         .order_by("source__gang_id")
     ):
         with operation(agreement.source.gang, actor=actor) as op:
+            if final_cycle_id:
+                AllianceFinalCycle.objects.create(
+                    agreement=agreement,
+                    cycle_id=final_cycle_id,
+                    tithe_fighters=final_tithe.capture(agreement),
+                )
             end(op, agreement, AllianceAgreement.End.EXPIRED)
 
 
