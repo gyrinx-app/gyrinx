@@ -123,7 +123,7 @@ export function Editor({
 }) {
     return (
         <Section heading={heading} lead={lead}>
-            <InlineGroup>{actions}</InlineGroup>
+            {actions}
             <div className="n26-lab-editor">
                 <div className="n26-lab-columns">
                     <div>{preview}</div>

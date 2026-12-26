@@ -1,53 +1,108 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     Button,
     Field,
     InlineGroup,
     Input,
     Stack,
+    StatusText,
     Tabs,
     type Member,
 } from "../../ui";
+import { useCopy } from "./controls";
 import { FrameTab } from "./FrameTab";
 import {
-    frameFromQuery,
-    fromQuery,
-    labToQuery,
-    tabFromQuery,
+    fromLink,
+    mergePresets,
+    newLab,
+    toLink,
+    type Lab,
     type Tab,
-} from "./settings";
+} from "./lab";
 import { TextureTab } from "./TextureTab";
 
-export type TextureLabProps = { fighters: Member[] };
+export type TextureLabProps = {
+    fighters: Member[];
+    /** The address to share, where the page cannot read its own. */
+    address?: string;
+};
 
-/** Holds what the tabs share, so a texture edited on one shows on the other. */
-export function TextureLab({ fighters }: TextureLabProps) {
-    const [tab, setTab] = useState(() => tabFromQuery(window.location.search));
-    const [texture, setTexture] = useState(() =>
-        fromQuery(window.location.search),
-    );
-    const [frame, setFrame] = useState(() =>
-        frameFromQuery(window.location.search),
-    );
-    const setSeed = (seed: string) => setTexture({ ...texture, seed });
+/** Change the lab. With `undo`, say what was lost and offer it back. */
+export type ChangeLab = (change: (lab: Lab) => Lab, undo?: string) => void;
+
+const store = "n26-texture-lab";
+function remembered(): Lab | undefined {
+    try {
+        return fromLink(localStorage.getItem(store) ?? "");
+    } catch {
+        return undefined;
+    }
+}
+function remember(code: string) {
+    try {
+        localStorage.setItem(store, code);
+    } catch {
+        // The link still holds everything when the browser blocks storage.
+    }
+}
+
+/** Start from the link, if there is one, and keep this browser's presets. */
+function openLab(link = window.location.hash): Lab {
+    const mine = remembered();
+    const linked = fromLink(link);
+    return linked && mine
+        ? mergePresets(linked, mine)
+        : (linked ?? mine ?? newLab);
+}
+
+export function TextureLab({ fighters, address }: TextureLabProps) {
+    const [lab, setLab] = useState(() => openLab());
+    const [undo, setUndo] = useState<{ lost: string; lab: Lab }>();
+    const { copy, message } = useCopy();
+    const code = toLink(lab);
+    const link = `${address ?? window.location.href.replace(/[?#].*$/, "")}#${code}`;
+    const written = useRef("");
+
+    const change: ChangeLab = (next, lost) => {
+        setUndo(lost ? { lost, lab } : undefined);
+        setLab(next);
+    };
 
     useEffect(() => {
         // Browsers limit how often a page may rewrite its address.
-        const timer = setTimeout(
-            () =>
-                window.history.replaceState(
-                    window.history.state,
-                    "",
-                    labToQuery(tab, texture, frame),
-                ),
-            250,
-        );
+        const timer = setTimeout(() => {
+            remember(code);
+            written.current = code;
+            if (window.location.hash !== `#${code}`)
+                window.location.replace(`#${code}`);
+        }, 300);
         return () => clearTimeout(timer);
-    }, [tab, texture, frame]);
+    }, [code]);
+
+    useEffect(() => {
+        const follow = () => {
+            const { hash } = window.location;
+            if (hash !== `#${written.current}` && fromLink(hash))
+                setLab(openLab(hash));
+        };
+        // Another open tab may save a preset. Keep it, so neither loses work.
+        const join = (event: StorageEvent) => {
+            const other = event.key === store && fromLink(event.newValue ?? "");
+            if (other) setLab((mine) => mergePresets(mine, other, true));
+        };
+        window.addEventListener("hashchange", follow);
+        window.addEventListener("storage", join);
+        return () => {
+            window.removeEventListener("hashchange", follow);
+            window.removeEventListener("storage", join);
+        };
+    }, []);
+
+    const setSeed = (seed: string) => change((old) => ({ ...old, seed }));
 
     return (
-        <div data-texture-surface={texture.surface}>
-            <Stack spacing="page">
+        <Stack spacing="page">
+            <div className="grid gap-6 lg:grid-cols-2">
                 <Field
                     label="Seed"
                     htmlFor="texture-seed"
@@ -57,7 +112,7 @@ export function TextureLab({ fighters }: TextureLabProps) {
                         <Input
                             id="texture-seed"
                             className="w-64!"
-                            value={texture.seed}
+                            value={lab.seed}
                             onChange={(event) => setSeed(event.target.value)}
                         />
                         <Button
@@ -69,45 +124,82 @@ export function TextureLab({ fighters }: TextureLabProps) {
                         </Button>
                     </InlineGroup>
                 </Field>
-                <div>
-                    <Tabs
-                        label="Texture lab sections"
-                        value={tab}
-                        onChange={(id) => setTab(id as Tab)}
-                        tabs={[
-                            {
-                                id: "textures",
-                                label: "Textures",
-                                content: (
-                                    <div className="pt-4">
-                                        <TextureTab
-                                            settings={texture}
-                                            set={setTexture}
-                                            fighters={fighters}
-                                        />
-                                    </div>
-                                ),
-                            },
-                            {
-                                id: "frames",
-                                label: "Frames and motifs",
-                                content: (
-                                    <div className="pt-4">
-                                        <FrameTab
-                                            texture={texture}
-                                            settings={frame}
-                                            set={setFrame}
-                                            editTexture={() =>
-                                                setTab("textures")
-                                            }
-                                        />
-                                    </div>
-                                ),
-                            },
-                        ]}
-                    />
-                </div>
-            </Stack>
-        </div>
+                <Field
+                    label="Shareable link"
+                    htmlFor="texture-link"
+                    description="Holds everything here, including your presets. To open a link, paste it over this one."
+                >
+                    <InlineGroup>
+                        <Input
+                            id="texture-link"
+                            className="w-64!"
+                            spellCheck={false}
+                            value={link}
+                            onFocus={(event) => event.target.select()}
+                            onChange={(event) => {
+                                const pasted = event.target.value;
+                                if (fromLink(pasted))
+                                    change(
+                                        () => openLab(pasted),
+                                        "You opened a link.",
+                                    );
+                            }}
+                        />
+                        <Button
+                            variant="primary"
+                            onClick={() => copy(link, "Link copied.")}
+                        >
+                            Copy link
+                        </Button>
+                    </InlineGroup>
+                    {message}
+                </Field>
+            </div>
+            {undo && (
+                <InlineGroup>
+                    <StatusText>{undo.lost}</StatusText>
+                    <Button
+                        size="xs"
+                        onClick={() => {
+                            setLab(undo.lab);
+                            setUndo(undefined);
+                        }}
+                    >
+                        Undo
+                    </Button>
+                </InlineGroup>
+            )}
+            <div>
+                <Tabs
+                    label="Texture lab sections"
+                    value={lab.tab}
+                    onChange={(id) =>
+                        setLab((old) => ({ ...old, tab: id as Tab }))
+                    }
+                    tabs={[
+                        {
+                            id: "textures",
+                            label: "Textures",
+                            content: (
+                                <div className="pt-4">
+                                    <TextureTab
+                                        {...{ lab, change, fighters }}
+                                    />
+                                </div>
+                            ),
+                        },
+                        {
+                            id: "frames",
+                            label: "Frames and motifs",
+                            content: (
+                                <div className="pt-4">
+                                    <FrameTab {...{ lab, change }} />
+                                </div>
+                            ),
+                        },
+                    ]}
+                />
+            </div>
+        </Stack>
     );
 }

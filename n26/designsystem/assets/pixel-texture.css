@@ -93,7 +93,8 @@
         fill: rgb(var(--deep) / 0.88);
     }
 }
-.dark .n26-texture {
+/* A black header needs the dark theme's inks in both themes. */
+:is(.dark, .n26-model-header) .n26-texture {
     --shade: 220 226 236;
     --stain: 190 176 150;
     --shade-alpha: 0.07;

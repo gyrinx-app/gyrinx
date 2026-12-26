@@ -1,8 +1,8 @@
 import {
     every,
     frames,
-    inventFrame,
     plain,
+    plainFrame,
     recipes,
     type EdgeStyle,
     type FrameName,
@@ -12,29 +12,8 @@ import {
     type Side,
 } from "../../pixel-texture";
 
-export type Settings = {
-    name: RecipeName;
-    recipe: Recipe;
-    seed: string;
-    surface: string;
-};
-
-export const surfaces = ["page", "paper", "steel", "accent"];
-const surfaceFor: Partial<Record<RecipeName, string>> = {
-    "damaged-plate": "steel",
-    rust: "steel",
-    "hazard-stripes": "page",
-    grime: "page",
-};
-
-export function start(name: RecipeName, seed = "Wren"): Settings {
-    return {
-        name,
-        recipe: recipes[name],
-        seed,
-        surface: surfaceFor[name] ?? "paper",
-    };
-}
+export const surfaces = ["page", "paper", "steel", "accent"] as const;
+export type Surface = (typeof surfaces)[number];
 
 export const choices = {
     ink: ["neutral", "sepia", "rust"],
@@ -76,64 +55,6 @@ export const ranges = {
     shadow: [0, 6, 1],
 } satisfies Partial<Record<keyof Recipe, [number, number, number]>>;
 export type Amount = keyof typeof ranges;
-
-const includes = <T extends string>(
-    list: readonly T[],
-    value: string | null,
-): value is T => list.includes(value as T);
-
-/** Keep links short by writing only what differs from the named recipe. */
-export function toQuery({ name, recipe, seed, surface }: Settings): string {
-    const first = start(name, seed);
-    const query = new URLSearchParams({ recipe: name, seed });
-    if (surface !== first.surface) query.set("surface", surface);
-    for (const key of Object.keys(plain) as (keyof Recipe)[]) {
-        const value =
-            key === "edges"
-                ? edgeSides.map((side) => recipe.edges[side]).join(".")
-                : String(recipe[key]);
-        const base =
-            key === "edges"
-                ? edgeSides.map((side) => first.recipe.edges[side]).join(".")
-                : String(first.recipe[key]);
-        if (value !== base) query.set(key, value);
-    }
-    return query.toString();
-}
-
-/** Read a link, ignoring anything the controls could not have produced. */
-export function fromQuery(search: string): Settings {
-    const query = new URLSearchParams(search);
-    const name = query.get("recipe");
-    const settings = start(
-        name && Object.hasOwn(recipes, name)
-            ? (name as RecipeName)
-            : "old-paper",
-        query.get("seed") ?? undefined,
-    );
-    if (includes(surfaces, query.get("surface")))
-        settings.surface = query.get("surface")!;
-    const recipe = { ...settings.recipe };
-    for (const key of Object.keys(ranges) as Amount[]) {
-        const text = query.get(key);
-        const value = Number(text);
-        const [least, most] = ranges[key];
-        if (text && value >= least && value <= most) recipe[key] = value;
-    }
-    const { ink, dither, fade } = Object.fromEntries(
-        ["ink", "dither", "fade"].map((key) => [key, query.get(key)]),
-    );
-    if (includes(choices.ink, ink)) recipe.ink = ink;
-    if (includes(choices.dither, dither)) recipe.dither = dither;
-    if (includes(choices.fade, fade)) recipe.fade = fade;
-    if (query.has("outline")) recipe.outline = query.get("outline") === "true";
-    const edges = query.get("edges")?.split(".") ?? [];
-    if (edges.length === 4 && edges.every((edge) => includes(edgeStyles, edge)))
-        recipe.edges = Object.fromEntries(
-            edgeSides.map((side, i) => [side, edges[i]]),
-        ) as Recipe["edges"];
-    return { ...settings, recipe };
-}
 
 /** The settings as code, holding only what differs from the plain recipe. */
 export function toCode(recipe: Recipe): string {
@@ -185,69 +106,131 @@ export const frameRanges = {
 } satisfies Partial<Record<keyof FrameRecipe, [number, number, number]>>;
 export type FrameAmount = keyof typeof frameRanges;
 
-export type FrameSettings = {
-    /** A made frame's name, or the text an invented frame came from. */
-    from: string;
-    recipe: FrameRecipe;
-};
-
-export const startFrame = (from: string): FrameSettings => ({
-    from,
-    recipe: Object.hasOwn(frames, from)
-        ? frames[from as FrameName]
-        : inventFrame(from),
-});
-
-/** Frame settings share the address with the texture, under their own prefix. */
-export function frameToQuery({ from, recipe }: FrameSettings): string {
-    const first = startFrame(from).recipe;
-    const query = new URLSearchParams({ "frame.from": from });
-    for (const key of Object.keys(recipe) as (keyof FrameRecipe)[])
-        if (recipe[key] !== first[key])
-            query.set(`frame.${key}`, String(recipe[key]));
-    return query.toString();
-}
-
-/** Read a frame from a link, ignoring anything the controls cannot produce. */
-export function frameFromQuery(search: string): FrameSettings {
-    const query = new URLSearchParams(search);
-    const first = startFrame(query.get("frame.from") || "hatch");
-    const recipe = { ...first.recipe };
-    for (const key of Object.keys(frameRanges) as FrameAmount[]) {
-        const text = query.get(`frame.${key}`);
-        const [least, most] = frameRanges[key];
-        const value = Number(text);
-        if (text && value >= least && value <= most) recipe[key] = value;
-    }
-    const choose = <K extends keyof typeof frameChoices>(key: K) => {
-        const value = query.get(`frame.${key}`);
-        if (includes(frameChoices[key] as readonly string[], value))
-            recipe[key] = value as FrameRecipe[K];
-    };
-    choose("shape");
-    choose("metal");
-    choose("dither");
-    choose("lugSide");
-    for (const key of ["outline", "backing"] as const) {
-        const value = query.get(`frame.${key}`);
-        if (value) recipe[key] = value === "true";
-    }
-    return { from: first.from, recipe };
-}
-
+export const recipeNames = Object.keys(recipes) as RecipeName[];
 export const frameNames = Object.keys(frames) as FrameName[];
 
-export const tabs = ["textures", "frames"] as const;
-export type Tab = (typeof tabs)[number];
+type Range = readonly [least: number, most: number, step: number];
+type Field =
+    | { key: string; range: Range }
+    | { key: string; options: readonly (string | boolean)[] };
 
-/** The whole address of the lab, so a link reopens the same tab and settings. */
-export const labToQuery = (
-    tab: Tab,
-    texture: Settings,
-    frame: FrameSettings,
-): string => `?tab=${tab}&${toQuery(texture)}&${frameToQuery(frame)}`;
+const numbers = (all: Record<string, readonly number[]>, keys: string[]) =>
+    keys.map((key): Field => ({ key, range: all[key] as unknown as Range }));
+const flag = (key: string): Field => ({ key, options: [false, true] });
 
-export function tabFromQuery(search: string): Tab {
-    const tab = new URLSearchParams(search).get("tab");
-    return includes(tabs, tab) ? tab : "textures";
+/*
+ * Links name each setting and choice by its position in these lists and in the
+ * lists of choices above. Add new entries at the end, or old links change.
+ */
+const textureFields: Field[] = [
+    ...numbers(ranges, [
+        "strength",
+        "contrast",
+        "pixel",
+        "scale",
+        "wash",
+        "mottle",
+        "grain",
+        "fibres",
+        "brushed",
+        "stains",
+        "creases",
+        "wear",
+        "scratches",
+        "chips",
+        "stripes",
+        "stripeWidth",
+        "fadeLength",
+        "edgeDepth",
+        "edgeScale",
+        "shadow",
+    ]),
+    { key: "ink", options: choices.ink },
+    { key: "dither", options: choices.dither },
+    { key: "fade", options: choices.fade },
+    flag("outline"),
+    ...edgeSides.map((key): Field => ({ key, options: edgeStyles })),
+];
+const frameFields: Field[] = [
+    ...numbers(frameRanges, [
+        "pixel",
+        "band",
+        "lugDepth",
+        "lugWidth",
+        "lugGap",
+        "irregular",
+        "rivetSize",
+        "rivetGap",
+        "plateGap",
+        "rings",
+        "mottle",
+        "rust",
+        "damage",
+        "shadow",
+    ]),
+    { key: "shape", options: frameChoices.shape },
+    { key: "metal", options: frameChoices.metal },
+    { key: "dither", options: frameChoices.dither },
+    { key: "lugSide", options: frameChoices.lugSide },
+    flag("outline"),
+    flag("backing"),
+];
+
+type Flat = Record<string, string | number | boolean>;
+
+/** Write each setting that differs from `base` as three letters or digits. */
+function pack(fields: Field[], value: Flat, base: Flat): string {
+    return fields
+        .map((field, i) => {
+            const now = value[field.key];
+            const number =
+                "range" in field
+                    ? Math.round(Number(now) * (field.range[2] < 1 ? 100 : 1))
+                    : field.options.indexOf(now as string);
+            const same =
+                "range" in field
+                    ? Math.abs(Number(now) - Number(base[field.key])) < 0.005
+                    : now === base[field.key];
+            return same
+                ? ""
+                : i.toString(36) + number.toString(36).padStart(2, "0");
+        })
+        .join("");
 }
+
+/** Read what `pack` wrote, ignoring anything the controls cannot produce. */
+function unpack(fields: Field[], code: string, base: Flat): Flat {
+    const value = { ...base };
+    for (const [, index, digits] of code.matchAll(/(\w)(\w\w)/g)) {
+        const field = fields[parseInt(index, 36)];
+        const number = parseInt(digits, 36);
+        if (!field) continue;
+        if ("options" in field) {
+            if (number in field.options)
+                value[field.key] = field.options[number];
+            continue;
+        }
+        const [least, most, step] = field.range;
+        const amount = step < 1 ? number / 100 : number;
+        if (amount >= least && amount <= most) value[field.key] = amount;
+    }
+    return value;
+}
+
+const flatten = ({ edges, ...rest }: Recipe): Flat => ({ ...rest, ...edges });
+const plainTexture = flatten(plain);
+
+export const packTexture = (recipe: Recipe) =>
+    pack(textureFields, flatten(recipe), plainTexture);
+export function unpackTexture(code: string): Recipe {
+    const { top, right, bottom, left, ...rest } = unpack(
+        textureFields,
+        code,
+        plainTexture,
+    );
+    return { ...rest, edges: { top, right, bottom, left } } as Recipe;
+}
+export const packFrame = (recipe: FrameRecipe) =>
+    pack(frameFields, recipe, plainFrame);
+export const unpackFrame = (code: string) =>
+    unpack(frameFields, code, plainFrame) as FrameRecipe;

@@ -73,17 +73,19 @@
 }
 .n26-texture-members .n26-texture-host {
     background-color: var(--lab-surface);
-    &.n26-model-header {
-        background-image: none;
-    }
     &[data-shaped-sample] {
         background: none;
-        border-color: transparent;
-        box-shadow: none;
+    }
+    /* The app's header is black in both themes, whatever the texture's surface. */
+    &.n26-model-header {
+        --lab-surface: black;
+        background-image: none;
     }
 }
-.n26-texture-members [data-whole-card] .n26-model-header {
-    background-image: none;
+.n26-texture-members .n26-model-card:has(> [data-shaped-sample]) {
+    background: none;
+    border-color: transparent;
+    box-shadow: none;
 }
 .n26-texture-seam {
     & > :first-child {
@@ -105,16 +107,17 @@
     }
 }
 .n26-texture-button {
-    background: none;
-    border-color: transparent;
-    box-shadow: none;
     --n26-texture-sheet: var(--color-accent);
+    &[data-shaped-sample] {
+        background: none;
+        border-color: transparent;
+        box-shadow: none;
+    }
     /* The button's own radius and border sit outside its texture. */
     & > .n26-texture {
         inset: -1px;
     }
-    &:hover {
-        background: none;
+    &[data-shaped-sample]:hover {
         filter: brightness(1.08);
     }
 }
