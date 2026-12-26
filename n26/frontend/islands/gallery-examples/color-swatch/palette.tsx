@@ -1,24 +1,37 @@
-import { ColorSwatch, Text } from "../../../ui";
+import { ColorName, Text } from "../../../ui";
 
 export default function Example() {
     return (
         <>
             <Text variant="inherit">
-                <ColorSwatch color="var(--color-violet-500)" /> The Ashen Choir
+                <ColorName
+                    name="The Ashen Choir"
+                    color="var(--color-violet-500)"
+                />
             </Text>
             <Text variant="inherit">
-                <ColorSwatch color="var(--color-amber-500)" /> Rust in Peace
+                <ColorName
+                    name="Rust in Peace"
+                    color="var(--color-amber-500)"
+                />
             </Text>
             <Text variant="inherit">
-                <ColorSwatch color="var(--color-teal-500)" /> Sump City Rats
+                <ColorName
+                    name="Sump City Rats"
+                    color="var(--color-teal-500)"
+                />
             </Text>
             <Text variant="inherit">
-                <ColorSwatch color="#8d9900" /> A literal, frozen because
-                someone chose it
+                <ColorName
+                    name="A literal, frozen because someone chose it"
+                    color="#8d9900"
+                />
             </Text>
             <Text variant="inherit">
-                <ColorSwatch color="var(--color-accent)" /> The theme's own
-                accent, which follows it
+                <ColorName
+                    name="The theme's own accent, which follows it"
+                    color="var(--color-accent)"
+                />
             </Text>
         </>
     );

@@ -1,5 +1,20 @@
 # Recipes
 
+## Give all vehicles Juggernaut
+
+Open **Foundations → Types → Vehicle**. Check the attached modifiers first.
+If one already grants Juggernaut to the model carrying it, the rule is in place.
+If the same modifier exists elsewhere, choose it under **Attach an existing
+modifier** and select **Attach**.
+
+To create it, choose **The model carrying it** and **Gives something**, then
+**Configure new modifier**. Choose **Skill** and **Juggernaut**. Leave the
+conditions empty and choose **Attach modifier**. Check an existing vehicle card for
+Juggernaut. New vehicles get the same skill automatically.
+
+Choose **Detach** on Vehicle to remove this grant from all vehicles. Other
+sources of Juggernaut still apply.
+
 ## Stage and launch fighter progression
 
 Open **Foundations → Fighter progression** and choose **Prepare for testing**.
@@ -136,8 +151,9 @@ For an optional check, choose **Before post-cycle actions**. Select
 choose **D6**, **6+** and **Clear Recovery**. Restrict the targets by role
 if only some recovering fighters qualify.
 
-Open a saved gang action to edit it. **Copy action** creates a separate
-definition. Grant the copy to the source that needs the different result.
+Open a saved gang action and select **Edit in builder** to change its
+timing, conditions or result. In the builder, **Copy action** creates a
+separate definition. Grant the copy to the source that needs the different result.
 
 ## Create an advancement action
 

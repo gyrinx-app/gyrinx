@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import {
     Breadcrumbs,
-    ColorSwatch,
+    ColorName,
     FilterChoice,
     FilterForm,
     Icon,
@@ -119,8 +119,7 @@ function GangRow({ gang }: { gang: ActiveGang }) {
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                 <Text as="span" variant="small">
                     <Text as="span" variant="emphasis">
-                        <ColorSwatch color={gang.colour} />
-                        {gang.name}
+                        <ColorName name={gang.name} color={gang.colour} />
                         {gang.won && (
                             <Icon
                                 name="trophy"

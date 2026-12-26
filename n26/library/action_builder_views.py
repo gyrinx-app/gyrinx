@@ -402,7 +402,11 @@ def gang_action_editor(request, editing=None):
                 "subject": "gang",
                 "draft": draft,
                 "version": version,
-                "cancelUrl": reverse("authoring-leaf", args=["action"]),
+                "cancelUrl": (
+                    reverse("authoring-detail", args=["action", editing.pk])
+                    if editing
+                    else reverse("authoring-leaf", args=["action"])
+                ),
                 "roles": _options(Pickable, pk__in=role_picks()),
                 "timings": choices(
                     [

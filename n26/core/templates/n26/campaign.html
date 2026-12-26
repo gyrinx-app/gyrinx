@@ -227,8 +227,7 @@ checked action URLs. The gallery preview uses designsystem/shell/campaign.html.
                             <ul class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted">
                                 {% for gang, won in battle.gang_outcomes %}
                                     <li>
-                                        <c-n26.color-swatch color="{{ gang.colour }}" />
-                                        {{ gang.name }}
+                                        <c-n26.color-name name="{{ gang.name }}" color="{{ gang.colour }}" />
                                         {% if won %}
                                             <c-n26.icon name="trophy"
                                                         label="Winner"

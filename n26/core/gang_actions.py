@@ -91,15 +91,15 @@ def eligible(definition, fighter, *, participated=False, roles=()):
     return False
 
 
-def roll_faces(definition):
+def roll_faces(definition) -> list[int]:
     """Generate once for a stored draft. Review and correction use resolve()."""
     dice = definition["dice"]
     if not dice:
-        return ()
+        return []
     if dice == "2d3":
-        return (Dice.roll(Dice.D3), Dice.roll(Dice.D3))
+        return [Dice.roll(Dice.D3), Dice.roll(Dice.D3)]
     total, faces = ActionDice().roll(dice)
-    return tuple(faces or [total])
+    return list(faces or [total])
 
 
 def resolve(definition, *, faces=(), gross=0, skip=False):

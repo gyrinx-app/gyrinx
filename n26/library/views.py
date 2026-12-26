@@ -38,6 +38,7 @@ from n26.library.forms import (
     statline_form_for,
     suggestion_form_for,
 )
+from n26.library.models import ProfileType
 from n26.library.models.assignable import Assignable, Family
 from n26.library.references import carrying_models as _assignable_models
 from n26.library.references import forward_relations as _forward_relations
@@ -918,15 +919,16 @@ def _offers_options(kind):
     return hasattr(_model_for(_spec_for(kind)), "options")
 
 
-def _part_sections(kind):
+def _part_sections(kind, *, gang_action=False):
     """Order a kind's parts, built-ins and options for rendering and POST routing.
 
     The renderer groups the final options and option-set sections together.
     """
     sections = []
-    if kind in DETAIL_KINDS:
+    # The gang builder owns the single outcome. Only fighters pay a use price.
+    if kind in DETAIL_KINDS and not gang_action:
         sections.append(DETAIL_KINDS[kind])
-    if kind == "action":
+    if kind == "action" and not gang_action:
         sections.append(ACTION_PRICE_PART)
     if _carries_built_ins(kind):
         sections.append(BUILT_INS_PART)
@@ -943,11 +945,20 @@ def _narrow_a_slots_picklists(form, slot):
     form.fields["picklist"].queryset = slot.slot_type.picklists.all()
 
 
+def _narrow_action_fields(form, action):
+    """Keep fighter restrictions out of both the rendered form and its writes."""
+    if action.subject == action.Subject.GANG:
+        form.fields = {
+            name: form.fields[name]
+            for name in ("name", "qualifier", "library_author_help")
+        }
+
+
 #: Where a kind's edit form narrows a picker to the rows that could
 #: possibly be right for the row in hand. Keyed by kind, because what
 #: narrows follows from what that row already says about itself, which
 #: is not something a spec field can reach.
-EDIT_NARROWING = {"slot": _narrow_a_slots_picklists}
+EDIT_NARROWING = {"slot": _narrow_a_slots_picklists, "action": _narrow_action_fields}
 
 
 def _narrowed_for_editing(kind, thing, form):
@@ -989,6 +1000,11 @@ def _has_detail(kind):
 MAX_CHIPS = 20
 
 
+def _modifier_carriers():
+    """Types contribute modifiers through profiles without being assignable."""
+    return [*_assignable_models(), ProfileType]
+
+
 def _carrier_counts(modifiers):
     """Count carriers by modifier primary key with one query per carrier kind.
 
@@ -998,7 +1014,7 @@ def _carrier_counts(modifiers):
     pks = [modifier.pk for modifier in modifiers]
     if not pks:
         return counts
-    for model in _assignable_models():
+    for model in _modifier_carriers():
         counts.update(
             model.objects.filter(modifiers__in=pks).values_list("modifiers", flat=True)
         )
@@ -1057,9 +1073,9 @@ def _named_row(row, model, slugs):
 
 def _carriers(modifier):
     """Return named, linked carriers with one query per content kind."""
-    slugs = _kind_slugs()
+    slugs = {**_kind_slugs(), ProfileType: "profile-type"}
     found = []
-    for model in _assignable_models():
+    for model in _modifier_carriers():
         rows = model.objects.select_related(*_forward_relations(model))
         for row in rows.filter(modifiers=modifier):
             found.append(_named_row(row, model, slugs))
@@ -1704,6 +1720,12 @@ def _recipe_page(source):
     return md.renderer.render(tokens, md.options, {}), contents
 
 
+def _gang_actions_enabled():
+    from n26.flags import GANG_ACTIONS, switched_on
+
+    return switched_on(GANG_ACTIONS)
+
+
 @staff_member_required
 def leaf(request, kind):
     """List one content kind with links to its creation and detail pages."""
@@ -1757,6 +1779,7 @@ def leaf(request, kind):
             # Offer bulk selection only for kinds that can accept a modifier.
             "bulk_attach": bulk_attach,
             "retired": kind in RETIRED_KINDS,
+            "gang_actions_enabled": kind == "action" and _gang_actions_enabled(),
             "authoring_list": {
                 "rows": [{**row, "pk": str(row["pk"])} for row in rows],
                 "pluralLabel": model._meta.verbose_name_plural,
@@ -2307,7 +2330,8 @@ def detail(request, kind, pk):
     spec = _spec_for(kind)
     model = _model_for(spec)
     thing = get_object_or_404(model, pk=pk)
-    sections = _part_sections(kind)
+    gang_action = kind == "action" and thing.subject == thing.Subject.GANG
+    sections = _part_sections(kind, gang_action=gang_action)
     with_modifiers = _carries_modifiers(kind)
 
     composer = None
@@ -2318,10 +2342,15 @@ def detail(request, kind, pk):
             request, thing, act, reverse("authoring-detail", args=[kind, pk])
         )
 
-    if kind == "action" and thing.subject == thing.Subject.GANG:
+    if gang_action and (
+        (request.method == "GET" and request.GET.get("edit") == "builder")
+        or act == "gang-action"
+    ):
         from n26.library.action_builder_views import gang_action_editor
 
         return gang_action_editor(request, editing=thing)
+    if gang_action and not _gang_actions_enabled():
+        raise Http404
 
     improvements = None
     if (
@@ -2582,6 +2611,7 @@ def detail(request, kind, pk):
             "kind": kind,
             "thing": thing,
             "stageable": stageable(model),
+            "gang_action": gang_action,
             "parent": _parent_of(kind, thing),
             "nested": kind in NESTED_KINDS,
             "related_sections": _related_sections(kind, thing),
@@ -2934,6 +2964,28 @@ def _refuse_content_form(form, refused):
             form.add_error(field if field in form.fields else None, errors)
     else:
         form.add_error(None, refused)
+
+
+def _profile_type_detail(request, pk):
+    """Keep the two standard types fixed while authors manage their modifiers."""
+    thing = get_object_or_404(ProfileType.objects.in_default_pack(), pk=pk)
+    kind = "profile-type"
+    if request.method == "POST":
+        act = request.POST.get("act")
+        if act not in ("attach", "detach"):
+            raise Http404
+        response, _ = _modifier_action(request, kind, thing, act)
+        return response
+    return render(
+        request,
+        "authoring/profile_type.html",
+        {
+            "kind": kind,
+            "thing": thing,
+            "verbose_name": "type",
+            **_modifier_section(request, thing),
+        },
+    )
 
 
 def _modifier_action(request, kind, thing, act):
@@ -4231,16 +4283,21 @@ def _modifier_section(request, thing, bound_composer=None):
             notes.append(f"also on {others} other carrier{'' if others == 1 else 's'}")
         rows.append({"pk": modifier.pk, "label": modifier.name, "notes": notes})
 
+    available = Modifier.objects.outside_campaign_packs().exclude(
+        pk__in=[m.pk for m in attached]
+    )
+    if isinstance(thing, ProfileType):
+        from n26.library.models import Action
+
+        available = available.exclude(
+            adds_assignable__action__subject=Action.Subject.GANG
+        )
     attachable = [
         {
             "pk": modifier.pk,
             "label": f"{modifier.name} — {modifier.scope}: {modifier.effect}",
         }
-        for modifier in _reading_sentences(
-            Modifier.objects.outside_campaign_packs().exclude(
-                pk__in=[m.pk for m in attached]
-            )
-        )
+        for modifier in _reading_sentences(available)
     ]
 
     return {
@@ -4359,6 +4416,8 @@ def _composing_for(request):
     """
     kind = request.POST.get("for_kind", request.GET.get("for_kind", ""))
     pk = request.POST.get("for", request.GET.get("for", ""))
+    if kind == "profile-type":
+        return kind, get_object_or_404(ProfileType.objects.in_default_pack(), pk=pk)
     if not kind or not pk or kind not in LEAF_KINDS or not _carries_modifiers(kind):
         return None, None
     model = _model_for(_spec_for(kind))
@@ -5341,6 +5400,7 @@ def _slot_type_rows(slot_type, part):
 
 #: Specialised detail views checked before the generic parts-and-form renderer.
 DETAIL_VIEWS = {
+    "profile-type": _profile_type_detail,
     "collection": collection_page,
     "slot-type": slot_type_page,
     "scenario-table": scenario_table_page,
@@ -5444,7 +5504,7 @@ def foundations(request):
                 "total": total,
             }
         )
-    from n26.library.models import Hidden, ProfileType
+    from n26.library.models import Hidden
 
     return render(
         request,
@@ -5463,7 +5523,9 @@ def foundations(request):
             "progression_ready": Hidden.objects.in_default_pack()
             .filter(name=PROMOTION_MARKER, qualifier="")
             .first(),
-            "profile_types": ProfileType.objects.select_related("statline_type"),
+            "profile_types": ProfileType.objects.in_default_pack()
+            .select_related("statline_type")
+            .prefetch_related("modifiers"),
             "kinds": [
                 {
                     "kind": kind,

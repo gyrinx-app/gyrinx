@@ -29,6 +29,16 @@ from gyrinx.badges import (
 from gyrinx.models import Archived, Base
 
 
+class UsernameCheckBudget(models.Model):
+    """Shared across workers. Only a keyed network digest and refill time persist."""
+
+    network = models.CharField(max_length=64, primary_key=True)
+    full_at = models.DateTimeField(db_index=True)
+
+    def __str__(self):
+        return f"Username checks fully replenished at {self.full_at}"
+
+
 class PatreonStatus(models.TextChoices):
     ACTIVE = "active", "Active"
     FORMER = "former", "Former"

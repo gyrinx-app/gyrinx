@@ -30,6 +30,7 @@ from n26.tests.sandbox.actions import (
     assign,
     found_campaign,
     found_gang,
+    hire,
     join_campaign,
     remove,
 )
@@ -307,6 +308,28 @@ class TestReportActions:
         assert revision.receipt["gang_actions"]["results"][0]["faces"] == [3, 2]
         assert_balance(gang, 558)
 
+    def test_the_arbitrator_captures_the_gang_owners_actions(
+        self, gang, campaign_type, enabled
+    ):
+        from django.contrib.auth.models import Group
+
+        enabled.group = Group.objects.create(name="Gang actions")
+        enabled.group.user_set.add(gang.owner)
+        enabled.availability = Availability.ALLOWLIST
+        enabled.save()
+        arbitrator = User.objects.create_user("arbitrator")
+        campaign = found_campaign("Docks", campaign_type, owner=arbitrator)
+        join_campaign(gang, campaign)
+        with campaign_operation(campaign, actor=arbitrator) as op:
+            battle = op.record_battle(
+                date(2026, 8, 3), [gang], scenario="Stand-off", result="draw"
+            )
+        grant(gang)
+        report = start_report(
+            gang, actor=arbitrator, battle=battle, request_key=uuid4()
+        )
+        assert len(report.gang_action_terms["items"]) == 1
+
     def test_campaign_result_overrules_posted_value(self, gang, owner, campaign_type):
         campaign = found_campaign("Docks", campaign_type, owner=owner, budget=500)
         join_campaign(gang, campaign)
@@ -471,6 +494,57 @@ class TestReportActions:
             == f"Gyrinx · {face} · −{min(8, face * 5)}¢ paid of {face * 5}¢ due"
         )
         assert_balance(gang, 508 - min(8, face * 5))
+
+    def test_swapping_two_draws_replays_the_pools_and_keeps_both_fighters_in_recovery(
+        self, gang, owner, escort, person_type
+    ):
+        guard = hire(
+            gang, a.create_profile("Sentry", person_type, gang.gang_type), "Kit"
+        )
+        for name in ("Penance", "Duty"):
+            grant(
+                gang,
+                name=name,
+                dice="",
+                condition="lost",
+                timing="wrap_up",
+                change="recovery",
+                target="participant",
+                amount=0,
+            )
+        report = start(gang, escort, guard)
+        first, second = [
+            f"{item['id']}-target" for item in report.gang_action_terms["items"]
+        ]
+        ash, kit = str(escort.pk), str(guard.pk)
+        fields = {"result": "lost", first: ash, second: kit}
+        apply(save(report, fields=fields))
+
+        correction = start_correction(report, actor=owner)
+        fields[first] = kit
+        correction = save(correction, fields=fields)
+        plan = preview_report(correction, actor=owner)
+        early, late = plan.gang_actions["items"]
+        assert {option["value"] for option in early["targets"]} == {ash, kit}
+        assert [option["value"] for option in late["targets"]] == [ash]
+        assert late["error"] and not plan.valid
+
+        fields[second] = ash
+        swapped = apply(save(correction, fields=fields))
+        results = swapped.receipt["gang_actions"]["results"]
+        assert [entry["target"] for entry in results] == [kit, ash]
+        assert not swapped.ledger_events.filter(
+            kind=LedgerEvent.Kind.STATUS_SET
+        ).exists()
+        escort.refresh_from_db()
+        guard.refresh_from_db()
+        assert escort.status == guard.status == Status.RECOVERY
+
+        apply(save(start_correction(report, actor=owner), fields={"result": "draw"}))
+        escort.refresh_from_db()
+        guard.refresh_from_db()
+        assert escort.status == guard.status == Status.ACTIVE
+        assert_balance(gang, 508)
 
     def test_later_status_change_cannot_be_reversed_by_a_correction(
         self, owner, escort, gang

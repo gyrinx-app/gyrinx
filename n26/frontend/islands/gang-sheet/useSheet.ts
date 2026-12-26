@@ -41,6 +41,7 @@ import {
 
 type Panel =
     | DetailPanel
+    | { kind: "cards"; groupId?: string }
     | { kind: "stash"; data: StashConfirmation; csrfToken: string }
     | { kind: "status"; confirmation: Confirmation; standalone?: boolean }
     | { kind: "action"; decision: Decision }
@@ -59,7 +60,7 @@ export type Actions = {
         kind: "counter" | "label",
     ) => void;
     beginInline: () => boolean;
-    decide: (action: Action) => void;
+    decide: (action: Action | "cards", groupId?: string) => void;
     openStatus: (event: MouseEvent<HTMLAnchorElement>) => void;
     openStash: (
         event: MouseEvent<HTMLAnchorElement>,
@@ -104,6 +105,7 @@ function recover(key: string, sheet: Sheet): Panel | null {
     const labels = workflowRecoveryLabels(key);
     if (!labels) return null;
     try {
+        if (labels.has("cards") && sheet.layout?.href) return { kind: "cards" };
         const stash: unknown = JSON.parse(labels.get("stash") ?? "null");
         if (validStash(stash))
             return { kind: "stash", data: stash, csrfToken: sheet.csrfToken };
@@ -156,7 +158,7 @@ function earlierEquipment(sheet: Sheet): Panel | null {
     };
 }
 
-function plainClick(event: MouseEvent<HTMLAnchorElement>) {
+export function plainClick(event: MouseEvent<HTMLAnchorElement>) {
     return (
         !event.defaultPrevented &&
         event.button === 0 &&
@@ -192,6 +194,7 @@ function closeUrl() {
         "status",
         "ransom",
         "sheet",
+        "group",
         "counter",
         "label",
         ...stashActions,
@@ -202,7 +205,13 @@ function closeUrl() {
 
 function actionAt(url: URL) {
     const key = url.searchParams.get("sheet");
-    if (key === "budget" || key === "clean" || key === "founding") return key;
+    if (
+        key === "cards" ||
+        key === "budget" ||
+        key === "clean" ||
+        key === "founding"
+    )
+        return key;
     return null;
 }
 
@@ -240,6 +249,10 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
     const [refreshing, setRefreshing] = useState(false);
     const request = useRef<AbortController | null>(null);
     const frozen = useRef(false);
+    const cardBack = useRef<(() => void) | null>(null);
+    const onCardBack = useCallback((handler: (() => void) | null) => {
+        cardBack.current = handler;
+    }, []);
     const trigger = useRef<HTMLElement | null>(null);
     const active = useRef(location.href);
     const restore = useRef<{
@@ -414,7 +427,13 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
             setPending(kind || detail?.href || href);
             try {
                 let next: Panel;
-                if (kind) {
+                if (kind === "cards") {
+                    if (!sheet.layout?.href) return;
+                    next = {
+                        kind,
+                        groupId: url.searchParams.get("group") ?? undefined,
+                    };
+                } else if (kind) {
                     const decision =
                         kind === "founding"
                             ? foundingDecision(
@@ -500,6 +519,13 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
 
     useEffect(() => {
         function navigate() {
+            // Restore the exact manager URL, including its group and return target,
+            // before allowing Back to replace a draft.
+            if (cardBack.current) {
+                history.pushState(history.state, "", active.current);
+                cardBack.current();
+                return;
+            }
             if (pickerHistory()) return;
             if (frozen.current) {
                 history.pushState(history.state, "", active.current);
@@ -591,7 +617,7 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
                     : null;
             return true;
         },
-        decide(kind) {
+        decide(kind, groupId) {
             if (frozen.current) return;
             trigger.current =
                 document.activeElement instanceof HTMLElement
@@ -599,6 +625,7 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
                     : null;
             const url = closeUrl();
             url.searchParams.set("sheet", kind);
+            if (groupId) url.searchParams.set("group", groupId);
             void open(url, true);
         },
         dismissBudget(signature) {
@@ -614,6 +641,7 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
         id: sheet.gangId,
         recoveryKey,
         onFrozen,
+        onCardBack,
         review,
         onSaved(message: string) {
             if (message) showSuccessToast(message);

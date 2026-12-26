@@ -156,7 +156,7 @@
         </c-ui.table>
     </c-n26.form-section>
     <c-n26.form-section title="Types"
-                        description="A model's Type is Fighter or Vehicle and nothing else, so these are not authored — they arrive with the standard content above."
+                        description="Select Fighter or Vehicle to manage modifiers for all models of that type."
                         class="mt-10"
                         :boxed="True">
         <c-n26.prose>
@@ -170,8 +170,9 @@
                 <tbody>
                     {% for profile_type in profile_types %}
                         <tr>
-                            <td>{{ profile_type.name }}</td>
+                            <td><c-n26.link href="{% url 'authoring-detail' 'profile-type' profile_type.pk %}">{{ profile_type.name }}</c-n26.link></td>
                             <td class="text-muted">{{ profile_type.statline_type.name }}</td>
+                            <td>{{ profile_type.modifiers.all|join:", "|default:"No modifiers" }}</td>
                         </tr>
                     {% endfor %}
                 </tbody>

@@ -25,6 +25,20 @@ from n26.library.models import (
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("gang_actions_enabled")]
 
 
+def test_the_actions_list_only_links_to_an_available_gang_builder(
+    admin_client, default_pack, gang_actions_enabled
+):
+    listing = reverse("authoring-leaf", args=["action"])
+    create = reverse("authoring-create", args=["action"])
+    link = f'href="{create}?subject=gang"'.encode()
+    assert link in admin_client.get(listing).content
+    gang_actions_enabled.delete()
+    page = admin_client.get(listing)
+    assert link not in page.content
+    assert b"New gang action" not in page.content
+    assert f'href="{create}"'.encode() in page.content
+
+
 def test_rollout_blocks_both_staff_routes_and_the_writer(
     admin_client, default_pack, gang_actions_enabled
 ):
@@ -158,6 +172,52 @@ def test_a_saved_roll_table_round_trips_through_the_editor(default_pack):
     assert restored["target"] == "recovering"
 
 
+def test_gang_action_detail_keeps_the_common_authoring_controls(
+    admin_client, default_pack
+):
+    action = create_from_draft(draft())
+    detail = reverse("authoring-detail", args=["action", action.pk])
+    delete = reverse("authoring-thing-delete", args=["action", action.pk])
+    page = admin_client.get(detail)
+    assert page.status_code == 200
+    assert b"Edit in builder" in page.content
+    assert b'href="?edit=builder"' in page.content
+    assert delete.encode() in page.content
+    assert b"Grant to fighter entries" not in page.content
+    assert b"edit-cycle_fighter_limit" not in page.content
+    assert page.context["with_modifiers"]
+    response = admin_client.post(
+        detail,
+        {
+            "act": "edit",
+            "edit-name": action.name,
+            "edit-library_author_help": "Use this on a win.",
+            "edit-timing": "recruitment",
+        },
+    )
+    assert response.url == detail
+    action.refresh_from_db()
+    assert action.library_author_help == "Use this on a win."
+    assert action.timing == Action.Timing.REWARDS
+    modifier = a.modifier(
+        "Give access", a.targets_gang_alone(), a.ef_adds(a.create_rule("Access"))
+    )
+    for act, attached in (("attach", True), ("detach", False)):
+        response = admin_client.post(detail, {"act": act, "modifier": str(modifier.pk)})
+        assert response.url == detail
+        assert action.modifiers.filter(pk=modifier.pk).exists() is attached
+    assert builder_draft(action)["amount"] == 5
+
+
+def test_fighter_action_detail_keeps_the_fighter_grant(admin_client, default_pack):
+    action = a.create_action("Repair", "post_cycle")
+    detail = reverse("authoring-detail", args=["action", action.pk])
+    page = admin_client.get(detail)
+    assert b"Edit in builder" not in page.content
+    assert reverse("authoring-action-grant", args=[action.pk]).encode() in page.content
+    assert "cycle_fighter_limit" in page.context["edit_form"].fields
+
+
 def test_a_staff_author_can_create_reopen_edit_and_copy_a_gang_action(
     admin_client,
     client,
@@ -171,13 +231,23 @@ def test_a_staff_author_can_create_reopen_edit_and_copy_a_gang_action(
     action = Action.objects.get(name="River toll")
     detail = reverse("authoring-detail", args=["action", action.pk])
     assert response.url == detail
-    assert client.post(detail, {"draft": draft(amount=4)}).status_code == 302
-    page = admin_client.get(detail)
+    edit = detail + "?edit=builder"
+    assert (
+        client.post(edit, {"act": "gang-action", "draft": draft()}).status_code == 302
+    )
+    page = admin_client.get(edit)
+    assert b'name="act" value="gang-action"' in page.content
     builder = page.context["builder"]
+    assert builder["cancelUrl"] == detail
     assert builder["draft"]["amount"] == 5
     assert (
         admin_client.post(
-            detail, {"draft": draft(amount=4), "version": builder["version"]}
+            edit,
+            {
+                "act": "gang-action",
+                "draft": draft(amount=4),
+                "version": builder["version"],
+            },
         ).url
         == detail
     )
