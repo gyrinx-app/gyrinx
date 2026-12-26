@@ -82,7 +82,7 @@ function BudgetNotice({
                             Use campaign budget — {notice.amount}¢
                         </Button>
                     )}
-                    <ButtonLink variant="ghost" href={notice.customHref}>
+                    <ButtonLink variant="subtle" href={notice.customHref}>
                         Use a custom budget
                     </ButtonLink>
                 </div>
