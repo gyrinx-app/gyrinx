@@ -1,10 +1,12 @@
-"""Validate request-provided redirect URLs against the current host and scheme.
+"""Validate request-provided UUIDs and redirect URLs.
 
 Use safe_redirect or get_return_url for untrusted destinations. Callers must
 supply trusted fallback URLs and trusted path arguments to build_safe_url.
 """
 
-from django.http import HttpResponseRedirect
+from uuid import UUID
+
+from django.http import Http404, HttpResponseRedirect
 from django.utils.http import url_has_allowed_host_and_scheme
 
 
@@ -69,3 +71,13 @@ def get_return_url(request, default_url):
         return default_url
 
     return return_url
+
+
+def uuid_or_404(value: str | UUID) -> UUID:
+    """Accept the same UUID formats as a Django UUIDField in a URL lookup."""
+    if isinstance(value, UUID):
+        return value
+    try:
+        return UUID(value)
+    except ValueError:
+        raise Http404 from None

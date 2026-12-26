@@ -141,7 +141,7 @@ bash scripts/provision_security_monitoring.sh \
   --notification-channel projects/windy-ellipse-440618-p9/notificationChannels/7536541924529136581
 ```
 
-The script upserts four log-based counters and five policies by display name.
+The script upserts five log-based counters and five policies by display name.
 It leaves unrelated policies alone. Verify all five are enabled in Cloud
 Monitoring and that the configured channel receives a test notification. The
 counters start when created and do not backfill earlier logs. Review thresholds
@@ -154,6 +154,32 @@ do not contribute to the pager metric.
 The pool timeout policy pages at three or more failed checkouts in ten minutes
 across serving revisions. It counts one application event per failed checkout
 and ignores duplicate stack traces.
+
+The authentication policy pages above 100 rejected submissions per minute
+for five minutes. Its counter, `gyrinx_auth_form_rejections`, excludes
+`reason="rate_limited"`. Use `gyrinx_auth_rejections` for the full history
+including throttled submissions. The HTTP policy pages above 200 responses
+with status 429 per minute for five minutes or above 20 responses with status
+5xx per minute for two minutes. The policy files express rates per second.
+
+### Review account throttling
+
+Cloud Armor policy `gyrinx-app-block-sql-injection` has two preview rules
+for POST requests per IP per 60 seconds. Priority 1200 allows 20 login
+submissions and 1210 allows 10 signups. Preview leaves requests unchanged.
+The monitoring script does not manage these rules. In Logs Explorer, find
+requests that would receive an edge 429 with this filter:
+
+```text
+resource.type="http_load_balancer"
+jsonPayload.previewSecurityPolicy.name="gyrinx-app-block-sql-injection"
+jsonPayload.previewSecurityPolicy.priority=(1200 OR 1210)
+jsonPayload.previewSecurityPolicy.rateLimitAction.outcome="RATE_LIMIT_THRESHOLD_EXCEED"
+```
+
+Review bursts by route and source and check for successful account actions
+from shared networks before considering enforcement. Edge rejections would
+not reach the Cloud Run request counter.
 
 ## Clear historical database values after deployment
 
