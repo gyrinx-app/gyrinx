@@ -472,24 +472,6 @@ function Document({
         <div className="fp-editor" data-busy="off" aria-busy={pending}>
             <div className="fp-header">
                 <div className="fp-row">
-                    <Button
-                        variant={outline && !preview ? "tint" : "ghost"}
-                        size="sm"
-                        aria-label="Page outline"
-                        ref={outlineButton}
-                        aria-expanded={outline && !preview}
-                        title="Page outline"
-                        aria-controls={
-                            outline && !preview ? "page-outline" : undefined
-                        }
-                        disabled={pending}
-                        onClick={() => {
-                            if (preview) show(undefined);
-                            toggle(!!preview || !outline);
-                        }}
-                    >
-                        <Icon name="panel-left" />
-                    </Button>
                     <QuickSwitcher
                         heading="Pages"
                         menuLabel="Switch page"
@@ -586,6 +568,19 @@ function Document({
                 {!preview && (
                     <div className="fp-row fp-toolbar" inert={pending}>
                         <Button
+                            variant={outline ? "tint" : "ghost"}
+                            size="sm"
+                            aria-label="Page outline"
+                            ref={outlineButton}
+                            aria-expanded={outline}
+                            title="Page outline"
+                            aria-controls={outline ? "page-outline" : undefined}
+                            disabled={pending}
+                            onClick={() => toggle(!outline)}
+                        >
+                            <Icon name="panel-left" />
+                        </Button>
+                        <Button
                             variant="ghost"
                             size="sm"
                             aria-label="Undo"
@@ -596,7 +591,7 @@ function Document({
                                 tf.focus();
                             }}
                         >
-                            ↶
+                            <Icon name="undo-2" className="size-5" />
                         </Button>
                         <Button
                             variant="ghost"
@@ -609,7 +604,7 @@ function Document({
                                 tf.focus();
                             }}
                         >
-                            ↷
+                            <Icon name="redo-2" className="size-5" />
                         </Button>
                         <div className="fp-type">
                             <NativeSelect

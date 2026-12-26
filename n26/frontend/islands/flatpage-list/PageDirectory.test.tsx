@@ -29,29 +29,64 @@ const pages: DirectoryProps["pages"] = [
     },
 ];
 afterEach(() => history.replaceState(null, "", "/"));
-it("filters by title, path and access, preserves the URL and clears empty results", () => {
-    render(<PageDirectory pages={pages} />);
-    fireEvent.click(screen.getByRole("button", { name: "Restricted" }));
-    expect(screen.queryByRole("link", { name: "News" })).toBeTruthy();
+const nested = [
+    {
+        ...pages[0],
+        label: "Dice",
+        description: "/guide/play/dice/",
+        href: "/edit/4",
+    },
+    ...pages,
+    {
+        ...pages[0],
+        label: "Other",
+        description: "/guide/other/",
+        href: "/edit/5",
+    },
+];
+const links = () => screen.getAllByRole("link").map((link) => link.textContent);
+it("opens the whole path to a result and restores folded branches on clearing search", () => {
+    render(<PageDirectory pages={nested} />);
+    fireEvent.click(screen.getByRole("button", { name: "Collapse Guide" }));
+    expect(links()).toEqual(["Guide", "News"]);
     fireEvent.change(screen.getByRole("searchbox"), {
-        target: { value: "PLAY rules" },
+        target: { value: "PLAY dice" },
     });
-    expect(
-        screen.getByRole("link", { name: "Rules" }).getAttribute("href"),
-    ).toBe("/edit/2");
-    expect(screen.queryByRole("link", { name: "News" })).toBeNull();
-    expect(location.search).toContain("access=restricted");
+    expect(links()).toEqual(["Guide", "Rules", "Dice"]);
+    expect(new URLSearchParams(location.search).get("q")).toBe("PLAY dice");
     fireEvent.change(screen.getByRole("searchbox"), {
         target: { value: "missing" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
     expect(location.search).toBe("");
-    expect(screen.getByText("3 of 3 pages")).toBeTruthy();
+    expect(links()).toEqual(["Guide", "News"]);
+    fireEvent.click(screen.getByRole("button", { name: "Expand Guide" }));
+    expect(links()).toContain("Dice");
 });
-it("sorts by the last published revision", () => {
-    render(<PageDirectory pages={pages} />);
-    fireEvent.change(screen.getByLabelText("Sort pages"), {
-        target: { value: "recent" },
-    });
-    expect(document.querySelector("section li a")?.textContent).toBe("Rules");
+it("uses unlinked folders for missing segments and keeps similar paths separate", () => {
+    history.replaceState(null, "", "/?q=dice");
+    render(
+        <PageDirectory
+            pages={[
+                nested[0],
+                { ...pages[0], description: "/guid/" },
+                pages[1],
+            ]}
+        />,
+    );
+    expect(links()).toEqual(["Rules", "Dice"]);
+    expect(screen.getByText("/guide/")).toBeTruthy();
+});
+it("retains a home page and parents with no trailing slash", () => {
+    history.replaceState(null, "", "/?q=rules");
+    render(
+        <PageDirectory
+            pages={[
+                { ...pages[2], description: "/" },
+                { ...pages[0], description: "/guide" },
+                pages[1],
+            ]}
+        />,
+    );
+    expect(links()).toEqual(["News", "Guide", "Rules"]);
 });

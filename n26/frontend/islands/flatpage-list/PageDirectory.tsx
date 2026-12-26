@@ -2,19 +2,12 @@ import { useState } from "react";
 import {
     Badge,
     Button,
-    ButtonGroup,
     Card,
-    SectionNav,
     Icon,
-    InlineGroup,
     Link,
-    NativeSelect,
     PageFrame,
     SearchBar,
     SectionHeading,
-    SplitRow,
-    Stack,
-    StatusText,
     Text,
 } from "../../ui";
 
@@ -28,220 +21,217 @@ type Page = {
 };
 export type DirectoryProps = { pages: Page[] };
 
-function section(path: string) {
-    const [root, child] = path.split("/").filter(Boolean);
-    return child ? "/" + root + "/" : "/";
-}
 const date = new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
     month: "short",
     year: "numeric",
 });
 
+type Branch = { path: string; page?: Page; children: Map<string, Branch> };
+
+function pageTree(pages: Page[], query: string) {
+    const terms = query.toLowerCase().split(/\s+/);
+    const byPath = new Map(pages.map((page) => [page.description, page]));
+    const roots = new Map<string, Branch>();
+    // Only matching paths create branches. Fill in their ancestors from the
+    // same permission-filtered directory, even when their titles don't match.
+    function include(path: string): Branch {
+        const slash = path.lastIndexOf("/", path.length - 2);
+        const prefix = path === "/" ? "" : path.slice(0, slash + 1);
+        const parent =
+            prefix.length > 1 &&
+            !byPath.has(prefix) &&
+            byPath.has(prefix.slice(0, -1))
+                ? prefix.slice(0, -1)
+                : prefix;
+        const siblings =
+            parent && (parent !== "/" || byPath.has("/"))
+                ? include(parent).children
+                : roots;
+        let branch = siblings.get(path);
+        if (!branch) {
+            branch = { path, page: byPath.get(path), children: new Map() };
+            siblings.set(path, branch);
+        }
+        return branch;
+    }
+    for (const page of pages) {
+        const text = (page.label + " " + page.description).toLowerCase();
+        if (terms.every((term) => text.includes(term)))
+            include(page.description);
+    }
+    return roots;
+}
+
+function PageBranch({
+    branch,
+    controls,
+    depth = 0,
+}: {
+    branch: Branch;
+    controls?: { folded: Set<string>; toggle: (path: string) => void };
+    depth?: number;
+}) {
+    const { page, path, children } = branch;
+    const open = !controls?.folded.has(path);
+    const label = page?.label || path;
+    return (
+        <li>
+            <div className="flex items-center gap-1 px-2 hover:bg-ink-50 dark:hover:bg-ink-800">
+                {controls && (
+                    <div className="flex w-9 shrink-0 justify-center">
+                        {children.size > 0 ? (
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                aria-expanded={open}
+                                aria-label={
+                                    (open ? "Collapse " : "Expand ") + label
+                                }
+                                onClick={() => controls.toggle(path)}
+                            >
+                                <Icon
+                                    name={
+                                        open ? "chevron-down" : "chevron-right"
+                                    }
+                                />
+                            </Button>
+                        ) : null}
+                    </div>
+                )}
+                <div className="relative flex min-w-0 grow items-center gap-2 py-2 pr-2">
+                    <Icon
+                        name={
+                            children.size
+                                ? open
+                                    ? "folder-open"
+                                    : "folder"
+                                : "file-text"
+                        }
+                        className="size-4 shrink-0 opacity-70"
+                    />
+                    {page ? (
+                        <>
+                            <div className="min-w-0 grow">
+                                <Link
+                                    href={page.href}
+                                    tone="current"
+                                    underline="none"
+                                    className="after:absolute after:inset-0"
+                                >
+                                    <Text
+                                        as="span"
+                                        variant="strong"
+                                        className="break-words"
+                                    >
+                                        {page.label}
+                                    </Text>
+                                </Link>
+                                <Text
+                                    variant="supporting"
+                                    className="break-all"
+                                >
+                                    {path}
+                                </Text>
+                            </div>
+                            <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
+                                {page.custom && (
+                                    <Badge color="ink">Admin</Badge>
+                                )}
+                                {page.access !== "Public" && (
+                                    <Badge>{page.access}</Badge>
+                                )}
+                                {page.edited && (
+                                    <Text
+                                        as="time"
+                                        dateTime={page.edited}
+                                        variant="supporting"
+                                        className="hidden whitespace-nowrap sm:block"
+                                    >
+                                        {date.format(new Date(page.edited))}
+                                    </Text>
+                                )}
+                            </div>
+                        </>
+                    ) : (
+                        <Text variant="strong" className="break-all">
+                            {path}
+                        </Text>
+                    )}
+                </div>
+            </div>
+            {open && children.size > 0 && (
+                <ul
+                    className={
+                        depth < 5
+                            ? "ml-4 border-l border-box-border sm:ml-6"
+                            : undefined
+                    }
+                >
+                    {[...children.values()].map((child) => (
+                        <PageBranch
+                            key={child.path}
+                            branch={child}
+                            depth={depth + 1}
+                            controls={controls}
+                        />
+                    ))}
+                </ul>
+            )}
+        </li>
+    );
+}
+
 export function PageDirectory({ pages }: DirectoryProps) {
-    const params = new URLSearchParams(location.search);
-    const [query, search] = useState(params.get("q") || "");
-    const [access, filter] = useState(
-        params.get("access") === "restricted" ? "restricted" : "all",
+    const [query, search] = useState(
+        () => new URLSearchParams(location.search).get("q") || "",
     );
-    const [sort, order] = useState(
-        params.get("sort") === "recent" ? "recent" : "section",
-    );
-    function update(key: string, value: string) {
+    const [folded, setFolded] = useState(new Set<string>());
+    function toggle(path: string) {
+        const next = new Set(folded);
+        if (next.has(path)) next.delete(path);
+        else next.add(path);
+        setFolded(next);
+    }
+    function update(value: string) {
+        search(value);
         const url = new URL(location.href);
-        if (value) url.searchParams.set(key, value);
-        else url.searchParams.delete(key);
+        if (value) url.searchParams.set("q", value);
+        else url.searchParams.delete("q");
         history.replaceState(history.state, "", url);
     }
-    const terms = query.trim().toLowerCase().split(/\s+/);
-    const visible = pages.filter(
-        (page) =>
-            (access === "all" || page.access !== "Public") &&
-            terms.every((term) =>
-                (page.label + " " + page.description)
-                    .toLowerCase()
-                    .includes(term),
-            ),
-    );
-    if (sort === "recent")
-        visible.sort((a, b) => (b.edited || "").localeCompare(a.edited || ""));
-    const groups = new Map<string, Page[]>();
-    const titles = new Map(pages.map((page) => [page.description, page.label]));
-    for (const page of visible) {
-        const prefix = section(page.description);
-        const group =
-            sort === "recent"
-                ? page.edited
-                    ? "Recently edited"
-                    : "No saved versions"
-                : prefix === "/"
-                  ? "Site pages"
-                  : titles.get(prefix) || prefix;
-        if (!groups.has(group)) groups.set(group, []);
-        groups.get(group)!.push(page);
-    }
-    const sections = [...groups.keys()].map((label, index) => ({
-        id: "section-" + index,
-        label,
-    }));
+    const roots = pageTree(pages, query.trim());
     return (
-        <div className="mx-auto max-w-4xl n26-section-page">
-            <PageFrame
-                title="Pages"
-                breadcrumb={null}
-                actions={
-                    <NativeSelect
-                        aria-label="Sort pages"
-                        value={sort}
-                        onChange={(event) => {
-                            const next = event.target.value;
-                            order(next);
-                            update("sort", next === "recent" ? next : "");
-                        }}
-                    >
-                        <option value="section">By section</option>
-                        <option value="recent">Last edited</option>
-                    </NativeSelect>
-                }
-            >
-                <Stack>
-                    <SearchBar
-                        label="Search by title or path"
-                        value={query}
-                        onChange={(value) => {
-                            search(value);
-                            update("q", value);
-                        }}
-                    />
-                    <SplitRow>
-                        <ButtonGroup>
-                            <Button
-                                size="sm"
-                                variant={access === "all" ? "tint" : "ghost"}
-                                aria-pressed={access === "all"}
-                                onClick={() => {
-                                    filter("all");
-                                    update("access", "");
-                                }}
-                            >
-                                All pages
-                            </Button>
-                            <Button
-                                size="sm"
-                                variant={
-                                    access === "restricted" ? "tint" : "ghost"
-                                }
-                                aria-pressed={access === "restricted"}
-                                onClick={() => {
-                                    filter("restricted");
-                                    update("access", "restricted");
-                                }}
-                            >
-                                <Icon name="lock" /> Restricted
-                            </Button>
-                        </ButtonGroup>
-                        <StatusText>
-                            {visible.length} of {pages.length} pages
-                        </StatusText>
-                    </SplitRow>
-                </Stack>
-                {!visible.length && (
+        <div className="mx-auto max-w-4xl">
+            <PageFrame title="Pages" breadcrumb={null}>
+                <SearchBar
+                    label="Search by title or path"
+                    value={query}
+                    onChange={update}
+                />
+                {roots.size ? (
+                    <Card flush>
+                        <ul className="divide-y divide-box-border">
+                            {[...roots.values()].map((branch) => (
+                                <PageBranch
+                                    key={branch.path}
+                                    branch={branch}
+                                    controls={
+                                        query.trim()
+                                            ? undefined
+                                            : { folded, toggle }
+                                    }
+                                />
+                            ))}
+                        </ul>
+                    </Card>
+                ) : (
                     <Card>
-                        <Stack>
-                            <SectionHeading level={2}>
-                                No matching pages
-                            </SectionHeading>
-                            <Button
-                                onClick={() => {
-                                    search("");
-                                    filter("all");
-                                    update("q", "");
-                                    update("access", "");
-                                }}
-                            >
-                                Clear filters
-                            </Button>
-                        </Stack>
+                        <SectionHeading level={2}>
+                            No matching pages
+                        </SectionHeading>
                     </Card>
                 )}
-                {sections.length > 1 && (
-                    <SectionNav label="Page sections" items={sections} />
-                )}
-                {[...groups].map(([group, items], i) => (
-                    <section id={sections[i].id} tabIndex={-1} key={group}>
-                        <Card
-                            flush
-                            header={
-                                <InlineGroup>
-                                    <SectionHeading level={2} variant="group">
-                                        {group}
-                                    </SectionHeading>
-                                    <Badge color="ink">{items.length}</Badge>
-                                </InlineGroup>
-                            }
-                        >
-                            <ul className="divide-y divide-box-border">
-                                {items.map((page) => (
-                                    <li
-                                        key={page.href}
-                                        className="relative flex items-center gap-3 px-4 py-3 hover:bg-ink-50 dark:hover:bg-ink-800"
-                                    >
-                                        <span className="hidden shrink-0 opacity-60 sm:block">
-                                            <Icon
-                                                name="file-text"
-                                                className="size-5"
-                                            />
-                                        </span>
-                                        <div className="min-w-0 grow">
-                                            <Link
-                                                href={page.href}
-                                                tone="current"
-                                                underline="none"
-                                                className="after:absolute after:inset-0"
-                                            >
-                                                <Text
-                                                    as="span"
-                                                    variant="strong"
-                                                    className="break-words"
-                                                >
-                                                    {page.label}
-                                                </Text>
-                                            </Link>
-                                            <Text
-                                                variant="supporting"
-                                                className="break-all"
-                                            >
-                                                {page.description}
-                                            </Text>
-                                        </div>
-                                        {page.custom && (
-                                            <Badge color="ink">Admin</Badge>
-                                        )}
-                                        {page.access !== "Public" && (
-                                            <Badge>{page.access}</Badge>
-                                        )}
-                                        {page.edited && (
-                                            <Text
-                                                as="time"
-                                                dateTime={page.edited}
-                                                variant="supporting"
-                                                className="hidden whitespace-nowrap sm:block"
-                                            >
-                                                {date.format(
-                                                    new Date(page.edited),
-                                                )}
-                                            </Text>
-                                        )}
-                                        <Icon
-                                            name="chevron-right"
-                                            className="size-4 shrink-0 opacity-60"
-                                        />
-                                    </li>
-                                ))}
-                            </ul>
-                        </Card>
-                    </section>
-                ))}
             </PageFrame>
         </div>
     );
