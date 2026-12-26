@@ -132,22 +132,17 @@ def sequence(gang, cycle, actor, card):
     }
 
 
-def require_complete(gang, cycle, actor, *, fighter):
-    if (
-        cycle
-        and flags.enabled(flags.GANG_ACTIONS, gang.owner)
-        and (
-            deferred_actions.pending(gang, cycle)
-            or next(opportunities(gang, cycle), None)
-        )
+def action_hold(fighter, cycle):
+    gang = fighter.gang
+    if flags.enabled(flags.GANG_ACTIONS, gang.owner) and (
+        deferred_actions.pending(gang, cycle) or next(opportunities(gang, cycle), None)
     ):
-        raise Refusal("Finish the gang’s checks before taking post-cycle actions.")
-    if (
-        cycle
-        and fighter.status in {Status.RECOVERY, Status.DEAD}
-        and (str(fighter.pk) in deferred_actions.restricted_fighters(gang, cycle))
+        return "Finish the gang’s checks before taking post-cycle actions."
+    if fighter.status in {Status.RECOVERY, Status.DEAD} and (
+        str(fighter.pk) in deferred_actions.restricted_fighters(gang, cycle)
     ):
-        raise Refusal("This fighter’s injury prevents post-cycle actions this cycle.")
+        return "This fighter’s injury prevents post-cycle actions this cycle."
+    return ""
 
 
 def decide(op, cycle, *, key, revision, mode, faces, target=""):

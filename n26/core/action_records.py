@@ -722,6 +722,23 @@ def _active_action_record(fighter, action, source_assignment):
     )
 
 
+def _check_cycle_decisions(fighter, action, *, context=None, draft=None):
+    from n26.core.cycle_decisions import action_hold
+
+    if action.timing != Action.Timing.POST_CYCLE:
+        return
+    if draft is not None:
+        cycle = draft.cycle
+    else:
+        cycle = context.resolve() if context else None
+    if cycle and (reason := action_hold(fighter, cycle)):
+        # A late report can change eligibility after an irrevocable roll.
+        # Only that use may finish, with its original allowance and roll.
+        if draft is not None and has_recorded_action_roll(draft):
+            return
+        raise Refusal(reason)
+
+
 def start_action(
     op,
     fighter,
@@ -740,6 +757,8 @@ def start_action(
         return outcomes[0] if len(outcomes) == 1 else None
 
     def resume(record):
+        if record.state == ActionRecord.State.STARTED:
+            _check_cycle_decisions(fighter, action, draft=record)
         # An older draft may now have a single option. Recheck it under its own lock.
         if (
             select_single
@@ -768,21 +787,9 @@ def start_action(
             fighter, action
         ):
             raise Refusal(POST_CYCLE_HOLD)
-        if (
-            existing.state == ActionRecord.State.STARTED
-            and existing.cycle_id
-            and action.timing == Action.Timing.POST_CYCLE
-        ):
-            from n26.core.cycle_decisions import require_complete
-
-            require_complete(op.gang, existing.cycle, op.actor, fighter=fighter)
         return resume(existing)
     if role_blocks_action(fighter, action):
         raise Refusal(POST_CYCLE_HOLD)
-    if action.timing == Action.Timing.POST_CYCLE and op.cycle_context:
-        from n26.core.cycle_decisions import require_complete
-
-        require_complete(op.gang, op.cycle_context.resolve(), op.actor, fighter=fighter)
     if not op.counter_tracking_active:
         raise Refusal(
             "Fighter actions are unavailable until counter tracking is active."
@@ -831,6 +838,7 @@ def start_action(
 
             require_allowance_available(existing.allowance)
         return resume(existing)
+    _check_cycle_decisions(fighter, action, context=op.cycle_context)
     outcome = single_outcome() if select_single else None
     folds = None
     if allowance is not None:
@@ -956,20 +964,13 @@ def _locked(op, record, *, historical=False):
     if locked is None:
         raise Refusal("That action use does not belong to this gang.")
     check_record_cycle(op.actor, op.gang, locked, historical=historical)
-    if (
-        not historical
-        and locked.cycle_id
-        and locked.action.timing == Action.Timing.POST_CYCLE
-    ):
-        from n26.core.cycle_decisions import require_complete
-
-        require_complete(op.gang, locked.cycle, op.actor, fighter=locked.fighter)
     return locked
 
 
 def _validate_draft_definition(record):
     if role_blocks_action(record.fighter, record.action):
         raise Refusal(POST_CYCLE_HOLD)
+    _check_cycle_decisions(record.fighter, record.action, draft=record)
     if record.allowance_id is None:
         if record.action.allowance_rule is not None:
             raise Refusal(
