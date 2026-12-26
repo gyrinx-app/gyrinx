@@ -167,3 +167,32 @@
         display: none;
     }
 }
+
+/* Keep the existing header image until the generated stripes are painted. */
+.n26-model-header:has(> .n26-texture > svg) {
+    background-image: none;
+}
+
+/* Floating menus already have a position and stacking context. */
+.n26-model-card div:has(> .n26-texture):not([role="menu"], details > div),
+.n26-site-footer:has(> [data-react-name="surface-texture"]) {
+    position: relative;
+    isolation: isolate;
+}
+
+/* Keep open controls above the isolated backgrounds on adjacent cards. */
+.n26-model-card
+    div:has(> .n26-texture):has(
+        [aria-expanded="true"],
+        details[open],
+        [role="dialog"]
+    ) {
+    z-index: 50;
+}
+
+@media print {
+    .n26-model-card .n26-texture,
+    .n26-site-footer .n26-texture {
+        display: none;
+    }
+}

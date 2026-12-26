@@ -9,17 +9,21 @@ import {
     type Recipe,
 } from "../../pixel-texture";
 import {
+    adjustmentKeys,
     edgeOf,
     frameNames,
     isShaped,
+    packAdjustments,
     packEdge,
     packFrame,
     packTexture,
     surfaces,
+    unpackAdjustments,
     unpackEdge,
     unpackFrame,
     unpackTexture,
     withEdge,
+    type Adjustments,
     type EdgeValue,
     type Surface,
 } from "./settings";
@@ -38,6 +42,7 @@ export const none = "none";
 export const scratch = "";
 
 export type TextureValue = { surface: Surface; recipe: Recipe };
+export type SampleTexture = TextureValue & { adjustments?: Adjustments };
 export type FrameValue = { texture: Ref; recipe: FrameRecipe };
 export type Values = {
     texture: TextureValue;
@@ -68,10 +73,15 @@ export const elements = {
     divider: ["frame"],
 } as const satisfies Record<string, readonly Kind[]>;
 export type Element = keyof typeof elements;
-export type Library = Record<Element, Record<Kind, Ref>>;
+export type Library = Record<
+    Element,
+    Record<Kind, Ref> & { adjustments?: Adjustments }
+>;
 const places = (Object.keys(elements) as Element[]).flatMap((element) =>
     elements[element].map((kind) => ({ element, kind })),
 );
+
+const texturePlaces = places.filter(({ kind }) => kind === "texture");
 
 /** Everything the lab holds. A link holds all of it. */
 export type Lab = {
@@ -137,10 +147,33 @@ export const emptyLibrary = Object.fromEntries(
         { texture: none, edge: none, frame: none },
     ]),
 ) as Library;
-const put = (library: Library, element: Element, kind: Kind, ref: Ref) => ({
-    ...library,
-    [element]: { ...library[element], [kind]: ref },
-});
+function put(
+    library: Library,
+    element: Element,
+    kind: Kind,
+    ref: Ref,
+): Library {
+    const slot = { ...library[element], [kind]: ref };
+    if (kind === "texture" && library[element].texture !== ref)
+        delete slot.adjustments;
+    return { ...library, [element]: slot };
+}
+
+/** A setting left at its preset value follows later edits to the preset. */
+export function adjust(lab: Lab, element: Element, values: Adjustments): Lab {
+    const slot = { ...lab.library[element] };
+    const texture = presetFor(lab, "texture", slot.texture);
+    if (!texture) return lab;
+    const adjustments: Adjustments = {};
+    for (const key of adjustmentKeys) {
+        const value = values[key];
+        if (value !== undefined && value !== texture.recipe[key])
+            adjustments[key] = value;
+    }
+    if (Object.keys(adjustments).length) slot.adjustments = adjustments;
+    else delete slot.adjustments;
+    return { ...lab, library: { ...lab.library, [element]: slot } };
+}
 
 export const newLab: Lab = {
     tab: "textures",
@@ -272,7 +305,7 @@ function clean(lab: Lab): Lab {
                     kind,
                     known(kind, lab.library[element][kind]),
                 ),
-            emptyLibrary,
+            lab.library,
         ),
         presets: {
             ...lab.presets,
@@ -466,6 +499,11 @@ export function toLink(lab: Lab): string {
                 code(kind, value, inFrame),
             ]),
         ),
+        // Optional trailing parts keep the preset positions in existing links.
+        ...texturePlaces.flatMap(({ element }, i) => {
+            const values = lab.library[element].adjustments;
+            return values ? [i.toString(36) + packAdjustments(values)] : [];
+        }),
     ].join("-");
 }
 
@@ -542,7 +580,13 @@ export function fromLink(link: string): Lab | undefined {
         if (value !== unchanged)
             lab = edit(lab, kind, decode(kind, value, inFrame));
     });
-    return clean(lab);
+    lab = clean(lab);
+    for (const part of rest.slice(at)) {
+        const place = texturePlaces[parseInt(part[0], 36)];
+        if (place)
+            lab = adjust(lab, place.element, unpackAdjustments(part.slice(1)));
+    }
+    return lab;
 }
 
 /**

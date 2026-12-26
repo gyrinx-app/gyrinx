@@ -122,6 +122,40 @@ it("opens a link pasted into the field", () => {
     expect(screen.getByLabelText<HTMLInputElement>("Seed").value).toBe("Nyx");
 });
 
+it("adjusts one use of a texture and resets it without editing the preset", () => {
+    window.history.replaceState(null, "", "/");
+    render(<TextureLab fighters={[]} />);
+    const original = link();
+    const library = within(screen.getByTestId("library"));
+    const button = library.getByRole("button", { name: "Edit gang" });
+    const ink = button.querySelector<HTMLElement>(".n26-texture")!;
+    const contrast = () => ink.style.getPropertyValue("--n26-texture-contrast");
+    const toggle = screen.getByLabelText("Adjust texture for default button");
+    fireEvent.click(toggle);
+    const slider = screen.getByRole("slider", {
+        name: "Default button contrast",
+    });
+    expect(contrast()).toBe("0.7");
+    fireEvent.change(slider, { target: { value: "2" } });
+    expect(contrast()).toBe("2");
+    const lab = fromLink(link())!;
+    expect(lab.library.secondary.adjustments).toEqual({ contrast: 2 });
+    expect(lab.library.body.adjustments).toBeUndefined();
+    expect(lab.presets).toEqual(fromLink(original)!.presets);
+    const adjusted = link();
+    press("Clear all");
+    expect(button.querySelector(".n26-texture")).toBeNull();
+    press("Undo");
+    expect(link()).toBe(adjusted);
+    fireEvent.click(screen.getByLabelText("Adjust texture for default button"));
+    press("Reset to preset for default button");
+    expect(link()).toBe(original);
+    choose("Default button texture", "none");
+    expect(
+        screen.queryByLabelText("Adjust texture for default button"),
+    ).toBeNull();
+});
+
 it("opens with the agreed presets when there is no link", () => {
     window.history.replaceState(null, "", "/");
     render(<TextureLab fighters={[]} />);

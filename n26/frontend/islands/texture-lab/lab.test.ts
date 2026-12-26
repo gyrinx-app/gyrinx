@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { every, plain, recipes } from "../../pixel-texture";
 import {
+    adjust,
     assign,
     edit,
     fromLink,
@@ -55,6 +56,29 @@ it("restores a whole lab from its link", () => {
     const link = toLink(lab);
     expect(link).toMatch(/^[a-zA-Z0-9-]+$/);
     expect(fromLink(`https://example.com/lab?x=1#${link}`)).toEqual(lab);
+});
+
+it("shares adjustments independently for each use of a texture", () => {
+    const original = assign(starterLab, "body", "texture", "Hazard 1 (Blue)");
+    let lab = adjust(original, "header", { contrast: 2, strength: 0 });
+    lab = adjust(lab, "body", { fadeLength: 0.45 });
+    lab = assign(lab, "header", "edge", none);
+    expect(lab.presets).toEqual(starterLab.presets);
+    const link = toLink(lab);
+    expect(link).toMatch(/^[a-zA-Z0-9-]+$/);
+    expect(fromLink(link)).toEqual(lab);
+    expect(lab.library.header.adjustments).toEqual({
+        contrast: 2,
+        strength: 0,
+    });
+    expect(lab.library.body.adjustments).toEqual({ fadeLength: 0.45 });
+    expect(fromLink(link + "-zzz")!).toEqual(lab);
+    expect(
+        remove(lab, "texture", "Hazard 1 (Blue)").library.header.adjustments,
+    ).toBeUndefined();
+    expect(
+        assign(lab, "body", "texture", "Louis").library.body.adjustments,
+    ).toBeUndefined();
 });
 
 it("restores every supplied preset without calling it changed", () => {

@@ -42,6 +42,41 @@ it("puts cut edges outside the element unless contained", () => {
     expect(holder.style.top).toBe("");
 });
 
+it("adjusts ink opacity without changing the pattern or the shared recipe", () => {
+    const recipe = Object.freeze({ ...recipes["hazard-stripes"] });
+    const { container, rerender } = render(
+        <PixelTexture seed="wren" recipe={recipe} />,
+    );
+    const holder = container.querySelector<HTMLElement>(".n26-texture")!;
+    const contrast = () =>
+        holder.style.getPropertyValue("--n26-texture-contrast");
+    const pattern = holder.innerHTML;
+    rerender(<PixelTexture seed="wren" recipe={recipe} contrast={2.4} />);
+    expect(contrast()).toBe("2.4");
+    expect(holder.innerHTML).toBe(pattern);
+    rerender(<PixelTexture seed="wren" recipe={recipe} />);
+    expect(contrast()).toBe(String(recipe.contrast));
+});
+
+it.each([{ strength: 0 }, { fadeLength: 0.4 }])(
+    "redraws with %o and restores the preset when omitted",
+    (override) => {
+        const recipe = Object.freeze({ ...recipes["hazard-stripes"] });
+        const original = <PixelTexture seed="wren" recipe={recipe} />;
+        const { container, rerender } = render(original);
+        const before = container.innerHTML;
+        rerender(<PixelTexture seed="wren" recipe={recipe} {...override} />);
+        const adjusted = container.innerHTML;
+        expect(adjusted).not.toBe(before);
+        rerender(
+            <PixelTexture seed="wren" recipe={{ ...recipe, ...override }} />,
+        );
+        expect(container.innerHTML).toBe(adjusted);
+        rerender(original);
+        expect(container.innerHTML).toBe(before);
+    },
+);
+
 it("renders the same pixels on a server as in the browser", () => {
     const element = (
         <PixelTexture

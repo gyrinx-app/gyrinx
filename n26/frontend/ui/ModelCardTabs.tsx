@@ -1,3 +1,4 @@
+import { FighterTexture } from "../pixel-texture";
 import { useState, type ReactNode } from "react";
 import {
     ButtonLink,
@@ -69,6 +70,7 @@ export function ModelCardTabs({
             <Tabs
                 label={`${card.name} card panels`}
                 variant="inset"
+                stripBackground={<FighterTexture part="tabs" />}
                 actions={actions}
                 value={selected}
                 onChange={(panel) => {
@@ -107,6 +109,7 @@ export function ModelCardTabs({
                     },
                 ]}
             />
+            <FighterTexture part="body" />
         </div>
     );
 }

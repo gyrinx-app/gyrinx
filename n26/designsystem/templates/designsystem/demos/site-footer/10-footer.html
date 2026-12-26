@@ -2,7 +2,7 @@
 {# layout: full #}
 {# note: Columns rather than a list of links, because a footer is where the odd one out lives: two tidy columns and a third holding a picture. heading is a word, the lead slot is a title that is markup, and the content slot replaces the list entirely. #}
 {% load static %}
-<c-n26.site.footer>
+<c-n26.site.footer :plain="footer_plain">
     <c-n26.site.footer.column>
         <c-slot name="lead">
             <a href="#" class="n26-site-brand focus-ring">

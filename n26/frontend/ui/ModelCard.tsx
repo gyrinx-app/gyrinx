@@ -295,6 +295,7 @@ export function ModelCard({
     statusAction,
     actions,
     toolsInTabs = false,
+    plain = false,
     children,
     ...controls
 }: CardControls & {
@@ -305,6 +306,7 @@ export function ModelCard({
     statusAction?: ReactNode;
     actions?: ReactNode;
     toolsInTabs?: boolean;
+    plain?: boolean;
     children?: ReactNode;
 }) {
     const stored = card.stored;
@@ -314,7 +316,9 @@ export function ModelCard({
             <ModelPreview
                 {...card}
                 presentation={{
-                    id: stored.id ? `model-${stored.id}` : undefined,
+                    fighterId: stored.id,
+                    plain,
+                    toolsInTabs,
                     label: label ?? `${card.name} model card`,
                     editHref,
                     dead: stored.status === "dead",

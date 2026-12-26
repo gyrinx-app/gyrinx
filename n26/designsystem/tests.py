@@ -1627,3 +1627,20 @@ def test_card_lab_pairs_roster_and_print_examples(reader):
                 == f"{card['rating']}¢"
             )
             assert "Primary skill" not in paper.decode_contents()
+
+
+@pytest.mark.parametrize(
+    "component, selector",
+    [("site-footer", "footer"), ("model-card", ".n26-model-card")],
+)
+def test_only_textured_cotton_example_mounts_a_surface(reader, component, selector):
+    response = reader.get(f"/n26/design/c/{component}/")
+    page = BeautifulSoup(response.content, "html.parser")
+    plain, textured = page.select(f"#demo-textures .demo-canvas {selector}")
+    assert plain.select_one('[data-react-name="surface-texture"]') is None
+    host = textured.select_one('[data-react-name="surface-texture"]')
+    assert host is not None
+    seed = json.loads(page.find(id=host["data-react-props"]).string)
+    assert seed == (
+        "cotton-vesna-krail-textured" if component == "model-card" else None
+    )

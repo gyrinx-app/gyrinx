@@ -13,6 +13,7 @@ import {
     Text,
     Tooltip,
 } from "./index";
+import { FighterTexture } from "../pixel-texture";
 import { StatusTrigger } from "./ModelCard";
 import { ModelCardTabs, type ModelCardTabsProps } from "./ModelCardTabs";
 type Writing = { written: boolean; content: RichTextNode[] };
@@ -33,6 +34,7 @@ export type OpenLink = (event: MouseEvent<HTMLAnchorElement>) => void;
 export function SheetMember({
     member,
     linkHeader = false,
+    plain = false,
     initialPanel,
     onPanelChange,
     csrfToken,
@@ -43,6 +45,7 @@ export function SheetMember({
     member: Member;
     linkHeader?: boolean;
     onPanelChange?: ModelCardTabsProps["onPanelChange"];
+    plain?: boolean;
     initialPanel?: ModelCardTabsProps["initialPanel"];
     csrfToken: string;
     pending: string;
@@ -88,6 +91,7 @@ export function SheetMember({
                     />
                 ) : null
             }
+            plain={plain}
             toolsInTabs
         >
             <div className="n26-model-card-below">
@@ -155,7 +159,14 @@ export function SheetMember({
                                         Edit
                                     </ButtonLink>
                                 )}
-                                {member.menu && <ActionMenu {...member.menu} />}
+                                {member.menu && (
+                                    <ActionMenu
+                                        {...member.menu}
+                                        background={
+                                            <FighterTexture part="menu" />
+                                        }
+                                    />
+                                )}
                             </>
                         )
                     }

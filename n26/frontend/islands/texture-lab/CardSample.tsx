@@ -2,14 +2,14 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { SheetMember, type Member } from "../../ui";
 import { PixelTexture } from "../../pixel-texture";
-import type { TextureValue } from "./lab";
+import type { SampleTexture } from "./lab";
 import { isShaped } from "./settings";
 
 /** Marks one section of the live card as a texture host while it has one. */
 function useHost(
     holder: React.RefObject<HTMLDivElement | null>,
     selector: string,
-    texture: TextureValue | undefined,
+    texture: SampleTexture | undefined,
 ) {
     const [host, setHost] = useState<HTMLElement | null>(null);
     useLayoutEffect(() => {
@@ -38,8 +38,8 @@ export function CardSample({
     body,
 }: {
     member: Member;
-    header?: TextureValue;
-    body?: TextureValue;
+    header?: SampleTexture;
+    body?: SampleTexture;
 }) {
     const holder = useRef<HTMLDivElement>(null);
     const top = useHost(holder, ".n26-model-header", header);
@@ -48,6 +48,7 @@ export function CardSample({
     return (
         <div ref={holder}>
             <SheetMember
+                plain
                 member={member}
                 pending=""
                 frozen={false}
@@ -60,13 +61,18 @@ export function CardSample({
                     <PixelTexture
                         seed={`${name} header`}
                         recipe={header.recipe}
+                        {...header.adjustments}
                     />,
                     top,
                 )}
             {rest &&
                 body &&
                 createPortal(
-                    <PixelTexture seed={name} recipe={body.recipe} />,
+                    <PixelTexture
+                        seed={name}
+                        recipe={body.recipe}
+                        {...body.adjustments}
+                    />,
                     rest,
                 )}
         </div>

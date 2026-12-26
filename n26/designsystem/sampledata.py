@@ -2056,6 +2056,48 @@ def model_card_as(variant, **changes):
     return replace(model_card(), id=f"vesna-krail-{variant}", **changes)
 
 
+def card_texture_examples():
+    from n26.core.gang_sheet_display import member_props
+    from n26.core.templatetags.action_menu import action_menu_props
+
+    base = model_card()
+    examples = []
+    for label in ("Plain", "Textured"):
+        card = replace(
+            base,
+            id=f"vesna-krail-{slugify(label)}",
+            weapons=base.weapons[:2],
+            equipment=base.equipment[:2],
+            counters=[],
+            choices=[],
+            skill_choices=[],
+            notes=CARD_NOTES,
+            lore=CARD_LORE,
+            sheet_actions=(
+                {"label": "Mark as…", "href": "#demo-textures"},
+                {"label": "Clone model", "href": "#demo-textures"},
+                {"label": "Refund", "href": "#demo-textures"},
+                {"label": "Delete", "href": "#demo-textures", "tone": "danger"},
+            ),
+        )
+        member = member_props(card, yours=False, may_mark=False, sheet_url="")
+        member["menu"] = action_menu_props(
+            card.sheet_actions,
+            f"More actions for {card.name}",
+            trigger="inline-ellipsis",
+            align="end",
+        )
+        examples.append(
+            {
+                "label": label,
+                "plain": label == "Plain",
+                "card": replace(card, id=f"cotton-{card.id}"),
+                "props": {"member": member, "plain": label == "Plain"},
+            }
+        )
+    return examples
+
+
 def model_card_digital():
     return model_card_as("digital")
 

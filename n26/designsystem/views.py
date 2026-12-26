@@ -119,6 +119,7 @@ def _samples():
         "rich_text_form": RichTextForm(),
         "unsafe_html": UNSAFE_HTML,
         "model_card": sampledata.model_card(),
+        "card_texture_examples": sampledata.card_texture_examples,
         "model_card_editable": sampledata.model_card_editable(),
         "model_card_digital": sampledata.model_card_digital(),
         "model_card_unwritten": sampledata.model_card_unwritten(),
