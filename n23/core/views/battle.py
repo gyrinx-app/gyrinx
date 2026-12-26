@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.views import generic
 
 from gyrinx.analytics.models import EventVerb, log_event
-from gyrinx.http import get_return_url, safe_redirect
+from gyrinx.http import get_return_url, safe_redirect, uuid_or_404
 from gyrinx.state_machine import InvalidStateTransition
 from n23.core.events import EventNoun
 from n23.core.forms.battle import (
@@ -131,7 +131,7 @@ class BattleDetailView(generic.DetailView):
                 "owner__badge_grants",
                 "campaign__owner__badge_grants",
             ),
-            id=self.kwargs["id"],
+            id=uuid_or_404(self.kwargs["id"]),
         )
         return battle
 

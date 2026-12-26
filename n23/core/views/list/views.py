@@ -23,7 +23,7 @@ from django.views.decorators.http import require_POST
 
 from gyrinx import messages
 from gyrinx.analytics.models import EventVerb, log_event
-from gyrinx.http import build_safe_url, get_return_url, safe_redirect
+from gyrinx.http import build_safe_url, get_return_url, safe_redirect, uuid_or_404
 from gyrinx.models import is_valid_uuid
 from gyrinx.querysets import search_queryset, toggle_membership
 from gyrinx.site.models import BANNER_CACHE_KEYS
@@ -324,7 +324,7 @@ class ListDetailView(PublicDetailView):
         """
         from n23.core.models.pack import CustomContentPack
 
-        list_id = self.kwargs["id"]
+        list_id = uuid_or_404(self.kwargs["id"])
         packs = CustomContentPack.objects.filter(subscribed_lists__id=list_id)
         queryset = (
             # Expansion rules on public cards need the prefetched roster.
@@ -574,7 +574,7 @@ class ListPrintView(generic.DetailView):
         Uses get_clean_list_or_404 to ensure dirty lists are refreshed
         before display (e.g., after content cost changes).
         """
-        return get_clean_list_or_404(List, id=self.kwargs["id"])
+        return get_clean_list_or_404(List, id=uuid_or_404(self.kwargs["id"]))
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
