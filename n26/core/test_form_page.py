@@ -16,12 +16,12 @@ def render(source: str, **context) -> str:
 
 
 class TestTheHeadingIsAPageHeading:
-    """Leading stays inside the heading. Header actions stay above the footer."""
+    """The mark stays inside the heading. Header actions stay above the footer."""
 
     def test_marks_stay_in_the_heading_and_footer_actions_stay_below(self):
         html = render(
             '<c-n26.form-page action="/x/" title="Print" submit_label="Print">'
-            '<c-slot name="leading"><abbr>LB</abbr></c-slot>'
+            '<c-slot name="mark"><abbr>LB</abbr></c-slot>'
             '<c-slot name="trailing"><a href="/others/">Switch</a></c-slot>'
             '<c-slot name="header_actions"><a href="/help/">Help</a></c-slot>'
             '<c-slot name="actions"><button name="preview">Preview</button></c-slot>'
@@ -36,17 +36,18 @@ class TestTheHeadingIsAPageHeading:
         assert heading is not None and switch is not None
         assert help_link is not None and preview is not None
         assert heading.find("abbr").get_text(strip=True) == "LB"
-        assert "Print" in heading.get_text()
+        assert heading.get_text(strip=True).startswith("Print")
+        assert heading.get_text(strip=True).endswith("LB")
         assert heading.find("a") is None
         assert heading in switch.find_all_previous("h1")
         assert switch in help_link.find_all_previous("a")
         assert help_link in preview.find_all_previous("a")
 
-    def test_a_leading_mark_stays_in_the_heading_when_nothing_trails_it(self):
+    def test_a_mark_stays_in_the_heading_when_nothing_trails_it(self):
         """The heading without a trailing control is a separate template branch."""
         html = render(
             '<c-n26.form-page action="/x/" title="Laagerbonds">'
-            '<c-slot name="leading"><abbr>LB</abbr></c-slot>'
+            '<c-slot name="mark"><abbr>LB</abbr></c-slot>'
             "</c-n26.form-page>"
         )
         heading = BeautifulSoup(html, "html.parser").find("h1")
@@ -54,7 +55,8 @@ class TestTheHeadingIsAPageHeading:
 
         assert mark is not None
         assert mark.get_text(strip=True) == "LB"
-        assert heading.get_text(strip=True).endswith("Laagerbonds")
+        assert heading.get_text(strip=True).startswith("Laagerbonds")
+        assert heading.get_text(strip=True).endswith("LB")
         assert heading.find("a") is None
 
 
@@ -74,7 +76,7 @@ class TestNothingArrivesUninvited:
         """Declare empty slot defaults so surrounding view or loop variables cannot
         appear in the heading.
         """
-        for name in ["trailing", "leading", "actions", "header_actions"]:
+        for name in ["trailing", "mark", "actions", "header_actions"]:
             html = render(
                 '<c-n26.form-page action="/x/" title="Doug" />',
                 **{name: "SMUGGLED"},

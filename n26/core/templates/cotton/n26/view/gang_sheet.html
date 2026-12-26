@@ -10,7 +10,7 @@ The management column follows the models in reading order. Use id_prefix
 to keep section links local when a page shows several example sheets.
 Declare the slots. An undeclared name resolves to the caller's variable of that name.
 Keep the header actions slot filled. Left empty, Cotton would draw this page's Hire controls beside the title.
-The switcher goes in trailing, not leading. Leading sits inside the h1 and is read as the page name.
+The switcher goes in trailing, not mark. The mark sits inside the h1 and is read as the page name.
 Pass activities_square only for the owner.
 The budget_notice slot holds campaign budget guidance below the header.
 {% endcomment %}
@@ -49,7 +49,7 @@ The budget_notice slot holds campaign budget guidance below the header.
     <c-n26.page-header title="{{ sheet.name }}">
 
         {% if sheet.colour %}
-            <c-slot name="leading">
+            <c-slot name="mark">
                 <c-n26.color-swatch color="{{ sheet.colour }}" />
             </c-slot>
         {% endif %}
