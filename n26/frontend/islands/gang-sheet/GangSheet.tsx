@@ -1,3 +1,7 @@
+import { ViewMenu, useRosterView } from "./RosterView";
+import { Roster } from "./Roster";
+import { panels as gangPanels, panelLabels } from "./cardLayout";
+import { CardManager } from "./CardManager";
 import { StashDialog } from "./StashDialog";
 import type { ReactNode } from "react";
 import { CampaignLabelPicker } from "../../ui/CampaignLabelPicker";
@@ -6,7 +10,6 @@ import { useDetails } from "./useDetails";
 import {
     Card,
     SectionHeading,
-    SheetMember,
     SectionNav,
     Text,
     ActionLinks,
@@ -15,6 +18,7 @@ import {
     Breadcrumbs,
     Button,
     ButtonGroup,
+    InlineGroup,
     ButtonLink,
     CardControlsContext,
     ColorSwatch,
@@ -34,7 +38,7 @@ import { ConfirmAction } from "./Decision";
 import { Notices } from "./Notices";
 import { CampaignBlock, Details } from "./Details";
 import { ChoiceHost } from "../../choices/useChoicePicker";
-import { useSheet } from "./useSheet";
+import { plainClick, useSheet } from "./useSheet";
 import type { Sheet } from "./sheet";
 
 function Heading({ sheet, children }: { sheet: Sheet; children: ReactNode }) {
@@ -140,11 +144,16 @@ function OpenWork({ sheet }: { sheet: Sheet }) {
 function Sections({ sheet }: { sheet: Sheet }) {
     const items = [{ id: "roster", label: "Roster" }];
     if (sheet.details.length) items.push({ id: "gang-details", label: "Info" });
-    items.push({ id: "roster-stash", label: "Stash" });
-    if (sheet.activities)
-        items.push({ id: "roster-activities", label: "Actions" });
-    if (sheet.campaign)
-        items.push({ id: "n26-campaign-state", label: "Campaign" });
+    for (const key of gangPanels(sheet))
+        items.push({
+            id:
+                key === "campaign"
+                    ? "n26-campaign-state"
+                    : key === "actions"
+                      ? "roster-activities"
+                      : "roster-stash",
+            label: panelLabels[key],
+        });
     return (
         <SectionNav
             label="Gang sections"
@@ -180,11 +189,40 @@ function EmptyRoster({ sheet }: { sheet: Sheet }) {
     );
 }
 
-function Actions({ sheet }: { sheet: Sheet }) {
-    const { links, menu } = sheet;
+function Actions({
+    sheet,
+    manage,
+    preferences,
+}: {
+    sheet: Sheet;
+    manage: () => void;
+    preferences: ReturnType<typeof useRosterView>;
+}) {
+    const { links, menu, layout } = sheet;
+    const manager =
+        layout?.href && layout.order.length
+            ? {
+                  label: "Manage cards",
+                  href: sheet.href + "?sheet=cards",
+                  tone: "default" as const,
+                  separatorBefore: false,
+              }
+            : null;
     return (
         <div className="n26-roster-actions">
-            {sheet.members.length > 0 && <Hire sheet={sheet} />}
+            {sheet.members.length > 0 && (
+                <InlineGroup>
+                    <Hire sheet={sheet} />
+                    {layout && (
+                        <ViewMenu
+                            {...preferences}
+                            grouped={!!layout.groups?.length}
+                            manage={manager ? manage : undefined}
+                            single={sheet.members.length === 1}
+                        />
+                    )}
+                </InlineGroup>
+            )}
             <ButtonGroup>
                 {links.edit && (
                     <ButtonLink size="sm" variant="default" href={links.edit}>
@@ -197,7 +235,21 @@ function Actions({ sheet }: { sheet: Sheet }) {
                     </ButtonLink>
                 )}
                 {menu ? (
-                    <ActionMenu {...menu} />
+                    <ActionMenu
+                        {...menu}
+                        items={manager ? [manager, ...menu.items] : menu.items}
+                        onFollow={(event) => {
+                            if (
+                                manager &&
+                                plainClick(event) &&
+                                event.currentTarget.getAttribute("href") ===
+                                    manager.href
+                            ) {
+                                event.preventDefault();
+                                manage();
+                            }
+                        }}
+                    />
                 ) : (
                     <>
                         <ButtonLink
@@ -240,49 +292,21 @@ export function GangSheet({
         refreshing,
         choices,
     } = useSheet(initial, onReload);
+    const preferences = useRosterView(sheet);
     const details = useDetails(sheet, controls, actions);
     const campaign = sheet.campaign;
     const blocked = refreshing || !!details.job;
-    const dead = sheet.members.findIndex(
-        (m) => m.card.stored.status === "dead",
-    );
-    const roster = sheet.members.map((member) => (
-        <SheetMember
-            key={member.card.stored.id}
-            member={member}
-            linkHeader
-            csrfToken={sheet.csrfToken}
-            initialPanel={panels[member.card.stored.id]}
-            openStatus={actions.openStatus}
-            pending={actions.pending}
-            frozen={blocked}
-        />
-    ));
-    if (dead !== -1)
-        roster.splice(
-            dead,
-            0,
-            <Text
-                as="div"
-                variant="caption"
-                key="dead"
-                className="col-span-full flex items-center gap-3 py-2"
-            >
-                <span
-                    className="h-px flex-1 bg-box-border"
-                    aria-hidden="true"
-                />
-                <SectionHeading level={2} variant="strong">
-                    Dead/Destroyed
-                </SectionHeading>
-                <span
-                    className="h-px flex-1 bg-box-border"
-                    aria-hidden="true"
-                />
-            </Text>,
-        );
     return (
         <>
+            {panel?.kind === "cards" && sheet.layout && (
+                <CardManager
+                    sheet={sheet}
+                    layout={sheet.layout}
+                    groupId={panel.groupId}
+                    controls={controls}
+                    dismiss={dismiss}
+                />
+            )}
             <ChoiceHost choices={choices}>
                 <div
                     aria-busy={blocked}
@@ -307,7 +331,11 @@ export function GangSheet({
                                 tabIndex={-1}
                                 className="flex min-w-0 flex-wrap items-center justify-between gap-2"
                             >
-                                <Actions sheet={sheet} />
+                                <Actions
+                                    preferences={preferences}
+                                    sheet={sheet}
+                                    manage={() => actions.decide("cards")}
+                                />
                             </div>
                             <Sections sheet={sheet} />
                             <a
@@ -318,20 +346,17 @@ export function GangSheet({
                             </a>
                             <div
                                 className="n26-sheet-layout"
+                                data-card-width={preferences.view.width}
                                 ref={preservePosition}
                             >
-                                <section
-                                    id="roster"
-                                    tabIndex={-1}
-                                    aria-label="Roster"
-                                    className="n26-roster-grid"
-                                >
-                                    {roster.length ? (
-                                        roster
-                                    ) : (
-                                        <EmptyRoster sheet={sheet} />
-                                    )}
-                                </section>
+                                <Roster
+                                    view={preferences.view}
+                                    sheet={sheet}
+                                    panels={panels}
+                                    actions={actions}
+                                    blocked={blocked}
+                                    empty={<EmptyRoster sheet={sheet} />}
+                                />
                                 <aside
                                     id="gang-management"
                                     tabIndex={-1}
@@ -342,12 +367,23 @@ export function GangSheet({
                                         rows={sheet.details}
                                         controls={details.controls}
                                     />
-                                    <Sidebar sheet={sheet} controls={actions} />
-                                    {campaign && (
-                                        <CampaignBlock
-                                            campaign={campaign}
-                                            controls={details.controls}
-                                        />
+                                    {gangPanels(sheet).map((key) =>
+                                        key === "campaign" ? (
+                                            campaign && (
+                                                <CampaignBlock
+                                                    key={key}
+                                                    campaign={campaign}
+                                                    controls={details.controls}
+                                                />
+                                            )
+                                        ) : (
+                                            <Sidebar
+                                                key={key}
+                                                panel={key}
+                                                sheet={sheet}
+                                                controls={actions}
+                                            />
+                                        ),
                                     )}
                                 </aside>
                             </div>

@@ -11,7 +11,7 @@ import {
     Artwork,
     Badge,
     ButtonLink,
-    ColorSwatch,
+    ColorName,
     Icon,
     IncomeTooltip,
     Link,
@@ -293,8 +293,10 @@ export function CampaignGangs(
                         <div className="flex flex-col">
                             <Text as="span" variant="name">
                                 <Link href={gang.href} tone="current">
-                                    <ColorSwatch color={gang.colour} />
-                                    {gang.name}
+                                    <ColorName
+                                        name={gang.name}
+                                        color={gang.colour}
+                                    />
                                 </Link>
                             </Text>
                             <Text as="span" variant="caption">
