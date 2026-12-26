@@ -33,6 +33,15 @@ it("leads with the model count and gives each figure a keyboard explanation", as
     expect(screen.queryByRole("tooltip")).toBeNull();
 });
 
+it("uses the help cursor on each figure heading", () => {
+    const { container } = render(<GangListFigures gang={gang} />);
+    const headings = [...container.querySelectorAll("dt")];
+    expect(headings).toHaveLength(5);
+    for (const heading of headings) {
+        expect(heading.className.split(/\s+/)).toContain("cursor-help");
+    }
+});
+
 it("keeps the difference between zero and unlimited credits", () => {
     const { rerender } = render(
         <GangListFigures gang={{ ...gang, credits: 0 }} />,

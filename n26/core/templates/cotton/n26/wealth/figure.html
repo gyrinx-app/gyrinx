@@ -4,14 +4,14 @@
 unset wins over value. Pass it only for a true absence, never for zero.
 This figure is a dt and dd for the parent dl. Do not wrap it in another list.
 An empty href still goes through the link so a figure with no URL is not rendered as an anchor.
-The tooltip spells out each label on focus or hover.
+The tooltip spells out each label on focus or hover. The heading uses the help cursor so that hover shows a tooltip is available.
 icon draws in place of short. The full name becomes its label, because an icon alone has no accessible name.
 {% endcomment %}
 
 <c-vars lead="" short="" icon="" full="" :value="0" unit="¢" unset="" href="" class="" />
 
 <div {{ attrs }} class="flex flex-col items-center {% if lead != "trade_points" %}px-3{% else %}px-0.5 lg:px-2{% endif %} {{ class }}">
-    <dt class="text-xs {% if lead != "trade_points" %}font-semibold text-ink-900 dark:text-ink-100 {% if icon %}flex *:flex{% endif %}{% else %}flex min-h-6 items-center whitespace-nowrap font-medium text-ink-600 dark:text-ink-300{% endif %}">
+    <dt class="cursor-help text-xs {% if lead != "trade_points" %}font-semibold text-ink-900 dark:text-ink-100 {% if icon %}flex *:flex{% endif %}{% else %}flex min-h-6 items-center whitespace-nowrap font-medium text-ink-600 dark:text-ink-300{% endif %}">
         <c-ui.tooltip size="sm">
             {% if icon %}
                 <span class="flex cursor-help">

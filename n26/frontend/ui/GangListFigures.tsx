@@ -33,7 +33,11 @@ export function GangListFigures({ gang }: { gang: GangListFiguresData }) {
                         key={label}
                         className={`flex flex-col items-center px-3 ${short ? "" : "border-r border-box-border"}`}
                     >
-                        <Text as="dt" variant="compactLabel" className="flex">
+                        <Text
+                            as="dt"
+                            variant="compactLabel"
+                            className="flex cursor-help"
+                        >
                             <Tooltip
                                 label={label}
                                 size="sm"
