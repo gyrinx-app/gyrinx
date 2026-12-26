@@ -173,7 +173,7 @@ it("links the gang name and View gang action to the same sheet", () => {
     const name = screen.getByRole("link", { name: "The Ashen Choir" });
     expect(name.getAttribute("href")).toBe("/n26/gangs/ashen/");
     expect(
-        name.querySelector("[aria-hidden='true']")?.getAttribute("style"),
+        name.querySelector("span[style]")?.getAttribute("style"),
     ).toContain("var(--color-teal-500)");
     const plain = screen.getByRole("link", { name: "Hammers" });
     expect(plain.querySelector("[aria-hidden='true']")).toBeNull();

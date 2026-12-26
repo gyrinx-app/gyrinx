@@ -8,7 +8,7 @@ The row itself must stay relative too. Drop either and the stretched link covers
 Keep the actions cell relative so its buttons stay clickable above the stretched link.
 The shared row grid reserves room for the actions. Keep the layout attribute so every row uses the same columns.
 Keep the type outside the name link so the accessible name stays the gang's name only.
-The colour mark sits inside the name link so the focus ring covers both and they cannot wrap apart.
+The colour mark sits inside the name link, after the name, so the focus ring covers both and they cannot wrap apart.
 At narrow widths keep actions beside the name. The wealth strip needs the whole next row.
 Campaign links must be supplied only for campaigns the reader can see.
 Pass the owner's name as text. A user object will not draw as a link here.
@@ -30,7 +30,7 @@ In the menu layout, reserve the slot whenever artwork sits beside the figures so
 
         <a href="{{ href }}"
            class="n26-row-link rounded-control text-base font-semibold text-ink-900 focus-ring dark:text-ink-100">
-            <c-n26.color-swatch color="{{ colour }}" />{{ name }}
+            <c-n26.color-name name="{{ name }}" color="{{ colour }}" />
         </a>
 
         <p class="text-sm text-muted">

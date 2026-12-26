@@ -1,0 +1,16 @@
+{% comment %}
+<c-n26.color-name> — A name with a colour swatch after it.
+
+A blank color draws the name alone.
+The mark is c-n26.color-tag, so the swatch stays on the last word and keeps the page-header gap.
+Where a heading already uses page-header mark, pass the swatch there instead.
+If the cell already has an anchor, put this inside that anchor so the focus ring covers the name and the mark.
+This renders inline. Keep the tags packed tight and do not add a trailing newline.
+Whitespace around the markup becomes a space in the surrounding sentence.
+{% endcomment %}<c-vars
+    name=""
+    color=""
+    shade="500"
+    label=""
+    class=""
+/>{{ name }}<c-n26.color-tag color="{{ color }}" shade="{{ shade }}" label="{{ label }}" class="{{ class }}" />

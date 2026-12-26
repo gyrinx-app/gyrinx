@@ -216,7 +216,14 @@ FAMILIES = (
     Family(
         COMPONENTS_LEVEL,
         "Links and identity",
-        ("color-link", "flair-link", "user-link", "founding-mark", "avatar"),
+        (
+            "color-name",
+            "color-link",
+            "flair-link",
+            "user-link",
+            "founding-mark",
+            "avatar",
+        ),
     ),
     Family(
         COMPONENTS_LEVEL,
@@ -1717,7 +1724,7 @@ def _by_slug() -> dict[str, Component]:
                 tag="c-n26.color-swatch",
                 template="n26/color_swatch.html",
                 react_adapters=("ColorSwatch",),
-                summary="A colour as a small round mark before a name.",
+                summary="A colour as a small round mark.",
                 notes=(
                     "color takes a theme token or a literal: a hex is fixed, while "
                     "a token resolves through var() and follows a theme change. The "
@@ -1730,16 +1737,39 @@ def _by_slug() -> dict[str, Component]:
                 ),
             ),
             Component(
+                slug="color-name",
+                tag="c-n26.color-name",
+                template="n26/color_name.html",
+                react_adapters=("ColorName",),
+                summary="A name with a colour swatch after it.",
+                notes=(
+                    "Draws the name, then c-n26.color-tag. A blank color draws "
+                    "the name alone. Use this inside an existing anchor so the "
+                    "focus ring covers the name and the mark. A heading that "
+                    "already has a page-header mark slot takes the swatch there."
+                ),
+                parts=(
+                    Part(
+                        "c-n26.color-tag",
+                        "n26/color_tag.html",
+                        (
+                            "The trailing colour mark: a word joiner, then the "
+                            "swatch, kept on the last word of the name."
+                        ),
+                    ),
+                ),
+            ),
+            Component(
                 slug="color-link",
                 tag="c-n26.color-link",
                 template="n26/color_link.html",
-                summary="A text link with a colour swatch in front of it.",
+                summary="A text link with a colour swatch after it.",
                 notes=(
-                    "c-n26.link with a c-n26.color-swatch in the leading slot, "
+                    "c-n26.link with a c-n26.color-tag in the trailing slot, "
                     "outside the underline; c-n26.flair-link is the sibling that "
-                    "puts a badge in the trailing one. label names the swatch for "
+                    "puts a badge in the same slot. label names the swatch for "
                     "assistive tech, not the link. Where the heading or cell "
-                    "already has an anchor of its own, draw the swatch directly "
+                    "already has an anchor of its own, use c-n26.color-name "
                     "rather than wrapping a second link."
                 ),
             ),
