@@ -266,3 +266,37 @@ def test_previously_protected_image_is_editable_without_rewriting_history(page, 
     )
     revision.refresh_from_db()
     assert revision.protected["old"] == image
+
+
+def test_upgrade_saved_heading_and_preserve_its_source_on_sibling_edit(page, user):
+    heading = "<h2><strong>Try <a href='/new/'>this</a>.</strong></h2>"
+    page.content = heading + "\n<p>Before</p>"
+    page.save()
+    old = FlatPageRevision.objects.create(
+        document=FlatPageDocument.objects.create(page=page),
+        number=1,
+        title=page.title,
+        content=page.content,
+        protected={"old": heading},
+        blocks=[
+            {
+                "id": "kept",
+                "type": "protected",
+                "ref": "old",
+                "children": [{"text": ""}],
+            },
+            {"id": "next", "type": "p", "children": [{"text": "Before"}]},
+        ],
+    )
+    draft = revisions.load(page)
+    first, second = draft.blocks
+    assert (first["id"], first["type"]) == ("kept", "h2")
+    first["children"][1]["id"] = "plate-link-id"
+    second["children"][0]["text"] = "After"
+    revisions.save(
+        page, title=page.title, version=draft.version, blocks=draft.blocks, user=user
+    )
+    page.refresh_from_db()
+    assert page.content == heading + "\n<p>After</p>"
+    old.refresh_from_db()
+    assert old.protected == {"old": heading}

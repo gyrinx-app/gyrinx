@@ -6,6 +6,7 @@ import re
 from html import escape
 from urllib.parse import urlsplit
 
+from bs4 import Tag
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 
@@ -27,6 +28,10 @@ _TAGS = {v: k for k, v in _MARKS.items()} | {
     "b": "bold",
     "i": "italic",
     "strike": "strikethrough",
+}
+_SIZE_STYLES = {
+    "large": "font-size: 24pt;",
+    "largeTight": "font-size: 24pt; line-height: 107%;",
 }
 _HEADINGS = {f"h{i}" for i in range(1, 7)}
 _PROSE = {"p", "blockquote", *_HEADINGS}
@@ -99,12 +104,34 @@ def _attrs(node, allowed):
     _check(isinstance(node.get("children"), list) and node["children"])
 
 
-def _inline(children, *, links=True):
+def _inline(children, *, links=True, inherited=()):
+    # Plate stores formatting on text leaves. Keep a run open across a
+    # link when its text still shares the surrounding formatting.
     output = []
+    active = []
+
+    def transition(marks):
+        marks = [k for k in active if k in marks] + [
+            k for k in marks if k not in active
+        ]
+        while active and active != marks[: len(active)]:
+            output.append(f"</{_MARKS[active.pop()]}>")
+        for key in marks[len(active) :]:
+            active.append(key)
+            output.append(f"<{_MARKS[key]}>")
+
     for leaf in children:
         _check(isinstance(leaf, dict))
+        if links and leaf.get("type") == "inlineImage":
+            _check(leaf.get("children") == _LEAF)
+            _check(not leaf.keys() & {"wrapped", "heading", "imageMarks"})
+            transition([])
+            output.append(_image(leaf))
+            continue
         if links and leaf.get("type") == "a":
-            _attrs(leaf, {"href", "target", "title", "rel"})
+            _attrs(
+                leaf, {"href", "target", "title", "rel", "outerMarks", "legacyClass"}
+            )
             attrs = ' href="' + _url(leaf.get("href"), contact=True) + '"'
             if "title" in leaf:
                 attrs += ' title="' + escape(_string(leaf["title"], 1024)) + '"'
@@ -125,15 +152,36 @@ def _inline(children, *, links=True):
                     }
                 )
                 attrs += f' rel="{escape(rel)}"'
-            output.append(f"<a{attrs}>{_inline(leaf['children'], links=False)}</a>")
+            attrs += _format_attrs(leaf)
+            outer = leaf.get("outerMarks", [])
+            _check(isinstance(outer, list) and len(outer) <= len(_MARKS))
+            _check(all(isinstance(k, str) and k in _MARKS for k in outer))
+            shared = [
+                k
+                for k in _MARKS
+                if k in outer
+                and all(
+                    isinstance(child, dict) and child.get(k) is True
+                    for child in leaf["children"]
+                )
+            ]
+            transition(shared)
+            body = _inline(leaf["children"], links=False, inherited=shared)
+            output.append(f"<a{attrs}>{body}</a>")
             continue
-        _check(not (leaf.keys() - _MARKS.keys() - {"text"}))
+        _check(not (leaf.keys() - _MARKS.keys() - {"text", "size"}))
         body = _text(leaf.get("text")).replace("\n", "<br>")
-        for key, tag in _MARKS.items():
-            _check(isinstance(leaf.get(key, False), bool))
-            if leaf.get(key):
-                body = f"<{tag}>{body}</{tag}>"
-        output.append(body)
+        _check(all(isinstance(leaf.get(k, False), bool) for k in _MARKS))
+        if "size" in leaf:
+            size = _string(leaf["size"])
+            _check(size in _SIZE_STYLES)
+            body = f'<span style="{_SIZE_STYLES[size]}">{body}</span>'
+        if body:
+            transition(
+                [k for k in leaf if k in _MARKS and leaf[k] and k not in inherited]
+            )
+            output.append(body)
+    transition([])
     return "".join(output)
 
 
@@ -144,7 +192,55 @@ def _prose_attrs(node):
         attrs += f' dir="{node["dir"]}"'
     if "dataHeading" in node:
         attrs += ' data-heading="' + escape(_string(node["dataHeading"], 1024)) + '"'
+    if "anchor" in node:
+        anchor = _string(node["anchor"], 128)
+        _check(re.fullmatch(r"h_[0-9]+", anchor))
+        attrs += f' id="{anchor}"'
+    return attrs + _format_attrs(node)
+
+
+# Only reproduce known pasted formatting. Never accept arbitrary CSS, class
+# names or HTML from the document payload.
+_FORMATS = {
+    "p": {"right": "text-align: right;"},
+    "li": {"bold": "font-weight: bold;", "italic": "font-style: italic;"},
+}
+_CLASSES = {
+    "p": {"cookie-policy-p", "heading-element"},
+    "h2": {"cky-audit-table-element"},
+    "li": {"heading-element"},
+    "a": {
+        "anchor_edefb8 anchorUnderlineOnHover_edefb8",
+        "link-underline link-underline-opacity-0 link-underline-opacity-75-hover text-reset",
+    },
+}
+
+
+def _format_attrs(node):
+    attrs = ""
+    if "format" in node:
+        style = _FORMATS.get(node["type"], {}).get(_string(node["format"]))
+        _check(style)
+        attrs += f' style="{style}"'
+    if "legacyClass" in node:
+        name = _string(node["legacyClass"])
+        _check(name in _CLASSES.get(node["type"], set()))
+        attrs += f' class="{escape(name)}"'
     return attrs
+
+
+def _format_fields(root):
+    fields = {}
+    if "class" in root.attrs:
+        fields["legacyClass"] = root.attrs["class"]
+    if "style" in root.attrs:
+        styles = _FORMATS.get(root.tag, {})
+        fields["format"] = next(
+            (k for k, v in styles.items() if v == root.attrs["style"]), ""
+        )
+    if "id" in root.attrs:
+        fields["anchor"] = root.attrs["id"]
+    return fields
 
 
 def _image(node):
@@ -266,23 +362,52 @@ def _list(node, depth=0):
     _check(depth < 12)
     rows = []
     for li in node["children"]:
-        _attrs(li, set())
+        _attrs(li, {"dir", "level", "format", "legacyClass"})
         _check(li["type"] == "li")
+        attrs = _prose_attrs(li)
+        if "level" in li:
+            _check(re.fullmatch("[1-9][0-9]?", _string(li["level"])))
+            attrs += f' aria-level="{li["level"]}"'
         parts = []
+        run = []
         for part in li["children"]:
             _check(isinstance(part, dict))
-            if part.get("type") in ("ul", "ol"):
-                parts.append(_list(part, depth + 1))
+            kind = part.get("type")
+            if kind in ("ul", "ol", "p"):
+                parts.append(_inline(run))
+                run = []
+                if kind == "p":
+                    _attrs(part, {"dir", "presentation"})
+                    meta = _prose_attrs(part)
+                    if "presentation" in part:
+                        _check(part["presentation"] is True)
+                        meta += ' role="presentation"'
+                    parts.append(f"<p{meta}>" + _inline(part["children"]) + "</p>")
+                else:
+                    parts.append(_list(part, depth + 1))
             else:
-                parts.append(_inline([part]))
-        rows.append("<li>" + "".join(parts) + "</li>")
+                run.append(part)
+        parts.append(_inline(run))
+        rows.append(f"<li{attrs}>" + "".join(parts) + "</li>")
     tag = node["type"]
     return f"<{tag}>" + "".join(rows) + f"</{tag}>"
 
 
-def _write(node, remaining):
+def _write(node, remaining, depth=0):
     kind = node.get("type")
     _check(isinstance(kind, str))
+    if kind == "group":
+        _check(depth < 8)
+        _attrs(node, {"dir"})
+        _check(
+            all(
+                isinstance(c, dict)
+                and c.get("type") in (*_PROSE, "ul", "ol", "hr", "group")
+                for c in node["children"]
+            )
+        )
+        body = "".join(_write(c, remaining, depth + 1) for c in node["children"])
+        return f'<div class="markdown-heading"{_prose_attrs(node)}>{body}</div>'
     if kind in _FEATURES:
         return _feature(node, kind)
     if kind in {"dice", "faq"}:
@@ -310,7 +435,7 @@ def _write(node, remaining):
     if kind in {"ol", "ul"}:
         return _list(node)
     _check(kind in _PROSE)
-    _attrs(node, {"dir", "dataHeading"})
+    _attrs(node, {"dir", "dataHeading", "anchor", "format", "legacyClass"})
     attrs = _prose_attrs(node)
     return f"<{kind}{attrs}>" + _inline(node["children"]) + f"</{kind}>"
 
@@ -349,7 +474,14 @@ def render_body(blocks: list[dict], protected: dict[str, str], *, previous=None)
         }
         for index, block in enumerate(blocks):
             prior, raw = original.get(block["id"], (None, None))
-            if block == prior:
+            # Slate adds empty text nodes beside inline elements and can
+            # merge adjacent leaves. Compare validated HTML in that case.
+            if block == prior or (
+                prior
+                and prior["type"] != "protected"
+                and block["type"] == prior["type"]
+                and _write(prior, {}) == html[index]
+            ):
                 html[index] = raw
     return "\n".join(html)
 
@@ -361,16 +493,37 @@ class _Source(_Importer):
         super().__init__(source)
         self.units = []
 
-    def handle_starttag(self, tag, attrs):
-        # Retain TinyMCE heading metadata, even though the reader removes it.
-        super().handle_starttag(tag, attrs)
-        if (
-            len(self.stack) == 1
-            and tag in _PROSE
-            and attrs
-            and all(k in {"dir", "data-heading"} for k, _ in attrs)
+    def _reason(self, node, parent):
+        # A pasted sublist sometimes follows a closed item. Only attach it
+        # when there is an actual preceding item at the same depth.
+        if parent and parent.tag in {"ul", "ol"} and node.tag in {"ul", "ol"}:
+            last = next(
+                (
+                    item
+                    for item in reversed(parent.children)
+                    if isinstance(item, Element)
+                ),
+                None,
+            )
+            if last and last.tag == "li":
+                return super()._reason(node, last)
+        return super()._reason(node, parent)
+
+    def handle_comment(self, data):
+        if self.stack and (
+            data.strip() == "obsidian"
+            or data.strip().startswith(
+                (
+                    "[if mso ",
+                    "[if gte vml ",
+                    "[if !vml]",
+                    "[if !supportLists]",
+                    "[endif]",
+                )
+            )
         ):
-            self.reasons.discard("other-attribute")
+            return
+        super().handle_comment(data)
 
     def _close(self, end):
         if len(self.stack) == 1:
@@ -391,8 +544,12 @@ def _leaves(children, marks=None):
     for part in children:
         if isinstance(part, str):
             result.append({"text": re.sub(r"[\r\n]+", " ", part), **marks})
+        elif part.tag in _SIZE_STYLES:
+            result.extend(_leaves(part.children, marks | {"size": part.tag}))
         elif part.tag in _TAGS:
             result.extend(_leaves(part.children, marks | {_TAGS[part.tag]: True}))
+        elif part.tag == "img" and not marks:
+            result.append(_convert(part) | {"type": "inlineImage"})
         elif part.tag == "br":
             result.append({"text": "\n", **marks})
         elif part.tag == "a" and part.attrs.keys() <= {
@@ -400,11 +557,22 @@ def _leaves(children, marks=None):
             "title",
             "target",
             "rel",
+            "class",
         }:
             result.append(
-                {"type": "a", **part.attrs, "children": _leaves(part.children, marks)}
+                {
+                    "type": "a",
+                    **{k: v for k, v in part.attrs.items() if k != "class"},
+                    **_format_fields(part),
+                    **(
+                        {"outerMarks": [k for k in marks if k in _MARKS]}
+                        if marks
+                        else {}
+                    ),
+                    "children": _leaves(part.children, marks),
+                }
             )
-        elif part.tag in {"ol", "ul"}:
+        elif part.tag in {"ol", "ul", "p"}:
             result.append(_convert(part))
         else:
             raise ValueError
@@ -460,6 +628,68 @@ def _standalone_image(root: Element):
     return _convert(image) | options
 
 
+def _prepare(root):
+    """Discard inert Office wrappers and validate metadata before conversion."""
+    attrs = root.attrs
+    if root.tag in _PROSE | {"li"} and attrs.get("class") == "MsoNormal":
+        del attrs["class"]
+    if (
+        root.tag == "img"
+        and attrs.get("style", "").startswith("font-family:")
+        and ";" not in attrs["style"].rstrip(";")
+    ):
+        del attrs["style"]
+    if root.tag == "a" and attrs.get("role") == "link" and attrs.get("tabindex") == "0":
+        del attrs["role"], attrs["tabindex"]
+    if (
+        root.tag == "p"
+        and attrs.get("class") == "heading-element"
+        and attrs.get("tabindex") == "-1"
+    ):
+        del attrs["tabindex"]
+    if root.tag == "li" and re.fullmatch(
+        r"mso-list: l[0-9]+ level[0-9]+ lfo[0-9]+; tab-stops: list [0-9.]+pt;",
+        attrs.get("style", ""),
+    ):
+        del attrs["style"]
+    if root.tag == "ul" and attrs == {"style": "margin-top: 0cm;", "type": "disc"}:
+        attrs.clear()
+    if root.tag == "span":
+        if attrs.keys() - {"lang", "style"}:
+            raise ValueError
+        styles = [v.strip() for v in attrs.get("style", "").split(";") if v.strip()]
+        styles = [v for v in styles if not v.startswith(("mso-", "font-family:"))]
+        if styles == ["text-decoration: underline"]:
+            root.tag = "u"
+            attrs.clear()
+        elif styles in (["font-size: 24pt"], ["font-size: 24pt", "line-height: 107%"]):
+            root.tag = "large" if len(styles) == 1 else "largeTight"
+            attrs.clear()
+        elif styles:
+            raise ValueError
+        else:
+            attrs.clear()
+    allowed = {
+        "div": {"dir", "class"},
+        "li": {"dir", "aria-level", "style", "class"},
+        "a": {"href", "title", "target", "rel", "class"},
+        "img": {"src", "alt", "width", "height", "class", "title"},
+    }.get(root.tag, set())
+    if root.tag in _PROSE:
+        allowed = {"dir", "data-heading", "role", "style", "class", "id"}
+    if attrs.keys() - allowed:
+        raise ValueError
+    children = []
+    for child in root.children:
+        if isinstance(child, Element):
+            _prepare(child)
+            if child.tag == "span":
+                children.extend(child.children)
+                continue
+        children.append(child)
+    root.children = children
+
+
 def _convert(root: Element):
     tag = root.tag
     if tag == "p" or tag in _HEADINGS or tag in _TAGS:
@@ -473,13 +703,51 @@ def _convert(root: Element):
         if "class" in attrs:
             attrs["className"] = attrs.pop("class")
         return {"type": "img", **attrs, "children": [{"text": ""}]}
+    if tag == "div" and root.attrs.get("class") == "markdown-heading":
+        if any(isinstance(c, str) and c.strip() for c in root.children):
+            raise ValueError
+        return {
+            "type": "group",
+            "children": [_convert(c) for c in root.children if isinstance(c, Element)],
+            **({"dir": root.attrs["dir"]} if "dir" in root.attrs else {}),
+        }
     if tag in {"ol", "ul"}:
-        children = [_convert(li) for li in root.children if isinstance(li, Element)]
+        children = []
+        for row in root.children:
+            if isinstance(row, Element):
+                if row.tag in {"ul", "ol"} and children:
+                    children[-1]["children"].append(_convert(row))
+                else:
+                    children.append(_convert(row))
     elif tag in _PROSE | {"li", "hr"}:
-        children = _leaves(root.children)
+        items = root.children
+        if tag == "li":
+            items = [
+                c
+                for i, c in enumerate(items)
+                if not (
+                    isinstance(c, str)
+                    and not c.strip(" \n\r\t")
+                    and (
+                        i == 0
+                        or i == len(items) - 1
+                        or any(
+                            isinstance(x, Element) and x.tag in {"p", "ul", "ol"}
+                            for x in (items[i - 1], items[i + 1])
+                        )
+                    )
+                )
+            ]
+        children = _leaves(items)
     else:
         raise ValueError
-    result = {"type": tag, "children": children}
+    result = {"type": tag, "children": children, **_format_fields(root)}
+    if "aria-level" in root.attrs:
+        result["level"] = root.attrs["aria-level"]
+    if "role" in root.attrs:
+        if root.attrs["role"] != "presentation":
+            raise ValueError
+        result["presentation"] = True
     if "dir" in root.attrs:
         result["dir"] = root.attrs["dir"]
     if "data-heading" in root.attrs:
@@ -489,10 +757,47 @@ def _convert(root: Element):
 
 def _presentation(html):
     soup = sanitised_soup(html)
-    for parent in [soup, *soup.find_all(["ul", "ol"])]:
+    for tag in soup.find_all(True):
+        if tag.get("class") == ["MsoNormal"]:
+            del tag["class"]
+        if tag.name == "ul" and tag.get("style") == "margin-top: 0cm;":
+            del tag["style"]
+        if tag.get("style") == "":
+            del tag["style"]
+        if tag.name == "span":
+            if not tag.attrs:
+                tag.unwrap()
+            elif tag.attrs == {"style": "text-decoration: underline;"}:
+                tag.name = "u"
+                tag.attrs.clear()
+        elif tag.name in _TAGS and not tag.attrs:
+            if not tag.contents:
+                tag.decompose()
+                continue
+            prior = tag.previous_sibling
+            if isinstance(prior, Tag) and prior.name == tag.name and not prior.attrs:
+                prior.extend(list(tag.contents))
+                tag.decompose()
+    for text in soup.find_all(string=re.compile(r"[\r\n]")):
+        if text.parent and text.parent.name == "li":
+            text.replace_with(re.sub(r"[\r\n]+", " ", str(text)))
+    for parent in [soup, *soup.find_all(["ul", "ol", "li", "div"])]:
         for child in list(parent.children):
-            if isinstance(child, str) and not child.strip():
+            if isinstance(child, str) and not child.strip(" \r\n\t"):
+                if parent.name == "li" and all(
+                    sibling is not None
+                    and not (
+                        isinstance(sibling, Tag) and sibling.name in {"ul", "ol", "p"}
+                    )
+                    for sibling in (child.previous_sibling, child.next_sibling)
+                ):
+                    continue
                 child.extract()
+    for sublist in soup.find_all(["ul", "ol"]):
+        if sublist.parent and sublist.parent.name in {"ul", "ol"}:
+            prior = sublist.previous_sibling
+            if isinstance(prior, Tag) and prior.name == "li":
+                prior.append(sublist.extract())
     return str(soup)
 
 
@@ -510,11 +815,10 @@ def import_body(source: str) -> tuple[list[dict], dict[str, str]]:
         for index, (root, raw, reasons) in enumerate(parser.units, 1):
             key = f"block-{index}"
             try:
-                if reasons - {"class"}:
+                if reasons - {"class", "other-attribute", "wrapper", "style", "anchor"}:
                     raise ValueError
+                _prepare(root)
                 node = _convert(root)
-                if "class" in reasons and node["type"] != "img":
-                    raise ValueError
                 candidate = _write(node, {})
                 if candidate != raw and _presentation(candidate) != _presentation(raw):
                     raise ValueError

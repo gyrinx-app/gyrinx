@@ -260,3 +260,77 @@ def test_overview_images_preserve_direction_marks_and_caption(separator):
     ):
         with pytest.raises(ValidationError):
             render_body([{**blocks[1], key: value}], {})
+
+
+@pytest.mark.parametrize("tag", ["h2", "p", "h4"])
+def test_formatting_spanning_a_link(tag):
+    source = f'<{tag}><strong>Ready to get started? <a href="/n26/gangs/new/">BUILD A LIST</a>.</strong></{tag}>'
+    blocks, protected = import_body(source)
+    assert not protected
+    link = blocks[0]["children"][1]
+    assert link["children"] == [{"text": "BUILD A LIST", "bold": True}]
+    link["children"][0]["text"] = "Go"
+    assert render_body(blocks, protected) == source.replace("BUILD A LIST", "Go")
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        '<p class="MsoNormal"><span lang="en-SE" style="mso-ansi-language: #2000;">Read <em>this</em></span></p>',
+        '<ul><li dir="ltr" aria-level="2">\r\n<p dir="ltr" role="presentation">Text</p>\r\n<ul><li>More</li></ul></li></ul>',
+        '<ul><li><strong><a href="/help/">Help</a>.</strong></li></ul>',
+    ],
+)
+def test_pasted_prose_and_lists(source):
+    blocks, protected = import_body(source)
+    assert not protected
+    assert render_body(blocks, protected)
+
+
+def test_list_whitespace_and_balanced_sublist_after_a_closed_item():
+    source = '<ul><li><strong>First</strong> <a href="/">second</a></li>\r\n<ul><li>Sub</li></ul></ul>'
+    blocks, protected = import_body(source)
+    assert not protected
+    assert (
+        render_body(blocks, protected)
+        == '<ul><li><strong>First</strong> <a href="/">second</a><ul><li>Sub</li></ul></li></ul>'
+    )
+
+
+def test_mark_changes_inside_link_and_adjacent_image():
+    source = '<p><strong>Try <a href="/">here</a>.</strong><br><img src="/a.gif"></p>'
+    blocks, protected = import_body(source)
+    assert not protected
+    children = blocks[0]["children"]
+    children[1]["children"].append({"text": " too"})
+    assert children[-1]["type"] == "inlineImage"
+    children[-1]["alt"] = "Diagram"
+    assert (
+        render_body(blocks, protected)
+        == '<p><strong>Try </strong><a href="/"><strong>here</strong> too</a><strong>.</strong><br><img src="/a.gif" alt="Diagram"></p>'
+    )
+
+
+def test_markdown_groups_and_heading_styles_survive_text_edits():
+    source = '<div class="markdown-heading" dir="auto"><h1><strong><span style="font-size: 24pt;">Title</span></strong></h1><p style="text-align: right;">Text</p></div>'
+    blocks, protected = import_body(source)
+    assert not protected
+    blocks[0]["children"][0]["children"][0]["text"] = "New"
+    assert render_body(blocks, protected) == source.replace("Title", "New")
+
+
+@pytest.mark.parametrize(
+    "node",
+    [
+        block("p", anchor='h_1" autofocus'),
+        block("p", legacyClass="arbitrary"),
+        block("p", format="color:red"),
+        block("p", children=[{"text": "x", "size": "url()"}]),
+        block("p", children=[block("inlineImage", src="javascript:alert(1)")]),
+        block("p", children=[block("a", href="/", outerMarks=["script"])]),
+        block("group", children=[block("protected", ref="test")]),
+    ],
+)
+def test_reject_untrusted_paste_metadata(node):
+    with pytest.raises(ValidationError):
+        render_body([node], {})

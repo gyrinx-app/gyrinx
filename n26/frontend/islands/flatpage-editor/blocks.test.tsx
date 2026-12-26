@@ -78,3 +78,24 @@ it("renders the reader's headers, disclosures, slide cards and inert actions ins
     expect(container.querySelectorAll("aside > a.action")).toHaveLength(2);
     expect(container.querySelector("a[href]")).toBeNull();
 });
+
+it("keeps the inline image editable alongside the paragraph text", () => {
+    const image = {
+        type: "inlineImage",
+        src: "/diagram.gif",
+        alt: "Diagram",
+        children: [{ text: "" }],
+    };
+    const { edit, container } = show([
+        {
+            type: "p",
+            id: "guide",
+            children: [{ text: "Instructions" }, image, { text: "After" }],
+        },
+    ]);
+    expect(container.querySelector(".fp-body img")?.getAttribute("alt")).toBe(
+        "Diagram",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit image" }));
+    expect(edit).toHaveBeenCalledWith(expect.objectContaining(image));
+});

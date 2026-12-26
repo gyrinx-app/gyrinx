@@ -8,7 +8,7 @@ import {
 } from "react";
 import { NodeApi } from "platejs";
 import { Button, Icon, LiveRegion } from "../../ui";
-import { BlockIcon, choices, type Block } from "./blocks";
+import { BlockIcon, blockLabels, type Block } from "./blocks";
 
 type Props = {
     blocks: Block[];
@@ -20,7 +20,7 @@ type Props = {
 };
 
 function describe(block: Block) {
-    const type = choices[block.type] || "Protected section";
+    const type = blockLabels[block.type] || "Protected section";
     const text = NodeApi.string(block).trim();
     const title = block.label || block.alt || text || type;
     return {

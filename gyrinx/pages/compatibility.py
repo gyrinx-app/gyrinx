@@ -130,6 +130,9 @@ class _Importer(HTMLParser):
         line, column = self.getpos()
         return self.lines[line - 1] + column
 
+    def _reason(self, node: Element, parent: Element | None):
+        return _reason(node.tag, node.attrs, parent.tag if parent else None)
+
     def handle_starttag(self, tag, attrs):
         if len(self.stack) >= 80 or len(attrs) != len(dict(attrs)):
             raise AmbiguousMarkup
@@ -141,7 +144,7 @@ class _Importer(HTMLParser):
             raise AmbiguousMarkup
         node = Element(tag, {k: v or "" for k, v in attrs})
         parent = self.stack[-1] if self.stack else None
-        reason = _reason(tag, node.attrs, parent.tag if parent else None)
+        reason = self._reason(node, parent)
         if reason:
             self.reasons.add(reason)
         if parent:

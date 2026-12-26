@@ -334,3 +334,70 @@ it("identifies the current page by its edit URL even with identical public paths
         "/29/edit/",
     );
 });
+
+it("keeps real list paragraphs in pasted groups", () => {
+    const group: Block = {
+        type: "group",
+        id: "group",
+        children: [
+            {
+                type: "ul",
+                children: [
+                    {
+                        type: "li",
+                        children: [
+                            {
+                                type: "p",
+                                dir: "ltr",
+                                presentation: true,
+                                children: [{ text: "Text" }],
+                            },
+                            {
+                                type: "ul",
+                                children: [
+                                    {
+                                        type: "li",
+                                        children: [{ text: "More" }],
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                ],
+            },
+        ],
+    };
+    const editor = createPlateEditor({
+        plugins,
+        value: translateLists([group]),
+    });
+    editor.tf.insertText("!", { at: { path: [0, 0, 0, 0, 0], offset: 4 } });
+    const [written] = translateLists(editor.children, true);
+    expect(written).toMatchObject({
+        children: [
+            {
+                children: [
+                    {
+                        children: [
+                            {
+                                type: "p",
+                                dir: "ltr",
+                                presentation: true,
+                                children: [{ text: "Text!" }],
+                            },
+                            {
+                                type: "ul",
+                                children: [
+                                    {
+                                        type: "li",
+                                        children: [{ text: "More" }],
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                ],
+            },
+        ],
+    });
+});

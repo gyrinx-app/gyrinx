@@ -15,7 +15,7 @@ import {
 } from "../../ui";
 import {
     type Block,
-    choices,
+    blockLabels,
     EditBlock,
     editable,
     features,
@@ -289,6 +289,17 @@ function Document({
         else insert(node, at, replace);
     }
     function edit(node: Block) {
+        if (node.type === "inlineImage") {
+            const path = api.findPath(node);
+            if (path)
+                configure({
+                    node: { ...node, type: "img" },
+                    at: path[0],
+                    path,
+                    replace: true,
+                });
+            return;
+        }
         const at = value.findIndex((item) => item.id === node.id);
         if (at !== -1) configure({ node, at, replace: true });
     }
@@ -330,6 +341,8 @@ function Document({
                 });
             tf.collapse({ edge: "end" });
             tf.focus();
+        } else if (options.path) {
+            tf.setNodes({ ...node, type: "inlineImage" }, { at: options.path });
         } else insert(node, options.at, options.replace);
     }
     function key(event: KeyboardEvent) {
@@ -636,10 +649,13 @@ function Document({
                                     current.type in prose
                                         ? prose
                                         : list(current.type)
-                                          ? { ul: choices.ul, ol: choices.ol }
+                                          ? {
+                                                ul: blockLabels.ul,
+                                                ol: blockLabels.ol,
+                                            }
                                           : {
                                                 [current.type]:
-                                                    choices[current.type] ||
+                                                    blockLabels[current.type] ||
                                                     "Protected",
                                             },
                                 ).map(([key, label]) => (
@@ -883,7 +899,9 @@ function Document({
             )}
             {actions !== undefined && (
                 <Dialog
-                    title={choices[value[actions].type] || "Protected section"}
+                    title={
+                        blockLabels[value[actions].type] || "Protected section"
+                    }
                     closeLabel="Close"
                     onDismiss={() => open(undefined)}
                     onSubmit={(event) => event.preventDefault()}

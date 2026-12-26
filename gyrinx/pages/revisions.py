@@ -41,21 +41,19 @@ def _check_schema(revision):
         raise ValidationError("This editor cannot open that revision.")
 
 
-def _editable_images(revision):
-    """Reinterpret old protected images in memory, without rewriting history."""
+def _upgrade_protected(revision):
+    """Reinterpret newly supported blocks in memory, without rewriting history."""
     if not revision.protected:
         return revision
     for index, block in enumerate(revision.blocks):
         if block["type"] != "protected":
             continue
         raw = revision.protected[block["ref"]]
-        if "<img" not in raw.lower():
-            continue
         try:
             imported, _ = import_body(raw)
         except ValidationError:
             continue
-        if len(imported) == 1 and imported[0]["type"] == "img":
+        if len(imported) == 1 and imported[0]["type"] != "protected":
             revision.blocks[index] = {**imported[0], "id": block["id"]}
             del revision.protected[block["ref"]]
     return revision
@@ -83,7 +81,7 @@ def _current(page):
             "The published page differs from its latest revision. Check the page before editing."
         )
     _check_schema(revision)
-    return _editable_images(revision) if revision.number else revision
+    return _upgrade_protected(revision) if revision.number else revision
 
 
 def _checked(page, version):
@@ -169,7 +167,7 @@ def _past(current, number):
         document_id=current.document_id, number=number
     )
     _check_schema(revision)
-    return _editable_images(revision)
+    return _upgrade_protected(revision)
 
 
 def _apply(page, revision):

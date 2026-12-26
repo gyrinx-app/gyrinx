@@ -60,6 +60,11 @@ export const choices: Record<string, string> = {
     ol: "Numbered list",
     ...prose,
 };
+export const blockLabels: Record<string, string> = {
+    ...choices,
+    group: "Group",
+};
+
 const icons: Record<string, ComponentProps<typeof Icon>["name"]> = {
     note: "info",
     expand: "chevron-down",
@@ -71,6 +76,7 @@ const icons: Record<string, ComponentProps<typeof Icon>["name"]> = {
     faq: "circle-question-mark",
     dice: "dices",
     protected: "pin",
+    group: "layers",
     img: "image",
     ul: "menu",
 };
@@ -119,15 +125,13 @@ function listChildren(children: Descendant[], write: boolean): Descendant[] {
                     children: listChildren(child.children, write),
                 });
                 line = undefined;
-            } else if (
-                write &&
-                ElementApi.isElement(child) &&
-                child.type === "p"
-            ) {
-                result.push(...child.children);
+            } else if (ElementApi.isElement(child) && child.type === "p") {
+                if (write && child.listRun) result.push(...child.children);
+                else result.push(child);
+                line = undefined;
             } else if (!write) {
                 if (!line) {
-                    line = { type: "p", children: [] };
+                    line = { type: "p", listRun: true, children: [] };
                     result.push(line);
                 }
                 line.children.push(child);
@@ -138,9 +142,14 @@ function listChildren(children: Descendant[], write: boolean): Descendant[] {
 }
 export function translateLists(blocks: Block[], write = false): Block[] {
     return blocks.map((node) =>
-        list(node.type)
-            ? { ...node, children: listChildren(node.children, write) }
-            : node,
+        node.type === "group"
+            ? {
+                  ...node,
+                  children: translateLists(node.children as Block[], write),
+              }
+            : list(node.type)
+              ? { ...node, children: listChildren(node.children, write) }
+              : node,
     );
 }
 
@@ -323,7 +332,57 @@ const blockBoundaries = createPlatePlugin({
     };
 });
 
+function InlineImage({ attributes, children, element }: PlateElementProps) {
+    const edit = useContext(EditBlock);
+    const node = element as Block;
+    return (
+        <span {...attributes}>
+            <span contentEditable={false}>
+                <img
+                    src={node.src}
+                    alt={node.alt || ""}
+                    width={node.width}
+                    height={node.height}
+                />
+                <Button variant="subtle" size="sm" onClick={() => edit(node)}>
+                    Edit image
+                </Button>
+            </span>
+            {children}
+        </span>
+    );
+}
+
 export const plugins = [
+    createPlatePlugin({
+        key: "inlineImage",
+        node: {
+            isElement: true,
+            isInline: true,
+            isVoid: true,
+            component: InlineImage,
+        },
+    }),
+    createPlatePlugin({
+        key: "group",
+        node: {
+            isElement: true,
+            component: ({ attributes, children }) => (
+                <div {...attributes}>{children}</div>
+            ),
+        },
+    }),
+    createPlatePlugin({
+        key: "size",
+        node: {
+            isLeaf: true,
+            component: ({ attributes, children, leaf }) => (
+                <span {...attributes} data-import-size={String(leaf.size)}>
+                    {children}
+                </span>
+            ),
+        },
+    }),
     blockBoundaries,
     BasicMarksPlugin,
     HeadingPlugin,
@@ -358,8 +417,15 @@ export const plugins = [
             key: Tag,
             node: {
                 isElement: true,
-                component: ({ attributes, children }) => (
-                    <Tag {...attributes}>{children}</Tag>
+                component: ({ attributes, children, element }) => (
+                    <Tag
+                        {...attributes}
+                        data-import-format={
+                            element.format ? String(element.format) : undefined
+                        }
+                    >
+                        {children}
+                    </Tag>
                 ),
             },
         }),

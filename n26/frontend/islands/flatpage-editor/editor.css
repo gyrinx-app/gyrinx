@@ -168,9 +168,19 @@
 .fp-editor .fp-body > .slate-p:not(:last-child) {
     margin-bottom: 1em;
 }
+/* Mirror the two sizes present in pasted Word headings. */
+.fp-editor .fp-body [data-import-size="large"],
+.fp-editor .fp-body [data-import-size="largeTight"] {
+    font-size: 24pt;
+}
+.fp-editor .fp-body [data-import-size="largeTight"] {
+    line-height: 107%;
+}
+.fp-editor .fp-body li[data-import-format="bold"],
 .fp-editor .fp-body .slate-bold {
     font-weight: 700;
 }
+.fp-editor .fp-body li[data-import-format="italic"],
 .fp-editor .fp-body .slate-italic {
     font-style: italic;
 }
@@ -190,6 +200,7 @@
     text-decoration: underline;
 }
 .fp-editor .fp-media {
+    min-height: 3.25rem;
     position: relative;
 }
 .fp-editor .fp-media button {
