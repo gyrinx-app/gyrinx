@@ -1971,6 +1971,7 @@ export function PageFrame({
 }
 export function WorkflowPage({
     title,
+    mark,
     lead,
     breadcrumb,
     breadcrumbActions,
@@ -1995,6 +1996,7 @@ export function WorkflowPage({
             <WorkflowContents
                 {...{
                     title,
+                    mark,
                     lead,
                     breadcrumb,
                     breadcrumbActions,

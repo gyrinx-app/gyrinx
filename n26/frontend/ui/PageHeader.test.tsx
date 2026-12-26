@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { ColorSwatch } from "./index";
+import { ColorSwatch, WorkflowPage } from "./index";
 import { PageHeader } from "./PageHeader";
 
 it("draws the mark after the title, inside the heading", () => {
@@ -35,4 +35,20 @@ it("keeps a trailing control outside the heading", () => {
     expect(heading.textContent).toBe("The Ashen Choir\u2060MK");
     expect(heading.contains(switcher)).toBe(false);
     expect(heading.className).toContain("min-w-0");
+});
+
+it("lets a workflow page draw the mark after the title", () => {
+    render(
+        <WorkflowPage
+            title="Print"
+            mark={<abbr>MK</abbr>}
+            breadcrumb={null}
+            footer={null}
+        >
+            Fields
+        </WorkflowPage>,
+    );
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe("Print\u2060MK");
+    expect(heading.closest("form")?.getAttribute("mark")).toBeNull();
 });
