@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { fireEvent, render } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { useCarouselGestures } from "./useCarouselGestures";
+import { useCarouselGestures } from "../../ui/useCarouselGestures";
 
 function Carousel({ enabled = true }: { enabled?: boolean }) {
     const ref = useRef<HTMLUListElement>(null);

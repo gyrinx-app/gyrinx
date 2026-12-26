@@ -8,6 +8,7 @@ import {
     type KeyboardEvent,
     type ReactNode,
 } from "react";
+import { Icon } from "./index";
 import cotton from "../generated/cotton.json";
 import { buttonClasses } from "./Button";
 import { isVirtualClick } from "./ActionMenu";
@@ -71,7 +72,9 @@ export function MenuButton({
     });
 
     function items() {
-        return [...(panel.current?.querySelectorAll<HTMLElement>(ITEMS) ?? [])];
+        return [
+            ...(panel.current?.querySelectorAll<HTMLElement>(ITEMS) ?? []),
+        ].filter((item) => item.checkVisibility?.() ?? true);
     }
 
     function focusEdge(edge: Edge) {
@@ -310,6 +313,7 @@ export function MenuGroup({
 
 /** A transient menu action, styled by the same Cotton recipe as menu links. */
 export function MenuAction({
+    checked,
     children,
     onClick,
     disabled = false,
@@ -317,6 +321,7 @@ export function MenuAction({
 }: {
     children: ReactNode;
     onClick: () => void;
+    checked?: boolean;
     disabled?: boolean;
     tone?: "default" | "danger";
 }) {
@@ -324,7 +329,8 @@ export function MenuAction({
     return (
         <button
             type="button"
-            role="menuitem"
+            role={checked === undefined ? "menuitem" : "menuitemradio"}
+            aria-checked={checked}
             tabIndex={-1}
             aria-disabled={disabled || undefined}
             className={`${itemClass(tone)} w-full text-left ${disabled ? "opacity-50" : ""}`}
@@ -338,6 +344,12 @@ export function MenuAction({
             <span
                 className={`${cotton.actionMenu.itemLabel} inline-flex items-center gap-2`}
             >
+                {checked !== undefined && (
+                    <Icon
+                        name="check"
+                        className={checked ? "size-4" : "invisible size-4"}
+                    />
+                )}
                 {children}
             </span>
         </button>

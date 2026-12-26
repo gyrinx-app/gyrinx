@@ -1,0 +1,223 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+    Button,
+    ButtonGroup,
+    Icon,
+    MenuAction,
+    MenuButton,
+    MenuGroup,
+    MenuSeparator,
+    StatusText,
+} from "../../ui";
+import { useCarouselGestures } from "../../ui/useCarouselGestures";
+import type { Sheet } from "./sheet";
+
+const widths = { small: "Small", standard: "Standard", large: "Large" };
+const layouts = { grid: "Grid", row: "One row", groups: "Row per group" };
+export type View = { width: keyof typeof widths; layout: keyof typeof layouts };
+const standard: View = { width: "standard", layout: "grid" };
+
+export function readView(key: string): View {
+    try {
+        const value = JSON.parse(localStorage.getItem(key) ?? "null");
+        if (
+            value &&
+            typeof value.width === "string" &&
+            Object.hasOwn(widths, value.width) &&
+            typeof value.layout === "string" &&
+            Object.hasOwn(layouts, value.layout)
+        )
+            return { width: value.width, layout: value.layout };
+    } catch {
+        // A private window may deny access to storage.
+    }
+    return standard;
+}
+
+export function useRosterView(sheet: Sheet) {
+    const key = "n26:roster-view:" + sheet.viewer + ":" + sheet.gangId;
+    const [view, update] = useState(() => readView(key));
+    function change(next: View) {
+        update(next);
+        try {
+            localStorage.setItem(key, JSON.stringify(next));
+        } catch {
+            // Keep the current view for the life of this page.
+        }
+    }
+    return { view, change };
+}
+
+export function ViewMenu({
+    view,
+    change,
+    grouped,
+}: ReturnType<typeof useRosterView> & { grouped: boolean }) {
+    const layout = !grouped && view.layout === "groups" ? "row" : view.layout;
+    return (
+        <MenuButton
+            align="start"
+            label="Roster view"
+            size="sm"
+            title="Roster view"
+            trigger={
+                <>
+                    <Icon name="layout-grid" />
+                    View
+                </>
+            }
+        >
+            <MenuGroup label="Layout">
+                {(Object.keys(layouts) as View["layout"][])
+                    .filter((value) => value !== "groups" || grouped)
+                    .map((value) => (
+                        <MenuAction
+                            key={value}
+                            checked={layout === value}
+                            onClick={() => change({ ...view, layout: value })}
+                        >
+                            {layouts[value]}
+                        </MenuAction>
+                    ))}
+            </MenuGroup>
+            <div className="hidden @[38rem]/sheet:block">
+                <MenuSeparator />
+                <MenuGroup label="Card width">
+                    {(Object.keys(widths) as View["width"][]).map((value) => (
+                        <MenuAction
+                            key={value}
+                            checked={view.width === value}
+                            onClick={() => change({ ...view, width: value })}
+                        >
+                            {widths[value]}
+                        </MenuAction>
+                    ))}
+                </MenuGroup>
+            </div>
+        </MenuButton>
+    );
+}
+
+export function CardRow({
+    cards,
+    label,
+    heading,
+}: {
+    cards: ReactNode[];
+    label: string;
+    heading?: (index: number) => ReactNode;
+}) {
+    const track = useRef<HTMLDivElement>(null);
+    const dragging = useCarouselGestures(track, true);
+    const [visible, setVisible] = useState({
+        first: 0,
+        last: cards.length - 1,
+    });
+    const { first, last } = visible;
+    useEffect(() => {
+        const row = track.current!;
+        function measure() {
+            const { left, right } = row.getBoundingClientRect();
+            const items = Array.from(row.children);
+            const shown = items
+                .map((card, i) => {
+                    const bounds = card.getBoundingClientRect();
+                    const centre = (bounds.left + bounds.right) / 2;
+                    return centre >= left && centre <= right ? i : -1;
+                })
+                .filter((i) => i >= 0);
+            if (shown.length)
+                setVisible({ first: shown[0], last: shown.at(-1)! });
+        }
+        measure();
+        if (typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(measure);
+        observer.observe(row);
+        for (const child of row.children) observer.observe(child);
+        row.addEventListener("scroll", measure, { passive: true });
+        return () => {
+            observer.disconnect();
+            row.removeEventListener("scroll", measure);
+        };
+    }, [cards.length]);
+    function go(index: number) {
+        const el = track.current!;
+        const card =
+            el.children[Math.min(cards.length - 1, Math.max(0, index))];
+        if (card)
+            el.scrollTo({
+                left:
+                    card.getBoundingClientRect().left -
+                    el.getBoundingClientRect().left +
+                    el.scrollLeft,
+            });
+    }
+    const overflow = first > 0 || last < cards.length - 1;
+    const title = heading?.(first);
+    return (
+        <div className="n26-card-row col-span-full min-w-0">
+            {(title || overflow) && (
+                <div className="mb-2 flex items-center justify-between gap-2">
+                    <div className="min-w-0">{title}</div>
+                    {overflow && (
+                        <div className="flex shrink-0 items-center gap-2">
+                            <StatusText as="span" variant="caption">
+                                {first === last
+                                    ? first + 1
+                                    : `${first + 1}–${last + 1}`}{" "}
+                                of {cards.length}
+                            </StatusText>
+                            <ButtonGroup>
+                                <Button
+                                    size="sm"
+                                    compact
+                                    disabled={!first}
+                                    aria-label="Previous card"
+                                    onClick={() => go(first - 1)}
+                                >
+                                    <Icon name="chevron-left" />
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    compact
+                                    disabled={last === cards.length - 1}
+                                    aria-label="Next card"
+                                    onClick={() => go(first + 1)}
+                                >
+                                    <Icon name="chevron-right" />
+                                </Button>
+                            </ButtonGroup>
+                        </div>
+                    )}
+                </div>
+            )}
+            <div
+                ref={track}
+                tabIndex={overflow ? 0 : undefined}
+                aria-label={label}
+                role="group"
+                className={`n26-card-track focus-ring ${dragging ? "cursor-grabbing select-none snap-none!" : "motion-safe:scroll-smooth"}`}
+                onKeyDown={(event) => {
+                    if (
+                        event.target !== event.currentTarget ||
+                        event.ctrlKey ||
+                        event.metaKey ||
+                        event.altKey
+                    )
+                        return;
+                    const positions: Record<string, number> = {
+                        Home: 0,
+                        End: cards.length - 1,
+                        ArrowLeft: first - 1,
+                        ArrowRight: first + 1,
+                    };
+                    if (!Object.hasOwn(positions, event.key)) return;
+                    event.preventDefault();
+                    go(positions[event.key]);
+                }}
+            >
+                {cards}
+            </div>
+        </div>
+    );
+}

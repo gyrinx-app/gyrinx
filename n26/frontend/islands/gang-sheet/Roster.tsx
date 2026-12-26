@@ -1,3 +1,4 @@
+import { CardRow, type View } from "./RosterView";
 import { useRef, type ReactNode } from "react";
 import { Button, Icon, SectionHeading, SheetMember, Text } from "../../ui";
 import { groupStyle, type Group } from "./cardLayout";
@@ -31,12 +32,14 @@ export function Roster({
     blocked,
     panels,
     empty,
+    view,
 }: {
     sheet: Sheet;
     actions: Actions;
     blocked: boolean;
     panels: Record<string, "lore" | "notes">;
     empty: ReactNode;
+    view: View;
 }) {
     const tabs = useRef<Record<string, "card" | "lore" | "notes">>({
         ...panels,
@@ -60,6 +63,30 @@ export function Roster({
             />
         );
     }
+    function label(group?: Group) {
+        if (!group) return null;
+        return sheet.layout?.href ? (
+            <Button
+                variant="ghost"
+                compact
+                size="sm"
+                className="max-w-full wrap-anywhere whitespace-normal!"
+                aria-label={"Edit " + group.name}
+                onClick={() => actions.decide("cards", group.ids[0])}
+            >
+                {group.name} <Icon name="pencil" className="size-3 shrink-0" />
+            </Button>
+        ) : (
+            <SectionHeading level={2} variant="strong">
+                {group.name}
+            </SectionHeading>
+        );
+    }
+    const single =
+        view.layout === "row" ||
+        (view.layout === "groups" && !rows.some((r) => r.group));
+    const living = rows.filter((r) => !r.dead);
+    const labels = living.flatMap((row) => row.members.map(() => row.group));
     const divider = (
         <Text
             as="div"
@@ -81,9 +108,47 @@ export function Roster({
             aria-label="Roster"
             className="n26-roster-grid"
         >
+            {single && living.length > 0 && (
+                <CardRow
+                    label="Active roster"
+                    cards={living.flatMap((row) => row.members.map(render))}
+                    heading={(index) => label(labels[index])}
+                />
+            )}
             {rows.flatMap(({ group, dead, members }) => {
                 const cards = members.map(render);
-                if (dead) return [divider, ...cards];
+                if (dead)
+                    return view.layout === "grid"
+                        ? [divider, ...cards]
+                        : [
+                              divider,
+                              <CardRow
+                                  key="dead-cards"
+                                  label="Dead or destroyed"
+                                  cards={cards}
+                              />,
+                          ];
+                if (single) return [];
+                if (view.layout === "groups")
+                    return [
+                        <section
+                            key={
+                                group
+                                    ? "group-" + group.ids[0]
+                                    : members[0].card.stored.id
+                            }
+                            className={`col-span-full min-w-0 ${group?.outline ? "border-2 px-2 pt-1 pb-2" : ""}`}
+                            style={
+                                group?.outline ? groupStyle(group) : undefined
+                            }
+                        >
+                            <CardRow
+                                cards={cards}
+                                label={group?.name ?? "Ungrouped cards"}
+                                heading={() => label(group)}
+                            />
+                        </section>,
+                    ];
                 if (!group) return cards;
                 return [
                     <section
@@ -93,28 +158,7 @@ export function Roster({
                         style={group.outline ? groupStyle(group) : undefined}
                     >
                         <div className="mb-1 flex min-w-0 items-center">
-                            {sheet.layout?.href ? (
-                                <Button
-                                    variant="ghost"
-                                    compact
-                                    size="sm"
-                                    className="max-w-full wrap-anywhere whitespace-normal!"
-                                    aria-label={"Edit " + group.name}
-                                    onClick={() =>
-                                        actions.decide("cards", group.ids[0])
-                                    }
-                                >
-                                    {group.name}{" "}
-                                    <Icon
-                                        name="pencil"
-                                        className="size-3 shrink-0"
-                                    />
-                                </Button>
-                            ) : (
-                                <SectionHeading level={2} variant="strong">
-                                    {group.name}
-                                </SectionHeading>
-                            )}
+                            {label(group)}
                         </div>
                         <div className="n26-roster-grid">{cards}</div>
                     </section>,
