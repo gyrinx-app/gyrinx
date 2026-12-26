@@ -1585,3 +1585,58 @@ Territory campaign. Choose Imperial House for the gang to grant Collect
 Tithe to Leaders and Champions. Check the battlefield effect and appointment
 at the table. The last holding collected is marked for reference. Import
 the Claim Jumper profile and rerun the foundation to grant Claim Jump.
+
+## Offer an alliance
+
+1. In **Slot types**, create or reuse **Alliance**. Add a pickable for
+   each ally and put the allies on a picklist. Give the gang a visible slot
+   using that list, with a minimum of zero and a maximum of one. Grant the
+   slot to the gang from the campaign type.
+2. Give delegates a separate role. Create a **Delegate** pickable and a
+   hidden role slot with one required pick, assigned to its bearer. Turn
+   off dismissal. Add a **Hire policy** for the role and turn on all four
+   restrictions.
+3. In **Fighter groups**, build the delegation from profiles. For House
+   Ko’iron, add one Prima Materis and two Frateris Bodyguards. Put the two
+   weapon sets on the Bodyguard profile. The player chooses a set for each
+   Bodyguard.
+4. In **Alliance terms**, select the ally’s pickable. Enter the tithe and
+   select the delegation. For House Ko’iron, enter 250¢ and select Cawdor
+   under **Strong with gang types**. Select every gang type or gang pick
+   that qualifies. A gang only needs one match.
+5. Add the formation choices, benefits and drawbacks below, then put the
+   terms live.
+6. In **Alliance offers**, select the gang slot, hidden role slot and
+   delegate role. Put the offer live when the picklist is ready.
+
+### Ask a formation question
+
+For a relic, create a slot type and add one pickable for each relic. Put the
+pickables on a picklist, then create a visible slot with one required pick.
+Open **Edit alliance pick** and add a modifier that gives the gang this
+slot. Under **Formation choices**, choose **Slot and picklist**, select the
+slot and enter the question. Changing the picklist changes the options.
+
+When the player chooses a fighter first, add a required **Fighter on this
+roster** question. For House Ty, select the Wyrd subtype. Give those fighters
+a power slot from the alliance pick. Add a second question for this slot
+with a higher position. Select the first question under **A fighter chosen
+earlier**. The player sees available powers for that fighter.
+
+Use **Current holding** to choose an asset the gang holds. Turn off
+**Required** when the player can skip the choice. For Imperial House, set
+**Purpose** to **Appoint a holding** and select **Territory**. Ask the
+player to check the territory has a Battlefield Effect.
+
+### Add benefits and drawbacks
+
+Open **Benefits** or **Drawbacks**. Add each rule separately. Give it a
+name, a short instruction and a position. Lower numbers appear first.
+Choose **When to show it** for a reminder or leave it blank to omit the
+timing label.
+
+For a result the app can resolve, build the Action first. On **Edit alliance
+pick**, add a modifier that gives the Action to the gang or eligible
+fighters. Return to the rule and choose **Linked Action**. The Action sets
+when to resolve the result. The reminder can appear earlier. Leave the
+Action blank for a rule the players handle at the table.

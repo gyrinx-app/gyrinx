@@ -1,0 +1,178 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, it } from "vitest";
+import {
+    AllianceAuthoring,
+    type AllianceAuthoringProps,
+} from "./AllianceAuthoring";
+
+const terms: AllianceAuthoringProps = {
+    csrfToken: "test",
+    staged: true,
+    pickUrl: "/pick/",
+    groupUrl: "/group/",
+    publication: null,
+    path: "/terms/",
+    section: "terms",
+    entries: [],
+    errors: [],
+    editing: "",
+    tabs: ["Terms", "Formation choices", "Benefits", "Drawbacks"].map(
+        (label, index) => ({
+            label,
+            href: "/section/" + index,
+            current: index === 0,
+        }),
+    ),
+    fields: [],
+};
+
+function field(
+    key: string,
+    label: string,
+    options: string[] = [],
+): AllianceAuthoringProps["fields"][number] {
+    return {
+        key,
+        label,
+        name: "edit-" + key,
+        id: "id_" + key,
+        required: false,
+        help: "",
+        errors: [],
+        kind: "select",
+        value: options[0] ?? "",
+        options: options.map((value) => ({ value, label: value })),
+    };
+}
+
+function data(label: string) {
+    const button = screen.getByRole<HTMLButtonElement>("button", {
+        name: label,
+    });
+    return new FormData(button.form!);
+}
+
+it("shows the publication state and submits only the named picklist membership", () => {
+    render(
+        <AllianceAuthoring
+            {...terms}
+            staged={false}
+            publication={{
+                hasList: true,
+                hasOffer: true,
+                rows: [
+                    {
+                        label: "Picklist entry",
+                        name: "River charters",
+                        url: "/list/",
+                        status: "Staged",
+                        release: "member-id",
+                    },
+                    {
+                        label: "Offer",
+                        name: "Allies",
+                        url: "/offer/",
+                        status: "Live",
+                        release: "",
+                    },
+                ],
+            }}
+        />,
+    );
+    expect(
+        screen
+            .getByRole("link", { name: "River charters" })
+            .getAttribute("href"),
+    ).toBe("/list/");
+    expect(data("Put entry live").get("member")).toBe("member-id");
+});
+
+it("lets one ally match several gang types and submits their ids", async () => {
+    const user = userEvent.setup();
+    render(
+        <AllianceAuthoring
+            {...terms}
+            fields={[
+                {
+                    ...field("strong_with", "Strong with gang types", [
+                        "Docks",
+                        "Harbour",
+                        "Port",
+                    ]),
+                    kind: "multiple",
+                    selected: ["Docks"],
+                },
+            ]}
+        />,
+    );
+    await user.click(screen.getByRole("button", { name: "Add a gang type" }));
+    await user.click(screen.getByRole("menuitem", { name: "Harbour" }));
+    expect(data("Save terms").getAll("edit-strong_with")).toEqual([
+        "Docks",
+        "Harbour",
+    ]);
+    await user.click(screen.getByRole("checkbox", { name: "Docks" }));
+    expect(data("Save terms").getAll("edit-strong_with")).toEqual(["Harbour"]);
+});
+
+it("shows only the filters and purposes of the selected source", async () => {
+    const user = userEvent.setup();
+    render(
+        <AllianceAuthoring
+            {...terms}
+            section="formation"
+            fields={[
+                field("kind", "Source", ["slot", "fighter", "holding"]),
+                field("slot", "Slot", ["Power"]),
+                field("target", "Earlier answer"),
+                field("subtype", "Subtype", ["Wyrd"]),
+                field("asset_type", "Asset type", ["Territory"]),
+                field("purpose", "Purpose", ["", "awakening", "appointment"]),
+            ]}
+        />,
+    );
+    expect(data("Add choice").get("edit-slot")).toEqual("Power");
+    const source = screen.getByLabelText("Source");
+    await user.selectOptions(source, "fighter");
+    expect(screen.getByText("awakening")).toBeTruthy();
+    expect(screen.queryByText("appointment")).toBeNull();
+    expect(data("Add choice").get("edit-subtype")).toEqual("Wyrd");
+    expect(data("Add choice").has("edit-slot")).toBe(false);
+    await user.selectOptions(source, "holding");
+    expect(screen.getByText("appointment")).toBeTruthy();
+    expect(screen.queryByText("awakening")).toBeNull();
+    expect(data("Add choice").get("edit-asset_type")).toEqual("Territory");
+    expect(data("Add choice").has("edit-subtype")).toBe(false);
+});
+
+it("clears an optional timing and confirms removal separately", async () => {
+    const user = userEvent.setup();
+    render(
+        <AllianceAuthoring
+            {...terms}
+            section="benefits"
+            editing="Passage"
+            entries={[
+                {
+                    name: "Passage",
+                    position: 1,
+                    detail: "Travel freely.",
+                    url: "/edit/",
+                },
+            ]}
+            fields={[
+                {
+                    ...field("timing", "When to show it", ["", "battle"]),
+                    value: "battle",
+                },
+            ]}
+        />,
+    );
+    await user.selectOptions(screen.getByLabelText("When to show it"), "");
+    expect(data("Save changes").get("edit-timing")).toEqual("");
+    await user.click(screen.getByRole("button", { name: "Remove entry" }));
+    expect(screen.getByText("Remove Passage from this alliance?")).toBeTruthy();
+    expect(data("Confirm removal").get("csrfmiddlewaretoken")).toEqual("test");
+    expect(data("Confirm removal").has("edit-timing")).toBe(false);
+});

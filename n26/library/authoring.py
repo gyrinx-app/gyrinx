@@ -15,6 +15,22 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Max
 
+from n26.library.alliance_authoring import add_alliance_input as add_alliance_input
+from n26.library.alliance_authoring import add_alliance_rule as add_alliance_rule
+from n26.library.alliance_authoring import (
+    create_alliance_offer as create_alliance_offer,
+)
+from n26.library.alliance_authoring import (
+    create_alliance_terms as create_alliance_terms,
+)
+from n26.library.alliance_authoring import remove_alliance_part as remove_alliance_part
+from n26.library.alliance_authoring import (
+    require_alliances,
+    revise_alliance,
+)
+from n26.library.alliance_authoring import (
+    set_alliance_strength as set_alliance_strength,
+)
 from n26.library.income_choices import preserves_income_choices
 from n26.library.models import (
     GangType,
@@ -564,11 +580,18 @@ def revise(row, **fields):
     which defines how omitted members are handled.
     """
     from n26.library.models import (
+        AllianceInput,
+        AllianceOffer,
+        AllianceRule,
+        AllianceTerms,
         FighterGroup,
         FighterGroupLine,
         ScenarioEntry,
         ScenarioTable,
     )
+
+    if isinstance(row, (AllianceOffer, AllianceTerms, AllianceRule, AllianceInput)):
+        return revise_alliance(row, fields)
 
     if isinstance(row, (FighterGroup, FighterGroupLine)):
         with transaction.atomic():
@@ -711,7 +734,12 @@ def put_selected_live(selection):
             )
         locked.append((model, pks))
 
-    from n26.library.models import FighterGroup, ScenarioTable
+    from n26.library.models import (
+        AllianceOffer,
+        AllianceTerms,
+        FighterGroup,
+        ScenarioTable,
+    )
 
     for model, pks in locked:
         if model._meta.model_name == "action":
@@ -723,7 +751,9 @@ def put_selected_live(selection):
                 definition(action)
         if model is FighterGroup:
             _require_fighter_groups()
-        if model in (ScenarioTable, FighterGroup):
+        if model in (AllianceOffer, AllianceTerms):
+            require_alliances()
+        if model in (ScenarioTable, FighterGroup, AllianceOffer, AllianceTerms):
             for table in model.objects.filter(pk__in=pks):
                 table.check_complete()
 

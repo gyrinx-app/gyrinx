@@ -63,6 +63,8 @@ def stageable_kinds():
     from n26.core.models import Assignment
     from n26.core.views.edit import EDITABLE_KINDS
     from n26.library.models import (
+        AllianceOffer,
+        AllianceTerms,
         Asset,
         CampaignType,
         CollectionEntry,
@@ -77,6 +79,8 @@ def stageable_kinds():
     from n26.library.models.modifier import OFFERABLE_KINDS
 
     kinds = {
+        AllianceOffer,
+        AllianceTerms,
         GangType,
         CampaignType,
         Asset,
