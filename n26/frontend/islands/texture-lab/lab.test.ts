@@ -1,142 +1,153 @@
 import { expect, it } from "vitest";
 import { every, plain, recipes } from "../../pixel-texture";
 import {
-    deleteTexture,
-    frameChanged,
+    assign,
+    edit,
     fromLink,
-    invent,
+    isChanged,
+    kinds,
     mergePresets,
     nameProblem,
     newLab,
     none,
-    openFrame,
-    openTexture,
-    saveFrame,
-    saveTexture,
-    textureChanged,
-    textureFor,
+    open,
+    presetFor,
+    remove,
+    save,
+    scratch,
+    supplied,
     toLink,
-    unsaved,
     type Lab,
 } from "./lab";
-import { frameNames, recipeNames, toCode } from "./settings";
+import { toCode } from "./settings";
 
-const edit = (lab: Lab, changes: Partial<typeof plain>): Lab => ({
-    ...lab,
-    texture: {
-        ...lab.texture,
-        value: {
-            ...lab.texture.value,
-            recipe: { ...lab.texture.value.recipe, ...changes },
-        },
-    },
-});
-const own = saveTexture(edit(newLab, { chips: 0.6 }), "Sump grime");
+const texture = (lab: Lab, changes: Partial<typeof plain>) =>
+    edit(lab, "texture", {
+        recipe: { ...lab.drafts.texture.value.recipe, ...changes },
+    });
+const own = save(texture(newLab, { chips: 0.6 }), "texture", "Sump grime");
+const names = (lab: Lab, kind: "texture" | "edge" | "frame") =>
+    lab.presets[kind].map(({ name }) => name);
 
 it("restores a whole lab from its link", () => {
-    let lab = edit(openTexture(own, unsaved), {
+    let lab = texture(open(own, "texture", scratch), {
         grain: 0.35,
         contrast: 2.3,
         dither: "bayer8",
-        edges: { ...every("torn"), left: "none" },
+    });
+    lab = edit(open(lab, "edge", "torn"), "edge", {
+        edges: { ...every("burnt"), left: "none" },
+        edgeDepth: 11,
         outline: true,
     });
-    lab = saveFrame(openFrame(lab, "Wren & Nyx 7"), "Zoë’s “cog” – 50%");
-    lab = {
-        ...lab,
-        tab: "frames",
-        seed: "Ünder-hive & z",
-        parts: { header: "hazard-stripes", body: "Sump grime", button: "" },
-    };
+    lab = save(lab, "edge", "Half burnt");
+    lab = edit(open(lab, "frame", "Wren & Nyx 7"), "frame", {
+        texture: "Sump grime",
+    });
+    lab = save(lab, "frame", "Zoë’s “cog” – 50%");
+    lab = open(lab, "frame", "Wren & Nyx 9");
+    lab = assign(lab, "header", "texture", "Sump grime");
+    lab = assign(lab, "panel", "edge", "Half burnt");
+    lab = assign(lab, "divider", "frame", "Zoë’s “cog” – 50%");
+    lab = { ...lab, tab: "library", seed: "Ünder-hive & z", edgeOn: "rust" };
+
     const link = toLink(lab);
     expect(link).toMatch(/^[a-zA-Z0-9-]+$/);
     expect(fromLink(`https://example.com/lab?x=1#${link}`)).toEqual(lab);
 });
 
-it("restores every supplied texture and frame, and invented frames", () => {
-    for (const name of recipeNames) {
-        const lab = openTexture(newLab, name);
-        expect(fromLink(toLink(lab))).toEqual(lab);
-        expect(textureChanged(lab)).toBe(false);
-    }
-    const invented = Array.from({ length: 40 }, (_, i) => `Wren ${i}`);
-    for (const name of [...frameNames, ...invented]) {
-        const lab = openFrame(newLab, name);
-        expect(fromLink(toLink(lab))).toEqual(lab);
-        expect(frameChanged(lab)).toBe(false);
-    }
-    expect(invent("Wren 3")).toEqual(invent("Wren 3"));
+it("restores every supplied preset without calling it changed", () => {
+    for (const kind of kinds)
+        for (const name of Object.keys(supplied[kind])) {
+            const lab = open(newLab, kind, name);
+            expect(fromLink(toLink(lab))).toEqual(lab);
+            expect(isChanged(lab, kind)).toBe(false);
+        }
 });
 
 it("ignores links and settings the lab cannot produce", () => {
     expect(fromLink("")).toBeUndefined();
     expect(fromLink("#costs-emea")).toBeUndefined();
-    expect(fromLink("lab1-0-Wren")).toBeUndefined();
-    const link = toLink(openTexture(newLab, unsaved)).split("-");
-    // Pixel size 0, an unknown dither and an unknown setting.
-    link[7] = "0200l0zz00";
-    expect(fromLink(link.join("-"))!.texture.value.recipe).toEqual(plain);
+    expect(fromLink("lab2-0-Wren")).toBeUndefined();
+    const link = toLink(open(newLab, "texture", scratch)).split("-");
+    // A library reference to nothing, then pixel size 0 and unknown settings.
+    link[3] = `zz${link[3].slice(2)}`;
+    link[6] = "0200l0zz00";
+    const lab = fromLink(link.join("-"))!;
+    expect(lab.library.page.texture).toBe(none);
+    expect(lab.drafts.texture.value.recipe).toEqual(plain);
 });
 
-it("shows unsaved changes wherever the texture is used, and keeps them on saving", () => {
-    const changed = edit(newLab, { chips: 0.6 });
-    expect(textureFor(changed, "grime")!.recipe.chips).toBe(0.6);
-    expect(own.parts).toEqual({
-        header: "hazard-stripes",
-        body: "Sump grime",
-        button: "Sump grime",
-    });
-    expect(own.frame.value.texture).toBe("Sump grime");
-    expect(textureChanged(own)).toBe(false);
-    expect(textureFor(own, "grime")!.recipe).toEqual(recipes.grime);
-});
-
-it("saves a frame with its texture and brings both back", () => {
-    let lab = saveFrame(own, "Sump hatch");
-    lab = {
-        ...lab,
-        frame: {
-            ...lab.frame,
-            value: { ...lab.frame.value, texture: "rust" },
-        },
-    };
-    expect(frameChanged(lab)).toBe(true);
-    expect(openFrame(lab, "Sump hatch").frame.value.texture).toBe("Sump grime");
+it("keeps changes out of the library until the preset is updated", () => {
+    const used = assign(own, "body", "texture", "Sump grime");
+    const changed = texture(used, { chips: 0.9 });
+    expect(isChanged(changed, "texture")).toBe(true);
+    const chips = (lab: Lab) =>
+        presetFor(lab, "texture", lab.library.body.texture)!.recipe.chips;
+    expect(chips(changed)).toBe(0.6);
+    expect(chips(save(changed, "texture", "Sump grime"))).toBe(0.9);
 });
 
 it("clears a deleted texture from everything that used it", () => {
-    const lab = deleteTexture(saveFrame(own, "Sump hatch"), "Sump grime");
-    expect(lab.textures).toEqual([]);
-    expect(lab.parts.body).toBe(none);
-    expect(lab.frames[0].value.texture).toBe(none);
-    expect(lab.texture.from).toBe("grime");
+    let lab = assign(own, "body", "texture", "Sump grime");
+    lab = save(
+        edit(lab, "frame", { texture: "Sump grime" }),
+        "frame",
+        "Sump hatch",
+    );
+    lab = remove(lab, "texture", "Sump grime");
+    expect(names(lab, "texture")).toEqual([]);
+    expect(lab.library.body.texture).toBe(none);
+    expect(lab.presets.frame[0].value.texture).toBe(none);
+    expect(lab.drafts.texture.from).toBe("grime");
 });
 
 it("keeps both presets when a link reuses a name", () => {
-    const other = saveFrame(
-        saveTexture(edit(newLab, { chips: 0.9 }), "Sump grime"),
+    let other = save(texture(newLab, { chips: 0.9 }), "texture", "Sump grime");
+    other = save(
+        edit(other, "frame", { texture: "Sump grime" }),
+        "frame",
         "Sump hatch",
     );
     const lab = mergePresets(own, other);
-    expect(lab.textures.map(({ name }) => name)).toEqual([
-        "Sump grime",
-        "Sump grime 2",
-    ]);
-    expect(lab.textures[0]).toEqual(own.textures[0]);
-    expect(lab.frames[0].value.texture).toBe("Sump grime 2");
+    expect(names(lab, "texture")).toEqual(["Sump grime", "Sump grime 2"]);
+    expect(lab.presets.texture[0]).toEqual(own.presets.texture[0]);
+    expect(lab.presets.frame[0].value.texture).toBe("Sump grime 2");
     expect(mergePresets(own, own)).toBe(own);
     // Opening the same link again adds nothing.
-    expect(mergePresets(own, lab).textures).toHaveLength(2);
+    expect(names(mergePresets(own, lab), "texture")).toHaveLength(2);
 
     const newest = mergePresets(own, other, true);
-    expect(newest.textures).toEqual(other.textures);
+    expect(newest.presets.texture).toEqual(other.presets.texture);
 });
 
-it("refuses names that are already used", () => {
-    expect(nameProblem(own.textures, "sump GRIME ")).not.toBe("");
-    expect(nameProblem([], "Hazard stripes")).not.toBe("");
-    expect(nameProblem([], "None")).not.toBe("");
-    expect(nameProblem(own.textures, "Sump rust")).toBe("");
+it("refuses names already used by the same kind of preset", () => {
+    expect(nameProblem(own, "texture", "sump GRIME ")).not.toBe("");
+    expect(nameProblem(own, "texture", "Hazard stripes")).not.toBe("");
+    expect(nameProblem(own, "edge", "None")).not.toBe("");
+    expect(nameProblem(own, "edge", "Sump grime")).toBe("");
+});
+
+it("opens links from before edges were presets", () => {
+    const frame = "f10b20630940965k70w901b0pf02";
+    const lab = fromLink(
+        `lab1-1-Wren-Sumpz20z26z20ash-tornz2dpaper-grime-Sumpz20z26z20ash-051y-Ashz20cog-${frame}-Sumpz20z26z20ash-2-Sumpz20z26z20ash-051y-Rags-151yo02p02q02r02-Ashz20cog-${frame}-Sumpz20z26z20ash`,
+    )!;
+    expect(lab.tab).toBe("frames");
+    expect(names(lab, "texture")).toEqual(["Sump & ash", "Rags"]);
+    expect(lab.presets.texture[1].value.recipe.edges).toEqual(every("none"));
+    expect(names(lab, "edge")).toEqual(["Rags"]);
+    expect(lab.presets.edge[0].value.edges).toEqual(every("torn"));
+    expect(lab.presets.frame[0].value.texture).toBe("Sump & ash");
+    expect(lab.library.header.texture).toBe("Sump & ash");
+    expect(lab.library.body).toEqual({
+        texture: "paper",
+        edge: "torn",
+        frame: none,
+    });
+    expect(lab.drafts.frame.from).toBe("Ash cog");
+    for (const kind of kinds) expect(isChanged(lab, kind)).toBe(false);
+    expect(fromLink(toLink(lab))).toEqual(lab);
 });
 
 it("copies only what differs from the plain recipe", () => {

@@ -2,16 +2,18 @@
 
 `n26/frontend/pixel-texture/` draws pixel art textures and cut edges from a
 seed. The same seed, recipe and size give the same pixels in every browser.
-Staff can try every setting in the Texture lab at `/n26/design/textures/`. It
-has one tab for textures and one for frames.
+Staff can try every setting in the Texture lab at `/n26/design/textures/`.
 
-- Save any texture or frame as a named preset. A frame preset keeps its texture.
-- Choose a texture for the card header, the card body and buttons.
-- Choose **Copy link** to share everything on the page, including your presets.
-  Opening a link adds its presets to yours.
+- **Textures**, **Edges** and **Frames and motifs** each make one kind of
+  preset. A frame preset keeps the texture in its opening.
+- **UI library** chooses a saved preset for buttons, card headers, card bodies
+  and other parts of the app, and shows them together.
+- **Copy link** shares everything on the page, including your presets. Opening a
+  link adds its presets to yours.
 
 Presets live in the browser and in links, not in the database. To use one in the
-app, choose **Copy recipe** and add it to the code.
+app, choose **Copy recipe** and add it to the code. In code, a recipe holds both
+the texture and its edges, so join the two copied recipes.
 
 No player page uses it yet.
 

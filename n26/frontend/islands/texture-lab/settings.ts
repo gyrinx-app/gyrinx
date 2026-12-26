@@ -3,12 +3,10 @@ import {
     frames,
     plain,
     plainFrame,
-    recipes,
     type EdgeStyle,
     type FrameName,
     type FrameRecipe,
     type Recipe,
-    type RecipeName,
     type Side,
 } from "../../pixel-texture";
 
@@ -57,7 +55,7 @@ export const ranges = {
 export type Amount = keyof typeof ranges;
 
 /** The settings as code, holding only what differs from the plain recipe. */
-export function toCode(recipe: Recipe): string {
+export function toCode(recipe: Partial<Recipe>): string {
     const changes = Object.fromEntries(
         Object.entries(recipe).filter(
             ([key, value]) =>
@@ -106,7 +104,6 @@ export const frameRanges = {
 } satisfies Partial<Record<keyof FrameRecipe, [number, number, number]>>;
 export type FrameAmount = keyof typeof frameRanges;
 
-export const recipeNames = Object.keys(recipes) as RecipeName[];
 export const frameNames = Object.keys(frames) as FrameName[];
 
 type Range = readonly [least: number, most: number, step: number];
@@ -176,6 +173,12 @@ const frameFields: Field[] = [
     flag("backing"),
 ];
 
+const edgeFields: Field[] = [
+    ...edgeSides.map((key): Field => ({ key, options: edgeStyles })),
+    ...numbers(ranges, ["edgeDepth", "edgeScale", "shadow"]),
+    flag("outline"),
+];
+
 type Flat = Record<string, string | number | boolean>;
 
 /** Write each setting that differs from `base` as three letters or digits. */
@@ -217,6 +220,24 @@ function unpack(fields: Field[], code: string, base: Flat): Flat {
     return value;
 }
 
+/** The part of a recipe that shapes the sides of an element. */
+export type EdgeValue = Pick<
+    Recipe,
+    "edges" | "edgeDepth" | "edgeScale" | "shadow" | "outline"
+>;
+export const edgeOf = (recipe: Recipe): EdgeValue => ({
+    edges: recipe.edges,
+    edgeDepth: recipe.edgeDepth,
+    edgeScale: recipe.edgeScale,
+    shadow: recipe.shadow,
+    outline: recipe.outline,
+});
+/** Give a texture an edge, or take its own edge away. */
+export const withEdge = (recipe: Recipe, edge = edgeOf(plain)): Recipe => ({
+    ...recipe,
+    ...edge,
+});
+
 const flatten = ({ edges, ...rest }: Recipe): Flat => ({ ...rest, ...edges });
 const plainTexture = flatten(plain);
 
@@ -229,6 +250,16 @@ export function unpackTexture(code: string): Recipe {
         plainTexture,
     );
     return { ...rest, edges: { top, right, bottom, left } } as Recipe;
+}
+export const packEdge = (edge: EdgeValue) =>
+    pack(edgeFields, flatten(withEdge(plain, edge)), plainTexture);
+export function unpackEdge(code: string): EdgeValue {
+    const { top, right, bottom, left, ...rest } = unpack(
+        edgeFields,
+        code,
+        plainTexture,
+    );
+    return edgeOf({ ...rest, edges: { top, right, bottom, left } } as Recipe);
 }
 export const packFrame = (recipe: FrameRecipe) =>
     pack(frameFields, recipe, plainFrame);

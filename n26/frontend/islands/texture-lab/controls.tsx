@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import {
     Button,
     Field,
+    InlineGroup,
     Input,
     NativeSelect,
     SectionHeading,
@@ -86,17 +87,23 @@ export function Choice<T extends string>({
 
 export function Section({
     heading,
+    badge,
     lead,
     children,
 }: {
     heading: string;
+    /** A short state shown beside the heading. */
+    badge?: ReactNode;
     lead: string;
     children: ReactNode;
 }) {
     return (
         <Stack as="section">
             <div>
-                <SectionHeading level={2}>{heading}</SectionHeading>
+                <InlineGroup>
+                    <SectionHeading level={2}>{heading}</SectionHeading>
+                    {badge}
+                </InlineGroup>
                 <Text variant="caption">{lead}</Text>
             </div>
             {children}
@@ -107,6 +114,7 @@ export function Section({
 /** The chosen item, with its controls beside it and examples of it below. */
 export function Editor({
     heading,
+    badge,
     lead,
     actions,
     preview,
@@ -114,20 +122,21 @@ export function Editor({
     children,
 }: {
     heading: string;
+    badge?: ReactNode;
     lead: string;
-    actions: ReactNode;
+    actions?: ReactNode;
     preview: ReactNode;
     controls: ReactNode;
-    children: ReactNode;
+    children?: ReactNode;
 }) {
     return (
-        <Section heading={heading} lead={lead}>
+        <Section {...{ heading, badge, lead }}>
             {actions}
             <div className="n26-lab-editor">
                 <div className="n26-lab-columns">
                     <div>{preview}</div>
                     <Stack spacing="generous">{controls}</Stack>
-                    <Stack spacing="page">{children}</Stack>
+                    {children && <Stack spacing="page">{children}</Stack>}
                 </div>
             </div>
         </Section>

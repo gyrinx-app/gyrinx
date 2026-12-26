@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { fromLink, newLab, toLink } from "./lab";
 import { TextureLab } from "./TextureLab";
@@ -19,29 +19,45 @@ const press = (name: string) =>
     fireEvent.click(screen.getByRole("button", { name }));
 const link = () =>
     screen.getByLabelText<HTMLInputElement>("Shareable link").value;
-const choice = (label: string) =>
-    screen.getByLabelText<HTMLSelectElement>(label);
+const shown = (text: string) =>
+    within(screen.getByRole("tabpanel")).getByText(text);
+// Every tab has these fields. Only those on the open tab have a role.
+const choice = (name: string) =>
+    screen.getByRole<HTMLSelectElement>("combobox", { name });
+const choose = (name: string, value: string) =>
+    fireEvent.change(choice(name), { target: { value } });
+const tab = (name: string) =>
+    fireEvent.click(screen.getByRole("tab", { name }));
 function saveAs(name: string) {
-    // Both tabs have this field. Only the open one is reachable by its role.
     fireEvent.change(
-        screen.getByRole("textbox", { name: "Save as a new preset" }),
+        screen.getByRole("textbox", { name: /^(Name this|Save as another)/ }),
         { target: { value: name } },
     );
     press("Save preset");
 }
 
-it("makes a texture from scratch, uses it in a frame and shares both", () => {
+it("makes a preset of each kind, uses them in the library and shares it all", () => {
     const { unmount } = render(<TextureLab fighters={[]} />);
-    press("New texture");
-    fireEvent.change(choice("Ink"), { target: { value: "rust" } });
-    fireEvent.change(choice("Card header"), { target: { value: "" } });
+    press("Start from scratch");
+    choose("Ink", "rust");
+    shown("Not saved yet");
     saveAs("Sump");
-    expect(choice("Card header").value).toBe("Sump");
+    shown("Saved preset");
 
-    fireEvent.click(screen.getByRole("tab", { name: "Frames and motifs" }));
+    tab("Edges");
+    press("Burnt");
+    saveAs("Sump edge");
+
+    tab("Frames and motifs");
     press("Cog");
-    fireEvent.change(choice("Texture"), { target: { value: "Sump" } });
+    choose("Texture", "Sump");
     saveAs("Sump cog");
+
+    tab("UI library");
+    choose("Card body texture", "Sump");
+    choose("Card body edge", "Sump edge");
+    choose("Panel frame", "Sump cog");
+    expect(choice("Panel texture").disabled).toBe(true);
     const shared = link();
     unmount();
 
@@ -49,10 +65,28 @@ it("makes a texture from scratch, uses it in a frame and shares both", () => {
     localStorage.clear();
     window.history.replaceState(null, "", shared);
     render(<TextureLab fighters={[]} />);
-    screen.getByRole("heading", { name: "Edit Sump cog" });
-    expect(choice("Texture").value).toBe("Sump");
+    expect(choice("Card body texture").value).toBe("Sump");
+    expect(choice("Card body edge").value).toBe("Sump edge");
+    expect(choice("Panel frame").value).toBe("Sump cog");
     expect(link()).toBe(shared);
-    expect(fromLink(shared)!.textures[0].value.recipe.ink).toBe("rust");
+    expect(fromLink(shared)!.presets.texture[0].value.recipe.ink).toBe("rust");
+});
+
+it("says when the library shows an older version of a preset", () => {
+    render(<TextureLab fighters={[]} />);
+    saveAs("Mine");
+    tab("UI library");
+    choose("Card body texture", "Mine");
+    tab("Textures");
+    choose("Ink", "rust");
+    shown("Unsaved changes");
+
+    tab("UI library");
+    screen.getByText(/^Mine has unsaved changes/);
+    press("Go to texture");
+    press("Update preset");
+    tab("UI library");
+    expect(screen.queryByText(/has unsaved changes/)).toBeNull();
 });
 
 it("offers back a deleted preset", () => {
@@ -76,7 +110,7 @@ it("remembers presets in this browser and keeps them when a link opens", () => {
     window.history.replaceState(null, "", `/#${toLink(newLab)}`);
     render(<TextureLab fighters={[]} address="https://example.com/lab" />);
     screen.getByRole("button", { name: "Mine" });
-    expect(link()).toMatch(/^https:\/\/example\.com\/lab#lab1-/);
+    expect(link()).toMatch(/^https:\/\/example\.com\/lab#lab2-/);
 });
 
 it("opens a link pasted into the field", () => {

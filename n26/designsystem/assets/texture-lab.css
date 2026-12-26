@@ -107,7 +107,10 @@
     }
 }
 .n26-texture-button {
-    --n26-texture-sheet: var(--color-accent);
+    --n26-texture-sheet: var(--color-surface);
+    &.n26-button-primary {
+        --n26-texture-sheet: var(--color-accent);
+    }
     &[data-shaped-sample] {
         background: none;
         border-color: transparent;
@@ -143,4 +146,18 @@
 }
 .n26-frame-panel {
     padding: calc(var(--frame-inset) + 0.75rem);
+}
+.n26-frame-figure {
+    display: grid;
+    place-items: center;
+    width: 10rem;
+    aspect-ratio: 1;
+}
+.n26-library-page {
+    padding: 1.5rem;
+    border: 1px solid var(--color-box-border);
+    background: var(--lab-surface);
+    &[data-plain] {
+        background: var(--color-bg);
+    }
 }

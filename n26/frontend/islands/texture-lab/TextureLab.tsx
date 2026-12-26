@@ -10,6 +10,7 @@ import {
     type Member,
 } from "../../ui";
 import { useCopy } from "./controls";
+import { EdgeTab } from "./EdgeTab";
 import { FrameTab } from "./FrameTab";
 import {
     fromLink,
@@ -19,6 +20,7 @@ import {
     type Lab,
     type Tab,
 } from "./lab";
+import { LibraryTab } from "./LibraryTab";
 import { TextureTab } from "./TextureTab";
 
 export type TextureLabProps = {
@@ -106,7 +108,7 @@ export function TextureLab({ fighters, address }: TextureLabProps) {
                 <Field
                     label="Seed"
                     htmlFor="texture-seed"
-                    description="Both tabs use this seed. Enter any text, such as a fighter ID."
+                    description="Every tab uses this seed. Enter any text, such as a fighter ID."
                 >
                     <InlineGroup>
                         <Input
@@ -189,11 +191,31 @@ export function TextureLab({ fighters, address }: TextureLabProps) {
                             ),
                         },
                         {
+                            id: "edges",
+                            label: "Edges",
+                            content: (
+                                <div className="pt-4">
+                                    <EdgeTab {...{ lab, change, fighters }} />
+                                </div>
+                            ),
+                        },
+                        {
                             id: "frames",
                             label: "Frames and motifs",
                             content: (
                                 <div className="pt-4">
                                     <FrameTab {...{ lab, change }} />
+                                </div>
+                            ),
+                        },
+                        {
+                            id: "library",
+                            label: "UI library",
+                            content: (
+                                <div className="pt-4">
+                                    <LibraryTab
+                                        {...{ lab, change, fighters }}
+                                    />
                                 </div>
                             ),
                         },
