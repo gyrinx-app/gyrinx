@@ -34,6 +34,12 @@ class ProfileType(Content):
     """
 
     family = Family.FOUNDATION
+    modifiers = models.ManyToManyField(
+        "library.Modifier",
+        blank=True,
+        related_name="library_profiletype_set",
+        help_text="Applies to every model whose primary profile has this type.",
+    )
 
     name = models.CharField(
         max_length=200,

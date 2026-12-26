@@ -1,19 +1,3 @@
-"""Fill missing campaign types, owned packs, additions and membership carriers.
-
-Use the Territory campaign type for campaigns without one. Create missing
-packs and additions using founding's naming rules. Give open memberships
-their missing shared-type and additions carriers, including built-ins and
-counter opening values.
-
-Accept historical model classes for migrations. Write the free gang-hosted
-assignment shape directly: roots, zero-valued ledger entry, campaign-linked
-grant event and member provenance. These writes move no credits or rating.
-
-Do not run stored effects, create free weapon profiles, or recursively
-materialise nested built-ins. Report omitted extra ammunition and nested grants instead of attempting them. The standard Territory type
-requires none of these shapes. Existing objects remain unchanged on rerun.
-"""
-
 from uuid import uuid4
 
 from django.conf import settings
@@ -26,13 +10,10 @@ from n26.library.core_campaign import (
 )
 from n26.library.models.defaults import DEFAULT_ASSIGNABLE_FIELDS
 
-#: ``LedgerEvent.Kind.GRANTED``, by value: the history's word for a thing
-#: that arrived because something else brought it.
 GRANTED = "granted"
 
 
 def give_campaigns_their_packs(apps):
-    """Create missing founding and joining structures and return a creation report."""
     lines = []
     Campaign = apps.get_model("n26", "Campaign")
     CampaignMembership = apps.get_model("n26", "CampaignMembership")
@@ -88,7 +69,6 @@ def give_campaigns_their_packs(apps):
 
 
 def _core_type(apps):
-    """Find or create the standard Territory type, recognising its stored alias."""
     CampaignType = apps.get_model("library", "CampaignType")
 
     def find():
@@ -108,7 +88,6 @@ def _core_type(apps):
 
 
 def _carry(apps, membership, campaign_type, batch, lines):
-    """Create a campaign type carrier and supported built-ins for a gang."""
     Assignment = apps.get_model("n26", "Assignment")
     DefaultAssignment = apps.get_model("library", "DefaultAssignment")
     CounterValue = apps.get_model("n26", "CounterValue")
@@ -163,13 +142,11 @@ def _carry(apps, membership, campaign_type, batch, lines):
 
 
 def _grant(apps, membership, batch, reason, **fields):
-    """Write a free gang-hosted assignment with its entry and event using historical models."""
     Assignment = apps.get_model("n26", "Assignment")
     LedgerEntry = apps.get_model("n26", "LedgerEntry")
     LedgerEvent = apps.get_model("n26", "LedgerEvent")
 
     gang = membership.gang
-    # Historical saves cannot derive roots; set the gang root explicitly.
     assignment = Assignment.objects.create(gang=gang, gang_root=gang, **fields)
     LedgerEntry.objects.create(assignment=assignment, reason=reason)
     LedgerEvent.objects.create(
@@ -183,11 +160,9 @@ def _grant(apps, membership, batch, reason, **fields):
 
 
 def _open_counter(apps, membership, assignment, value, batch):
-    """Write an opening only when the counter journal is active."""
     try:
         CounterTracking = apps.get_model("n26", "CounterTracking")
     except LookupError:
-        # Historical states without tracking leave openings to activation.
         return
     if not CounterTracking.objects.filter(pk=1, activated_at__isnull=False).exists():
         return
@@ -205,7 +180,6 @@ def _open_counter(apps, membership, assignment, value, batch):
 
 
 def _names(member):
-    """Which assignable column this set member fills, or None."""
     for field in DEFAULT_ASSIGNABLE_FIELDS:
         if getattr(member, f"{field}_id", None) is not None:
             return field

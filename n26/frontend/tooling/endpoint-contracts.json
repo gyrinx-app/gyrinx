@@ -345,6 +345,18 @@
     "django_test": "n26/tests/test_gang_sheet_changes.py::test_ransom_errors_and_the_saved_transfer",
     "react_test": "n26/frontend/islands/gang-sheet/GangSheet.test.tsx::keeps the payee after a rejected amount and refreshes credits in place"
   },
+  "Gang sheet / Arrange cards": {
+    "page": "n26-gang",
+    "mount": "n26/core/templates/n26/includes/gang_sheet_content.html#gang-sheet",
+    "endpoint": "n26-arrange-cards#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/gang-sheet/CardManager.tsx#CardManager form Dialog inline",
+      "n26/frontend/islands/gang-sheet/CardManager.tsx#CardManager useWorkflowForm"
+    ],
+    "django_test": "n26/tests/test_card_manager.py::test_save_card_order",
+    "react_test": "n26/frontend/islands/gang-sheet/GangSheet.test.tsx::moves selected cards and reloads the saved order"
+  },
   "Gang sheet / Clean House": {
     "page": "n26-gang",
     "mount": "n26/core/templates/n26/includes/gang_sheet_content.html#gang-sheet",

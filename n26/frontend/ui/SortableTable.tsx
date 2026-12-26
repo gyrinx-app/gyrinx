@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import cotton from "../generated/cotton.json";
-import { ColorSwatch, Icon, NativeSelect, Table } from "./index";
+import { ColorName, Icon, NativeSelect, Table } from "./index";
 
 export type TableView = { sort: string; group: string };
 export type TableColumn = {
@@ -241,10 +241,10 @@ export function SortableTable<Row>({
                                                         : undefined
                                                 }
                                             >
-                                                <ColorSwatch
+                                                <ColorName
+                                                    name={group.label}
                                                     color={group.colour ?? ""}
-                                                />
-                                                {group.label}{" "}
+                                                />{" "}
                                                 {group.countLabel && (
                                                     <span
                                                         className={

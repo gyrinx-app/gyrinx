@@ -2729,6 +2729,8 @@ def recipes():
                 "ellipsis",
                 "history",
                 "grip-vertical",
+                "eye",
+                "eye-off",
                 "info",
                 "check",
                 "check-check",

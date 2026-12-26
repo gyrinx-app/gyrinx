@@ -2,6 +2,7 @@
 export {
     ReorderScope,
     ReorderItem,
+    ReorderRowTarget,
     ReorderDropLine,
     type ReorderSource,
     type ReorderDestination,
