@@ -111,32 +111,39 @@ it("groups a selection by profile and releases unselected members", () => {
     expect(next.order).toEqual(["a", "e", "b", "c", "d"]);
 });
 
-it.each(["pet", "owner"])(
-    "keeps the pair together when only the %s is dead",
-    (dead) => {
-        const ids =
-            dead === "pet"
-                ? ["owner", "other", "pet"]
-                : ["pet", "other", "owner"];
-        const sheet = {
-            layout: { roots: { pet: "owner", owner: "owner", other: "other" } },
-            members: ids.map((id) => ({
-                card: {
-                    stored: { id, status: id === dead ? "dead" : "active" },
-                },
-            })),
-        } as unknown as Sheet;
-        expect(
-            runs(sheet).flatMap((row) =>
-                row.members.map((m) => m.card.stored.id),
-            ),
-        ).toEqual(
-            dead === "pet"
-                ? ["owner", "pet", "other"]
-                : ["other", "owner", "pet"],
-        );
-    },
-);
+it("moves a dead pet into the dead section instead of leaving it beside its owner", () => {
+    const sheet = {
+        layout: { roots: { pet: "owner", owner: "owner", other: "other" } },
+        members: ["owner", "other", "pet"].map((id) => ({
+            card: {
+                stored: { id, status: id === "pet" ? "dead" : "active" },
+            },
+        })),
+    } as unknown as Sheet;
+    expect(
+        runs(sheet).map((row) => [
+            row.dead,
+            row.members.map((m) => m.card.stored.id),
+        ]),
+    ).toEqual([
+        [false, ["owner", "other"]],
+        [true, ["pet"]],
+    ]);
+});
+
+it("keeps a living pet beside its dead owner", () => {
+    const sheet = {
+        layout: { roots: { pet: "owner", owner: "owner", other: "other" } },
+        members: ["pet", "other", "owner"].map((id) => ({
+            card: {
+                stored: { id, status: id === "owner" ? "dead" : "active" },
+            },
+        })),
+    } as unknown as Sheet;
+    expect(
+        runs(sheet).flatMap((row) => row.members.map((m) => m.card.stored.id)),
+    ).toEqual(["other", "owner", "pet"]);
+});
 
 it("keeps attached cards inside a group and skips hidden groups", () => {
     const sheet = {

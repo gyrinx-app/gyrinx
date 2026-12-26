@@ -652,6 +652,31 @@ it("updates available card actions for mixed selections and resets only the draf
     expect(request).not.toHaveBeenCalled();
 });
 
+it("moves a dead pet under Dead/Destroyed", () => {
+    const initial = oneCardGroup();
+    initial.members.push(people("dead", "Dead", "pet", "Fang"));
+    initial.layout!.roots.pet = "ash";
+    render(<GangSheet initial={initial} />);
+    expect(
+        screen
+            .getAllByRole("region")
+            .map((row) => row.getAttribute("aria-label"))
+            .filter((label) => label?.endsWith(" model card")),
+    ).toEqual(["Vex model card", "Ash model card", "Fang model card"]);
+    const heading = screen.getByRole("heading", { name: "Dead/Destroyed" });
+    const fang = screen.getByRole("region", { name: "Fang model card" });
+    expect(
+        heading.compareDocumentPosition(fang) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+        screen
+            .getByRole("region", { name: "Ash model card" })
+            .compareDocumentPosition(heading) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+});
+
 it("keeps a pet beside its owner on the roster and out of Manage cards", async () => {
     const user = userEvent.setup();
     const initial = oneCardGroup();
