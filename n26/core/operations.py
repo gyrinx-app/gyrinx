@@ -499,6 +499,12 @@ class Operation:
             self._miniatures[miniature.pk] = miniature
 
     @cached_property
+    def _xp_restricted(self):
+        from n26.core.hire_policy import xp_restricted_ids
+
+        return xp_restricted_ids(self.gang)
+
+    @cached_property
     def counter_tracking_active(self) -> bool:
         from n26.core.counter_tracking import is_active
 
@@ -611,6 +617,8 @@ class Operation:
         )
         self.touched(assignment.miniature_root)
         self.written.add(str(assignment.pk))
+        if assignment.pickable_id:
+            self.__dict__.pop("_xp_restricted", None)
         # Removal assignments must not trigger acquisition effects.
         if not removes:
             self._run_stored_effects(assignment, assignable)
@@ -1769,6 +1777,8 @@ class Operation:
         for target in [assignment, *subtree(assignment)]:
             if target.archived:
                 continue
+            if target.pickable_id:
+                self.__dict__.pop("_xp_restricted", None)
             self._close_hire_time_tp_for(target)
             self.touched(target.miniature_root)
             target.archived = True
@@ -1819,6 +1829,8 @@ class Operation:
             return None
         rows, _ = refund_of(assignment)
         for target in rows:
+            if target.pickable_id:
+                self.__dict__.pop("_xp_restricted", None)
             self._close_hire_time_tp_for(target)
             self.touched(target.miniature_root)
             target.archived = True
@@ -2374,12 +2386,12 @@ class Operation:
         ProfileRole.objects.create(assignment=membership, role=ProfileRole.Role.PRIMARY)
         self.touched(miniature)
         self._record_options(membership, taken)
-        self.reconcile_defaults(membership)
         if role is not None:
             # Keep the role on this hire even if the same profile is also
             # available for ordinary recruitment.
             anchor = self.assign(role.slot, miniature=miniature, caused_by=membership)
             self.choose(anchor, role.pick, slot=role.slot, rating=0)
+        self.reconcile_defaults(membership)
         from n26.core.allowances import grant_recruitment_allowances
 
         grant_recruitment_allowances(self, miniature)
@@ -3468,6 +3480,16 @@ class Operation:
         ``change`` is signed. ``note`` supplies the reason for the adjustment.
         """
         from n26.core.models import CounterValue, LedgerEvent
+        from n26.library.standard_content import XP_COUNTER
+
+        if (
+            change > 0
+            and not event_fields.get("reversal_of")
+            and assignment.miniature_root_id
+            and assignment.counter.name.casefold() == XP_COUNTER.casefold()
+            and str(assignment.miniature_root_id) in self._xp_restricted
+        ):
+            raise Refusal("This model cannot earn XP in this role.")
 
         try:
             held = CounterValue.objects.get(assignment=assignment)

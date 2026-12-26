@@ -210,3 +210,172 @@ def test_a_builtin_choice_does_not_make_the_model_a_delegate(
         visitor = op.hire(guard, "Visitor", role=role, paid=0)
     assert Assignment.objects.filter(miniature=regular, pickable=role.pick).exists()
     assert protected_model_ids(gang) == {str(visitor.pk)}
+
+
+@pytest.mark.usefixtures("policies", "counter_tracking")
+def test_role_blocks_earned_xp_even_with_a_profile_counter(
+    gang, guard, role, make_statline
+):
+    from uuid import uuid4
+
+    from n26.core.model_card_commands import tally_step
+    from n26.core.post_battle import preview_report, start_report
+
+    make_statline(guard)
+    xp = a.create_counter("XP")
+    a.add_built_in(guard, xp)
+    a.hire_policy(role.pick, prevent_xp=True)
+    with operation(gang, actor=gang.owner) as op:
+        visitor = op.hire(guard, "Visitor", paid=0, role=role)
+        regular = op.hire(guard, "Regular")
+    report = start_report(gang, actor=gang.owner, request_key=uuid4())
+    payload = {
+        "participation_confirmed": True,
+        "models": [
+            {"id": str(model.pk), "participated": True, "xp": 2}
+            for model in (visitor, regular)
+        ],
+    }
+    plan = preview_report(report, actor=gang.owner, payload=payload)
+    results = {result.id: result for result in plan.models}
+    assert not results[str(visitor.pk)].xp_available
+    assert results[str(regular.pk)].xp_available
+    assert not plan.valid
+    payload["models"][0]["xp"] = 0
+    assert preview_report(report, actor=gang.owner, payload=payload).valid
+    for model in (visitor, regular):
+        held = Assignment.objects.get(miniature=model, counter=xp)
+        outcome = tally_step(gang, gang.owner, str(held.pk), {"change": "1"})
+        assert bool(outcome.refused) == (model == visitor)
+    assert_reconciled(gang)
+
+
+@pytest.mark.usefixtures("policies", "counter_tracking")
+@pytest.mark.parametrize("prior", ["award", "loss", "gain"])
+def test_a_new_restriction_still_allows_reversing_prior_xp(
+    gang, guard, role, make_statline, prior
+):
+    from uuid import uuid4
+
+    from n26.core.post_battle import (
+        apply_report,
+        preview_report,
+        save_draft,
+        start_correction,
+        start_report,
+    )
+
+    make_statline(guard)
+    xp = a.create_counter("XP")
+    a.add_built_in(guard, xp, amount=3)
+    kind = a.create_slot_type("XP result", is_lasting_effect=True)
+    picks = {
+        name: a.create_pickable(
+            name,
+            kind,
+            effects=[(a.targets_model(), a.op_changes_counter(xp, mode, amount))],
+        )
+        for name, mode, amount in [
+            ("loss", "subtract", 1),
+            ("gain", "add", 2),
+            ("replacement", "add", 1),
+        ]
+    }
+    table = a.create_picklist("Results", kind, members=list(picks.values()))
+    slot = a.create_slot("Result", kind, table, min_picks=0, max_picks=10)
+    with operation(gang, actor=gang.owner) as op:
+        visitor = op.hire(guard, "Visitor", paid=0, role=role)
+        op.assign(slot, miniature=visitor)
+    report = start_report(gang, actor=gang.owner, request_key=uuid4())
+    offered = preview_report(report, actor=gang.owner).models[0].effect_slots[0]
+
+    def award(value, effect=None):
+        effects = []
+        if effect:
+            effects.append(
+                {
+                    "id": str(uuid4()),
+                    "slot": offered.key,
+                    "pick": str(picks[effect].pk),
+                    "choices": {},
+                }
+            )
+        return {
+            "participation_confirmed": True,
+            "models": [
+                {
+                    "id": str(visitor.pk),
+                    "participated": True,
+                    "xp": value,
+                    "effects": effects,
+                }
+            ],
+        }
+
+    def apply(draft, value, effect=None):
+        saved = save_draft(
+            draft,
+            actor=gang.owner,
+            generation=draft.generation,
+            revision=draft.draft_revision,
+            payload=award(value, effect),
+        )
+        preview = preview_report(saved, actor=gang.owner)
+        assert preview.valid, preview.errors
+        apply_report(
+            saved,
+            actor=gang.owner,
+            generation=saved.generation,
+            revision=saved.draft_revision,
+            submission_key=uuid4(),
+            review=preview.review,
+        )
+
+    if prior == "award":
+        apply(report, 2)
+    else:
+        apply(report, 0, prior)
+    a.hire_policy(role.pick, prevent_xp=True)
+    correction = start_correction(report, actor=gang.owner)
+    assert not preview_report(correction, actor=gang.owner, payload=award(3)).valid
+    assert not preview_report(
+        correction, actor=gang.owner, payload=award(0, "replacement")
+    ).valid
+    apply(correction, 0)
+    held = Assignment.objects.get(miniature=visitor, counter=xp)
+    assert held.counter_value.value == 3
+    gang.refresh_from_db()
+    assert_reconciled(gang)
+
+
+@pytest.mark.usefixtures("policies", "counter_tracking")
+def test_clear_picks_action_keeps_the_recruitment_role(gang, guard, role):
+    from uuid import uuid4
+
+    from n26.core.hire_policy import xp_restricted_ids
+
+    a.hire_policy(role.pick, prevent_xp=True)
+    kind = role.slot.slot_type
+    other = a.create_pickable("Temporary role", kind)
+    menu = a.create_picklist("Temporary roles", kind, members=[other])
+    slot = a.create_slot("Temporary assignment", kind, menu)
+    outcome = a.create_outcome("Clear roles", a.apply_changes(a.remove_picks(kind)))
+    action = a.create_action(
+        "Report for duty",
+        "recruitment",
+        outcomes=[outcome],
+        allowance_rule=a.recruitment_allowance_rule(),
+    )
+    a.add_built_in(guard, action)
+    with operation(gang, actor=gang.owner) as op:
+        visitor = op.hire(guard, "Visitor", role=role)
+        anchor = op.assign(slot, miniature=visitor)
+        picked = op.choose(anchor, other, slot=slot)
+        record = op.start_action(visitor, action, uuid4())
+        record = op.review_action(record, outcome=outcome)
+        op.complete_action(
+            record, revision=record.revision, review=record.review, outcome=outcome
+        )
+    picked.refresh_from_db()
+    assert picked.archived
+    assert xp_restricted_ids(gang) == {str(visitor.pk)}
