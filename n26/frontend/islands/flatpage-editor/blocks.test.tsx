@@ -64,9 +64,10 @@ it("renders the reader's headers, disclosures, slide cards and inert actions ins
     ]);
     const text = (selector: string) =>
         container.querySelector(selector)?.textContent;
-    expect(
-        text("aside.feature.hue-sky.icon-Book.striped.glow > header small"),
-    ).toBe("Gangs");
+    expect(container.querySelector(".striped, .glow")).toBeNull();
+    expect(text("aside.feature.hue-sky.icon-Book > header small")).toBe(
+        "Gangs",
+    );
     expect(text("aside.dice-roll > p")).toBe("Body");
     expect(
         [...container.querySelectorAll("aside > details > summary")].map(

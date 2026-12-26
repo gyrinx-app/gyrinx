@@ -315,12 +315,9 @@ def _feature(node, kind):
     icon = node.get("icon", "Info")
     colour = node.get("colour", "ink")
     _check(isinstance(icon, str) and icon in _ICONS and colour in GANG_COLOURS)
+    # Earlier revisions stored these flags. Accept them without emitting decoration.
     _check(all(isinstance(node.get(k, False), bool) for k in ("stripe", "glow")))
     classes = f"feature hue-{colour} icon-{icon}"
-    if node.get("stripe"):
-        classes += " striped"
-    if node.get("glow"):
-        classes += " glow"
     body = _inline(node["children"])
     extra = ""
     if kind in {"expand", "example"}:

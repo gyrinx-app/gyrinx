@@ -2,7 +2,6 @@ import { useRef, useState } from "react";
 import {
     Alert,
     Button,
-    Checkbox,
     Dialog,
     Field,
     Icon,
@@ -17,6 +16,7 @@ import { postForm } from "../../http/command";
 import {
     BlockIcon,
     type Block,
+    aliases,
     choices,
     colours,
     features,
@@ -294,25 +294,6 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
                         {select("colour", "Colour", colours)}
                         {select("icon", "Icon", Object.keys(symbols))}
                     </div>
-                    {(["stripe", "glow"] as const).map((key) => (
-                        <Field
-                            key={key}
-                            label={key === "stripe" ? "Side stripe" : "Glow"}
-                            htmlFor={"fp-" + key}
-                            variant="toggle"
-                        >
-                            <Checkbox
-                                id={"fp-" + key}
-                                checked={!!draft[key]}
-                                onChange={(event) =>
-                                    set({
-                                        ...draft,
-                                        [key]: event.target.checked,
-                                    })
-                                }
-                            />
-                        </Field>
-                    ))}
                 </>
             )}
         </Dialog>
@@ -349,8 +330,11 @@ export function Picker({
     });
     const [query, filter] = useState("");
     const [index, select] = useState(0);
+    const term = query.trim().toLowerCase();
     const matches = Object.keys(choices).filter((key) =>
-        (key + " " + choices[key]).toLowerCase().includes(query.toLowerCase()),
+        [key, choices[key], ...(aliases[key] ?? [])].some((name) =>
+            name.toLowerCase().includes(term),
+        ),
     );
     return (
         <div

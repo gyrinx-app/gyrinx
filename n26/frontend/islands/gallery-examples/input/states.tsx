@@ -1,4 +1,5 @@
-import { Input } from "../../../ui";
+import { useId } from "react";
+import { Field, Input } from "../../../ui";
 
 export default function Example() {
     return (
@@ -13,6 +14,9 @@ export default function Example() {
                 defaultValue="Look but don't type"
                 readOnly
             />
+            <Field label="Upload image" htmlFor={useId()}>
+                <Input type="file" accept="image/*" />
+            </Field>
         </>
     );
 }

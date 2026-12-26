@@ -13,8 +13,6 @@ export type Block = TElement & {
     eyebrow?: string;
     colour?: string;
     icon?: string;
-    stripe?: boolean;
-    glow?: boolean;
     detail?: string;
     items?: [string, string][];
     recipient?: string;
@@ -60,6 +58,10 @@ export const choices: Record<string, string> = {
     ol: "Numbered list",
     ...prose,
 };
+export const aliases: Record<string, string[]> = {
+    carousel: ["scroll"],
+};
+
 export const blockLabels: Record<string, string> = {
     ...choices,
     group: "Group",
@@ -201,15 +203,7 @@ function Feature({ attributes, children, element }: PlateElementProps) {
     const tone = colours.includes(node.colour ?? "") ? node.colour : "ink";
     const icon =
         node.icon && Object.hasOwn(symbols, node.icon) ? node.icon : "Info";
-    const classes = [
-        "feature",
-        "hue-" + tone,
-        "icon-" + icon,
-        node.stripe && "striped",
-        node.glow && "glow",
-    ]
-        .filter(Boolean)
-        .join(" ");
+    const classes = `feature hue-${tone} icon-${icon}`;
     return (
         <aside {...attributes} className={classes}>
             <header contentEditable={false}>

@@ -150,6 +150,8 @@ it("inserts a configured block and saves a structured document", async () => {
         expect(screen.getByRole("option", { name: label })).toBeTruthy(),
     );
     fireEvent.click(screen.getByRole("option", { name: "Information" }));
+    expect(screen.queryByLabelText("Side stripe")).toBeNull();
+    expect(screen.queryByLabelText("Glow")).toBeNull();
     fireEvent.change(screen.getByLabelText("Heading"), {
         target: { value: "Caution" },
     });
@@ -400,4 +402,14 @@ it("keeps real list paragraphs in pasted groups", () => {
             },
         ],
     });
+});
+
+it("finds the FAQ carousel by alias and keeps its usual label", () => {
+    render(<FlatpageEditor {...page} />);
+    fireEvent.click(button("Insert"));
+    const search = screen.getByRole("combobox", { name: "Find a block" });
+    fireEvent.change(search, { target: { value: " Scroll " } });
+    expect(screen.getByRole("option", { name: "FAQ carousel" })).toBeTruthy();
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(screen.getByText("FAQ carousel")).toBeTruthy();
 });

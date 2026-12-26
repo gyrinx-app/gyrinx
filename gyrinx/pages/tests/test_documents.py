@@ -126,7 +126,7 @@ def test_feature_semantics(kind, attrs, html):
     )
     result = render_body([node], {})
     assert result.startswith(
-        '<aside class="feature hue-sky icon-Book striped glow"><header><small>Help</small> <strong>&lt;Title&gt;</strong></header>'
+        '<aside class="feature hue-sky icon-Book"><header><small>Help</small> <strong>&lt;Title&gt;</strong></header>'
     )
     assert html in result
 

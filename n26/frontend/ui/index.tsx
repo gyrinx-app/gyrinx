@@ -118,6 +118,8 @@ export function Dialog({
                     : cotton.dialog.root
             }
             onCancel={(event) => {
+                // A native file picker also bubbles cancel through its form.
+                if (event.target !== event.currentTarget) return;
                 event.preventDefault();
                 if (!pending) onDismiss();
             }}
@@ -421,6 +423,9 @@ export function Field({
     );
 }
 
+const fileControl =
+    "block min-w-0 w-full cursor-pointer truncate rounded-control text-sm text-ink-600 focus-ring disabled:cursor-not-allowed disabled:opacity-50 dark:text-ink-300 file:mr-3 file:cursor-inherit file:rounded-control file:border file:border-ink-300 file:bg-ink-100 file:px-3 file:py-2 file:font-semibold file:text-ink-900 enabled:hover:file:bg-ink-200 dark:file:border-ink-600 dark:file:bg-ink-800 dark:file:text-ink-100 dark:enabled:hover:file:bg-ink-700";
+
 export function Input({
     id,
     rightAddon,
@@ -435,12 +440,18 @@ export function Input({
 }) {
     const field = useFieldControl(id, describedBy);
     const recipe = controlSize === "lg" ? cotton.inputLarge : cotton.input;
+    const control =
+        props.type === "file"
+            ? fileControl
+            : rightAddon
+              ? recipe.addonControl
+              : recipe.control;
     return (
         <div className={rightAddon ? recipe.addonRoot : recipe.root}>
             <input
                 {...props}
                 id={field.id}
-                className={`${rightAddon ? recipe.addonControl : recipe.control} ${className}`}
+                className={`${control} ${className}`}
                 aria-invalid={invalid ?? (field.errorId ? true : undefined)}
                 aria-describedby={field.describedBy}
             />

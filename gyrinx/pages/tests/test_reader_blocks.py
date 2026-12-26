@@ -48,7 +48,8 @@ def test_published_blocks_keep_their_structure_and_heading_links():
     assert [h.slug for h in page.headings] == ["first-battle"]
     reader = BeautifulSoup(page.html, "html.parser")
     assert reader.select("h2 a")[0]["href"] == "#first-battle"
-    assert len(reader.select("aside.feature.hue-sky.icon-Questions.striped.glow")) == 3
+    assert not reader.select(".striped, .glow")
+    assert len(reader.select("aside.feature.hue-sky.icon-Questions")) == 3
     assert reader.select("aside header small")[0].text == "Campaigns"
     assert reader.select("aside p strong")[0].text == "Advice"
     assert reader.select("details summary")[0].text == "More information"
