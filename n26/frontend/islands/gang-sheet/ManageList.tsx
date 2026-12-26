@@ -18,7 +18,7 @@ import {
     ReorderDropLine,
     ReorderItem,
     ReorderScope,
-    ReorderHoldTarget,
+    ReorderRowTarget,
     type ReorderMove,
 } from "../../ui/reorder";
 import {
@@ -176,15 +176,15 @@ export function ManageList({
         );
     }
     function byProfile() {
-        const next = groupByProfile(draft, chosen, (id) => {
+        const { next, replaced } = groupByProfile(draft, chosen, (id) => {
             const card = cards.get(id)!;
             // Cards omit the profile label when it matches the model name.
             return card.profileName || card.name;
         });
-        if (touched.length)
+        if (replaced.length)
             regroup({
-                groups: touched,
-                partial: !!chosen.length && touched.some((g) => !all(g.ids)),
+                groups: replaced,
+                partial: !!chosen.length && replaced.some((g) => !all(g.ids)),
                 next,
             });
         else {
@@ -205,59 +205,84 @@ export function ManageList({
         return all(ids) ? chosen : ids;
     }
     const rows = items.flatMap(({ key, group, ids }) => [
-        ...(group ? [{ id: key, name: group.name, ids, group }] : []),
-        ...ids.map((id) => ({
+        ...(group
+            ? [
+                  {
+                      id: key,
+                      name: group.name,
+                      ids,
+                      group,
+                      parent: undefined,
+                      boundary: ids[0],
+                  },
+              ]
+            : []),
+        ...ids.map((id, index) => ({
             id,
             name: cards.get(id)!.name,
             ids: [id],
             group: undefined,
+            parent: group,
+            boundary: group && index === 0 ? key : id,
         })),
     ]);
+    // The heading and its first fighter share a position in the saved
+    // order, but dropping above and below the heading has different effects.
+    const membership = new Map(
+        rows.map((row) => [row.id, row.group ?? row.parent]),
+    );
     const targets = [
-        ...order.map((id) => ({ id, label: "Before " + cards.get(id)!.name })),
+        ...rows.map(({ id, name, parent, boundary }) => ({
+            id: boundary,
+            label:
+                parent && boundary !== id
+                    ? "Into " + parent.name
+                    : "Before " + name,
+        })),
         { id: "end", label: "Last" },
-        ...order.map((id) => ({
-            id: "hold-" + id,
-            label: "Group with " + cards.get(id)!.name,
-            hold: true,
+        ...rows.map(({ id, name }) => ({
+            id: "row-" + id,
+            label: "Group with " + name,
+            pointer: membership.get(id) ? ("drop" as const) : ("hold" as const),
         })),
     ];
-    const sources = rows.map(({ id, name, ids }) => {
+    const sources = rows.map(({ id, name, boundary }) => {
         const movingIds = moving(id);
-        const rest = order.filter((key) => !movingIds.includes(key));
+        const movingGroups = new Set(
+            movingIds.map((key) => membership.get(key)),
+        );
+        const after = order[order.indexOf(movingIds[0]) + 1] ?? "end";
         return {
             id,
             label: name,
-            origin: ids[0],
-            targets: [
-                ...targets
-                    .filter(
-                        (t) =>
-                            !("hold" in t) &&
-                            !movingIds.includes(t.id) &&
-                            (movingIds.length > 1 ||
-                                t.id !==
-                                    (order[order.indexOf(movingIds[0]) + 1] ??
-                                        "end")),
-                    )
-                    .map((t) => t.id),
-                ...rest.map((key) => "hold-" + key),
-            ],
+            origin: boundary,
+            targets: targets
+                .filter((t) => {
+                    const row = "pointer" in t ? t.id.slice(4) : t.id;
+                    const parent = membership.get(row);
+                    if (parent && ("pointer" in t || row === groupKey(parent)))
+                        return !movingGroups.has(parent);
+                    if (movingIds.includes(row)) return false;
+                    return (
+                        "pointer" in t || movingIds.length > 1 || row !== after
+                    );
+                })
+                .map((t) => t.id),
         };
     });
     function relocate(itemId: string, targetId: string) {
         const ids = moving(itemId);
-        if (!targetId.startsWith("hold-")) {
+        if (!targetId.startsWith("row-")) {
             change(drop(draft, ids, targetId));
             return;
         }
-        const target = targetId.slice(5);
-        const existing = groups.find((g) => g.ids.includes(target));
-        const together = order.filter(
-            (id) =>
-                ids.includes(id) || (existing?.ids ?? [target]).includes(id),
-        );
-        edit(existing ? { ...existing, ids: together } : newGroup(together));
+        const target = targetId.slice(4);
+        const existing = membership.get(target);
+        if (existing) {
+            change(drop(draft, ids, groupKey(existing)));
+            return;
+        }
+        edit(newGroup(order.filter((id) => ids.includes(id) || id === target)));
     }
     return (
         <Stack as="fieldset" spacing="compact" disabled={disabled}>
@@ -414,29 +439,24 @@ export function ManageList({
                 onMove={({ itemId, targetId }) => relocate(itemId, targetId)}
             >
                 <div>
-                    {rows.map(({ id, name, ids, group }, index) => {
+                    {rows.map((row, index) => {
+                        const { id, name, ids, group, parent, boundary } = row;
                         const card = cards.get(id);
-                        const parent = groups.find((g) => g.ids.includes(id));
                         const checked = all(ids);
                         const masked = group?.hidden ?? hidden.includes(id);
                         const pin = group?.pin ?? pins[id];
-                        const firstChild = parent?.ids[0] === id;
                         return (
                             <ReorderItem roomy key={id} id={id}>
                                 {({ ref, handle }) => (
                                     <div
                                         className={`${group ? "bg-ink-950/5 dark:bg-ink-50/5" : ""} ${parent ? "pl-4" : ""} ${group && index > 0 ? "mt-1" : ""}`}
                                     >
-                                        {!firstChild && (
-                                            <ReorderDropLine
-                                                id={ids[0]}
-                                                align={
-                                                    index === 0
-                                                        ? "start"
-                                                        : "center"
-                                                }
-                                            />
-                                        )}
+                                        <ReorderDropLine
+                                            id={boundary}
+                                            align={
+                                                index === 0 ? "start" : "center"
+                                            }
+                                        />
                                         <div
                                             ref={ref}
                                             className="relative flex items-center gap-2 pl-1"
@@ -512,35 +532,6 @@ export function ManageList({
                                                                 : "Delete"
                                                             : card?.profileName}
                                                     </Text>
-                                                    {sheet.members
-                                                        .filter(
-                                                            ({
-                                                                card: {
-                                                                    stored,
-                                                                },
-                                                            }) =>
-                                                                stored.id !==
-                                                                    id &&
-                                                                layout.roots[
-                                                                    stored.id
-                                                                ] === id,
-                                                        )
-                                                        .map(
-                                                            ({ card: pet }) => (
-                                                                <Text
-                                                                    key={
-                                                                        pet
-                                                                            .stored
-                                                                            .id
-                                                                    }
-                                                                    as="span"
-                                                                    variant="caption"
-                                                                    className="w-full"
-                                                                >
-                                                                    + {pet.name}
-                                                                </Text>
-                                                            ),
-                                                        )}
                                                 </label>
                                             )}
                                             {pin && (
@@ -585,12 +576,10 @@ export function ManageList({
                                                     }
                                                 />
                                             )}
-                                            {!group && (
-                                                <ReorderHoldTarget
-                                                    id={"hold-" + id}
-                                                    label={"Group with " + name}
-                                                />
-                                            )}
+                                            <ReorderRowTarget
+                                                id={"row-" + id}
+                                                label={"Group with " + name}
+                                            />
                                         </div>
                                     </div>
                                 )}

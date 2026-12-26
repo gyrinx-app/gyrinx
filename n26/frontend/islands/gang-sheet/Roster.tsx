@@ -19,16 +19,31 @@ export function runs(sheet: Sheet) {
             group.ids.map((id) => [id, group] as const),
         ),
     );
-    const rows: { group?: Group; dead: boolean; members: Member[] }[] = [];
+    // The sheet supplies living and dead cards separately. An attachment
+    // follows its owner across that boundary without changing its own status.
+    const attached = new Map<string, Member[]>();
+    const owners: Member[] = [];
     for (const member of sheet.members) {
-        const { id, status } = member.card.stored;
+        const id = member.card.stored.id;
         if (hidden.has(id)) continue;
-        const group = groups.get(sheet.layout?.roots[id] ?? id);
+        const root = sheet.layout?.roots[id] ?? id;
+        if (root === id) owners.push(member);
+        else {
+            const children = attached.get(root) ?? [];
+            children.push(member);
+            attached.set(root, children);
+        }
+    }
+    const rows: { group?: Group; dead: boolean; members: Member[] }[] = [];
+    for (const member of owners) {
+        const { id, status } = member.card.stored;
+        const group = groups.get(id);
+        const members = [member, ...(attached.get(id) ?? [])];
         const dead = status === "dead";
         const last = rows.at(-1);
         if (!last || group !== last.group || dead !== last.dead)
-            rows.push({ group, dead, members: [member] });
-        else last.members.push(member);
+            rows.push({ group, dead, members });
+        else last.members.push(...members);
     }
     return rows;
 }

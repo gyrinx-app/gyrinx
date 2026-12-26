@@ -64,13 +64,70 @@ it("sorts within a group then compares first members respecting both levels of p
     ]);
 });
 
+it("returns a fighter to a one-card group without moving the group", () => {
+    const apart = drop(draft, ["b"], "end");
+    expect(apart.groups).toEqual([newGroup(["c"], "Crew")]);
+    expect(drop(apart, ["b"], "group-c")).toEqual(draft);
+});
+
+it("reuses a matching profile group for a selection or the entire roster", () => {
+    const group = {
+        ...newGroup(["c"], "Crew"),
+        colour: "red",
+        outline: false,
+        hidden: true,
+    };
+    const apart = { ...draft, groups: [group] };
+    const profile = (id: string) => (["a", "c"].includes(id) ? "Crew" : id);
+    for (const chosen of [["a"], []]) {
+        const { next: result, replaced } = groupByProfile(
+            apart,
+            chosen,
+            profile,
+        );
+        expect(replaced).toEqual([]);
+        expect(result.groups.filter((g) => g.name === "Crew")).toEqual([
+            { ...group, ids: ["c", "a"] },
+        ]);
+        expect(result.order).toEqual(["b", "c", "a", "d", "e"]);
+        expect(groupByProfile(result, chosen, profile).next).toEqual(result);
+    }
+});
+
 it("groups a selection by profile and releases unselected members", () => {
-    const next = groupByProfile(draft, ["a", "b", "e"], (id) =>
+    const { next } = groupByProfile(draft, ["a", "b", "e"], (id) =>
         id === "b" ? "Gang Queen" : "Gang Sister",
     );
     expect(next.groups.map((g) => g.ids)).toEqual([["a", "e"], ["b"]]);
     expect(next.order).toEqual(["a", "e", "b", "c", "d"]);
 });
+
+it.each(["pet", "owner"])(
+    "keeps the pair together when only the %s is dead",
+    (dead) => {
+        const ids =
+            dead === "pet"
+                ? ["owner", "other", "pet"]
+                : ["pet", "other", "owner"];
+        const sheet = {
+            layout: { roots: { pet: "owner", owner: "owner", other: "other" } },
+            members: ids.map((id) => ({
+                card: {
+                    stored: { id, status: id === dead ? "dead" : "active" },
+                },
+            })),
+        } as unknown as Sheet;
+        expect(
+            runs(sheet).flatMap((row) =>
+                row.members.map((m) => m.card.stored.id),
+            ),
+        ).toEqual(
+            dead === "pet"
+                ? ["owner", "pet", "other"]
+                : ["other", "owner", "pet"],
+        );
+    },
+);
 
 it("keeps attached cards inside a group and skips hidden groups", () => {
     const sheet = {

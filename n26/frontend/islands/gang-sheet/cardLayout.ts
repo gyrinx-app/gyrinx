@@ -78,18 +78,14 @@ export function blocks(draft: Arrangement) {
     });
 }
 
-export function ungroup(
-    draft: Arrangement,
-    selected: string[],
-    whole = false,
-): Arrangement {
+export function ungroup(draft: Arrangement, selected: string[]): Arrangement {
     const chosen = new Set(selected);
     return {
         ...draft,
         groups: draft.groups.flatMap((group) => {
             if (!group.ids.some((id) => chosen.has(id))) return [group];
             const ids = group.ids.filter((id) => !chosen.has(id));
-            return whole || ids.length < 2 ? [] : [{ ...group, ids }];
+            return ids.length < 2 ? [] : [{ ...group, ids }];
         }),
     };
 }
@@ -122,11 +118,34 @@ export function groupByProfile(
         const name = profileName(id);
         profiles.set(name, [...(profiles.get(name) ?? []), id]);
     });
-    const rest = ungroup(draft, ids, true);
-    const groups = [...profiles].map(([name, items]) =>
-        newGroup(items, name.slice(0, 60)),
-    );
-    return groups.reduce(combine, rest);
+    // A matching group keeps its position and settings. Check the full
+    // profile too, since long names can share a truncated group label.
+    const retained: Group[] = [];
+    const replaced: Group[] = [];
+    for (const group of draft.groups) {
+        const name = profileName(group.ids[0]);
+        const additions = profiles.get(name);
+        if (
+            additions &&
+            group.name === name.slice(0, 60) &&
+            group.ids.every((id) => profileName(id) === name)
+        ) {
+            retained.push({
+                ...group,
+                ids: [...new Set([...group.ids, ...additions])],
+            });
+            profiles.delete(name);
+        } else if (group.ids.some((id) => ids.includes(id))) {
+            replaced.push(group);
+        } else {
+            retained.push(group);
+        }
+    }
+    let next = canonical({ ...draft, groups: retained });
+    for (const [name, members] of profiles) {
+        next = combine(next, newGroup(members, name.slice(0, 60)));
+    }
+    return { next, replaced };
 }
 
 export type Sort = "default" | "profile" | "rating" | "name";
@@ -237,13 +256,16 @@ function regroup(draft: Arrangement, order: string[]) {
 }
 
 export function drop(draft: Arrangement, selected: string[], before: string) {
-    const parent = draft.groups.find(
-        (g) => g.ids.includes(before) && before !== g.ids[0],
-    );
+    // The gap above a heading is outside the group. The gap below
+    // it is inside, even when there is just one member.
+    const entry = draft.groups.find((g) => groupKey(g) === before);
+    const parent =
+        entry ??
+        draft.groups.find((g) => g.ids.includes(before) && before !== g.ids[0]);
     const own = draft.groups.find((g) =>
         selected.every((id) => g.ids.includes(id)),
     );
-    const order = move(draft.order, selected, before);
+    const order = move(draft.order, selected, entry?.ids[0] ?? before);
     if (own && own.ids.includes(before)) return regroup(draft, order);
     const groups = draft.groups.flatMap((group) => {
         if (group === parent)

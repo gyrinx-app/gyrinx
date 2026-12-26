@@ -147,6 +147,53 @@ def test_group_follows_visibility_and_pins(client, cards, make_profile):
     assert read(client, gang)["layout"]["order"] == [str(other.pk), a, b]
 
 
+def test_pet_follows_reordered_owner_and_is_not_managed_separately(
+    client, cards, make_profile
+):
+    from n26.tests.sandbox.actions import (
+        assign,
+        create_wargear,
+        modifier,
+        op_adds_model,
+        targets_model,
+    )
+
+    gang, owner, other = cards
+    gear = create_wargear("Mastiff")
+    modifier(
+        "Grants a mastiff",
+        targets_model(),
+        op_adds_model(make_profile("Mastiff", price=50)),
+        carried_by=gear,
+    )
+    assign(gear, miniature=owner, paid=50)
+    pet = next(m for m in roster(gang) if m.owned_by == owner)
+    a, b, c = str(owner.pk), str(other.pk), str(pet.pk)
+    layout = read(client, gang)["layout"]
+    assert layout["order"] == [a, b]
+    assert layout["roots"][c] == a
+    assert (
+        client.post(layout["href"], command(layout, order=[b, a, c])).status_code == 422
+    )
+    assert client.post(layout["href"], command(layout, order=[b, a])).status_code == 200
+    after = read(client, gang)
+    assert [m["card"]["stored"]["id"] for m in after["members"]] == [b, a, c]
+    layout = after["layout"]
+    assert (
+        client.post(
+            layout["href"], command(layout, order=[b, a], hidden=[a])
+        ).status_code
+        == 200
+    )
+    assert set(read(client, gang)["layout"]["masked"]) == {a, c}
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(owner, Status.DEAD)
+    layout = read(client, gang)["layout"]
+    assert layout["order"] == [b]
+    assert layout["roots"][c] == a
+    assert client.post(layout["href"], command(layout, order=[b])).status_code == 200
+
+
 def test_dependants_move_as_one():
     assert anchors({"a": "", "b": "a", "c": "b", "d": "missing"}) == {
         "a": "a",

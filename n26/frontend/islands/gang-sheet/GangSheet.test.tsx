@@ -495,6 +495,48 @@ function oneCardGroup() {
     return initial;
 }
 
+it("drops a fighter into the next group from the keyboard and saves the shared order", async () => {
+    const user = userEvent.setup();
+    const initial = oneCardGroup();
+    request
+        .mockImplementationOnce(saved)
+        .mockResolvedValueOnce(respond(initial));
+    render(<GangSheet initial={initial} />);
+    await openManager(user);
+    const previous = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    try {
+        dialogButton("Move Vex").focus();
+        await user.keyboard(" {ArrowDown} ");
+    } finally {
+        HTMLElement.prototype.scrollIntoView = previous;
+    }
+    await user.click(dialogButton("Save"));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(payload(0).get("layout")!).groups).toMatchObject([
+        { name: "Crew", ids: ["vex", "ash"], colour: "teal", outline: false },
+    ]);
+});
+
+it("keeps a pet beside its owner on the roster and out of Manage cards", async () => {
+    const user = userEvent.setup();
+    const initial = oneCardGroup();
+    initial.members.push(people("active", "", "pet", "Fang"));
+    initial.layout!.roots.pet = "ash";
+    render(<GangSheet initial={initial} />);
+    const crew = within(screen.getByRole("region", { name: "Crew" }));
+    expect(
+        crew
+            .getAllByRole("region")
+            .map((row) => row.getAttribute("aria-label"))
+            .filter((label) => label?.endsWith(" model card")),
+    ).toEqual(["Ash model card", "Fang model card"]);
+    await openManager(user);
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.queryByText(/Fang/)).toBeNull();
+    expect(dialog.queryByRole("checkbox", { name: "Fang" })).toBeNull();
+});
+
 it("groups cards by profile name across subtypes and waits for Save", async () => {
     const user = userEvent.setup();
     const initial = oneCardGroup();
