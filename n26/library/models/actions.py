@@ -1,4 +1,4 @@
-"""Actions and rank tables: authored capabilities a fighter may hold and use."""
+"""Actions for fighters and gangs, and rank tables for fighters."""
 
 from typing import TYPE_CHECKING
 
@@ -136,11 +136,52 @@ class BattleAllowanceRule(Content):
         ]
 
 
-class Action(Content, Assignable, UsableBy):
-    """A flow that takes a fighter through a sequence of steps.
+class GangActionOptions(Content):
+    """When a gang resolves an action and which models it affects."""
 
-    A fighter gets access when their fighter entry or a modifier grants the
-    action. Timing, use price and allowances define when they can start it.
+    family = Family.FOUNDATION
+
+    class Condition(models.TextChoices):
+        ALWAYS = "always", "Always"
+        WON = "won", "The gang won"
+        LOST = "lost", "The gang lost"
+        ENEMY_LEADER_OUT = "enemy_leader_out", "An enemy leader went Out of Action"
+
+    class Target(models.TextChoices):
+        GANG = "gang", "The gang"
+        RECOVERING = "recovering", "Each fighter in Recovery"
+        PARTICIPANT = "participant", "One random participant outside Recovery"
+
+    condition = models.CharField(max_length=20, choices=Condition.choices)
+    participant_role_id: ULID | None
+    participant_role = models.ForeignKey(
+        "library.Pickable",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        help_text="At least one participant must have this recruitment role.",
+    )
+    target = models.CharField(max_length=20, choices=Target.choices)
+    target_role_id: ULID | None
+    target_role = models.ForeignKey(
+        "library.Pickable",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        help_text="Only affect fighters with this recruitment role.",
+    )
+    optional = models.BooleanField(
+        default=False, help_text="Allow the player to skip each result."
+    )
+
+
+class Action(Content, Assignable, UsableBy):
+    """A fighter takes an action or a gang resolves it during a report or cycle.
+
+    Grant a fighter action through a fighter entry or a modifier. Grant a
+    gang action through a modifier that targets the gang.
     """
 
     use_price: RelatedManager[ActionPriceComponent]
@@ -151,10 +192,17 @@ class Action(Content, Assignable, UsableBy):
 
     class Subject(models.TextChoices):
         FIGHTER = "fighter", "fighter"
+        GANG = "gang", "gang"
 
     class Timing(models.TextChoices):
         RECRUITMENT = "recruitment", "recruitment"
         POST_CYCLE = "post_cycle", "after a cycle"
+        WRAP_UP = "wrap_up", "battle wrap-up"
+        REWARDS = "rewards", "battle rewards"
+        BEFORE_POST_CYCLE_ACTIONS = (
+            "before_post_cycle_actions",
+            "before post-cycle actions",
+        )
 
     subject = models.CharField(
         max_length=20,
@@ -162,8 +210,16 @@ class Action(Content, Assignable, UsableBy):
         default=Subject.FIGHTER,
     )
     timing = models.CharField(
-        max_length=20,
+        max_length=25,
         choices=Timing,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
+    )
+    gang_options_id: object | None
+    gang_options = models.OneToOneField(
+        GangActionOptions,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="action",
     )
     requires_ended_cycle = models.BooleanField(
         default=False,
@@ -235,6 +291,27 @@ class Action(Content, Assignable, UsableBy):
             models.UniqueConstraint(
                 fields=["pack", "foundation_key"],
                 name="action_foundation_unique_per_pack",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    subject="fighter",
+                    timing__in=["recruitment", "post_cycle"],
+                    gang_options__isnull=True,
+                )
+                | models.Q(
+                    subject="gang",
+                    timing__in=["wrap_up", "rewards", "before_post_cycle_actions"],
+                    gang_options__isnull=False,
+                    recruitment_allowance_rule__isnull=True,
+                    rank_allowance_rule__isnull=True,
+                    battle_allowance_rule__isnull=True,
+                    requires_ended_cycle=False,
+                    allow_repeat_in_cycle=False,
+                    warn_selected_fighter_action=False,
+                    cycle_fighter_limit__isnull=True,
+                    price=0,
+                ),
+                name="action_matches_subject",
             ),
             models.CheckConstraint(
                 condition=models.Q(requires_ended_cycle=False)
@@ -321,6 +398,7 @@ class Action(Content, Assignable, UsableBy):
 
     def clean(self):
         super().clean()
+        self.validate_subject()
         if (
             sum(
                 bool(value)
@@ -344,6 +422,54 @@ class Action(Content, Assignable, UsableBy):
         if self.allowance_rule and self.pk and self.use_price.exists():
             raise ValidationError(
                 "An action with an allowance rule cannot also have a use price."
+            )
+
+    def validate_subject(self):
+        fighter_timing = self.timing in (
+            self.Timing.RECRUITMENT,
+            self.Timing.POST_CYCLE,
+        )
+        if self.subject == self.Subject.FIGHTER:
+            if not fighter_timing or self.gang_options_id:
+                raise ValidationError(
+                    "Choose recruitment or post-cycle timing for a fighter action."
+                )
+            return
+        if (
+            self.subject != self.Subject.GANG
+            or not self.gang_options_id
+            or fighter_timing
+            or self.timing not in self.Timing.values
+        ):
+            raise ValidationError("Choose a report or cycle event for a gang action.")
+        if (
+            self.allowance_rule
+            or self.price
+            or self.requires_ended_cycle
+            or self.allow_repeat_in_cycle
+            or self.warn_selected_fighter_action
+            or self.cycle_fighter_limit is not None
+        ):
+            raise ValidationError(
+                "Gang actions cannot use fighter limits, allowances or prices."
+            )
+        options = self.gang_options
+        if options is None:
+            raise ValidationError("Set the timing and target for this gang action.")
+        before_actions = self.timing == self.Timing.BEFORE_POST_CYCLE_ACTIONS
+        if before_actions and (
+            options.condition != options.Condition.ALWAYS or options.participant_role_id
+        ):
+            raise ValidationError(
+                "Only a report can check battle results and participants."
+            )
+        if before_actions != (options.target == options.Target.RECOVERING):
+            raise ValidationError(
+                "Choose recovering fighters for actions before post-cycle actions."
+            )
+        if options.target == options.Target.GANG and options.target_role_id:
+            raise ValidationError(
+                "Choose a fighter target before restricting the target role."
             )
 
 
@@ -611,6 +737,7 @@ class Outcome(Content):
 
     # Reverse relation from FighterChoiceDetail.outcome.
     fighter_details: RelatedManager[FighterChoiceDetail]
+    actions: RelatedManager[ActionOutcome]
 
     family = Family.FOUNDATION
 
@@ -1341,6 +1468,38 @@ class RemovePicks(Content):
     )
 
 
+class GangChange(Content):
+    """A change to battle earnings, a fighter’s status or a later cycle."""
+
+    family = Family.FOUNDATION
+
+    class Kind(models.TextChoices):
+        PAY = "pay", "Pay from battle earnings"
+        CREDITS = "credits", "Add credits to the stash"
+        RECOVER = "recover", "Clear Recovery"
+        RECOVERY = "recovery", "Enter Recovery"
+        REMINDER = "reminder", "Remind the player before post-cycle actions"
+
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    amount = models.PositiveIntegerField(
+        default=0,
+        help_text="Credits per point rolled, or a fixed amount without a roll.",
+    )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(kind__in=["pay", "credits"], amount__gt=0)
+                | models.Q(kind__in=["recover", "recovery", "reminder"], amount=0),
+                name="gang_change_money_only",
+            )
+        ]
+
+    def __str__(self):
+        label = self.Kind(self.kind).label
+        return f"{label} ({self.amount}¢)" if self.amount else label
+
+
 class ApplyChange(Content):
     """One typed change in an apply-changes outcome, in execution order."""
 
@@ -1348,6 +1507,13 @@ class ApplyChange(Content):
     reward_dice = models.CharField(max_length=4, blank=True, default="", db_default="")
     apply_changes = models.ForeignKey(
         ApplyChanges, on_delete=models.CASCADE, related_name="changes"
+    )
+    gang_change = models.OneToOneField(
+        GangChange,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="applied_as",
     )
     contribute_trade_points = models.OneToOneField(
         ContributeTradePoints,
@@ -1388,6 +1554,7 @@ class ApplyChange(Content):
                         "counter_change",
                         "remove_picks",
                         "give_gang_credits",
+                        "gang_change",
                         "contribute_trade_points",
                     )
                 ),
@@ -1401,5 +1568,6 @@ class ApplyChange(Content):
             self.counter_change
             or self.remove_picks
             or self.give_gang_credits
+            or self.gang_change
             or self.contribute_trade_points
         )

@@ -4,6 +4,13 @@
 {% block content %}
     <c-n26.page-header title="New action"
                        lead="An action takes a fighter through a sequence of steps. A fighter gets access when their fighter entry or a modifier grants it.">
+        <c-slot name="actions">
+            {% if gang_actions_enabled %}
+                <c-ui.button href="?subject=gang" variant="ghost">
+                    New gang action
+                </c-ui.button>
+            {% endif %}
+        </c-slot>
         <c-slot name="breadcrumb">
             <c-ui.breadcrumbs>
                 <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content management</c-ui.breadcrumbs.item>

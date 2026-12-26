@@ -113,6 +113,32 @@ The modifier only affects the selected sections; an any-skill advancement is
 unchanged. Removing Chancer restores selection for future advancements and
 keeps completed results and rolls in history.
 
+## Create a gang action
+
+Use a gang action for a report or a check before post-cycle actions. It
+does not use a fighter’s action. A modifier grants the action while the
+gang holds the source.
+
+1. Open **Actions → New gang action**. Name the action and choose **Battle
+   rewards**.
+2. Under **Battle condition**, select **The gang won**. Choose a required
+   participant role if the payment depends on who took part. The roles
+   come from hidden slots that require one pick at recruitment.
+3. Choose **The gang** as the target. Under **Result**, choose **D3** and
+   **Any roll**. Select **Pay from battle earnings** and enter **5** credits
+   per point. The payment cannot exceed the remaining battle earnings.
+4. Create the action. Open a rule or pickable the gang can hold, add a
+   modifier that targets the gang alone and select **Gives something**.
+   Choose **Action** and select the action you created.
+
+For an optional check, choose **Before post-cycle actions**. Select
+**Each fighter in Recovery**, turn on **Allow the player to skip**, then
+choose **D6**, **6+** and **Clear Recovery**. Restrict the targets by role
+if only some recovering fighters qualify.
+
+Open a saved gang action to edit it. **Copy action** creates a separate
+definition. Grant the copy to the source that needs the different result.
+
 ## Create an advancement action
 
 Open **Foundations**. Under **Standard content**, create **Fighter actions and
