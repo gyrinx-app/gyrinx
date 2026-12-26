@@ -3644,6 +3644,23 @@ def _parts(scope, effect):
     return fields
 
 
+def _grants_gang_action(effect):
+    from n26.library.models import Action, AddsAssignable
+
+    return (
+        isinstance(effect, AddsAssignable)
+        and effect.action_id is not None
+        and effect.action.subject == Action.Subject.GANG
+    )
+
+
+def _refuse_profile_type_grant():
+    raise ValidationError(
+        "A profile type only affects model cards. Grant this action to a rule "
+        "or pick that the gang holds."
+    )
+
+
 @guarded_write
 @preserves_income_choices
 def modifier(name, scope, effect, attach_to=None, **kwargs):
@@ -3651,6 +3668,8 @@ def modifier(name, scope, effect, attach_to=None, **kwargs):
     from n26.library.models import Modifier
 
     row = Modifier(name=name, **_parts(scope, effect), **kwargs)
+    if isinstance(attach_to, ProfileType) and _grants_gang_action(effect):
+        _refuse_profile_type_grant()
     if getattr(effect, "action_id", None) is not None:
         row.clean()
     row.save()
@@ -3668,6 +3687,8 @@ def recompose_modifier(row, name, scope, effect):
     scope. Preserve modifier identity so every carrier uses the new behaviour.
     """
     old_scope, old_effect = row.scope, row.effect
+    if _grants_gang_action(effect) and row.library_profiletype_set.exists():
+        _refuse_profile_type_grant()
     parts = _parts(scope, effect)
     was = _parts(old_scope, old_effect)
     if set(parts) != set(was):
@@ -3696,6 +3717,10 @@ def delete_modifier(row):
 @preserves_income_choices
 def attach_modifiers_to(assignable, modifiers):
     """Hang already-built (reusable) modifiers on a further carrier."""
+    if isinstance(assignable, ProfileType):
+        modifiers = list(modifiers)
+        if any(_grants_gang_action(row.adds_assignable) for row in modifiers):
+            _refuse_profile_type_grant()
     assignable.modifiers.add(*modifiers)
     return assignable
 

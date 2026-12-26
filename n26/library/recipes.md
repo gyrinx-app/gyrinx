@@ -151,8 +151,9 @@ For an optional check, choose **Before post-cycle actions**. Select
 choose **D6**, **6+** and **Clear Recovery**. Restrict the targets by role
 if only some recovering fighters qualify.
 
-Open a saved gang action to edit it. **Copy action** creates a separate
-definition. Grant the copy to the source that needs the different result.
+Open a saved gang action and select **Edit in builder** to change its
+timing, conditions or result. In the builder, **Copy action** creates a
+separate definition. Grant the copy to the source that needs the different result.
 
 ## Create an advancement action
 

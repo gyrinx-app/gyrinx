@@ -65,6 +65,37 @@ def grant(gang, action, label):
     return assign(carrier, gang=gang)
 
 
+def test_gang_actions_cannot_be_granted_by_a_profile_type(person_type, client):
+    from django.contrib.auth.models import User
+    from django.urls import reverse
+
+    levy = action()
+    with pytest.raises(ValidationError, match="profile type"):
+        a.modifier(
+            "Unreachable", a.targets_gang(), a.ef_adds(levy), attach_to=person_type
+        )
+    shared = a.modifier("Permit", a.targets_gang(), a.ef_adds(levy))
+    with pytest.raises(ValidationError, match="profile type"):
+        a.attach_modifiers_to(person_type, [shared])
+    assert not person_type.modifiers.filter(pk=shared.pk).exists()
+    original = a.modifier(
+        "A shared rule",
+        a.targets_gang(),
+        a.ef_adds(a.create_rule("Permit holder")),
+        attach_to=person_type,
+    )
+    with pytest.raises(ValidationError, match="profile type"):
+        a.recompose_modifier(
+            original, "A shared rule", a.targets_gang(), a.ef_adds(levy)
+        )
+    client.force_login(User.objects.create_user("writer", is_staff=True))
+    page = client.get(
+        reverse("authoring-detail", args=["profile-type", person_type.pk])
+    )
+    assert page.status_code == 200
+    assert str(shared.pk) not in page.content.decode()
+
+
 def test_grants_preserve_the_source_and_never_create_fighter_actions(
     gang, make_profile
 ):
