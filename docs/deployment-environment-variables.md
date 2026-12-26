@@ -42,3 +42,14 @@ The production `gyrinx` service handles web requests and Pub/Sub tasks. Apply-mo
    ```bash
    gsutil iam ch serviceAccount:YOUR_SA@PROJECT.iam.gserviceaccount.com:objectAdmin gs://your-uploads-bucket
    ```
+
+## Optional Slack webhook for footer feedback
+
+Signed-in footer feedback can notify Slack. Leave the variable unset to skip notifications.
+
+```bash
+# Optional: Slack incoming webhook URL for signed-in footer feedback
+FEEDBACK_SLACK_WEBHOOK_URL=https://hooks.slack.com/services/example
+```
+
+Production binds this from Secret Manager secret `gyrinx-feedback-slack-webhook-url` on the `gyrinx` Cloud Run service (`cloudbuild.yaml`). `gyrinx/settings.py` reads `FEEDBACK_SLACK_WEBHOOK_URL`, defaulting to empty.

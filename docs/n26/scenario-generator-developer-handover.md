@@ -6,15 +6,17 @@ developer can maintain or extend it. For what the feature does, see
 
 ## Design in brief
 
-- **Django renders the pages.** The generator uses native selects for the
-  three tables and each side job, and
-  the existing React Share island. React owns the campaign/battle dialogs
-  and optional battle-creation preview. Expandable details use native
-  `<details>` elements.
-- **Roll, then redirect.** **Generate scenario** submits `?generate=1`. The
-  view resolves every table once, rolling where asked, then redirects to an
-  address that holds the result. A reload never rolls again, and the
-  standard **Share** control passes the same scenario on.
+- **React owns the generator pages.**
+  `n26/core/templates/n26/scenario_generator.html` and
+  `n26/core/templates/n26/generate_scenario.html` mount the
+  `scenario-generator` island. Django still rolls, checks and stores.
+  The `battle-detail` island draws the optional battle-creation preview
+  with `BattleScenario`. Expandable details use native `<details>`
+  elements.
+- **Roll in place.** **Generate scenario** sends `generate=1`. The island
+  requests JSON and replaces the page props. A native GET remains the
+  fallback and redirects to an address that holds the result. A reload
+  never rolls again, and **Share** passes the same scenario on.
 - **The address carries the result and the choices.** Each result is under
   its table's key, and each choice that is not the default is under
   `<key>_pick`. For example,
@@ -41,23 +43,20 @@ developer can maintain or extend it. For what the feature does, see
 | --- | --- |
 | `n26/library/scenario_tables.py` | Immutable `ScenarioEntry`, `ScenarioTable` and `SideJobSet` display objects; `load_catalogue()` and request-local catalogue reuse. |
 | `n26/core/scenarios.py` | `ScenarioResult`, `roll`, `parse`, `results`, `rolls_of`, `describe`, and the log-note helpers. |
-| `n26/core/templates/n26/scenario_generator.html` | The generator page. |
+| `n26/core/templates/n26/scenario_generator.html` | Mounts the `scenario-generator` React island for a campaign. |
+| `n26/core/templates/n26/generate_scenario.html` | Mounts the same `scenario-generator` island outside a campaign. |
 | `n26/core/templates/n26/save_scenario.html` | Mounts the `save-scenario` React island. |
 | `n26/core/save_scenario_page.py` | `save_scenario_props` and `post_save_scenario`. |
 | `n26/core/views/save_scenario.py` | The `save_scenario` view. |
-| `n26/frontend/islands/save-scenario/` | The **Save scenario** page body. |
-| `n26/core/templates/n26/includes/scenario_results.html` | Full results: the table, the entry, the die, the description and the map. |
-| `n26/core/templates/n26/includes/scenario_summary.html` | A compact list of each table and its entry. |
+| `n26/frontend/islands/save-scenario/` | The **Save scenario** page body. It mounts `SaveScenario` from `n26/frontend/scenarios/SaveScenario.tsx`. |
+| `n26/frontend/islands/scenario-generator/` | The unified generator: `ScenarioGenerator.tsx`, `useScenarioPage.ts`, `ScenarioPicks.tsx`, `ScenarioReroll.tsx` and `ScenarioDialog.tsx`. |
 | `n26/core/static/n26/scenarios/deployment-{1..6}.png` | The Deployment maps. |
 | `n26/core/migrations/0079_scenario_generator.py` | Adds `Battle.scenario_rolls` and the `SCENARIO_SAVED` log kind. It was regenerated on current main with `makemigrations`. |
 | `n26/library/test_scenario_tables.py` | Tests for the content: six entries per table, and that the maps ship. |
 | `n26/core/test_scenarios.py` | Unit tests for `scenarios.py`. |
 | `n26/tests/test_views_scenario_generator.py` | View tests for generating, saving, permissions and recording a battle. |
 | `n26/tests/test_views_scenario_side_jobs.py` | View tests for side job sets: the menus, adding and removing, rolling without repeats, older links, bold text, battles and the log. |
-| `n26/core/templates/n26/includes/scenario_picks.html` | The menus shared by both generators, including the side job menus. |
-| `n26/frontend/islands/scenario-reroll/` | The generators' **Reroll** dialog, which asks which set to roll a side job on. |
-| `n26/frontend/islands/scenario-picks/` | The generators' controls, updated locally with selections retained in the URL. |
-| `n26/frontend/scenarios/` | The shared dependent set/job controls and URL history used by generators and battle panels. |
+| `n26/frontend/scenarios/` | Shared `SideJobFields`, `useScenarioPicks`, `BattleScenario` and `SaveScenario.tsx`, used by the generator, the save page and battle panels. |
 
 ### Changed
 
@@ -67,7 +66,8 @@ developer can maintain or extend it. For what the feature does, see
 | `n26/core/campaigns.py` | `record_battle(..., scenario_rolls=None)` checks and stores the rolls. Adds `save_scenario(rolls, *, name)`. |
 | `n26/core/forms.py` | Adds `ScenarioGeneratorForm` (the `<key>_pick` selects, including the side job menus), `ScenarioComponentsMixin` (the hidden component fields) and `SaveScenarioForm`. `BattleForm` uses the mixin when a battle is added. |
 | `n26/core/history.py` | Words the `SCENARIO_SAVED` log line. `BATTLE_RECORDED` is unchanged. |
-| `n26/core/views/campaigns.py` | Adds the `scenario_generator` view. `add_battle` reads and checks the rolls. |
+| `n26/core/views/campaigns.py` | `add_battle` reads and checks the rolls. |
+| `n26/core/views/scenarios.py` | Holds `scenario_generator`, `generate_scenario` and the shared `_render_generator`. |
 | `n26/core/views/battles.py` | The battle page passes `scenario_results`. |
 | `n26/urls.py`, `n26/core/views/__init__.py` | Register the two new routes. |
 | `campaign.html`, `add_battle.html`, `battle.html` | Provide battle creation, inline generation and the Scenario section. |
@@ -151,26 +151,28 @@ fixed; authored generator composition is outside this milestone.
   selector for each slot. Native forms also submit `<key>_set`; changing it
   resets a job from another set to a random roll. Canonical links keep the
   existing encoded `<key>_pick` values.
-- The `scenario-picks` island owns both generators' controls. It uses the
-  shared `SideJobFields` component and `useScenarioPicks` hook, also used by
-  `battle-scenario`. Choices, adding and removing update local controls and
-  `history.pushState`, preserving results and unrelated query parameters.
-  `popstate` restores the controls for Back/Forward. No selection reloads
-  the page. Generation still submits the native GET form to Django.
-- The `scenario-link` island and the share control merge current pick
-  parameters into their action URLs. They subscribe to the shared query-change
-  event and Back/Forward, so Reroll, Print, Share and save/create actions retain
-  local edits while keeping their own results, connection and dialog parameters.
-- `includes/scenario_picks.html` retains native controls without JavaScript.
-  **Add side job** and **Remove side job** then submit `add_side_job` or
-  `remove_side_job=N`; `side_job_changes` redirects to the updated form.
-- A side job's **Reroll** link adds `reroll=<key>` to the address.
-  `reroll_dialog` in `n26/core/views/scenarios.py` then gives the
-  `scenario-reroll` island its props, and each side job's link for
-  `includes/scenario_results.html` (`reroll_links`). The dialog submits the
-  address's picks and rolls with `reroll_set`; `side_job_changes` passes that
-  to `_rerolled`, which calls `reroll_side_job` in `n26/core/scenarios.py` and
-  sets that side job's menu to the new set with `with_side_job_set`.
+- The `scenario-generator` island owns both generators' controls through
+  `ScenarioPicks`. It uses the shared `SideJobFields` component and
+  `useScenarioPicks` hook, also used by `BattleScenario`. Choices, adding
+  and removing update local controls and `history.pushState`, preserving
+  results and unrelated query parameters. `popstate` restores the controls
+  for Back/Forward. No selection reloads the page. Generation requests JSON
+  from the same GET address; a native GET remains the fallback.
+- Share, Print, Reroll and save/create actions merge current pick parameters
+  into their URLs through `useQueryHref`. They subscribe to the shared
+  query-change event and Back/Forward, so those actions retain local edits
+  while keeping their own results, connection and dialog parameters.
+- **Add side job** and **Remove side job** update the island's menus. A
+  native GET of `add_side_job` or `remove_side_job=N` still reaches
+  `side_job_changes`, which redirects to the updated form.
+- A side job's **Reroll** control adds `reroll=<key>` to the address.
+  `reroll_dialog` in `n26/core/views/scenarios.py` then gives
+  `ScenarioReroll` its props and each side job's `rerollUrl`. The dialog
+  requests the address's picks and rolls with `reroll_set`;
+  `side_job_changes` passes that to `_rerolled`, which calls
+  `reroll_side_job` in `n26/core/scenarios.py` and sets that side job's
+  menu to the new set with `with_side_job_set`. A JSON request returns the
+  updated page props. A native GET redirects.
 - An address with side jobs but no side job menus, such as a battle's **View
   scenario** link or a log link, gets one menu per side job, rolling on its
   set (`_side_job_menus_from_results`). So that a menu set back to **Choose a
@@ -233,11 +235,11 @@ through `campaign_print_scenario`. The campaign Battles box offers only
 
 | File | Purpose |
 | --- | --- |
-| `n26/core/views/scenarios.py` | `generate_scenario`, `save_scenario_to_campaign`, `record_scenario_battle`, `print_scenario` and `campaign_print_scenario`. `_render_generator` draws the page and any open dialog. |
+| `n26/core/views/scenarios.py` | `scenario_generator`, `generate_scenario`, `save_scenario_to_campaign`, `record_scenario_battle`, `print_scenario` and `campaign_print_scenario`. `_render_generator` builds the page props and any open dialog. |
 | `n26/core/campaign_permissions.py` | `recording_campaigns(user)`: the campaigns a reader may record in, by name, by the same rule as `may_record_campaign`. |
 | `n26/core/forms.py` | `CampaignChoiceMixin` adds the campaign select. `ScenarioCampaignForm` is a scenario and a campaign; `ConnectScenarioToBattleForm` adds an existing battle scoped to the chosen campaign and a revision for concurrency checks. |
-| `n26/core/templates/n26/generate_scenario.html` | The page, its actions and its two dialogs. |
-| `n26/frontend/islands/scenario-dialog/` | React-owned creation and connection dialogs; campaign selection navigates with the result retained in the URL. |
+| `n26/core/templates/n26/generate_scenario.html` | Mounts the `scenario-generator` island. |
+| `n26/frontend/islands/scenario-generator/ScenarioDialog.tsx` | Creation and connection dialogs; campaign selection loads that campaign's battles with the result retained in the URL. |
 | `n26/core/templates/n26/print_scenario.html` | The print page: a bare document with a screen-only toolbar and one `<c-n26.print.card>` per component. |
 | `n26/core/templates/n26/_nav.html` | The **Scenario generator** menu item. |
 | `n26/tests/test_views_generate_scenario.py` | Generating, printing, the dialogs, saving, recording and permissions. |
@@ -255,12 +257,14 @@ through `campaign_print_scenario`. The campaign Battles box offers only
 ### Dialogs
 
 **Connect to battle** and **Create a battle** retain `dialog=save` and
-`dialog=record` in their URLs. `_render_generator` supplies plain props to the
-`scenario-dialog` island. The connection list contains only active campaigns the
-reader arbitrates; creation still permits accepted participants. The
-connection endpoint itself accepts any campaign the reader records in, so
-players' saves from the battle page reach `connect_scenario`, which checks the
-battle.
+`dialog=record` in their URLs. `_render_generator` supplies plain props to
+`ScenarioDialog` inside the `scenario-generator` island. **Save to log**
+loads `save_scenario` as JSON and draws `SaveScenario` in place. Those
+commands post JSON, with a native form POST as the fallback. The connection
+list contains only active campaigns the reader arbitrates; creation still
+permits accepted participants. The connection endpoint itself accepts any
+campaign the reader records in, so players' saves from the battle page reach
+`connect_scenario`, which checks the battle.
 
 Changing the connection campaign navigates with the scenario intact, and the
 server loads that campaign's active battles in one query. The form scopes the
@@ -277,22 +281,22 @@ the battle's date while no outcome is recorded. `connect_scenario` changes only
 now, through `describe_changes`. It preserves the
 battle's name and outcome. Migration `n26.0095_campaign_event_scenario_changed` only adds the new event kind to the field's choices.
 
-The `battle-scenario` island supplies an optional compact preview on creation.
+`BattleScenario` in the `battle-detail` island supplies an optional compact preview on creation.
 Its props, from `n26/core/views/scenario_props.py`, include `sideJobSets`,
-`sideJobKeys` and `sideJobLimit`, so the island draws the same side job menus
+`sideJobKeys` and `sideJobLimit`, so it draws the same side job menus
 and sends the same `<key>_pick` and `side_jobs` values. Its menus start with one for
 each side job the battle or preview already has, rolling on its set, so
 **Generate again** keeps them. Its **Reroll** dialog sends the current result
 with `reroll=<key>&reroll_set=<set>&format=json`, to the generator for a
 preview or to the connection endpoint for a saved battle; both call
 `rerolled_rolls`, so the replaced job is never given back. The dialog is drawn in a portal on
-`document.body`, because on the battle form the island sits inside the page's
+`document.body`, because on the battle form `BattleScenario` sits inside the page's
 form.
 It calls the existing generator with `generate=1&format=json`; rolls are still
 chosen on the server. Component validation remains in `BattleForm` and
 `record_battle`. A blank battle name is assigned `Battle #N` under the campaign
 lock. The battle header shares its canonical battle URL. The scenario panel offers a compact summary, printing
-and full-result links. Whoever `may_change_battle_scenario` allows reuses the same island on saved battles.
+and full-result links. Whoever `may_change_battle_scenario` allows reuses `BattleScenario` on saved battles.
 The optional save props supply the battle, campaign, revision and CSRF token.
 The existing connection endpoint accepts `generate=1&format=json` with table
 picks, generating and attaching in one POST. It removes supplied result values
