@@ -2567,7 +2567,8 @@ def _by_slug() -> dict[str, Component]:
                     "when heading or href is set, and the view-all link sits in "
                     "the heading rather than as a last line, so every line in "
                     "the list opens an entry. Nothing loads more entries, so "
-                    "slot everything that should show."
+                    "slot everything that should show. Set align_rule on Home, "
+                    "where the heading sits beside the Gangs tabs."
                 ),
             ),
             Component(

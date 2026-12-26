@@ -109,7 +109,8 @@ gangs; submitting search opens the full gangs page.
     <div data-home-changelog
          data-home-changelog-preview="{{ changelog_preview }}">
         <c-n26.changelog href="{% url 'changelog' %}?tag={{ changelog_tag|urlencode }}"
-                         empty="Nothing new yet.">
+                         empty="Nothing new yet."
+                         :align_rule="True">
             {% for entry in changelog %}
                 <div data-home-changelog-entry
                      {% if forloop.counter > changelog_preview %}hidden{% endif %}>
