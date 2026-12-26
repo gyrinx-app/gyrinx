@@ -15,22 +15,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Max
 
-from n26.library.alliance_authoring import add_alliance_input as add_alliance_input
-from n26.library.alliance_authoring import add_alliance_rule as add_alliance_rule
-from n26.library.alliance_authoring import (
-    create_alliance_offer as create_alliance_offer,
-)
-from n26.library.alliance_authoring import (
-    create_alliance_terms as create_alliance_terms,
-)
-from n26.library.alliance_authoring import remove_alliance_part as remove_alliance_part
-from n26.library.alliance_authoring import (
-    require_alliances,
-    revise_alliance,
-)
-from n26.library.alliance_authoring import (
-    set_alliance_strength as set_alliance_strength,
-)
+from n26.library import alliance_authoring
 from n26.library.income_choices import preserves_income_choices
 from n26.library.models import (
     GangType,
@@ -43,6 +28,13 @@ from n26.library.models import (
     StatlineTypeStat,
 )
 from n26.write_pause import guarded_write
+
+add_alliance_input = alliance_authoring.add_alliance_input
+add_alliance_rule = alliance_authoring.add_alliance_rule
+create_alliance_offer = alliance_authoring.create_alliance_offer
+create_alliance_terms = alliance_authoring.create_alliance_terms
+remove_alliance_part = alliance_authoring.remove_alliance_part
+set_alliance_strength = alliance_authoring.set_alliance_strength
 
 
 @guarded_write
@@ -591,7 +583,7 @@ def revise(row, **fields):
     )
 
     if isinstance(row, (AllianceOffer, AllianceTerms, AllianceRule, AllianceInput)):
-        return revise_alliance(row, fields)
+        return alliance_authoring.revise_alliance(row, fields)
 
     if isinstance(row, (FighterGroup, FighterGroupLine)):
         with transaction.atomic():
@@ -752,7 +744,7 @@ def put_selected_live(selection):
         if model is FighterGroup:
             _require_fighter_groups()
         if model in (AllianceOffer, AllianceTerms):
-            require_alliances()
+            alliance_authoring.require_alliances()
         if model in (ScenarioTable, FighterGroup, AllianceOffer, AllianceTerms):
             for table in model.objects.filter(pk__in=pks):
                 table.check_complete()

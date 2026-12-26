@@ -270,6 +270,11 @@ def terms_page(request, pk):
         except IntegrityError:
             errors.append("Check the selected entries and try again.")
 
+        # A rollback leaves submitted values on the objects. Keep them in
+        # the form only, and show the saved publication state and entries.
+        terms.refresh_from_db()
+        entries = _entries(terms, section)
+
     return render(
         request,
         "authoring/alliance_terms.html",
