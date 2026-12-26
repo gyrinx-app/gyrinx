@@ -167,6 +167,36 @@ def test_cannot_reopen_agreement_after_rejoining(deal, owner):
     assert "A later change to the alliance prevents this correction." in plan.errors
 
 
+def test_replacement_requires_the_original_role_slot(deal, owner):
+    from n26.core import alliance_injury
+    from n26.library import authoring as a
+
+    fighter = deal.delegates[0]
+    quote = alliance_injury.preview(deal.gang, owner, fighter.pk)
+    original = deal.offer.role_slot
+    other = a.create_slot(
+        "Other role",
+        original.slot_type,
+        original.picklist,
+        hidden=True,
+        allow_dismissal=False,
+    )
+    a.revise(deal.offer, role_slot=other)
+    deal.offer.check_complete()
+    with pytest.raises(Refusal, match="role"):
+        alliance_injury.apply(
+            deal.gang,
+            owner,
+            fighter.pk,
+            revision=quote["revision"],
+            request_key=uuid4(),
+            face=6,
+            decision="accept",
+        )
+    assert not deal.agreement.injuries.exists()
+    check(deal.gang, 250, 250)
+
+
 def test_replacement_refuses_withdrawn_equipment(deal, owner):
     from n26.core.alliance_injury import apply as record
     from n26.core.alliance_injury import preview

@@ -84,6 +84,58 @@ def _injury(offer, fighter, decision="", face=6, correction=None):
     )
 
 
+def test_departed_delegates_stay_out_of_the_pinned_casualties(
+    client, offer, make_profile
+):
+    from n26.tests.sandbox.actions import hire
+    from n26.tests.test_card_manager import command, read
+
+    gang = offer.gang
+    client.force_login(gang.owner)
+    scout = hire(gang, make_profile("Scout", price=50), "Ash", paid=50)
+    agreement = _submit(offer, "form_and_hire").agreement
+    first, other = alliances.delegates(agreement)
+    ash, visitor, guard = map(str, (scout.pk, first.pk, other.pk))
+    layout = read(client, gang)["layout"]
+    order = [ash, guard, visitor]
+    assert client.post(layout["href"], command(layout, order=order)).status_code == 200
+
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(scout, Status.DEAD)
+    loss = _injury(offer, first, "decline")
+    sheet = read(client, gang)
+    layout = sheet["layout"]
+    assert layout["order"] == [guard, ash]
+    assert layout["deadStart"] == ash
+    assert layout["groups"][-1]["ids"] == [ash]
+    assert layout["groups"][-1]["pin"] == "bottom"
+    assert layout["refundable"] == []
+    assert layout["protected"] == [guard]
+    assert [m["card"]["stored"]["id"] for m in sheet["members"]] == [
+        guard,
+        ash,
+        visitor,
+    ]
+    assert not sheet["members"][-1]["editHref"]
+    for key in (guard, ash, visitor):
+        assert "error" in client.get(layout["previewHref"], {"refund": key}).json()
+    saved = command(layout, order=[guard, ash], groups=layout["groups"], hidden=[ash])
+    assert client.post(layout["href"], saved).status_code == 200
+    assert read(client, gang)["layout"]["masked"] == [ash]
+
+    _injury(offer, first, face=4, correction=loss.request_key)
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(scout, Status.ACTIVE)
+    sheet = read(client, gang)
+    layout = sheet["layout"]
+    assert not layout["deadStart"]
+    assert layout["refundable"] == [ash]
+    assert set(layout["protected"]) == {visitor, guard}
+    assert {m["card"]["stored"]["id"] for m in sheet["members"]} == set(order)
+    assert len(sheet["members"]) == 3
+    check(gang, 300, 300)
+
+
 def test_decline_consumes_the_only_election_and_last_departure_can_be_corrected(offer):
     gang = offer.gang
     agreement = _submit(offer, "form_and_hire").agreement

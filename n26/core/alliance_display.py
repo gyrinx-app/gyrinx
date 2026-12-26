@@ -131,6 +131,16 @@ class ManagedChoices:
 
 def managed_choices(gang, computed, *, for_owner=False, offers=True):
     """Resolve campaign choices once for the whole roster or a single model editor."""
+    # An agreement is a gang slot pick, already broadcast to each fighter.
+    # Editors without one have no formation choices or injuries to redirect.
+    if not offers and not (
+        computed
+        and any(
+            node.broadcast and node.chosen_for_slot_id
+            for node in computed.card.all_nodes()
+        )
+    ):
+        return None
     slots = (
         {row.slot.pk for row in computed.choices if row.slot}
         if offers and computed

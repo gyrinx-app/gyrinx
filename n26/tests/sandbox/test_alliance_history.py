@@ -201,6 +201,33 @@ def test_a_late_linked_report_uses_the_original_levy_and_retired_participant(
     check(charter.gang, 785, 250)
 
 
+def test_a_later_break_cannot_restore_attendance_after_a_departure(charter, owner):
+    from n26.core import alliance_injury
+
+    gang = charter.gang
+    agreement = form(charter)
+    first, second = alliances.delegates(agreement)
+    review = alliance_injury.preview(gang, owner, first.pk)
+    alliance_injury.apply(
+        gang,
+        owner,
+        first.pk,
+        request_key=uuid4(),
+        revision=review["revision"],
+        face=6,
+        decision="decline",
+    )
+    played = battle(charter)
+    alliances.submit(gang, owner, **request_for(charter, "break"))
+
+    report = report_for(gang, played)
+    history = preview_report(report, actor=owner).gang_actions["history"]
+    assert [member["value"] for member in history["members"]] == [str(second.pk)]
+    report = rolled(report, agreement.source, **{f"member-{first.pk}": "yes"})
+    assert apply(report).receipt["credits_total"] == 50
+    check(gang, 1050, 0)
+
+
 def test_a_same_day_unlinked_report_requires_confirmation_and_rejects_an_invented_agreement(
     charter, owner
 ):

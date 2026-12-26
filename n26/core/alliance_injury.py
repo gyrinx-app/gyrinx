@@ -67,6 +67,7 @@ def _replace(op, agreement, fighter):
     if len(by_id) != len(kit["sets"]):
         raise Refusal("The original equipment is no longer available.")
     profile = original.membership.profile
+    alliances.require_original_role(agreement.offer, agreement.snapshot)
     role = HireRole(agreement.offer.role_slot, agreement.offer.delegate_role)
     selected = [by_id[row["id"]] for row in kit["sets"]]
     try:
