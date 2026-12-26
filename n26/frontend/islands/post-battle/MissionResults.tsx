@@ -8,6 +8,7 @@ import {
     Input,
 } from "../../ui";
 import { Counters } from "./Counters";
+import { ReportActions } from "./ReportActions";
 import { value } from "./types";
 import type { Draft } from "./useReportDraft";
 export function MissionResults({ form }: { form: Draft }) {
@@ -163,13 +164,20 @@ export function MissionResults({ form }: { form: Draft }) {
                     variant="small"
                     className="flex items-baseline justify-between gap-3 border-t border-box-border pt-3"
                 >
-                    <Text variant="muted">Credits from this battle</Text>
+                    <Text variant="muted">
+                        {d.gangActions?.items.length
+                            ? "Battle earnings"
+                            : "Credits from this battle"}
+                    </Text>
                     <Text variant="section" className="tabular-nums">
                         {credits > 0 ? "+" : ""}
                         {credits}¢
                     </Text>
                 </Text>
             </Stack>
+            {d.gangActions && (
+                <ReportActions form={form} actions={d.gangActions} />
+            )}
             {d.mission.counters.length > 0 && (
                 <Stack>
                     <SectionHeading level={3}>Gang counters</SectionHeading>

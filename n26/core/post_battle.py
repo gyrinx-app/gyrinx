@@ -14,12 +14,14 @@ from hashlib import sha256
 from uuid import UUID, uuid4
 
 from django.apps import apps
+from django.core import signing
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 from django.utils.formats import date_format
 from django.utils.html import escape
 
+from n26.core import report_actions
 from n26.core.battle_permissions import may_record_gang
 from n26.core.card import Node, build_gang_card, build_modifier_index, carriers
 from n26.core.counter_changes import (
@@ -237,6 +239,8 @@ class PostBattlePlan:
     inputs: dict
     #: What the lines of credits add up to: the credits from this battle.
     credits_total: int = 0
+    gang_actions: dict = field(default_factory=dict)
+    action_receipt: dict = field(default_factory=dict)
     credit_lines: list = field(default_factory=list)
     #: A line's errors by field: ``{"<line id>-amount": [message, ...]}``.
     credit_field_errors: dict = field(default_factory=dict)
@@ -463,13 +467,17 @@ def start_report(
             existing = PostBattleReport.objects.filter(gang=gang, battle=battle).first()
             if existing is not None:
                 return existing
+        date = date or (battle.date if battle else timezone.localdate())
         return PostBattleReport.objects.create(
             gang=gang,
             battle=battle,
             creator=actor,
             last_editor=actor,
             request_key=request_key,
-            date=date or (battle.date if battle else timezone.localdate()),
+            date=date,
+            gang_action_terms=report_actions.capture(
+                gang, actor=actor, battle=battle, date=date
+            ),
             reference=str(reference).strip()[:200],
             draft=_draft(payload or {}),
         )
@@ -1144,8 +1152,6 @@ def preview_report(report, *, actor, payload=None):
         errors.append(PARTICIPATION_REQUIRED)
     change = sum(amount for amount, _ in credit_events)
     credits_after = report.gang.credits + change
-    if not report.gang.credits_unlimited and credits_after < 0:
-        errors.append("The gang does not have enough credits to make this correction.")
     plan = PostBattlePlan(
         False,
         errors,
@@ -1183,6 +1189,10 @@ def preview_report(report, *, actor, payload=None):
     )
     gang_computed = compute_gang(gang_card, index)
     facts = []
+    if report.gang_action_terms is not None and report.battle_id:
+        facts.append(
+            ["battle", report.battle.pk, report.battle.date, report.battle.revision]
+        )
     entered = read_changes(payload.get("gang_counters"), errors)
     recorded = old.get("gang_counters") or {}
     # A result's stored effect tallies the counter of whoever it lands on,
@@ -1824,9 +1834,16 @@ def preview_report(report, *, actor, payload=None):
         model_errors.extend(allowance_errors)
         facts.append(["xp", model_id, result.xp_assignment_id])
         errors.extend(f"{miniature.name}: {error}" for error in model_errors)
+    report_actions.plan_actions(report, payload, plan, previous, facts, miniatures)
+    if plan.credits_after is not None and plan.credits_after < 0:
+        errors.append("The gang does not have enough credits to make this correction.")
     plan.review = sha256(
         json.dumps(facts, sort_keys=True, default=str).encode()
     ).hexdigest()
+    if report.gang_action_terms is not None:
+        plan.review = signing.Signer(salt="n26.report-review").signature(
+            f"{report.pk}/{report.generation}/{actor.pk}/{plan.review}"
+        )
     plan.valid = not errors
     return plan
 
@@ -1964,6 +1981,7 @@ def apply_report(report, *, actor, generation, revision, submission_key, review)
             for model_id, status in plan._status_writes.items():
                 miniature = Miniature.objects.get(pk=model_id)
                 op.set_status(miniature, status, note="Post-battle results")
+            report_actions.apply_actions(op, plan)
             for model in plan.models:
                 if model.note_appends:
                     op.append_note(
@@ -2062,13 +2080,14 @@ def apply_report(report, *, actor, generation, revision, submission_key, review)
         receipt = {
             "gang": gang.name,
             "reference": report.reference,
-            "date": str(report.date),
+            "date": str(report.battle.date if report.battle_id else report.date),
             "battle": report.battle.title if report.battle_id else "",
             "credits_before": plan.credits_before,
             "credits_after": None if gang.credits_unlimited else gang.credits,
             "credits_change": plan.credits_change,
             "credits_total": plan.credits_total,
             "credit_lines": plan.credit_lines,
+            **report_actions.receipt(plan.action_receipt, events),
             "gang_counters": [
                 asdict(
                     replace(
@@ -2130,7 +2149,15 @@ def apply_report(report, *, actor, generation, revision, submission_key, review)
         report.latest_sequence = saved.sequence
         report.state = PostBattleReport.State.APPLIED
         report.last_editor = actor
+        if report.battle_id:
+            report.date = report.battle.date
         report.save(
-            update_fields=["latest_sequence", "state", "last_editor", "modified"]
+            update_fields=[
+                "latest_sequence",
+                "date",
+                "state",
+                "last_editor",
+                "modified",
+            ]
         )
         return saved
