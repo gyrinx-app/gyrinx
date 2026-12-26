@@ -219,3 +219,15 @@ class FlatPageVisibilityAdmin(admin.ModelAdmin):
     def get_queryset(self, request):
         qs = super().get_queryset(request)
         return qs.prefetch_related("groups").select_related("page")
+
+    def save_model(self, request, obj, form, change):
+        # Keep both pages locked through save_related when a rule moves.
+        page_ids = {obj.page_id, form.initial.get("page")}
+        list(
+            FlatPage.objects.filter(pk__in=page_ids).order_by("pk").select_for_update()
+        )
+        super().save_model(request, obj, form, change)
+
+    def delete_model(self, request, obj):
+        FlatPage.objects.select_for_update().get(pk=obj.page_id)
+        super().delete_model(request, obj)

@@ -67,7 +67,8 @@ def test_restore_appends_exact_source_and_retains_access(
     page.refresh_from_db()
     assert page.content == ORIGINAL and page.title == "Guide"
     assert page.registration_required and page.sites.get() == site
-    with django_assert_num_queries(2):
+    # Latest revision, history, sites and visibility rules (including groups).
+    with django_assert_num_queries(4):
         assert revisions.load(page) == restored
     assert revisions.preview_revision(page, number=2).content == "<p>After</p>"
 
