@@ -38,6 +38,7 @@ import { useSheet } from "./useSheet";
 import type { Sheet } from "./sheet";
 
 function Heading({ sheet, children }: { sheet: Sheet; children: ReactNode }) {
+    const { campaign } = sheet;
     return (
         <PageFrame
             className="n26-section-page n26-gang-sheet @container/sheet flex flex-col gap-4"
@@ -48,7 +49,29 @@ function Heading({ sheet, children }: { sheet: Sheet; children: ReactNode }) {
                 </>
             }
             trailing={sheet.switcher && <QuickSwitcher {...sheet.switcher} />}
-            lead={<FlairName name={sheet.gangType} artwork={sheet.artwork} />}
+            lead={
+                <span>
+                    <strong>
+                        <FlairName
+                            name={sheet.gangType}
+                            artwork={sheet.artwork}
+                        />
+                    </strong>
+                    {campaign && (
+                        <>
+                            {" "}
+                            <span aria-hidden="true">·</span>{" "}
+                            {campaign.href ? (
+                                <Link href={campaign.href} underline="always">
+                                    {campaign.name}
+                                </Link>
+                            ) : (
+                                campaign.name
+                            )}
+                        </>
+                    )}
+                </span>
+            }
             breadcrumb={
                 <Breadcrumbs
                     items={[

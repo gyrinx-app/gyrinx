@@ -122,6 +122,31 @@ function sheet(...members: Member[]): Sheet {
     };
 }
 
+it("links the campaign next to the gang type in the heading", () => {
+    render(<GangSheet initial={withCampaign(counter(3))} />);
+    const lead = screen.getByText("Venators").closest("p")!;
+    expect(lead.textContent).toBe("Venators · Embers");
+    expect(
+        within(lead).getByRole("link", { name: "Embers" }).getAttribute("href"),
+    ).toBe("/campaign/");
+});
+
+it("keeps the campaign name as text when the reader has no link", () => {
+    const initial = withCampaign(counter(3));
+    initial.campaign!.href = "";
+    render(<GangSheet initial={initial} />);
+    const lead = screen.getByText("Venators").closest("p")!;
+    expect(lead.textContent).toBe("Venators · Embers");
+    expect(within(lead).queryByRole("link")).toBeNull();
+});
+
+it("shows just the gang type without a campaign", () => {
+    render(<GangSheet initial={sheet()} />);
+    expect(screen.getByText("Venators").closest("p")?.textContent).toBe(
+        "Venators",
+    );
+});
+
 it("puts the roster first and links only to the sections available to this player", () => {
     const initial = sheet();
     initial.details = [{ label: "Archetype", grouped: false, parts: [] }];
