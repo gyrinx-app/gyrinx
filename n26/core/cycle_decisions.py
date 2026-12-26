@@ -109,7 +109,7 @@ def sequence(gang, cycle, actor, card):
         CycleDecision.objects.filter(gang=gang, cycle=cycle).order_by("created", "pk")
     )
     pending = []
-    if flags.enabled(flags.GANG_ACTIONS, actor):
+    if flags.enabled(flags.GANG_ACTIONS, gang.owner):
         pending = [row.props() for row in opportunities(gang, cycle, card=card)]
     return {
         "pending": pending,
@@ -129,7 +129,7 @@ def sequence(gang, cycle, actor, card):
 def require_complete(gang, cycle, actor):
     if (
         cycle
-        and flags.enabled(flags.GANG_ACTIONS, actor)
+        and flags.enabled(flags.GANG_ACTIONS, gang.owner)
         and next(opportunities(gang, cycle), None)
     ):
         raise Refusal("Finish the gang’s checks before taking post-cycle actions.")
@@ -155,7 +155,7 @@ def decide(op, cycle, *, key, revision, mode, faces):
         ):
             raise Refusal("That request was already used for a different decision.")
         return previous
-    if not flags.enabled(flags.GANG_ACTIONS, op.actor):
+    if not flags.enabled(flags.GANG_ACTIONS, op.gang.owner):
         raise Refusal("Gang actions are unavailable.")
     item = next(
         (row for row in opportunities(op.gang, cycle) if row.revision == revision), None

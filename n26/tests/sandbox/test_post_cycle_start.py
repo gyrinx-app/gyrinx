@@ -370,6 +370,8 @@ def test_decisions_precede_fighter_actions(
 ):
     import json
 
+    from django.contrib.auth.models import Group
+
     from gyrinx.site.models import Availability, FeatureFlag
     from n26.core.models.cycle import CycleDecision
     from n26.core.reconcile import assert_reconciled
@@ -378,7 +380,11 @@ def test_decisions_precede_fighter_actions(
     from n26.library.action_builder import create_from_draft
     from n26.tests.sandbox.actions import found_gang, join_campaign
 
-    FeatureFlag.objects.create(slug=GANG_ACTIONS, availability=Availability.EVERYONE)
+    testers = Group.objects.create(name="Gang actions")
+    testers.user_set.add(player)
+    FeatureFlag.objects.create(
+        slug=GANG_ACTIONS, availability=Availability.ALLOWLIST, group=testers
+    )
     gang = found_gang("Pool", gang_type, owner=player, budget=500)
     join_campaign(gang, campaign)
     fighter = hire(gang, make_profile("Worker"), "Rook")
@@ -419,6 +425,14 @@ def test_decisions_precede_fighter_actions(
     assert not page["fighters"]
     (row,) = page["checks"]["pending"]
     assert row["fighter"] == fighter.name
+    # The arbitrator can run the same sequence even outside the rollout.
+    client.force_login(owner)
+    arbitrator = read()
+    assert not arbitrator["fighters"]
+    (other,) = arbitrator["checks"]["pending"]
+    assert other["revision"] == row["revision"]
+    if mode != "roll":
+        client.force_login(player)
     body = {
         "command": "decide",
         "key": row["key"],
