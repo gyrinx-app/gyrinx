@@ -496,21 +496,23 @@ def unassign_asset_page(request, campaign, campaign_asset, action, back):
     return page
 
 
-def remove_player_page(request, campaign, player, gangs):
-    noun = _plural(len(gangs), "gang")
+def remove_player_page(request, campaign, player, memberships):
+    noun = _plural(len(memberships), "gang")
     person = page_owner(player.user)
     body = f"will stop being a player in {campaign.name}. They can be invited again."
-    if gangs:
+    if memberships:
         alert = _warning(
             f"Choose what happens to their {noun}",
             body,
             person=person,
         )
-        loss = _alliance_losses(campaign, membership__gang__in=gangs)
+        loss = _alliance_losses(
+            campaign, pk__in=[m.agreement_id for m in memberships if m.agreement_id]
+        )
         choice = {
             "name": "gangs",
             "legend": f"Their {noun} in {campaign.name}",
-            "items": [gang.name for gang in gangs],
+            "items": [m.gang.name for m in memberships],
             "options": [
                 {
                     "value": "keep",

@@ -39,7 +39,11 @@ def with_alliance_losses(revision, membership_ids, *, holding=None):
         agreements = agreements.filter(
             appointment=holding, ownership_revision=holding.ownership_revision
         )
-    keys = list(agreements.order_by("pk").values_list("pk", flat=True))
+    return with_agreement_ids(revision, agreements.values_list("pk", flat=True))
+
+
+def with_agreement_ids(revision, agreement_ids):
+    keys = sorted(agreement_ids)
     return f"{revision}:{fingerprint(keys)}" if keys else revision
 
 
