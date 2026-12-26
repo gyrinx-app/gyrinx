@@ -42,19 +42,8 @@ function Heading({ sheet, children }: { sheet: Sheet; children: ReactNode }) {
     return (
         <PageFrame
             className="n26-section-page n26-gang-sheet @container/sheet flex flex-col gap-4"
-            title={
-                <>
-                    {sheet.name}
-                    {sheet.colour && (
-                        <>
-                            {"\u2060"}
-                            <span className="ml-[0.4em] inline-flex [&>span]:mr-0">
-                                <ColorSwatch color={sheet.colour} />
-                            </span>
-                        </>
-                    )}
-                </>
-            }
+            title={sheet.name}
+            mark={sheet.colour && <ColorSwatch color={sheet.colour} />}
             trailing={sheet.switcher && <QuickSwitcher {...sheet.switcher} />}
             lead={
                 <span>

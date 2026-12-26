@@ -33,6 +33,9 @@ class TestTheMarkFollowsTheTitle:
         assert mark is not None
         assert heading_text(html) == "The Ashen Choir\u2060MK"
         assert heading.find("a") is None
+        wrapper = mark.parent
+        assert wrapper.name == "span"
+        assert wrapper.get("class") == ["ml-[0.4em]", "[&>span]:mr-0"]
 
     def test_the_mark_stays_inside_the_heading_when_a_control_trails_it(self):
         html = render(

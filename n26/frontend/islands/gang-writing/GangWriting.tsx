@@ -85,12 +85,8 @@ function Picture({
 export function GangWriting(props: GangWritingProps) {
     return (
         <PageFrame
-            title={
-                <>
-                    {props.colour ? <ColorSwatch color={props.colour} /> : null}
-                    {props.title}
-                </>
-            }
+            title={props.title}
+            mark={props.colour ? <ColorSwatch color={props.colour} /> : null}
             lead={
                 <FlairName
                     name={props.gangType.name}
