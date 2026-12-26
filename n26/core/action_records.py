@@ -16,6 +16,7 @@ from n26.core import model_checks, rolled_results
 from n26.core.access import actions_for
 from n26.core.action_payments import Balance, Quote, QuotedLine, Resource
 from n26.core.fields import to_ulid
+from n26.core.hire_policy import POST_CYCLE_HOLD, role_blocks_action
 from n26.core.models import (
     ActionAllowance,
     ActionRecord,
@@ -639,10 +640,13 @@ def _outcome_target_snapshot(record, configured, terms, *, quote=None, actor=Non
     raise LibraryError(f"{type(configured).__name__} is not handled yet.")
 
 
-def battle_action_for_slot(anchor, *, record=None):
+def guarded_action_for_slot(anchor, *, record=None, writing=False):
+    """Route battle results and paused drafts back to their own flow."""
     if getattr(anchor, "slot_id", None) is None:
         return None
-    matches = ActionRecord.objects.select_related("allowance").filter(
+    matches = ActionRecord.objects.select_related(
+        "allowance", "fighter__membership__gang", "action"
+    ).filter(
         advancement_selection__slot_assignment=anchor,
     )
     owner = matches.filter(pk=record.pk).first() if record is not None else None
@@ -663,11 +667,30 @@ def battle_action_for_slot(anchor, *, record=None):
         ).first()
     if (
         owner
+        and owner.state == ActionRecord.State.STARTED
+        and role_blocks_action(owner.fighter, owner.action)
+    ):
+        if writing:
+            raise Refusal(POST_CYCLE_HOLD)
+        return owner
+    if (
+        owner
         and owner.allowance_id
         and owner.allowance.source_kind == ActionAllowance.Source.BATTLE  # ty: ignore[missing-union-attribute]
     ):
         return owner
     return None
+
+
+def require_slot_access(anchor, *, record=None):
+    from n26.core.allowances import require_allowance_available
+
+    owner = guarded_action_for_slot(anchor, record=record, writing=True)
+    if owner is None:
+        return
+    require_allowance_available(owner.allowance)
+    if record is None or record.pk != owner.pk:
+        raise Refusal("Choose this result through its earned action flow.")
 
 
 def active_action_record(fighter, action):
@@ -740,7 +763,13 @@ def start_action(
             )
         ):
             raise Refusal("That request key belongs to another action use.")
+        if existing.state == ActionRecord.State.STARTED and role_blocks_action(
+            fighter, action
+        ):
+            raise Refusal(POST_CYCLE_HOLD)
         return resume(existing)
+    if role_blocks_action(fighter, action):
+        raise Refusal(POST_CYCLE_HOLD)
     if not op.counter_tracking_active:
         raise Refusal(
             "Fighter actions are unavailable until counter tracking is active."
@@ -918,6 +947,8 @@ def _locked(op, record, *, historical=False):
 
 
 def _validate_draft_definition(record):
+    if role_blocks_action(record.fighter, record.action):
+        raise Refusal(POST_CYCLE_HOLD)
     if record.allowance_id is None:
         if record.action.allowance_rule is not None:
             raise Refusal(

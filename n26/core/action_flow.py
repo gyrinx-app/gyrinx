@@ -12,6 +12,7 @@ from n26.core.action_payments import Balance, Quote, QuotedLine, Resource
 from n26.core.allowances import allowance_hold_reason
 from n26.core.confirm import Fact
 from n26.core.flow import PaymentFigures
+from n26.core.hire_policy import POST_CYCLE_HOLD, restricted_actors
 from n26.core.models import ActionAllowance, ActionRecord, Assignment
 from n26.library.models import Action, ActionPriceComponent
 
@@ -211,12 +212,18 @@ def available_action_names(gang, cards, *, counter_tracking_active=True):
     action_ids = {action_id for ids in flagged.values() for action_id in ids}
     if not action_ids:
         return {}
+    restricted = {str(pk) for pk in restricted_actors(gang)}
     actions = [
-        (str(action.pk), str(action))
+        (str(action.pk), str(action), action.timing)
         for action in Action.objects.filter(pk__in=action_ids).order_by("name", "pk")
     ]
     return {
-        card.id: tuple(name for key, name in actions if key in flagged[card.id])
+        card.id: tuple(
+            name
+            for key, name, timing in actions
+            if key in flagged[card.id]
+            and not (timing == Action.Timing.POST_CYCLE and card.id in restricted)
+        )
         for card in cards
     }
 
@@ -365,11 +372,15 @@ def action_panels(fighter, *, card, computed, counter_tracking_active=True):
     for record in records:
         by_action[record.action_id].append(record)
     panels = []
+    restricted = (
+        restricted_actors(fighter.gang).filter(miniature_id=fighter.pk).exists()
+    )
     for action in actions:
-        sequence_only = action.requires_ended_cycle
+        held_by_role = restricted and action.timing == Action.Timing.POST_CYCLE
+        sequence_only = action.requires_ended_cycle or held_by_role
         if sequence_only and not by_action[action.pk]:
             continue
-        granted = available[action.pk]
+        granted = [] if held_by_role else available[action.pk]
         panel = ActionPanel(
             action_id=str(action.pk),
             name=str(action),
@@ -386,7 +397,9 @@ def action_panels(fighter, *, card, computed, counter_tracking_active=True):
         )
         if quote is not None:
             panel.prices = payment_figures(quote)
-        if sequence_only:
+        if held_by_role:
+            panel.problem = POST_CYCLE_HOLD
+        elif sequence_only:
             panel.problem = f"Start {action} from an ended cycle’s post-cycle sequence."
         elif action.pk not in effective_ids and not granted:
             panel.problem = "This model cannot start another flow."
@@ -395,9 +408,13 @@ def action_panels(fighter, *, card, computed, counter_tracking_active=True):
         for record in by_action[action.pk]:
             if record.state == ActionRecord.State.STARTED:
                 problem = (
-                    allowance_hold_reason(draft_allowances[record.allowance_id])
-                    if record.allowance_id
-                    else ""
+                    POST_CYCLE_HOLD
+                    if held_by_role
+                    else (
+                        allowance_hold_reason(draft_allowances[record.allowance_id])
+                        if record.allowance_id
+                        else ""
+                    )
                 )
                 if problem:
                     panel.held_uses += 1
