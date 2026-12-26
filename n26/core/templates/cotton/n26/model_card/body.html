@@ -14,7 +14,7 @@ Trait lines under a named weapon profile start with an empty cell so they sit un
 
 <c-vars :card="None" mode="gang" :htmx="False" />
 
-    <c-n26.statline :statline="card.statline" layout="book"
+    <c-n26.statline :statline="card.statline" layout="book" class="n26-model-stats"
                     type_line="{{ card.type_line }}"
                     xp="{{ card.xp }}" xp_target="{{ card.xp_target|default_if_none:'–' }}" />
 

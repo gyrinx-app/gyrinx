@@ -1525,7 +1525,23 @@ dialog:modal {
 .n26-model-card .n26-model-details {
     @apply gap-x-2 gap-y-1 px-2 py-2;
 }
+/* Equal preferred widths keep the columns in step. Automatic table layout
+   still makes room for longer values, including the XP target. */
+.n26-model-card :is(.n26-model-stats, .n26-model-weapons) {
+    tr:first-child th {
+        @apply w-10;
+    }
+    td {
+        @apply align-top;
+    }
+}
+.n26-model-card .n26-model-stats th {
+    @apply border-b border-box-border;
+}
 .n26-model-card .n26-model-weapons {
+    tr:first-child th:first-child {
+        @apply w-40;
+    }
     :is(th, td):first-child {
         @apply px-2;
     }
@@ -1533,7 +1549,7 @@ dialog:modal {
         @apply px-1;
     }
     th:first-child,
-    td:first-child:not([colspan]) {
+    td:not([colspan]) {
         @apply py-1;
     }
     td[colspan]:first-child {
