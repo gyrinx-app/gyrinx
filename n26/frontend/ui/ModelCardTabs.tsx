@@ -21,6 +21,7 @@ export type ModelCardTabsProps = {
     lore: Prose;
     notes: Prose;
     actions?: ReactNode;
+    onPanelChange?: (panel: "card" | "lore" | "notes") => void;
     initialPanel?: "card" | "lore" | "notes";
 };
 
@@ -65,6 +66,7 @@ export function ModelCardTabs({
     lore,
     notes,
     actions,
+    onPanelChange,
     initialPanel = "card",
 }: ModelCardTabsProps) {
     const [selected, setSelected] = useState<string>(initialPanel);
@@ -76,7 +78,15 @@ export function ModelCardTabs({
                 variant="inset"
                 actions={actions}
                 value={selected}
-                onChange={setSelected}
+                onChange={(panel) => {
+                    setSelected(panel);
+                    if (
+                        panel === "card" ||
+                        panel === "lore" ||
+                        panel === "notes"
+                    )
+                        onPanelChange?.(panel);
+                }}
                 tabs={[
                     {
                         id: "card",

@@ -1,3 +1,5 @@
+import { Roster } from "./Roster";
+import { panels as gangPanels, panelLabels } from "./cardLayout";
 import { CardManager } from "./CardManager";
 import { StashDialog } from "./StashDialog";
 import type { ReactNode } from "react";
@@ -7,7 +9,6 @@ import { useDetails } from "./useDetails";
 import {
     Card,
     SectionHeading,
-    SheetMember,
     SectionNav,
     Text,
     ActionLinks,
@@ -141,11 +142,16 @@ function OpenWork({ sheet }: { sheet: Sheet }) {
 function Sections({ sheet }: { sheet: Sheet }) {
     const items = [{ id: "roster", label: "Roster" }];
     if (sheet.details.length) items.push({ id: "gang-details", label: "Info" });
-    items.push({ id: "roster-stash", label: "Stash" });
-    if (sheet.activities)
-        items.push({ id: "roster-activities", label: "Actions" });
-    if (sheet.campaign)
-        items.push({ id: "n26-campaign-state", label: "Campaign" });
+    for (const key of gangPanels(sheet))
+        items.push({
+            id:
+                key === "campaign"
+                    ? "n26-campaign-state"
+                    : key === "actions"
+                      ? "roster-activities"
+                      : "roster-stash",
+            label: panelLabels[key],
+        });
     return (
         <SectionNav
             label="Gang sections"
@@ -249,50 +255,13 @@ export function GangSheet({
     const details = useDetails(sheet, controls, actions);
     const campaign = sheet.campaign;
     const blocked = refreshing || !!details.job;
-    const dead = sheet.members.findIndex(
-        (m) => m.card.stored.status === "dead",
-    );
-    const roster = sheet.members.map((member) => (
-        <SheetMember
-            key={member.card.stored.id}
-            member={member}
-            linkHeader
-            csrfToken={sheet.csrfToken}
-            initialPanel={panels[member.card.stored.id]}
-            openStatus={actions.openStatus}
-            pending={actions.pending}
-            frozen={blocked}
-        />
-    ));
-    if (dead !== -1)
-        roster.splice(
-            dead,
-            0,
-            <Text
-                as="div"
-                variant="caption"
-                key="dead"
-                className="col-span-full flex items-center gap-3 py-2"
-            >
-                <span
-                    className="h-px flex-1 bg-box-border"
-                    aria-hidden="true"
-                />
-                <SectionHeading level={2} variant="strong">
-                    Dead/Destroyed
-                </SectionHeading>
-                <span
-                    className="h-px flex-1 bg-box-border"
-                    aria-hidden="true"
-                />
-            </Text>,
-        );
     return (
         <>
             {panel?.kind === "cards" && sheet.layout && (
                 <CardManager
                     sheet={sheet}
                     layout={sheet.layout}
+                    groupId={panel.groupId}
                     controls={controls}
                     dismiss={dismiss}
                 />
@@ -337,18 +306,13 @@ export function GangSheet({
                                 className="n26-sheet-layout"
                                 ref={preservePosition}
                             >
-                                <section
-                                    id="roster"
-                                    tabIndex={-1}
-                                    aria-label="Roster"
-                                    className="n26-roster-grid"
-                                >
-                                    {roster.length ? (
-                                        roster
-                                    ) : (
-                                        <EmptyRoster sheet={sheet} />
-                                    )}
-                                </section>
+                                <Roster
+                                    sheet={sheet}
+                                    panels={panels}
+                                    actions={actions}
+                                    blocked={blocked}
+                                    empty={<EmptyRoster sheet={sheet} />}
+                                />
                                 <aside
                                     id="gang-management"
                                     tabIndex={-1}
@@ -359,12 +323,23 @@ export function GangSheet({
                                         rows={sheet.details}
                                         controls={details.controls}
                                     />
-                                    <Sidebar sheet={sheet} controls={actions} />
-                                    {campaign && (
-                                        <CampaignBlock
-                                            campaign={campaign}
-                                            controls={details.controls}
-                                        />
+                                    {gangPanels(sheet).map((key) =>
+                                        key === "campaign" ? (
+                                            campaign && (
+                                                <CampaignBlock
+                                                    key={key}
+                                                    campaign={campaign}
+                                                    controls={details.controls}
+                                                />
+                                            )
+                                        ) : (
+                                            <Sidebar
+                                                key={key}
+                                                panel={key}
+                                                sheet={sheet}
+                                                controls={actions}
+                                            />
+                                        ),
                                     )}
                                 </aside>
                             </div>

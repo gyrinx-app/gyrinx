@@ -34,6 +34,8 @@ export function useDismiss(
 
         function dismissOnEscape(event: KeyboardEvent) {
             if (event.key !== "Escape") return;
+            // Close the menu before the browser cancels its parent dialog.
+            if (root.current?.closest("dialog")) event.preventDefault();
             const { onClose, onEscape } = handlers.current;
             if (onEscape) {
                 onEscape();

@@ -1,0 +1,85 @@
+import { expect, it } from "vitest";
+import {
+    canonical,
+    visibility,
+    combine,
+    drop,
+    groupByType,
+    newGroup,
+    nudge,
+    ungroup,
+    type Arrangement,
+} from "./cardLayout";
+import { runs } from "./Roster";
+import type { Sheet } from "./sheet";
+
+const draft: Arrangement = {
+    order: ["a", "b", "c", "d", "e"],
+    groups: [newGroup(["b", "c"], "Crew")],
+    hidden: [],
+    pins: {},
+    panels: [],
+};
+
+it("preserves separate masks when showing a whole group or revealing one member", () => {
+    const masked = visibility({ ...draft, hidden: ["c"] }, ["b", "c"], true);
+    expect(masked.groups[0].hidden).toBe(true);
+    expect(visibility(masked, ["b", "c"], false).hidden).toEqual(["c"]);
+    expect(visibility(masked, ["c"], false, true).hidden).toEqual(["b"]);
+});
+
+it("moves a group together and moves or detaches its children", () => {
+    expect(nudge(draft, ["b", "c"], false).order).toEqual([
+        "b",
+        "c",
+        "a",
+        "d",
+        "e",
+    ]);
+    expect(nudge(draft, ["b"], true).groups[0].ids).toEqual(["c", "b"]);
+    expect(drop(draft, ["e"], "c").groups[0].ids).toEqual(["b", "e", "c"]);
+    expect(drop(draft, ["b"], "end").order).toEqual(["a", "c", "d", "e", "b"]);
+    expect(ungroup(draft, ["b"]).groups).toEqual([]);
+    expect(combine(draft, newGroup(["c", "e"], "Pets")).groups).toEqual([
+        newGroup(["c", "e"], "Pets"),
+    ]);
+});
+
+it("sorts within a group then compares first members respecting both levels of pins", () => {
+    const next = canonical(
+        {
+            ...draft,
+            pins: { a: "bottom", b: "top" },
+            groups: [{ ...draft.groups[0], pin: "top" }],
+        },
+        (a, b) => b.localeCompare(a),
+    );
+    expect(next.order).toEqual(["b", "c", "e", "d", "a"]);
+    expect(canonical(draft, (a, b) => b.localeCompare(a)).order).toEqual([
+        "e",
+        "d",
+        "c",
+        "b",
+        "a",
+    ]);
+});
+
+it("groups a selection by type and releases unselected members", () => {
+    const next = groupByType(draft, ["a", "b", "e"], (id) =>
+        id === "b" ? "Leader" : "Crew",
+    );
+    expect(next.groups.map((g) => g.ids)).toEqual([["a", "e"], ["b"]]);
+    expect(next.order).toEqual(["a", "e", "b", "c", "d"]);
+});
+
+it("keeps attached cards inside a group and skips hidden groups", () => {
+    const sheet = {
+        layout: { ...draft, roots: { pet: "b" } },
+        members: ["a", "b", "pet", "c", "d"].map((id) => ({
+            card: { stored: { id } },
+        })),
+    } as unknown as Sheet;
+    expect(runs(sheet).map((row) => row.members.length)).toEqual([1, 3, 1]);
+    sheet.layout!.masked = ["b", "c", "pet"];
+    expect(runs(sheet).map((row) => row.members.length)).toEqual([2]);
+});

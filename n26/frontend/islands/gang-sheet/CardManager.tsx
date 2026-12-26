@@ -1,62 +1,58 @@
-import { useEffect, useState } from "react";
+import { useState, useEffect } from "react";
 import {
-    Stack,
-    BulkSelection,
     Button,
-    ButtonGroup,
     Checkbox,
     Dialog,
+    Field,
     FormActions,
-    Icon,
+    Input,
     InlineError,
+    Stack,
     Text,
     useWorkflowForm,
 } from "../../ui";
-import { ReorderDropLine, ReorderItem, ReorderScope } from "../../ui/reorder";
+import { ColourPicker } from "../../ui/ColourPicker";
 import type { SaveControls } from "./Decision";
 import type { Layout, Sheet } from "./sheet";
-
-function move(order: string[], selected: string[], before: string) {
-    const moving = new Set(selected);
-    const result = order.filter((id) => !moving.has(id));
-    const index = before === "end" ? result.length : result.indexOf(before);
-    if (index < 0) return order;
-    result.splice(index, 0, ...order.filter((id) => moving.has(id)));
-    return result;
-}
-
-function step(order: string[], selected: string[], down: boolean) {
-    const result = down ? [...order].reverse() : [...order];
-    const moving = new Set(selected);
-    for (let i = 1; i < result.length; i++) {
-        if (moving.has(result[i]) && !moving.has(result[i - 1])) {
-            [result[i - 1], result[i]] = [result[i], result[i - 1]];
-        }
-    }
-    return down ? result.reverse() : result;
-}
+import {
+    combine,
+    initialLayout,
+    type Arrangement,
+    type Group,
+} from "./cardLayout";
+import { ManageList } from "./ManageList";
 
 export function CardManager({
     sheet,
     layout,
     controls,
     dismiss,
+    groupId,
 }: {
     sheet: Sheet;
     layout: Layout;
     controls: SaveControls;
     dismiss: () => void;
+    groupId?: string;
 }) {
     const [key] = useState(() => crypto.randomUUID());
-    const [draft, setDraft] = useState<string[] | null>(
-        layout.custom ? layout.order : null,
+    const initial = initialLayout(layout);
+    const [draft, setDraft] = useState<Arrangement | null>(
+        layout.custom ? initial : null,
     );
-    const [selected, select] = useState<string[]>([]);
+    const current = draft ?? initialLayout(layout, true);
+    const [edit, setEdit] = useState<Group | undefined>(() =>
+        initial.groups.find((group) => group.ids[0] === groupId),
+    );
+    const [regroup, setRegroup] = useState<{
+        groups: Group[];
+        partial: boolean;
+        next: Arrangement;
+    }>();
     const [discard, setDiscard] = useState(false);
-    const order = draft ?? layout.default;
     const dirty =
         JSON.stringify(draft) !==
-        JSON.stringify(layout.custom ? layout.order : null);
+        JSON.stringify(layout.custom ? initial : null);
     const form = useWorkflowForm({
         values: { request_key: key },
         recoveryKey: controls.recoveryKey,
@@ -87,53 +83,50 @@ export function CardManager({
         function back(event: PopStateEvent) {
             event.stopImmediatePropagation();
             history.pushState(history.state, "", sheet.href + "?sheet=cards");
+            setEdit(undefined);
+            setRegroup(undefined);
             setDiscard(true);
         }
         window.addEventListener("popstate", back, true);
         return () => window.removeEventListener("popstate", back, true);
     }, [dirty, form.frozen, sheet.href]);
+
     function cancel() {
-        if (dirty) setDiscard(!discard);
+        if (regroup) setRegroup(undefined);
+        else if (edit) setEdit(undefined);
+        else if (dirty) setDiscard(!discard);
         else dismiss();
     }
-    const cards = new Map(
-        sheet.members.map(({ card }) => [card.stored.id, card]),
-    );
-    const names = (id: string) => cards.get(id)!.name;
-    const targets = [
-        ...order.map((id) => ({ id, label: "Before " + names(id) })),
-        { id: "end", label: "Last" },
-    ];
-    function moving(id: string) {
-        return selected.includes(id) ? selected : [id];
-    }
-    const sources = order.map((id, index) => ({
-        id,
-        label: names(id),
-        origin: id,
-        targets: targets
-            .map((t) => t.id)
-            .filter(
-                (target) =>
-                    !moving(id).includes(target) &&
-                    (moving(id).length === 1
-                        ? target !== (order[index + 1] ?? "end")
-                        : move(order, selected, target).join() !==
-                          order.join()),
-            ),
-    }));
-    const up = step(order, selected, false);
-    const down = step(order, selected, true);
     const error = form.notice || Object.values(form.errors).flat()[0];
     return (
         <Dialog
-            title={discard ? "Discard changes?" : "Manage cards"}
+            title={
+                regroup
+                    ? "Replace groups?"
+                    : edit
+                      ? "Card group"
+                      : discard
+                        ? "Discard changes?"
+                        : "Manage cards"
+            }
             pending={form.frozen}
             onDismiss={cancel}
             formProps={{ action: layout.href, method: "post" }}
             onSubmit={(event) => {
                 event.preventDefault();
-                if (form.pending || discard) return;
+                if (form.pending || discard || regroup) return;
+                if (edit) {
+                    if (edit.name.trim()) {
+                        setDraft(
+                            combine(current, {
+                                ...edit,
+                                name: edit.name.trim(),
+                            }),
+                        );
+                        setEdit(undefined);
+                    }
+                    return;
+                }
                 if (form.conflicted) {
                     form.review(controls.review);
                     return;
@@ -143,7 +136,7 @@ export function CardManager({
                         new URLSearchParams({
                             request_key: form.values.request_key,
                             revision: layout.revision,
-                            layout: JSON.stringify({ order: draft ?? [] }),
+                            layout: JSON.stringify(draft ?? { order: [] }),
                         }),
                         new URLSearchParams({ cards: "1" }),
                     );
@@ -152,7 +145,19 @@ export function CardManager({
                 <>
                     {error && <InlineError>{error}</InlineError>}
                     <FormActions>
-                        {discard ? (
+                        {regroup ? (
+                            <>
+                                <Button onClick={cancel}>Back</Button>
+                                <Button
+                                    onClick={() => {
+                                        setDraft(regroup.next);
+                                        setRegroup(undefined);
+                                    }}
+                                >
+                                    Group by type
+                                </Button>
+                            </>
+                        ) : discard ? (
                             <>
                                 <Button onClick={cancel}>Keep editing</Button>
                                 <Button variant="danger" onClick={dismiss}>
@@ -168,180 +173,93 @@ export function CardManager({
                                 >
                                     Cancel
                                 </Button>
-                                <Button
-                                    type="submit"
-                                    variant="success"
-                                    busy={form.pending}
-                                    disabled={!dirty && !form.frozen}
-                                >
-                                    {form.conflicted
-                                        ? "Reload roster"
-                                        : form.uncertain
-                                          ? "Retry save"
-                                          : "Save"}
-                                </Button>
+                                {edit ? (
+                                    <Button
+                                        type="submit"
+                                        disabled={!edit.name.trim()}
+                                    >
+                                        Done
+                                    </Button>
+                                ) : (
+                                    <Button
+                                        type="submit"
+                                        variant="success"
+                                        busy={form.pending}
+                                        disabled={!dirty && !form.frozen}
+                                    >
+                                        {form.conflicted
+                                            ? "Reload roster"
+                                            : form.uncertain
+                                              ? "Retry save"
+                                              : "Save"}
+                                    </Button>
+                                )}
                             </>
                         )}
                     </FormActions>
                 </>
             }
         >
-            {!discard && (
-                <Stack as="fieldset" spacing="compact" disabled={form.frozen}>
-                    <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 bg-surface dark:bg-ink-900 py-1">
-                        <BulkSelection
-                            label="Select all models"
-                            selected={selected.length}
-                            total={order.length}
-                            onAll={() => select(order)}
-                            onNone={() => select([])}
-                        />
-                        <ButtonGroup>
-                            <Button
-                                size="sm"
-                                aria-label="Move up"
-                                title="Move up"
-                                disabled={up.join() === order.join()}
-                                onClick={() => setDraft(up)}
-                            >
-                                <Icon name="arrow-up" />
-                            </Button>
-                            <Button
-                                size="sm"
-                                aria-label="Move down"
-                                title="Move down"
-                                disabled={down.join() === order.join()}
-                                onClick={() => setDraft(down)}
-                            >
-                                <Icon name="arrow-down" />
-                            </Button>
-                        </ButtonGroup>
-                        <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={!draft}
-                            onClick={() => setDraft(null)}
-                        >
-                            Reset
-                        </Button>
-                    </div>
-                    <ReorderScope
-                        sources={sources}
-                        targets={targets}
-                        disabled={form.frozen}
-                        onMove={({ itemId, targetId }) =>
-                            setDraft(move(order, moving(itemId), targetId))
-                        }
-                    >
-                        <div className="divide-y divide-box-border border-y border-box-border">
-                            {order.map((id, index) => {
-                                const card = cards.get(id)!;
-                                const checked = selected.includes(id);
-                                return (
-                                    <ReorderItem key={id} id={id}>
-                                        {({ ref, handle, active }) => (
-                                            <div>
-                                                <ReorderDropLine
-                                                    id={id}
-                                                    align={
-                                                        index === 0
-                                                            ? "start"
-                                                            : "center"
-                                                    }
-                                                />
-                                                <div
-                                                    ref={ref}
-                                                    className={`flex items-center gap-3 px-2 ${active || checked ? "bg-accent/10" : ""}`}
-                                                >
-                                                    {handle}
-                                                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-2">
-                                                        <Checkbox
-                                                            aria-label={
-                                                                card.name
-                                                            }
-                                                            checked={checked}
-                                                            onChange={() =>
-                                                                select(
-                                                                    checked
-                                                                        ? selected.filter(
-                                                                              (
-                                                                                  item,
-                                                                              ) =>
-                                                                                  item !==
-                                                                                  id,
-                                                                          )
-                                                                        : [
-                                                                              ...selected,
-                                                                              id,
-                                                                          ],
-                                                                )
-                                                            }
-                                                        />
-                                                        <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-2">
-                                                            <Text
-                                                                as="span"
-                                                                variant="small"
-                                                                className="min-w-0 break-words"
-                                                            >
-                                                                {card.name}
-                                                            </Text>
-                                                            <Text
-                                                                as="span"
-                                                                variant="caption"
-                                                            >
-                                                                {
-                                                                    card.profileName
-                                                                }
-                                                            </Text>
-                                                            {sheet.members
-                                                                .filter(
-                                                                    ({
-                                                                        card: {
-                                                                            stored,
-                                                                        },
-                                                                    }) =>
-                                                                        stored.id !==
-                                                                            id &&
-                                                                        layout
-                                                                            .roots[
-                                                                            stored
-                                                                                .id
-                                                                        ] ===
-                                                                            id,
-                                                                )
-                                                                .map(
-                                                                    ({
-                                                                        card: pet,
-                                                                    }) => (
-                                                                        <Text
-                                                                            key={
-                                                                                pet
-                                                                                    .stored
-                                                                                    .id
-                                                                            }
-                                                                            as="span"
-                                                                            variant="caption"
-                                                                            className="w-full"
-                                                                        >
-                                                                            +{" "}
-                                                                            {
-                                                                                pet.name
-                                                                            }
-                                                                        </Text>
-                                                                    ),
-                                                                )}
-                                                        </span>
-                                                    </label>
-                                                </div>
-                                            </div>
-                                        )}
-                                    </ReorderItem>
-                                );
-                            })}
-                            <ReorderDropLine id="end" align="end" />
-                        </div>
-                    </ReorderScope>
+            {regroup ? (
+                <Stack>
+                    <Text variant="body">
+                        Grouping by type will replace these groups.
+                        {regroup.partial &&
+                            " Unselected models will leave these groups."}
+                    </Text>
+                    <Text as="ul" variant="small">
+                        {regroup.groups.map((g) => (
+                            <li key={g.ids[0]}>{g.name}</li>
+                        ))}
+                    </Text>
                 </Stack>
+            ) : edit ? (
+                <Stack>
+                    <Field htmlFor="card-group-name" label="Group name">
+                        <Input
+                            id="card-group-name"
+                            required
+                            maxLength={60}
+                            autoFocus
+                            value={edit.name}
+                            onChange={(event) =>
+                                setEdit({ ...edit, name: event.target.value })
+                            }
+                        />
+                    </Field>
+                    <ColourPicker
+                        name="colour"
+                        label="Colour"
+                        value={edit.colour}
+                        onChange={(colour) => setEdit({ ...edit, colour })}
+                    />
+                    <Field
+                        htmlFor="card-group-outline"
+                        variant="toggle"
+                        label="Outline this group"
+                    >
+                        <Checkbox
+                            id="card-group-outline"
+                            checked={edit.outline}
+                            onChange={() =>
+                                setEdit({ ...edit, outline: !edit.outline })
+                            }
+                        />
+                    </Field>
+                </Stack>
+            ) : (
+                !discard && (
+                    <ManageList
+                        regroup={setRegroup}
+                        sheet={sheet}
+                        layout={layout}
+                        draft={current}
+                        disabled={form.frozen}
+                        change={setDraft}
+                        edit={setEdit}
+                        reset={() => setDraft(null)}
+                    />
+                )
             )}
         </Dialog>
     );

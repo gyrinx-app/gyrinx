@@ -36,33 +36,121 @@ def revision(gang, roots):
     )
 
 
+PANELS = ["stash", "actions", "campaign"]
+
+
+def current_layout(saved, default):
+    """Retire missing IDs and keep arrivals ahead of the bottom pins."""
+    available = set(default)
+    order = [key for key in saved.get("order", []) if key in available]
+    existing = set(order)
+    groups = []
+    for group in saved.get("groups", []):
+        ids = [key for key in group["ids"] if key in existing]
+        if ids:
+            groups.append({**group, "ids": ids})
+    pins = {key: pin for key, pin in saved.get("pins", {}).items() if key in existing}
+    bottom = {key for key, pin in pins.items() if pin == "bottom"}
+    for group in groups:
+        bottom.difference_update(group["ids"])
+        if group["pin"] == "bottom":
+            bottom.update(group["ids"])
+    index = next((i for i, key in enumerate(order) if key in bottom), len(order))
+    order[index:index] = [key for key in default if key not in existing]
+    return {
+        "order": order,
+        "groups": groups,
+        "pins": pins,
+        "hidden": [key for key in saved.get("hidden", []) if key in existing],
+        "panels": saved.get("panels", PANELS),
+    }
+
+
 def arrange_sheet(gang, sheet, yours):
     # Dead models retain their separate section, even with a living owner.
     roots = anchors({card.id: card.owned_by_id for card in sheet.models})
     default = [key for key in roots if key == roots[key]]
-    saved = gang.card_layout.get("order", [])
-    order = list(dict.fromkeys([*(key for key in saved if key in default), *default]))
-    position = {key: index for index, key in enumerate(order)}
+    layout = current_layout(gang.card_layout, default)
+    position = {key: index for index, key in enumerate(layout["order"])}
     sheet.models.sort(
         key=lambda card: (position[roots[card.id]], card.id != roots[card.id])
     )
+    masked = set(layout["hidden"])
+    for group in layout["groups"]:
+        if group["hidden"]:
+            masked.update(group["ids"])
     return {
+        **layout,
         "href": reverse("n26-arrange-cards", args=[gang.pk]) if yours else "",
         "revision": revision(gang, roots) if yours else "",
-        "custom": bool(saved),
+        "custom": bool(gang.card_layout.get("order")),
         "roots": roots,
-        "order": order,
         "default": default,
+        "masked": sorted(key for key, root in roots.items() if root in masked),
     }
 
 
 def checked_layout(data, roots):
+    from n26.core.colours import GANG_COLOURS
+
     order = data.get("order") if isinstance(data, dict) else None
     if not isinstance(order, list) or not all(isinstance(key, str) for key in order):
         raise Refusal("Choose a valid card order.")
     if order and (len(order) != len(set(order)) or set(order) != set(roots.values())):
         raise Refusal("Include each model once, with its pets.")
-    return {"order": order}
+
+    def subset(ids, available):
+        return (
+            isinstance(ids, list)
+            and all(isinstance(key, str) and key in available for key in ids)
+            and len(ids) == len(set(ids))
+        )
+
+    panels = data.get("panels", PANELS)
+    if not subset(panels, PANELS) or len(panels) != len(PANELS):
+        raise Refusal("Include each gang panel once.")
+    pins = data.get("pins", {})
+    hidden = data.get("hidden", [])
+    if (
+        not isinstance(pins, dict)
+        or any(
+            key not in order or pin not in ("top", "bottom")
+            for key, pin in pins.items()
+        )
+        or not subset(hidden, order)
+    ):
+        raise Refusal("Choose cards on this roster to pin or hide.")
+    groups = data.get("groups", [])
+    if not isinstance(groups, list):
+        raise Refusal("Check your card groups.")
+    available = set(order)
+    for group in groups:
+        if (
+            not isinstance(group, dict)
+            or set(group) != {"ids", "name", "colour", "outline", "hidden", "pin"}
+            or not isinstance(group["name"], str)
+            or not 1 <= len(group["name"].strip()) <= 60
+            or group["colour"] not in ("", *GANG_COLOURS)
+            or group["pin"] not in ("", "top", "bottom")
+            or not isinstance(group["outline"], bool)
+            or not isinstance(group["hidden"], bool)
+            or not group["ids"]
+            or not subset(group["ids"], available)
+        ):
+            raise Refusal("Check the group name, colour and selected models.")
+        ids = group["ids"]
+        start = order.index(ids[0])
+        if order[start : start + len(ids)] != ids:
+            raise Refusal("Keep cards in each group together.")
+        available.difference_update(ids)
+        group["name"] = group["name"].strip()
+    return {
+        "order": order,
+        "groups": groups,
+        "hidden": hidden,
+        "pins": pins,
+        "panels": panels,
+    }
 
 
 def save_layout(gang, actor, data):
