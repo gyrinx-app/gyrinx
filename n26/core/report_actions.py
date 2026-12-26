@@ -23,7 +23,8 @@ from n26.library.models import Action, GangActionOptions
 
 
 def capture(gang, *, actor, battle, date):
-    if not flags.enabled(flags.GANG_ACTIONS, actor):
+    # The first editor may be the arbitrator. Rollout follows the gang.
+    if not flags.enabled(flags.GANG_ACTIONS, gang.owner):
         return None
     grants = gang_actions.grants(gang)
     items = [
@@ -293,6 +294,41 @@ def _plan_grant(report, fields, row, active, targets, models, remaining):
     return item, entry
 
 
+def _plan_status_changes(plan, models, old, prior_models, miniatures):
+    """Only the net status changes are written, even when two draws swap fighters."""
+    entries = plan.action_receipt["results"]
+    targets = {entry["target"] for entry in entries if entry.get("status")}
+    revisions = {str(pk): model.status_revision for pk, model in miniatures.items()}
+    for entry in entries:
+        prior = old.get(entry["id"], {})
+        previous_target = prior.get("target") if prior.get("status") else None
+        target = entry.get("target") if entry.get("status") else None
+        if previous_target and previous_target != target:
+            if previous_target not in models or (
+                revisions[previous_target]
+                != prior_models[previous_target]["status_revision_after"]
+                or models[previous_target].status != prior["status"]
+            ):
+                plan.errors.append(
+                    f"{entry['name']}: This fighter’s status has changed since the report."
+                )
+            elif (
+                previous_target not in plan._status_writes
+                and previous_target not in targets
+            ):
+                entry["restore"] = {
+                    "id": previous_target,
+                    "status": prior["status_before"],
+                }
+        if target:
+            model = models[target]
+            if previous_target == target and target not in plan._status_writes:
+                # A later battle may have changed the same fighter's status.
+                model.final_status = model.status
+            elif target in plan._status_writes or model.status != entry["status"]:
+                entry["set_status"] = True
+
+
 def plan_actions(report, payload, plan, previous, facts, miniatures):
     terms = report.gang_action_terms
     if terms is None:
@@ -338,14 +374,20 @@ def plan_actions(report, payload, plan, previous, facts, miniatures):
     }
     prior_models = {model["id"]: model for model in recorded.get("models", [])}
     original_participants = recorded.get("gang_actions", {}).get("participants")
-    revisions = {str(pk): model.status_revision for pk, model in miniatures.items()}
+    # Every draw starts before any later action in this report took effect.
+    # Explicit model changes are already projected ahead of the first draw.
+    for prior in reversed(old.values()):
+        target = prior.get("target")
+        if (
+            prior.get("status")
+            and target in models
+            and target not in plan._status_writes
+        ):
+            models[target].final_status = prior["status_before"]
+    reuse_pool = participants == original_participants and not plan._status_writes
     for row in terms["items"]:
         prior = old.get(row["id"], {})
         previous_target = prior.get("target") if prior.get("status") else None
-        # Reconsider a recorded draw against its pre-action status. A later
-        # transition must never be undone by a correction of this report.
-        if previous_target in models and previous_target not in plan._status_writes:
-            models[previous_target].final_status = prior["status_before"]
         definition = row["definition"]
         active = gang_actions.applies(
             definition,
@@ -357,8 +399,7 @@ def plan_actions(report, payload, plan, previous, facts, miniatures):
             active
             and prior.get("target")
             and fields[f"{row['id']}-target"] == prior["target"]
-            and participants == original_participants
-            and not plan._status_writes
+            and reuse_pool
             and all(key in models for key in prior["pool"])
         ):
             # A credits correction does not redraw a fighter because a
@@ -376,28 +417,12 @@ def plan_actions(report, payload, plan, previous, facts, miniatures):
             plan.errors.append(f"{item['name']}: {item['error']}")
         display["items"].append(item)
         target = entry.get("target") if entry.get("status") else None
-        if previous_target and previous_target != target:
-            if previous_target not in models or (
-                revisions[previous_target]
-                != prior_models[previous_target]["status_revision_after"]
-                or models[previous_target].status != prior["status"]
-            ):
-                plan.errors.append(
-                    f"{item['name']}: This fighter’s status has changed since the report."
-                )
-            elif previous_target not in plan._status_writes:
-                entry["restore"] = {
-                    "id": previous_target,
-                    "status": prior["status_before"],
-                }
+        if previous_target != target:
+            reuse_pool = False
         if target:
             model = models[target]
             entry["status_before"] = model.final_status
-            if previous_target == target and target not in plan._status_writes:
-                model.final_status = model.status
-            else:
-                model.final_status = entry["status"]
-                entry["set_status"] = True
+            model.final_status = entry["status"]
         entry["delta"] = entry["credits"] - prior.get("credits", 0)
         remaining -= max(0, -entry["credits"])
         plan.credits_total += entry["credits"]
@@ -414,6 +439,7 @@ def plan_actions(report, payload, plan, previous, facts, miniatures):
         if other:
             receipt["other"] = other
             display["otherSummary"] = other["summary"]
+    _plan_status_changes(plan, models, old, prior_models, miniatures)
     facts.append(
         ["gang-actions", fields, receipt, plan.credit_lines, plan.credits_before]
     )
