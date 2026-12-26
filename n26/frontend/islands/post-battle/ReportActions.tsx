@@ -1,6 +1,7 @@
 import {
     Alert,
     Button,
+    Checkbox,
     Field,
     InlineGroup,
     Input,
@@ -298,8 +299,81 @@ export function ReportActions({
     form: Draft;
     actions: Actions;
 }) {
+    // Hide the previous agreement's reminders while a new choice saves.
+    const wrapUp =
+        actions.history?.options.length &&
+        actions.fields.agreement !== value(form, "action-agreement")
+            ? []
+            : (actions.history?.wrapUp ?? []);
     return (
         <Stack>
+            {actions.history && (
+                <Stack spacing="tight">
+                    {actions.history.options.length > 0 ? (
+                        <>
+                            <Field
+                                label="Which Alliance was active at the battle?"
+                                htmlFor="action-agreement"
+                            >
+                                <NativeSelect
+                                    {...field(form, "agreement")}
+                                    controlSize="lg"
+                                >
+                                    <option value="">Choose an Alliance</option>
+                                    {actions.history.options.map((option) => (
+                                        <option
+                                            value={option.value}
+                                            key={option.value}
+                                        >
+                                            {option.label}
+                                        </option>
+                                    ))}
+                                </NativeSelect>
+                            </Field>
+                            <Text variant="supporting">
+                                The gang changed its Alliance on this date.
+                                Confirm who was allied when the battle ended.
+                            </Text>
+                        </>
+                    ) : (
+                        <SectionHeading level={3}>
+                            Alliance at battle · {actions.history.name}
+                        </SectionHeading>
+                    )}
+                    {actions.history.members.length > 0 && (
+                        <Text variant="supporting">
+                            Check which former delegates took part. Their
+                            original cards stay in history.
+                        </Text>
+                    )}
+                    {actions.history.members.map((member) => {
+                        const input = field(form, `member-${member.value}`);
+                        return (
+                            <label
+                                key={member.value}
+                                className="flex min-h-11 items-center gap-3"
+                            >
+                                <Checkbox
+                                    id={input.id}
+                                    name={input.name}
+                                    checked={input.value === "yes"}
+                                    onChange={(event) =>
+                                        form.change(
+                                            input.name,
+                                            event.currentTarget.checked
+                                                ? "yes"
+                                                : "",
+                                        )
+                                    }
+                                />
+                                <Text variant="small" as="span">
+                                    {member.label} took part
+                                </Text>
+                            </label>
+                        );
+                    })}
+                </Stack>
+            )}
             {actions.items.length > 0 && (
                 <SectionHeading level={3}>Gang actions</SectionHeading>
             )}
@@ -333,6 +407,21 @@ export function ReportActions({
             {actions.items.map((item) => (
                 <GrantedAction form={form} item={item} key={item.id} />
             ))}
+            {wrapUp.length > 0 && (
+                <Stack spacing="tight">
+                    <SectionHeading level={3}>Wrap-up reminders</SectionHeading>
+                    {wrapUp.map((rule, index) => (
+                        <Alert
+                            key={index}
+                            tone="info"
+                            title={rule.title}
+                            dismissible={false}
+                        >
+                            {rule.summary}
+                        </Alert>
+                    ))}
+                </Stack>
+            )}
             <OtherResult form={form} actions={actions} />
         </Stack>
     );

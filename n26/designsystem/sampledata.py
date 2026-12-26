@@ -2367,6 +2367,7 @@ def gang_sheet_preview(request, samples):
             card_layout={},
         ),
         "sheet": sheet,
+        "alliance": None,
         "yours": False,
         "post_cycle_links": [],
         "more_actions": [

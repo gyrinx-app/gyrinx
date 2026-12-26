@@ -7,6 +7,12 @@ from n26.core.models.action_record import (
     SlotSelection,
 )
 from n26.core.models.activity import Activity
+from n26.core.models.alliance import (
+    AllianceAgreement,
+    AllianceCommand,
+    AllianceInjury,
+    AlliancePermission,
+)
 from n26.core.models.assignment import Assignment
 from n26.core.models.assignment_set import AssignmentSet
 from n26.core.models.battle_command import BattleCommand
@@ -61,6 +67,10 @@ from n26.core.models.stat_override import StatOverride
 from n26.core.models.table_command import TableCommandReceipt
 
 __all__ = [
+    "AllianceAgreement",
+    "AllianceCommand",
+    "AllianceInjury",
+    "AlliancePermission",
     "SETTING_GROUPS",
     "Activity",
     "ActionAllowance",

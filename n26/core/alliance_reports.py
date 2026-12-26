@@ -1,0 +1,349 @@
+"""Resolve dated Alliance grants separately from the generic report evaluator.
+
+The agreement freezes the Actions accepted at formation. A report pins each
+possible source, its members and the time bounds, including archived sources.
+A linked battle has a recording timestamp. An earlier play date can give us
+only a day, so the editor confirms ambiguous agreement boundaries explicitly.
+"""
+
+from collections import defaultdict
+from dataclasses import asdict
+from uuid import uuid4
+
+from django.core.exceptions import ValidationError
+from django.utils import timezone
+
+from n26.core import gang_actions
+from n26.core.models import AllianceAgreement, AllianceInjury, Miniature
+from n26.core.models.crew import CrewMember
+from n26.core.operations import Refusal
+from n26.library.gang_action_content import definition, with_definitions
+from n26.library.models import Action, AllianceRule
+
+
+def action_terms(pick):
+    """Include proposed Action versions in the player's signed quote."""
+    keys = pick.modifiers.filter(
+        archived=False,
+        staged=False,
+        targets_gang__isnull=False,
+        adds_assignable__action__subject=Action.Subject.GANG,
+    ).values("adds_assignable__action_id")
+    actions = Action.objects.filter(pk__in=keys, archived=False, staged=False).order_by(
+        "pk"
+    )
+    try:
+        return [definition(action) for action in with_definitions(actions)]
+    except ValidationError as exc:
+        raise Refusal(exc.messages[0]) from exc
+
+
+def accepted(gang, source, snapshot):
+    """A linked rule cannot confer authority. Keep actual grants only."""
+    if not snapshot["actions"]:
+        return []
+    grants = {
+        grant.action_id: grant.definition
+        for grant in gang_actions.grants(gang)
+        if grant.source_id == str(source.pk)
+    }
+    return [terms for terms in snapshot["actions"] if grants.get(terms["id"]) == terms]
+
+
+def _moment(instant):
+    return timezone.localtime(instant).isoformat() if instant else ""
+
+
+def bind(gang, terms, *, battle):
+    """Swap current agreement grants for dated copies, even on late reports."""
+    if terms is None:
+        return
+    agreements = AllianceAgreement.objects.filter(source__gang=gang)
+    agreements = list(
+        agreements.select_related("source", "membership").order_by("created", "pk")
+    )
+    if not agreements:
+        return
+    by_source = {str(agreement.source_id): agreement for agreement in agreements}
+    live = defaultdict(list)
+    other: list[dict] = []
+    for row in terms["items"]:
+        if row["source_id"] in by_source:
+            live[row["source_id"]].append(row)
+        else:
+            other.append(row)
+    starting = set()
+    if battle:
+        starting = set(
+            CrewMember.objects.filter(
+                crew__battle=battle,
+                crew__gang=gang,
+                role=CrewMember.Role.STARTING,
+            ).values_list("miniature_id", flat=True)
+        )
+    delegates = defaultdict(list)
+    departed = dict(
+        AllianceInjury.objects.filter(
+            agreement__in=agreements, reversed_by=None, fighter__status="left"
+        )
+        .order_by("created")
+        .values_list("fighter_id", "created")
+    )
+    members = (
+        Miniature.objects.filter(
+            membership__caused_by_id__in=list(by_source), membership__gang=gang
+        )
+        .select_related("membership")
+        .order_by("created", "pk")
+    )
+    for member in members:
+        if not member.membership:
+            continue
+        source_id = str(member.membership.caused_by_id)
+        # A shared recruitment role alone cannot identify which agreement
+        # supplied a participant after a second formation.
+        key = str(member.pk)
+        terms["roles"].pop(key, None)
+        delegates[source_id].append(
+            {
+                "id": key,
+                "name": member.name,
+                "joined": _moment(member.created),
+                "left": _moment(
+                    member.membership.archived_at or departed.get(member.pk)
+                ),
+                "starting": member.pk in starting,
+            }
+        )
+    history = []
+    for source_id, agreement in by_source.items():
+        if battle and agreement.membership.campaign_id != battle.campaign_id:
+            continue
+        snapshot = agreement.snapshot
+        rows = (
+            live[source_id]
+            if "actions" not in snapshot
+            else [
+                {
+                    "id": str(uuid4()),
+                    **asdict(
+                        gang_actions.Grant(source_id, definition["id"], definition)
+                    ),
+                }
+                for definition in snapshot["actions"]
+                if definition["timing"]
+                in (Action.Timing.WRAP_UP, Action.Timing.REWARDS)
+            ]
+        )
+        other.extend(rows)
+        history.append(
+            {
+                "id": str(agreement.pk),
+                "source": source_id,
+                "campaign": str(agreement.membership.campaign_id),
+                "name": snapshot["ally"]["name"],
+                "wrap_up": [
+                    {"title": rule["title"], "summary": rule["summary"]}
+                    for side in ("benefits", "drawbacks")
+                    for rule in snapshot["ally"].get(side, [])
+                    if rule.get("manualTiming") == AllianceRule.Timing.WRAP_UP
+                ],
+                "role": snapshot["role"],
+                "from": _moment(agreement.created),
+                "until": _moment(agreement.source.archived_at),
+                "members": delegates[source_id],
+            }
+        )
+    terms["history"] = history
+    terms["items"] = sorted(
+        other,
+        key=lambda row: (
+            row["definition"]["timing"] == Action.Timing.WRAP_UP,
+            row["source_id"],
+            row["action_id"],
+        ),
+    )
+
+
+def _candidate(start, end, day, instant):
+    if start[:10] > day or (end and end[:10] < day):
+        return False
+    if instant and (start > instant or (end and end <= instant)):
+        return False
+    return True
+
+
+def _battle_time(report):
+    day = str(report.battle.date if report.battle_id else report.date)
+    recorded = _moment(report.battle.created if report.battle_id else None)
+    return day, recorded if recorded[:10] == day else ""
+
+
+def validate_results(report, plan, miniatures, facts):
+    """Check new delegate writes even when attendance or gang Actions are off."""
+    changed = {
+        model.id
+        for model in plan.models
+        if model.is_delegate
+        and (
+            model.id in plan._status_writes
+            or any(effect.id not in plan._retained for effect in model.effects)
+            or model.xp_change
+            or model.equipment_changed
+            or model.note_appends
+            or any(change.delta for change in model.counters)
+        )
+    }
+    if not changed:
+        return
+    day, instant = _battle_time(report)
+    members = {
+        str(key): fighter for key, fighter in miniatures.items() if str(key) in changed
+    }
+    sources = AllianceAgreement.objects.filter(
+        source__gang=report.gang,
+        source_id__in={fighter.membership.caused_by_id for fighter in members.values()},
+    )
+    if report.battle_id:
+        sources = sources.filter(membership__campaign_id=report.battle.campaign_id)
+    eligible = {
+        source_id
+        for source_id, start, end in sources.values_list(
+            "source_id", "created", "source__archived_at"
+        )
+        if _candidate(_moment(start), _moment(end), day, instant)
+    }
+    selected = plan.action_receipt.get("agreement", {})
+    confirmed = {row["id"] for row in selected.get("members", [])}
+    facts.append(["delegate-results", day, instant, sorted(changed)])
+    for key, fighter in members.items():
+        if (
+            fighter.membership.caused_by_id not in eligible
+            or fighter.created > report.created
+            or not _candidate(
+                _moment(fighter.created),
+                _moment(fighter.membership.archived_at),
+                day,
+                instant,
+            )
+            or (report.gang_action_terms is not None and key not in confirmed)
+        ):
+            plan.errors.append(
+                f"{fighter.name} was not in the delegation for this battle. Check the date and the fighter’s results."
+            )
+
+
+def former_members(report, current_ids, payload, submitted, previous, errors):
+    """Carry attendance across retirement without writing to an archived card."""
+    historical = {
+        member["id"]
+        for agreement in (report.gang_action_terms or {}).get("history", [])
+        for member in agreement["members"]
+    } - current_ids
+    if not historical:
+        return set()
+    posted = payload.get("gang_actions")
+    if not isinstance(posted, dict):
+        posted = payload["gang_actions"] = {}
+    for key in historical:
+        before = previous.get(key, {})
+        model = submitted.get(key, before)
+        if any(
+            model.get(field) and model.get(field) != before.get(field)
+            for field in ("status", "effects", "xp", "counters", "note")
+        ):
+            errors.append(
+                "A delegate has left since this draft. Check their recorded results before continuing."
+            )
+        if "participated" in model:
+            posted.setdefault(f"member-{key}", "yes" if model["participated"] else "")
+    return historical
+
+
+def select(report, plan, fields, payload):
+    """Return the eligible roles and sources, preserving historical attendance."""
+    terms = report.gang_action_terms
+    history = terms.get("history")
+    if not history:
+        return {}, {}, terms["roles"], set(), set()
+    day, instant = _battle_time(report)
+    candidates = [
+        row for row in history if _candidate(row["from"], row["until"], day, instant)
+    ]
+    blocked = {row["source"] for row in history}
+    roles = dict(terms["roles"])
+
+    def check_participation(members):
+        eligible = {member["id"] for member in members}
+        for model in plan.models:
+            if model.is_delegate and model.participated and model.id not in eligible:
+                plan.errors.append(
+                    f"The Alliance or delegation has changed. Check {model.name}’s participation in this battle."
+                )
+
+    if not candidates:
+        check_participation([])
+        return {}, {}, roles, blocked, set()
+    ambiguous = len(candidates) > 1 or (
+        not instant
+        and any(
+            row["until"][:10] == day
+            or (
+                row["from"][:10] == day
+                and day < str(timezone.localdate(report.created))
+            )
+            for row in candidates
+        )
+    )
+    posted = payload.get("gang_actions")
+    if not isinstance(posted, dict):
+        posted = {}
+    selected = posted.get("agreement", "") if ambiguous else candidates[0]["id"]
+    source = next((row for row in candidates if row["id"] == selected), None)
+    if not source and selected != "none":
+        selected = ""
+        plan.errors.append("Choose the Alliance that was active at the battle.")
+    fields["agreement"] = selected
+    options = []
+    if ambiguous:
+        for row in candidates:
+            label = f"{row['name']} · formed {row['from'][:16].replace('T', ' ')}"
+            if row["until"]:
+                label += f" · ended {row['until'][:16].replace('T', ' ')}"
+            options.append({"value": row["id"], "label": label})
+        options.append({"value": "none", "label": "No Alliance"})
+    display = {
+        "options": options,
+        "name": source["name"] if source else "",
+        "wrapUp": source.get("wrap_up", []) if source else [],
+        "members": [],
+    }
+    receipt = {"id": selected, "name": display["name"], "day": day, "members": []}
+    participants = set()
+    if source:
+        blocked.remove(source["source"])
+        receipt["source"] = source["source"]
+        receipt["campaign"] = source.get("campaign")
+        current = {model.id: model for model in plan.models}
+        for member in source["members"]:
+            if not _candidate(member["joined"], member["left"], day, instant):
+                continue
+            key = member["id"]
+            roles[key] = [source["role"]]
+            if key not in current:
+                field = f"member-{key}"
+                attended = (
+                    posted.get(field, "yes" if member["starting"] else "") == "yes"
+                )
+                fields[field] = "yes" if attended else ""
+                display["members"].append({"value": key, "label": member["name"]})
+                if attended:
+                    participants.add(key)
+            else:
+                attended = current[key].participated
+            receipt["members"].append(
+                {"id": key, "name": member["name"], "participated": attended}
+            )
+    if selected:
+        check_participation(receipt["members"])
+    return display, receipt, roles, blocked, participants

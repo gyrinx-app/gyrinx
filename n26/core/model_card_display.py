@@ -68,6 +68,7 @@ def model_card_props(card, *, rename_href, status_href, mode="edit"):
         "statusHref": status_href,
         "imageHref": card.image_url,
         "modelCardsHref": card.model_cards_href,
+        "injuryHref": card.injury_href if mode != "view" else "",
         "rankTitles": [
             rank.current_title
             for rank in card.rank_summaries

@@ -35,11 +35,13 @@ class Opportunity:
 
 
 def opportunities(gang, cycle, *, card=None):
+    from n26.core.alliance_cycle import accepted_grants
     from n26.core.post_cycle import ending_for
 
     grants = gang_actions.grants(
         gang, Action.Timing.BEFORE_POST_CYCLE_ACTIONS, card=card
     )
+    grants = accepted_grants(gang, cycle, grants)
     if not grants:
         return
     end = ending_for(cycle.campaign, cycle.pk)

@@ -23,6 +23,22 @@ def _snapshot(holding, credits, manual=()):
 
 
 def _held(record, holdings):
+    from n26.core.models.alliance import AllianceAgreement
+    from n26.library.asset_actions import TITHE
+
+    # Legacy Imperial picks predate appointments. Only a signed agreement
+    # specifies an exact ownership period for Collect Tithe.
+    if record.action.foundation_key == TITHE:
+        agreement = AllianceAgreement.objects.filter(
+            source__gang=record.gang,
+            ended="",
+            membership__campaign=record.cycle.campaign,
+        ).first()
+        if agreement:
+            holdings = holdings.filter(
+                pk=agreement.appointment_id,
+                ownership_revision=agreement.ownership_revision,
+            )
     card = build_gang_card(record.gang, with_statlines=False)
     computed = compute_gang(card, build_modifier_index(carriers(card)))
     sources = holding_boon_sources(computed)

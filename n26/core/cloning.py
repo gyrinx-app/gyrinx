@@ -227,6 +227,7 @@ def plan_miniature_clone(source):
 def _gang_assignments(gang):
     """Read the full graph so historical results can lead to standing effects."""
     queryset = Assignment.objects.filter(gang_root=gang).select_related(
+        "agreement",
         "ledger_entry",
         "profile_role",
         "counter_value",
@@ -256,6 +257,7 @@ def _without_holding_choices(assignments, miniature_by_membership):
         assignment.pk
         for assignment in assignments
         if assignment.chosen_for_holding_revision is not None
+        or hasattr(assignment, "agreement")
     }
     changed = True
     while changed:

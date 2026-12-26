@@ -7,6 +7,7 @@ from django.views.decorators.http import require_POST
 
 from n26.core import views
 from n26.core.views import (
+    alliances,
     battle_editing,
     card_manager,
     cycle_planning,
@@ -388,6 +389,22 @@ urlpatterns = [
         views.gang_sheet,
         {"read": True},
         name="n26-gang-sheet-data",
+    ),
+    path("gangs/<str:pk>/alliances/", alliances.page, name="n26-alliances"),
+    path(
+        "gangs/<str:pk>/alliances/permission/",
+        alliances.permission,
+        name="n26-alliance-permission",
+    ),
+    path(
+        "gangs/<str:pk>/alliances/<str:member_id>/injury/",
+        alliances.injury,
+        name="n26-alliance-injury",
+    ),
+    path(
+        "gangs/<str:pk>/alliances/command/",
+        alliances.command,
+        name="n26-alliances-command",
     ),
     path("gangs/<str:pk>/hire/", views.hire_fighter, name="n26-hire-fighter"),
     path("gangs/<str:pk>/hire/command/", views.hire_command, name="n26-hire-command"),

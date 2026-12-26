@@ -190,7 +190,9 @@ class Offer:
         return _read(self.entry, "price_override") if self.entry is not None else None
 
 
-def build_hire_entry(profile, index=None, with_cards=True, base=None, entry=None):
+def build_hire_entry(
+    profile, index=None, with_cards=True, base=None, entry=None, *, free=False
+):
     """Every set of this profile's options, each with the card you'd get.
 
     Pass ``index`` to share one modifier index across a whole list; without
@@ -211,12 +213,16 @@ def build_hire_entry(profile, index=None, with_cards=True, base=None, entry=None
         # Every entry has the default group, options or not.
         grouped = [(None, [])] + grouped
 
-    cards = {None: build_card_from_profile(profile, base=base)}
-    for _, options in grouped:
-        for option in options:
-            cards[option.default_set.pk] = build_card_from_profile(
-                profile, option=option.default_set, base=base
-            )
+    # A free group needs only the option names and defaults. Pricing every
+    # possible loadout would read the entire kit before the user selects it.
+    cards = {}
+    if with_cards or not free:
+        cards[None] = build_card_from_profile(profile, base=base)
+        for _, options in grouped:
+            for option in options:
+                cards[option.default_set.pk] = build_card_from_profile(
+                    profile, option=option.default_set, base=base
+                )
 
     if with_cards and index is None:
         index = build_modifier_index(
@@ -236,12 +242,12 @@ def build_hire_entry(profile, index=None, with_cards=True, base=None, entry=None
         options = [
             HireOption(
                 name=option.name,
-                price=option.default_set.price,
-                total_price=cards[option.default_set.pk].full_rating,
+                price=0 if free else option.default_set.price,
+                total_price=0 if free else cards[option.default_set.pk].full_rating,
                 is_default=(one_of and position == 0),
                 default_set=option.default_set,
                 option_key=str(option.pk),
-                card=drawn(cards[option.default_set.pk]),
+                card=drawn(cards.get(option.default_set.pk)),
             )
             for position, option in enumerate(offered)
         ]
@@ -250,10 +256,10 @@ def build_hire_entry(profile, index=None, with_cards=True, base=None, entry=None
                 HireOption(
                     name=STANDARD_OPTION_NAME,
                     price=0,
-                    total_price=cards[None].full_rating,
+                    total_price=0 if free else cards[None].full_rating,
                     is_default=True,
                     default_set=None,
-                    card=drawn(cards[None]),
+                    card=drawn(cards.get(None)),
                 )
             ]
         groups.append(

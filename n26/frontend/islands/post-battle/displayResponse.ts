@@ -131,6 +131,19 @@ const display = record({
         ),
     ),
     models: list(model),
+    delegation: (value) =>
+        value == null ||
+        record({
+            options: list(option),
+            ...strings(
+                "first",
+                "decision",
+                "replace",
+                "decline",
+                "summary",
+                "error",
+            ),
+        })(value),
     gangActions: (value) =>
         value == null ||
         record({
@@ -138,6 +151,16 @@ const display = record({
                 record({})(fields) &&
                 Object.values(fields as object).every(text),
             ...booleans("askResult", "askEnemy", "resultLocked"),
+            history: (value) =>
+                value == null ||
+                record({
+                    name: text,
+                    options: list(option),
+                    members: list(option),
+                    wrapUp: (rules) =>
+                        rules === undefined ||
+                        list(record(strings("title", "summary")))(rules),
+                })(value),
             ...strings("otherError", "otherSummary"),
             items: list(
                 record({

@@ -4,11 +4,13 @@ import { panels as gangPanels, panelLabels } from "./cardLayout";
 import { CardManager } from "./CardManager";
 import { StashDialog } from "./StashDialog";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Rules } from "../../alliances/Rules";
 import { CampaignLabelPicker } from "../../ui/CampaignLabelPicker";
 import { CounterAdjustment } from "../../ui/CounterAdjustment";
 import { useDetails } from "./useDetails";
 import {
     Card,
+    Stack,
     SectionHeading,
     Tabs,
     type PanelTab,
@@ -38,7 +40,7 @@ import { Notices } from "./Notices";
 import { CampaignBlock, Details, type DetailActions } from "./Details";
 import { ChoiceHost } from "../../choices/useChoicePicker";
 import { plainClick, useSheet, type Actions as SheetActions } from "./useSheet";
-import type { Sheet } from "./sheet";
+import type { AllianceSummary, Sheet } from "./sheet";
 
 function Heading({ sheet, children }: { sheet: Sheet; children: ReactNode }) {
     const { campaign } = sheet;
@@ -164,6 +166,12 @@ function Sections({
     const tabs: PanelTab[] = [
         { id: "roster", label: "Roster", content: children },
     ];
+    if (sheet.alliance)
+        tabs.push({
+            id: "alliance",
+            label: "Alliance",
+            content: <AlliancePanel alliance={sheet.alliance} />,
+        });
     if (sheet.details.length)
         tabs.push({
             id: "info",
@@ -225,6 +233,54 @@ function Sections({
                 </>
             )}
         />
+    );
+}
+
+function AlliancePanel({ alliance }: { alliance: AllianceSummary }) {
+    const [expanded, setExpanded] = useState(false);
+    const { title, description, action, href, benefits, drawbacks } = alliance;
+    return (
+        <section id="roster-alliance" tabIndex={-1} aria-label="Alliance">
+            <Card
+                header={
+                    <SectionHeading level={2} variant="card">
+                        {title}
+                    </SectionHeading>
+                }
+            >
+                <Stack>
+                    <Text variant="supporting">{description}</Text>
+                    <InlineGroup>
+                        {href && action && (
+                            <ButtonLink size="sm" href={href}>
+                                {action}
+                            </ButtonLink>
+                        )}
+                        {alliance.historyHref && (
+                            <ButtonLink size="sm" href={alliance.historyHref}>
+                                View injuries
+                            </ButtonLink>
+                        )}
+                        {(benefits.length > 0 || drawbacks.length > 0) && (
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                aria-expanded={expanded}
+                                onClick={() => setExpanded(!expanded)}
+                            >
+                                {expanded ? "Hide rules" : "Show rules"}
+                            </Button>
+                        )}
+                    </InlineGroup>
+                    {expanded && (
+                        <>
+                            <Rules title="Benefits" rules={benefits} />
+                            <Rules title="Drawbacks" rules={drawbacks} />
+                        </>
+                    )}
+                </Stack>
+            </Card>
+        </section>
     );
 }
 
