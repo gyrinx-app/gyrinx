@@ -249,6 +249,10 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
     const [refreshing, setRefreshing] = useState(false);
     const request = useRef<AbortController | null>(null);
     const frozen = useRef(false);
+    const cardBack = useRef<(() => void) | null>(null);
+    const onCardBack = useCallback((handler: (() => void) | null) => {
+        cardBack.current = handler;
+    }, []);
     const trigger = useRef<HTMLElement | null>(null);
     const active = useRef(location.href);
     const restore = useRef<{
@@ -515,6 +519,13 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
 
     useEffect(() => {
         function navigate() {
+            // Restore the exact manager URL, including its group and return target,
+            // before allowing Back to replace a draft.
+            if (cardBack.current) {
+                history.pushState(history.state, "", active.current);
+                cardBack.current();
+                return;
+            }
             if (pickerHistory()) return;
             if (frozen.current) {
                 history.pushState(history.state, "", active.current);
@@ -630,6 +641,7 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
         id: sheet.gangId,
         recoveryKey,
         onFrozen,
+        onCardBack,
         review,
         onSaved(message: string) {
             if (message) showSuccessToast(message);

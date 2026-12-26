@@ -561,6 +561,24 @@ it("reviews staged removals and chosen equipment before one save", async () => {
     expect(screen.getByText("No models yet")).toBeTruthy();
 });
 
+it("keeps the active manager address and draft when going back", async () => {
+    const user = userEvent.setup();
+    const initial = oneCardGroup();
+    history.replaceState({}, "", here + "?back=/campaign/");
+    render(<GangSheet initial={initial} />);
+    await user.click(button("Manage cards"));
+    const address = location.href;
+    await user.click(dialogButton("Hide Vex"));
+    act(() => {
+        history.replaceState({}, "", here);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(location.href).toBe(address);
+    await user.click(dialogButton("Keep editing"));
+    expect(dialogButton("Show Vex")).toBeTruthy();
+    expect(request).not.toHaveBeenCalled();
+});
+
 it("uses Escape to close the card menu before its dialog", async () => {
     const user = userEvent.setup();
     const initial = sheet();

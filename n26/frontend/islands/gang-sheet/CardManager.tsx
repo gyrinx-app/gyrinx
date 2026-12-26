@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import {
     Button,
     Checkbox,
@@ -39,7 +39,9 @@ export function CardManager({
 }: {
     sheet: Sheet;
     layout: Layout;
-    controls: SaveControls;
+    controls: SaveControls & {
+        onCardBack: (handler: (() => void) | null) => void;
+    };
     dismiss: () => void;
     groupId?: string;
 }) {
@@ -134,23 +136,20 @@ export function CardManager({
             return null;
         },
     });
-    const { onFrozen } = controls;
+    const { onFrozen, onCardBack } = controls;
     useEffect(() => {
         onFrozen(form.frozen || checking);
     }, [onFrozen, form.frozen, checking]);
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!dirty || form.frozen || checking) return;
-        function back(event: PopStateEvent) {
-            event.stopImmediatePropagation();
-            history.pushState(history.state, "", sheet.href + "?sheet=cards");
+        onCardBack(() => {
             setPreview(undefined);
             setEdit(undefined);
             setRegroup(undefined);
             setDiscard(true);
-        }
-        window.addEventListener("popstate", back, true);
-        return () => window.removeEventListener("popstate", back, true);
-    }, [dirty, form.frozen, checking, sheet.href]);
+        });
+        return () => onCardBack(null);
+    }, [dirty, form.frozen, checking, onCardBack]);
 
     function cancel() {
         if (preview) setPreview(undefined);
