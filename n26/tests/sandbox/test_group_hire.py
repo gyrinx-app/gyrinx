@@ -217,6 +217,18 @@ def recruit(gang, escort, **kwargs):
     return recruit_group(gang, **(fields | kwargs))
 
 
+def test_intake_counts_temporary_fighters_once(gang, escort, settings):
+    from gyrinx.accounts.models import CreationFact
+
+    settings.AUDIENCE_WRITES_ENABLED = True
+    receipt = recruit(gang, escort)
+    assert recruit(gang, escort) == receipt
+    facts = CreationFact.objects.filter(user=gang.owner, metric="fighters_n26")
+    assert set(facts.values_list("object_id", flat=True)) == {
+        member.membership.member.pk.to_uuid() for member in receipt.members.all()
+    }
+
+
 def test_group_intake_receipt_survives_departure_and_rejects_a_second_key(
     gang, escort, weapons
 ):

@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from n26.core.hire_workflow import UnavailableHire, quote_sets, resolve_sets
 from n26.core.models import Assignment
 from n26.core.operations import HireRole
-from n26.library.models import FighterGroup, Profile
+from n26.creation_counts import record_fighter
+from n26.library.models import DefaultAssignment, FighterGroup, Profile
 
 
 @dataclass(frozen=True)
@@ -75,7 +76,33 @@ def hire_group(
             # Only a temporary membership retires with its source.
             caused_by=source if temporary else None,
         )
+        if op.actor is not None:
+            record_fighter(op.actor, hires[key], profile)
     return hires
+
+
+def _exclusive_picks(set_ids):
+    """Read the non-repeatable starting picks for the entire group together."""
+    picks = {}
+    for set_id, pick_id in DefaultAssignment.objects.filter(
+        default_set_id__in=set_ids,
+        archived=False,
+        default_pickable__isnull=False,
+        slot__slot_type__allows_repeats=False,
+    ).values_list("default_set_id", "default_pickable_id"):
+        picks.setdefault(set_id, []).append(str(pick_id))
+    return picks
+
+
+def exclusive_options(lines):
+    """Expose conflicts by option ID, independent of a group's display order."""
+    options = {
+        str(option.pk): option.default_set_id
+        for line in lines
+        for option in line.profile.options.all()
+    }
+    picks = _exclusive_picks(set(options.values()))
+    return {key: picks[pk] for key, pk in options.items() if pk in picks}
 
 
 def resolve_members(lines, choices):
@@ -97,11 +124,21 @@ def resolve_members(lines, choices):
         raise UnavailableHire("Incomplete group")
 
     resolved = {}
+    taken = {}
     for key, profile in profiles.items():
         selection = resolve_sets(profile, selected[key])
         price = quote_sets(profile, selection, None)
         resolved[key] = selection, price
+        # Includes defaults for mandatory groups omitted by the client.
+        taken[key] = [item.pk for item in profile.resolve_selection(selection)]
+        if profile.built_ins_id:
+            taken[key].append(profile.built_ins_id)
 
+    picks = _exclusive_picks({pk for sets in taken.values() for pk in sets})
+    for sets in taken.values():
+        chosen = [pick for pk in sets for pick in picks.get(pk, ())]
+        if len(chosen) != len(set(chosen)):
+            raise UnavailableHire("Choose different options for this fighter.")
     return resolved
 
 
@@ -256,7 +293,9 @@ def review_group(gang, actor, source, offer, choices, *, lock=False):
         raise UnavailableHire("This group is no longer available.")
     rows = list(
         FighterGroupLine.objects.filter(group=group, archived=False)
-        .select_related("profile__pack", "profile__built_ins", "pack")
+        .select_related(
+            "profile__pack", "profile__profile_type", "profile__built_ins", "pack"
+        )
         .prefetch_related("profile__options__group", "profile__options__default_set")
     )
     if not rows or any(
