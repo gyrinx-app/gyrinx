@@ -14,7 +14,6 @@ import {
     Editor,
     Section,
     Slider,
-    title,
     useCopy,
     ZoomButtons,
 } from "./controls";
