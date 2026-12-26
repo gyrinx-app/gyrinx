@@ -219,6 +219,8 @@ class StatlineTypeAdmin(admin.ModelAdmin):
 
 @admin.register(ProfileType)
 class ProfileTypeAdmin(admin.ModelAdmin):
+    # Manage attachments through Foundations, which enforces pack references.
+    exclude = ["modifiers"]
     list_display = ["name", "statline_type", "pack"]
     list_filter = [AuthoringPackFilter, "statline_type"]
     search_fields = ["name"]

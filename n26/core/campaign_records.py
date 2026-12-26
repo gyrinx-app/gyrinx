@@ -1,5 +1,3 @@
-"""Shared HTML and JSON display data for campaign activity and dice."""
-
 from uuid import uuid4
 
 from django.contrib.humanize.templatetags.humanize import naturalday
@@ -94,7 +92,6 @@ def _act(act, people):
 
 
 def recent_activity(acts, more):
-    """Show the day as well as the time in the ungrouped campaign summary."""
     people = {}
     return {
         "acts": [
@@ -111,7 +108,6 @@ def recent_activity(acts, more):
 
 
 def log_page(*, campaign, may_record, days, filters, narrowed, matched, total, pages):
-    """The log island: filters, grouped acts and the dice-roll action."""
     people = {}
     at = reverse("n26-campaign-log", args=[campaign.pk])
     if pages:
@@ -203,7 +199,6 @@ def _roll_attribution(form):
 
 
 def record_roll_page(request, campaign, form, *, previous=None):
-    """Repeat the setup using only choices still available to this player."""
     action = reverse("n26-campaign-record-roll", args=[campaign.pk])
     source = _roll_source(form)
     attribution = _roll_attribution(form)
@@ -289,7 +284,6 @@ def outcome_revision(roll):
 
 
 def recorded_roll_page(request, campaign, roll, form, *, may_note):
-    """The saved roll, and the outcome note when this player may edit it."""
     groups = _dice_groups(roll)
     details = []
     if roll.gang_id:

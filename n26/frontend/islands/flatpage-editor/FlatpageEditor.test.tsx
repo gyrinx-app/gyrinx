@@ -332,9 +332,17 @@ it("identifies the current page by its edit URL even with identical public paths
             {...page}
             pages={[
                 { href: "/29/edit/", label: "Other", description: page.url },
-                { href: "/28/edit/", label: page.title, description: page.url },
+                {
+                    href: "/28/edit/",
+                    label: page.title,
+                    description: page.url,
+                    access: "Signed in",
+                },
             ]}
         />,
+    );
+    expect(screen.getByLabelText("Page audience").textContent).toBe(
+        "Signed in",
     );
     fireEvent.click(button("Switch page"));
     const current = await screen.findByRole("menuitem", { current: "page" });
@@ -548,4 +556,91 @@ it("detects an existing link between plain text selection endpoints", () => {
     expect(crossesInline(editor)).toBe(true);
     editor.tf.select({ anchor, focus: { path: [0, 0], offset: 4 } });
     expect(crossesInline(editor)).toBe(false);
+});
+
+it("suggests a nested path and keeps a failed publish editable", async () => {
+    history.replaceState(null, "", "/new/?parent=%2Fguide%2F");
+    post.mockResolvedValueOnce(
+        Response.json({ error: "Path taken" }, { status: 400 }),
+    );
+    render(
+        <FlatpageEditor
+            {...page}
+            creating
+            title=""
+            pages={[
+                { href: "/1/edit/", label: "Guide", description: "/guide/" },
+            ]}
+        />,
+    );
+    fireEvent.change(screen.getByLabelText("Page title"), {
+        target: { value: "First battle!" },
+    });
+    fireEvent.click(button("Publish…"));
+    expect(screen.getByDisplayValue("/guide/first-battle/")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Who can read this page?"), {
+        target: { value: "signed-in" },
+    });
+    fireEvent.click(button("Publish page"));
+    await screen.findByText("Path taken");
+    expect(JSON.parse(post.mock.calls[0][1].body)).toMatchObject({
+        path: "/guide/first-battle/",
+        audience: "signed-in",
+    });
+    fireEvent.click(button("Cancel"));
+    expect(screen.getByDisplayValue("First battle!")).toBeTruthy();
+    history.replaceState(null, "", "/");
+});
+
+it("requires a group and warns when publishing outside the author's groups", async () => {
+    post.mockResolvedValueOnce(
+        Response.json({ error: "Path taken" }, { status: 400 }),
+    );
+    render(
+        <FlatpageEditor
+            {...page}
+            creating
+            groups={[
+                { id: 1, name: "Readers", member: false },
+                { id: 2, name: "Editors", member: true },
+            ]}
+        />,
+    );
+    fireEvent.change(screen.getByLabelText("Page title"), {
+        target: { value: "Groups" },
+    });
+    fireEvent.click(button("Publish…"));
+    const audience = screen.getByLabelText("Who can read this page?");
+    fireEvent.change(audience, { target: { value: "groups" } });
+    expect(button("Publish page").hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Readers" }));
+    expect(screen.getByText(/You don’t belong/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Editors" }));
+    expect(screen.queryByText(/You don’t belong/)).toBeNull();
+    fireEvent.click(button("Publish page"));
+    await screen.findByText("Path taken");
+    expect(JSON.parse(post.mock.calls[0][1].body)).toMatchObject({
+        audience: "groups",
+        groups: [1, 2],
+    });
+    fireEvent.change(audience, { target: { value: "public" } });
+    expect(screen.queryByRole("checkbox")).toBeNull();
+});
+
+it.each([
+    ["p", "\n"],
+    ["h2", ""],
+])("keeps Publish disabled for blank %s content", (type, text) => {
+    render(
+        <FlatpageEditor
+            {...page}
+            creating
+            title=""
+            blocks={[{ type, id: "empty", children: [{ text }] }]}
+        />,
+    );
+    fireEvent.change(screen.getByLabelText("Page title"), {
+        target: { value: "Empty" },
+    });
+    expect(button("Publish…").hasAttribute("disabled")).toBe(true);
 });

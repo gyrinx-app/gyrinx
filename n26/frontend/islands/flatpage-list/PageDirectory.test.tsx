@@ -112,3 +112,31 @@ it("keeps a disabled chevron when only the folder title matches", () => {
             .hasAttribute("disabled"),
     ).toBe(true);
 });
+
+it("folds every branch and restores the full tree", () => {
+    render(<PageDirectory pages={nested} />);
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+    expect(links()).toEqual(["Guide", "News"]);
+    fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+    expect(links()).toContain("Dice");
+});
+
+it("offers page-specific tools and carries the parent into a new subpage", () => {
+    render(
+        <PageDirectory
+            pages={[{ ...pages[0], settings: "/admin/1/" }]}
+            create="/new/"
+        />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Guide" }));
+    for (const [name, href] of [
+        ["Edit page", "/edit/1"],
+        ["View live page", "/guide/"],
+        ["New subpage", "/new/?parent=%2Fguide%2F"],
+        ["Page settings", "/admin/1/"],
+    ]) {
+        expect(
+            screen.getByRole("menuitem", { name }).getAttribute("href"),
+        ).toBe(href);
+    }
+});

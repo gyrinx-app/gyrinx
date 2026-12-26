@@ -1,5 +1,3 @@
-"""Shared preparation and conflict handling for editing one campaign holding."""
-
 from dataclasses import dataclass
 
 from django import forms

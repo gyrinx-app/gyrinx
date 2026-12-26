@@ -1,8 +1,11 @@
 """Edition cookies, root redirects and navigation on shared pages."""
 
+from datetime import date
+
 import pytest
 
 from gyrinx.editions import COOKIE_NAME
+from gyrinx.site.models import ChangelogEntry
 
 pytestmark = pytest.mark.django_db
 
@@ -11,6 +14,32 @@ def remembered(response):
     """The edition the response asks the browser to remember, if it asks."""
     morsel = response.cookies.get(COOKIE_NAME)
     return morsel.value if morsel else None
+
+
+@pytest.mark.parametrize("edition", [None, "n23", "n26"])
+def test_logged_out_home_always_uses_n26(client, edition):
+    if edition:
+        client.cookies[COOKIE_NAME] = edition
+    response = client.get("/")
+    assert response.status_code == 200
+    templates = {template.name for template in response.templates}
+    assert "n26/layouts/base.html" in templates
+    assert "core/index.html" not in templates
+    assert "core/layouts/base.html" not in templates
+    assert remembered(response) is None
+    assert b"n26-bevelled-card" in response.content
+    assert b"Build and manage your gangs" in response.content
+
+
+def test_public_home_shows_three_latest_live_updates(client):
+    for day in range(1, 6):
+        ChangelogEntry.objects.create(
+            date=date(2026, 1, day), title=f"Release {day}", archived=day == 5
+        )
+    html = client.get("/").content.decode()
+    assert html.index("Release 4") < html.index("Release 3") < html.index("Release 2")
+    assert "Release 1" not in html
+    assert "Release 5" not in html
 
 
 def test_the_root_is_remembered_as_the_classic_app(client, user):
