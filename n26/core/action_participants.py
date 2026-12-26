@@ -1,5 +1,3 @@
-"""Read participation from the action receipt, including earlier selection formats."""
-
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Literal
@@ -45,7 +43,6 @@ def _selected(target, actor_id):
 
 
 def _previous(target):
-    # A sole eligible option was accepted without posting a selection.
     previous = target.get("previous")
     if not previous:
         return None
@@ -68,7 +65,6 @@ def _actor(fighter_id, name, *, additional, earned=False):
 
 
 def participants(record):
-    """Read an individual receipt. An undone record still shows who participated."""
     target = record.review.get("target")
     if not isinstance(target, dict):
         target = {}
@@ -93,7 +89,6 @@ def participants(record):
 
 
 def cycle_history(completed, *, current=None):
-    """Read only fields that affect usage. Earlier roll participants never spend a use."""
     if current:
         actor = current.actor.fighter_id
         relevant = (
@@ -157,7 +152,6 @@ class FighterUsage:
         return action.allow_repeat_in_cycle and self.ordinary == {action.pk}
 
     def can_use(self, action, outcome_id, *, additional):
-        """Whether this outcome has a use left. Review still allows exceptions."""
         if self.restricted_by:
             return False
         if additional:
