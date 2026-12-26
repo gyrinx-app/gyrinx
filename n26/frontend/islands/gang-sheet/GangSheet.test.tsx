@@ -154,6 +154,17 @@ it("draws the gang type in body colour", () => {
     expect(type.className).toContain("dark:text-ink-200");
 });
 
+it("puts the gang colour after the title", () => {
+    const initial = sheet();
+    initial.colour = "var(--color-violet-500)";
+    render(<GangSheet initial={initial} />);
+    const heading = screen.getByRole("heading", { level: 1 });
+    const mark = heading.querySelector("[aria-hidden='true']");
+
+    expect(heading.textContent).toBe("Ash Street\u2060");
+    expect(mark?.parentElement?.className).toBe("ml-[0.4em] [&>span]:mr-0");
+});
+
 it("puts the roster first and links only to the sections available to this player", () => {
     const initial = sheet();
     initial.details = [{ label: "Archetype", grouped: false, parts: [] }];

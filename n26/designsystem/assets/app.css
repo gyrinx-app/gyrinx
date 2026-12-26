@@ -1607,13 +1607,7 @@ dialog:modal {
 }
 
 .n26-gang-sheet h1 {
-    @apply flex min-w-0 items-start;
-}
-
-/* The colour swatch is 0.8em. Centre it on the first line, including
-   when the name has no spaces to wrap at. */
-.n26-gang-sheet h1 > [aria-hidden] {
-    margin-top: calc(0.5lh - 0.4em);
+    @apply min-w-0;
 }
 
 /* Keep the founding action together on narrow cards. Let it wrap if
