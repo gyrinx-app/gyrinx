@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import {
     ButtonLink,
+    IndicatorDot,
     Icon,
     ModelCardBody,
     RichText,
@@ -21,16 +22,9 @@ export type ModelCardTabsProps = {
     lore: Prose;
     notes: Prose;
     actions?: ReactNode;
+    onPanelChange?: (panel: "card" | "lore" | "notes") => void;
     initialPanel?: "card" | "lore" | "notes";
 };
-
-function WrittenMark() {
-    return (
-        <svg viewBox="0 0 24 24" fill="currentColor">
-            <circle cx="12" cy="12" r="4" />
-        </svg>
-    );
-}
 
 function ProsePanel({ prose, empty }: { prose: Prose; empty: string }) {
     return (
@@ -65,6 +59,7 @@ export function ModelCardTabs({
     lore,
     notes,
     actions,
+    onPanelChange,
     initialPanel = "card",
 }: ModelCardTabsProps) {
     const [selected, setSelected] = useState<string>(initialPanel);
@@ -76,7 +71,15 @@ export function ModelCardTabs({
                 variant="inset"
                 actions={actions}
                 value={selected}
-                onChange={setSelected}
+                onChange={(panel) => {
+                    setSelected(panel);
+                    if (
+                        panel === "card" ||
+                        panel === "lore" ||
+                        panel === "notes"
+                    )
+                        onPanelChange?.(panel);
+                }}
                 tabs={[
                     {
                         id: "card",
@@ -86,7 +89,7 @@ export function ModelCardTabs({
                     {
                         id: "lore",
                         label: "Lore",
-                        icon: lore.written && <WrittenMark />,
+                        icon: lore.written && <IndicatorDot />,
                         content: (
                             <ProsePanel
                                 prose={lore}
@@ -97,7 +100,7 @@ export function ModelCardTabs({
                     {
                         id: "notes",
                         label: "Notes",
-                        icon: notes.written && <WrittenMark />,
+                        icon: notes.written && <IndicatorDot />,
                         content: (
                             <ProsePanel prose={notes} empty="No notes yet." />
                         ),

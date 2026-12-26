@@ -1,6 +1,6 @@
 {% extends "n26/layouts/base.html" %}
 {% load react %}
-{% block head_title %}Edit {{ editor.title }}{% endblock %}
+{% block head_title %}{% if editor.creating %}New page{% else %}Edit {{ editor.title }}{% endif %}{% endblock %}
 {% block content %}
     {% react_island "flatpage-editor" editor %}
 {% endblock %}

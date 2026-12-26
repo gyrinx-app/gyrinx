@@ -1,0 +1,17 @@
+{% comment %}
+<c-n26.color-tag> — A colour swatch that follows a name, kept on the last word.
+
+A blank color draws nothing, so a missing value does not hold space.
+A word joiner keeps the mark on the same line as the last word of the name.
+Hide the joiner from assistive tech so the accessible name stays the words alone.
+The wrapper supplies the gap after the name. The swatch already carries a trailing margin for uses that sit before a name.
+Keep the wrapper inline. An inline-flex wrapper ignores the swatch vertical-align and lifts the disc.
+Pass shade and label through to c-n26.color-swatch.
+This renders inline. Keep the tags packed tight and do not add a trailing newline.
+Whitespace around the markup becomes a second gap next to the name.
+{% endcomment %}<c-vars
+    color=""
+    shade="500"
+    label=""
+    class=""
+/>{% if color %}<span aria-hidden="true">&#8288;</span><span class="ml-[0.4em] [&>span]:mr-0 {{ class }}"><c-n26.color-swatch color="{{ color }}" shade="{{ shade }}" label="{{ label }}" /></span>{% endif %}

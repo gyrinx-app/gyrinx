@@ -1,5 +1,3 @@
-"""Owner-facing forms for named model cards."""
-
 from django import forms
 
 from n26.core.assignment_sets import equipment_for

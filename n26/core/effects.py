@@ -861,6 +861,15 @@ def compute(card, index, *, proposed_profile=None, proposed_changes=()):
             # see ``is_orphan_pick``.
             continue
         pending.extend(steps_for(node.assignable, False, 0, node=node))
+        if node.is_primary_profile:
+            # Secondary profiles never change a model's type. A rule shared
+            # by the profile and its type applies once on this node.
+            direct = {m.pk for m, _ in index.for_thing(node.assignable)}
+            pending.extend(
+                step
+                for step in steps_for(node.assignable.profile_type, False, 0, node=node)
+                if step.modifier.pk not in direct
+            )
 
     # Holdings supply modifiers without assignment nodes or rating. Credit
     # the campaign asset as the source. On member cards, model-wide scopes

@@ -1,9 +1,3 @@
-"""Display props for the post-battle list that React draws.
-
-The view still validates and writes. This module only describes the
-rows and fields that view has already chosen.
-"""
-
 from django.middleware.csrf import get_token
 from django.urls import reverse
 from django.utils.formats import date_format
@@ -97,7 +91,6 @@ def _standalone_report(report):
 
 
 def post_battle_list_page(request, gang, form, entries, campaign_page, standalone_page):
-    """Campaign battles, standalone reports, and the form that starts one."""
     reference = form["reference"]
     return {
         "gangName": gang.name,

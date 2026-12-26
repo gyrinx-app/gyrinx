@@ -3,6 +3,7 @@
     --fp-line: var(--color-box-border);
     --fp-paper: var(--color-bg);
     min-width: 0;
+    min-height: calc(100svh - 5rem);
     font-family: var(--font-sans);
 }
 .fp-editor .fp-row,
