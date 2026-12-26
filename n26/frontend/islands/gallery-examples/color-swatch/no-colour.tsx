@@ -1,16 +1,22 @@
-import { ColorSwatch, Text } from "../../../ui";
+import { ColorName, Text } from "../../../ui";
 
 export default function Example() {
     return (
         <>
             <Text variant="inherit">
-                <ColorSwatch color="var(--color-violet-500)" /> The Ashen Choir
+                <ColorName
+                    name="The Ashen Choir"
+                    color="var(--color-violet-500)"
+                />
             </Text>
             <Text variant="inherit">
-                <ColorSwatch color="" /> The Silent Ledger and the Long Count
+                <ColorName
+                    name="The Silent Ledger and the Long Count"
+                    color=""
+                />
             </Text>
             <Text variant="inherit">
-                <ColorSwatch color="" /> Cog and Coil
+                <ColorName name="Cog and Coil" color="" />
             </Text>
         </>
     );

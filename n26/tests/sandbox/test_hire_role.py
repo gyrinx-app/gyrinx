@@ -116,8 +116,10 @@ def test_a_role_can_protect_the_shared_purchase(
 ):
     from django.urls import reverse
 
+    from n26.core.card_departures import review_selection
     from n26.core.departure import departure_for
     from n26.core.operations import Refusal
+    from n26.core.render import roster
     from n26.tests.test_react_helpers import fighter_edit_props, island_props
 
     make_statline(guard)
@@ -150,7 +152,17 @@ def test_a_role_can_protect_the_shared_purchase(
     assert departure_for(regular).anchor == regular.membership
 
     sheet = reverse("n26-gang", args=[gang.pk])
-    cards = island_props(client.get(sheet), "gang-sheet")["members"]
+    props = island_props(client.get(sheet), "gang-sheet")
+    cards = props["members"]
+    layout = props["layout"]
+    assert set(layout["protected"]) == {str(member.pk) for member in fighters}
+    assert layout["refundable"] == [str(regular.pk)]
+    with pytest.raises(Refusal, match="recruitment role"):
+        review_selection(
+            gang,
+            roster(gang),
+            [(str(member.pk), kind, "with") for member in (regular, fighter)],
+        )
     links = {item["href"] for card in cards for item in card["menu"]["items"]}
     assert f"{sheet}?{kind}={regular.pk}" in links
     for member in fighters:
@@ -549,6 +561,8 @@ def test_role_keeps_starting_kit_and_blocks_later_changes(
     assert [row["equipHref"] for row in members if row["equipHref"]] == [
         reverse("n26-equip", args=[regular.pk])
     ]
+    assert reverse("n26-equip", args=[visitor.pk]) not in sheet.content.decode()
+    assert reverse("n26-equip", args=[regular.pk]) in sheet.content.decode()
     for page in ("n26-equip", "n26-fighter-options"):
         assert client.get(reverse(page, args=[visitor.pk])).status_code == 404
         assert client.get(reverse(page, args=[regular.pk])).status_code == 200

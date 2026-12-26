@@ -1,5 +1,3 @@
-"""Named model cards: equipment-display preferences, not purchases."""
-
 import json
 from hashlib import sha256
 
@@ -18,7 +16,6 @@ from n26.write_pause import guarded_write
 
 
 def equipment_for(miniature):
-    """Selectable equipment roots; ammunition follows its weapon."""
     return (
         Assignment.objects.filter(
             miniature=miniature,
@@ -33,8 +30,6 @@ def equipment_for(miniature):
 
 
 def _lock_model(miniature):
-    # Equipment operations lock the gang first. The same order keeps a sale
-    # from racing the validation below without recording a ledger event.
     gang = miniature.gang
     if not (
         Gang.objects.select_for_update()
@@ -75,7 +70,6 @@ def _lock_card(miniature, assignment_set, revision):
 def save_model_card(
     miniature, *, name, assignments, assignment_set=None, revision=None
 ):
-    """Save only this model's live equipment, serialised with its purchases."""
     return _save_locked(
         _lock_model(miniature),
         name=name,
@@ -92,7 +86,7 @@ def _save_locked(locked, *, name, assignments, assignment_set, revision):
         else AssignmentSet(miniature=locked)
     )
     name = name.strip()
-    AssignmentSet._meta.get_field("name").clean(name, card)  # ty: ignore[missing-union-attribute]  # name is a CharField; get_field also returns relations
+    AssignmentSet._meta.get_field("name").clean(name, card)  # ty: ignore[missing-union-attribute]
     duplicate = AssignmentSet.objects.filter(miniature=locked).annotate(
         folded_name=Lower("name")
     )
@@ -109,7 +103,6 @@ def _save_locked(locked, *, name, assignments, assignment_set, revision):
             }
         )
     card.name = name
-    # Saving even an equipment-only edit advances the stale-form token.
     card.save()
     card.assignments.set(selected)
     return card
@@ -117,7 +110,6 @@ def _save_locked(locked, *, name, assignments, assignment_set, revision):
 
 @guarded_write
 def remove_model_card(miniature, assignment_set, *, revision):
-    """Remove a display preference, leaving equipment and battle copies alone."""
     _remove_locked(_lock_model(miniature), assignment_set, revision)
 
 
@@ -126,7 +118,6 @@ def _remove_locked(locked, assignment_set, revision):
 
 
 def equipment_revision(miniature):
-    """Include hosted equipment and modifiers that can change any preview on this model."""
     assignments = (
         Assignment.objects.filter(miniature_root=miniature, archived=False)
         .order_by("pk")
@@ -202,7 +193,6 @@ def _change_locked(locked, action, card_id, data):
 
 @guarded_write
 def change_model_card(miniature, *, actor, action, card_id, request_key, data):
-    """Serialise with equipment writes. Check receipts before resolving a removed card."""
     if miniature.gang.owner_id != actor.pk:
         raise ValidationError("This gang changed. Reload the page and try again.")
     locked = _lock_model(miniature)

@@ -8,6 +8,22 @@
         {% elif field.name == "login" %}
             {% login_name_props field as name_props %}
             {% react_island "account-login-name" name_props %}
+        {% elif field.name == "password1" and attrs.form.password_requirements %}
+            <c-ui.field>
+                <div class="flex items-center gap-2">
+                    <c-ui.label for="{{ field.id_for_label }}" class="!mb-0">
+                        {{ field.label }}
+                    </c-ui.label>
+                    <c-n26.help-popover label="Password requirements"
+                                        :text="attrs.form.password_requirements" />
+                </div>
+                {{ field|n26_widget }}
+                {% if field.errors %}
+                    <div id="{{ field.auto_id }}_error" role="alert">
+                        <c-ui.error :form="attrs.form" name="{{ field.name }}" />
+                    </div>
+                {% endif %}
+            </c-ui.field>
         {% elif field.widget_type == "checkbox" %}
             <div>
                 <div class="flex items-start gap-2">

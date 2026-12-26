@@ -1,20 +1,3 @@
-"""Repair built-in provenance and reconcile missing grants, one gang per operation.
-
-First, match untagged DEFAULT assignments caused by a carrier to its set
-members. Claim option sets newest selection first, then built-ins. Pair
-newest copies to matching members one at a time, subtracting already tagged
-copies. Exclude free weapon profiles, which are not set members. Report
-unmatched or ambiguous copies without tagging them.
-
-Tagging changes only provenance. Then reconcile live carriers, skipping a
-carrier's own missing member when its host already holds that content from
-another source. Nested grants created during catch-up use ordinary provenance
-rules rather than this backfill-only duplicate avoidance.
-
-Tag archived grants too so removed equipment remains satisfied. Each gang
-must reconcile before commit; repeating the backfill creates no new grants.
-"""
-
 from dataclasses import dataclass, field
 
 from django.db.models import Count, Q
@@ -24,13 +7,10 @@ from n26.core.models import Assignment, Gang, LedgerEvent, Reason
 from n26.core.operations import operation
 from n26.library.models.defaults import DEFAULT_ASSIGNABLE_FIELDS
 
-#: Set member kinds eligible for provenance repair, excluding included
-#: weapon profiles.
 TAGGABLE_KINDS = tuple(
     kind for kind in DEFAULT_ASSIGNABLE_FIELDS if kind != "weapon_profile"
 )
 
-#: Grants written before provenance existed, in the shape that says so.
 LEGACY_SHAPE = {
     "materialised_from__isnull": True,
     "ledger_entry__reason": Reason.DEFAULT,
@@ -40,25 +20,13 @@ LEGACY_SHAPE = {
 
 @dataclass
 class GangOutcome:
-    """What the backfill did to one gang, in counts, plus the carriers
-    it left holding a member's thing some other way."""
-
     gang_id: str
-    #: Legacy grants given their provenance.
     tagged: int = 0
-    #: Legacy grants whose member is already accounted for by a tagged
-    #: copy — a live copy for the pair stood, so no second was tagged.
     already: int = 0
-    #: Legacy grants with more copies than the set has members.
     ambiguous: int = 0
-    #: Legacy grants whose member no set of their carrier names.
     unmatched: int = 0
-    #: Members materialised as caught up.
     granted: int = 0
-    #: Members reconcile could not place — ammo with no gun.
     skipped: int = 0
-    #: Sentences, one per member skipped because the carrier's model
-    #: already holds the thing another way.
     held_another_way: list = field(default_factory=list)
 
     def counts(self):
@@ -74,14 +42,10 @@ class GangOutcome:
 
 
 def catch_up(gang_id):
-    """Settle one gang: tag its legacy grants, then catch every live
-    carrier up with its sets. One operation, committing on its own."""
     gang = Gang.objects.get(pk=gang_id)
     outcome = GangOutcome(gang_id=str(gang_id))
     with operation(gang, actor=None) as op:
         _tag_legacy_grants(gang, outcome)
-        # Uncaused grants have no carrier to match. Count them as unmatched so
-        # the report accounts for every untagged assignment.
         outcome.unmatched += (
             Assignment.objects.filter(
                 gang_root=gang, caused_by__isnull=True, **LEGACY_SHAPE
@@ -93,16 +57,7 @@ def catch_up(gang_id):
     return outcome
 
 
-# --- tagging -------------------------------------------------------------
-
-
 def _tag_legacy_grants(gang, outcome):
-    """Match untagged grants by carrier and content, claiming copies set by set.
-
-    Claim selected options newest selection first, then built-ins, matching their
-    reverse materialisation order. Within each set use newest copies first so
-    later option removal finds the copies that option originally supplied.
-    """
     legacy = (
         Assignment.objects.filter(
             gang_root=gang, caused_by__isnull=False, **LEGACY_SHAPE
@@ -127,8 +82,6 @@ def _tag_legacy_grants(gang, outcome):
         named = False
         accounted = 0
         for default_set in sets_by_carrier[carrier_id]:
-            # Match live members first so archived twins do not consume the copies
-            # needed to prevent duplicate catch-up grants.
             members = list(
                 default_set.members.filter(**{f"{kind}_id": assignable_id}).order_by(
                     "archived", "pk"
@@ -137,8 +90,6 @@ def _tag_legacy_grants(gang, outcome):
             if not members:
                 continue
             named = True
-            # A member already accounted for by a tagged copy — live or
-            # archived — is settled; only the rest may claim a legacy copy.
             settled = set(
                 Assignment.objects.filter(
                     materialised_from__in=members, materialised_for=carrier
@@ -163,7 +114,6 @@ def _tag_legacy_grants(gang, outcome):
 
 
 def _sets_in_claiming_order(carrier):
-    """Return options in reverse recorded order, then built-ins, for newest-first pairing."""
     chosen = carrier.chosen_options.select_related("default_set").order_by("-pk")
     ordered = [taken.default_set for taken in chosen]
     built = getattr(carrier.assignable, "built_ins", None)
@@ -186,13 +136,8 @@ def _kind_of(assignment):
     raise ValueError(f"{assignment} names nothing a set can grant.")
 
 
-# --- catching up ---------------------------------------------------------
-
-
 def _catch_up_carriers(op, gang, outcome):
     for carrier in _carriers_in(gang):
-        # The founding is gang-hosted and about no model, so its grants
-        # land on the gang — the same split hire makes.
         hosted_on_gang = (
             carrier.miniature_root_id is None and carrier.gang_id is not None
         )
@@ -215,7 +160,6 @@ def _catch_up_carriers(op, gang, outcome):
 
 
 def _carriers_in(gang):
-    """Find live, non-removal assignments with built-ins or recorded selected sets."""
     holds = Q(chosen_options__isnull=False)
     for kind in Assignment.ASSIGNABLE_FIELDS:
         holds |= Q(**{f"{kind}__built_ins__isnull": False})
@@ -228,13 +172,6 @@ def _carriers_in(gang):
 
 
 def _held_another_way(member, carrier, host_gang):
-    """Describe existing content that should suppress a backfill grant, or return None.
-
-    For ordinary kinds, accept untagged non-DEFAULT assignments and computed grants.
-    For ammunition, any untagged matching profile counts because included profiles
-    and untagged set grants share a representation. Match the intended weapon:
-    its named member copy, or a matching live host weapon when unanchored.
-    """
     from n26.core.builtins import copies_of
     from n26.library.models import WeaponProfile
 
@@ -286,11 +223,7 @@ def _name_of(carrier, host_gang):
     return f"{model.name} ({carrier.assignable})" if model else str(carrier)
 
 
-# --- preview -------------------------------------------------------------
-
-
 def legacy_grants_by_kind():
-    """Count untagged grants by assignable kind in one query, including archived gangs."""
     counted = Assignment.objects.filter(**LEGACY_SHAPE).aggregate(
         **{
             kind: Count("pk", filter=Q(**{f"{kind}__isnull": False}))
