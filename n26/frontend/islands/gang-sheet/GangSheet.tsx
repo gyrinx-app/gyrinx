@@ -44,8 +44,12 @@ function Heading({ sheet, children }: { sheet: Sheet; children: ReactNode }) {
             className="n26-section-page n26-gang-sheet @container/sheet flex flex-col gap-4"
             title={
                 <>
-                    {sheet.colour && <ColorSwatch color={sheet.colour} />}
                     {sheet.name}
+                    {sheet.colour && (
+                        <span className="ml-[0.4em] inline-flex [&>span]:mr-0">
+                            <ColorSwatch color={sheet.colour} />
+                        </span>
+                    )}
                 </>
             }
             trailing={sheet.switcher && <QuickSwitcher {...sheet.switcher} />}

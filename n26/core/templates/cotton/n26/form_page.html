@@ -25,7 +25,7 @@ Forward heading markup as slots, not attributes. An attribute would print it as 
     actions=""
     breadcrumb=""
     trailing=""
-    leading=""
+    mark=""
     header_actions=""
     class=""
 />
@@ -35,7 +35,7 @@ Forward heading markup as slots, not attributes. An attribute would print it as 
 
     <c-n26.page-header title="{{ title }}" lead="{{ lead }}">
         {% if breadcrumb %}<c-slot name="breadcrumb">{{ breadcrumb }}</c-slot>{% endif %}
-        {% if leading %}<c-slot name="leading">{{ leading }}</c-slot>{% endif %}
+        {% if mark %}<c-slot name="mark">{{ mark }}</c-slot>{% endif %}
         {% if trailing %}<c-slot name="trailing">{{ trailing }}</c-slot>{% endif %}
         {% if header_actions %}<c-slot name="actions">{{ header_actions }}</c-slot>{% endif %}
     </c-n26.page-header>

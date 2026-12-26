@@ -24,7 +24,7 @@ address reads it; only the owner sees the roll form.
         {% if not print_view %}
             <c-n26.page-header title="{{ gang.name }}">
                 {% if gang.colour %}
-                    <c-slot name="leading">
+                    <c-slot name="mark">
                         <c-n26.color-swatch color="{{ gang.colour }}" />
                     </c-slot>
                 {% endif %}

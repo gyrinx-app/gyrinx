@@ -6,7 +6,8 @@ Test slots with strip. Whitespace-only content is truthy and would draw an empty
 trailing sits beside the title, outside the h1, so it is not read as part of the page name.
 title and lead each take an attribute or a slot of the same name. Markup in the attribute prints as source.
 Pass both and the attribute wins, silently.
-Put nothing meaningful in leading. It is prepended inside the heading, marked safe, and read as part of the page name.
+Put nothing meaningful in mark. It follows the title inside the heading, marked safe, and read as part of the page name.
+The mark wrapper supplies the gap after the title. A colour swatch already carries a trailing margin for uses that sit before a name.
 breadcrumb_actions must stand no taller than a line of trail text, or it pushes the heading down.
 Keep that host a flex container. A block one reserves a line box taller than the control.
 Keep sm:flex-1 on the title column. Sized to its content, a long lead pushes the actions onto their own line.
@@ -17,7 +18,7 @@ Keep sm:flex-1 on the title column. Sized to its content, a long lead pushes the
     lead=""
     actions=""
     trailing=""
-    leading=""
+    mark=""
     breadcrumb=""
     breadcrumb_actions=""
     class=""
@@ -39,11 +40,11 @@ Keep sm:flex-1 on the title column. Sized to its content, a long lead pushes the
             {% if trailing.strip %}
 
                 <div class="flex flex-nowrap items-start gap-2">
-                    <h1 class="min-w-0 text-2xl font-semibold text-ink-900 dark:text-ink-100 sm:text-3xl">{{ leading.strip|safe }}{{ title }}</h1>
+                    <h1 class="min-w-0 text-2xl font-semibold text-ink-900 dark:text-ink-100 sm:text-3xl">{{ title }}{% if mark.strip %}<span class="ml-[0.4em] [&>span]:mr-0">{{ mark.strip|safe }}</span>{% endif %}</h1>
                     <div class="shrink-0">{{ trailing }}</div>
                 </div>
             {% else %}
-                <h1 class="text-2xl font-semibold text-ink-900 dark:text-ink-100 sm:text-3xl">{{ leading.strip|safe }}{{ title }}</h1>
+                <h1 class="text-2xl font-semibold text-ink-900 dark:text-ink-100 sm:text-3xl">{{ title }}{% if mark.strip %}<span class="ml-[0.4em] [&>span]:mr-0">{{ mark.strip|safe }}</span>{% endif %}</h1>
             {% endif %}
 
             {% if lead.strip %}<p class="flex items-center text-muted">{{ lead }}</p>{% endif %}
