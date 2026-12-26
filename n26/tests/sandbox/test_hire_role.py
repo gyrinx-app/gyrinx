@@ -86,3 +86,127 @@ def test_recruitment_requires_a_live_permanent_role(gang, guard, role, change):
         with operation(gang, actor=gang.owner) as op:
             op.hire(guard, "Visitor", role=role)
     assert not Miniature.objects.filter(membership__gang=gang).exists()
+
+
+@pytest.fixture
+def policies(db):
+    from gyrinx.site.models import Availability, FeatureFlag
+    from n26.flags import HIRE_POLICIES
+
+    return FeatureFlag.objects.create(
+        slug=HIRE_POLICIES, availability=Availability.EVERYONE
+    )
+
+
+def test_policy_creation_waits_for_rollout(client, owner, role):
+    from django.core.exceptions import ValidationError
+
+    owner.is_staff = True
+    owner.save(update_fields=["is_staff"])
+    client.force_login(owner)
+    assert client.get("/n26/authoring/hire-policy/new/").status_code == 404
+    with pytest.raises(ValidationError, match="not available"):
+        a.hire_policy(role.pick, prevent_departure=True)
+
+
+@pytest.mark.usefixtures("policies")
+@pytest.mark.parametrize("kind", ["delete", "refund"])
+def test_a_role_can_protect_the_shared_purchase(
+    client, gang, guard, role, kind, make_statline
+):
+    from django.urls import reverse
+
+    from n26.core.departure import departure_for
+    from n26.core.operations import Refusal
+    from n26.tests.test_react_helpers import fighter_edit_props, island_props
+
+    make_statline(guard)
+    a.hire_policy(role.pick, prevent_departure=True)
+    contract = a.create_rule("Contract")
+    with operation(gang, actor=gang.owner) as op:
+        source = op.assign(contract, gang=gang, paid=50)
+        fighters = [
+            op.hire(guard, name, role=role, caused_by=source, paid=0)
+            for name in ("One", "Two")
+        ]
+        regular = op.hire(guard, "Three")
+    fighter = fighters[0]
+    client.force_login(gang.owner)
+    client.post(reverse(f"n26-{kind}-fighter", args=[fighter.pk]), {"kit": "stash"})
+    source.refresh_from_db()
+    gang.refresh_from_db()
+    assert not source.archived
+    assert gang.credits == 100
+    assert (
+        Miniature.objects.filter(
+            membership__gang=gang, membership__archived=False
+        ).count()
+        == 3
+    )
+    assert not Assignment.objects.filter(stash=gang.stash, archived=False).exists()
+    assert_reconciled(gang)
+    with pytest.raises(Refusal):
+        departure_for(fighter)
+    assert departure_for(regular).anchor == regular.membership
+
+    sheet = reverse("n26-gang", args=[gang.pk])
+    cards = island_props(client.get(sheet), "gang-sheet")["members"]
+    links = {item["href"] for card in cards for item in card["menu"]["items"]}
+    assert f"{sheet}?{kind}={regular.pk}" in links
+    for member in fighters:
+        assert f"{sheet}?{kind}={member.pk}" not in links
+    edit = client.get(reverse("n26-edit-fighter", args=[fighter.pk]))
+    assert f"{sheet}?{kind}={fighter.pk}" not in {
+        item["href"] for item in fighter_edit_props(edit)["menu"]
+    }
+
+
+def test_staff_can_set_the_departure_rule(client, role, owner, policies):
+    from n26.library.models import HirePolicy
+
+    path = "/n26/authoring/hire-policy/"
+    data = {"role": str(role.pick.pk), "prevent_departure": "on"}
+    client.force_login(owner)
+    client.post(f"{path}new/", data)
+    assert not HirePolicy.objects.exists()
+    owner.is_staff = True
+    owner.save(update_fields=["is_staff"])
+    client.force_login(owner)
+    assert client.get(f"{path}new/").status_code == 200
+    assert client.post(f"{path}new/", data).status_code == 302
+    policy = HirePolicy.objects.get(role=role.pick)
+    assert policy.prevent_departure
+    assert role.pick.name in client.get(path).content.decode()
+    detail = f"{path}{policy.pk}/"
+    assert client.get(detail).status_code == 200
+    assert client.post(detail, {"act": "edit"}).status_code == 302
+    policy.refresh_from_db()
+    assert not policy.prevent_departure
+
+
+@pytest.mark.usefixtures("policies")
+def test_departure_lookup_batches_the_roster(
+    gang, guard, role, django_assert_num_queries
+):
+    from n26.core.departure import protected_model_ids
+
+    a.hire_policy(role.pick, prevent_departure=True)
+    with operation(gang, actor=gang.owner) as op:
+        visitors = [op.hire(guard, str(n), paid=0, role=role) for n in range(5)]
+        op.hire(guard, "Regular")
+    with django_assert_num_queries(1):
+        assert protected_model_ids(gang) == {str(model.pk) for model in visitors}
+
+
+def test_a_builtin_choice_does_not_make_the_model_a_delegate(
+    gang, guard, role, policies
+):
+    from n26.core.departure import protected_model_ids
+
+    a.hire_policy(role.pick, prevent_departure=True)
+    a.add_built_in(guard, role.slot, default_pickable=role.pick)
+    with operation(gang, actor=gang.owner) as op:
+        regular = op.hire(guard, "Regular")
+        visitor = op.hire(guard, "Visitor", role=role, paid=0)
+    assert Assignment.objects.filter(miniature=regular, pickable=role.pick).exists()
+    assert protected_model_ids(gang) == {str(visitor.pk)}
