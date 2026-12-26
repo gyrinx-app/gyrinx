@@ -6,38 +6,26 @@
             --rule: color-mix(in srgb, currentColor 16%, transparent);
             position: relative;
             margin-block: 1.25rem;
-            --block-padding: clamp(1rem, 3vw, 1.375rem);
-            padding: var(--block-padding);
-            background-color: color-mix(in srgb, var(--hue) 10%, transparent);
-            clip-path: polygon(
-                0 0,
-                calc(100% - 12px) 0,
-                100% 12px,
-                100% 100%,
-                0 100%
-            );
-            overflow-wrap: anywhere;
+            @apply n26-bevelled-card;
+            padding: 0 var(--card-inset) var(--card-inset);
             line-height: 1.55;
 
-            /* Extend the heading to the clipped edges, keeping the body plain. */
+            /* Saved pages have no wrapper around the body. */
             & > :is(header, strong, summary) {
-                margin: calc(-1 * var(--block-padding))
-                    calc(-1 * var(--block-padding)) 0;
-                padding: var(--block-padding) var(--block-padding) 0;
-                @media screen {
-                    background-image: var(
-                        --n26-model-texture,
-                        url("./model-stripes.svg")
-                    );
-                    background-size: 100% 100%;
-                    background-repeat: no-repeat;
-                }
+                @apply n26-bevelled-header;
+                margin-inline: calc(-1 * var(--card-inset));
+            }
+            &:is(details:not([open])) {
+                padding-bottom: 0;
             }
             & > strong {
                 display: block;
             }
             & p {
                 margin-block: 0.5rem 0;
+            }
+            & > p {
+                margin-top: 0.875rem;
             }
             & summary {
                 cursor: pointer;
@@ -254,12 +242,13 @@
         & > aside.feature > header,
         & > aside.dice-roll > strong,
         & > details > summary {
-            padding-inline-end: 2.5rem;
+            padding-inline-end: 3.25rem;
         }
 
         & .fp-feature-edit {
             position: absolute;
-            inset-block-start: 0.75rem;
+            inset-block-start: 50%;
+            transform: translateY(-50%);
             inset-inline-end: 0.75rem;
         }
         & .fp-protected {

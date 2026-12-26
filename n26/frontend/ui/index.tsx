@@ -1140,6 +1140,25 @@ export function RadioCard({
     return <label className={rootClass}>{control}</label>;
 }
 
+/** A striped heading above a plain body, with clipped right corners. */
+export function BevelledCard({
+    header,
+    children,
+    className = "",
+}: {
+    header: ReactNode;
+    children: ReactNode;
+    className?: string;
+}) {
+    const [root, heading, body] = cotton.bevelledCard;
+    return (
+        <div className={className ? `${root} ${className}` : root}>
+            <div className={heading}>{header}</div>
+            <div className={body}>{children}</div>
+        </div>
+    );
+}
+
 export function Card({
     children,
     header,
