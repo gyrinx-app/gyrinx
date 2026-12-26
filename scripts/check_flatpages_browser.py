@@ -126,10 +126,31 @@ def check(
         expect(panel).not_to_be_visible()
         expect(trigger).to_be_focused()
         assert page.evaluate("location.hash") == target
-        assert page.evaluate(
+        heading_top = page.evaluate(
             "document.getElementById(decodeURIComponent(location.hash.slice(1)))"
-            ".getBoundingClientRect().top < innerHeight"
-        ), "Returning focus must not scroll away from the selected section."
+            ".getBoundingClientRect().top"
+        )
+        tools_bottom = (
+            page.locator(".flatpage-mobile-tools").bounding_box()["y"]
+            + page.locator(".flatpage-mobile-tools").bounding_box()["height"]
+        )
+        assert heading_top < page.evaluate("innerHeight"), (
+            "Returning focus must not scroll away from the selected section."
+        )
+        assert heading_top >= tools_bottom - 1, (
+            "The selected heading must sit below the sticky mobile tools bar."
+        )
+        expect(
+            page.locator(f'.flatpage-toc-list a[href="{target}"]').first
+        ).to_have_attribute("aria-current", "location")
+        page.evaluate("window.scrollTo(0, 900)")
+        tools = page.locator(".flatpage-mobile-tools")
+        expect(tools).to_have_css("position", "sticky")
+        sticky_box = tools.bounding_box()
+        nav_bottom = page.locator(".n26-site-nav").bounding_box()
+        assert abs(sticky_box["y"] - (nav_bottom["y"] + nav_bottom["height"])) < 2, (
+            "The mobile tools bar stays under the sticky site header while scrolling."
+        )
     else:
         expect(
             page.get_by_role("button", name="On this page", exact=True)
