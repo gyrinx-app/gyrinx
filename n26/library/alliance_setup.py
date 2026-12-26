@@ -488,6 +488,8 @@ def _action(offer, pick, key):
             target="participant",
             change="recovery",
         ),
+        # Capture the loss and participating role at Wrap-up. The reminder
+        # schedules the decision before the ended cycle's fighter actions.
         "service": dict(
             name="Martial Pride",
             timing="wrap_up",

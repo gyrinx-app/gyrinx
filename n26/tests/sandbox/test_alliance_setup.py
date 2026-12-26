@@ -21,6 +21,7 @@ from n26.library import authoring as a
 from n26.library.alliance_catalogue import (
     ALLIES,
     CORE_POWERS,
+    GREIM,
     IMPERIAL,
     JUSTICAR,
     KOIRON,
@@ -159,6 +160,15 @@ def test_all_drafts_reuse_boons_and_never_overwrite_staff_edits(library, owner):
         levy_definition, result="won", participant_roles=[offer.delegate_role_id]
     )
     assert gang_actions.resolve(levy_definition, gross=6, faces=[3]).credits == -6
+    pride = terms(GREIM).rules.get(name="Martial Pride")
+    service = definition(pride.action)
+    assert pride.timing == "before_post_cycle_actions"
+    assert service["timing"] == "wrap_up"
+    assert not gang_actions.applies(service, result="lost")
+    assert gang_actions.applies(
+        service, result="lost", participant_roles=[offer.delegate_role_id]
+    )
+    assert gang_actions.resolve(service).reminder
     assert (
         gang_actions.resolve(
             definition(terms(JUSTICAR).rules.get(name="Cut off the Head").action),

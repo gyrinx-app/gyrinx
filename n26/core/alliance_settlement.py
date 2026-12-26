@@ -92,6 +92,18 @@ def pending(gang):
     return None
 
 
+def confirms_release(op, fighter):
+    """The owner’s settlement authorises only its recipient in this batch."""
+    return AllianceCommand.objects.filter(
+        gang=op.gang,
+        actor=op.actor,
+        batch=op.batch,
+        payload__intent="settlement",
+        payload__decision="release",
+        agreement__snapshot__awakening__fighter=str(fighter.pk),
+    ).exists()
+
+
 def unpaid_grants(agreements):
     """A clone never inherits the original gang's obligation to pay."""
     grants = {
@@ -171,15 +183,7 @@ def settle(gang, actor, *, request_key, revision, decision):
             raise alliances.StaleAlliance(
                 "Review the fighter’s current value before deciding."
             )
-        if decision == "release":
-            op.set_status(
-                recipient, Status.LEFT, note="Released after Psychic Awakening"
-            )
-        elif facts["value"]:
-            op.transfer(
-                None, facts["value"], about=recipient, note="Keep the awakened fighter"
-            )
-        return AllianceCommand.objects.create(
+        receipt = AllianceCommand.objects.create(
             agreement=agreement,
             gang=gang,
             actor=actor,
@@ -188,3 +192,12 @@ def settle(gang, actor, *, request_key, revision, decision):
             payload=payload,
             result=facts,
         )
+        if decision == "release":
+            op.set_status(
+                recipient, Status.LEFT, note="Released after Psychic Awakening"
+            )
+        elif facts["value"]:
+            op.transfer(
+                None, facts["value"], about=recipient, note="Keep the awakened fighter"
+            )
+        return receipt

@@ -6,12 +6,15 @@ import pytest
 from django.contrib.auth.models import User
 from django.urls import reverse
 
+from gyrinx.site.models import Availability, FeatureFlag
 from n26.core import alliance_permission, alliances, history
 from n26.core.campaigns import campaign_operation
 from n26.core.models import LedgerEvent
 from n26.core.models.alliance import AlliancePermission
-from n26.core.operations import Refusal
+from n26.core.operations import Refusal, operation
 from n26.core.reconcile import assert_reconciled
+from n26.core.status import Status
+from n26.flags import DEPARTURES
 from n26.tests.fixtures import island_props
 from n26.tests.sandbox.actions import found_campaign
 from n26.tests.sandbox.test_alliance_agreement import build_alliance, build_awakening
@@ -201,6 +204,14 @@ def test_the_owner_settles_an_awakening(
     }
     assert client.post(address, data | {"revision": "stale"}).status_code == 409
     if decision == "release":
+        FeatureFlag.objects.filter(slug=DEPARTURES).update(
+            availability=Availability.OFF
+        )
+        with (
+            pytest.raises(Refusal, match="leaving the gang"),
+            operation(gang, actor=owner) as op,
+        ):
+            op.set_status(recipient, Status.LEFT)
         assert client.post(address, data | {"decision": "pay"}).status_code == 422
     result = endpoint_result(client.post(address, data))
     assert result == {
@@ -216,4 +227,8 @@ def test_the_owner_settles_an_awakening(
     assert gang.credits == 0
     assert recipient.status == ("active" if decision == "pay" else "left")
     assert gang.rating == (100 if decision == "pay" else 0)
+    changes = LedgerEvent.objects.filter(
+        gang=gang, miniature=recipient, kind=LedgerEvent.Kind.STATUS_SET
+    )
+    assert changes.count() == (0 if decision == "pay" else 1)
     assert_reconciled(gang)
