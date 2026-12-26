@@ -402,8 +402,12 @@ def gang_sheet(request, pk, *, read=False):
         from n26.core.model_card_display import model_management_links
 
         refundable = trade_point_refund_ids(gang) if gang.credits_unlimited else set()
+        from n26.core.hire_policy import fixed_equipment
+
+        fixed = {str(pk) for pk in fixed_equipment(gang)}
         protected = protected_model_ids(gang)
         for model in (*sheet.models, *sheet.dead):
+            model.equipment_fixed = str(model.id) in fixed
             model.sheet_actions = model_management_links(
                 model.id,
                 at,
@@ -421,7 +425,8 @@ def gang_sheet(request, pk, *, read=False):
         for model in sheet.models:
             model.action_names = action_names.get(model.id, ())
             if (
-                model.hire_time_state is not None
+                not model.equipment_fixed
+                and model.hire_time_state is not None
                 and model.hire_time_state.act != "reopen"
             ):
                 label = (

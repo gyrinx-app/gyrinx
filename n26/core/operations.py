@@ -505,6 +505,17 @@ class Operation:
 
         return xp_restricted_ids(self.gang)
 
+    def require_equipment_change(self, *fighter_ids):
+        """Check both bearers before a voluntary transfer or purchase."""
+        from n26.core.hire_policy import fixed_equipment
+
+        targets = {pk for pk in fighter_ids if pk is not None}
+        if (
+            targets
+            and fixed_equipment(self.gang).filter(miniature_id__in=targets).exists()
+        ):
+            raise Refusal("This model cannot change equipment in this role.")
+
     @cached_property
     def counter_tracking_active(self) -> bool:
         from n26.core.counter_tracking import is_active
@@ -1835,6 +1846,10 @@ class Operation:
         assignment = _under_the_lock(assignment)
         if assignment.archived:
             return None
+        from n26.core.owned import is_possession
+
+        if is_possession(assignment.assignable):
+            self.require_equipment_change(assignment.miniature_root_id)
         rows, _ = refund_of(assignment)
         for target in rows:
             if target.pickable_id:
@@ -1888,6 +1903,10 @@ class Operation:
         assignment = _under_the_lock(assignment)
         if assignment.archived:
             return None
+        from n26.core.owned import is_possession
+
+        if is_possession(assignment.assignable):
+            self.require_equipment_change(assignment.miniature_root_id)
         rows, _, proceeds = sale_of(assignment)
         for target in rows:
             self.touched(target.miniature_root)
@@ -2551,6 +2570,7 @@ class Operation:
         before_pks = {chosen.pk for chosen in before}
         if after_pks == before_pks:
             return carrier
+        self.require_equipment_change(carrier.miniature_root_id)
 
         for row in recorded:
             if row.default_set.pk in after_pks:
@@ -2951,6 +2971,8 @@ class Operation:
         """
         from n26.library.models import Pickable, Slot
 
+        if slot.mode == Slot.Mode.TIER_LADDER and kwargs.get("action_record") is None:
+            self.require_equipment_change(anchor.miniature_root_id)
         if roll is not None:
             if roll.kind != LedgerEvent.Kind.ROLLED or roll.slot_id != slot.pk:
                 raise Refusal(
@@ -3246,6 +3268,7 @@ class Operation:
     ) -> Assignment:
         """Assign a weapon to a model, copying its free profiles onto it
         and materialising what it has built in."""
+        self.require_equipment_change(miniature.pk)
         assignment = self.assign(weapon, miniature=miniature, paid=paid, **kwargs)
         if free_profiles:
             self._grant_free_profiles(weapon, assignment)
@@ -3322,6 +3345,8 @@ class Operation:
         else:
             host_miniature, buyer = holder, holder
 
+        if buyer is not None:
+            self.require_equipment_change(buyer.pk)
         if activity is not None and activity.kind in (
             Activity.Kind.FOUNDING,
             Activity.Kind.HIRE_TIME,
@@ -3762,6 +3787,9 @@ class Operation:
             if isinstance(to, Miniature)
             else (to.miniature_root_id if isinstance(to, Assignment) else None)
         )
+        self.require_equipment_change(
+            assignment.miniature_root_id, destination_fighter_id
+        )
         if (
             assignment.miniature_root_id is None
             or assignment.miniature_root_id != destination_fighter_id
@@ -3844,6 +3872,7 @@ class Operation:
         **kwargs,
     ) -> Assignment:
         """Buy an extra, paid profile for a weapon already assigned."""
+        self.require_equipment_change(weapon_assignment.miniature_root_id)
         return self.assign(
             weapon_profile,
             parent=weapon_assignment,

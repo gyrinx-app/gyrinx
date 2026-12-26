@@ -520,3 +520,101 @@ def test_paused_rank_draft_cannot_be_filled_through_ordinary_slot(
         op.choose(anchor, result)
     gang.refresh_from_db()
     assert_reconciled(gang)
+
+
+@pytest.mark.usefixtures("policies")
+def test_role_keeps_starting_kit_and_blocks_later_changes(
+    gang, guard, role, make_statline, client
+):
+    from django.urls import reverse
+
+    from n26.core.operations import Refusal
+    from n26.tests.test_react_helpers import island_props
+
+    make_statline(guard)
+    rifle = a.create_weapon("Rifle", profiles=[("Attack", 0)])
+    pistol = a.create_weapon("Pistol", profiles=[("Attack", 0)])
+    first = a.offer_option(guard, "Rifle", price=0, thing=rifle)
+    second = a.offer_option(guard, "Pistol", price=0, thing=pistol)
+    policy = a.hire_policy(role.pick, prevent_equipment_changes=True)
+    with operation(gang, actor=gang.owner) as op:
+        visitor = op.hire(guard, "Visitor", paid=0, role=role, option=first.default_set)
+        regular = op.hire(guard, "Regular", option=first.default_set)
+        spare = op.buy(regular, thing=pistol, paid=10)
+    issued = visitor.assignments.get(weapon=rifle)
+    for attempt in (
+        lambda op: op.buy(visitor, thing=pistol, paid=10),
+        lambda op: op.reassign(issued, gang.stash),
+        lambda op: op.reassign(spare, visitor),
+        lambda op: op.rechoose(visitor.membership, option=second.default_set),
+        lambda op: op.refund(issued),
+        lambda op: op.sell(issued),
+    ):
+        with pytest.raises(Refusal, match="equipment"):
+            with operation(gang, actor=gang.owner) as op:
+                attempt(op)
+    issued.refresh_from_db()
+    assert not issued.archived and issued.miniature_root_id == visitor.pk
+    client.force_login(gang.owner)
+    sheet = client.get(reverse("n26-gang", args=[gang.pk]))
+    members = island_props(sheet, "gang-sheet")["members"]
+    assert [row["equipHref"] for row in members if row["equipHref"]] == [
+        reverse("n26-equip", args=[regular.pk])
+    ]
+    assert reverse("n26-equip", args=[visitor.pk]) not in sheet.content.decode()
+    assert reverse("n26-equip", args=[regular.pk]) in sheet.content.decode()
+    for page in ("n26-equip", "n26-fighter-options"):
+        assert client.get(reverse(page, args=[visitor.pk])).status_code == 404
+        assert client.get(reverse(page, args=[regular.pk])).status_code == 200
+    a.revise(policy, prevent_equipment_changes=False)
+    with operation(gang, actor=gang.owner) as op:
+        op.reassign(spare, visitor)
+    gang.refresh_from_db()
+    assert_reconciled(gang)
+
+
+@pytest.mark.usefixtures("policies")
+def test_live_equipment_policy_preserves_receipts_and_blocks_accessory_transfers(
+    gang, guard, role
+):
+    from uuid import uuid4
+
+    from django.http import QueryDict
+
+    from n26.core.models import LedgerEvent
+    from n26.core.owned_actions import change
+
+    gun = a.create_weapon("Autogun", price=35)
+    sight = a.create_weapon_accessory("Sight", price=10, staged=False)
+    with operation(gang, actor=gang.owner) as op:
+        visitor = op.hire(guard, "Visitor", role=role, paid=0)
+        weapon = op.buy(visitor, thing=gun)
+        spare = op.buy(gang.stash, thing=sight)
+    data = QueryDict(mutable=True)
+    data.update({"request_key": str(uuid4()), "accessory": str(sight.pk)})
+    args = gang, gang.owner, "accessorise", str(weapon.pk)
+    assert change(*args, data, require_key=True).changed
+    count = LedgerEvent.objects.filter(gang=gang).count()
+    a.hire_policy(role.pick, prevent_equipment_changes=True)
+    assert change(*args, data, require_key=True).replayed
+    data["request_key"] = str(uuid4())
+    assert "equipment" in change(*args, data, require_key=True).refused
+    transfer = QueryDict(mutable=True)
+    transfer.update(
+        {"request_key": str(uuid4()), "to": "weapon", "weapon": str(weapon.pk)}
+    )
+    refused = change(
+        gang, gang.owner, "reassign", str(spare.pk), transfer, require_key=True
+    )
+    assert "equipment" in refused.refused
+    for action in ("sell", "refund", "remove"):
+        request = QueryDict(mutable=True)
+        request["request_key"] = str(uuid4())
+        result = change(
+            gang, gang.owner, action, str(weapon.pk), request, require_key=True
+        )
+        assert "equipment" in result.refused
+    assert LedgerEvent.objects.filter(gang=gang).count() == count
+    assert Assignment.objects.filter(parent=weapon, weapon_accessory=sight).count() == 1
+    gang.refresh_from_db()
+    assert_reconciled(gang)

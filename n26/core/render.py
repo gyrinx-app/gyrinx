@@ -1026,6 +1026,7 @@ class ModelCard:
     # Generated models cannot be cloned independently, even from the stash.
     generated_member: bool = False
     sheet_actions: tuple = ()
+    equipment_fixed: bool = False
     #: Authored standing in each effective rank table. A roster supplies these
     #: in one batch; a standalone card derives its own without writing history.
     rank_summaries: tuple[RankSummary, ...] = ()

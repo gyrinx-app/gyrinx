@@ -268,6 +268,8 @@ def fighter_options(request, pk):
         return render(
             request, "n26/fighter_options.html", context, status=409 if result else 200
         )
+    if miniature.equipment_fixed and request.method != "POST":
+        raise Http404
     form, groups = options_workflow.initial(miniature, request.user)
     if result is not None:
         form = result.form

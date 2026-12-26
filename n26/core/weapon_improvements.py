@@ -14,6 +14,7 @@ from n26.core.card import (
     project_counters,
 )
 from n26.core.effects import ComputedWeapon, ModifierIndex, compute, compute_gang
+from n26.core.hire_policy import fixed_equipment
 from n26.core.models import Assignment, LedgerEvent
 from n26.core.models.action_record import WeaponProfileChange
 from n26.core.operations import Refusal
@@ -242,7 +243,9 @@ def owned_weapons(record, rule, *, counter_balances=None):
         return
     index = build_modifier_index(carriers(card, *card.members.values()))
     compute_gang(card, index)
-    hosts = [([actor], record.fighter.name, str(record.fighter_id), index)]
+    hosts = []
+    if not fixed_equipment(record.gang).filter(miniature_id=record.fighter_id).exists():
+        hosts.append(([actor], record.fighter.name, str(record.fighter_id), index))
     if rule.include_stash and card.stash_roots:
         stash = Card(None, roots=card.stash_roots)
         copies = [
