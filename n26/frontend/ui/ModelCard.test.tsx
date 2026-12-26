@@ -259,7 +259,9 @@ test("short rating help stays a tooltip while overrides and pictures have separa
             onTally={vi.fn()}
         />,
     );
-    await user.click(screen.getByRole("button", { name: "35¢" }));
+    const shortRating = screen.getByRole("button", { name: "35¢" });
+    expect(shortRating.className).toContain("cursor-help");
+    await user.click(shortRating);
     expect(screen.getByRole("tooltip").textContent).toBe(
         "Rating, including weapons and wargear",
     );
@@ -282,6 +284,7 @@ test("short rating help stays a tooltip while overrides and pictures have separa
     const rating = screen.getByRole("button", {
         name: "Vex's rating: 35¢. Includes a base rating override",
     });
+    expect(rating.className).toContain("cursor-help");
     await user.click(rating);
     expect(screen.getByRole("dialog").textContent).toContain(
         "Base rating overridden to 20¢.",

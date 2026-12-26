@@ -144,9 +144,10 @@ def test_homepage_hides_campaigns_from_anonymous(
     make_list("Public list", owner=owner)
 
     response = _home(client)
-    assert list(response.context["lists"]) == []
-    assert list(response.context["campaign_gangs"]) == []
-    assert list(response.context["campaigns"]) == []
+    for key in ("lists", "campaign_gangs", "campaigns", "featured_packs"):
+        assert key not in response.context
+    for name in ("Public season", "Public gang", "Public list"):
+        assert name not in response.content.decode()
 
 
 @pytest.mark.django_db

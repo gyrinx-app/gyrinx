@@ -14,6 +14,7 @@ from gyrinx.accounts import views as account_views
 from gyrinx.accounts.profile_pins import profile_pin
 from gyrinx.accounts.profile_settings import profile_settings
 from gyrinx.accounts.public_profiles import user_profile
+from gyrinx.accounts.username_check import check_username
 from gyrinx.admin_site import admin_gated_patterns
 from gyrinx.pages import discovery, views
 from gyrinx.site.feedback import feedback
@@ -80,6 +81,7 @@ urlpatterns = (
         path("n26/", include("n26.urls")),
         path("api/", include("gyrinx.api.urls")),
         path("tasks/", include("gyrinx.tasks.urls")),
+        path("accounts/check-username/", check_username, name="check-username"),
         path("accounts/", include("allauth.urls")),
         # Apply the admin MFA gate because admindocs checks only staff membership.
         # Keep its names unnamespaced for admin template links.

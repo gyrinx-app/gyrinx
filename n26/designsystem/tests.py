@@ -631,6 +631,16 @@ class TestThePetOnAModelCard:
         assert sorted(anchors) == sorted(set(anchors))
 
 
+def test_model_card_ratings_use_the_help_cursor(reader):
+    page = BeautifulSoup(reader.get("/n26/design/c/model-card/").content, "html.parser")
+    ratings = page.select("[id^=n26-model-rating-]")
+    assert ratings
+    for rating in ratings:
+        trigger = rating.select_one(".cursor-help")
+        assert trigger is not None, rating.get("id")
+        assert "¢" in trigger.get_text()
+
+
 class TestTheHeaderBandSpecimens:
     def test_the_specimens_carry_nothing_below_the_statline(self):
         from n26.core.status import Status, label_for
