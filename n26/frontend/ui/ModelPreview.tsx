@@ -1063,6 +1063,11 @@ export function ModelCardBody(props: ModelPreviewProps) {
                             {row.parts.map((part, partIndex) => {
                                 const Tag =
                                     part.kind === "gear" ? "div" : "span";
+                                const next = row.parts[partIndex + 1];
+                                const beforeButton =
+                                    partIndex === row.parts.length - 2 &&
+                                    next.kind === "choice" &&
+                                    next.control?.href;
                                 const separator = partIndex <
                                     row.parts.length - 1 && (
                                     <span
@@ -1071,7 +1076,7 @@ export function ModelCardBody(props: ModelPreviewProps) {
                                             part.kind === "names" || undefined
                                         }
                                     >
-                                        ,
+                                        {beforeButton ? null : ","}
                                     </span>
                                 );
                                 return (
