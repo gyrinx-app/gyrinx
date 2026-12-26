@@ -551,10 +551,27 @@ def gang_sheet(request, pk, *, read=False):
         ),
     }
     props = sheet_props(request, context)
+    if yours:
+        layout = props["layout"]
+        # Removing an owner also removes purchases attached to that card.
+        protected_roots = {
+            layout["roots"][pk] for pk in protected if pk in layout["roots"]
+        }
+        layout["protected"] = sorted(protected_roots)
+        layout["refundable"] = [
+            key
+            for key in layout["order"]
+            if key not in protected_roots
+            and (not gang.credits_unlimited or key in refundable)
+        ]
     if read:
         return JsonResponse(props)
     from uuid import uuid4
 
+    # The manager needs all cards. Honour the shared visibility choices in
+    # the server-rendered sheet while the React island loads.
+    masked = set(props["layout"]["masked"])
+    sheet.models = [card for card in sheet.models if card.id not in masked]
     context["gang_sheet"] = props
     context["native_key"] = uuid4()
     return TemplateResponse(request, "n26/gang_sheet.html", context)

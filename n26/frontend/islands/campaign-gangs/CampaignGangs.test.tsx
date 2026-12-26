@@ -107,7 +107,7 @@ function gangNames() {
     return screen
         .getAllByRole("link")
         .filter((link) => link.getAttribute("href")?.startsWith("/gang/"))
-        .map((link) => link.textContent);
+        .map((link) => link.textContent?.replaceAll("\u2060", "") ?? "");
 }
 beforeEach(() => {
     window.history.replaceState(null, "", "/campaign/");
@@ -378,9 +378,9 @@ test("headers associate each value with the gang, group and column", async () =>
     const row = screen.getByRole("link", { name: "Alpha" }).closest("tbody")!;
     const ids = row.querySelector("td")!.getAttribute("headers")!.split(" ");
     expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual([
-        "AlphaEscher",
+        "Alpha\u2060Escher",
         "Rating",
-        "Upper · 1 gang",
+        "Upper\u2060 · 1 gang",
     ]);
 });
 test("a counter redraw returns keyboard focus to its pencil", () => {

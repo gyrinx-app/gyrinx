@@ -250,6 +250,40 @@ describe("useAnchoredPlacement", () => {
         expect(panel.style.top).toBe("188px");
     });
 
+    it("keeps a scrolling menu inside the dialog edges when the viewport is larger", async () => {
+        stubWindow(1280, 900);
+        const trigger = rect(760, 260, 34, 34);
+        const bounds = rect(384, 180, 512, 540);
+        vi.spyOn(
+            HTMLElement.prototype,
+            "getBoundingClientRect",
+        ).mockImplementation(function (this: HTMLElement) {
+            return this.tagName === "DIALOG" ? bounds : trigger;
+        });
+        stubPanelSize(192, 510);
+        render(
+            <dialog open>
+                <Panel
+                    placement={{
+                        width: "content",
+                        gap: 4,
+                        margin: 8,
+                        align: "start",
+                        clampHeight: true,
+                    }}
+                />
+            </dialog>,
+        );
+        await userEvent.click(screen.getByRole("button", { name: "Open" }));
+        const panel = screen.getByRole("dialog", { name: "Panel" });
+        expect(panel.style.maxHeight).toBe("414px");
+        expect(panel.style.left).toBe("696px");
+        Object.assign(trigger, rect(760, 600, 34, 34));
+        fireEvent.scroll(window);
+        expect(panel.style.top).toBe("188px");
+        expect(panel.style.maxHeight).toBe("408px");
+    });
+
     it("clamps the height to the larger side when the panel overflows", async () => {
         const user = userEvent.setup();
         stubWindow(390, 400);

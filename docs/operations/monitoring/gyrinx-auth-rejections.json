@@ -3,14 +3,14 @@
   "combiner": "OR",
   "enabled": true,
   "documentation": {
-    "content": "At least 10 rejected login, signup, or MFA submissions in a minute. Inspect route, request trace, and client IP as described in docs/operations/security-observability.md.",
+    "content": "More than 100 rejected login, signup, or MFA submissions per minute for 5 minutes, excluding rate-limited requests. Inspect route, request trace, and client IP as described in docs/operations/security-observability.md.",
     "mimeType": "text/markdown"
   },
   "conditions": [
     {
-      "displayName": "More than 10 rejected account forms per minute",
+      "displayName": "More than 100 rejected account forms per minute for 5 minutes",
       "conditionThreshold": {
-        "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"gyrinx\" AND metric.type=\"logging.googleapis.com/user/gyrinx_auth_rejections\"",
+        "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"gyrinx\" AND metric.type=\"logging.googleapis.com/user/gyrinx_auth_form_rejections\"",
         "aggregations": [
           {
             "alignmentPeriod": "60s",
@@ -19,8 +19,8 @@
           }
         ],
         "comparison": "COMPARISON_GT",
-        "thresholdValue": 0.166667,
-        "duration": "0s",
+        "thresholdValue": 1.666667,
+        "duration": "300s",
         "trigger": { "count": 1 }
       }
     }

@@ -171,6 +171,10 @@ The bundle mechanism: some printed rules are a side effect with no item behind t
 
 *A fighter or vehicle entry — the thing a model is hired as.*
 
+Under **Foundations → Types**, a modifier on Fighter or Vehicle applies to every
+model with that primary profile type, including models already hired. A second
+profile does not add another type. The type names and statlines stay fixed.
+
 Fields of its own: **profile type** (Fighter or Vehicle — a closed set; Leader, Champion and Ganger are subtypes, not types), **gang type** (every profile belongs to one), and **offered for hire** (unticked for a model nobody hires directly, which mostly means a pet; a brings-a-model effect can still bring it in). It also takes option sets. Its statline shape follows its profile type. Its price is the fighter alone. Its built-in sets' prices are added at hire time.
 
 ### Weapon

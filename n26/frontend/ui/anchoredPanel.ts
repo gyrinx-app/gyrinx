@@ -34,6 +34,8 @@ export function useDismiss(
 
         function dismissOnEscape(event: KeyboardEvent) {
             if (event.key !== "Escape") return;
+            // Close the menu before the browser cancels its parent dialog.
+            if (root.current?.closest("dialog")) event.preventDefault();
             const { onClose, onEscape } = handlers.current;
             if (onEscape) {
                 onEscape();
@@ -116,8 +118,13 @@ const MIN_CLAMPED_HEIGHT = 80;
 
 // max-content keeps the measured width independent of the panel's current
 // horizontal position.
-function contentWidth(minWidth: string, margin: number): CSSProperties {
-    const room = `calc(100vw - ${2 * margin}px)`;
+function contentWidth(
+    minWidth: string,
+    margin: number,
+    limit?: number,
+): CSSProperties {
+    const room =
+        limit === undefined ? `calc(100vw - ${2 * margin}px)` : `${limit}px`;
     return {
         width: "max-content",
         minWidth: `min(${minWidth}, ${room})`,
@@ -155,10 +162,8 @@ function sameStyle(a: CSSProperties, b: CSSProperties) {
  * Position a fixed panel beside its trigger on opening, resize and scroll. It
  * remains transparent until the first measurement.
  *
- * Horizontal placement preserves the viewport margin. With clampHeight
- * disabled, the panel may overflow below when neither side fits. With it
- * enabled, maxHeight follows the available space, with an 80px minimum that
- * can exceed that space.
+ * Scrollable panels fit the visible part of their parent dialog. Outside a
+ * dialog they keep a minimum height of 80px even in a short viewport.
  */
 export function useAnchoredPlacement({
     open,
@@ -179,14 +184,23 @@ export function useAnchoredPlacement({
     useLayoutEffect(() => {
         if (!open) return;
 
+        const dialog = clampHeight ? panel.current?.closest("dialog") : null;
         function place() {
             if (!trigger.current || !panel.current) return;
             const box = panel.current;
             const anchor = trigger.current.getBoundingClientRect();
-            const panelWidth =
-                width === "content"
-                    ? box.offsetWidth
-                    : Math.min(width, window.innerWidth - margin * 2);
+            const bounds = dialog?.getBoundingClientRect();
+            const leftEdge = Math.max(0, bounds?.left ?? 0) + margin;
+            const rightEdge =
+                Math.min(
+                    window.innerWidth,
+                    bounds?.right ?? window.innerWidth,
+                ) - margin;
+            const room = Math.max(0, rightEdge - leftEdge);
+            const panelWidth = Math.min(
+                width === "content" ? box.offsetWidth : width,
+                room,
+            );
             const at =
                 align === "end"
                     ? anchor.right - panelWidth
@@ -194,26 +208,32 @@ export function useAnchoredPlacement({
                       ? anchor.left + (anchor.width - panelWidth) / 2
                       : anchor.left;
             const left = Math.min(
-                Math.max(margin, at),
-                window.innerWidth - panelWidth - margin,
+                Math.max(leftEdge, at),
+                rightEdge - panelWidth,
             );
             const sizing =
                 width === "content"
-                    ? contentWidth(minWidth, margin)
+                    ? contentWidth(minWidth, margin, bounds ? room : undefined)
                     : { width: panelWidth };
 
             let next: CSSProperties;
             if (clampHeight) {
+                const topEdge = Math.max(0, bounds?.top ?? 0) + margin;
+                const bottomEdge =
+                    Math.min(
+                        window.innerHeight,
+                        bounds?.bottom ?? window.innerHeight,
+                    ) - margin;
                 const belowTop = Math.min(
-                    Math.max(margin, anchor.bottom + gap),
-                    window.innerHeight - margin,
+                    Math.max(topEdge, anchor.bottom + gap),
+                    bottomEdge,
                 );
                 const aboveBottom = Math.max(
-                    margin,
-                    Math.min(anchor.top - gap, window.innerHeight - margin),
+                    topEdge,
+                    Math.min(anchor.top - gap, bottomEdge),
                 );
-                const below = window.innerHeight - margin - belowTop;
-                const above = aboveBottom - margin;
+                const below = bottomEdge - belowTop;
+                const above = aboveBottom - topEdge;
                 // The visible box includes the border. Add the content hidden by a previous height limit.
                 const fullHeight =
                     box.offsetHeight + (box.scrollHeight - box.clientHeight);
@@ -222,12 +242,12 @@ export function useAnchoredPlacement({
                         ? fullHeight <= above || above >= below
                         : fullHeight > below && above > below;
                 const maxHeight = Math.max(
-                    MIN_CLAMPED_HEIGHT,
+                    bounds ? 0 : MIN_CLAMPED_HEIGHT,
                     opensAbove ? above : below,
                 );
                 const height = Math.min(fullHeight, maxHeight);
                 const top = opensAbove
-                    ? Math.max(margin, aboveBottom - height)
+                    ? Math.max(topEdge, aboveBottom - height)
                     : belowTop;
                 next = { left, top, ...sizing, maxHeight };
             } else {
@@ -253,6 +273,7 @@ export function useAnchoredPlacement({
             typeof ResizeObserver === "undefined"
                 ? null
                 : new ResizeObserver(place);
+        if (dialog) observer?.observe(dialog);
         if (trigger.current) observer?.observe(trigger.current);
         if (panel.current) observer?.observe(panel.current);
         return () => {

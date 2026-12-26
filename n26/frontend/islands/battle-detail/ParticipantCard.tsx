@@ -3,7 +3,7 @@ import {
     Button,
     ButtonLink,
     Card,
-    ColorSwatch,
+    ColorName,
     FieldErrorSummary,
     FlairName,
     InlineGroup,
@@ -91,12 +91,12 @@ export function ParticipantCard(props: Props) {
                 <Stack spacing="tight">
                     <InlineGroup>
                         <Link href={person.href} tone="current">
-                            <InlineGroup>
-                                <ColorSwatch color={person.colour} />
-                                <Text as="span" variant="strong">
-                                    {person.name}
-                                </Text>
-                            </InlineGroup>
+                            <Text as="span" variant="strong">
+                                <ColorName
+                                    name={person.name}
+                                    color={person.colour}
+                                />
+                            </Text>
                         </Link>
                         {person.winner && (
                             <Text as="span" variant="supporting-label">
