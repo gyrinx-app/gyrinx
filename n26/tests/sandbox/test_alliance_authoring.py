@@ -448,6 +448,40 @@ def test_staff_bind_fighter_slot_and_holding_choices(author, terms):
     assert choice.target_key == recipient.key == str(fighter.pk)
     assert choice.source == slot
     assert isinstance(holding.source, HoldingTargets) and not holding.required
+
+    def options(url, field):
+        fields = author.get(url).context["editor"]["fields"]
+        return {
+            item["value"]
+            for row in fields
+            if row["key"] == field
+            for item in row["options"]
+        }
+
+    assert str(slot.pk) not in options(path, "slot")
+    assert str(slot.pk) in options(f"{path}&entry={choice.key}", "slot")
+    assert "appointment" not in options(path, "purpose")
+    assert "appointment" in options(f"{path}&entry={holding.key}", "purpose")
+    for field, kind, key in [
+        ("slot", "slot", str(slot.pk)),
+        ("purpose", "holding", "appointment"),
+    ]:
+        duplicate = author.post(
+            path,
+            {
+                "act": "save",
+                "prompt": "Again?",
+                "kind": kind,
+                "position": 4,
+                field: key,
+            },
+        ).context["editor"]
+        error = next(
+            row["errors"] for row in duplicate["fields"] if row["key"] == field
+        )
+        assert "already in use" in error[0]
+        assert not duplicate["errors"]
+    assert terms.inputs.count() == 3
     with pytest.raises(ValidationError, match="dependent"):
         a.remove_alliance_part(fighter)
     assert author.post(detail(terms), {"act": "put_live"}).status_code == 302

@@ -13,6 +13,7 @@ const terms: AllianceAuthoringProps = {
     groupUrl: "/group/",
     publication: null,
     path: "/terms/",
+    postUrl: "/terms/?section=terms",
     section: "terms",
     entries: [],
     errors: [],
@@ -86,6 +87,30 @@ it("shows the publication state and submits only the named picklist membership",
             .getAttribute("href"),
     ).toBe("/list/");
     expect(data("Put entry live").get("member")).toBe("member-id");
+});
+
+it("keeps a failed edit visible and allows terms without a delegation", () => {
+    render(
+        <AllianceAuthoring
+            {...terms}
+            groupUrl=""
+            publication={{ hasList: true, hasOffer: true, rows: [] }}
+            editing="Captain"
+            postUrl="/terms/?section=formation&entry=123"
+            errors={["Move or remove dependent choices first."]}
+        />,
+    );
+    const editor = document.getElementById("editor");
+    expect(editor?.getAttribute("action")).toBe(
+        "/terms/?section=formation&entry=123",
+    );
+    expect(document.activeElement).toBe(screen.getByRole("alert"));
+    expect(
+        editor?.contains(
+            screen.getByText("Move or remove dependent choices first."),
+        ),
+    ).toBe(true);
+    expect(screen.queryByText(/Put the delegation live first/)).toBeNull();
 });
 
 it("lets one ally match several gang types and submits their ids", async () => {

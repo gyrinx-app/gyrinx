@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     Button,
     ButtonLink,
@@ -68,6 +68,7 @@ export type AllianceAuthoringProps = {
     }[];
     editing: string;
     path: string;
+    postUrl: string;
     fields: EditorField[];
     errors: string[];
 };
@@ -227,6 +228,15 @@ const sections = {
 
 export function AllianceAuthoring(props: AllianceAuthoringProps) {
     const [removing, setRemoving] = useState(false);
+    const summary = useRef<HTMLDivElement>(null);
+    const failed =
+        props.errors.length > 0 ||
+        props.fields.some((field) => field.errors.length > 0);
+    useEffect(() => {
+        if (!failed) return;
+        summary.current?.focus({ preventScroll: true });
+        summary.current?.scrollIntoView?.({ block: "start" });
+    }, [failed]);
     const csrf = (
         <input
             type="hidden"
@@ -248,7 +258,7 @@ export function AllianceAuthoring(props: AllianceAuthoringProps) {
                         <Text variant="supporting">
                             {props.staged ? "Staged" : "Live"}
                         </Text>
-                        <form method="post">
+                        <form method="post" action={props.path}>
                             {csrf}
                             <Button
                                 size="sm"
@@ -282,12 +292,6 @@ export function AllianceAuthoring(props: AllianceAuthoringProps) {
                 </SplitRow>
                 <TabLinks label="Alliance terms" tabs={props.tabs} />
             </Stack>
-            {props.errors.length > 0 && (
-                <FieldErrorSummary
-                    aria-label="Check the alliance"
-                    messages={props.errors}
-                />
-            )}
             <div className="grid gap-8 lg:grid-cols-2">
                 {section && (
                     <FormSection
@@ -333,10 +337,23 @@ export function AllianceAuthoring(props: AllianceAuthoringProps) {
                         ))}
                     </FormSection>
                 )}
-                <Stack id="editor" spacing="roomy">
-                    <form method="post">
+                <Stack spacing="roomy">
+                    <form
+                        id="editor"
+                        className="scroll-mt-20"
+                        method="post"
+                        action={props.postUrl}
+                    >
                         {csrf}
                         <input type="hidden" name="act" value="save" />
+                        {failed && (
+                            <FieldErrorSummary
+                                ref={summary}
+                                className="mb-4 scroll-mt-20"
+                                aria-label="Check the alliance"
+                                messages={props.errors}
+                            />
+                        )}
                         <FormSection
                             title={
                                 props.editing
@@ -357,7 +374,11 @@ export function AllianceAuthoring(props: AllianceAuthoringProps) {
                     </form>
                     {props.editing &&
                         (removing ? (
-                            <Stack as="form" method="post">
+                            <Stack
+                                as="form"
+                                method="post"
+                                action={props.postUrl}
+                            >
                                 {csrf}
                                 <Text variant="body">
                                     Remove {props.editing} from this alliance?
@@ -393,7 +414,12 @@ export function AllianceAuthoring(props: AllianceAuthoringProps) {
                 {props.publication && (
                     <FormSection
                         title="Publishing"
-                        description="Put the delegation live first, then these terms. Release the picklist entry and the offer when you’re ready for players to form this alliance."
+                        description={
+                            (props.groupUrl
+                                ? "Put the delegation live first, then these terms. "
+                                : "Put these terms live first. ") +
+                            "Release the picklist entry and the offer when you’re ready for players to form this alliance."
+                        }
                     >
                         {props.publication.rows.map((row) => (
                             <Stack key={row.url} spacing="compact">
@@ -412,7 +438,7 @@ export function AllianceAuthoring(props: AllianceAuthoringProps) {
                                         {row.name}
                                     </ButtonLink>
                                     {row.release && (
-                                        <form method="post">
+                                        <form method="post" action={props.path}>
                                             {csrf}
                                             <input
                                                 type="hidden"

@@ -170,8 +170,20 @@ def _part_form(terms, section, entries, editing, data):
             pk=getattr(editing, "pk", None)
         )
         offered = form.fields["slot"]
+        others = [row for row in entries if row != editing]
         offered.queryset = offered.queryset.filter(
             pk__in=grants.values("adds_assignable__slot_id"), hidden=False
+        ).exclude(pk__in=[row.slot_id for row in others if row.slot_id])
+        offered.error_messages["invalid_choice"] = (
+            "Choose another slot. This one is unavailable or already in use."
+        )
+        used = {row.purpose for row in others if row.purpose}
+        purpose = form.fields["purpose"]
+        purpose.choices = [
+            (key, label) for key, label in purpose.choices if key not in used
+        ]
+        purpose.error_messages["invalid_choice"] = (
+            "Choose another purpose. This one is unavailable or already in use."
         )
     else:
         # The active list owns the side, including on a forged POST.
@@ -308,6 +320,7 @@ def terms_page(request, pk):
                 "entries": [_row(row, path) for row in entries],
                 "editing": str(editing) if editing else "",
                 "path": path,
+                "postUrl": f"{path}&entry={editing.pk}" if editing else path,
                 "fields": [_field(field) for field in form if field.name != "side"],
                 "errors": errors + list(form.non_field_errors()),
             },
