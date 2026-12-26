@@ -4,6 +4,30 @@ import { expect, test, vi } from "vitest";
 import { ModelCard, isModelCard } from "./ModelCard";
 import { card } from "../test/modelCard";
 
+test("the delegate’s injury link opens the specialist workflow", () => {
+    const href = "/gangs/ash/alliances/vale/injury/";
+    const delegate = { ...card, stored: { ...card.stored, injuryHref: href } };
+    render(
+        <ModelCard
+            card={delegate}
+            csrfToken="fresh"
+            frozen={false}
+            onTally={vi.fn()}
+        />,
+    );
+    expect(
+        screen
+            .getByRole("link", { name: "Record injury" })
+            .getAttribute("href"),
+    ).toBe(href);
+    expect(
+        isModelCard({
+            ...delegate,
+            stored: { ...delegate.stored, injuryHref: "https://other.test/" },
+        }),
+    ).toBe(false);
+});
+
 test("weapon, profile and accessory menus keep independent actions and accessory acquisition inside the weapon menu", async () => {
     const action = (
         label: string,

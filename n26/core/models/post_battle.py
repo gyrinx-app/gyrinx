@@ -59,6 +59,7 @@ class PostBattleDraft(TypedDict):
     participation_confirmed: bool
     models: list[PostBattleModelDraft]
     gang_actions: NotRequired[dict]
+    delegation: NotRequired[dict[str, str]]
     bulk_undo: NotRequired[object]
 
 

@@ -489,6 +489,10 @@ class Operation:
         self.cycle_context = cycle_context
         self._miniatures = {}
         self._departures = set()
+        self.delegation_injury = None
+        self.forming_alliance = None
+        self._retired_members = set()
+        self._removed_picks = set()
         self._event_models = set()
         self._effect_depth = 0
         self._campaign = _UNASKED
@@ -579,6 +583,22 @@ class Operation:
         ``activity`` identifies the allowance used. ``spent_by`` identifies the
         model whose Trade Points were spent, even if equipment later moves.
         """
+        if isinstance(assignable, Pickable) and self.forming_alliance != assignable.pk:
+            from n26.core.alliances import require_unmanaged_choice
+
+            require_unmanaged_choice(
+                chosen_for or caused_by, chosen_for_slot, assignable
+            )
+            if (
+                chosen_for_slot
+                and chosen_for_slot.slot_type.is_lasting_effect
+                and miniature
+                and self.delegation_injury != miniature.pk
+                and not self.post_battle_occurrence
+            ):
+                from n26.core.alliances import require_ordinary_injury
+
+                require_ordinary_injury(miniature)
         assignment = Assignment.objects.create(
             assignable=assignable,
             gang=gang,
@@ -836,6 +856,8 @@ class Operation:
         events resolve the gang's current membership here.
         """
         assignment = about if isinstance(about, Assignment) else None
+        if assignment and assignment.archived and assignment.pickable_id:
+            self._removed_picks.add(assignment.pk)
         if assignment and assignment.miniature_root_id:
             self._event_models.add(assignment.miniature_root_id)
         elif isinstance(about, Miniature):
@@ -995,6 +1017,13 @@ class Operation:
         # Cache the campaign before closing membership so departure events
         # remain linked to it.
         self._campaign = membership.campaign
+        from n26.core.alliances import end
+        from n26.core.models.alliance import AllianceAgreement
+
+        for agreement in AllianceAgreement.objects.filter(
+            membership=membership, ended=""
+        ):
+            end(self, agreement, AllianceAgreement.End.LEFT)
         for campaign_asset in membership.held.select_related("asset").order_by(
             "created"
         ):
@@ -1005,9 +1034,16 @@ class Operation:
                 update_fields=["holder", "ownership_revision", "modified"]
             )
             self.event(campaign_asset, LedgerEvent.Kind.LOST, note=str(campaign_asset))
+        # A lost delegation's remaining cards belong to its injury history.
+        # Removing the campaign carriers must not traverse the archived agreement.
+        lost = set(
+            AllianceAgreement.objects.filter(
+                membership=membership, ended=AllianceAgreement.End.LOSS
+            ).values_list("source_id", flat=True)
+        )
         for carrier in (membership.type_carrier, membership.additions_carrier):
             if carrier is not None:
-                self.remove(carrier)
+                self.remove(carrier, preserve=lost)
         membership.left = _now()
         membership.save(update_fields=["left", "modified"])
         self.event(None, LedgerEvent.Kind.LEFT_CAMPAIGN, request_key=request_key)
@@ -1106,6 +1142,14 @@ class Operation:
         was = Status(miniature.status)
         if was == status:
             return miniature
+        if (
+            status in (Status.DEAD, Status.LEFT)
+            and self.delegation_injury != miniature.pk
+            and not self.post_battle_occurrence
+        ):
+            from n26.core.alliances import require_ordinary_injury
+
+            require_ordinary_injury(miniature)
         if was == Status.LEFT and not restore_departure:
             if self.post_battle_occurrence and miniature.pk in self._departures:
                 # A second wound in this batch cannot bring a departed model back.
@@ -1793,8 +1837,33 @@ class Operation:
             if active is not None:
                 self.close_activity(active)
 
+    def retire_agreement(self, agreement):
+        """Archive only the paid pick and the temporary assignments it caused."""
+        if agreement.end_batch != self.batch or not agreement.ended:
+            raise ValueError("End the agreement before removing its pick.")
+        self._retired_members.update(
+            Miniature.objects.filter(
+                membership__caused_by=agreement.source,
+                membership__gang=self.gang,
+            ).values_list("pk", flat=True)
+        )
+        # Involuntary loss leaves the original cards addressable for corrections.
+        # Only the agreement and its own benefits go away.
+        leaving = set()
+        if agreement.ended == agreement.End.LOSS:
+            leaving.update(
+                Miniature.objects.filter(
+                    membership__caused_by=agreement.source,
+                    membership__gang=self.gang,
+                    status=Status.LEFT,
+                ).values_list("membership_id", flat=True)
+            )
+        self.remove(
+            agreement.source, note=agreement.get_ended_display(), preserve=leaving
+        )
+
     def remove(
-        self, assignment: Assignment, note: str = "", **event_fields
+        self, assignment: Assignment, note: str = "", *, preserve=(), **event_fields
     ) -> Assignment | None:
         """Archive an assignment and its dependants, preserving their ledger history.
 
@@ -1810,7 +1879,7 @@ class Operation:
             for key, value in event_fields.items()
             if key not in {"before_pick", "after_pick"}
         }
-        for target in [assignment, *subtree(assignment)]:
+        for target in [assignment, *subtree(assignment, preserve=preserve)]:
             if target.archived:
                 continue
             if target.pickable_id:
@@ -2473,41 +2542,18 @@ class Operation:
             result=result,
         )
 
-    def record_group_intake(self, source, offer, request_key, payload, hires):
-        """Retain the actual starting assignments even if their definitions change."""
+    def starting_kits(self, fighters):
+        """Snapshot the original kit so a later replacement can be checked."""
         from collections import defaultdict
 
         from n26.core.card import hydrate_rows
-        from n26.core.models import (
-            Assignment,
-            ChosenProfileOption,
-            GroupIntake,
-            GroupMember,
-        )
+        from n26.core.models import ChosenProfileOption
         from n26.core.models.assignment import ASSIGNABLE_FIELDS
-        from n26.flags import GROUP_INTAKES, switched_on
 
-        if not switched_on(GROUP_INTAKES):
-            raise Refusal("Group recruitment is not available yet.")
-        receipt = GroupIntake.objects.create(
-            gang=self.gang,
-            source=source,
-            group=offer.group,
-            actor=self.actor,
-            request_key=request_key,
-            payload=payload,
-            hire_batch=self.batch,
-            terms={
-                "free": offer.free,
-                "temporary": offer.temporary,
-                "role": str(offer.role.pick.pk) if offer.role else None,
-                "role_slot": str(offer.role.slot.pk) if offer.role else None,
-            },
-        )
         selected = defaultdict(list)
         for choice in (
             ChosenProfileOption.objects.filter(
-                assignment_id__in=[fighter.membership_id for fighter in hires.values()]
+                assignment_id__in=[fighter.membership_id for fighter in fighters]
             )
             .select_related("default_set")
             .order_by("created", "pk")
@@ -2522,7 +2568,7 @@ class Operation:
         rows = list(
             Assignment.objects.filter(
                 gang_root=self.gang,
-                miniature_root__in=list(hires.values()),
+                miniature_root__in=list(fighters),
                 archived=False,
             ).order_by("created", "pk")
         )
@@ -2544,6 +2590,37 @@ class Operation:
                     "cause": str(row.caused_by_id) if row.caused_by_id else None,
                 }
             )
+        return {
+            fighter.pk: {
+                "sets": selected[fighter.membership_id],
+                "assignments": kit[fighter.pk],
+            }
+            for fighter in fighters
+        }
+
+    def record_group_intake(self, source, offer, request_key, payload, hires):
+        """Retain the actual starting assignments even if their definitions change."""
+        from n26.core.models import GroupIntake, GroupMember
+        from n26.flags import GROUP_INTAKES, switched_on
+
+        if not switched_on(GROUP_INTAKES):
+            raise Refusal("Group recruitment is not available yet.")
+        receipt = GroupIntake.objects.create(
+            gang=self.gang,
+            source=source,
+            group=offer.group,
+            actor=self.actor,
+            request_key=request_key,
+            payload=payload,
+            hire_batch=self.batch,
+            terms={
+                "free": offer.free,
+                "temporary": offer.temporary,
+                "role": str(offer.role.pick.pk) if offer.role else None,
+                "role_slot": str(offer.role.slot.pk) if offer.role else None,
+            },
+        )
+        kits = self.starting_kits(list(hires.values()))
         GroupMember.objects.bulk_create(
             [
                 GroupMember(
@@ -2551,10 +2628,7 @@ class Operation:
                     line_id=line,
                     ordinal=ordinal,
                     membership_id=fighter.membership_id,
-                    starting_kit={
-                        "sets": selected[fighter.membership_id],
-                        "assignments": kit[fighter.pk],
-                    },
+                    starting_kit=kits[fighter.pk],
                 )
                 for (line, ordinal), fighter in hires.items()
             ]
@@ -3227,6 +3301,9 @@ class Operation:
 
     def remove_holding_picks(self, holding: CampaignAsset) -> None:
         """Archive one ownership period's picks through ordinary removal."""
+        from n26.core.alliances import release_appointment
+
+        release_appointment(self, holding)
         roots = Assignment.with_assignables(
             Assignment.objects.filter(
                 gang_root=self.gang,
@@ -4006,7 +4083,15 @@ class Operation:
 
         # Check the current rows under the gang lock, including transfers off
         # stale bearers. A correction must have restored its subject by now.
-        affected = (self._event_models | self._miniatures.keys()) - self._departures
+        if self._removed_picks:
+            from n26.core.alliances import protect_choices
+
+            protect_choices(self.gang, self._removed_picks)
+        affected = (
+            (self._event_models | self._miniatures.keys())
+            - self._departures
+            - self._retired_members
+        )
         if (
             affected
             and Miniature.objects.filter(pk__in=affected, status=Status.LEFT).exists()
@@ -4087,14 +4172,14 @@ def _slot_context_under_the_lock(gang, anchor, slot, miniature, message):
     return anchor, miniature
 
 
-def subtree(assignment: Assignment) -> list[Assignment]:
+def subtree(assignment: Assignment, *, preserve=()) -> list[Assignment]:
     """Everything hanging off an assignment: its children and what it caused."""
     found = {}
     frontier = [assignment]
     while frontier:
         current = frontier.pop()
         for related in [*current.children.all(), *current.caused.all()]:
-            if related.pk not in found:
+            if related.pk not in found and related.pk not in preserve:
                 found[related.pk] = related
                 frontier.append(related)
     return list(found.values())

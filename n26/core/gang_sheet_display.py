@@ -8,6 +8,7 @@ from operator import attrgetter
 from django.middleware.csrf import get_token
 from django.urls import reverse
 
+from n26.core import alliances
 from n26.core.card_layout import arrange_sheet
 from n26.core.gang_sheet_changes import budget_revision, recovery_review
 from n26.core.hire_display import figures_data
@@ -242,6 +243,9 @@ def sheet_props(request, context):
         "viewer": str(request.user.pk) if request.user.is_authenticated else "",
         "csrfToken": get_token(request) if yours else "",
         "name": sheet.name,
+        "alliance": alliances.sheet(
+            gang, request.user, offer_slots=sheet.alliance_slots
+        ),
         "colour": swatch(sheet.colour),
         "gangType": sheet.gang_type,
         "artwork": artwork_node(gang.gang_type.artwork),

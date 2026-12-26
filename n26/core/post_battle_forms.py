@@ -131,6 +131,11 @@ def posted_payload(data: _PostedValues) -> PostBattleDraft:
     keys = data.getlist("action_field")[:350]
     if keys:
         result["gang_actions"] = {key: data.get(f"action-{key}", "") for key in keys}
+    if data.get("delegation-first") or data.get("delegation-decision"):
+        result["delegation"] = {
+            "first": data.get("delegation-first", ""),
+            "decision": data.get("delegation-decision", ""),
+        }
     return result
 
 
@@ -523,7 +528,9 @@ def editor_models(
                 effect_options=options,
                 effects=effects,
                 status_options=[
-                    (value, label_for(value, vehicle)) for value in MANUAL_STATUSES
+                    (value, label_for(value, vehicle))
+                    for value in MANUAL_STATUSES
+                    if not (model.is_delegate and value == Status.DEAD)
                 ],
                 effect_groups=groups,
                 add_effect_label=(
@@ -885,6 +892,12 @@ def report_breadcrumbs(report, current):
     ]
 
 
+def _delegation_rows(delegation):
+    if not delegation or not delegation.get("summary"):
+        return []
+    return [{"id": "delegation", "label": "Delegation", "value": delegation["summary"]}]
+
+
 def receipt_page(report, revision, *, stake, may_edit):
     from n26.core import report_actions
 
@@ -927,7 +940,10 @@ def receipt_page(report, revision, *, stake, may_edit):
         ),
         "breadcrumbs": report_breadcrumbs(report, "Recorded results"),
         "mission": {
-            "actions": report_actions.summary(receipt.get("gang_actions")),
+            "actions": [
+                *report_actions.summary(receipt.get("gang_actions")),
+                *_delegation_rows(receipt.get("delegation")),
+            ],
             "totalText": mission["total_text"],
             "changeText": mission["change_text"],
             "balanceText": "Untracked"
@@ -1045,6 +1061,7 @@ def preview_display(plan, models):
 
     rows = [
         *report_actions.summary(plan.action_receipt),
+        *_delegation_rows(plan.delegation),
         {
             "id": "credits-total",
             "label": "Credits from this battle",

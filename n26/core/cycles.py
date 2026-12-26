@@ -574,6 +574,10 @@ def _persist(act, before, change, *, command=None, transition_id=None):
     elif before != after:
         CampaignSchedule.objects.filter(campaign=campaign).update(**header_values)
     if campaign.status != after.status:
+        if after.status == "post_campaign":
+            from n26.core.alliances import expire
+
+            expire(campaign, act.actor)
         was = campaign.get_status_display()
         campaign.status = after.status
         campaign.save(update_fields=["status", "modified"])

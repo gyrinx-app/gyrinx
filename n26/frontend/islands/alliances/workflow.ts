@@ -1,0 +1,245 @@
+import { useEffect, useState } from "react";
+import { fieldErrors } from "../../http/command";
+import { isModelPreview } from "../../ui";
+import type {
+    AllianceProps,
+    Ally,
+    Choices,
+    Draft,
+    Fighter,
+    Question,
+    Review,
+} from "./types";
+
+export function money(credits: number) {
+    return credits.toLocaleString("en-GB") + "¢";
+}
+
+export function fighterName(fighter: Fighter, group: Fighter[]) {
+    const repeated = group.some(
+        (other) =>
+            other.line === fighter.line && other.ordinal !== fighter.ordinal,
+    );
+    return repeated ? fighter.name + " " + fighter.ordinal : fighter.name;
+}
+
+export function choiceNames(questions: Question[], choices: Choices) {
+    return questions.flatMap((question) =>
+        question.options
+            .filter((option) => choices[question.key]?.includes(option.key))
+            .map((option) => option.label),
+    );
+}
+
+export function choose(
+    questions: Question[],
+    values: Choices,
+    key: string,
+    selected: string[],
+) {
+    const next = { ...values, [key]: selected };
+    // A selection for the previous recipient must never follow a new one.
+    for (const question of questions) {
+        if (question.target_key === key) delete next[question.key];
+    }
+    return next;
+}
+
+function emptyDraft(ally: Ally): Draft {
+    return {
+        choices: {},
+        members: ally.fighters.map(({ line, ordinal, groups }) => ({
+            line,
+            ordinal,
+            options: groups.flatMap((group) =>
+                group.options
+                    .filter((option) => option.key && option.default)
+                    .map((option) => option.key),
+            ),
+        })),
+    };
+}
+
+function draftKey(props: AllianceProps, ally: Ally) {
+    return [
+        props.recoveryKey,
+        "draft",
+        props.active?.revision ?? "offer",
+        ally.key,
+    ].join(":");
+}
+
+export function discardDraft(props: AllianceProps, ally: Ally) {
+    try {
+        sessionStorage.removeItem(draftKey(props, ally));
+    } catch {
+        // An unavailable draft cannot prevent leaving this page.
+    }
+}
+
+function strings(value: unknown): value is string[] {
+    return (
+        Array.isArray(value) && value.every((key) => typeof key === "string")
+    );
+}
+
+function object(value: unknown): value is Record<string, unknown> {
+    return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function restore(props: AllianceProps, ally: Ally): Draft {
+    try {
+        const draft: unknown = JSON.parse(
+            sessionStorage.getItem(draftKey(props, ally)) ?? "null",
+        );
+        if (
+            object(draft) &&
+            object(draft.choices) &&
+            Object.values(draft.choices).every(strings) &&
+            Array.isArray(draft.members) &&
+            draft.members.length === ally.fighters.length &&
+            draft.members.every((member, index) => {
+                const fighter = ally.fighters[index];
+                return (
+                    object(member) &&
+                    member.line === fighter.line &&
+                    member.ordinal === fighter.ordinal &&
+                    strings(member.options)
+                );
+            })
+        )
+            return {
+                choices: draft.choices as Choices,
+                members: draft.members,
+            };
+    } catch {
+        // Unsaved input can still be edited in memory when storage is disabled.
+    }
+    return emptyDraft(ally);
+}
+
+export function useDraft(props: AllianceProps, ally: Ally) {
+    const [draft, setDraft] = useState(() => restore(props, ally));
+    function update(next: Draft | null) {
+        setDraft(next ?? emptyDraft(ally));
+        try {
+            if (next)
+                sessionStorage.setItem(
+                    draftKey(props, ally),
+                    JSON.stringify(next),
+                );
+            else discardDraft(props, ally);
+        } catch {
+            // The save controller separately requires a durable copy before posting.
+        }
+    }
+    return { draft, update };
+}
+
+function isQuestion(item: unknown): item is Question {
+    return (
+        object(item) &&
+        typeof item.key === "string" &&
+        typeof item.prompt === "string" &&
+        Number.isInteger(item.minimum) &&
+        Number.isInteger(item.maximum) &&
+        typeof item.target_key === "string" &&
+        Array.isArray(item.options) &&
+        item.options.every(
+            (option) =>
+                object(option) &&
+                typeof option.key === "string" &&
+                typeof option.label === "string" &&
+                typeof option.summary === "string",
+        )
+    );
+}
+
+function isReview(value: unknown, count: number): value is Review {
+    return (
+        object(value) &&
+        typeof value.complete === "boolean" &&
+        typeof value.revision === "string" &&
+        typeof value.formationRevision === "string" &&
+        Array.isArray(value.questions) &&
+        value.questions.every(isQuestion) &&
+        Array.isArray(value.profiles) &&
+        value.profiles.length === count &&
+        value.profiles.every(isModelPreview)
+    );
+}
+
+type ResponseState = {
+    address: string;
+    attempt: number;
+    review?: Review;
+    error?: string;
+};
+
+export function useReview(
+    href: string,
+    ally: Ally,
+    draft: Draft,
+    enabled: boolean,
+) {
+    const [attempt, setAttempt] = useState(0);
+    const [read, setRead] = useState<ResponseState>();
+    const url = new URL(href, location.href);
+    url.searchParams.set("review", "1");
+    url.searchParams.set("ally", ally.key);
+    url.searchParams.set("choices", JSON.stringify(draft.choices));
+    url.searchParams.set("members", JSON.stringify(draft.members));
+    const address = enabled ? url.pathname + url.search : "";
+    const count = draft.members.length;
+
+    useEffect(() => {
+        if (!address) return;
+        const controller = new AbortController();
+        const { signal } = controller;
+        async function load() {
+            try {
+                const response = await fetch(address, {
+                    method: "GET",
+                    signal,
+                    credentials: "same-origin",
+                    headers: { Accept: "application/json" },
+                    cache: "no-store",
+                    redirect: "error",
+                });
+                const result: unknown = await response.json();
+                if (signal.aborted) return;
+                if (response.ok && isReview(result, count)) {
+                    setRead({ address, attempt, review: result });
+                    return;
+                }
+                if (!response.ok && object(result)) {
+                    const error = fieldErrors(result.errors)
+                        ? Object.values(result.errors).flat().join(" ")
+                        : result.error;
+                    if (typeof error === "string" && error) {
+                        setRead({ address, attempt, error });
+                        return;
+                    }
+                }
+                throw new Error();
+            } catch {
+                if (!signal.aborted)
+                    setRead({
+                        address,
+                        attempt,
+                        error: "The alliance could not be loaded. Check your connection and try again.",
+                    });
+            }
+        }
+        void load();
+        return () => controller.abort();
+    }, [address, attempt, count]);
+    const current = read?.address === address && read.attempt === attempt;
+    return {
+        loading: enabled && !current,
+        error: current ? read.error : undefined,
+        // Keep the last preview visible. Only a matching revision may be submitted.
+        review: read?.review,
+        retry: () => setAttempt((value) => value + 1),
+    };
+}

@@ -1075,6 +1075,45 @@ it("copies the gang link without carrying over the selected model or closing its
     ).toContain("Born in the Reach");
 });
 
+it("links the gang owner to the alliance workflow from the sheet and section navigation", () => {
+    const initial = sheet();
+    initial.alliance = {
+        title: "Alliances",
+        description: "Choose an ally and review its terms.",
+        action: "Form an alliance",
+        href: here + "alliances/",
+        benefits: [],
+        drawbacks: [],
+    };
+    render(<GangSheet initial={initial} />);
+    expect(link("Alliance").getAttribute("href")).toBe("#roster-alliance");
+    expect(link("Form an alliance").getAttribute("href")).toBe(
+        here + "alliances/",
+    );
+    expect(screen.queryByRole("button", { name: "Show rules" })).toBeNull();
+});
+
+it("keeps the alliance terms visible to visitors without management controls", async () => {
+    const initial = sheet();
+    initial.alliance = {
+        title: "Harbour guild",
+        description: "Alliance · 250¢",
+        action: "",
+        href: "",
+        benefits: [{ title: "Escort", timing: "", summary: "Add two guards." }],
+        drawbacks: [
+            { title: "Levy", timing: "Post-battle", summary: "Pay the levy." },
+        ],
+    };
+    render(<GangSheet initial={initial} />);
+    const panel = within(screen.getByRole("region", { name: "Alliance" }));
+    expect(panel.queryByRole("link")).toBeNull();
+    await userEvent.click(panel.getByRole("button", { name: "Show rules" }));
+    expect(panel.getByText("Add two guards.")).toBeTruthy();
+    expect(panel.getByText("Post-battle")).toBeTruthy();
+    expect(panel.getByText("Pay the levy.")).toBeTruthy();
+});
+
 it("keeps departed models together under a separate heading with read-only cards", () => {
     function departed(id: string, name: string) {
         const former = people("left", "Left gang", id, name);

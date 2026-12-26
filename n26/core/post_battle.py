@@ -127,6 +127,7 @@ class ModelResult:
     battle_awards: list[str] = field(default_factory=list)
     battle_xp_award: int = 0
     is_vehicle: bool = False
+    is_delegate: bool = False
     profile_name: str = ""
     owned_by: str = ""
     owned_by_id: str = ""
@@ -241,6 +242,8 @@ class PostBattlePlan:
     credits_total: int = 0
     gang_actions: dict = field(default_factory=dict)
     action_receipt: dict = field(default_factory=dict)
+    delegation: dict = field(default_factory=dict)
+    _injuries: dict = field(default_factory=dict, repr=False)
     credit_lines: list = field(default_factory=list)
     #: A line's errors by field: ``{"<line id>-amount": [message, ...]}``.
     credit_field_errors: dict = field(default_factory=dict)
@@ -1096,6 +1099,8 @@ PARTICIPATION_REQUIRED = "Confirm which models took part before applying these r
 
 
 def preview_report(report, *, actor, payload=None):
+    from n26.core import alliance_reports
+    from n26.core.alliance_injury import plan_injuries
     from n26.core.hire_policy import xp_restricted_ids
 
     _require_editor(report, actor)
@@ -1171,11 +1176,28 @@ def preview_report(report, *, actor, payload=None):
         plan.credits_before = plan.credits_after = None
     gang_card = build_gang_card(report.gang)
     restricted_xp = xp_restricted_ids(report.gang)
+    from n26.core.alliance_injury import injury_choices
+    from n26.core.models.alliance import AllianceAgreement
+
+    delegate_sources = set(
+        AllianceAgreement.objects.filter(
+            source__gang=report.gang,
+        ).values_list("source_id", flat=True)
+    )
+    # A fresh delegate hired by this report was not a participant. Omit
+    # them from corrections, including when reversing the original injury.
+    roster = Miniature.objects.filter(
+        membership__gang=report.gang, membership__archived=False
+    )
+    if old_occurrences:
+        roster = roster.exclude(
+            replacement_for__injury_id__in=[
+                item["root_id"] for item in old_occurrences.values()
+            ]
+        )
     miniatures = {
         m.pk: m
-        for m in Miniature.objects.filter(
-            membership__gang=report.gang, membership__archived=False
-        ).select_related("membership__caused_by__miniature_root")
+        for m in roster.select_related("membership__caused_by__miniature_root")
         if m.status != Status.LEFT or str(m.pk) in old_models
     }
     gang_card.members = {
@@ -1216,12 +1238,15 @@ def preview_report(report, *, actor, payload=None):
     submitted = {str(m.get("id")): m for m in raw_models}
     if len(submitted) != len(raw_models):
         errors.append("Each model can appear only once in a report.")
-    if set(old_models) - set(submitted):
+    current_ids = {str(pk) for pk in gang_card.members}
+    historical = alliance_reports.former_members(
+        report, current_ids, payload, submitted, old_models, errors
+    )
+    if set(old_models) - set(submitted) - historical:
         errors.append(
             "Include every model from the applied report when making a correction."
         )
-    current_ids = {str(pk) for pk in gang_card.members}
-    if (set(submitted) | set(old_models)) - current_ids:
+    if (set(submitted) | set(old_models)) - current_ids - historical:
         errors.append(
             "A model in this report is no longer on this gang's roster. Restore it before correcting these results."
         )
@@ -1252,7 +1277,7 @@ def preview_report(report, *, actor, payload=None):
     removed = set()
     all_specs = {str(e.get("id")): e for m in raw_models for e in m.get("effects", [])}
     for occurrence, held in old_occurrences.items():
-        if all_specs.get(occurrence) == held["input"]:
+        if held["model_id"] in historical or all_specs.get(occurrence) == held["input"]:
             plan._retained[occurrence] = held
             continue
         root = assignments.get(held["root_id"])
@@ -1474,7 +1499,20 @@ def preview_report(report, *, actor, payload=None):
             result.add_field_error("xp", error)
         plan.models.append(result)
         eligible = {}
-        for slot in computed.choices:
+        choices = computed.choices
+        if miniature.membership.caused_by_id in delegate_sources:
+            result.is_delegate = True
+            choices = [
+                *injury_choices(choices),
+                *(
+                    choice
+                    for choice in choices
+                    if choice.slot
+                    and choice.slot.follows_status
+                    and not choice.slot.slot_type.is_lasting_effect
+                ),
+            ]
+        for slot in choices:
             if (
                 slot.slot is None
                 or not (
@@ -1835,12 +1873,14 @@ def preview_report(report, *, actor, payload=None):
         facts.append(["xp", model_id, result.xp_assignment_id])
         errors.extend(f"{miniature.name}: {error}" for error in model_errors)
     report_actions.plan_actions(report, payload, plan, previous, facts, miniatures)
+    alliance_reports.validate_results(report, plan, miniatures, facts)
+    plan_injuries(report, payload, plan, previous, facts, miniatures)
     if plan.credits_after is not None and plan.credits_after < 0:
         errors.append("The gang does not have enough credits to make this correction.")
     plan.review = sha256(
         json.dumps(facts, sort_keys=True, default=str).encode()
     ).hexdigest()
-    if report.gang_action_terms is not None:
+    if report.gang_action_terms is not None or plan.delegation:
         plan.review = signing.Signer(salt="n26.report-review").signature(
             f"{report.pk}/{report.generation}/{actor.pk}/{plan.review}"
         )
@@ -1849,6 +1889,8 @@ def preview_report(report, *, actor, payload=None):
 
 
 def apply_report(report, *, actor, generation, revision, submission_key, review):
+    from n26.core.alliance_injury import apply_injuries, prepare_injuries
+
     submission_key = _uuid(submission_key, "The submission reference")
     with _locked(report.gang, report.battle, report) as (gang, _, report):
         _require_editor(report, actor)
@@ -1941,6 +1983,8 @@ def apply_report(report, *, actor, generation, revision, submission_key, review)
                     note=note,
                     **({"reversal_of": event} if event else {}),
                 )
+            op.post_battle_occurrence = None
+            prepare_injuries(op, plan)
             for occurrence, root, _ in plan._removals:
                 op.post_battle_occurrence = UUID(occurrence)
                 op.remove(root, note="Post-battle correction")
@@ -1982,6 +2026,8 @@ def apply_report(report, *, actor, generation, revision, submission_key, review)
                 miniature = Miniature.objects.get(pk=model_id)
                 op.set_status(miniature, status, note="Post-battle results")
             report_actions.apply_actions(op, plan)
+            apply_injuries(op, plan, roots)
+            op.post_battle_occurrence = None
             for model in plan.models:
                 if model.note_appends:
                     op.append_note(
@@ -2088,6 +2134,11 @@ def apply_report(report, *, actor, generation, revision, submission_key, review)
             "credits_total": plan.credits_total,
             "credit_lines": plan.credit_lines,
             **report_actions.receipt(plan.action_receipt, events),
+            **(
+                {"delegation": {"summary": plan.delegation["summary"]}}
+                if plan.delegation
+                else {}
+            ),
             "gang_counters": [
                 asdict(
                     replace(

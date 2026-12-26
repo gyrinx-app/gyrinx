@@ -71,7 +71,22 @@ export type ReportModel = {
     >;
 };
 export type ReportDisplay = {
+    delegation?: {
+        options: { value: string; label: string }[];
+        first: string;
+        decision: string;
+        replace: string;
+        decline: string;
+        summary: string;
+        error: string;
+    } | null;
     gangActions?: {
+        history?: {
+            name: string;
+            options: { label: string; value: string }[];
+            members: { label: string; value: string }[];
+            wrapUp?: { title: string; summary: string }[];
+        } | null;
         fields: Record<string, string>;
         askResult: boolean;
         askEnemy: boolean;
@@ -160,6 +175,10 @@ export type PostBattleProps = ReportDisplay & {
 
 export function fields(display: ReportDisplay): URLSearchParams {
     const body = new URLSearchParams();
+    if (display.delegation) {
+        body.set("delegation-first", display.delegation.first);
+        body.set("delegation-decision", display.delegation.decision);
+    }
     for (const [key, value] of Object.entries(
         display.gangActions?.fields ?? {},
     )) {

@@ -453,6 +453,7 @@ def _save_gang_detail(request, gang, action, notes_at, json_requested):
 
 def _dismissed_gang_choices(gang):
     """The gang's live dismissed choices, without loading its models or stash."""
+    from n26.core.alliance_display import managed_choices
     from n26.core.card import (
         build_gang_cards,
         build_modifier_index,
@@ -465,7 +466,9 @@ def _dismissed_gang_choices(gang):
 
     card = build_gang_cards([gang], {gang.pk: held_assets(gang)})[gang.pk]
     computed = compute(card, build_modifier_index(carriers(card)))
-    choices = choice_lines(computed, host=GANG_SLOT_HOST)
+    choices = choice_lines(
+        computed, host=GANG_SLOT_HOST, managed=managed_choices(gang, computed)
+    )
     dismissed = []
     ids = dict(DismissedOffer.objects.filter(gang=gang).values_list("slot_key", "pk"))
     hide_dismissed_choices(ids, choices, removed=dismissed)

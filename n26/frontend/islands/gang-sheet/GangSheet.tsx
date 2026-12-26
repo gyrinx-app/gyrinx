@@ -3,12 +3,14 @@ import { Roster } from "./Roster";
 import { panels as gangPanels, panelLabels } from "./cardLayout";
 import { CardManager } from "./CardManager";
 import { StashDialog } from "./StashDialog";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { Rules } from "../../alliances/Rules";
 import { CampaignLabelPicker } from "../../ui/CampaignLabelPicker";
 import { CounterAdjustment } from "../../ui/CounterAdjustment";
 import { useDetails } from "./useDetails";
 import {
     Card,
+    Stack,
     SectionHeading,
     SectionNav,
     Text,
@@ -39,7 +41,7 @@ import { Notices } from "./Notices";
 import { CampaignBlock, Details } from "./Details";
 import { ChoiceHost } from "../../choices/useChoicePicker";
 import { plainClick, useSheet } from "./useSheet";
-import type { Sheet } from "./sheet";
+import type { AllianceSummary, Sheet } from "./sheet";
 
 function Heading({ sheet, children }: { sheet: Sheet; children: ReactNode }) {
     const { campaign } = sheet;
@@ -143,6 +145,8 @@ function OpenWork({ sheet }: { sheet: Sheet }) {
 
 function Sections({ sheet }: { sheet: Sheet }) {
     const items = [{ id: "roster", label: "Roster" }];
+    if (sheet.alliance)
+        items.push({ id: "roster-alliance", label: "Alliance" });
     if (sheet.details.length) items.push({ id: "gang-details", label: "Info" });
     for (const key of gangPanels(sheet))
         items.push({
@@ -160,6 +164,54 @@ function Sections({ sheet }: { sheet: Sheet }) {
             items={items}
             className="n26-roster-shortcuts"
         />
+    );
+}
+
+function AlliancePanel({ alliance }: { alliance: AllianceSummary }) {
+    const [expanded, setExpanded] = useState(false);
+    const { title, description, action, href, benefits, drawbacks } = alliance;
+    return (
+        <section id="roster-alliance" tabIndex={-1} aria-label="Alliance">
+            <Card
+                header={
+                    <SectionHeading level={2} variant="card">
+                        {title}
+                    </SectionHeading>
+                }
+            >
+                <Stack>
+                    <Text variant="supporting">{description}</Text>
+                    <InlineGroup>
+                        {href && action && (
+                            <ButtonLink size="sm" href={href}>
+                                {action}
+                            </ButtonLink>
+                        )}
+                        {alliance.historyHref && (
+                            <ButtonLink size="sm" href={alliance.historyHref}>
+                                View injuries
+                            </ButtonLink>
+                        )}
+                        {(benefits.length > 0 || drawbacks.length > 0) && (
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                aria-expanded={expanded}
+                                onClick={() => setExpanded(!expanded)}
+                            >
+                                {expanded ? "Hide rules" : "Show rules"}
+                            </Button>
+                        )}
+                    </InlineGroup>
+                    {expanded && (
+                        <>
+                            <Rules title="Benefits" rules={benefits} />
+                            <Rules title="Drawbacks" rules={drawbacks} />
+                        </>
+                    )}
+                </Stack>
+            </Card>
+        </section>
     );
 }
 
@@ -363,6 +415,11 @@ export function GangSheet({
                                     className="n26-sheet-management"
                                     aria-label="Gang management"
                                 >
+                                    {sheet.alliance && (
+                                        <AlliancePanel
+                                            alliance={sheet.alliance}
+                                        />
+                                    )}
                                     <Details
                                         rows={sheet.details}
                                         controls={details.controls}

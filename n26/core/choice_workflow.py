@@ -414,6 +414,18 @@ def change(
                         "written": [str(key) for key in op.written],
                     }
                 else:
+                    if found and found.slot.slot:
+                        from n26.core.alliances import (
+                            require_ordinary_injury,
+                            require_unmanaged_choice,
+                        )
+
+                        require_unmanaged_choice(found.anchor, found.slot.slot)
+                        if (
+                            found.miniature
+                            and found.slot.slot.slot_type.is_lasting_effect
+                        ):
+                            require_ordinary_injury(found.miniature)
                     if campaign_dialog and table_revision is None:
                         _campaign_label_or_404(gang, found)
                     if (

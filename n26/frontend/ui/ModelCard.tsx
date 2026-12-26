@@ -39,6 +39,7 @@ type StoredFacts = {
     statusHref: string;
     imageHref: string;
     modelCardsHref: string;
+    injuryHref?: string;
     baseRatingHref?: string;
     ratingReceipt?: RatingReceiptProps | null;
     rankTitles: string[];
@@ -60,6 +61,16 @@ export function ModelCardTools({ stored }: { stored: StoredFacts }) {
     return (
         <>
             {stored.imageHref && <ModelPicture href={stored.imageHref} />}
+            {stored.injuryHref && (
+                <ButtonLink
+                    href={stored.injuryHref}
+                    size="xs"
+                    variant="ghost"
+                    compact
+                >
+                    Record injury
+                </ButtonLink>
+            )}
             {stored.modelCardsHref && (
                 <ButtonLink
                     href={stored.modelCardsHref}
@@ -570,6 +581,7 @@ export function isModelCard(value: unknown): value is ModelCardData {
         [stored.renameHref, stored.statusHref, stored.modelCardsHref].every(
             sameOrigin,
         ) &&
+        (stored.injuryHref === undefined || sameOrigin(stored.injuryHref)) &&
         ["ink", "amber", "red"].includes(String(stored.statusColour)) &&
         typeof stored.foundingBudget === "boolean" &&
         (stored.tradePointsLeft === null ||

@@ -1,0 +1,94 @@
+import { useEffect, useRef, useState } from "react";
+import type { AllianceProps, Ally } from "./types";
+import { fighterName } from "./workflow";
+
+export type Stage =
+    "offer" | "manage" | "form" | `fighter-${number}` | "review" | "break";
+
+export function stepsFor(ally: Ally, forming: boolean) {
+    const steps: Array<{ step: Stage; label: string }> = [];
+    if (forming) steps.push({ step: "form", label: "Alliance terms" });
+    if (ally.fighters.length) {
+        ally.fighters.forEach((fighter, index) =>
+            steps.push({
+                step: `fighter-${index + 1}`,
+                label: fighterName(fighter, ally.fighters),
+            }),
+        );
+        steps.push({ step: "review", label: "Review fighters" });
+    }
+    return steps;
+}
+
+export function address(href: string, ally: string, step: Stage) {
+    const url = new URL(href, location.href);
+    url.searchParams.set("ally", ally);
+    url.searchParams.set("step", step);
+    return url.pathname + url.search;
+}
+
+function resolve(props: AllianceProps) {
+    const params = new URLSearchParams(location.search);
+    const key = props.active?.ally || params.get("ally");
+    const ally = props.allies.find((entry) => entry.key === key);
+    const fallback: Stage = props.active ? "manage" : "offer";
+    const wanted = params.get("step");
+    if (!ally || !props.canEdit || props.mode === "closed")
+        return { ally: ally ?? props.allies[0], step: fallback };
+    if (wanted === "break" && props.active?.canBreak)
+        return { ally, step: "break" as const };
+    const steps =
+        props.active && !props.active.canRecruit
+            ? []
+            : stepsFor(ally, !props.active);
+    return {
+        ally,
+        step: steps.find((item) => item.step === wanted)?.step ?? fallback,
+    };
+}
+
+export function useRoute(props: AllianceProps, frozen: boolean) {
+    const [route, setRoute] = useState(() => resolve(props));
+    const headingRef = useRef<HTMLHeadingElement>(null);
+    const previous = useRef(route.step);
+    useEffect(() => {
+        if (route.step !== previous.current) {
+            previous.current = route.step;
+            headingRef.current?.focus({ preventScroll: true });
+            // The sticky site navigation sits above the workflow heading.
+            if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
+        }
+    }, [route.step]);
+    useEffect(() => {
+        function restore() {
+            if (frozen) {
+                history.replaceState(
+                    null,
+                    "",
+                    route.ally
+                        ? address(props.href, route.ally.key, route.step)
+                        : props.href,
+                );
+                return;
+            }
+            setRoute(resolve(props));
+        }
+        window.addEventListener("popstate", restore);
+        return () => window.removeEventListener("popstate", restore);
+    }, [props, frozen, route]);
+
+    function visit(href: string, replace = false) {
+        if (frozen) return;
+        if (replace) history.replaceState(null, "", href);
+        else history.pushState(null, "", href);
+        setRoute(resolve(props));
+    }
+    return {
+        ...route,
+        headingRef,
+        visit,
+        go: (step: Stage) => visit(address(props.href, route.ally.key, step)),
+        select: (ally: Ally) =>
+            visit(address(props.href, ally.key, "offer"), true),
+    };
+}

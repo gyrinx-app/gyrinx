@@ -183,6 +183,7 @@ def editor_display(
         "models": [_model(model) for model in models],
         "toolbar": toolbar_display(models),
         "gangActions": plan.gang_actions or None,
+        "delegation": plan.delegation or None,
         "mission": {
             "creditLines": [
                 {
