@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import {
     Alert,
     Badge,
@@ -188,7 +188,7 @@ function Flow({
     setFilter: (value: string) => void;
 }) {
     const { active, credits, rating, canEdit } = props;
-    const { ally, step } = route;
+    const { ally, step, headingRef } = route;
     const { form } = command;
     const { draft, update } = useDraft(props, ally);
     const forming = !active;
@@ -199,6 +199,36 @@ function Flow({
         draft,
         canEdit && (inFlow || step === "offer"),
     );
+    const changed = !!review && review.displayRevision !== ally.displayRevision;
+    useEffect(() => {
+        if (changed) {
+            headingRef.current?.focus({ preventScroll: true });
+            window.scrollTo(0, 0);
+        }
+    }, [changed, headingRef]);
+    if (changed) {
+        return (
+            <WorkflowPage
+                title="Review alliance changes"
+                headingRef={headingRef}
+                breadcrumb={<Breadcrumb props={props} />}
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    command.navigate(address(props.href, ally.key, step));
+                }}
+                footer={
+                    <Button type="submit" variant="primary">
+                        Review changes
+                    </Button>
+                }
+            >
+                <Text variant="body">
+                    The gang’s totals or the alliance terms have changed. Check
+                    the new figures before continuing.
+                </Text>
+            </WorkflowPage>
+        );
+    }
     const labels =
         active?.choices ?? choiceNames(review?.questions ?? [], draft.choices);
     const leaving = step === "break";
@@ -321,7 +351,7 @@ function Flow({
     );
     return (
         <WorkflowPage
-            headingRef={route.headingRef}
+            headingRef={headingRef}
             title={title}
             breadcrumb={<Breadcrumb props={props} frozen={form.frozen} />}
             progress={

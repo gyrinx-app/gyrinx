@@ -188,6 +188,18 @@ def _details(option):
     }
 
 
+def _display_revision(gang, ally):
+    # Questions and fighter previews refresh separately from the terms and
+    # before/after totals already on screen. They must describe the same offer.
+    return _signature(
+        ally, None if gang.credits_unlimited else gang.credits, gang.rating
+    )
+
+
+def _display(gang, ally):
+    return ally | {"displayRevision": _display_revision(gang, ally)}
+
+
 def _delegations(gang, group_ids):
     groups = {key: [] for key in group_ids}
     lines = (
@@ -244,6 +256,14 @@ def _active_revision(agreement):
     )
 
 
+def _agreement_revision(gang, agreement, *, consequences=()):
+    return _signature(
+        _active_revision(agreement),
+        _display_revision(gang, agreement.snapshot["ally"]),
+        consequences,
+    )
+
+
 def _can_recruit(agreement):
     return bool(
         agreement.snapshot["group"]
@@ -252,22 +272,40 @@ def _can_recruit(agreement):
 
 
 def _exit_consequences(agreement):
-    # Read the choices the gang actually has. A staff edit can change the
-    # available questions while an existing agreement is still in force.
+    from n26.core.status import INACTIVE
+
+    # Slot answers name the question's source. Offers record it as the cause
+    # instead and can grant other content, such as affiliations and skills.
     selections = (
-        Assignment.objects.filter(
-            chosen_for=agreement.source, archived=False, pickable__isnull=False
+        Assignment.with_assignables(
+            Assignment.objects.filter(
+                Q(chosen_for=agreement.source)
+                | Q(caused_by=agreement.source, chosen_for_offer__isnull=False),
+                archived=False,
+            )
         )
+        .select_related("miniature_root")
         .order_by("created", "pk")
-        .values_list("pickable__name", "miniature_root__name")
     )
     consequences = [
-        f"{recipient or 'Your gang'} loses {choice}."
-        for choice, recipient in selections
+        f"{row.miniature_root.name if row.miniature_root else 'Your gang'} loses {row.assignable}."
+        for row in selections
     ]
     if agreement.appointment_id:
         consequences.append(
             f"Your gang keeps {agreement.appointment}. Its appointment ends."
+        )
+    if (awakening := agreement.snapshot.get("awakening")) and (
+        Miniature.objects.filter(
+            pk=awakening["fighter"],
+            membership__gang_id=agreement.source.gang_root_id,
+            membership__archived=False,
+        )
+        .exclude(status__in=INACTIVE)
+        .exists()
+    ):
+        consequences.append(
+            f"After breaking the alliance, pay {awakening['name']}’s current value or release them from the gang."
         )
     return consequences
 
@@ -276,7 +314,6 @@ def page(gang, actor):
     from n26.core.alliance_display import injury_links
     from n26.core.alliance_permission import may_grant
     from n26.core.alliance_settlement import pending
-    from n26.core.status import INACTIVE
 
     if not actor.is_authenticated or actor.pk != gang.owner_id or gang.archived:
         raise Refusal("Only the gang owner can manage alliances.")
@@ -286,15 +323,16 @@ def page(gang, actor):
         people = list(delegates(current))
         injuries, history = injury_links(gang, current, people)
         recruit = available and _can_recruit(current)
+        consequences = _exit_consequences(current)
         active = {
             "ally": ally["key"],
-            "revision": _active_revision(current),
+            "revision": _agreement_revision(gang, current, consequences=consequences),
             "canRecruit": recruit,
             "canBreak": True,
             "choices": current.snapshot["labels"],
             "members": [row["name"] for row in injuries],
             "injuries": injuries if available else [],
-            "consequences": _exit_consequences(current),
+            "consequences": consequences,
         }
         if awakening := current.snapshot.get("awakening"):
             name = awakening["name"]
@@ -302,23 +340,11 @@ def page(gang, actor):
                 *(label for label in current.snapshot["labels"] if label != name),
                 f"{name} · Psychic Awakening · {awakening['power']}",
             ]
-            if (
-                Miniature.objects.filter(
-                    pk=awakening["fighter"],
-                    membership__gang=gang,
-                    membership__archived=False,
-                )
-                .exclude(status__in=INACTIVE)
-                .exists()
-            ):
-                active["consequences"].append(
-                    f"After breaking the alliance, pay {name}’s current value or release them from the gang."
-                )
         return {
             "mode": "active",
             "canEdit": True,
             "notice": "",
-            "allies": [ally],
+            "allies": [_display(gang, ally)],
             "active": active,
             "history": history,
         }
@@ -326,7 +352,8 @@ def page(gang, actor):
     options = _options(gang, membership) if available else []
     delegations = _delegations(gang, [o.terms.group_id for o in options])
     allies = [
-        _details(o) | {"fighters": delegations[o.terms.group_id]} for o in options
+        _display(gang, _details(o) | {"fighters": delegations[o.terms.group_id]})
+        for o in options
     ]
     notice = "There are no alliances available to this gang."
     history = []
@@ -554,7 +581,7 @@ def _quote(gang, actor, membership, active, ally, choices, rows, *, lock=False):
         inputs = ()
         snapshot = active.snapshot
         formation = None
-        revision = _active_revision(active)
+        revision = _agreement_revision(gang, active)
         if (
             str(option.terms.group_id) != snapshot["group"]
             or _fighters(gang, option.terms) != snapshot["ally"]["fighters"]
@@ -605,6 +632,7 @@ def _quote(gang, actor, membership, active, ally, choices, rows, *, lock=False):
                 snapshot["powers"] = power_revision(entry)
         revision = _signature(
             membership.pk,
+            _display_revision(gang, snapshot["ally"]),
             option.anchor.pk,
             option.offer.modified,
             option.terms.modified,
@@ -628,6 +656,7 @@ def review(gang, actor, ally, choices, members):
     formation = quote.formation
     return {
         "questions": [asdict(q) for q in formation.questions] if formation else [],
+        "displayRevision": _display_revision(gang, quote.snapshot["ally"]),
         "complete": not formation or formation.complete,
         "revision": quote.combined or quote.revision,
         "formationRevision": quote.revision,
@@ -787,7 +816,10 @@ def submit(gang, actor, *, request_key, intent, ally, choices, members, revision
             if (
                 not active
                 or active.snapshot["ally"]["key"] != ally
-                or revision != _active_revision(active)
+                or revision
+                != _agreement_revision(
+                    gang, active, consequences=_exit_consequences(active)
+                )
                 or choices
                 or members
             ):
@@ -807,7 +839,7 @@ def submit(gang, actor, *, request_key, intent, ally, choices, members, revision
             expected = quote.revision if intent == "form" else quote.combined
             if not expected or expected != revision:
                 raise StaleAlliance(
-                    "The terms have changed. Review the alliance again."
+                    "The gang or the terms have changed. Review the alliance again."
                 )
             agreement = active or _form(op, current, quote, choices)
             if intent != "form":

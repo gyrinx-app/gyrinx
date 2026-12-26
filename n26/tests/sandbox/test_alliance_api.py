@@ -233,6 +233,57 @@ def test_only_the_owner_can_see_choices_and_write(client, watch):
     assert not public["href"] and not public["action"]
 
 
+@pytest.mark.parametrize("intent", ["form", "form_and_hire", "break"])
+def test_payment_needs_the_balance_the_owner_reviewed(client, watch, intent):
+    gang = watch.gang
+    page = _page(client, watch)
+    inputs = _choices(
+        page, watch.choices, watch.members if intent == "form_and_hire" else []
+    )
+    data = {
+        **inputs,
+        "request_key": page["requestKey"],
+        "intent": "form" if intent == "break" else intent,
+        "revision": _preview(client, page, inputs)["revision"],
+    }
+    if intent == "break":
+        assert client.post(page["commandHref"], data).status_code == 200
+        page = _page(client, watch)
+        data = {
+            **_choices(page, {}, []),
+            "request_key": page["requestKey"],
+            "intent": intent,
+            "revision": page["active"]["revision"],
+        }
+    with operation(gang, actor=gang.owner) as op:
+        op.receive_credits(100, "Income in another tab")
+    assert client.post(page["commandHref"], data).status_code == 409
+    gang.refresh_from_db()
+    assert gang.credits == page["credits"] + 100
+    assert not AllianceCommand.objects.filter(request_key=data["request_key"]).exists()
+    assert_reconciled(gang)
+
+
+def test_changing_the_tithe_invalidates_the_offer_when_a_relic_is_selected(
+    client, watch
+):
+    page = _page(client, watch)
+    original = _preview(client, page, _choices(page, {}, []))
+    a.replace_alliance_terms(
+        watch.terms,
+        tithe=300,
+        group=watch.group,
+        strong_with=[watch.gang.gang_type],
+        strong_markers=[],
+    )
+    selected = _preview(client, page, _choices(page, watch.choices, []))
+    assert original["displayRevision"] == page["allies"][0]["displayRevision"]
+    assert selected["displayRevision"] != original["displayRevision"]
+    updated = _page(client, watch)["allies"][0]
+    assert updated["tithe"] == 300
+    assert selected["displayRevision"] == updated["displayRevision"]
+
+
 def test_invalid_and_stale_reviews_do_not_charge_the_gang(client, watch):
     page = _page(client, watch)
     inputs = _choices(page, watch.choices, watch.members)

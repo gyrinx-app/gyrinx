@@ -159,6 +159,7 @@ function isReview(value: unknown, count: number): value is Review {
     return (
         object(value) &&
         typeof value.complete === "boolean" &&
+        typeof value.displayRevision === "string" &&
         typeof value.revision === "string" &&
         typeof value.formationRevision === "string" &&
         Array.isArray(value.questions) &&
