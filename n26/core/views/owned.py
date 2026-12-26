@@ -21,6 +21,7 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST
 
+from n26.core.hire_policy import fixed_equipment
 from n26.core.model_card_commands import MOST_A_TALLY_MOVES
 from n26.core.owned import (
     DIALOGS,
@@ -95,9 +96,9 @@ def _roster(gang):
     from n26.core.models import Miniature
 
     return list(
-        Miniature.objects.filter(
-            membership__gang=gang, membership__archived=False
-        ).order_by("name", "pk")
+        Miniature.objects.filter(membership__gang=gang, membership__archived=False)
+        .exclude(pk__in=fixed_equipment(gang))
+        .order_by("name", "pk")
     )
 
 
@@ -114,6 +115,7 @@ def _gang_weapons(gang):
     return list(
         Assignment.objects.filter(gang_root=gang, archived=False)
         .exclude(weapon=None)
+        .exclude(miniature_root_id__in=fixed_equipment(gang))
         .select_related("weapon", "miniature_root")
         .order_by("miniature_root__name", "weapon__name")
     )

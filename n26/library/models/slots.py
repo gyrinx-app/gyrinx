@@ -224,6 +224,11 @@ class HirePolicy(Content):
         verbose_name="Prevent XP awards",
         help_text="Keep existing XP and prevent the model from earning more.",
     )
+    prevent_equipment_changes = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Choose starting equipment at recruitment. Keep it unchanged afterwards.",
+    )
     prevent_post_cycle_actions = models.BooleanField(
         default=False,
         db_default=False,

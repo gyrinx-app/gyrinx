@@ -6,6 +6,7 @@ from django.db.models import Q
 
 from n26.core.equipment_review import contents_of, load_contents
 from n26.core.gang_sheet_changes import SheetChanged, review_signature
+from n26.core.hire_policy import fixed_equipment
 from n26.core.models import Assignment, Miniature
 from n26.core.operations import (
     FieldRefusal,
@@ -47,6 +48,7 @@ def _destinations(gang, item, parts):
                 )
             )
             .exclude(pk__in=[row.pk for row in parts])
+            .exclude(miniature_root_id__in=fixed_equipment(gang))
             .select_related(
                 "weapon", "miniature_root__membership__profile__profile_type"
             )
@@ -59,6 +61,7 @@ def _destinations(gang, item, parts):
     else:
         models = (
             Miniature.objects.filter(membership__gang=gang, membership__archived=False)
+            .exclude(pk__in=fixed_equipment(gang))
             .select_related("membership__profile__profile_type")
             .order_by("name", "pk")
         )

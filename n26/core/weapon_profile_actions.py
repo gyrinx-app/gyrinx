@@ -14,6 +14,7 @@ from n26.core.card import (
     project_counters,
 )
 from n26.core.effects import compute, compute_gang
+from n26.core.hire_policy import fixed_equipment
 from n26.core.models import ActionRecord, CampaignCycleTransition, Miniature
 from n26.core.models.action_record import WeaponProfileChange
 from n26.core.operations import Refusal
@@ -201,6 +202,7 @@ def roster(record, config, *, counter_balances=None):
             membership__profile__profile_type_id=config.bearer_type_id,
         )
         .exclude(status=Status.DEAD)
+        .exclude(pk__in=fixed_equipment(record.gang))
         .order_by("name", "pk")
     )
     configured = list(modifiers(config))

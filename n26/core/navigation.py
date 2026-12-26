@@ -234,17 +234,21 @@ def campaign_rows(user):
     )
 
 
-def fighter_rows(gang):
+def fighter_rows(gang, route=None):
     """The gang's fighters on the roster, in list order.
 
     A fighter whose membership has been archived has left the roster and
     is not offered.
     """
+    from n26.core.hire_policy import fixed_equipment
     from n26.core.models import Miniature
 
-    return Miniature.objects.filter(
+    rows = Miniature.objects.filter(
         membership__gang=gang, membership__archived=False
     ).order_by("name", "pk")
+    if route in {"n26-equip", "n26-fighter-options"}:
+        rows = rows.exclude(pk__in=fixed_equipment(gang))
+    return rows
 
 
 def _first_gangs(request):
@@ -404,6 +408,8 @@ def model_screen_tabs(miniature, active):
             "current": active == "equip",
         },
     ]
+    if getattr(miniature, "equipment_fixed", False):
+        return tabs[:1]
     membership = getattr(miniature, "membership", None)
     profile = getattr(membership, "profile", None) if membership else None
     if active == "options" or profile is None or profile.offers_a_choice:
@@ -437,7 +443,7 @@ def fighter_switcher(gang, miniature, route=FIGHTER_FALLBACK):
     if route not in FIGHTER_SCREENS:
         route = FIGHTER_FALLBACK
 
-    rows, more = first_page(fighter_rows(gang))
+    rows, more = first_page(fighter_rows(gang, route))
     return Switcher(
         heading="Fighters",
         menu_label=FIGHTER_SCREENS[route],
@@ -481,7 +487,7 @@ def _fighter_source(request, params):
         gang = None
     if gang is None:
         raise Http404("No such gang")
-    return fighter_rows(gang), lambda row: fighter_item(row, route), by_name
+    return fighter_rows(gang, route), lambda row: fighter_item(row, route), by_name
 
 
 def _sources():

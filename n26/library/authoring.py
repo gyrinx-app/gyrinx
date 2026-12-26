@@ -1721,6 +1721,7 @@ def hire_policy(
     prevent_departure=False,
     prevent_xp=False,
     prevent_post_cycle_actions=False,
+    prevent_equipment_changes=False,
     **kwargs,
 ):
     """Restrict models that receive this role at recruitment."""
@@ -1734,6 +1735,7 @@ def hire_policy(
         prevent_departure=prevent_departure,
         prevent_xp=prevent_xp,
         prevent_post_cycle_actions=prevent_post_cycle_actions,
+        prevent_equipment_changes=prevent_equipment_changes,
         **kwargs,
     )
     policy.full_clean()

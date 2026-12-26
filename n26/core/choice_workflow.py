@@ -1018,6 +1018,15 @@ def find_slot(gang, key):
             continue
         identity = identity_key(slot.identity.pk, slot.status_revision)
         if str(anchor.pk) == anchor_pk and identity == offer_pk:
+            from n26.core.hire_policy import equipment_is_fixed
+            from n26.core.render import is_tier_ladder
+
+            if (
+                miniature is not None
+                and is_tier_ladder(slot)
+                and equipment_is_fixed(miniature)
+            ):
+                raise Http404("No such choice")
             return _Found(
                 slot=slot, computed=computed, anchor=anchor, miniature=miniature
             )

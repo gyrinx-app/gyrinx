@@ -51,7 +51,7 @@ def member_props(member, *, yours, may_mark, sheet_url):
         "ownedBy": member.owned_by,
         "editHref": reverse("n26-edit-fighter", args=[member.id]) if yours else "",
         "equipHref": reverse("n26-equip", args=[member.id])
-        if yours and not dead
+        if yours and not dead and not member.equipment_fixed
         else "",
         "actions": list(member.action_names) if yours and not dead else [],
         "notes": _writing(member.notes),

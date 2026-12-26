@@ -854,6 +854,40 @@ class TestManualTierChoices:
         key = f"{orrus.pk}:{ladder.anchor.assignment.pk}:{ladder.identity.pk}"
         return reverse("n26-choose", args=[gang.pk, key])
 
+    def test_fixed_equipment_keeps_the_current_tier(
+        self, client, owner, gang, spyrer, bolt_launchers, bolt_launcher_tiers
+    ):
+        from gyrinx.site.models import Availability, FeatureFlag
+        from n26.core.operations import HireRole
+        from n26.flags import HIRE_POLICIES
+        from n26.library import authoring as a
+
+        FeatureFlag.objects.create(
+            slug=HIRE_POLICIES, availability=Availability.EVERYONE
+        )
+        kind = a.create_slot_type("Recruitment role")
+        role = a.create_pickable("Visitor", kind)
+        menu = a.create_picklist("Roles", kind, members=[role])
+        slot = a.create_slot("Role", kind, menu, hidden=True, allow_dismissal=False)
+        with operation(gang, actor=owner) as op:
+            model = op.hire(spyrer, "Visitor", paid=200, role=HireRole(slot, role))
+            op.buy(model, thing=bolt_launchers, paid=0)
+        climb(model, "Bolt launchers", bolt_launcher_tiers["Tier 1"])
+        a.hire_policy(role, prevent_equipment_changes=True)
+        client.force_login(owner)
+        picker = self.picker(gang, model)
+        assert client.get(picker).status_code == 404
+        ladder = ladder_of(model, "Bolt launchers")
+        with pytest.raises(Refusal, match="equipment"):
+            with operation(gang, actor=owner) as op:
+                op.choose(ladder.anchor.assignment, bolt_launcher_tiers["Tier 2"])
+        card = fighter_edit_props(
+            client.get(reverse("n26-edit-fighter", args=[model.pk]))
+        )["card"]
+        [weapon] = card["weapons"]
+        [tier] = weapon["tiers"]
+        assert tier["resolved"] and not tier["href"]
+
     def test_an_empty_ladder_has_a_chooser_beside_dismiss(
         self, client, owner, gang, orrus, bolt_launcher_tiers
     ):

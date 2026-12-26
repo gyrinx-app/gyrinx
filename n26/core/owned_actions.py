@@ -193,6 +193,7 @@ def change(
 
             if not is_possession(assignment.assignable):
                 raise UnavailableEquipment("Not something the gang owns")
+            op.require_equipment_change(assignment.miniature_root_id)
             reviewed_price = None
             if review and key is not None and fighter_panel is not None:
                 try:

@@ -512,8 +512,12 @@ def _correction_baseline(record, configured, *, lock=False, projected=None):
 
 def augmentation_options(record, configured):
     """List effective next tiers for the fighter's carried items."""
+    from n26.core.hire_policy import equipment_is_fixed
+
     projected = None
     if record.state == record.State.STARTED:
+        if equipment_is_fixed(record.fighter):
+            return AugmentationPreview(())
         from n26.core.action_records import post_payment_counters, quote_for
 
         projected = post_payment_counters(
@@ -584,6 +588,10 @@ def preview_augmentation(record, configured, terms, *, projected=None):
 
 
 def _selected(record, configured, terms, *, lock=False, projected=None):
+    from n26.core.hire_policy import equipment_is_fixed
+
+    if record.state == record.State.STARTED and equipment_is_fixed(record.fighter):
+        _refuse("This model cannot change equipment in this role.")
     item_id = terms.get("item_assignment")
     intended_id = terms.get("intended_pick")
     if not item_id or not intended_id:
@@ -631,6 +639,7 @@ def apply_augmentation(op, record, configured, terms):
     ladder, member, candidate, _selection, _before, _after = _selected(
         record, configured, terms
     )
+    op.require_equipment_change(record.fighter_id)
     new_pick = op.replace_slot_pick(
         ladder.slot,
         ladder.slot.slot,

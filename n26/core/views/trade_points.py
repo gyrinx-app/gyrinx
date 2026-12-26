@@ -115,12 +115,13 @@ def fighter_hire_time_action(request, pk):
 def hire_time_context(gang, miniature, computed):
     """Keep the reviewed allowance and the displayed spending on the same read."""
     from n26.core.founding import hire_time_review
+    from n26.core.hire_policy import equipment_is_fixed
 
     review = hire_time_review(gang, miniature, computed)
     if not review:
         return {}
     equip_at = ""
-    if review.state.act == "finish":
+    if review.state.act == "finish" and not equipment_is_fixed(miniature):
         post = _the_trading_post()
         if post is not None:
             equip_at = reverse("n26-equip", args=[miniature.pk]) + f"?list={post.pk}"
@@ -211,12 +212,16 @@ def _panel(request, gang, links):
     allowances = state.allowances if founding_act else []
     post = _the_trading_post() if visit or allowances else None
 
+    from n26.core.hire_policy import fixed_equipment
+
+    fixed = set(fixed_equipment(gang)) if post else set()
+
     def member(model):
         return {
             "id": str(model.pk),
             "name": model.name,
             "equipHref": reverse("n26-equip", args=[model.pk]) + f"?list={post.pk}"
-            if post
+            if post and model.pk not in fixed
             else "",
         }
 
