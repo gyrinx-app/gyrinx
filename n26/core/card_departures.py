@@ -29,14 +29,16 @@ def _amount(gang, kind, refund):
     return [refunded_credits(gang, paid), points] if kind == "refund" else [0, 0]
 
 
-def review_selection(gang, members, choices):
-    live = {
-        str(member.pk): member for member in members if member.status != Status.DEAD
-    }
+def review_selection(gang, members, choices, *, confirmation=None):
+    roster = {str(member.pk): member for member in members}
     selected = []
     for key, _, _ in choices:
-        member = live.get(key)
-        if member is None or (member.owned_by and str(member.owned_by.pk) in live):
+        member = roster.get(key)
+        if (
+            member is None
+            or member.status == Status.DEAD
+            or (member.owned_by and str(member.owned_by.pk) in roster)
+        ):
             raise Refusal("Select models from this roster, with their pets.")
         # All the memberships came from this gang's roster query.
         member.membership.gang = gang
@@ -66,13 +68,6 @@ def review_selection(gang, members, choices):
         selected, departures, choices, strict=True
     ):
         review, revision = review_for(model, kind, departure, loaded=labels)
-        if review["kind"] != kind:
-            raise Refusal(
-                f"{model.name} has no trade points to refund. Choose Delete to remove this model."
-            )
-        if kit == "stash" and not departure.stashable:
-            raise Refusal(f"{model.name} has no equipment to move to the stash.")
-
         rows.append(
             {
                 **review,
@@ -83,19 +78,25 @@ def review_selection(gang, members, choices):
         )
         facts.append((key, kind, model.status_revision, revision))
         commands.append((model, departure, kind, kit))
-    return {
-        "rows": rows,
-        "confirmation": review_signature(
-            gang, "card-departures", facts, gang.credits_unlimited
-        ),
-    }, commands
-
-
-def apply_selection(op, gang, members, choices, confirmation):
-    preview, commands = review_selection(gang, members, choices)
-    if not confirmation or preview["confirmation"] != confirmation:
+    signature = review_signature(gang, "card-departures", facts, gang.credits_unlimited)
+    # A stale review must offer a reload even if the selected kit has gone.
+    if confirmation is not None and signature != confirmation:
         raise SheetChanged(
             "The selected models or their equipment changed. Reload the roster to review them again."
         )
+    for row, (model, departure, kind, kit) in zip(rows, commands, strict=True):
+        if row["kind"] != kind:
+            raise Refusal(
+                f"{model.name} has no trade points to refund. Choose Delete to remove this model."
+            )
+        if kit == "stash" and not departure.stashable:
+            raise Refusal(f"{model.name} has no equipment to move to the stash.")
+    return {"rows": rows, "confirmation": signature}, commands
+
+
+def apply_selection(op, gang, members, choices, confirmation):
+    _, commands = review_selection(
+        gang, members, choices, confirmation=confirmation or ""
+    )
     for model, departure, kind, kit in commands:
         apply_departure(op, model, departure, kind, kit)

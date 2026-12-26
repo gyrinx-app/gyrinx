@@ -22,6 +22,7 @@ import {
 } from "./cardLayout";
 import {
     DepartureReview,
+    recoveredReview,
     removalParams,
     validPreview,
     type Queue,
@@ -120,8 +121,12 @@ export function CardManager({
         errors: {},
         csrfToken: sheet.csrfToken,
         commandHref: layout.href,
-        onComplete: () =>
-            controls.onSaved(staged ? "Roster updated." : "Card layout saved."),
+        onComplete: (): void =>
+            controls.onSaved(
+                staged || retryingRemovals
+                    ? "Roster updated."
+                    : "Card layout saved.",
+            ),
         interpret(code, data) {
             if (code === 200 && data.requestKey === form.values.request_key)
                 return { kind: "completed" };
@@ -136,6 +141,13 @@ export function CardManager({
             return null;
         },
     });
+    const recovered = form.recoveredSubmission;
+    const retryingRemovals = recovered?.body.has("confirmation");
+    const review =
+        preview ??
+        (retryingRemovals && recovered
+            ? recoveredReview(recovered)
+            : undefined);
     const { onFrozen, onCardBack } = controls;
     useEffect(() => {
         onFrozen(form.frozen || checking);
@@ -173,7 +185,7 @@ export function CardManager({
     return (
         <Dialog
             title={
-                preview
+                review || retryingRemovals
                     ? "Review roster changes"
                     : regroup
                       ? "Replace groups?"
@@ -218,7 +230,9 @@ export function CardManager({
                     payload.set("confirmation", preview.confirmation);
                     for (const id of stash) payload.append("stash", id);
                 }
-                void form.submit(payload, new URLSearchParams({ cards: "1" }));
+                const labels = new URLSearchParams({ cards: "1" });
+                if (preview) labels.set("review", JSON.stringify(preview));
+                void form.submit(payload, labels);
             }}
             footer={
                 <>
@@ -263,7 +277,11 @@ export function CardManager({
                                 ) : (
                                     <Button
                                         type="submit"
-                                        variant={preview ? "danger" : "success"}
+                                        variant={
+                                            review || retryingRemovals
+                                                ? "danger"
+                                                : "success"
+                                        }
                                         busy={form.pending || checking}
                                         disabled={!dirty && !form.frozen}
                                     >
@@ -276,13 +294,18 @@ export function CardManager({
                 </>
             }
         >
-            {preview ? (
+            {review ? (
                 <DepartureReview
-                    preview={preview}
+                    preview={review}
                     disabled={form.frozen}
-                    stash={stash}
+                    stash={recovered?.body.getAll("stash") ?? stash}
                     onStash={setStash}
                 />
+            ) : retryingRemovals ? (
+                <Text variant="body">
+                    Retrying completes the refunds or deletions you confirmed.
+                    You can’t undo them.
+                </Text>
             ) : regroup ? (
                 <Stack>
                     <Text variant="body">

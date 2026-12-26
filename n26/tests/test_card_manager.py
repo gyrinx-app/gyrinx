@@ -235,6 +235,13 @@ def test_pet_follows_reordered_owner_and_is_not_managed_separately(
     layout = read(client, gang)["layout"]
     assert layout["order"] == [b]
     assert layout["roots"][c] == a
+    assert "error" in client.get(layout["previewHref"], {"refund": c}).json()
+    assert (
+        client.post(
+            layout["href"], {**command(layout, order=[b]), "delete": c}
+        ).status_code
+        == 422
+    )
     assert client.post(layout["href"], command(layout, order=[b])).status_code == 200
 
 
@@ -295,6 +302,21 @@ def test_review_is_bound_to_the_gang_selection_and_equipment(client, cards):
     client.force_login(User.objects.create_user("intruder"))
     assert client.get(layout["previewHref"], {"delete": b}).status_code == 404
     assert client.post(url, data).status_code == 404
+
+
+def test_lost_stash_choice_requires_a_fresh_review(client, cards):
+    gang, one, _ = cards
+    weapon = give_weapon(one, create_weapon("Carbine", price=20), paid=20)
+    layout = read(client, gang)["layout"]
+    data = reviewed(client, layout, refund=str(one.pk))
+    data["stash"] = str(one.pk)
+    with operation(gang, actor=gang.owner) as op:
+        op.move(weapon, gang.stash)
+    for _ in range(2):
+        response = client.post(layout["href"], data)
+        assert response.status_code == 409
+        assert response.json()["code"] == "sheet_changed"
+    assert len(roster(gang)) == 2
 
 
 def test_second_refusal_rolls_back_the_entire_batch(client, cards, monkeypatch):

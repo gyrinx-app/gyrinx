@@ -64,6 +64,28 @@ export function validPreview(data: unknown, queue: Queue): data is Preview {
     );
 }
 
+export function recoveredReview({
+    body,
+    labels,
+}: {
+    body: URLSearchParams;
+    labels: URLSearchParams;
+}) {
+    const queue: Queue = {};
+    for (const kind of ["refund", "delete"] as const)
+        for (const id of body.getAll(kind)) queue[id] = kind;
+    try {
+        const data: unknown = JSON.parse(labels.get("review") ?? "null");
+        if (
+            validPreview(data, queue) &&
+            data.confirmation === body.get("confirmation")
+        )
+            return data;
+    } catch {
+        // The original command is still available if its display data is lost.
+    }
+}
+
 function refund([credits, points]: Amount) {
     return [credits ? `${credits}¢` : "", points ? `${points} TP` : ""]
         .filter(Boolean)

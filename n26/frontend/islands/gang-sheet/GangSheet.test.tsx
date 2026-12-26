@@ -748,104 +748,122 @@ it("shows a group's colour on its label even without an outline", () => {
     ).toContain("--color-teal-500");
 });
 
-it("reviews staged removals and chosen equipment before one save", async () => {
-    const user = userEvent.setup();
-    const initial = sheet(
-        people("active", ""),
-        people("active", "", "ash", "Ash"),
-    );
-    initial.layout = {
-        order: ["vex", "ash"],
-        default: ["vex", "ash"],
-        roots: { vex: "vex", ash: "ash" },
-        custom: false,
-        revision: "r",
-        href: "/arrange/",
-        previewHref: "/review/",
-        refundable: ["vex", "ash"],
-    };
-    const row = {
-        fixed: [],
-        staying: [],
-        purchase: "",
-        retained: [],
-        gear: [],
-        returned: [0, 0],
-        withStash: [0, 0],
-    };
-    const preview = {
-        confirmation: "signed",
-        rows: [
-            {
-                ...row,
-                id: "vex",
-                kind: "refund",
-                models: ["Vex"],
-                leaving: ["Vex"],
-                gear: ["Lasgun"],
-                returned: [55, 0],
-                withStash: [40, 0],
-            },
-            {
-                ...row,
-                id: "ash",
-                kind: "delete",
-                models: ["Ash"],
-                leaving: ["Ash"],
-            },
-        ],
-    };
-    request
-        .mockResolvedValueOnce(respond(preview))
-        .mockImplementationOnce(saved)
-        .mockResolvedValueOnce(
-            respond({
-                ...initial,
-                members: [],
-                layout: {
-                    ...initial.layout,
-                    order: [],
-                    default: [],
-                    roots: {},
-                },
-            }),
+it.each([false, true])(
+    "reviews staged removals and chosen equipment with interrupted save %s",
+    async (interrupted) => {
+        const user = userEvent.setup();
+        const initial = sheet(
+            people("active", ""),
+            people("active", "", "ash", "Ash"),
         );
-    render(<GangSheet initial={initial} />);
-    await openManager(user);
-    async function stage(name: string, action: string) {
-        await user.click(screen.getByRole("checkbox", { name }));
+        initial.layout = {
+            order: ["vex", "ash"],
+            default: ["vex", "ash"],
+            roots: { vex: "vex", ash: "ash" },
+            custom: false,
+            revision: "r",
+            href: "/arrange/",
+            previewHref: "/review/",
+            refundable: ["vex", "ash"],
+        };
+        const row = {
+            fixed: [],
+            staying: [],
+            purchase: "",
+            retained: [],
+            gear: [],
+            returned: [0, 0],
+            withStash: [0, 0],
+        };
+        const preview = {
+            confirmation: "signed",
+            rows: [
+                {
+                    ...row,
+                    id: "vex",
+                    kind: "refund",
+                    models: ["Vex"],
+                    leaving: ["Vex"],
+                    gear: ["Lasgun"],
+                    returned: [55, 0],
+                    withStash: [40, 0],
+                },
+                {
+                    ...row,
+                    id: "ash",
+                    kind: "delete",
+                    models: ["Ash"],
+                    leaving: ["Ash"],
+                },
+            ],
+        };
+        const after = {
+            ...initial,
+            members: [],
+            layout: { ...initial.layout, order: [], default: [], roots: {} },
+        };
+        request.mockResolvedValueOnce(respond(preview));
+        if (interrupted) request.mockRejectedValueOnce(new Error("Offline"));
+        request
+            .mockImplementationOnce(saved)
+            .mockResolvedValueOnce(respond(after));
+        const first = render(<GangSheet initial={initial} />);
+        await openManager(user);
+        async function stage(name: string, action: string) {
+            await user.click(screen.getByRole("checkbox", { name }));
+            await user.click(dialogButton("More card actions"));
+            await user.click(
+                screen.getByRole("menuitem", { name: action + " selected" }),
+            );
+        }
+        await stage("Vex", "Delete");
+        await user.click(dialogButton("Undo Vex"));
+        await stage("Vex", "Refund");
+        await stage("Ash", "Delete");
         await user.click(dialogButton("More card actions"));
         await user.click(
-            screen.getByRole("menuitem", { name: action + " selected" }),
+            screen.getByRole("menuitem", { name: "Reset layout" }),
         );
-    }
-    await stage("Vex", "Delete");
-    await user.click(dialogButton("Undo Vex"));
-    await stage("Vex", "Refund");
-    await stage("Ash", "Delete");
-    await user.click(dialogButton("More card actions"));
-    await user.click(screen.getByRole("menuitem", { name: "Reset layout" }));
-    expect(request).not.toHaveBeenCalled();
-    await user.click(dialogButton("Review changes"));
-    await screen.findByText("Total refund · 55¢");
-    expect(request).toHaveBeenCalledTimes(1);
-    expect(request.mock.calls[0][0]).toBe("/review/?refund=vex&delete=ash");
-    await user.click(
-        screen.getByRole("checkbox", { name: "Move Lasgun to the stash" }),
-    );
-    expect(screen.getByText("Total refund · 40¢")).toBeTruthy();
-    await user.click(dialogButton("Refund and delete"));
-    await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
-    expect(Object.fromEntries(payload(1))).toMatchObject({
-        refund: "vex",
-        delete: "ash",
-        stash: "vex",
-        confirmation: "signed",
-        revision: "r",
-    });
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.getByText("No models yet")).toBeTruthy();
-});
+        expect(request).not.toHaveBeenCalled();
+        await user.click(dialogButton("Review changes"));
+        await screen.findByText("Total refund · 55¢");
+        expect(request).toHaveBeenCalledTimes(1);
+        expect(request.mock.calls[0][0]).toBe("/review/?refund=vex&delete=ash");
+        await user.click(
+            screen.getByRole("checkbox", { name: "Move Lasgun to the stash" }),
+        );
+        expect(screen.getByText("Total refund · 40¢")).toBeTruthy();
+        await user.click(dialogButton("Refund and delete"));
+        if (interrupted) {
+            await screen.findByRole("button", { name: "Retry save" });
+            first.unmount();
+            history.replaceState({}, "", here);
+            render(<GangSheet initial={after} />);
+            expect(screen.getByText("Refund Vex")).toBeTruthy();
+            expect(screen.getByText("Delete Ash")).toBeTruthy();
+            expect(screen.getByText("Total refund · 40¢")).toBeTruthy();
+            const keep = screen.getByRole("checkbox", {
+                name: "Move Lasgun to the stash",
+                checked: true,
+            });
+            expect(keep.matches(":disabled")).toBe(true);
+            await user.click(dialogButton("Retry save"));
+            expect(payload(2).toString()).toBe(payload(1).toString());
+        }
+        await waitFor(() =>
+            expect(request).toHaveBeenCalledTimes(interrupted ? 4 : 3),
+        );
+        expect(Object.fromEntries(payload(1))).toMatchObject({
+            refund: "vex",
+            delete: "ash",
+            stash: "vex",
+            confirmation: "signed",
+            revision: "r",
+        });
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(screen.getByText("No models yet")).toBeTruthy();
+    },
+);
 
 it("keeps the active manager address and draft when going back", async () => {
     const user = userEvent.setup();
