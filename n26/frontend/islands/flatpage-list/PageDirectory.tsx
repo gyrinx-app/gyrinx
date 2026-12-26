@@ -2,10 +2,11 @@ import { useState } from "react";
 import {
     Badge,
     Button,
-    Card,
+    ActionMenu,
+    InlineGroup,
     Icon,
     Link,
-    PageFrame,
+    Stack,
     SearchBar,
     SectionHeading,
     Text,
@@ -18,8 +19,9 @@ type Page = {
     access: "Signed in" | "Groups" | "Public";
     edited: string | null;
     custom: boolean;
+    settings?: string;
 };
-export type DirectoryProps = { pages: Page[] };
+export type DirectoryProps = { pages: Page[]; create?: string | null };
 
 const date = new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
@@ -37,6 +39,7 @@ type Branch = {
 function pageTree(pages: Page[], query: string) {
     const terms = query.toLowerCase().split(/\s+/);
     const byPath = new Map(pages.map((page) => [page.description, page]));
+    const folders = new Set<string>();
     const roots = new Map<string, Branch>();
     function include(path: string): Branch {
         const slash = path.lastIndexOf("/", path.length - 2);
@@ -51,7 +54,10 @@ function pageTree(pages: Page[], query: string) {
             parent && (parent !== "/" || byPath.has("/"))
                 ? include(parent)
                 : undefined;
-        if (ancestor) ancestor.folder = true;
+        if (ancestor) {
+            ancestor.folder = true;
+            folders.add(ancestor.path);
+        }
         const siblings = ancestor?.children ?? roots;
         let branch = siblings.get(path);
         if (!branch) {
@@ -79,25 +85,85 @@ function pageTree(pages: Page[], query: string) {
         }
     }
     if (query) filter(roots);
-    return roots;
+    return { roots, folders };
+}
+
+function PageActions({ page, create }: { page: Page; create?: string | null }) {
+    const path = page.description;
+    const items = [
+        {
+            label: "Edit page",
+            href: page.custom && page.settings ? page.settings : page.href,
+        },
+        ...(/^\/(?![\/\\])/.test(path)
+            ? [{ label: "View live page", href: path }]
+            : []),
+        ...(create && page.access !== "Groups"
+            ? [
+                  {
+                      label: "New subpage",
+                      href: create + "?parent=" + encodeURIComponent(path),
+                  },
+              ]
+            : []),
+        ...(page.settings && !page.custom
+            ? [{ label: "Page settings", href: page.settings }]
+            : []),
+    ];
+    return (
+        <div className="shrink-0 sm:opacity-60 sm:group-focus-within/row:opacity-100 sm:group-hover/row:opacity-100">
+            <ActionMenu
+                label={"Actions for " + page.label}
+                trigger="inline-ellipsis"
+                variant="ghost"
+                align="end"
+                items={items.map((item) => ({
+                    ...item,
+                    tone: "default",
+                    separatorBefore: false,
+                }))}
+            />
+        </div>
+    );
 }
 
 function PageBranch({
+    create,
     branch,
     controls,
-    depth = 0,
+    guide,
 }: {
     branch: Branch;
+    create?: string | null;
     controls?: { folded: Set<string>; toggle: (path: string) => void };
-    depth?: number;
+    guide?: "through" | "end";
 }) {
     const { page, path, children, folder } = branch;
     const open = children.size > 0 && !controls?.folded.has(path);
     const label = page?.label || path;
+    const badges =
+        page && (page.custom || page.access !== "Public") ? (
+            <div className="flex flex-wrap items-center gap-1">
+                {page.custom && <Badge color="ink">Admin</Badge>}
+                {page.access !== "Public" && <Badge>{page.access}</Badge>}
+            </div>
+        ) : null;
     return (
-        <li>
-            <div className="flex items-center gap-1 px-2 hover:bg-ink-50 dark:hover:bg-ink-800">
-                <div className="flex w-9 shrink-0 justify-center">
+        <li className="relative min-w-56">
+            {guide === "through" && (
+                <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 left-0 z-1 border-l border-box-border"
+                />
+            )}
+            <div className="group/row relative flex items-center sm:gap-1 focus-within:bg-ink-100 hover:bg-ink-100 dark:focus-within:bg-ink-800 dark:hover:bg-ink-800">
+                {guide === "end" && (
+                    <span
+                        aria-hidden="true"
+                        className="absolute top-0 bottom-1/2 left-0 border-l border-box-border"
+                    />
+                )}
+                <div className="flex w-5 shrink-0 justify-center sm:w-6">
                     {folder ? (
                         <Button
                             size="sm"
@@ -106,6 +172,7 @@ function PageBranch({
                             aria-label={
                                 (open ? "Collapse " : "Expand ") + label
                             }
+                            className="w-6 shrink-0 px-0! disabled:opacity-50"
                             disabled={!controls}
                             onClick={() => controls?.toggle(path)}
                         >
@@ -124,13 +191,21 @@ function PageBranch({
                                     : "folder"
                                 : "file-text"
                         }
-                        className="size-4 shrink-0 opacity-70"
+                        className={
+                            folder
+                                ? "size-4 shrink-0"
+                                : "size-4 shrink-0 opacity-60"
+                        }
                     />
                     {page ? (
                         <>
                             <div className="min-w-0 grow">
                                 <Link
-                                    href={page.href}
+                                    href={
+                                        page.custom && page.settings
+                                            ? page.settings
+                                            : page.href
+                                    }
                                     tone="current"
                                     underline="none"
                                     className="after:absolute after:inset-0"
@@ -138,25 +213,25 @@ function PageBranch({
                                     <Text
                                         as="span"
                                         variant="strong"
-                                        className="break-words"
+                                        className="wrap-anywhere"
                                     >
                                         {page.label}
                                     </Text>
                                 </Link>
                                 <Text
                                     variant="supporting"
-                                    className="break-all"
+                                    className="wrap-anywhere"
                                 >
                                     {path}
                                 </Text>
+                                {badges && (
+                                    <div className="mt-1 sm:hidden">
+                                        {badges}
+                                    </div>
+                                )}
                             </div>
-                            <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
-                                {page.custom && (
-                                    <Badge color="ink">Admin</Badge>
-                                )}
-                                {page.access !== "Public" && (
-                                    <Badge>{page.access}</Badge>
-                                )}
+                            <div className="hidden shrink-0 items-center gap-3 sm:flex">
+                                {badges}
                                 {page.edited && (
                                     <Text
                                         as="time"
@@ -175,20 +250,19 @@ function PageBranch({
                         </Text>
                     )}
                 </div>
+                {page && <PageActions page={page} create={create} />}
             </div>
+            {/* Indent to the folder centre, including the disclosure slot and half the icon. */}
             {open && (
-                <ul
-                    className={
-                        depth < 5
-                            ? "ml-4 border-l border-box-border sm:ml-6"
-                            : undefined
-                    }
-                >
-                    {[...children.values()].map((child) => (
+                <ul className="ml-7 sm:ml-9">
+                    {[...children.values()].map((child, index) => (
                         <PageBranch
                             key={child.path}
+                            create={create}
                             branch={child}
-                            depth={depth + 1}
+                            guide={
+                                index === children.size - 1 ? "end" : "through"
+                            }
                             controls={controls}
                         />
                     ))}
@@ -198,7 +272,7 @@ function PageBranch({
     );
 }
 
-export function PageDirectory({ pages }: DirectoryProps) {
+export function PageDirectory({ pages, create }: DirectoryProps) {
     const [query, search] = useState(
         () => new URLSearchParams(location.search).get("q") || "",
     );
@@ -216,39 +290,48 @@ export function PageDirectory({ pages }: DirectoryProps) {
         else url.searchParams.delete("q");
         history.replaceState(history.state, "", url);
     }
-    const roots = pageTree(pages, query.trim());
+    const { roots, folders } = pageTree(pages, query.trim());
     return (
-        <div className="mx-auto max-w-4xl">
-            <PageFrame title="Pages" breadcrumb={null}>
-                <SearchBar
-                    label="Search by title or path"
-                    value={query}
-                    onChange={update}
-                />
-                {roots.size ? (
-                    <Card flush>
-                        <ul className="divide-y divide-box-border">
-                            {[...roots.values()].map((branch) => (
-                                <PageBranch
-                                    key={branch.path}
-                                    branch={branch}
-                                    controls={
-                                        query.trim()
-                                            ? undefined
-                                            : { folded, toggle }
-                                    }
-                                />
-                            ))}
-                        </ul>
-                    </Card>
-                ) : (
-                    <Card>
-                        <SectionHeading level={2}>
-                            No matching pages
-                        </SectionHeading>
-                    </Card>
+        <Stack>
+            <InlineGroup variant="roomy">
+                <div className="min-w-0 max-w-xl basis-40 grow">
+                    <SearchBar
+                        label="Search pages"
+                        value={query}
+                        onChange={update}
+                    />
+                </div>
+                {folders.size > 0 && (
+                    <Button
+                        size="sm"
+                        className="disabled:opacity-50"
+                        disabled={!!query.trim()}
+                        onClick={() =>
+                            setFolded(folded.size ? new Set() : folders)
+                        }
+                    >
+                        {folded.size ? "Expand all" : "Collapse all"}
+                    </Button>
                 )}
-            </PageFrame>
-        </div>
+            </InlineGroup>
+            {roots.size ? (
+                <ul className="-mx-1 overflow-x-auto px-1">
+                    {[...roots.values()].map((branch) => (
+                        <PageBranch
+                            key={branch.path}
+                            branch={branch}
+                            create={create}
+                            controls={
+                                query.trim() ? undefined : { folded, toggle }
+                            }
+                        />
+                    ))}
+                </ul>
+            ) : (
+                <SectionHeading level={2}>
+                    {query.trim() ? "No matching pages" : "No pages yet"}
+                </SectionHeading>
+            )}
+        </Stack>
     );
 }

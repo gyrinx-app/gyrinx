@@ -2,18 +2,22 @@
 
 import hashlib
 import json
+import re
 from copy import copy
 from dataclasses import dataclass
 from functools import partial
 
 from django.conf import settings
+from django.contrib.auth.models import Group
 from django.contrib.flatpages.models import FlatPage
+from django.contrib.sites.models import Site
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.urls import resolve
 
 from gyrinx.pages.access import accessible_flatpages
 from gyrinx.pages.documents import import_body, render_body
-from gyrinx.pages.models import FlatPageDocument, FlatPageRevision
+from gyrinx.pages.models import FlatPageDocument, FlatPageRevision, FlatPageVisibility
 from gyrinx.pages.presentation import sanitised_soup
 from gyrinx.pages.tasks import prepare_flatpage_images
 
@@ -64,9 +68,13 @@ def _current(page):
         raise ValidationError(
             "Use the original editor for pages with custom templates."
         )
-    revision = (
-        FlatPageRevision.objects.filter(document__page=page).order_by("-number").first()
-    )
+    revision = None
+    if page.pk:
+        revision = (
+            FlatPageRevision.objects.filter(document__page=page)
+            .order_by("-number")
+            .first()
+        )
     if revision is None:
         blocks, protected = import_body(page.content)
         revision = FlatPageRevision(
@@ -210,6 +218,68 @@ def _publish(page, current, candidate, user):
         partial(prepare_flatpage_images.enqueue, page.pk), robust=True
     )
     return _document(page, published)
+
+
+def _publication_groups(user, audience, group_ids):
+    if audience != "groups":
+        if audience not in ("public", "signed-in") or group_ids != []:
+            raise ValidationError("Choose who can read the page.")
+        return []
+    if not user.has_perm("pages.add_flatpagevisibility"):
+        raise PermissionDenied
+    if (
+        not isinstance(group_ids, list)
+        or not group_ids
+        or not all(type(pk) is int and 0 < pk <= 2_147_483_647 for pk in group_ids)
+    ):
+        raise ValidationError("Choose at least one group.")
+    groups = list(
+        Group.objects.select_for_update().filter(pk__in=group_ids).order_by("pk")
+    )
+    if len(groups) != len(set(group_ids)):
+        raise ValidationError(
+            "A selected group no longer exists. Check your selection."
+        )
+    return groups
+
+
+@transaction.atomic
+def create(page, *, user, path, audience, group_ids, title, blocks):
+    if (
+        not isinstance(path, str)
+        or len(path) > 100
+        or not re.fullmatch(r"/(?:[a-z0-9][a-z0-9_-]*/)+", path)
+    ):
+        raise ValidationError(
+            "Use a path like /guides/first-game/ with lowercase letters, numbers, hyphens or underscores."
+        )
+    candidate = _edited(_current(page), title, blocks)
+    body = sanitised_soup(candidate.content)
+    if not body.get_text(strip=True) and not body.find("img"):
+        raise ValidationError("Add content before publishing.")
+    # FlatPage has no per-site uniqueness constraint. Serialise first publishes
+    # on this site so simultaneous submissions cannot claim the same path.
+    site = Site.objects.select_for_update().get(pk=settings.SITE_ID)
+    if (
+        resolve(path).url_name != "flatpage"
+        or FlatPage.objects.filter(sites=site, url=path).exists()
+    ):
+        raise ValidationError("This path is already in use. Choose another path.")
+    groups = _publication_groups(user, audience, group_ids)
+    page.url = path
+    page.registration_required = audience != "public"
+    _apply(page, candidate).save(force_insert=True)
+    page.sites.add(site)
+    if groups:
+        FlatPageVisibility.objects.create(page=page).groups.add(*groups)
+    candidate.document = FlatPageDocument.objects.create(page=page)
+    candidate.number = 1
+    candidate.author = user
+    candidate.save(force_insert=True)
+    transaction.on_commit(
+        partial(prepare_flatpage_images.enqueue, page.pk), robust=True
+    )
+    return page
 
 
 @transaction.atomic

@@ -1,4 +1,4 @@
-"""Staff editing of existing pages. The public reader never loads editor data."""
+"""Staff editing of pages. The public reader never loads editor data."""
 
 import json
 from dataclasses import asdict
@@ -6,6 +6,9 @@ from functools import wraps
 
 from django import forms
 from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth.models import Group
+from django.contrib.flatpages.models import FlatPage
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Exists, Max, OuterRef
 from django.http import Http404, JsonResponse
@@ -36,6 +39,15 @@ def _pages(request):
     return accessible_flatpages(site_id=settings.SITE_ID, user=request.user)
 
 
+def _target(request, pk):
+    pages = _pages(request)
+    if pk is not None:
+        return get_object_or_404(pages, pk=pk)
+    if not request.user.has_perm("flatpages.add_flatpage"):
+        raise PermissionDenied
+    return FlatPage(url="/", title="", content="")
+
+
 def _directory(request):
     pages = (
         _pages(request)
@@ -61,6 +73,7 @@ def _directory(request):
             "label": row["title"],
             "description": row["url"],
             "href": reverse("flatpage-edit", args=[row["pk"]]),
+            "settings": reverse("admin:flatpages_flatpage_change", args=[row["pk"]]),
             "access": "Groups"
             if row["restricted"]
             else "Signed in"
@@ -77,14 +90,23 @@ def _directory(request):
 @require_GET
 def index(request):
     return render(
-        request, "flatpages/index.html", {"directory": {"pages": _directory(request)}}
+        request,
+        "flatpages/index.html",
+        {
+            "directory": {
+                "pages": _directory(request),
+                "create": reverse("flatpage-new")
+                if request.user.has_perm("flatpages.add_flatpage")
+                else None,
+            }
+        },
     )
 
 
 @never_cache
 @require_GET
-def edit(request, pk):
-    page = get_object_or_404(_pages(request), pk=pk)
+def edit(request, pk=None):
+    page = _target(request, pk)
     try:
         document = revisions.load(page)
     except (ValidationError, revisions.Conflict) as exc:
@@ -92,14 +114,21 @@ def edit(request, pk):
         return render(
             request, "flatpages/unavailable.html", {"page": page, "reason": reason}
         )
-    endpoints = {
-        key: reverse(f"flatpage-{key}", args=[pk])
-        for key in ("edit", "preview", "save", "restore", "upload")
-    }
+    if pk is None:
+        endpoints = {
+            key: reverse(f"flatpage-new-{key}") for key in ("preview", "save", "upload")
+        }
+        endpoints["edit"] = reverse("flatpage-new")
+    else:
+        endpoints = {
+            key: reverse(f"flatpage-{key}", args=[pk])
+            for key in ("edit", "preview", "save", "restore", "upload")
+        }
     endpoints["list"] = reverse("flatpage-list")
     props = {
         **asdict(document),
-        "url": page.get_absolute_url(),
+        "url": page.get_absolute_url() if pk else "",
+        "creating": pk is None,
         "pages": sorted(
             _directory(request),
             key=lambda row: (row["href"] == endpoints["edit"], row["edited"] or ""),
@@ -108,6 +137,14 @@ def edit(request, pk):
         "endpoints": endpoints,
         "csrfToken": get_token(request),
     }
+    if pk is None and request.user.has_perm("pages.add_flatpagevisibility"):
+        props["groups"] = list(
+            Group.objects.annotate(
+                member=Exists(request.user.groups.filter(pk=OuterRef("pk")))
+            )
+            .order_by("name")
+            .values("id", "name", "member")
+        )
     return render(request, "flatpages/edit.html", {"editor": props})
 
 
@@ -116,8 +153,10 @@ def _command(view):
     @require_POST
     @csrf_protect
     @wraps(view)
-    def command(request, pk):
-        page = get_object_or_404(_pages(request), pk=pk, template_name="")
+    def command(request, pk=None):
+        page = _target(request, pk)
+        if page.template_name:
+            raise Http404
         try:
             if request.content_type != "application/json":
                 raise ValidationError("Send the page as JSON.")
@@ -140,7 +179,7 @@ def _command(view):
 
 @_command
 def preview(request, page, data):
-    if "revision" in data:
+    if page.pk and "revision" in data:
         draft = revisions.preview_revision(page, number=data["revision"])
     else:
         draft = revisions.preview(
@@ -167,6 +206,26 @@ def preview(request, page, data):
 
 @_command
 def save(request, page, data):
+    if not page.pk:
+        created = revisions.create(
+            page,
+            user=request.user,
+            path=data.get("path"),
+            audience=data.get("audience"),
+            group_ids=data.get("groups", []),
+            title=data.get("title"),
+            blocks=data.get("blocks"),
+        )
+        if (
+            data.get("audience") == "groups"
+            and not _pages(request).filter(pk=created.pk).exists()
+        ):
+            messages.success(
+                request,
+                "Page published. Only members of the selected groups can open it.",
+            )
+            return {"edit": reverse("flatpage-list")}
+        return {"edit": reverse("flatpage-edit", args=[created.pk])}
     return asdict(
         revisions.save(
             page,
@@ -193,8 +252,9 @@ def restore(request, page, data):
 @never_cache
 @require_POST
 @csrf_protect
-def upload(request, pk):
-    get_object_or_404(_pages(request), pk=pk, template_name="")
+def upload(request, pk=None):
+    if _target(request, pk).template_name:
+        raise Http404
     file = request.FILES.get("file")
     if file and file.size > UPLOAD_MAX_BYTES:
         return JsonResponse({"error": "Choose a file up to 10 MB."}, status=400)
