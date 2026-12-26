@@ -1,5 +1,3 @@
-"""Preview and apply item tier augmentations for fighter actions."""
-
 from __future__ import annotations
 
 from copy import copy
@@ -27,8 +25,6 @@ from n26.library.models import PicklistMember, Slot, Wargear, Weapon
 
 @dataclass(frozen=True)
 class AugmentationCandidate:
-    """One carried item's next effective tier, ready for a review screen."""
-
     item_assignment_id: str
     item_name: str
     current_level: int
@@ -43,8 +39,6 @@ class AugmentationCandidate:
 
 @dataclass(frozen=True)
 class AugmentationPreview:
-    """Every valid item choice for one fighter and augmentation kind."""
-
     candidates: tuple[AugmentationCandidate, ...]
 
 
@@ -67,7 +61,6 @@ def _copy_node(node):
 
 
 def _copy_card(card):
-    """Copy mutable card state while retaining its hydrated ORM objects."""
     cloned = copy(card)
     cloned.roots = [_copy_node(node) for node in card.roots]
     cloned.granted = [_copy_node(node) for node in card.granted]
@@ -85,7 +78,6 @@ def _copy_card(card):
 
 
 def _ladders(record, configured, *, card=None, projected=None):
-    """Resolve exact carried items and their single configured ladder."""
     card = card or build_card(record.fighter, with_statlines=True)
     if projected:
         card = project_counters(_copy_card(card), projected)
@@ -176,8 +168,6 @@ def _render(card, index=None):
     if index is None:
         index = build_modifier_index(carriers(card))
     computed = compute(card, index)
-    # These cards compare gameplay effects, not rank display. Including rank
-    # standings would change candidate fingerprints and query per preview.
     return build_model_card(
         card.miniature,
         card=card,
@@ -191,7 +181,6 @@ _IGNORED_CHOICE = object()
 
 
 def _effect_state(value, *, ignored_choice_anchor=None):
-    """Comparable game effects, excluding prices and presentation metadata."""
     value = asdict(value) if is_dataclass(value) else value
     if isinstance(value, dict):
         if {
@@ -248,7 +237,6 @@ def _effect_state(value, *, ignored_choice_anchor=None):
 
 
 def _newly_capped(before, after):
-    """Whether this candidate affected a characteristic already at its ceiling."""
     before = asdict(before) if is_dataclass(before) else before
     after = asdict(after) if is_dataclass(after) else after
     if isinstance(before, dict) and isinstance(after, dict):
@@ -271,8 +259,6 @@ def _newly_capped(before, after):
 
 
 def _replace_node(card, key, replacement):
-    """Replace one stored line in a copied card, preserving its position."""
-
     def replace(nodes):
         for position, node in enumerate(nodes):
             if node.key == key:
@@ -287,8 +273,6 @@ def _replace_node(card, key, replacement):
 
 
 def _remove_node(card, key):
-    """Remove one stored line from a copied card."""
-
     def remove(nodes):
         for position, node in enumerate(nodes):
             if node.key == key:
@@ -302,7 +286,6 @@ def _remove_node(card, key):
 
 
 def _preview_node(record, ladder, member):
-    """Describe the assignment that replacing this tier would create."""
     return Node(
         assignable=member.pickable,
         key=("augmentation-preview", ladder.slot.pk, member.pickable_id),
@@ -315,7 +298,6 @@ def _preview_node(record, ladder, member):
 
 
 def _render_with_pick(record, card, ladder, member, index):
-    """Render one temporary replacement with the identity of a new pick."""
     card = _copy_card(card)
     replacement = _preview_node(record, ladder, member)
     old_rating = ladder.current.rating if ladder.current is not None else 0
@@ -328,7 +310,6 @@ def _render_with_pick(record, card, ladder, member, index):
 
 
 def _restored_card(card, ladder, previous_pick):
-    """Return the completed card as it stood immediately before this action."""
     card = _copy_card(card)
     old_rating = ladder.current.rating
     if previous_pick is None:
@@ -381,8 +362,6 @@ def _candidate(record, card, ladder, index: ModifierIndex, before=None):
 
     before = before or _render(card, index)
     after = _render_with_pick(record, card, ladder, member, index)
-    # A capped characteristic may make the immediate rung do nothing. The
-    # rule permits looking exactly one rung farther, never an arbitrary jump.
     same_effects = _effect_state(
         before, ignored_choice_anchor=ladder.slot.pk
     ) == _effect_state(after, ignored_choice_anchor=ladder.slot.pk)
@@ -511,7 +490,6 @@ def _correction_baseline(record, configured, *, lock=False, projected=None):
 
 
 def augmentation_options(record, configured):
-    """List effective next tiers for the fighter's carried items."""
     projected = None
     if record.state == record.State.STARTED:
         from n26.core.action_records import post_payment_counters, quote_for
@@ -546,7 +524,6 @@ def augmentation_options(record, configured):
 
 
 def preview_augmentation(record, configured, terms, *, projected=None):
-    """Return the exact target-state fingerprint stored with a review."""
     ladder, _member, candidate, selection, before, after = _selected(
         record, configured, terms, projected=projected
     )
@@ -627,7 +604,6 @@ def _selected(record, configured, terms, *, lock=False, projected=None):
 
 
 def apply_augmentation(op, record, configured, terms):
-    """Apply a reviewed augmentation and record its exact assignments."""
     ladder, member, candidate, _selection, _before, _after = _selected(
         record, configured, terms
     )
@@ -661,7 +637,6 @@ def _live_pick(slot):
 
 
 def correct_augmentation(op, record, configured, terms):
-    """Reverse a completed result and apply its replacement without repayment."""
     ladder, member, candidate, selection, _before, _after = _selected(
         record, configured, terms, lock=True
     )

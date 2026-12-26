@@ -1,11 +1,3 @@
-"""The three brand marks used by n26.
-
-Lucide deliberately excludes brand logos. These published marks are therefore a
-closed exception to the application's Lucide-only icon rule: GitHub and Discord
-come from Simple Icons (CC0), and Patreon supplies its own mark. General-purpose
-drawings never belong here.
-"""
-
 BRAND_ICONS: dict[str, tuple[str, tuple[str, ...]]] = {
     "github": (
         "0 0 24 24",

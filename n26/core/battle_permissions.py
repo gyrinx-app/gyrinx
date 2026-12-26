@@ -1,10 +1,6 @@
-"""Who may record one gang's crew or results, independent of page layout."""
-
-
 def may_record_gang(
     *, gang, actor, campaign=None, active_gang_ids=None, include_archived=False
 ):
-    """Owners keep authority; an arbitrator's authority ends when the gang leaves."""
     if (
         not actor
         or not actor.is_authenticated

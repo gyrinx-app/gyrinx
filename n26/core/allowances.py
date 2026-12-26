@@ -1,5 +1,3 @@
-"""Grant durable fighter-action allowances at recruitment, ranks and battles."""
-
 from django.db import transaction
 
 from n26.core.access import actions_for, rank_table_for
@@ -9,7 +7,6 @@ from n26.core.models import ActionAllowance, CounterValue, LedgerEvent
 
 
 def allowance_hold_reason(allowance):
-    """Explain a held use loaded with ``with_progression_value`` and its table."""
     if not allowance.is_active:
         return f"On hold until this report awards at least {allowance.threshold} XP."
     if allowance.source_kind != ActionAllowance.Source.RANK:
@@ -23,7 +20,6 @@ def allowance_hold_reason(allowance):
 
 
 def require_allowance_available(allowance):
-    """Check current progression at the write boundary, including resumed flows."""
     from n26.core.operations import Refusal
 
     current = (
@@ -44,7 +40,6 @@ def _membership(fighter):
 
 
 def missing_progression_counters(fighter, *, card=None, computed=None):
-    """Counters required by the model's rank actions but never assigned to it."""
     from n26.core.access import rank_tables_for
     from n26.core.models import Assignment
     from n26.library.models import Counter, RankAllowanceRule
@@ -87,7 +82,6 @@ def missing_progression_counters(fighter, *, card=None, computed=None):
 
 
 def track_progression_counter(op, fighter, counter_id):
-    """Explicitly open a missing progression counter at zero, without backfill."""
     from n26.core.action_records import _refuse_unless_owned
     from n26.core.models import Assignment, Miniature
     from n26.core.operations import Refusal
@@ -115,7 +109,6 @@ def track_progression_counter(op, fighter, counter_id):
 
 @transaction.atomic
 def grant_recruitment_allowances(op, fighter):
-    """Grant each effective recruitment allowance once, after hire is complete."""
     if not op.counter_tracking_active:
         return []
     recruitment = _membership(fighter)
@@ -152,7 +145,6 @@ def grant_rank_allowances(
     action_accesses=None,
     table_access=None,
 ):
-    """Grant allowances for strictly crossed thresholds of the current table."""
     if after <= before or not op.counter_tracking_active:
         return []
     fighter = counter_assignment.miniature_root
@@ -183,7 +175,7 @@ def grant_rank_allowances(
         access.action
         for access in accesses
         if access.action.rank_allowance_rule_id
-        and access.action.rank_allowance_rule.counter_id  # ty: ignore[missing-union-attribute]  # id is set only when the rule row exists
+        and access.action.rank_allowance_rule.counter_id  # ty: ignore[missing-union-attribute]
         == counter.pk
     ]
     thresholds = list(
@@ -214,7 +206,6 @@ def grant_rank_allowances(
 
 
 def starting_counter_value(counter_assignment):
-    """Return a trustworthy legacy baseline, or None when none exists."""
     opening = (
         LedgerEvent.objects.filter(
             assignment=counter_assignment,
@@ -234,7 +225,6 @@ def starting_counter_value(counter_assignment):
 
 @transaction.atomic
 def bootstrap_rank_allowances(op, counter_assignment):
-    """Grant unused legacy allowances from a trustworthy starting value."""
     if not op.counter_tracking_active:
         return []
     baseline = starting_counter_value(counter_assignment)
@@ -249,7 +239,6 @@ def bootstrap_rank_allowances(op, counter_assignment):
 
 @transaction.atomic
 def clone_unused_allowances(op, source, clone):
-    """Copy the earned uses that were unused in the source snapshot."""
     if not op.counter_tracking_active:
         return []
     copied = []
@@ -278,7 +267,6 @@ def clone_unused_allowances(op, source, clone):
 
 
 def preview_battle_allowances(report, fighter, xp, *, accesses, rules, existing):
-    """Describe grants and holds without changing earned uses or their history."""
     by_action = {row.action_id: row for row in existing if row.fighter_id == fighter.pk}
     desired = {key: (row.action, row.threshold, row) for key, row in by_action.items()}
     for access in accesses:
@@ -318,7 +306,6 @@ def preview_battle_allowances(report, fighter, xp, *, accesses, rules, existing)
 
 
 def apply_battle_allowances(op, report, changes):
-    """Apply the reviewed grants or holds inside the report's locked operation."""
     for fighter, action, threshold, allowance, active in changes:
         if allowance is None:
             allowance, created = ActionAllowance.objects.get_or_create(

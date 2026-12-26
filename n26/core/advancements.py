@@ -1,5 +1,3 @@
-"""Persist and resolve fighter advancement rolls and skill or power choices."""
-
 from copy import copy
 from dataclasses import dataclass
 from types import SimpleNamespace
@@ -87,7 +85,6 @@ def _validate_draft(op, record, configured):
 
 
 def _correction_result(record, *, lock=False):
-    """Return and validate the completed result being counterfactually removed."""
     if record.state != ActionRecord.State.COMPLETED:
         return None, None
     query = AdvancementSelection.objects
@@ -158,7 +155,6 @@ def _correction_result(record, *, lock=False):
 
 
 def advancement_undo_snapshot(record):
-    """Fingerprint the applied result a confirmed Undo would remove."""
     from n26.library.models import ResolveAdvancement
 
     if (
@@ -212,7 +208,6 @@ def advancement_undo_snapshot(record):
 
 
 def undo_advancement_result(op, record):
-    """Remove an independent result while keeping the flow's rolls and choices."""
     selection, skill = _correction_result(record, lock=True)
     detail = str(selection.intended_pick)
     if skill and skill.skill_assignment_id:
@@ -264,7 +259,6 @@ def _counterfactual_card(record):
 
 
 def _fighter_state(record, additions=()):
-    """JSON target facts that can change advancement availability or effects."""
     from n26.core.render import build_model_card
 
     card, _selection, _skill_selection = _counterfactual_card(record)
@@ -345,8 +339,6 @@ def _skill_offer(pickable, *, record=None, computed=None):
         and selection.skill_assignment_id
         and record.advancement_selection.intended_pick_id == pickable.pk
     ):
-        # A completed result retains the resolution method it recorded,
-        # even after the fighter loses the modifier that required it.
         mode = selection.mode
     elif (
         offer.mode != offer.Mode.RANDOM
@@ -434,7 +426,7 @@ def _listed_skills(
     if owned is None:
         owned = {
             node.assignable.pk
-            for node in card.all_nodes()  # ty: ignore[missing-union-attribute]  # card is loaded whenever owned is None
+            for node in card.all_nodes()  # ty: ignore[missing-union-attribute]
             if node.assignment is not None
             and getattr(node.assignable._meta, "label_lower", "")
             in ("library.skill", "library.power")
@@ -462,8 +454,6 @@ def _listed_skills(
                     .prefetch_related(*USABLE_BY_LISTS)
                 }
             )
-    # A random roll is a D6 within one set, so a skill with no set cannot be
-    # rolled for.
     random = offer.mode == offer.Mode.RANDOM
     return [
         hydrated[thing.pk]
@@ -486,7 +476,6 @@ def _gainable(record, pickable, *, offer, evaluation=None, skills_for=None):
 
 
 def modifier_configuration(row):
-    """Return stable semantic fields for a modifier scope or effect."""
     fields = []
     for field in row._meta.concrete_fields:
         if field.primary_key:
@@ -514,7 +503,6 @@ def modifier_configuration(row):
 
 
 def _roll_table(configured):
-    """Return active members and the semantic table state bound to a roll."""
     from n26.core.browse import picklist_lines
     from n26.library.models import Modifier
     from n26.library.models.modifier import EFFECT_FIELDS, SCOPE_FIELDS
@@ -525,10 +513,10 @@ def _roll_table(configured):
         for related in getattr(scope_model, "CONDITIONS", ()):
             path = f"{scope_field}__{related}"
             condition_paths.append(path)
-            condition_model = scope_model._meta.get_field(related).related_model  # ty: ignore[missing-union-attribute]  # scope fields are relations, so related_model is set
+            condition_model = scope_model._meta.get_field(related).related_model  # ty: ignore[missing-union-attribute]
             condition_paths.extend(
                 f"{path}__{field.name}"
-                for field in condition_model._meta.local_many_to_many  # ty: ignore[missing-union-attribute]  # related_model is set on these relation fields
+                for field in condition_model._meta.local_many_to_many  # ty: ignore[missing-union-attribute]
             )
 
     members = list(
@@ -582,7 +570,6 @@ def _roll_table(configured):
 
 
 def _same_roll_table(stored, current, *, allow_rating_change=False):
-    """Preserve recorded acquisitions through rating-only slot edits."""
     from copy import deepcopy
 
     current = deepcopy(current)
@@ -639,7 +626,6 @@ def record_action_roll(
     decline_promotion=False,
     previous_roll=None,
 ):
-    """Record a 2D6 roll, retaining earlier events when a draft roll is changed."""
     requested_record = record
     record = _validate_draft(op, record, configured)
     promotion = promotion_for(record, configured)
@@ -743,7 +729,6 @@ def record_action_roll(
 
 
 def advancement_effect_text(pickable, index=None, seen=None, *, legacy_card=False):
-    """Describe fixed hidden choices by their effects, not their container slot."""
     from n26.library.prose import Carriage, legacy_card_sentence_for, sentence_for
 
     seen = set() if seen is None else seen
@@ -792,7 +777,6 @@ def advancement_options(record, configured):
 
 
 def _advancement_read(record, configured):
-    """Options and their skill listings from one read of the current fighter."""
     if replaces_roll(record, configured):
         slot = result_slot(record, configured)
         members, _ = _roll_table(SimpleNamespace(slot=slot, slot_id=slot.pk))
@@ -827,8 +811,6 @@ def _advancement_read(record, configured):
     from n26.core.browse import usability_for
     from n26.core.render import build_model_card
 
-    # Stat previews mutate card nodes; choice eligibility stays on the
-    # fighter as they are before any proposed result.
     fighter = usability_for(computed)
 
     evaluation = (
@@ -962,7 +944,6 @@ def _skill_access(record, configured, pickable_id):
 
 
 def recorded_skill(record, configured, pickable_id, *, offer=None):
-    """Return the immutable random result only when it belongs to this choice."""
     result = recorded_skill_result(record, configured, pickable_id, offer=offer)
     return result[0] if result else None
 
@@ -1049,12 +1030,6 @@ def _matching_attempts(selection, pickable_id, category, access):
 
 
 def _carried_attempt(selection, pickable_id, category, access):
-    """The earlier attempt whose die the next roll for this set reuses.
-
-    Switching to another random result or skill set after a roll keeps that
-    die. A fresh D6 is rolled only for the set and result rolled last, or for
-    one that already has its own attempts.
-    """
     if not selection.random_attempts:
         return None
     if _matching_attempts(selection, pickable_id, category, access):
@@ -1065,7 +1040,6 @@ def _carried_attempt(selection, pickable_id, category, access):
 
 
 def carried_skill_rolls(record, configured, pickable_id, groups):
-    """Map each skill set's key to the D6 its next roll reuses, if any."""
     selection = getattr(record, "skill_selection", None)
     if selection is None or not selection.random_attempts:
         return {}
@@ -1097,8 +1071,6 @@ def _skill_roll_table(offer, category):
 def _short_power_table(results):
     from n26.library.models import Power
 
-    # A short family must cover 1 through its last numbered power. Gaps
-    # within that sequence may be missing content, rather than empty faces.
     return (
         0 < len(results) < 6
         and set(results) == set(range(1, len(results) + 1))
@@ -1185,8 +1157,6 @@ def record_skill_roll(
     results = _skill_roll_table(offer, category)
     reroll_empty = carried is None and rolled is None and _short_power_table(results)
     attempts = []
-    # Bound a single request even if its dice source keeps returning empty
-    # faces. Every draw remains saved, so another request can continue.
     for _ in range(100 if reroll_empty else 1):
         if carried is not None:
             event_id, result = carried["event_id"], carried["roll"]

@@ -1,11 +1,3 @@
-"""Browse curated and selector-derived collections through one display structure.
-
-Both produce taxonomy groups of priced lines. Resolve prices through
-``n26.library.models.collection.price_of`` so entry and selector paths
-share the same pricing rules. Group by each assignable's home category
-in taxonomy order, placing uncategorised items last without a heading.
-"""
-
 from dataclasses import dataclass, field
 
 from n26.core.notes import WARNING, Note
@@ -15,61 +7,19 @@ from n26.library.models import Optioned, price_of
 
 @dataclass(frozen=True)
 class Terms:
-    """The terms a collection is bought on. Usage, never content.
-
-    Charging is not a concern of a collection — a collection declares
-    contents and prices, and the code that handles a purchase decides how it
-    is charged. The same list can be browsed as a plain list (everything
-    visible, nothing spends Trade Points) or as a trading trip (TP
-    charged, Exclusive items withheld — "E" means equipment list
-    only, in both editions).
-
-    This is also where per-trip mechanics will live: the Nomad post's
-    scavenge availability is a fact about *today's visit*, not about the
-    collection, so a future field here ("purchasable when availability
-    ≥ X") filters the day's listing per session. The TP budget itself — minted or
-    granted, pooled or per-fighter, temporary or standing — is the
-    session's, not the terms': see design/collections.md.
-    """
-
     charges_trade_points: bool = False
     shows_exclusive: bool = True
 
 
-#: Browsing a list: everything the author put there, nothing charges TP.
 EQUIPMENT_LIST = Terms()
-#: Trading terms spend Trade Points and exclude Exclusive items,
-#: regardless of the collection's name.
 TRADING_POST = Terms(charges_trade_points=True, shows_exclusive=False)
 
 
 def prints_trade_points(terms, in_trade_points):
-    """Whether the browse displays Trade Point values alongside its prices.
-
-    Display them when the collection deals in Trade Points or the caller's
-    terms count them against an allowance.
-    """
     return in_trade_points or terms.charges_trade_points
 
 
 def terms_for(collection):
-    """The terms a buying screen browses this collection on.
-
-    Charging stays the flow's decision — a collection never asks to be
-    paid in one currency or another — and this is the buying screens
-    making it, from the one fact that settles it: a collection whose
-    membership is *having a Trade Point price* is somewhere you spend
-    Trade Points, whatever it was called. A list an author wrote out by
-    hand prices in credits and is browsed as a list.
-
-    Read off the definition rather than the name, so a pack's own
-    TP-swept post charges like the standard one and a list called
-    "Trading Post" does not.
-
-    ``browse`` reaches the same answer for free — it has the selectors in
-    hand already — so this is for a caller that wants the terms
-    themselves rather than a listing.
-    """
     return _on_its_own_terms(
         collection.selectors.filter(with_trade_point_price=True).exists()
     )
@@ -81,20 +31,6 @@ def _on_its_own_terms(deals_in_trade_points):
 
 @dataclass(frozen=True)
 class OfferedOption:
-    """One alternative a line offers the buyer — a mount's plasma guns.
-
-    ``surcharge`` is what taking this adds to the line's own price, which
-    is not the same as the set's stored price: the quoted price already
-    includes whatever a pick-one set takes unasked, so the number worth
-    printing beside an option is the distance from there. Taking the head
-    of a pick-one set therefore adds nothing, and a swap adds the
-    difference. It may be negative, where the alternative is the cheaper
-    one.
-
-    ``default_set`` is what materialises if this is taken — the thing
-    ``Operation.buy`` is handed as ``option=``.
-    """
-
     name: str
     surcharge: int
     is_default: bool
@@ -104,57 +40,28 @@ class OfferedOption:
 
 @dataclass(frozen=True)
 class Listed:
-    """A pickable with the label used by its offering picklist.
-
-    Only the picker uses this label. The selection stores the underlying
-    pickable, which other surfaces display under its own name.
-    """
-
     thing: object
     name: str
-    #: Displayed roll band, such as 51 or 21-26; empty for ordinary lists.
     band: str = ""
 
 
 @dataclass(frozen=True)
 class OfferedGroup:
-    """Alternatives requiring one, any, or at most one selection.
-
-    ``choose`` is one, any, or one-or-none. Mark the default only for
-    one-of groups. Internal set names are omitted from player-facing groups.
-    """
-
     choose: str
     options: tuple = ()
 
 
 @dataclass(frozen=True)
 class PricedLine:
-    """One line of a collection's listing: the item, and its price *here*.
-
-    A line is a complete purchase — ``Operation.buy`` takes one whole, so
-    nothing is disassembled and reassembled when the purchase is made.
-    """
-
     thing: object
     credits: int
     trade_points: int
     is_exclusive: bool
-    #: The entry that priced this line. None on a derived collection:
-    #: reference prices, no entry anywhere.
     entry: object = None
-    #: Purchase terms recorded on the line, independent of its source collection.
     charges_trade_points: bool = False
-    #: Display policy for Trade Points and their Exclusive marker. Retain
-    #: the actual item values even when these columns are hidden.
     shows_trade_points: bool = False
-    #: Informational notes, including use restrictions. Empty before examination;
-    #: see n26.core.notes.
     notes: tuple = ()
-    #: Nested PricedLines for ammunition and firing modes bought onto this
-    #: weapon's assignment.
     parts: tuple = ()
-    #: Actionable purchase option groups, excluding mandatory single-option groups.
     choices: tuple = ()
 
     @property
@@ -164,24 +71,18 @@ class PricedLine:
 
 @dataclass
 class CategoryGroup:
-    """One category heading and its lines."""
-
     name: str
     lines: list[PricedLine] = field(default_factory=list)
 
 
 @dataclass
 class SectionGroup:
-    """One section heading and its categories."""
-
     name: str
     categories: list[CategoryGroup] = field(default_factory=list)
 
 
 @dataclass
 class CollectionView:
-    """A whole browsable surface, ready to draw."""
-
     name: str
     sections: list[SectionGroup] = field(default_factory=list)
 
@@ -192,24 +93,6 @@ class CollectionView:
 
 
 def browse(collection, terms=None, *, include_staged=False):
-    """Combine a collection's selector results and explicit entries into priced lines.
-
-    Explicit entries override selectors for the same item. Selector results
-    use reference prices. ``terms`` supplies purchasing rules on every line;
-    without it, use ``terms_for`` from the collection definition.
-
-    Apply sweep eligibility from those terms, while preserving explicit curated
-    entries. Include only ammunition listed by entries or matched by selectors.
-    Group ammunition beneath its listed weapon at the listing's own price.
-
-    Display Trade Point values when the collection deals in them or terms
-    count them. Keep original values on lines even when the display omits them.
-    Exclude staged items, entries and ammunition unless ``include_staged`` permits.
-    Held content is displayed elsewhere without this discovery filter.
-
-    Query count depends on the collection definition, including one query per
-    selector, rather than the number of listed items.
-    """
     from n26.library.models import CollectionEntry
     from n26.library.models.assignable import (
         OPTION_OFFER_PATHS,
@@ -220,7 +103,6 @@ def browse(collection, terms=None, *, include_staged=False):
 
     lines = {}
     selectors = list(collection.selectors.select_related("of_kind"))
-    # Determine purchasing terms from the definition, independent of its name.
     in_trade_points = any(selector.with_trade_point_price for selector in selectors)
     if terms is None:
         terms = _on_its_own_terms(in_trade_points)
@@ -245,14 +127,11 @@ def browse(collection, terms=None, *, include_staged=False):
                 ),
             )
 
-    # Narrow prefetches avoid wide-join planning overhead and skip absent kinds.
     entries = list(
         collection.entries.prefetch_related(
             *ENTRY_ASSIGNABLE_FIELDS,
             *(f"{name}__category__section" for name in ENTRY_ASSIGNABLE_FIELDS),
-            # Preload included sets to price packages without querying per listing.
             *(f"{name}__built_ins" for name in ENTRY_ASSIGNABLE_FIELDS),
-            # Discover and preload restriction relations for every kind using the mixin.
             *(
                 f"{name}__{listed}"
                 for name in ENTRY_ASSIGNABLE_FIELDS
@@ -263,7 +142,6 @@ def browse(collection, terms=None, *, include_staged=False):
                 )
                 for listed in USABLE_BY_LISTS
             ),
-            # Batch option discovery across all kinds to keep listing query counts fixed.
             *(
                 f"{name}__{path}"
                 for name in ENTRY_ASSIGNABLE_FIELDS
@@ -274,7 +152,6 @@ def browse(collection, terms=None, *, include_staged=False):
                 )
                 for path in OPTION_OFFER_PATHS
             ),
-            # Preload entry-specific restrictions separately from item-wide restrictions.
             *USABLE_BY_LISTS,
         )
     )
@@ -285,7 +162,6 @@ def browse(collection, terms=None, *, include_staged=False):
         if entry.pk in housed:
             continue
         thing = entry.assignable
-        # Exclude archived content for everyone and staged content without permission.
         if entry.archived or thing.archived:
             continue
         if not include_staged and (entry.staged or thing.staged):
@@ -315,34 +191,6 @@ def browse(collection, terms=None, *, include_staged=False):
 
 
 def all_gear(name, terms=EQUIPMENT_LIST, *, for_use_notes=False, include_staged=False):
-    """Everything in the library a list could sell, browsed as one surface.
-
-    Not a collection: nobody authored it and no gang holds it. The kinds
-    are the gear ones a collection may hold, asked by family the way
-    ``Collection.containing`` asks it, so a new sort of gear appears here
-    the day it exists.
-
-    Weapon profiles are not among them. A profile names one particular
-    weapon and is bought onto it, so each gun's paid profiles ride under
-    it as parts — the shape a trading post's sweep prints — and a profile
-    with no gun above it would be a purchase with nowhere to land.
-
-    What a discovery surface offers: the standard pack's content,
-    unarchived and live, the same question a picker asks — with
-    ``include_staged`` saying whether this reader is shown what authors
-    have not yet put live. ``for_use_notes`` loads
-    the use lists of every kind that carries them, so a fighter's screen
-    can note this view (``with_use_notes``) for no query per line — the
-    same prefetch a sweep makes. Off, the lists are not loaded: the stash
-    is not a fighter, and noting nothing is not worth a query per kind.
-
-    Every line is priced at reference. A buying screen prices it again
-    from the lists its buyer holds (:func:`priced_from`), so the library
-    itself never asks who is looking.
-
-    A fixed number of queries, one per kind plus its prefetches, however
-    much the library holds.
-    """
     from django.db.models import Prefetch
 
     from n26.library.models.assignable import (
@@ -359,15 +207,11 @@ def all_gear(name, terms=EQUIPMENT_LIST, *, for_use_notes=False, include_staged=
         paid_profiles,
     )
 
-    # The library is nobody's collection, so it deals in Trade Points only
-    # where the browse itself counts them.
     shows = prints_trade_points(terms, False)
     lines = []
     for model in entryable_kinds().values():
         if model.family != Family.GEAR or issubclass(model, WeaponProfile):
             continue
-        # built_ins because pricing composes the set's own price in, and
-        # category__section because every line is filed under its home.
         found = model.objects.selectable(include_staged=include_staged).select_related(
             "category__section", "built_ins"
         )
@@ -408,24 +252,6 @@ def all_gear(name, terms=EQUIPMENT_LIST, *, for_use_notes=False, include_staged=
 
 
 def priced_from(view, listings):
-    """The same view, each line priced as the first listing offering the
-    item prices it.
-
-    A library line is a reference price and nothing more. A buyer buys
-    from the lists they hold, and those are what the price should come
-    from: their own list's line where it offers the item, at that list's
-    price and on its terms; the Trading Post's line where only the post
-    does, so its Trade Point figure is shown and charged; and the
-    library's own line where nothing held offers it. ``listings`` are
-    browsed views in order of precedence, the buyer's own lists before
-    the post — the same order their tabs stand in.
-
-    The listing's line is taken whole — entry, terms, parts and all —
-    because that is the purchase the listing would make, and a line
-    bought here must be the line bought there. Sectioning stays the
-    library's: the same thing sits in the same category whichever list
-    priced it.
-    """
     offered = {}
     for listing in reversed(listings):
         for line in listing.all_lines():
@@ -447,11 +273,6 @@ def priced_from(view, listings):
 
 
 def offered_choices(thing):
-    """Return actionable option groups shared by purchase controls and validation.
-
-    Use the same prefetched ``grouped_offers`` as hiring. Omit one-of groups
-    with a single mandatory option because they require no player selection.
-    """
     if not isinstance(thing, Optioned):
         return ()
     groups = []
@@ -460,8 +281,6 @@ def offered_choices(thing):
         one_of = choose == "one"
         if one_of and len(offered) < 2:
             continue
-        # The default one-of option is already priced; surcharges measure the
-        # difference from that option.
         included = offered[0].price if one_of else 0
         groups.append(
             OfferedGroup(
@@ -482,11 +301,6 @@ def offered_choices(thing):
 
 
 def _ammo_by_weapon(entries):
-    """Group named profile entries beneath their weapon when that weapon is listed.
-
-    Keep a standalone line when its weapon is absent. Unnamed profiles form
-    the weapon's own line and are never grouped as optional ammunition.
-    """
     weapons = {entry.weapon_id for entry in entries if entry.weapon_id is not None}
     filed = {}
     for entry in entries:
@@ -499,11 +313,6 @@ def _ammo_by_weapon(entries):
 
 
 def _entry_parts(entries, terms, shows_trade_points, *, include_staged=False):
-    """Price a curated weapon's ammunition through the list's own entries.
-
-    Entry prices apply even to profiles free at reference. Exclude staged
-    profiles or entries unless the viewer is permitted staged content.
-    """
     parts = []
     for entry in entries:
         if entry.archived or entry.weapon_profile.archived:
@@ -526,14 +335,6 @@ def _entry_parts(entries, terms, shows_trade_points, *, include_staged=False):
 
 
 def _swept_parts(thing, terms, shows_trade_points):
-    """The nested lines a swept thing carries — a weapon's paid ammo and
-    firing modes, prefetched to ``tradeable_profiles`` by the sweep that
-    found it, so a whole listing's parts cost one query. Things without
-    the prefetch simply have no parts.
-
-    A sweep's rule applies to ammo as it does to guns: what the criteria
-    caught is what is on the listing.
-    """
     parts = []
     for part in getattr(thing, "tradeable_profiles", ()):
         price = price_of(part)
@@ -555,19 +356,6 @@ def _key(thing):
 
 
 def placements_for(computed, collection):
-    """Where each category sits for this fighter, on this collection's
-    listing, folded from their card.
-
-    ``{category: CategoryPlacement}`` — placements are **scoped**: a
-    placement aims at a collection section, and collection sections belong
-    to a collection, so a placement into some other collection's schema simply
-    does not apply here. When two carriers place the same category, the
-    **lowest section position wins** (a Psy-Gheist profile placing powers
-    under Primary at 0 beats the Wyrd subtype's Secondary at 1) —
-    ordering, the same conflict rule as everywhere else, with the numbers
-    agreed once in the collection's schema. There is no access table:
-    this is read off the card like everything else.
-    """
     placements = {}
     for placement in computed.placements:
         if placement.section.collection_id != collection.pk:
@@ -579,25 +367,11 @@ def placements_for(computed, collection):
 
 
 def usability_for(computed):
-    """The fighter as selector food, for use-restrictions.
-
-    **Computed facts, as adapter policy** — the card's printed subtypes
-    *plus* what modifiers granted, so a wargear that grants Walker makes
-    walker-only skills usable, the same transitivity as everything else
-    read off the card. This runs after ``compute``, so it can afford to;
-    the scope adapter (``Card.model_matchable``) runs during it and
-    deliberately cannot. One engine, two documented fact policies.
-    """
     granted = [contribution.thing for contribution in computed.subtypes]
     return computed.card.model_matchable().also(*granted)
 
 
 def _use_note(restricted, fighter, about, said):
-    """Return a use-restriction note when this model fails the item's or entry's lists.
-
-    ``said`` distinguishes those sources in the text. Attach the note to the
-    item in both cases.
-    """
     check = getattr(restricted, "is_usable_by", None)
     if check is None or check(fighter):
         return None
@@ -609,25 +383,6 @@ def _use_note(restricted, fighter, about, said):
 
 
 def with_use_notes(view, fighter):
-    """The same view, with a note on every line this fighter can't use.
-
-    Two restrictions can stand over one line, and a fighter must satisfy
-    both. "(Fighter Or Walker Only)" is the item's own data
-    (``UsableBy``), true of it wherever it is listed. "(Forge-born
-    only)" beside one line of one gang's list is the *entry's*, true of
-    this offer alone — so a line priced by an entry is asked both
-    questions and can draw a note for each. A swept line has no entry
-    and is only ever asked the item's.
-
-    Each answer is written as a :class:`n26.notes.Note` pointing at the
-    item — identity, so nothing downstream ever matches on text. Nothing
-    is removed: an unusable skill stays in the listing, noted, because we
-    inform, never police. Unrestricted things get no note.
-
-    View in, view out: composes with ``regrouped_by_placement`` and
-    ``narrow`` — the roll-12 pick ("any set, if your Type/Subtype may
-    use it") is ``narrow(noted, without_warnings=True)``.
-    """
     import dataclasses
 
     def noted_line(line):
@@ -644,7 +399,6 @@ def with_use_notes(view, fighter):
             )
             if note is not None
         ]
-        # Apply item and entry restriction checks to nested ammunition too.
         parts = tuple(noted_line(part) for part in line.parts)
         if not found and parts == line.parts:
             return line
@@ -661,35 +415,12 @@ def with_use_notes(view, fighter):
 
 
 def regrouped_by_placement(view, placements, fallback=None, name=None):
-    """The same view, resectioned by where this fighter's placements
-    put each category.
-
-    A category is fundamental — Agility is Agility for everyone — but its
-    *section* is dynamic: whatever the fighter's placements say
-    ("Primary", "Secondary", or any section content invents), falling
-    back for anything unplaced. ``fallback`` is the collection's own
-    default section (``collection.default_section()``) — part of its
-    schema, so its name and position are content too; a code-level
-    "Other", last, is only the safety net for collections that never
-    declared one. Section names live in content, not here, and this
-    regrouping is computed per fighter and never stored.
-
-    Sections order by their placements' positions, fallback last;
-    categories keep taxonomy order within them. Same shape in, same shape
-    out: anything that draws a collection draws this, and
-    ``narrow(view, sections=["Primary"])`` is literally the advancement
-    table's "select a Primary skill".
-
-    The fallback keeps everything unplaced — Inherent, unrevealed power
-    families, other gangs' sets. We inform, not police: a surface may
-    collapse it, but the data never hides it.
-    """
     if fallback is not None:
         unplaced_name, unplaced_order = fallback.name, fallback.position
     else:
         unplaced_name, unplaced_order = "Other", float("inf")
 
-    sections = {}  # section name -> (order, {home category -> lines})
+    sections = {}
     for section in view.sections:
         for category in section.categories:
             for line in category.lines:
@@ -726,16 +457,10 @@ def regrouped_by_placement(view, placements, fallback=None, name=None):
 
 
 def picklist_lines(picklist, *, include_staged=False):
-    """Return non-archived picklist lines with non-archived pickables.
-
-    Exclude staged lines or pickables unless permitted. Picker and roll panels
-    share this discovery rule.
-    """
     return picklist.available_members(include_staged=include_staged)
 
 
 def _offer_catalogue(cache, key, read):
-    """Reuse catalogue facts within one caller's read, before offer filtering."""
     if cache is None:
         return read()
     if key not in cache:
@@ -746,23 +471,9 @@ def _offer_catalogue(cache, key, read):
 def offered_by(
     slot, computed, terms=EQUIPMENT_LIST, *, include_staged=False, _catalogues=None
 ):
-    """Build this fighter's displayed options for a choice without enforcing access.
-
-    Tier-narrowed choices reuse their collection and the fighter's category
-    placements. Unrestricted choices list the full kind. Skill offers may
-    include powers when explicitly allowed and placed in their power collection.
-
-    Slot choices use their picklist's labels and order, without prices.
-    ``Operation.choose`` validates the kind while allowing off-list choices.
-    Exclude staged options unless ``include_staged`` permits them.
-
-    ``_catalogues`` caches one fighter's unfiltered catalogue and default section
-    within a read. Give each offer fresh containers for its narrowed placements.
-    """
     if slot.slot is not None:
         members = picklist_lines(slot.slot.picklist, include_staged=include_staged)
         if slot.slot.picklist.dice:
-            # Order table options by roll band, placing unbanded options last.
             from django.db.models import F
 
             members = members.order_by(
@@ -800,7 +511,6 @@ def offered_by(
                 if isinstance(line.thing, Power) and line.thing.category in placements
             ]
             return [*skills, *powers]
-        # Discovery excludes archived content and staged content without permission.
         found = offer.choosables().unarchived()
         return found if include_staged else found.live()
 
@@ -842,13 +552,6 @@ def offered_by(
 
 
 def with_fit_notes(view, weapon):
-    """The same view, noted for fitting one particular weapon.
-
-    Browsing accessories *for* a lasgun marks what will not fit it —
-    "(Las Weapons Only)" as a note pointing at the item, same channel
-    and same default-open rule as the fighter restrictions. Nothing is
-    removed; the owner may bolt anything to anything.
-    """
     import dataclasses
 
     noted = CollectionView(name=view.name)
@@ -886,42 +589,6 @@ def narrow(
     exclude_categories=(),
     name=None,
 ):
-    """A custom view of a collection: the same sections, fewer things in them.
-
-    Narrowing takes a ``CollectionView`` and returns one, so anything that
-    draws a collection draws a filtered collection with no extra work —
-    a search box and a whole equipment list are the same screen.
-
-    ``credits`` and ``trade_points`` are inclusive ``(low, high)`` bounds;
-    ``None`` at either end leaves it open, and either argument may be
-    omitted entirely. ``categories`` and ``sections`` name what to keep.
-
-    ``exclude_categories`` names categories to hide.
-
-    Categories are matched as **objects, not names**: a category name is
-    only unique within its section (the rulebook has Primitive Weapons
-    under both Ranged and Close Combat), so matching by name would
-    silently pick up both.
-
-    ``kinds`` is a class or a tuple of them, keeping only lines whose
-    thing is one. A collection holds whatever it lists — one sweep of
-    skills and another of powers file into the same tiers — so a surface
-    that can only deal in one kind says which.
-
-    Filtering by ``trade_points`` drops Exclusive items — "E" is not a
-    number and sits in no numeric range. Ask for them with
-    ``include_exclusive`` where the range is not the point.
-
-    ``without_warnings`` drops lines carrying warning-or-louder notes —
-    the roll-12 pick over a use-noted view. The notes must have been
-    written first (``with_use_notes``); an unexamined view has none.
-
-    The sectioning that came in is the sectioning that goes out. That matters
-    for a view already resectioned by a fighter's placements: narrowing
-    it to ``sections=["Primary"]`` must keep *their* Primary, and
-    re-deriving headings from the taxonomy would quietly hand back
-    "Skills" instead. Empty categories and sections fall away.
-    """
     hidden_categories = set(exclude_categories)
     wanted_categories = _as_set(categories)
     wanted_sections = _as_set(sections)
@@ -938,8 +605,6 @@ def narrow(
             if not include_exclusive or trade_points is not None:
                 return False
         elif line.trade_points is None:
-            # Not offered at the Trading Post: no number, so it sits in
-            # no numeric range — same rule as Exclusive.
             if trade_points is not None:
                 return False
         elif not _within(line.trade_points, trade_points):
@@ -967,7 +632,6 @@ def narrow(
 
 
 def _as_set(value):
-    """None means "no filter"; a single thing means a set of one."""
     if value is None:
         return None
     if isinstance(value, str) or not hasattr(value, "__iter__"):
@@ -985,18 +649,7 @@ def _within(value, bounds):
 
 
 def _sectioned(name, categorised_lines):
-    """A collection's ``(category, line)`` pairs as a browsable surface.
-
-    The grouping itself is the taxonomy's, shared with every other
-    surface that files rows under headings; only the containers and the
-    order lines take within a category are this one's own. A section the
-    content left homeless keeps an empty heading here — a browse says
-    what the content says, and naming it belongs to whatever draws it.
-    """
-
     def item_order(line):
-        # Within a category, the item's own position rules — a skill's D6
-        # number in its set — with name as the tiebreak.
         return (getattr(line.thing, "position", 0), line.name)
 
     return CollectionView(

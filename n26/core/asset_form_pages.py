@@ -1,5 +1,3 @@
-"""Display props for campaign asset forms and the gang chooser."""
-
 from uuid import uuid4
 
 from django.middleware.csrf import get_token
@@ -16,7 +14,6 @@ def _crumb(label, href=""):
 
 
 def _trail(campaign, current):
-    # A campaign can be saved with no arbitrator. The trail then has no person.
     owner = (
         {"label": "", "person": page_owner(campaign.owner)}
         if campaign.owner_id
@@ -174,12 +171,10 @@ def asset_gang_page(
     action,
     dialog,
 ):
-    """The gangs a held or unclaimed asset can move to."""
     chosen = str(form["membership"].value() or "")
     gangs = []
     for membership in memberships:
         gang = membership.gang
-        # A gang can be saved with no owner. The card still names its type.
         username = gang.owner.username if gang.owner_id else ""
         gangs.append(
             {

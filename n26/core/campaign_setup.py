@@ -1,5 +1,3 @@
-"""Campaign setup guidance derived from the dashboard's already-loaded facts."""
-
 from django.urls import reverse
 from django.utils.html import strip_tags
 

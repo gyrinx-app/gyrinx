@@ -1,8 +1,4 @@
-"""Permission shared by campaign recording pages and their operations."""
-
-
 def may_record_campaign(campaign, user):
-    """The arbitrator and accepted players may record battles and dice rolls."""
     from n26.core.models import CampaignParticipant
 
     if user is None or not user.is_authenticated or campaign.archived:
@@ -16,9 +12,6 @@ def may_record_campaign(campaign, user):
 
 
 def recording_campaigns(user):
-    """The campaigns this reader may record in, by name: the ones they
-    arbitrate and the ones they have accepted a place in, not archived.
-    The same rule as ``may_record_campaign``, for a list to choose from."""
     from django.db.models import Q
 
     from n26.core.models import Campaign, CampaignParticipant
@@ -40,12 +33,6 @@ def recording_campaigns(user):
 
 
 def may_record_outcome(battle, user):
-    """Whether this reader may record a battle's outcome on its own page.
-
-    The arbitrator may, and so may an accepted player whose gang fought
-    it, while no outcome is recorded. Changing an outcome once recorded,
-    and everything else about a battle, stays with the arbitrator.
-    """
     from n26.core.models import Battle
 
     if battle.archived or battle.result != Battle.Result.NOT_RECORDED:
@@ -58,13 +45,6 @@ def may_record_outcome(battle, user):
 
 
 def may_change_battle_scenario(battle, user, today=None):
-    """Whether this reader may change a battle's generated scenario.
-
-    The arbitrator may while the battle is not archived. An accepted
-    player whose gang is in the battle may too, up to and including the
-    battle's date and until an outcome is recorded, so the players can
-    set the scenario before they play.
-    """
     from django.utils import timezone
 
     from n26.core.models import Battle
@@ -81,7 +61,6 @@ def may_change_battle_scenario(battle, user, today=None):
 
 
 def scenario_battles(user, campaigns, today=None):
-    """List the battles that pass may_change_battle_scenario in recording_campaigns."""
     from django.db.models import Q
     from django.utils import timezone
 

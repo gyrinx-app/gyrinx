@@ -1,14 +1,3 @@
-"""Inspect player data without bypassing operation-managed writes.
-
-Assignments, ledger entries, events and stash records are read-only.
-Gang and model totals are also read-only because operations recompute them.
-Superusers may delete individual objects through Django's cascade preview;
-changelists offer no batch deletion.
-
-Display preferences remain editable. Assignment selections use the application's
-card and print screens, which provide the context for selecting equipment.
-"""
-
 from django.contrib import admin
 
 from n26.core.models import (
@@ -32,20 +21,14 @@ from n26.core.models.assignment import ASSIGNABLE_FIELDS
 
 
 class OneAtATime:
-    """Disable changelist batch deletion in favour of each object's cascade preview."""
-
     def get_actions(self, request):
-        # Only combined with ModelAdmin. Django still accepts this request-only
-        # signature and warns that action_location should be added.
-        actions = super().get_actions(request)  # ty: ignore[missing-attribute]  # mixin; only combined with ModelAdmin
+        actions = super().get_actions(request)  # ty: ignore[missing-attribute]
         actions.pop("delete_selected", None)
         return actions
 
 
 @admin.register(CampaignScheduleTemplate)
-class CampaignScheduleTemplateAdmin(OneAtATime, admin.ModelAdmin):  # ty: ignore[incompatible-method-override]  # request-only get_actions; Django falls back when action_location is passed
-    """Authors maintain starting definitions without changing campaign copies."""
-
+class CampaignScheduleTemplateAdmin(OneAtATime, admin.ModelAdmin):  # ty: ignore[incompatible-method-override]
     list_display = ["name", "modified"]
     search_fields = ["name"]
     fields = ["name", "definition"]
@@ -78,17 +61,7 @@ class CampaignScheduleTemplateAdmin(OneAtATime, admin.ModelAdmin):  # ty: ignore
             super().save_model(request, obj, form, change)
 
 
-class ReadOnlyAdmin(OneAtATime, admin.ModelAdmin):  # ty: ignore[incompatible-method-override]  # request-only get_actions; Django falls back when action_location is passed
-    """Permit inspection and superuser deletion while refusing creation and edits.
-
-    Operation-managed creation requires assignments, ledger entries, events and
-    recomputed totals together. Deleting part of a gang may invalidate totals.
-    Reconciliation checks entries and cached totals; deleting journal-only events
-    can lose history without check_gang reporting a discrepancy.
-
-    Deleting a gang cascades through memberships to roster models.
-    """
-
+class ReadOnlyAdmin(OneAtATime, admin.ModelAdmin):  # ty: ignore[incompatible-method-override]
     def has_add_permission(self, request):
         return False
 
@@ -100,7 +73,7 @@ class ReadOnlyAdmin(OneAtATime, admin.ModelAdmin):  # ty: ignore[incompatible-me
 
 
 @admin.register(Gang)
-class GangAdmin(OneAtATime, admin.ModelAdmin):  # ty: ignore[incompatible-method-override]  # request-only get_actions; Django falls back when action_location is passed
+class GangAdmin(OneAtATime, admin.ModelAdmin):  # ty: ignore[incompatible-method-override]
     list_display = [
         "name",
         "gang_type",
@@ -116,8 +89,6 @@ class GangAdmin(OneAtATime, admin.ModelAdmin):  # ty: ignore[incompatible-method
     autocomplete_fields = ["owner"]
     date_hierarchy = "created"
     ordering = ["-created"]
-    # Keep cached totals read-only. Show founding as read-only rather than
-    # rendering every assignment as a dropdown option.
     readonly_fields = [
         "rating",
         "credits",
@@ -130,7 +101,6 @@ class GangAdmin(OneAtATime, admin.ModelAdmin):  # ty: ignore[incompatible-method
 
     @admin.display(description="Sheet")
     def sheet(self, gang):
-        """Link to the gang's public roster."""
         from django.utils.html import format_html
 
         return format_html(
@@ -139,10 +109,6 @@ class GangAdmin(OneAtATime, admin.ModelAdmin):  # ty: ignore[incompatible-method
 
     @admin.action(description="Archive selected gangs")
     def archive_gangs(self, request, queryset):
-        """Archive each selected gang through its lifecycle method.
-
-        Individual calls preserve archive timestamps and related lifecycle handling.
-        """
         done = 0
         for gang in queryset.exclude(archived=True):
             gang.archive()
@@ -151,7 +117,6 @@ class GangAdmin(OneAtATime, admin.ModelAdmin):  # ty: ignore[incompatible-method
 
     @admin.action(description="Unarchive selected gangs")
     def unarchive_gangs(self, request, queryset):
-        """Restore visibility for archived gangs."""
         done = 0
         for gang in queryset.filter(archived=True):
             gang.unarchive()
@@ -167,8 +132,6 @@ class MiniatureAdmin(admin.ModelAdmin):
     readonly_fields = ["rating", "membership", "created", "modified"]
 
     def get_queryset(self, request):
-        # `gang` is derived through the membership assignment; without the
-        # join the changelist pays a query per row to print it.
         return super().get_queryset(request).select_related("membership__gang", "owner")
 
 
@@ -187,13 +150,10 @@ class AssignmentAdmin(ReadOnlyAdmin):
 
     @admin.display(description="Reason")
     def reason(self, assignment):
-        # Display acquisition reason from the joined ledger entry.
         entry = getattr(assignment, "ledger_entry", None)
         return entry.reason if entry else ""
 
     def get_queryset(self, request):
-        # Preload assignable and host relations used by __str__ to avoid queries
-        # per changelist entry.
         return (
             super()
             .get_queryset(request)
@@ -271,7 +231,6 @@ class AssignmentSetAdmin(admin.ModelAdmin):
     search_fields = ["name", "miniature__name"]
     autocomplete_fields = ["miniature"]
     list_select_related = ["miniature"]
-    # Edit equipment selection through the card, which provides item context.
     exclude = ["assignments"]
 
 
@@ -280,7 +239,6 @@ class StatOverrideAdmin(admin.ModelAdmin):
     list_display = ["miniature", "statline_type_stat", "value"]
     search_fields = ["miniature__name", "statline_type_stat__stat__full_name"]
     autocomplete_fields = ["miniature"]
-    # Preload stat and statline type for each cell's display label.
     list_select_related = [
         "miniature",
         "statline_type_stat__stat",
@@ -302,21 +260,16 @@ class PrintConfigAdmin(admin.ModelAdmin):
     search_fields = ["name", "gang__name"]
     autocomplete_fields = ["gang"]
     list_select_related = ["gang"]
-    # As on AssignmentSet: the ticking happens on the print setup screen.
     exclude = ["miniatures", "assignments"]
 
 
 @admin.register(Campaign)
-class CampaignAdmin(OneAtATime, admin.ModelAdmin):  # ty: ignore[incompatible-method-override]  # request-only get_actions; Django falls back when action_location is passed
-    """Edit campaign metadata while its founding type, pack and additions remain read-only."""
-
+class CampaignAdmin(OneAtATime, admin.ModelAdmin):  # ty: ignore[incompatible-method-override]
     list_display = ["name", "owner", "campaign_type", "budget", "archived"]
     list_filter = ["archived", "campaign_type"]
     search_fields = ["name", "owner__username"]
     autocomplete_fields = ["owner"]
     list_select_related = ["owner", "campaign_type"]
-    # Founding creates the type, pack and additions together; admin cannot
-    # create an incomplete campaign.
     readonly_fields = ["campaign_type", "pack", "additions"]
 
     def has_add_permission(self, request):
@@ -325,8 +278,6 @@ class CampaignAdmin(OneAtATime, admin.ModelAdmin):  # ty: ignore[incompatible-me
 
 @admin.register(CampaignEvent)
 class CampaignEventAdmin(ReadOnlyAdmin):
-    """Keep append-only campaign events read-only."""
-
     list_display = ["kind", "campaign", "actor", "note", "created"]
     list_filter = ["kind"]
     search_fields = ["campaign__name", "note"]
@@ -335,8 +286,6 @@ class CampaignEventAdmin(ReadOnlyAdmin):
 
 @admin.register(CampaignMembership)
 class CampaignMembershipAdmin(ReadOnlyAdmin):
-    """Keep memberships read-only so joins and departures retain matching events."""
-
     list_display = ["gang", "campaign", "created", "left"]
     list_filter = ["campaign"]
     search_fields = ["campaign__name", "gang__name"]
@@ -346,15 +295,10 @@ class CampaignMembershipAdmin(ReadOnlyAdmin):
 
 @admin.register(Battle)
 class BattleAdmin(ReadOnlyAdmin):
-    """Keep battles read-only so their campaign events remain consistent."""
-
     list_display = ["scenario", "date", "result", "campaign", "created"]
     list_filter = ["campaign"]
     search_fields = ["campaign__name", "scenario"]
     list_select_related = ["campaign"]
 
 
-# Register maintenance operations during admin autodiscovery through the
-# edition seam. Importing the platform admin here would initialise its
-# console before the platform's own admin registration.
-import n26.maintenance  # noqa: E402,F401  (imported for its registrations)
+import n26.maintenance  # noqa: E402,F401

@@ -1,5 +1,3 @@
-"""Shared validation and revision checks for a campaign's own asset types."""
-
 from dataclasses import dataclass
 
 from django import forms
@@ -81,8 +79,6 @@ def change(campaign, asset_type, user, data):
             "This form could not be verified. Reload the page before saving.",
         )
         return result
-    # Use the signed starting value so a newly locked ownership field cannot
-    # silently discard an earlier selection.
     form = TypeEditForm(
         data, initial=snapshot["values"], ownership_locked=snapshot["locked"]
     )

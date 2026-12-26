@@ -1,5 +1,3 @@
-"""One-off campaign holding benefits. Ownership and standing choices stay put."""
-
 import secrets
 
 from django.db.models import Prefetch
@@ -68,8 +66,6 @@ def _opponents(record, holdings):
         )
     )
     groups = {}
-    # The other gang's purchases, house-specific benefits and boon picks are
-    # personal. Only copy the asset's own income, including campaign overrides.
     for holding in holdings.select_related(
         "holder__gang", "income_override__contributes_to_counter"
     ).prefetch_related(Prefetch("asset", queryset=with_income(Asset.objects.all()))):
@@ -122,7 +118,6 @@ def description(rule):
 
 
 def resolve(op, record, rule, option, receipt, *, awarded):
-    """Record the chosen opponent even on a miss. Draw only after success."""
     opponent = rule["source"] == RollResult.BoonSource.OPPONENT
     if opponent:
         receipt["details"].append(f"Opponent: {option['label']}")
@@ -141,8 +136,6 @@ def resolve(op, record, rule, option, receipt, *, awarded):
 
 
 def _collect(op, record, asset, holder_id, receipt):
-    # Recheck the drawn holding under lock before paying. A transfer away
-    # and back also changes the revision.
     if (
         not CampaignAsset.objects.select_for_update(of=("self",))
         .filter(

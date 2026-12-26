@@ -1,5 +1,3 @@
-"""Battle details, choices and lists for campaign pages."""
-
 from urllib.parse import urlencode
 from uuid import uuid4
 
@@ -60,7 +58,6 @@ def _choice(form, name, field_id, *, value=None):
 
 
 def battle_outcome_page(campaign, battle, form):
-    """Project the bound outcome form, including its original battle revision."""
     route = [campaign.pk, battle.pk]
     back = reverse("n26-battle", args=route)
     winners = form["winners"]
@@ -219,7 +216,6 @@ def _day(value):
 
 
 def battles_page(*, campaign, filters, headings, sort, lines, matched, total, narrowed):
-    """The active battle list: sort, gang filter and one row per battle."""
     people = {}
     at = reverse("n26-campaign-battles", args=[campaign.pk])
     word = "battle" if total == 1 else "battles"
@@ -285,7 +281,6 @@ def _page_href(request, number):
 
 
 def archived_battles_page(request, campaign, page):
-    """The arbitrator's archived battles, one page at a time."""
     rows = []
     for battle in page:
         rows.append(
