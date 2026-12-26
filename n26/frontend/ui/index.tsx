@@ -1303,6 +1303,19 @@ export function ActionBar({
     );
 }
 
+export function IndicatorDot() {
+    return (
+        <svg
+            aria-hidden="true"
+            className="size-4"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+        >
+            <circle cx="12" cy="12" r="4" />
+        </svg>
+    );
+}
+
 export function Icon({
     name,
     className = "size-4",

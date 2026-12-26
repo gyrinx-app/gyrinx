@@ -3,6 +3,7 @@ import {
     Button,
     ButtonGroup,
     Icon,
+    IndicatorDot,
     MenuAction,
     MenuButton,
     MenuGroup,
@@ -75,20 +76,26 @@ export function ViewMenu({
     manage?: () => void;
     single?: boolean;
 }) {
+    const showingGroups = grouped && view.showGroups;
     const layout =
-        (!grouped || !view.showGroups) && view.layout === "groups"
-            ? "row"
-            : view.layout;
+        !showingGroups && view.layout === "groups" ? "row" : view.layout;
     return (
         <MenuButton
             align="start"
             label="Roster view"
             size="sm"
-            title="Roster view"
+            title={showingGroups ? "Roster view (groups shown)" : "Roster view"}
             trigger={
                 <>
                     <Icon name="layout-grid" />
-                    View
+                    <span className="relative">
+                        View
+                        {showingGroups && (
+                            <span className="absolute -right-1.5 -top-2">
+                                <IndicatorDot />
+                            </span>
+                        )}
+                    </span>
                 </>
             }
         >
@@ -96,7 +103,8 @@ export function ViewMenu({
             {manage && <MenuSeparator />}
             <MenuAction
                 checkType="checkbox"
-                checked={view.showGroups}
+                disabled={!grouped}
+                checked={showingGroups}
                 onClick={() =>
                     change({ ...view, showGroups: !view.showGroups })
                 }

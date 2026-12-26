@@ -465,7 +465,7 @@ it("remembers Show groups for this gang and viewer until a grouping change", asy
     expect(request).not.toHaveBeenCalled();
 });
 
-it("keeps Show groups available for a single ungrouped card", async () => {
+it("disables Show groups for a reader with one ungrouped card", async () => {
     const user = userEvent.setup();
     const initial = oneCardGroup();
     initial.members = initial.members.slice(0, 1);
@@ -477,12 +477,17 @@ it("keeps Show groups available for a single ungrouped card", async () => {
     };
     render(<GangSheet initial={initial} />);
     await user.click(button("Roster view"));
-    expect(
-        screen.getByRole("menuitemcheckbox", {
-            name: "Show groups",
-            checked: true,
-        }),
-    ).toBeTruthy();
+    const toggle = screen.getByRole("menuitemcheckbox", {
+        name: "Show groups",
+        checked: false,
+    });
+    expect(toggle.getAttribute("aria-disabled")).toBe("true");
+    toggle.focus();
+    await user.keyboard("{Enter} ");
+    await user.click(toggle);
+    expect(toggle.isConnected).toBe(true);
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(request).not.toHaveBeenCalled();
 });
 
 it("moves selected cards and reloads the saved order", async () => {
