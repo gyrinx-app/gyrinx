@@ -3,7 +3,6 @@ import {
     Button,
     ButtonGroup,
     Icon,
-    IndicatorDot,
     MenuAction,
     MenuButton,
     MenuGroup,
@@ -88,14 +87,7 @@ export function ViewMenu({
             trigger={
                 <>
                     <Icon name="layout-grid" />
-                    <span className="relative">
-                        View
-                        {showingGroups && (
-                            <span className="absolute -right-1.5 -top-2">
-                                <IndicatorDot />
-                            </span>
-                        )}
-                    </span>
+                    View
                 </>
             }
         >

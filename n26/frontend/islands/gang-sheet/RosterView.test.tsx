@@ -51,6 +51,11 @@ it("disables grouping only while there are no groups and preserves the preferred
     const active = () => screen.queryByTitle("Roster view (groups shown)");
     const { rerender } = render(<Controls />);
     expect(active()).toBeTruthy();
+    expect(
+        screen
+            .getByRole("button", { name: "Roster view" })
+            .querySelector("circle"),
+    ).toBeNull();
     await open();
     await user.click(option("Row per group"));
     await open();
@@ -66,6 +71,11 @@ it("disables grouping only while there are no groups and preserves the preferred
     await user.click(option("Large"));
     rerender(<Controls version={1} />);
     expect(active()).toBeTruthy();
+    expect(
+        screen
+            .getByRole("button", { name: "Roster view" })
+            .querySelector("circle"),
+    ).toBeNull();
     await open();
     expect(toggle().getAttribute("aria-checked")).toBe("true");
     expect(option("Row per group").getAttribute("aria-checked")).toBe("true");
