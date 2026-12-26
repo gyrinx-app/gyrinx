@@ -57,6 +57,7 @@ export function groupStyle(group: Group): CSSProperties {
     };
 }
 
+export const groupEnd = (group: Group) => "tail-" + group.ids[0];
 export const groupKey = (group: Group) => "group-" + group.ids[0];
 export function blocks(draft: Arrangement) {
     const groups = new Map(
@@ -217,7 +218,11 @@ export function move<T extends string>(
     return result;
 }
 
-function step(order: string[], selected: string[], down: boolean) {
+export function step<T extends string>(
+    order: T[],
+    selected: string[],
+    down: boolean,
+) {
     const result = down ? [...order].reverse() : [...order];
     const moving = new Set(selected);
     for (let i = 1; i < result.length; i++) {
@@ -258,15 +263,19 @@ function regroup(draft: Arrangement, order: string[]) {
 export function drop(draft: Arrangement, selected: string[], before: string) {
     // The gap above a heading is outside the group. The gap below
     // it is inside, even when there is just one member.
+    const tail = draft.groups.find((g) => groupEnd(g) === before);
+    if (tail) {
+        const ids = move(tail.ids, selected, "end");
+        const start = draft.order.indexOf(tail.ids[0]);
+        const order = [...draft.order];
+        order.splice(start, ids.length, ...ids);
+        return regroup(draft, order);
+    }
     const entry = draft.groups.find((g) => groupKey(g) === before);
     const parent =
         entry ??
         draft.groups.find((g) => g.ids.includes(before) && before !== g.ids[0]);
-    const own = draft.groups.find((g) =>
-        selected.every((id) => g.ids.includes(id)),
-    );
     const order = move(draft.order, selected, entry?.ids[0] ?? before);
-    if (own && own.ids.includes(before)) return regroup(draft, order);
     const groups = draft.groups.flatMap((group) => {
         if (group === parent)
             return [

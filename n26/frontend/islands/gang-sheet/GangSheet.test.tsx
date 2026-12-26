@@ -585,6 +585,41 @@ it("uses the single-card layout for the only visible model in a group", () => {
     ).toBe(true);
 });
 
+it("moves checked panels with shared arrows without touching the fighter selection", async () => {
+    const user = userEvent.setup();
+    const initial = oneCardGroup();
+    initial.campaign = withCampaign(counter(1)).campaign;
+    request
+        .mockImplementationOnce(saved)
+        .mockResolvedValueOnce(respond(initial));
+    render(<GangSheet initial={initial} />);
+    await openManager(user);
+    const dialog = within(screen.getByRole("dialog"));
+    const up = dialogButton("Move panels up") as HTMLButtonElement;
+    const down = dialogButton("Move panels down") as HTMLButtonElement;
+    const check = (name: string) =>
+        dialog.getByRole("checkbox", { name }) as HTMLInputElement;
+    await user.click(check("Ash"));
+    expect(up.disabled && down.disabled).toBe(true);
+    await user.click(check("Actions"));
+    await user.click(check("Campaign"));
+    expect(down.disabled).toBe(true);
+    await user.click(up);
+    expect(up.disabled).toBe(true);
+    expect(check("Ash").checked).toBe(true);
+    await user.click(down);
+    expect((dialogButton("Save") as HTMLButtonElement).disabled).toBe(true);
+    await user.click(up);
+    expect(request).not.toHaveBeenCalled();
+    await user.click(dialogButton("Save"));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(payload(0).get("layout")!)).toMatchObject({
+        panels: ["actions", "campaign", "stash"],
+        order: initial.layout!.order,
+        groups: initial.layout!.groups,
+    });
+});
+
 it("reorders visible gang panels without moving cards or an unavailable campaign", async () => {
     const user = userEvent.setup();
     const initial = oneCardGroup();

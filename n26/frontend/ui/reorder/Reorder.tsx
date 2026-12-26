@@ -32,6 +32,8 @@ export type ReorderSource = {
     origin: string;
     /** Allowed, non-no-op boundaries. The owner retains all domain rules. */
     targets: string[];
+    /** Row hits can resolve to an insertion line before a longer hold. */
+    pointerTargets?: Record<string, string>;
 };
 export type ReorderDestination = {
     id: string;
@@ -146,16 +148,17 @@ export function ReorderScope({
     function over(id: string | null) {
         if (hover.current?.id === id) return;
         clearHover();
-        if (
-            !id ||
-            !latest.current.targets.some(
+        const source = latest.current.sources.find(
+            (s) => s.id === sessionRef.current?.itemId,
+        );
+        const line = id && source?.pointerTargets?.[id];
+        const hold =
+            id &&
+            latest.current.targets.some(
                 (t) => t.id === id && t.pointer === "hold",
-            )
-        ) {
-            target(id);
-            return;
-        }
-        target(null);
+            );
+        target(line ?? (hold ? null : id));
+        if (!id || !hold) return;
         hover.current = { id, timer: window.setTimeout(() => target(id), 650) };
     }
     function finish(cancel: boolean, restoreFocus = true) {

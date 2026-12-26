@@ -64,6 +64,15 @@ it("sorts within a group then compares first members respecting both levels of p
     ]);
 });
 
+it("moves fighters to both edges of a group without detaching them", () => {
+    const last = drop(draft, ["b"], "tail-b");
+    expect(last.order).toEqual(["a", "c", "b", "d", "e"]);
+    expect(last.groups).toEqual([newGroup(["c", "b"], "Crew")]);
+    expect(drop(last, ["b"], "group-c")).toEqual(draft);
+    expect(drop(draft, ["b"], "d").groups[0].ids).toEqual(["c"]);
+    expect(drop(draft, ["c"], "b").groups[0].ids).toEqual(["b"]);
+});
+
 it("returns a fighter to a one-card group without moving the group", () => {
     const apart = drop(draft, ["b"], "end");
     expect(apart.groups).toEqual([newGroup(["c"], "Crew")]);

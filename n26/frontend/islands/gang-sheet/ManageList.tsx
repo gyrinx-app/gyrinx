@@ -19,7 +19,6 @@ import {
     ReorderItem,
     ReorderScope,
     ReorderRowTarget,
-    type ReorderMove,
 } from "../../ui/reorder";
 import {
     blocks,
@@ -28,11 +27,14 @@ import {
     drop,
     groupByProfile,
     groupKey,
+    groupEnd,
     move,
     newGroup,
     nudge,
     panelLabels,
     panels,
+    step,
+    type Panel,
     visibility,
     ungroup,
     type Arrangement,
@@ -42,14 +44,22 @@ import {
 } from "./cardLayout";
 import type { Layout, Sheet } from "./sheet";
 
-function Arrows({ up, down }: { up?: () => void; down?: () => void }) {
+function Arrows({
+    up,
+    down,
+    label = "Move",
+}: {
+    up?: () => void;
+    down?: () => void;
+    label?: string;
+}) {
     return (
         <ButtonGroup>
             <Button
                 size="sm"
                 compact
-                aria-label="Move up"
-                title="Move up"
+                aria-label={label + " up"}
+                title={label + " up"}
                 disabled={!up}
                 onClick={up}
             >
@@ -60,8 +70,8 @@ function Arrows({ up, down }: { up?: () => void; down?: () => void }) {
             <Button
                 size="sm"
                 compact
-                aria-label="Move down"
-                title="Move down"
+                aria-label={label + " down"}
+                title={label + " down"}
                 disabled={!down}
                 onClick={down}
             >
@@ -232,13 +242,18 @@ export function ManageList({
         rows.map((row) => [row.id, row.group ?? row.parent]),
     );
     const targets = [
-        ...rows.map(({ id, name, parent, boundary }) => ({
-            id: boundary,
-            label:
-                parent && boundary !== id
-                    ? "Into " + parent.name
-                    : "Before " + name,
-        })),
+        ...rows.flatMap(({ id, name, parent, boundary }) => [
+            {
+                id: boundary,
+                label:
+                    parent && boundary !== id
+                        ? "Into " + parent.name
+                        : "Before " + name,
+            },
+            ...(parent && id === parent.ids.at(-1)
+                ? [{ id: groupEnd(parent), label: "Last in " + parent.name }]
+                : []),
+        ]),
         { id: "end", label: "Last" },
         ...rows.map(({ id, name }) => ({
             id: "row-" + id,
@@ -246,23 +261,53 @@ export function ManageList({
             pointer: membership.get(id) ? ("drop" as const) : ("hold" as const),
         })),
     ];
-    const sources = rows.map(({ id, name, boundary }) => {
+    const sources = rows.map(({ id, name, boundary }, index) => {
         const movingIds = moving(id);
-        const movingGroups = new Set(
-            movingIds.map((key) => membership.get(key)),
-        );
+        const selectedIds = new Set(movingIds);
+        const own = membership.get(id);
+        const inside =
+            own && movingIds.every((key) => membership.get(key) === own);
         const after = order[order.indexOf(movingIds[0]) + 1] ?? "end";
+        // Crossing either edge can change membership without changing the flat order.
+        const outside =
+            inside && movingIds.length < own.ids.length
+                ? [
+                      own.ids[0],
+                      order[order.indexOf(own.ids.at(-1)!) + 1] ?? "end",
+                  ]
+                : [];
+        // Dropping on a sibling moves to its position. The gaps either
+        // side of a group remain available for moving outside the group.
+        const pointerTargets: Record<string, string> = {};
+        rows.forEach((row, position) => {
+            if (row.group || selectedIds.has(row.id)) return;
+            if (row.parent && (!inside || row.parent !== own)) return;
+            const next =
+                row.parent && row.id === row.parent.ids.at(-1)
+                    ? groupEnd(row.parent)
+                    : (rows[position + 1]?.boundary ?? "end");
+            pointerTargets["row-" + row.id] =
+                position < index ? row.boundary : next;
+        });
         return {
             id,
             label: name,
             origin: boundary,
+            pointerTargets,
             targets: targets
                 .filter((t) => {
+                    if (t.id.startsWith("tail-"))
+                        return (
+                            inside &&
+                            t.id === groupEnd(own) &&
+                            !selectedIds.has(own.ids.at(-1)!)
+                        );
                     const row = "pointer" in t ? t.id.slice(4) : t.id;
+                    if (!("pointer" in t) && outside.includes(row)) return true;
+                    if (selectedIds.has(row)) return false;
                     const parent = membership.get(row);
-                    if (parent && ("pointer" in t || row === groupKey(parent)))
-                        return !movingGroups.has(parent);
-                    if (movingIds.includes(row)) return false;
+                    if (parent && row === groupKey(parent))
+                        return !selectedIds.has(parent.ids[0]);
                     return (
                         "pointer" in t || movingIds.length > 1 || row !== after
                     );
@@ -581,6 +626,12 @@ export function ManageList({
                                                 label={"Group with " + name}
                                             />
                                         </div>
+                                        {parent && id === parent.ids.at(-1) && (
+                                            <ReorderDropLine
+                                                id={groupEnd(parent)}
+                                                align="end"
+                                            />
+                                        )}
                                     </div>
                                 )}
                             </ReorderItem>
@@ -605,6 +656,7 @@ function PanelOrder({
     disabled,
     change,
 }: Pick<Props, "sheet" | "draft" | "disabled" | "change">) {
+    const [selected, select] = useState<Panel[]>([]);
     const visible = panels(sheet, draft.panels);
     if (visible.length < 2) return null;
 
@@ -612,19 +664,24 @@ function PanelOrder({
         ...visible.map((id) => ({ id, label: "Before " + panelLabels[id] })),
         { id: "end", label: "Last panel" },
     ];
-    const sources = visible.map((id, index) => ({
+    const moving = (id: string) =>
+        selected.some((key) => key === id) ? selected : [id];
+    const sources = visible.map((id) => ({
         id,
         label: panelLabels[id],
         origin: id,
         targets: targets
             .filter(
-                (_, position) => position !== index && position !== index + 1,
+                (t) =>
+                    !moving(id).includes(t.id) &&
+                    move(visible, moving(id), t.id).join() !== visible.join(),
             )
-            .map((target) => target.id),
+            .map((t) => t.id),
     }));
+    const up = step(visible, selected, false);
+    const down = step(visible, selected, true);
 
-    function reorder({ itemId, targetId }: ReorderMove) {
-        const ordered = move(visible, [itemId], targetId);
+    function reorder(ordered: Panel[]) {
         // Keep unavailable panels in their saved positions until they return.
         let index = 0;
         change({
@@ -637,14 +694,31 @@ function PanelOrder({
 
     return (
         <div>
-            <SectionHeading level={3} variant="compact" className="pt-2 pb-1">
-                Gang panels
-            </SectionHeading>
+            <div className="flex items-center justify-between gap-2 pt-2 pb-1">
+                <SectionHeading level={3} variant="compact">
+                    Gang panels
+                </SectionHeading>
+                <Arrows
+                    label="Move panels"
+                    up={
+                        up.join() !== visible.join()
+                            ? () => reorder(up)
+                            : undefined
+                    }
+                    down={
+                        down.join() !== visible.join()
+                            ? () => reorder(down)
+                            : undefined
+                    }
+                />
+            </div>
             <ReorderScope
                 sources={sources}
                 targets={targets}
                 disabled={disabled}
-                onMove={reorder}
+                onMove={({ itemId, targetId }) =>
+                    reorder(move(visible, moving(itemId), targetId))
+                }
             >
                 {visible.map((id, index) => (
                     <ReorderItem roomy key={id} id={id}>
@@ -658,10 +732,33 @@ function PanelOrder({
                                     ref={ref}
                                     className={`flex items-center gap-2 py-1 pl-1 ${active ? "bg-accent/10" : ""}`}
                                 >
-                                    {handle}
-                                    <Text as="span" variant="small">
-                                        {panelLabels[id]}
-                                    </Text>
+                                    {handle ?? (
+                                        <span
+                                            aria-hidden="true"
+                                            className="size-7 shrink-0"
+                                        />
+                                    )}
+                                    <Checkbox
+                                        id={"panel-check-" + id}
+                                        checked={selected.includes(id)}
+                                        onChange={(event) =>
+                                            select(
+                                                event.target.checked
+                                                    ? [...selected, id]
+                                                    : selected.filter(
+                                                          (key) => key !== id,
+                                                      ),
+                                            )
+                                        }
+                                    />
+                                    <label
+                                        htmlFor={"panel-check-" + id}
+                                        className="flex-1 cursor-pointer"
+                                    >
+                                        <Text as="span" variant="small">
+                                            {panelLabels[id]}
+                                        </Text>
+                                    </label>
                                 </div>
                             </>
                         )}
