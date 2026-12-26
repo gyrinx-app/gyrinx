@@ -77,13 +77,8 @@ def pending(gang):
         AllianceAgreement.objects.filter(
             membership__gang=gang,
             snapshot__awakening__isnull=False,
-            ended__in=[
-                AllianceAgreement.End.VOLUNTARY,
-                AllianceAgreement.End.LOSS,
-                AllianceAgreement.End.ASSET,
-                AllianceAgreement.End.LEFT,
-            ],
         )
+        .exclude(ended="")
         .exclude(alliancecommand__payload__intent="settlement")
         .select_related("membership")
     ):

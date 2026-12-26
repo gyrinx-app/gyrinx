@@ -8,7 +8,7 @@ from django.urls import reverse
 
 from n26.core import alliance_injury, alliance_settlement, alliances
 from n26.core.campaigns import campaign_operation
-from n26.core.models import AllianceAgreement, Assignment, LedgerEvent
+from n26.core.models import AllianceAgreement, Assignment, Campaign, LedgerEvent
 from n26.core.operations import Refusal, operation
 from n26.core.status import Status
 from n26.library import authoring as a
@@ -343,15 +343,22 @@ def test_awakening_survives_until_the_owner_pays_or_releases(offer, decision):
     check(gang, 0 if decision == "pay" else 100, 100 if decision == "pay" else 0)
 
 
-def test_leaving_the_campaign_still_requires_settling_an_awakening(offer):
+@pytest.mark.parametrize(
+    "ending", [AllianceAgreement.End.LEFT, AllianceAgreement.End.EXPIRED]
+)
+def test_awakening_still_requires_settlement_after_campaign_exit(offer, ending):
     fighter = build_awakening(offer)
     gang = offer.gang
     agreement = _submit(offer, "form").agreement
+    assert not alliance_settlement.pending(gang)
     with campaign_operation(offer.campaign, gang.owner) as op:
-        op.remove_gang(offer.membership)
+        if ending == AllianceAgreement.End.LEFT:
+            op.remove_gang(offer.membership)
+        else:
+            op.set_status(Campaign.Status.POST_CAMPAIGN)
     check(gang, 350, 100)
     agreement.refresh_from_db()
-    assert agreement.ended == AllianceAgreement.End.LEFT
+    assert agreement.ended == ending
     assert alliance_settlement.pending(gang) == agreement
     assert alliances.sheet(gang, gang.owner)["action"] == "Settle awakening"
     facts = alliance_settlement.preview(gang, gang.owner)
