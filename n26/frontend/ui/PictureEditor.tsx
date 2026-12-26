@@ -280,7 +280,6 @@ export function PictureEditor({
                         type="file"
                         accept="image/*"
                         disabled={locked}
-                        className="file:mr-3 file:rounded-control file:border-0 file:bg-ink-100 file:px-3 file:py-1 file:text-sm file:font-medium dark:file:bg-ink-800"
                         onChange={(event) => {
                             const picked = event.currentTarget.files?.[0];
                             event.currentTarget.value = "";

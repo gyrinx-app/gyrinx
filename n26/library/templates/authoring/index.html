@@ -1,97 +1,102 @@
 {% extends "authoring/base.html" %}
-{% block head_title %}
-    Content library
-{% endblock head_title %}
-{% block nav_heading %}Authoring{% endblock nav_heading %}
+{% load navigation authoring_nav %}
+{% block head_title %}Content management{% endblock head_title %}
 {% block content %}
-    <c-n26.page-header title="Content library"
-                       lead="Manage the core objects of the N26 content library." />
-    <c-n26.prose class="mt-2">
-        <p>
-            To set up behaviours, head to <c-n26.link href="{% url 'authoring-modifiers' %}">Modifiers</c-n26.link>.
-            For what each kind is, and step-by-step walkthroughs of whole rulebook setups, see
-            <c-n26.link href="{% url 'authoring-docs' %}">Documentation</c-n26.link>.
-        </p>
-    </c-n26.prose>
-    <div class="mt-6 grid gap-4 md:grid-cols-2">
-        <c-ui.card class="p-5">
-            <h2 class="text-lg font-semibold">Actions</h2>
-            <p class="mt-2 text-sm text-muted">Build a fighter action and its outcomes, then choose which fighter entries receive it.</p>
-            <div class="mt-4 flex flex-wrap gap-2">
-                <c-ui.button href="{% url 'authoring-leaf' 'action' %}" variant="primary">Open actions</c-ui.button>
-                <c-ui.button href="{% url 'authoring-create' 'action' %}" variant="ghost">New action</c-ui.button>
-            </div>
-        </c-ui.card>
-        <c-ui.card class="p-5">
-            <h2 class="text-lg font-semibold">Foundations</h2>
-            <p class="mt-2 text-sm text-muted">Inspect the shared definitions used by fighter progression and other content.</p>
-            <div class="mt-4">
-                <c-ui.button href="{% url 'authoring-foundations' %}" variant="default">Open Foundations</c-ui.button>
-            </div>
-        </c-ui.card>
-    </div>
-    <c-ui.card data-staged="{% if staged_count %}waiting{% else %}none{% endif %}"
-               class="mt-6 max-w-xl {% if staged_count %}border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/40{% endif %}">
-        <div class="flex flex-wrap items-center justify-between gap-4">
-            <div>
-                <p class="text-xs font-semibold uppercase tracking-wide text-muted">Staged content</p>
-                {% if staged_count %}
-                    <p class="mt-1 text-2xl font-semibold tabular-nums text-ink-900 dark:text-ink-100">
-                        {{ staged_count }}
-                        <span class="text-base font-normal">thing{{ staged_count|pluralize }} players cannot see yet</span>
-                    </p>
-                {% else %}
-                    <p class="mt-1 text-sm text-muted">Nothing is staged.</p>
-                {% endif %}
-            </div>
-            <c-ui.button href="{% url 'authoring-staged' %}" variant="primary">Open Staged content</c-ui.button>
-        </div>
-    </c-ui.card>
-    {# Use one table so family groups share column widths. #}
-    <c-ui.table class="mt-8">
-        <thead>
-            <tr>
-                <th scope="col">Kind</th>
-                <th scope="col" class="w-full">What it is</th>
-                <th scope="col" class="text-right">Rows</th>
-            </tr>
-        </thead>
-        {% for family in families %}
-            <tbody>
-                <tr>
-                    {# The important modifier overrides the table component's higher-specificity header colour rule. #}
-                    <th scope="colgroup"
-                        colspan="3"
-                        class="bg-ink-100 font-semibold! text-ink-900! dark:bg-ink-800 dark:text-ink-100!">
-                        {{ family.label }}
-                    </th>
-                </tr>
-                {% for entry in family.kinds %}
-                    <tr>
-                        {# Keep names on one line; allow summaries to wrap. #}
-                        <td class="whitespace-nowrap">
-                            <c-n26.link href="{% url 'authoring-leaf' entry.kind %}">{{ entry.verbose_name|capfirst }}</c-n26.link>
-                        </td>
-                        <td>{{ entry.summary }}</td>
-                        <td class="text-right tabular-nums">{{ entry.count }}</td>
-                    </tr>
-                    {% comment %}
-Indent individual slot-type links beneath their kind.
-Important utilities override the table component's padding and colour selectors.
-                    {% endcomment %}
-                    {% for row in entry.rows %}
-                        <tr>
-                            <td class="whitespace-nowrap pl-8!">
-                                <c-n26.link href="{{ row.url }}">
-                                    {{ row.label }}
-                                </c-n26.link>
-                            </td>
-                            <td class="text-ink-500! dark:text-ink-400!">{{ row.notes|join:" · " }}</td>
-                            <td></td>
-                        </tr>
+    <c-n26.page-header title="Content management" />
+    {% authoring_links user as destinations %}
+    <div class="mt-5 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
+        <nav aria-label="Quick links"
+             class="lg:sticky lg:top-20 lg:col-start-2 lg:row-start-1">
+            <c-n26.section title="Quick links" :boxed="True" :flush="True">
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1">
+                    {% for item in destinations %}
+                        {% if item.key != "library" %}
+                            <c-n26.link href="{{ item.href }}"
+                                        tone="current"
+                                        underline="none"
+                                        class="flex items-center gap-2 px-2 sm:px-3 py-2.5 text-sm hover:bg-ink-100 dark:hover:bg-ink-800 focus-ring {% if item.key == 'pages' or item.key == 'builder' %}bg-ink-50 font-semibold dark:bg-ink-800/50{% endif %}">
+                                <c-slot name="leading">
+                                    <c-n26.icon :name="item.icon"
+                                                class="size-4 shrink-0 {% if item.key == 'pages' or item.key == 'builder' %}text-accent-text{% else %}text-muted{% endif %}" />
+                                </c-slot>
+                                {{ item.label }}
+                                {% if item.key == "staged" %}
+                                    <c-slot name="trailing">
+                                        <span data-staged="{% if staged_count %}waiting{% else %}none{% endif %}">
+                                            {% if staged_count %}
+                                                <c-n26.count-badge :count="staged_count" label="awaiting publication" />
+                                            {% else %}
+                                                <span class="sr-only">Nothing is staged.</span>
+                                            {% endif %}
+                                        </span>
+                                    </c-slot>
+                                {% endif %}
+                            </c-n26.link>
+                        {% endif %}
                     {% endfor %}
-                {% endfor %}
-            </tbody>
-        {% endfor %}
-    </c-ui.table>
+                </div>
+            </c-n26.section>
+        </nav>
+        <div class="min-w-0 lg:col-start-1 lg:row-start-1">
+            <c-n26.section title="Content types" id="content-types">
+                <c-slot name="actions">
+                    {% kinds_switcher menu_label="Find a content type" as types %}
+                    <c-n26.quick-switcher.of :switcher="types" trigger_words="Find a type" align="end" />
+                </c-slot>
+                <nav aria-label="Content types">
+                    <c-n26.layout variant="inline" class="gap-x-4 text-sm">
+                        {% for family in families %}
+                            <c-n26.link href="#{{ family.id }}" class="py-1">
+                                {{ family.label }}
+                            </c-n26.link>
+                        {% endfor %}
+                    </c-n26.layout>
+                </nav>
+                {# Use one table so family groups share column widths. #}
+                <c-ui.table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Kind</th>
+                            <th scope="col" class="hidden w-full sm:table-cell!">What it is</th>
+                            <th scope="col" class="text-right">Rows</th>
+                        </tr>
+                    </thead>
+                    {% for family in families %}
+                        <tbody id="{{ family.id }}" tabindex="-1" class="scroll-mt-20">
+                            <tr>
+                                {# The important modifier overrides the table component's higher-specificity header colour rule. #}
+                                <th scope="colgroup"
+                                    colspan="3"
+                                    class="bg-ink-100 font-semibold! text-ink-900! dark:bg-ink-800 dark:text-ink-100!">
+                                    {{ family.label }}
+                                </th>
+                            </tr>
+                            {% for entry in family.kinds %}
+                                <tr>
+                                    {# Keep the name and count together on small screens. #}
+                                    <td class="sm:whitespace-nowrap">
+                                        <c-n26.link href="{% url 'authoring-leaf' entry.kind %}">{{ entry.verbose_name|capfirst }}</c-n26.link>
+                                    </td>
+                                    <td class="hidden sm:table-cell!">{{ entry.summary }}</td>
+                                    <td class="text-right tabular-nums">{{ entry.count }}</td>
+                                </tr>
+                                {# Indent individual slot types below their kind. #}
+                                {% for row in entry.rows %}
+                                    <tr>
+                                        <td class="sm:whitespace-nowrap pl-8!">
+                                            <c-n26.link href="{{ row.url }}">
+                                                {{ row.label }}
+                                            </c-n26.link>
+                                        </td>
+                                        <td class="hidden sm:table-cell! text-ink-500! dark:text-ink-400!">{{ row.notes|join:" · " }}</td>
+                                        <td></td>
+                                    </tr>
+                                {% endfor %}
+                            {% endfor %}
+                        </tbody>
+                    {% endfor %}
+                </c-ui.table>
+            </c-n26.section>
+        </div>
+    </div>
 {% endblock content %}

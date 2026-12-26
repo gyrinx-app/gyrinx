@@ -6,7 +6,7 @@
                        lead="Choose which model entries receive this action. You can select several entries at once.">
         <c-slot name="breadcrumb">
             <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content library</c-ui.breadcrumbs.item>
+                <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content management</c-ui.breadcrumbs.item>
                 <c-ui.breadcrumbs.item href="{% url 'authoring-leaf' 'action' %}">Actions</c-ui.breadcrumbs.item>
                 <c-ui.breadcrumbs.item href="{% url 'authoring-detail' 'action' action.pk %}">{{ action.name }}</c-ui.breadcrumbs.item>
                 <c-ui.breadcrumbs.item :current="True">

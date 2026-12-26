@@ -23,12 +23,10 @@ flatpage URLs, and staff-only authoring links share one conditional group.
     {% endcomment %}
     <div class="mx-2 my-2 h-px bg-ink-200 dark:bg-ink-800" role="separator"></div>
     <h2 class="px-3 pb-1 text-xs font-medium tracking-wide text-ink-500 uppercase dark:text-ink-400">Authoring</h2>
-    <c-ui.navbar.item href="{% url 'authoring-index' %}"
-                      current="{% if here == 'library' %}1{% endif %}">Content library</c-ui.navbar.item>
-    <c-ui.navbar.item href="{% url 'authoring-modifiers' %}"
-                      current="{% if here == 'modifiers' %}1{% endif %}">Modifiers</c-ui.navbar.item>
-    <c-ui.navbar.item href="{% url 'authoring-foundations' %}"
-                      current="{% if here == 'foundations' %}1{% endif %}">Foundations</c-ui.navbar.item>
-    <c-ui.navbar.item href="{% url 'authoring-ingest' %}"
-                      current="{% if here == 'ingest' %}1{% endif %}">Ingest</c-ui.navbar.item>
+    {% authoring_links user as destinations %}
+    {% authoring_current request.path destinations here as selected %}
+    {% for item in destinations %}
+        <c-ui.navbar.item href="{{ item.href }}"
+                          current="{% if selected == item.key %}1{% endif %}">{{ item.label }}</c-ui.navbar.item>
+    {% endfor %}
 {% endif %}

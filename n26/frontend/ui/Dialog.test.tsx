@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import { Dialog } from "./index";
+import { Dialog, Input } from "./index";
 
 test("a modal adds no child to the page spacing container and restores trigger focus", () => {
     HTMLDialogElement.prototype.showModal = vi.fn();
@@ -49,4 +49,24 @@ test("the optional header close button never submits or interrupts a save", () =
     fireEvent.click(close);
     expect(props.onDismiss).toHaveBeenCalledOnce();
     expect(props.onSubmit).not.toHaveBeenCalled();
+});
+
+test("cancelling a file picker leaves the dialog open until its own cancel", () => {
+    HTMLDialogElement.prototype.showModal = vi.fn();
+    HTMLDialogElement.prototype.close = vi.fn();
+    const dismiss = vi.fn();
+    const view = render(
+        <Dialog title="Image" onSubmit={vi.fn()} onDismiss={dismiss}>
+            <Input type="file" aria-label="Upload image" />
+        </Dialog>,
+    );
+    const input = screen.getByLabelText("Upload image");
+    fireEvent(input, new Event("cancel", { bubbles: true }));
+    expect(dismiss).not.toHaveBeenCalled();
+    const dialog = screen.getByRole("dialog", { hidden: true });
+    const cancel = new Event("cancel", { cancelable: true });
+    fireEvent(dialog, cancel);
+    expect(cancel.defaultPrevented).toBe(true);
+    expect(dismiss).toHaveBeenCalledOnce();
+    view.unmount();
 });

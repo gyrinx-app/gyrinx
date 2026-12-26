@@ -1,11 +1,15 @@
 from functools import partial
 
+from django.conf import settings
 from django.contrib import admin
 from django.contrib.flatpages.admin import FlatPageAdmin as BaseFlatPageAdmin
+from django.contrib.flatpages.forms import FlatpageForm
 from django.contrib.flatpages.models import FlatPage
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.http import HttpRequest
 from django.urls import reverse
+from django.utils.html import format_html
 
 from gyrinx.pages.models import FlatPageOptions, FlatPageVisibility
 from gyrinx.pages.tasks import prepare_flatpage_images
@@ -95,7 +99,68 @@ class FlatPageOptionsInline(admin.StackedInline):
         )
 
 
+class FlatPageAdminForm(FlatpageForm):
+    def clean(self):
+        cleaned = super().clean()
+        # A TinyMCE tab may still be open when Plate publishes its first revision.
+        if "content" not in self.fields and any(
+            key in self.data for key in ("content", "title", "template_name")
+        ):
+            raise ValidationError(
+                "This page now uses Plate. Copy your edits before reloading."
+            )
+        return cleaned
+
+
 class FlatPageAdmin(BaseFlatPageAdmin):
+    form = FlatPageAdminForm
+    readonly_fields = ("plate_editor",)
+
+    def get_queryset(self, request):
+        pages = super().get_queryset(request)
+        # Admin wraps change requests in a transaction. Serialise the page read
+        # with Plate before deciding which fields the form may write.
+        if request.method == "POST" and transaction.get_connection().in_atomic_block:
+            return pages.select_for_update()
+        return pages
+
+    @admin.display(description="Page editor")
+    def plate_editor(self, obj):
+        return format_html(
+            '<a href="{}">Edit in Plate</a>',
+            reverse("flatpage-edit", args=[obj.pk]),
+        )
+
+    def get_fieldsets(self, request, obj=None):
+        fieldsets = super().get_fieldsets(request, obj)
+        if not obj:
+            return fieldsets
+        converted = hasattr(obj, "document")
+        link = (
+            not obj.template_name
+            and settings.FLATPAGE_EDITOR_ENABLED
+            and self.has_change_permission(request, obj)
+        )
+        result = []
+        for name, options in fieldsets:
+            fields = list(options["fields"])
+            if converted:
+                fields = [
+                    field
+                    for field in fields
+                    if field not in {"content", "template_name"}
+                ]
+            if link and "title" in fields:
+                fields.insert(fields.index("title") + 1, "plate_editor")
+            result.append((name, {**options, "fields": fields}))
+        return result
+
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        if obj and hasattr(obj, "document"):
+            return (*fields, "title")
+        return fields
+
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
         # The introduction, sites and visibility rules are saved with the page.

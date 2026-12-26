@@ -2,10 +2,22 @@
 
 from django import template
 
-from n26.core.navigation import home_url
+from n26.core.navigation import authoring_links, home_url
 
 register = template.Library()
+register.simple_tag(authoring_links)
 register.simple_tag(home_url, name="n26_home")
+
+
+@register.simple_tag
+def authoring_current(path, links, fallback=""):
+    """Choose the most specific destination, including nested editor and docs pages."""
+    match = max(
+        (link for link in links if path.startswith(link.href)),
+        key=lambda link: len(link.href),
+        default=None,
+    )
+    return match.key if match else fallback
 
 
 @register.simple_tag(takes_context=True)

@@ -20,6 +20,11 @@ def tinymce_upload(request):
 
     Returns JSON response with file location or error message.
     """
+    return save_upload(request)
+
+
+def save_upload(request, *, allow_pdf=False):
+    """Store a quota-checked upload for an authorised editor."""
     # Check if file is in request
     if "file" not in request.FILES:
         return JsonResponse({"error": "No file provided"}, status=400)
@@ -36,6 +41,9 @@ def tinymce_upload(request):
         content_type, _ = mimetypes.guess_type(file_name)
         if not content_type:
             content_type = "application/octet-stream"
+
+    if content_type == "application/pdf" and not allow_pdf:
+        return JsonResponse({"error": "Choose an image file."}, status=400)
 
     # Check user quota
     can_upload, remaining, message = UploadedFile.check_user_quota(

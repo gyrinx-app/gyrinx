@@ -270,6 +270,7 @@ FAMILIES = (
         "Content and data",
         (
             "card",
+            "bevelled-card",
             "table",
             "prose",
             "about",
@@ -858,6 +859,14 @@ def _by_slug() -> dict[str, Component]:
                     'variant="outline" drops the fill and shadow for a panel that '
                     "sits flat on the page background."
                 ),
+            ),
+            Component(
+                slug="bevelled-card",
+                tag="c-n26.bevelled-card",
+                template="n26/bevelled_card.html",
+                react_adapters=("BevelledCard",),
+                summary="A compact striped header and a plain body with a larger cut at the bottom right.",
+                notes="Use the header for the title and an optional action. Keep longer text and controls in the body.",
             ),
             Component(
                 slug="table",

@@ -1,0 +1,471 @@
+import {
+    cleanup,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createPlateEditor } from "platejs/react";
+import { FlatpageEditor, type EditorProps } from "./FlatpageEditor";
+import { features, plugins, translateLists, type Block } from "./blocks";
+
+const page: EditorProps = {
+    title: "Rules",
+    version: "v1",
+    csrfToken: "token",
+    url: "/rules/",
+    endpoints: {
+        edit: "/28/edit/",
+        list: "/pages/",
+        upload: "/upload/",
+        save: "/save/",
+        restore: "/restore/",
+        preview: "/preview/",
+    },
+    blocks: [
+        {
+            type: "p",
+            id: "first",
+            children: [{ text: "Read this", bold: true }],
+        },
+        {
+            type: "protected",
+            id: "second",
+            reason: "Table",
+            ref: "1",
+            children: [{ text: "" }],
+        },
+    ],
+    history: [
+        {
+            number: 1,
+            created: "2026-04-01T12:00:00Z",
+            author: "L",
+            title: "Original",
+        },
+    ],
+};
+const button = (name: string) => screen.getByRole("button", { name });
+const post = vi.fn();
+beforeEach(() => {
+    vi.stubGlobal("fetch", post);
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            observe() {}
+            disconnect() {}
+        },
+    );
+    vi.stubGlobal("scrollTo", vi.fn());
+    Element.prototype.scrollIntoView = vi.fn();
+    HTMLDialogElement.prototype.showModal = function () {
+        this.open = true;
+    };
+    HTMLDialogElement.prototype.close = vi.fn();
+});
+afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    post.mockReset();
+});
+
+it("preserves existing lists and marks when another paragraph changes", () => {
+    const list: Block = {
+        type: "ol",
+        id: "list",
+        children: [
+            {
+                type: "li",
+                children: [
+                    { text: "One", italic: true },
+                    {
+                        type: "ul",
+                        children: [{ type: "li", children: [{ text: "Two" }] }],
+                    },
+                ],
+            },
+        ],
+    };
+    const editor = createPlateEditor({
+        plugins,
+        value: translateLists([...page.blocks, list]),
+    });
+    editor.tf.insertText("!", { at: { path: [0, 0], offset: 9 } });
+    expect(translateLists(editor.children, true)).toEqual([
+        { ...page.blocks[0], children: [{ text: "Read this!", bold: true }] },
+        page.blocks[1],
+        list,
+    ]);
+});
+
+it("sends the original body on a title edit and keeps it on conflict", async () => {
+    post.mockResolvedValue(
+        Response.json({ error: "Conflict" }, { status: 409 }),
+    );
+    render(<FlatpageEditor {...page} />);
+    fireEvent.change(screen.getByLabelText("Page title"), {
+        target: { value: "New rules" },
+    });
+    fireEvent.click(button("Save"));
+    await screen.findByText(/This page has changed/);
+    expect(post.mock.calls[0][0]).toBe("/save/");
+    expect(post.mock.calls[0][1].headers["X-CSRFToken"]).toBe("token");
+    expect(JSON.parse(post.mock.calls[0][1].body)).toEqual({
+        version: "v1",
+        blocks: page.blocks,
+        title: "New rules",
+    });
+    expect(screen.getByDisplayValue("New rules")).toBeTruthy();
+});
+
+it("previews the requested revision in a sandbox before confirming restoration", async () => {
+    post.mockResolvedValueOnce(
+        Response.json({ html: "<p>Old</p>", body: "Old" }),
+    ).mockResolvedValueOnce(
+        Response.json({ ...page, title: "Original", version: "v2" }),
+    );
+    render(<FlatpageEditor {...page} />);
+    fireEvent.click(button("Version history"));
+    fireEvent.click(button("Preview version 1"));
+    const frame = await screen.findByTitle("Page preview");
+    expect(frame.getAttribute("sandbox")).toBe("");
+    expect(frame.getAttribute("srcdoc")).toBe("<p>Old</p>");
+    fireEvent.click(button("Restore"));
+    expect(post).toHaveBeenCalledTimes(1);
+    fireEvent.click(button("Restore version"));
+    await screen.findByDisplayValue("Original");
+    expect(post.mock.calls[1][0]).toBe("/restore/");
+    expect(JSON.parse(post.mock.calls[1][1].body)).toEqual({
+        version: "v1",
+        revision: 1,
+    });
+});
+
+it("inserts a configured block and saves a structured document", async () => {
+    post.mockResolvedValueOnce(Response.json({ ...page, version: "v2" }));
+    render(<FlatpageEditor {...page} />);
+    fireEvent.click(button("Insert"));
+    Object.values(features).forEach((label) =>
+        expect(screen.getByRole("option", { name: label })).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByRole("option", { name: "Information" }));
+    expect(screen.queryByLabelText("Side stripe")).toBeNull();
+    expect(screen.queryByLabelText("Glow")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Heading"), {
+        target: { value: "Caution" },
+    });
+    fireEvent.click(button("Apply"));
+    await screen.findByText("Caution");
+    fireEvent.click(button("Save"));
+    await screen.findByText("Saved");
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(post.mock.calls[0][1].body).blocks).toEqual([
+        page.blocks[0],
+        {
+            type: "note",
+            label: "Caution",
+            children: [{ text: "" }],
+            id: expect.any(String),
+        },
+        page.blocks[1],
+    ]);
+});
+
+it("never offers duplicate or delete for protected content", () => {
+    render(<FlatpageEditor {...page} />);
+    fireEvent.click(button("Move or edit block 2"));
+    expect(screen.queryByText("Duplicate")).toBeNull();
+    expect(screen.queryByText("Delete block")).toBeNull();
+    expect(button("Move up")).toBeTruthy();
+});
+
+it("moves protected content without changing it or its reference", async () => {
+    post.mockResolvedValueOnce(Response.json({ ...page, version: "v2" }));
+    render(<FlatpageEditor {...page} />);
+    fireEvent.click(button("Move or edit block 2"));
+    fireEvent.click(button("Move up"));
+    await screen.findByText("Unsaved changes");
+    fireEvent.click(button("Save"));
+    await screen.findByText("Saved");
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(post.mock.calls[0][1].body).blocks).toEqual(
+        [...page.blocks].reverse(),
+    );
+});
+it("uses unique IDs on duplicates and supports undo and redo", async () => {
+    post.mockResolvedValueOnce(Response.json({ ...page, version: "v2" }));
+    render(<FlatpageEditor {...page} />);
+    fireEvent.click(button("Move or edit block 1"));
+    fireEvent.click(button("Duplicate"));
+    await waitFor(() =>
+        expect(screen.getAllByText("Read this")).toHaveLength(2),
+    );
+    fireEvent.click(button("Undo"));
+    await waitFor(() =>
+        expect(screen.getAllByText("Read this")).toHaveLength(1),
+    );
+    fireEvent.click(button("Redo"));
+    await waitFor(() =>
+        expect(screen.getAllByText("Read this")).toHaveLength(2),
+    );
+    fireEvent.click(button("Save"));
+    await screen.findByText("Saved");
+    expect(post).toHaveBeenCalledTimes(1);
+    const blocks = JSON.parse(post.mock.calls[0][1].body).blocks;
+    expect(blocks[1].id).toEqual(expect.any(String));
+    expect(blocks[1].id).not.toBe(blocks[0].id);
+});
+it("reorders blocks by dragging a grip", async () => {
+    post.mockResolvedValueOnce(Response.json({ ...page, version: "v2" }));
+    render(<FlatpageEditor {...page} />);
+    const grip = button("Move or edit block 1");
+    grip.setPointerCapture = vi.fn();
+    grip.hasPointerCapture = () => true;
+    fireEvent.pointerDown(grip, { pointerId: 1, clientY: 0 });
+    fireEvent.pointerMove(grip, { pointerId: 1, clientY: 120 });
+    fireEvent.pointerUp(grip, { pointerId: 1, clientY: 120 });
+    await screen.findByText("Unsaved changes");
+    fireEvent.click(button("Save"));
+    await screen.findByText("Saved");
+    expect(JSON.parse(post.mock.calls[0][1].body).blocks).toEqual(
+        [...page.blocks].reverse(),
+    );
+});
+
+it.each(["backward", "forward"])(
+    "keeps FAQ metadata when deleting %s across its boundary",
+    (direction) => {
+        const faq: Block = {
+            type: "carousel",
+            id: "faq",
+            label: "FAQs",
+            items: [["What?", "Answer"]],
+            children: [{ text: "Questions" }],
+        };
+        const editor = createPlateEditor({
+            plugins,
+            value: structuredClone([page.blocks[0], faq]),
+        });
+        if (direction === "backward") {
+            editor.tf.select({ path: [1, 0], offset: 0 });
+            editor.tf.deleteBackward("character");
+        } else {
+            editor.tf.select({ path: [0, 0], offset: 9 });
+            editor.tf.deleteForward("character");
+        }
+        expect(editor.children).toEqual([page.blocks[0], faq]);
+    },
+);
+
+it("discards unsaved edits when restoring the current version", async () => {
+    post.mockResolvedValueOnce(
+        Response.json({ html: "<p>Read this</p>", body: "Read this" }),
+    ).mockResolvedValueOnce(Response.json(page));
+    render(<FlatpageEditor {...page} />);
+    fireEvent.change(screen.getByLabelText("Page title"), {
+        target: { value: "Discard this" },
+    });
+    fireEvent.click(button("Version history"));
+    fireEvent.click(button("Preview version 1"));
+    await screen.findByTitle("Page preview");
+    fireEvent.click(button("Restore"));
+    fireEvent.click(button("Restore version"));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    await screen.findByDisplayValue("Rules");
+    expect(screen.queryByDisplayValue("Discard this")).toBeNull();
+});
+
+it("finds a page by its path in the editor switcher", async () => {
+    render(
+        <FlatpageEditor
+            {...page}
+            pages={[
+                {
+                    href: "/1/edit/",
+                    label: "Starting out",
+                    description: "/guide/first/",
+                },
+                {
+                    href: "/2/edit/",
+                    label: "Later",
+                    description: "/guide/second/",
+                },
+            ]}
+        />,
+    );
+    fireEvent.click(button("Switch page"));
+    fireEvent.change(
+        await screen.findByPlaceholderText("Search by title or path"),
+        { target: { value: "/first/" } },
+    );
+    expect(screen.getByText("Starting out")).toBeTruthy();
+    expect(screen.queryByText("Later")).toBeNull();
+});
+
+it("focuses the block popover and returns focus on Escape", () => {
+    render(<FlatpageEditor {...page} />);
+    const trigger = button("Insert");
+    fireEvent.click(trigger);
+    const search = screen.getByRole("combobox", { name: "Find a block" });
+    expect(document.activeElement).toBe(search);
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(screen.queryByLabelText("Find a block")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    fireEvent.click(trigger);
+    const input = screen.getByLabelText("Find a block");
+    fireEvent.change(input, { target: { value: "ques" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByRole("textbox", { name: "Question" })).toBeTruthy();
+});
+
+it("identifies the current page by its edit URL even with identical public paths", async () => {
+    render(
+        <FlatpageEditor
+            {...page}
+            pages={[
+                { href: "/29/edit/", label: "Other", description: page.url },
+                { href: "/28/edit/", label: page.title, description: page.url },
+            ]}
+        />,
+    );
+    fireEvent.click(button("Switch page"));
+    const current = await screen.findByRole("menuitem", { current: "page" });
+    expect(current.getAttribute("href")).toBe("/28/edit/");
+    expect(screen.getByText("Other").closest("a")?.getAttribute("href")).toBe(
+        "/29/edit/",
+    );
+});
+
+it("keeps real list paragraphs in pasted groups", () => {
+    const group: Block = {
+        type: "group",
+        id: "group",
+        children: [
+            {
+                type: "ul",
+                children: [
+                    {
+                        type: "li",
+                        children: [
+                            {
+                                type: "p",
+                                dir: "ltr",
+                                presentation: true,
+                                children: [{ text: "Text" }],
+                            },
+                            {
+                                type: "ul",
+                                children: [
+                                    {
+                                        type: "li",
+                                        children: [{ text: "More" }],
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                ],
+            },
+        ],
+    };
+    const editor = createPlateEditor({
+        plugins,
+        value: translateLists([group]),
+    });
+    editor.tf.insertText("!", { at: { path: [0, 0, 0, 0, 0], offset: 4 } });
+    const [written] = translateLists(editor.children, true);
+    expect(written).toMatchObject({
+        children: [
+            {
+                children: [
+                    {
+                        children: [
+                            {
+                                type: "p",
+                                dir: "ltr",
+                                presentation: true,
+                                children: [{ text: "Text!" }],
+                            },
+                            {
+                                type: "ul",
+                                children: [
+                                    {
+                                        type: "li",
+                                        children: [{ text: "More" }],
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                ],
+            },
+        ],
+    });
+});
+
+it("finds the FAQ carousel by alias and keeps its usual label", () => {
+    render(<FlatpageEditor {...page} />);
+    fireEvent.click(button("Insert"));
+    const search = screen.getByRole("combobox", { name: "Find a block" });
+    fireEvent.change(search, { target: { value: " Scroll " } });
+    expect(screen.getByRole("option", { name: "FAQ carousel" })).toBeTruthy();
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(screen.getByText("FAQ carousel")).toBeTruthy();
+});
+
+it("uploads a download without overwriting the author's link text", async () => {
+    post.mockResolvedValueOnce(Response.json({ location: "/media/guide.pdf" }));
+    render(<FlatpageEditor {...page} />);
+    fireEvent.click(button("Insert"));
+    fireEvent.click(screen.getByRole("option", { name: "Download" }));
+    fireEvent.change(screen.getByLabelText("Link text"), {
+        target: { value: "Read the rules" },
+    });
+    const file = new File(["%PDF-1.4"], "Campaign rules.pdf", {
+        type: "application/pdf",
+    });
+    fireEvent.change(screen.getByLabelText("Upload file"), {
+        target: { files: [file] },
+    });
+    await screen.findByDisplayValue("Campaign rules");
+    expect(screen.queryByLabelText("File URL")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Use a URL" }));
+    expect(screen.getByLabelText<HTMLInputElement>("File URL").value).toBe("");
+    fireEvent.change(screen.getByLabelText("File URL"), {
+        target: { value: "/ignored.pdf" },
+    });
+    fireEvent.click(screen.getByRole("radio", { name: "Upload a file" }));
+    const [url, request] = post.mock.calls[0];
+    expect(url).toBe(page.endpoints.upload);
+    expect(request.body.get("kind")).toBe("download");
+    expect(request.body.get("file").name).toBe(file.name);
+    fireEvent.click(button("Apply"));
+    expect((await screen.findByText("Read the rules")).title).toBe(
+        "/media/guide.pdf",
+    );
+    expect(post).toHaveBeenCalledTimes(1);
+});
+
+it("can apply a download URL without selecting or uploading a file", async () => {
+    render(<FlatpageEditor {...page} />);
+    fireEvent.click(button("Insert"));
+    fireEvent.click(screen.getByRole("option", { name: "Download" }));
+    expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: "Apply" })
+            .disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "Use a URL" }));
+    fireEvent.change(screen.getByLabelText("File URL"), {
+        target: { value: "/existing.pdf" },
+    });
+    fireEvent.change(screen.getByLabelText("Heading"), {
+        target: { value: "Rules" },
+    });
+    fireEvent.change(screen.getByLabelText("Link text"), {
+        target: { value: "Read rules" },
+    });
+    fireEvent.click(button("Apply"));
+    expect((await screen.findByText("Read rules")).title).toBe("/existing.pdf");
+    expect(post).not.toHaveBeenCalled();
+});

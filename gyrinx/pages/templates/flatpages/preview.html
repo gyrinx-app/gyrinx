@@ -1,0 +1,24 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en-gb"{% if dark %} class="dark"{% endif %}>
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>{{ flatpage.title|force_escape }}</title>
+        <link rel="stylesheet" href="https://use.typekit.net/rso6ezl.css">
+        <link rel="stylesheet" href="{% static 'designsystem/app.css' %}">
+    </head>
+    <body>
+        <article class="flatpage-main fp-preview-article">
+            <header class="flatpage-header">
+                <div class="flatpage-title-row">
+                    <h1>{{ flatpage.title|force_escape }}</h1>
+                </div>
+                {% if presentation.introduction_html %}<div class="flatpage-introduction rich-text">{{ presentation.introduction_html }}</div>{% endif %}
+            </header>
+            <c-n26.prose class="flatpage-prose" :measure="False">
+                {{ presentation.content_html }}
+            </c-n26.prose>
+        </article>
+    </body>
+</html>

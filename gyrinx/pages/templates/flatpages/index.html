@@ -1,0 +1,14 @@
+{% extends "n26/layouts/base.html" %}
+{% load react %}
+{% block head_title %}Pages{% endblock %}
+{% block content %}
+    <div class="mx-auto mb-1 max-w-4xl">
+        <c-ui.breadcrumbs>
+            <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content management</c-ui.breadcrumbs.item>
+            <c-ui.breadcrumbs.item :current="True">
+                Pages
+            </c-ui.breadcrumbs.item>
+        </c-ui.breadcrumbs>
+    </div>
+    {% react_island "flatpage-list" directory %}
+{% endblock %}

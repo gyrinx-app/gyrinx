@@ -382,8 +382,8 @@ class TestTheIndex:
         stage(create_weapon("Plasma caliver"))
         stage(create_weapon("Spear"))
         body = client.get("/n26/authoring/").content.decode()
-        assert "2 things players cannot see yet" in self.words(body)
-        assert "Open Staged content" in self.words(body)
+        assert "2 awaiting publication" in self.words(body)
+        assert "Staged content" in self.words(body)
         assert STAGED_URL in body
         assert 'data-staged="waiting"' in body
 
