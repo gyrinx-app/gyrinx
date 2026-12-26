@@ -35,6 +35,12 @@ from n26.library.models.actions import (
     WeaponImprovement,
     WeaponImprovementRank,
 )
+from n26.library.models.alliances import (
+    AllianceInput,
+    AllianceOffer,
+    AllianceRule,
+    AllianceTerms,
+)
 from n26.library.models.assignable import (
     Affiliation,
     Assignable,
@@ -147,6 +153,10 @@ from n26.library.models.statline import (
 )
 
 __all__ = [
+    "AllianceInput",
+    "AllianceOffer",
+    "AllianceRule",
+    "AllianceTerms",
     "ScenarioEntry",
     "ScenarioTable",
     "AdvancementPromotion",

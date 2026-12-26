@@ -580,3 +580,23 @@ Players can remove one detachable fitting, attach one fitting, or do both.
 Removal returns the same copy to the gang stash. Moving an owned copy preserves
 its value. Buying a fitting uses the collection price. The action receipt shows
 what moved, the final fittings and the effect on credits and fighter rating.
+
+## Alliances
+
+An **alliance offer** links a campaign’s gang slot to the role used when
+recruiting delegates. The slot’s picklist determines which allies are on
+offer. The hidden role carries a hire policy that applies to the delegates.
+
+**Alliance terms** belong to one pickable. They set the tithe, the optional
+fighter group and the gang types and gang picks that qualify for a Strong
+Alliance. A match on any of them qualifies. Multiple matches still give
+one replacement opportunity.
+
+**Formation choices** are ordered questions. A slot supplies its picklist
+and selection limits. A fighter or holding question uses the current gang.
+A later slot can apply to a fighter chosen in an earlier required question.
+
+**Benefits** and **drawbacks** are separate ordered lists. Each entry has
+a name, a summary and an optional reminder. It can link to an Action the
+alliance pick already grants. The grant supplies the Action even when
+several entries refer to it.

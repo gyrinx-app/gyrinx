@@ -12,9 +12,9 @@ from django import template
 register = template.Library()
 
 
-@register.simple_tag
-def kinds_switcher(here="", menu_label="Switch kind", named=False):
-    """Build an alphabetically sorted kind switcher without database queries.
+@register.simple_tag(takes_context=True)
+def kinds_switcher(context, here="", menu_label="Switch kind", named=False):
+    """Build the switcher from the registry and this request's rollout state.
 
     ``here`` marks the current kind. ``named`` adds its listing link, or the
     library index when no kind is selected. ``menu_label`` supplies an accessible
@@ -23,8 +23,10 @@ def kinds_switcher(here="", menu_label="Switch kind", named=False):
     from django.urls import reverse
 
     from n26.core.navigation import Switcher, SwitcherItem
+    from n26.library import alliance_views
     from n26.library.specs import specs
     from n26.library.views import (
+        ALLIANCE_KINDS,
         LEAF_KINDS,
         NESTED_KINDS,
         RETIRED_KINDS,
@@ -34,6 +36,7 @@ def kinds_switcher(here="", menu_label="Switch kind", named=False):
     # A kind listed only on its parent's page has no listing to go to,
     # so the switcher never offers it — from one of its rows the leading
     # link is the library index, and the breadcrumb is the way up.
+    hidden = set() if alliance_views.available(context["request"]) else ALLIANCE_KINDS
     items = sorted(
         (
             SwitcherItem(
@@ -44,7 +47,9 @@ def kinds_switcher(here="", menu_label="Switch kind", named=False):
                 current=kind == here,
             )
             for kind, verb in LEAF_KINDS.items()
-            if kind not in NESTED_KINDS and (kind not in RETIRED_KINDS or kind == here)
+            if kind not in hidden
+            and kind not in NESTED_KINDS
+            and (kind not in RETIRED_KINDS or kind == here)
         ),
         key=lambda item: item.label,
     )

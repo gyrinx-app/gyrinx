@@ -1,0 +1,360 @@
+"""Staff define alliance offers, dependencies and ordered content."""
+
+import pytest
+from django.core.exceptions import ValidationError
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+
+from gyrinx.site.models import Availability, FeatureFlag
+from n26.core.formation_inputs import FighterTargets, HoldingTargets
+from n26.flags import ALLIANCES, HIRE_POLICIES
+from n26.library import authoring as a
+from n26.library.models import AllianceOffer, AllianceTerms
+from n26.tests.fixtures import library_setup
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def author(client, owner):
+    owner.is_staff = True
+    owner.save()
+    client.force_login(owner)
+    return client
+
+
+@pytest.fixture
+@library_setup
+def ally(default_pack):
+    kind = a.create_slot_type("Alliances")
+    return a.create_pickable("River Guild", kind)
+
+
+@pytest.fixture
+def enabled():
+    return FeatureFlag.objects.create(
+        slug=ALLIANCES, availability=Availability.EVERYONE
+    )
+
+
+@pytest.fixture
+def terms(enabled, ally):
+    return a.create_alliance_terms(ally, 40)
+
+
+def detail(terms):
+    return reverse("authoring-detail", args=["alliance-terms", terms.pk])
+
+
+def test_alliance_authoring_is_gated(author, ally):
+    index = author.get("/n26/authoring/").content.decode()
+    for kind in ("alliance-offer", "alliance-terms"):
+        assert f"/n26/authoring/{kind}/" not in index
+        assert author.get(f"/n26/authoring/{kind}/").status_code == 404
+        assert author.get(f"/n26/authoring/{kind}/new/").status_code == 404
+    with pytest.raises(ValidationError):
+        a.create_alliance_terms(ally, 5)
+
+
+def test_non_staff_cannot_edit_terms(client, owner, terms):
+    client.force_login(owner)
+    result = client.post(detail(terms), {"act": "put_live"})
+    assert result.status_code == 302
+    terms.refresh_from_db()
+    assert terms.staged
+
+
+def test_staff_set_tithe_and_multiple_strong_matches(author, enabled, ally):
+    houses = [a.create_gang_type(name) for name in ("Harbour", "Docks")]
+    markers = [a.create_pickable(name, ally.slot_type) for name in ("Blue", "Red")]
+    path = "/n26/authoring/alliance-terms/"
+    assert path in author.get("/n26/authoring/").content.decode()
+    response = author.post(
+        path + "new/",
+        {
+            "pick": str(ally.pk),
+            "tithe": 55,
+            "strong_with": [str(row.pk) for row in houses],
+            "strong_markers": [str(row.pk) for row in markers],
+        },
+    )
+    assert response.status_code == 302
+    terms = AllianceTerms.objects.get(pick=ally)
+    assert terms.staged and terms.tithe == 55
+    assert set(terms.strong_with.all()) == set(houses)
+    assert set(terms.strong_markers.all()) == set(markers)
+    assert "River Guild" in author.get(path).content.decode()
+    editor = author.get(detail(terms)).context["editor"]
+    assert editor["staged"] and editor["section"] == "terms"
+    fields = {field["key"]: field for field in editor["fields"]}
+    assert set(fields["strong_with"]["selected"]) == {str(row.pk) for row in houses}
+    assert (
+        author.post(
+            detail(terms),
+            {
+                "act": "save",
+                "edit-tithe": 20,
+                "edit-strong_with": str(houses[0].pk),
+                "edit-pick": str(markers[0].pk),
+            },
+        ).status_code
+        == 302
+    )
+    terms.refresh_from_db()
+    assert terms.tithe == 20 and terms.pick == ally
+    assert list(terms.strong_with.all()) == [houses[0]]
+    assert not terms.strong_markers.exists()
+
+
+def test_staff_release_offer_after_terms_and_hire_policy(author, terms):
+    FeatureFlag.objects.create(slug=HIRE_POLICIES, availability=Availability.EVERYONE)
+    kind = terms.pick.slot_type
+    listed = a.create_picklist("Available allies", kind, members=[terms.pick])
+    slot = a.create_slot(
+        "Choose an ally", kind, listed, min_picks=0, assigned_to="gang"
+    )
+    roles = a.create_slot_type("Roles")
+    role = a.create_pickable("Delegate", roles)
+    choices = a.create_picklist("Recruit as", roles, members=[role])
+    role_slot = a.create_slot(
+        "Role", roles, choices, hidden=True, allow_dismissal=False
+    )
+    assert (
+        author.post(
+            "/n26/authoring/alliance-offer/new/",
+            {
+                "slot": str(slot.pk),
+                "role_slot": str(role_slot.pk),
+                "delegate_role": str(role.pk),
+            },
+        ).status_code
+        == 302
+    )
+    offer = AllianceOffer.objects.get(slot=slot)
+    assert offer.staged
+    with pytest.raises(ValidationError, match="restrictions"):
+        a.put_live(offer)
+    a.hire_policy(
+        role,
+        prevent_departure=True,
+        prevent_xp=True,
+        prevent_post_cycle_actions=True,
+        prevent_equipment_changes=True,
+    )
+    with pytest.raises(ValidationError, match="live alliance"):
+        a.put_live(offer)
+    assert author.post(detail(terms), {"act": "put_live"}).status_code == 302
+    path = reverse("authoring-detail", args=["alliance-offer", offer.pk])
+    assert author.get(path).status_code == 200
+    assert author.post(path, {"act": "put_live"}).status_code == 302
+    offer.refresh_from_db()
+    assert not offer.staged
+
+
+def test_submission_releases_only_this_ally_after_terms_are_live(author, terms):
+    kind = terms.pick.slot_type
+    choices = a.create_picklist("River charters", kind)
+    pending = a.add_picklist_member(choices, terms.pick, staged=True)
+    another = a.add_picklist_member(
+        choices, a.create_pickable("Other ally", kind), staged=True
+    )
+    where = detail(terms)
+    release = {"act": "release_member", "member": str(pending.pk)}
+    blocked = author.post(where, release)
+    assert "Put the terms live" in blocked.content.decode()
+    pending.refresh_from_db()
+    assert pending.staged
+    assert author.post(where, {"act": "put_live"}).status_code == 302
+    (release_row,) = author.get(where).context["editor"]["publication"]["rows"]
+    assert release_row["release"] == str(pending.pk)
+    refused = author.post(where, release | {"member": str(another.pk)})
+    assert "Choose a current entry" in refused.content.decode()
+    another.refresh_from_db()
+    assert another.staged
+    assert author.post(where, release).status_code == 302
+    pending.refresh_from_db()
+    assert not pending.staged
+
+
+def test_staff_reorder_rules_clear_timing_and_remove(author, terms):
+    benefits = detail(terms) + "?section=benefits"
+    drawbacks = detail(terms) + "?section=drawbacks"
+    for path, name in [
+        (benefits, "Bargain"),
+        (benefits, "Passage"),
+        (drawbacks, "Toll"),
+    ]:
+        assert (
+            author.post(
+                path,
+                {
+                    "act": "save",
+                    "name": name,
+                    "side": "drawback",
+                    "position": 10,
+                    "timing": "battle",
+                    "summary": "Check your route.",
+                },
+            ).status_code
+            == 302
+        )
+    passage = terms.rules.get(name="Passage")
+    assert passage.side == "benefit" and passage.timing == "battle"
+    assert terms.rules.get(name="Toll").side == "drawback"
+    edit = f"&entry={passage.pk}"
+    assert author.get(drawbacks + edit).status_code == 404
+    assert (
+        author.post(
+            benefits + edit,
+            {
+                "act": "save",
+                "edit-name": "Free passage",
+                "edit-position": 2,
+                "edit-summary": "Keep the route clear.",
+                "edit-timing": "",
+            },
+        ).status_code
+        == 302
+    )
+    first, second = author.get(benefits).context["editor"]["entries"]
+    assert first["name"] == "Free passage" and not first["timing"]
+    assert second["name"] == "Bargain" and second["timing"] == "Battle"
+    assert author.post(benefits + edit, {"act": "remove"}).status_code == 302
+    passage.refresh_from_db()
+    assert passage.archived
+    assert author.get(benefits + edit).status_code == 404
+
+
+def test_only_an_existing_grant_can_supply_the_action(author, terms):
+    action = a.create_action("Inspect deliveries", "post_cycle")
+    with pytest.raises(ValidationError, match="Grant this Action"):
+        a.add_alliance_rule(
+            terms, "benefit", "Inspect", "Check a crate.", action=action
+        )
+    a.modifier(
+        "Can inspect", a.targets_every_model(), a.ef_adds(action), attach_to=terms.pick
+    )
+    path = detail(terms) + "?section=benefits"
+    assert (
+        author.post(
+            path,
+            {
+                "act": "save",
+                "name": "Inspect",
+                "summary": "Check a crate.",
+                "action": str(action.pk),
+            },
+        ).status_code
+        == 302
+    )
+    assert terms.rules.get().action == action
+    a.stage(action)
+    assert author.post(detail(terms), {"act": "put_live"}).status_code == 200
+    terms.refresh_from_db()
+    assert terms.staged
+
+
+def test_staff_can_remove_a_rule_even_after_the_grant_is_withdrawn(terms):
+    action = a.create_action("Inspect", "post_cycle")
+    grant = a.modifier(
+        "Inspection", a.targets_every_model(), a.ef_adds(action), attach_to=terms.pick
+    )
+    rule = a.add_alliance_rule(
+        terms, "benefit", "Inspect", "Check a crate.", action=action
+    )
+    a.revise(grant, archived=True)
+    with pytest.raises(ValidationError, match="Grant this Action"):
+        a.put_live(terms)
+    a.remove_alliance_part(rule)
+    a.put_live(terms)
+    assert not terms.staged
+
+
+def test_staff_bind_fighter_slot_and_holding_choices(author, terms):
+    kind = a.create_slot_type("Powers")
+    power = a.create_pickable("Whisper", kind)
+    choices = a.create_picklist("Powers", kind, members=[power])
+    slot = a.create_slot("Power", kind, choices)
+    path = detail(terms) + "?section=formation"
+    assert (
+        author.post(
+            path,
+            {
+                "act": "save",
+                "prompt": "Choose a fighter",
+                "kind": "fighter",
+                "required": "on",
+                "position": 1,
+                "purpose": "awakening",
+            },
+        ).status_code
+        == 302
+    )
+    fighter = terms.inputs.get()
+    assert fighter.required and fighter.purpose == "awakening"
+    with pytest.raises(ValidationError, match="Grant this slot"):
+        a.add_alliance_input(
+            terms, "Which power?", "slot", position=2, target=fighter, slot=slot
+        )
+    a.modifier(
+        "Offer a power", a.targets_every_model(), a.ef_adds(slot), attach_to=terms.pick
+    )
+    assert (
+        author.post(
+            path,
+            {
+                "act": "save",
+                "prompt": "Choose a power",
+                "kind": "slot",
+                "slot": str(slot.pk),
+                "target": str(fighter.pk),
+                "position": 2,
+            },
+        ).status_code
+        == 302
+    )
+    assert (
+        author.post(
+            path,
+            {
+                "act": "save",
+                "prompt": "Choose a holding",
+                "kind": "holding",
+                "position": 3,
+                "purpose": "appointment",
+            },
+        ).status_code
+        == 302
+    )
+    recipient, choice, holding = terms.formation_inputs()
+    assert isinstance(recipient.source, FighterTargets)
+    assert choice.target_key == recipient.key == str(fighter.pk)
+    assert choice.source == slot
+    assert isinstance(holding.source, HoldingTargets) and not holding.required
+    with pytest.raises(ValidationError, match="dependent"):
+        a.remove_alliance_part(fighter)
+    assert author.post(detail(terms), {"act": "put_live"}).status_code == 302
+
+
+def test_terms_pages_load_listed_actions_together(author, terms):
+    path = detail(terms) + "?section=benefits"
+    action = a.create_action("Inspect", "post_cycle")
+    a.modifier(
+        "Inspection", a.targets_every_model(), a.ef_adds(action), attach_to=terms.pick
+    )
+
+    def count():
+        with CaptureQueriesContext(connection) as queries:
+            assert author.get(path).status_code == 200
+            terms.check_complete()
+        return len(queries)
+
+    a.add_alliance_rule(terms, "benefit", "Watch", "Inspect a crate.", action=action)
+    count()
+    baseline = count()
+    for i in range(8):
+        a.add_alliance_rule(
+            terms, "benefit", f"Watch {i}", "Inspect the port.", action=action
+        )
+    assert count() == baseline
