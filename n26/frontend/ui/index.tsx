@@ -1449,6 +1449,30 @@ export function ColorSwatch({ color }: { color: string }) {
     ) : null;
 }
 
+/** Trailing colour mark. The word joiner keeps the disc on the last word.
+ * Hide the joiner from assistive tech so the accessible name stays the words.
+ * Keep the wrapper inline so the swatch can use its own vertical-align. */
+export function ColorTag({ color }: { color: string }) {
+    return color ? (
+        <>
+            <span aria-hidden="true">{"\u2060"}</span>
+            <span className="ml-[0.4em] [&>span]:mr-0">
+                <ColorSwatch color={color} />
+            </span>
+        </>
+    ) : null;
+}
+
+/** A name with its colour mark after it. */
+export function ColorName({ name, color }: { name: string; color: string }) {
+    return (
+        <>
+            {name}
+            <ColorTag color={color} />
+        </>
+    );
+}
+
 /** A name with optional trailing artwork. Current inherits the surrounding
  * text colour. Ink uses the body colour, including in dark mode. */
 export function FlairName({
