@@ -213,7 +213,7 @@ function Actions({
             {sheet.members.length > 0 && (
                 <InlineGroup>
                     <Hire sheet={sheet} />
-                    {layout && (manager || sheet.members.length > 1) && (
+                    {layout && (
                         <ViewMenu
                             {...preferences}
                             grouped={!!layout.groups?.length}

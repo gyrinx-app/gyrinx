@@ -73,6 +73,14 @@ def current_layout(saved, default):
     }
 
 
+def group_settings(groups):
+    """Ignore card order, pins and visibility when comparing group definitions."""
+    return {
+        frozenset(group["ids"]): (group["name"], group["colour"], group["outline"])
+        for group in groups
+    }
+
+
 def arrange_sheet(gang, sheet, yours):
     roots = anchors(
         {card.id: card.owned_by_id for card in [*sheet.models, *sheet.dead]}
@@ -93,6 +101,7 @@ def arrange_sheet(gang, sheet, yours):
             masked.update(group["ids"])
     return {
         **layout,
+        "groupVersion": gang.card_layout.get("group_version", 0),
         "href": reverse("n26-arrange-cards", args=[gang.pk]) if yours else "",
         "revision": revision(gang, managed) if yours else "",
         "previewHref": reverse("n26-card-departures", args=[gang.pk]) if yours else "",
@@ -221,7 +230,22 @@ def save_layout(gang, actor, data):
                 op.record_model_choice_receipt(
                     review.key, receipt, {"outcome": "saved"}
                 )
-            op.arrange_cards({**layout, "key": str(review.key), "digest": digest})
+            # Compare only surviving cards so an unrelated save after a
+            # departure does not reset a reader's choice to hide groups.
+            previous = current_layout(
+                gang.card_layout, list(dict.fromkeys(roots.values()))
+            )
+            version = gang.card_layout.get("group_version", 0)
+            if group_settings(layout["groups"]) != group_settings(previous["groups"]):
+                version += 1
+            op.arrange_cards(
+                {
+                    **layout,
+                    "group_version": version,
+                    "key": str(review.key),
+                    "digest": digest,
+                }
+            )
     except Replayed:
         return True
     return False

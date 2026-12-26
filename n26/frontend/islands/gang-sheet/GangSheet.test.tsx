@@ -352,6 +352,7 @@ afterEach(() => {
     window.removeEventListener("toast", toast);
     history.replaceState({}, "", "/");
     sessionStorage.clear();
+    localStorage.clear();
     request.mockReset();
     toast.mockClear();
     vi.restoreAllMocks();
@@ -424,6 +425,64 @@ it("keeps personal view options available to readers without either manager entr
     await user.click(button("More actions"));
     expect(screen.getByRole("menuitem", { name: "Notes" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Manage cards" })).toBeNull();
+});
+
+it("remembers Show groups for this gang and viewer until a grouping change", async () => {
+    const user = userEvent.setup();
+    const initial = oneCardGroup();
+    initial.layout!.groupVersion = 3;
+    const toggle = (checked: boolean) =>
+        screen.getByRole("menuitemcheckbox", { name: "Show groups", checked });
+    const first = render(<GangSheet initial={initial} />);
+    await user.click(button("Roster view"));
+    await user.click(toggle(true));
+    expect(screen.queryByRole("region", { name: "Crew" })).toBeNull();
+    expect(member("Ash")).toBeTruthy();
+    await openManager(user);
+    expect(dialogButton("Edit Crew")).toBeTruthy();
+    await user.click(dialogButton("Cancel"));
+    first.unmount();
+    const other = render(
+        <GangSheet initial={{ ...initial, viewer: "reader" }} />,
+    );
+    expect(screen.getByRole("region", { name: "Crew" })).toBeTruthy();
+    other.unmount();
+    initial.layout!.revision = "unrelated";
+    const second = render(<GangSheet initial={initial} />);
+    await user.click(button("Roster view"));
+    expect(toggle(false)).toBeTruthy();
+    await user.click(screen.getByRole("menuitemradio", { name: "Large" }));
+    expect(screen.queryByRole("region", { name: "Crew" })).toBeNull();
+    second.unmount();
+    initial.layout!.groupVersion = 4;
+    render(<GangSheet initial={initial} />);
+    expect(screen.getByRole("region", { name: "Crew" })).toBeTruthy();
+    await user.click(button("Roster view"));
+    expect(toggle(true)).toBeTruthy();
+    expect(
+        screen.getByRole("menuitemradio", { name: "Large", checked: true }),
+    ).toBeTruthy();
+    expect(request).not.toHaveBeenCalled();
+});
+
+it("keeps Show groups available for a single ungrouped card", async () => {
+    const user = userEvent.setup();
+    const initial = oneCardGroup();
+    initial.members = initial.members.slice(0, 1);
+    initial.layout = {
+        ...initial.layout!,
+        href: "",
+        order: ["vex"],
+        groups: [],
+    };
+    render(<GangSheet initial={initial} />);
+    await user.click(button("Roster view"));
+    expect(
+        screen.getByRole("menuitemcheckbox", {
+            name: "Show groups",
+            checked: true,
+        }),
+    ).toBeTruthy();
 });
 
 it("moves selected cards and reloads the saved order", async () => {

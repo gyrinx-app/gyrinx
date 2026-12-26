@@ -14,10 +14,12 @@ import type { Sheet } from "./sheet";
 
 const widths = { small: "Small", standard: "Standard", large: "Large" };
 const layouts = { grid: "Grid", row: "One row", groups: "Row per group" };
-export type View = { width: keyof typeof widths; layout: keyof typeof layouts };
-const standard: View = { width: "standard", layout: "grid" };
+type Display = { width: keyof typeof widths; layout: keyof typeof layouts };
+export type View = Display & { showGroups: boolean };
+type StoredView = Display & { groupsOffAt?: number };
+const standard: StoredView = { width: "standard", layout: "grid" };
 
-export function readView(key: string): View {
+export function readView(key: string): StoredView {
     try {
         const value = JSON.parse(localStorage.getItem(key) ?? "null");
         if (
@@ -27,7 +29,13 @@ export function readView(key: string): View {
             typeof value.layout === "string" &&
             Object.hasOwn(layouts, value.layout)
         )
-            return { width: value.width, layout: value.layout };
+            return {
+                width: value.width,
+                layout: value.layout,
+                groupsOffAt: Number.isSafeInteger(value.groupsOffAt)
+                    ? value.groupsOffAt
+                    : undefined,
+            };
     } catch {
         // A private window may deny access to storage.
     }
@@ -36,8 +44,16 @@ export function readView(key: string): View {
 
 export function useRosterView(sheet: Sheet) {
     const key = "n26:roster-view:" + sheet.viewer + ":" + sheet.gangId;
-    const [view, update] = useState(() => readView(key));
-    function change(next: View) {
+    const version = sheet.layout?.groupVersion ?? 0;
+    const [{ width, layout, groupsOffAt }, update] = useState(() =>
+        readView(key),
+    );
+    const view: View = { width, layout, showGroups: groupsOffAt !== version };
+    function change({ showGroups, ...display }: View) {
+        const next = {
+            ...display,
+            groupsOffAt: showGroups ? undefined : version,
+        };
         update(next);
         try {
             localStorage.setItem(key, JSON.stringify(next));
@@ -59,7 +75,10 @@ export function ViewMenu({
     manage?: () => void;
     single?: boolean;
 }) {
-    const layout = !grouped && view.layout === "groups" ? "row" : view.layout;
+    const layout =
+        (!grouped || !view.showGroups) && view.layout === "groups"
+            ? "row"
+            : view.layout;
     return (
         <MenuButton
             align="start"
@@ -74,9 +93,19 @@ export function ViewMenu({
             }
         >
             {manage && <MenuAction onClick={manage}>Manage cards</MenuAction>}
+            {manage && <MenuSeparator />}
+            <MenuAction
+                checkType="checkbox"
+                checked={view.showGroups}
+                onClick={() =>
+                    change({ ...view, showGroups: !view.showGroups })
+                }
+            >
+                Show groups
+            </MenuAction>
             {!single && (
                 <>
-                    {manage && <MenuSeparator />}
+                    <MenuSeparator />
                     <MenuGroup label="Layout">
                         {(Object.keys(layouts) as View["layout"][])
                             .filter((value) => value !== "groups" || grouped)
@@ -85,7 +114,13 @@ export function ViewMenu({
                                     key={value}
                                     checked={layout === value}
                                     onClick={() =>
-                                        change({ ...view, layout: value })
+                                        change({
+                                            ...view,
+                                            layout: value,
+                                            showGroups:
+                                                value === "groups" ||
+                                                view.showGroups,
+                                        })
                                     }
                                 >
                                     {layouts[value]}

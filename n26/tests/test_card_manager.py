@@ -100,6 +100,50 @@ def test_layout_reuses_rendered_cards(cards, make_profile, django_assert_num_que
                 hire(gang, profile, f"Crew {n}", paid=10)
 
 
+def test_group_version_tracks_group_settings_only(client, cards):
+    gang, _, _ = cards
+    layout = read(client, gang)["layout"]
+    a, b = layout["order"]
+    group = {
+        "ids": [a, b],
+        "name": "Scouts",
+        "outline": True,
+        "colour": "sky",
+        "pin": "",
+        "hidden": False,
+    }
+
+    def save(groups, **values):
+        current = read(client, gang)["layout"]
+        data = command(
+            current, groups=groups, order=values.pop("order", [a, b]), **values
+        )
+        assert client.post(current["href"], data).status_code == 200
+        return read(client, gang)["layout"]["groupVersion"]
+
+    assert layout["groupVersion"] == 0
+    assert save([group]) == 1
+    assert (
+        save(
+            [{**group, "ids": [b, a]}],
+            order=[b, a],
+            panels=["actions", "stash", "campaign"],
+        )
+        == 1
+    )
+    group["hidden"] = True
+    assert save([group]) == 1
+    for version, (key, value) in enumerate(
+        [("name", "Crew"), ("colour", "red"), ("outline", False), ("ids", [a])], start=2
+    ):
+        group[key] = value
+        assert save([group]) == version
+    assert save([]) == 6
+    assert save([group]) == 7
+    client.force_login(User.objects.create_user("reader"))
+    assert read(client, gang)["layout"]["groupVersion"] == 7
+
+
 def test_group_follows_visibility_and_pins(client, cards, make_profile):
     gang, one, two = cards
     layout = read(client, gang)["layout"]

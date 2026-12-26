@@ -12,7 +12,7 @@ import { groupStyle, type Group } from "./cardLayout";
 import type { Actions } from "./useSheet";
 import type { Member, Sheet } from "./sheet";
 
-export function runs(sheet: Sheet) {
+export function runs(sheet: Sheet, showGroups = true) {
     const hidden = new Set(sheet.layout?.masked);
     const groups = new Map(
         sheet.layout?.groups?.flatMap((group) =>
@@ -37,7 +37,7 @@ export function runs(sheet: Sheet) {
     const rows: { group?: Group; dead: boolean; members: Member[] }[] = [];
     for (const member of owners) {
         const { id, status } = member.card.stored;
-        const group = groups.get(id);
+        const group = showGroups ? groups.get(id) : undefined;
         const members = [member, ...(attached.get(id) ?? [])];
         const dead = status === "dead";
         const last = rows.at(-1);
@@ -66,7 +66,7 @@ export function Roster({
     const tabs = useRef<Record<string, "card" | "lore" | "notes">>({
         ...panels,
     });
-    const rows = runs(sheet);
+    const rows = runs(sheet, view.showGroups);
     function render(member: Member) {
         const id = member.card.stored.id;
         return (

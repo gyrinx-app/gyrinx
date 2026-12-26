@@ -321,6 +321,7 @@ export function MenuGroup({
 /** A transient menu action, styled by the same Cotton recipe as menu links. */
 export function MenuAction({
     checked,
+    checkType = "radio",
     children,
     onClick,
     disabled = false,
@@ -329,6 +330,7 @@ export function MenuAction({
     children: ReactNode;
     onClick: () => void;
     checked?: boolean;
+    checkType?: "checkbox" | "radio";
     disabled?: boolean;
     tone?: "default" | "danger";
 }) {
@@ -336,7 +338,13 @@ export function MenuAction({
     return (
         <button
             type="button"
-            role={checked === undefined ? "menuitem" : "menuitemradio"}
+            role={
+                checked === undefined
+                    ? "menuitem"
+                    : checkType === "checkbox"
+                      ? "menuitemcheckbox"
+                      : "menuitemradio"
+            }
             aria-checked={checked}
             tabIndex={-1}
             aria-disabled={disabled || undefined}

@@ -110,6 +110,7 @@ export type Confirmation = {
 };
 export type Layout = Partial<import("./cardLayout").Arrangement> & {
     masked?: string[];
+    groupVersion?: number;
     previewHref?: string;
     refundable?: string[];
     href: string;
@@ -314,6 +315,8 @@ export function isSheet(value: unknown, prior: Sheet): value is Sheet {
             typeof layout.revision !== "string" ||
             typeof layout.custom !== "boolean" ||
             !object(layout.roots) ||
+            (layout.groupVersion !== undefined &&
+                !Number.isSafeInteger(layout.groupVersion)) ||
             (layout.groups !== undefined &&
                 (!Array.isArray(layout.groups) ||
                     !layout.groups.every(
