@@ -106,21 +106,21 @@ export function newGroup(ids: string[], name = ""): Group {
     return { ids, name, colour: "", pin: "", hidden: false, outline: true };
 }
 
-export function groupByType(
+export function groupByProfile(
     draft: Arrangement,
     selected: string[],
-    type: (id: string) => string,
+    profileName: (id: string) => string,
 ) {
     const ids = draft.order.filter(
         (id) => !selected.length || selected.includes(id),
     );
-    const types = new Map<string, string[]>();
+    const profiles = new Map<string, string[]>();
     ids.forEach((id) => {
-        const name = type(id);
-        types.set(name, [...(types.get(name) ?? []), id]);
+        const name = profileName(id);
+        profiles.set(name, [...(profiles.get(name) ?? []), id]);
     });
     const rest = ungroup(draft, ids, true);
-    const groups = [...types].map(([name, items]) =>
+    const groups = [...profiles].map(([name, items]) =>
         newGroup(items, name.slice(0, 60)),
     );
     return groups.reduce(combine, rest);

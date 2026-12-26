@@ -4,7 +4,7 @@ import {
     visibility,
     combine,
     drop,
-    groupByType,
+    groupByProfile,
     newGroup,
     nudge,
     ungroup,
@@ -64,9 +64,9 @@ it("sorts within a group then compares first members respecting both levels of p
     ]);
 });
 
-it("groups a selection by type and releases unselected members", () => {
-    const next = groupByType(draft, ["a", "b", "e"], (id) =>
-        id === "b" ? "Leader" : "Crew",
+it("groups a selection by profile and releases unselected members", () => {
+    const next = groupByProfile(draft, ["a", "b", "e"], (id) =>
+        id === "b" ? "Gang Queen" : "Gang Sister",
     );
     expect(next.groups.map((g) => g.ids)).toEqual([["a", "e"], ["b"]]);
     expect(next.order).toEqual(["a", "e", "b", "c", "d"]);

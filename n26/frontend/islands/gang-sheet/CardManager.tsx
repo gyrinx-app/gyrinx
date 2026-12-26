@@ -228,12 +228,13 @@ export function CardManager({
                             <>
                                 <Button onClick={cancel}>Back</Button>
                                 <Button
+                                    key="regroup"
                                     onClick={() => {
                                         setDraft(regroup.next);
                                         setRegroup(undefined);
                                     }}
                                 >
-                                    Group by type
+                                    Group by profile
                                 </Button>
                             </>
                         ) : discard ? (
@@ -285,7 +286,7 @@ export function CardManager({
             ) : regroup ? (
                 <Stack>
                     <Text variant="body">
-                        Grouping by type will replace these groups.
+                        Grouping by profile will replace these groups.
                         {regroup.partial &&
                             " Unselected models will leave these groups."}
                     </Text>

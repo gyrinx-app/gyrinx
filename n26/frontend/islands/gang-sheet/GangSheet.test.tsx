@@ -427,6 +427,43 @@ function oneCardGroup() {
     return initial;
 }
 
+it("groups cards by profile name across subtypes and waits for Save", async () => {
+    const user = userEvent.setup();
+    const initial = oneCardGroup();
+    const [vex, ash] = initial.members;
+    vex.card.profileName = "Huntress";
+    ash.card.profileName = "Wyld Runner";
+    vex.card.typeLine = "Fighter (Ganger)";
+    ash.card.typeLine = "Fighter (Ganger)";
+    const runner = people("active", "", "runner", "Wyld Runner");
+    runner.card.profileName = "";
+    runner.card.typeLine = "Fighter (Specialist)";
+    initial.members.push(runner);
+    initial.layout!.order.push("runner");
+    initial.layout!.default.push("runner");
+    initial.layout!.roots.runner = "runner";
+    request
+        .mockImplementationOnce(saved)
+        .mockResolvedValueOnce(respond(initial));
+    render(<GangSheet initial={initial} />);
+    await user.click(button("Manage cards"));
+    await user.click(dialogButton("More card actions"));
+    await user.click(
+        screen.getByRole("menuitem", { name: "Group by profile" }),
+    );
+    const confirm = dialogButton("Group by profile");
+    await user.click(confirm);
+    expect(request).not.toHaveBeenCalled();
+    // Chrome submits the form if the clicked button becomes Save during the click.
+    expect(dialogButton("Save")).not.toBe(confirm);
+    await user.click(dialogButton("Save"));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(payload(0).get("layout")!).groups).toMatchObject([
+        { name: "Huntress", ids: ["vex"] },
+        { name: "Wyld Runner", ids: ["ash", "runner"] },
+    ]);
+});
+
 it("uses the single-card layout for the only visible model in a group", () => {
     const initial = oneCardGroup();
     initial.layout!.masked = ["vex"];

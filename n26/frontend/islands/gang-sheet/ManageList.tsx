@@ -23,7 +23,7 @@ import {
     canonical,
     compareCards,
     drop,
-    groupByType,
+    groupByProfile,
     groupKey,
     groupStyle,
     newGroup,
@@ -182,12 +182,12 @@ export function ManageList({
             canonical(draft, compareCards(kind, sheet.members, layout.default)),
         );
     }
-    function byType() {
-        const next = groupByType(
-            draft,
-            chosen,
-            (id) => cards.get(id)!.typeLine,
-        );
+    function byProfile() {
+        const next = groupByProfile(draft, chosen, (id) => {
+            const card = cards.get(id)!;
+            // Cards omit the profile label when it matches the model name.
+            return card.profileName || card.name;
+        });
         if (touched.length)
             regroup({
                 groups: touched,
@@ -344,7 +344,9 @@ export function ManageList({
                                 <MenuSeparator />
                             </>
                         )}
-                        <MenuAction onClick={byType}>Group by type</MenuAction>
+                        <MenuAction onClick={byProfile}>
+                            Group by profile
+                        </MenuAction>
                         {touched.some((g) => !g.outline) && (
                             <MenuAction onClick={() => outline(true)}>
                                 Show outlines
