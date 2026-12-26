@@ -17,6 +17,15 @@ from gyrinx.site.models import notify
 
 
 @pytest.mark.django_db
+def test_signup_removes_username_fragment_in_head(client):
+    page = BeautifulSoup(client.get(reverse("account_signup")).content, "html.parser")
+    assert any(
+        "history.replaceState" in script.get_text()
+        for script in page.head.find_all("script")
+    )
+
+
+@pytest.mark.django_db
 def test_signup_password_requirements_are_collapsed_next_to_label(client):
     page = BeautifulSoup(client.get(reverse("account_signup")).content, "html.parser")
     assert "Microsoft email addresses" not in page.get_text()

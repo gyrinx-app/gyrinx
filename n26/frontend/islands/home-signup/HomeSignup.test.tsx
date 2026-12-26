@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { postForm } from "../../http/command";
 import { HomeSignup } from "./HomeSignup";
@@ -46,3 +46,48 @@ it.each([
         expect(screen.queryByText(message)).toBeNull();
     },
 );
+
+it("ignores a challenge that completes after the check times out", async () => {
+    vi.useFakeTimers();
+    try {
+        const execute = vi.fn();
+        let finish!: (token: string) => void;
+        execute.mockReturnValue(
+            new Promise<string>((resolve) => {
+                finish = resolve;
+            }),
+        );
+        vi.stubGlobal("grecaptcha", {
+            ready: (run: () => void) => run(),
+            execute,
+        });
+        vi.mocked(postForm).mockClear();
+        render(
+            <HomeSignup
+                checkUrl="/check/"
+                signupUrl="/signup/"
+                csrfToken="csrf"
+                siteKey="key"
+            />,
+        );
+        fireEvent.change(screen.getByLabelText("Choose a username"), {
+            target: { value: "Ganger" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(15000);
+        });
+        expect(execute).toHaveBeenCalledOnce();
+        expect(
+            screen.getByText(
+                "We couldn’t check that username. Please try again.",
+            ),
+        ).toBeTruthy();
+        await act(async () => {
+            finish("late");
+        });
+        expect(postForm).not.toHaveBeenCalled();
+    } finally {
+        vi.useRealTimers();
+    }
+});

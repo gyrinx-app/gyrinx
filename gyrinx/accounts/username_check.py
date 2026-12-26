@@ -80,11 +80,12 @@ def check_username(request):
     network = _network_key(ip)
     key = f"username-check:{network}"
     # Repeated requests on a blocked worker need neither SQL nor a Google call.
-    wait = cache.get(key)
-    if not wait:
+    retry_at = cache.get(key)
+    wait = ceil((retry_at - timezone.now()).total_seconds()) if retry_at else 0
+    if wait <= 0:
         wait = _consume(network)
         if wait:
-            cache.set(key, wait, timeout=wait)
+            cache.set(key, timezone.now() + timedelta(seconds=wait), timeout=wait)
     if wait:
         return JsonResponse({}, status=429, headers={"Retry-After": str(wait)})
 

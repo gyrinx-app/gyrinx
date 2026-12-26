@@ -54,17 +54,17 @@ export function HomeSignup({
         setError("");
         let timeout: number | undefined;
         try {
+            const deadline = new Promise<never>((_, reject) => {
+                timeout = window.setTimeout(reject, 15000);
+            });
+            const token = await Promise.race([challenge(siteKey), deadline]);
             const { status, data } = await Promise.race([
-                challenge(siteKey).then((token) =>
-                    postForm(
-                        checkUrl,
-                        new URLSearchParams({ username, token }),
-                        csrfToken,
-                    ),
+                postForm(
+                    checkUrl,
+                    new URLSearchParams({ username, token }),
+                    csrfToken,
                 ),
-                new Promise<never>((_, reject) => {
-                    timeout = window.setTimeout(reject, 15000);
-                }),
+                deadline,
             ]);
             if (status === 429) {
                 setError("Too many attempts. Try again in two minutes.");

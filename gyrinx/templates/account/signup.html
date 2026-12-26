@@ -39,7 +39,7 @@
         {% include "socialaccount/snippets/login.html" with page_layout="entrance" %}
     {% endif %}
 {% endblock content %}
-{% block extra_body %}
+{% block extra_head %}
     {{ block.super }}
     {% if not form.is_bound %}
         <script>
@@ -48,11 +48,13 @@
                 const username = new URLSearchParams(location.hash.slice(1)).get("username");
                 if (username === null) return;
                 history.replaceState(history.state, "", location.pathname + location.search);
-                const field = document.getElementById("id_username");
-                if (field && !field.value && username.length <= field.maxLength && !/[\s@]/.test(username)) {
-                    field.value = username;
-                }
+                document.addEventListener("DOMContentLoaded", () => {
+                    const field = document.getElementById("id_username");
+                    if (field && !field.value && username.length <= field.maxLength && !/[\s@]/.test(username)) {
+                        field.value = username;
+                    }
+                }, { once: true });
             })();
         </script>
     {% endif %}
-{% endblock extra_body %}
+{% endblock extra_head %}

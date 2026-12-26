@@ -120,7 +120,7 @@ def test_bot_checks_precede_user_lookup(client, verify, monkeypatch):
 
 
 def test_limit_shared_across_workers_and_refills(
-    client, verify, settings, django_assert_num_queries
+    client, verify, settings, django_assert_num_queries, monkeypatch
 ):
     settings.TRUSTED_X_FORWARDED_FOR_HOPS = 2
     for i in range(6):
@@ -134,8 +134,12 @@ def test_limit_shared_across_workers_and_refills(
     response = check(client, **opts)
     assert response.status_code == 429
     assert 0 < int(response["Retry-After"]) <= 120
-    with django_assert_num_queries(0):
-        assert check(client, **opts).status_code == 429
+    later = username_check.timezone.now() + timedelta(seconds=30)
+    with monkeypatch.context() as patch, django_assert_num_queries(0):
+        patch.setattr(username_check.timezone, "now", lambda: later)
+        retry = check(client, **opts)
+        assert retry.status_code == 429
+        assert int(retry["Retry-After"]) == int(response["Retry-After"]) - 30
     bucket = UsernameCheckBudget.objects.get()
     cache.delete(f"username-check:{bucket.pk}")
     assert check(client, **opts).status_code == 429
