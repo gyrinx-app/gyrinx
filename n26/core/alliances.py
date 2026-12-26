@@ -113,8 +113,11 @@ class Option:
 def _options(gang, membership):
     """An offer must be on this gang's card through this campaign."""
     from n26.core.alliance_display import campaign_anchors, offered_allies
+    from n26.core.alliance_settlement import pending
 
     if not membership or membership.campaign.status == Campaign.Status.POST_CAMPAIGN:
+        return []
+    if pending(gang):
         return []
     barrier = _barrier(membership)
     if (
@@ -251,6 +254,8 @@ def _can_recruit(agreement):
 def page(gang, actor):
     from n26.core.alliance_display import injury_links
     from n26.core.alliance_permission import may_grant
+    from n26.core.alliance_settlement import pending
+    from n26.core.status import INACTIVE
 
     if not actor.is_authenticated or actor.pk != gang.owner_id or gang.archived:
         raise Refusal("Only the gang owner can manage alliances.")
@@ -270,6 +275,24 @@ def page(gang, actor):
             "injuries": injuries if available else [],
             "consequences": [],
         }
+        if awakening := current.snapshot.get("awakening"):
+            name = awakening["name"]
+            active["choices"] = [
+                *(label for label in current.snapshot["labels"] if label != name),
+                f"{name} · Psychic Awakening · {awakening['power']}",
+            ]
+            if (
+                Miniature.objects.filter(
+                    pk=awakening["fighter"],
+                    membership__gang=gang,
+                    membership__archived=False,
+                )
+                .exclude(status__in=INACTIVE)
+                .exists()
+            ):
+                active["consequences"].append(
+                    f"After breaking the alliance, pay {name}’s current value or release them from the gang."
+                )
         return {
             "mode": "active",
             "canEdit": True,
@@ -298,6 +321,16 @@ def page(gang, actor):
             if may_grant(membership, actor):
                 notice = "As arbitrator, you can allow one new alliance for this gang."
                 permission = reverse("n26-alliance-permission", args=[gang.pk])
+    if not allies and (debt := pending(gang)):
+        return {
+            "mode": "closed",
+            "notice": f"Decide whether to keep {debt.snapshot['awakening']['name']} before forming another alliance.",
+            "canEdit": False,
+            "allies": [],
+            "active": None,
+            "history": history,
+            "settlementHref": reverse("n26-alliance-settle", args=[gang.pk]),
+        }
     return {
         "mode": "offer" if allies else "closed",
         "notice": "" if allies else notice,
@@ -312,6 +345,7 @@ def page(gang, actor):
 def sheet(gang, actor, *, offer_slots=None):
     from n26.core.alliance_display import offered_allies
     from n26.core.alliance_permission import may_grant
+    from n26.core.alliance_settlement import pending
 
     owner = actor.is_authenticated and actor.pk == gang.owner_id
     active = _active(gang)
@@ -325,6 +359,18 @@ def sheet(gang, actor, *, offer_slots=None):
             "benefits": ally["benefits"],
             "drawbacks": ally["drawbacks"],
         }
+    if owner and (debt := pending(gang)):
+        return {
+            "title": debt.snapshot["ally"]["name"],
+            "description": f"Decide whether to keep {debt.snapshot['awakening']['name']}.",
+            "href": reverse("n26-alliance-settle", args=[gang.pk]),
+            "action": "Settle awakening",
+            "historyHref": reverse("n26-alliances", args=[gang.pk])
+            if debt.ended == AllianceAgreement.End.LOSS
+            else "",
+            "benefits": [],
+            "drawbacks": [],
+        }
     if not actor.is_authenticated or not flags.enabled(flags.ALLIANCES, actor):
         return None
     membership = _membership(gang)
@@ -332,6 +378,8 @@ def sheet(gang, actor, *, offer_slots=None):
         return None
     arbitrator = may_grant(membership, actor)
     if not owner and not arbitrator:
+        return None
+    if not owner and pending(gang):
         return None
     previous = _barrier(membership)
     history = bool(
@@ -531,7 +579,9 @@ def _quote(gang, actor, membership, active, ally, choices, rows, *, lock=False):
         }
         for entry in option.terms.active_inputs():
             if entry.purpose == "awakening" and choices.get(str(entry.pk)):
-                raise Refusal("Psychic Awakening is not available yet.")
+                from n26.core.alliance_settlement import power_revision
+
+                snapshot["powers"] = power_revision(entry)
         revision = _signature(
             membership.pk,
             option.anchor.pk,
@@ -588,6 +638,12 @@ def _form(op, membership, quote, choices):
         selected = results.get(str(entry.pk))
         if entry.purpose == "appointment" and selected:
             appointment = selected[0]
+        if entry.purpose == "awakening" and selected:
+            from n26.core.alliance_settlement import awaken
+
+            quote.snapshot["awakening"] = awaken(
+                op, entry, selected[0], quote.snapshot["powers"]
+            )
     previous = _barrier(membership)
     agreement = AllianceAgreement.objects.create(
         membership=membership,

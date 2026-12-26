@@ -129,6 +129,7 @@ it("shows only the filters and purposes of the selected source", async () => {
                 field("subtype", "Subtype", ["Wyrd"]),
                 field("asset_type", "Asset type", ["Territory"]),
                 field("purpose", "Purpose", ["", "awakening", "appointment"]),
+                field("power_picklist", "Awakening powers", ["Core powers"]),
             ]}
         />,
     );
@@ -139,11 +140,15 @@ it("shows only the filters and purposes of the selected source", async () => {
     expect(screen.queryByText("appointment")).toBeNull();
     expect(data("Add choice").get("edit-subtype")).toEqual("Wyrd");
     expect(data("Add choice").has("edit-slot")).toBe(false);
+    expect(data("Add choice").has("edit-power_picklist")).toBe(false);
+    await user.selectOptions(screen.getByLabelText("Purpose"), "awakening");
+    expect(data("Add choice").get("edit-power_picklist")).toBe("Core powers");
     await user.selectOptions(source, "holding");
     expect(screen.getByText("appointment")).toBeTruthy();
     expect(screen.queryByText("awakening")).toBeNull();
     expect(data("Add choice").get("edit-asset_type")).toEqual("Territory");
     expect(data("Add choice").has("edit-subtype")).toBe(false);
+    expect(data("Add choice").has("edit-power_picklist")).toBe(false);
 });
 
 it("clears an optional timing and confirms removal separately", async () => {

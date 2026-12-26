@@ -342,6 +342,18 @@ def test_staff_bind_fighter_slot_and_holding_choices(author, terms):
     power = a.create_pickable("Whisper", kind)
     choices = a.create_picklist("Powers", kind, members=[power])
     slot = a.create_slot("Power", kind, choices)
+    subtype = a.create_subtype("Awakened")
+    powers = [a.create_power(f"Power {n}") for n in range(6)]
+    pool = a.create_picklist(
+        "Awakening",
+        kind,
+        members=[
+            a.create_pickable(
+                item.name, kind, effects=[(a.targets_model(), a.ef_adds(item))]
+            )
+            for item in powers
+        ],
+    )
     path = detail(terms) + "?section=formation"
     assert (
         author.post(
@@ -353,12 +365,17 @@ def test_staff_bind_fighter_slot_and_holding_choices(author, terms):
                 "required": "on",
                 "position": 1,
                 "purpose": "awakening",
+                "subtype": str(subtype.pk),
+                "exclude": "on",
+                "power_picklist": str(pool.pk),
             },
         ).status_code
         == 302
     )
     fighter = terms.inputs.get()
     assert fighter.required and fighter.purpose == "awakening"
+    assert fighter.awakening_powers() == tuple(powers)
+    assert str(pool) in author.get(path).content.decode()
     with pytest.raises(ValidationError, match="Grant this slot"):
         a.add_alliance_input(
             terms, "Which power?", "slot", position=2, target=fighter, slot=slot

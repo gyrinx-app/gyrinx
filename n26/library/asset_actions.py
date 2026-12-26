@@ -6,6 +6,7 @@ from django.db.models import Q
 
 from n26.library import authoring
 from n26.library.action_builder import _choice
+from n26.library.alliance_slot import ALLIANCE, HOUSE, slot_and_house
 from n26.library.core_campaign import CAMPAIGN_TYPE
 from n26.library.models import (
     Action,
@@ -13,11 +14,8 @@ from n26.library.models import (
     Modifier,
     Outcome,
     Pickable,
-    Picklist,
     Profile,
     ProfileType,
-    Slot,
-    SlotType,
     Subtype,
 )
 from n26.library.models.pack import ContentPack, get_default_pack
@@ -27,8 +25,6 @@ from n26.library.territory_table import TERRITORY
 KEY = "boon-actions"
 TITHE = "collect-tithe"
 JUMP = "claim-jump"
-HOUSE = "Imperial House"
-ALLIANCE = "Alliance"
 JUMPER = "Claim Jumper"
 
 
@@ -157,27 +153,6 @@ def _grant(carrier, name, target, item):
         authoring.modifier(name, target, authoring.ef_adds(item), attach_to=carrier)
 
 
-def _alliance():
-    slot = _find(Slot, ALLIANCE)
-    house = _find(Pickable, HOUSE)
-    if slot or house or _find(SlotType, ALLIANCE) or _find(Picklist, "Alliances"):
-        if not (
-            _available(slot)
-            and _available(house)
-            and slot.picklist.members.filter(pickable=house).exists()
-        ):
-            raise ValidationError(
-                "Review the existing Alliance choices before adding the Imperial House."
-            )
-        return slot, house
-    kind = authoring.create_slot_type(ALLIANCE, allows_repeats=False)
-    house = authoring.create_pickable(HOUSE, kind)
-    choices = authoring.create_picklist("Alliances", kind, members=[house])
-    return authoring.create_slot(
-        ALLIANCE, kind, choices, assigned_to="gang", min_picks=0, max_picks=1
-    ), house
-
-
 @transaction.atomic
 def create():
     from n26.library.standard_content import _create_model_characteristics
@@ -196,7 +171,7 @@ def create():
     jump = _action(
         kind, JUMP, "Claim Jump", boonSource="opponent", boonDice="d6", threshold=5
     )
-    slot, house = _alliance()
+    slot, house = slot_and_house()
     _grant(
         kind.campaign_type,
         "Choose a campaign alliance",

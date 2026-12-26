@@ -46,6 +46,7 @@ export type AllianceProps = {
     active: Agreement | null;
     history?: InjuryLink[];
     permissionHref?: string;
+    settlementHref?: string;
 };
 
 export type MemberChoice = Pick<Fighter, "line" | "ordinal"> & {

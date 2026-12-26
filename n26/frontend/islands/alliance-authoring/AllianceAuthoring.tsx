@@ -76,7 +76,14 @@ export type AllianceAuthoringProps = {
 // current game objects and use only the filters relevant to that source.
 const sources: Record<string, string[]> = {
     slot: ["slot", "target"],
-    fighter: ["required", "subtype", "exclude", "profile_type", "purpose"],
+    fighter: [
+        "required",
+        "subtype",
+        "exclude",
+        "profile_type",
+        "purpose",
+        "power_picklist",
+    ],
     holding: ["required", "asset_type", "purpose"],
 };
 
@@ -84,7 +91,13 @@ function EditorFields({ fields }: Pick<AllianceAuthoringProps, "fields">) {
     const [source, setSource] = useState(
         fields.find((field) => field.key === "kind")?.value,
     );
+    const [selectedPurpose, setSelectedPurpose] = useState(
+        fields.find((field) => field.key === "purpose")?.value,
+    );
     return fields.map((field) => {
+        if (field.key === "power_picklist" && selectedPurpose !== "awakening") {
+            return null;
+        }
         if (
             source &&
             !["prompt", "kind", "position"].includes(field.key) &&
@@ -133,7 +146,10 @@ function EditorFields({ fields }: Pick<AllianceAuthoringProps, "fields">) {
         const common = {
             name: field.name,
             id: field.id,
-            required: field.required || field.key === "slot",
+            required:
+                field.required ||
+                field.key === "slot" ||
+                field.key === "power_picklist",
         };
         const purpose = source === "fighter" ? "awakening" : "appointment";
         return (
@@ -152,8 +168,14 @@ function EditorFields({ fields }: Pick<AllianceAuthoringProps, "fields">) {
                         defaultValue={field.value}
                         onChange={
                             field.key === "kind"
-                                ? (event) => setSource(event.target.value)
-                                : undefined
+                                ? (event) => {
+                                      setSource(event.target.value);
+                                      setSelectedPurpose("");
+                                  }
+                                : field.key === "purpose"
+                                  ? (event) =>
+                                        setSelectedPurpose(event.target.value)
+                                  : undefined
                         }
                     >
                         {field.options

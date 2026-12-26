@@ -14,7 +14,7 @@ from n26.core.operations import Refusal
 from n26.core.reconcile import assert_reconciled
 from n26.tests.fixtures import island_props
 from n26.tests.sandbox.actions import found_campaign
-from n26.tests.sandbox.test_alliance_agreement import build_alliance
+from n26.tests.sandbox.test_alliance_agreement import build_alliance, build_awakening
 
 pytestmark = pytest.mark.django_db
 
@@ -154,4 +154,66 @@ def test_the_offer_and_permission_stay_with_their_campaign(watch, campaign_type)
     new = _form(watch)
     assert AlliancePermission.objects.get(previous=watch.previous).used_by == new
     gang.refresh_from_db()
+    assert_reconciled(gang)
+
+
+@pytest.mark.parametrize("decision", ["pay", "release"])
+def test_the_owner_settles_an_awakening(
+    client, owner, gang_type, person_type, campaign_type, decision, endpoint_result
+):
+    actor = User.objects.create_user("judge")
+    watch = build_alliance(
+        owner,
+        gang_type,
+        person_type,
+        campaign_type,
+        budget=600 if decision == "pay" else 500,
+        arbitrator=actor,
+    )
+    recipient = build_awakening(watch)
+    gang = watch.gang
+    deal = _form(watch)
+    active = alliances.page(gang, owner)["active"]
+    awakening = deal.snapshot["awakening"]
+    assert any(
+        awakening["power"] in name and recipient.name in name
+        for name in active["choices"]
+    )
+    assert any(recipient.name in message for message in active["consequences"])
+    _break(watch)
+    gang.refresh_from_db()
+    address = reverse("n26-alliance-settle", args=[gang.pk])
+    assert alliances.sheet(gang, owner)["href"] == address
+    assert alliances.page(gang, owner)["settlementHref"] == address
+    blocked = alliance_permission.preview(gang, actor)
+    assert blocked["awaitingSettlement"] and not blocked["revision"]
+    client.force_login(actor)
+    assert client.get(address).status_code == 404
+    assert client.post(address, {"decision": decision}).status_code == 404
+    client.force_login(owner)
+    page = island_props(client.get(address).content, "alliances")
+    assert page["name"] == recipient.name and page["power"] == awakening["power"]
+    assert page["value"] == 100 and page["canPay"] == (decision == "pay")
+    data = {
+        "request_key": page["requestKey"],
+        "decision": decision,
+        "revision": page["revision"],
+    }
+    assert client.post(address, data | {"revision": "stale"}).status_code == 409
+    if decision == "release":
+        assert client.post(address, data | {"decision": "pay"}).status_code == 422
+    result = endpoint_result(client.post(address, data))
+    assert result == {
+        "outcome": "saved",
+        "destination": page["gangHref"],
+        "requestKey": data["request_key"],
+    }
+    assert endpoint_result(client.post(address, data)) == result
+    assert client.get(address).status_code == 302
+    assert alliance_permission.preview(gang, actor)["revision"]
+    recipient.refresh_from_db()
+    gang.refresh_from_db()
+    assert gang.credits == 0
+    assert recipient.status == ("active" if decision == "pay" else "left")
+    assert gang.rating == (100 if decision == "pay" else 0)
     assert_reconciled(gang)
