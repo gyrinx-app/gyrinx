@@ -1,6 +1,6 @@
 <ul class="flatpage-help-tree">
     {% for node in nodes %}
-        <li{% if node.children %} x-data="{ open: {% if node.is_current or node.is_ancestor %}true{% else %}false{% endif %} }"{% endif %}>
+        <li{% if node.children %} x-data="{ open: {{ node.expanded|yesno:'true,false' }} }"{% endif %}>
             <div class="flatpage-help-tree-row">
                 <a href="{{ node.page.url }}"
                    {% if node.is_current %}aria-current="page"{% endif %}
@@ -9,8 +9,8 @@
                     <c-ui.button type="button"
                                  variant="ghost"
                                  size="xs"
+                                 class="[&:not([aria-expanded])]:invisible"
                                  aria-label="Show pages in {{ node.page.title }}"
-                                 x-cloak
                                  x-bind:aria-label="(open ? 'Hide pages in ' : 'Show pages in ') + '{{ node.page.title|escapejs }}'"
                                  x-bind:aria-expanded="open"
                                  @click="open = !open">
@@ -21,7 +21,9 @@
                 {% endif %}
             </div>
             {% if node.children %}
-                <div x-show="open">{% include "flatpages/includes/help_tree.html" with nodes=node.children %}</div>
+                <div x-show="open"{% if not node.expanded %} x-cloak{% endif %}>
+                    {% include "flatpages/includes/help_tree.html" with nodes=node.children %}
+                </div>
             {% endif %}
         </li>
     {% endfor %}

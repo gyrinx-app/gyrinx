@@ -33,6 +33,10 @@ class PageNavigationNode:
     is_current: bool
     is_ancestor: bool
 
+    @property
+    def expanded(self) -> bool:
+        return self.is_current or self.is_ancestor
+
 
 @dataclass(frozen=True)
 class FlatPagePresentation:

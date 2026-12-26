@@ -4,6 +4,15 @@
     {% flatpage_metadata request flatpage presentation %}
 {% endblock metadata %}
 {% block head_title %}{{ flatpage.title|force_escape }}{% if presentation.parent and not user.is_authenticated %} – {{ presentation.parent.title }}{% endif %}{% endblock head_title %}
+{% block extra_head %}
+    <noscript>
+        <style>
+            .flatpage-mobile-tools,
+            .flatpage-help-tree-row button { display: none; }
+            .flatpage-help-tree [x-show][x-cloak] { display: block !important; }
+        </style>
+    </noscript>
+{% endblock extra_head %}
 {% block content %}
     <div class="flatpage-layout{% if presentation.navigation_tree %} flatpage-layout--with-navigation{% endif %}{% if presentation.show_toc %} flatpage-layout--with-toc{% endif %}">
         {% if presentation.navigation_tree %}
@@ -16,9 +25,11 @@
         {% endif %}
         <article class="flatpage-main">
             {% if presentation.navigation_tree or presentation.show_toc %}
-                <div class="flatpage-mobile-tools{% if not presentation.show_toc %} lg:hidden{% endif %}"
+                {# Reserve the toolbar's natural height until the controls work. #}
+                <div class="flatpage-mobile-tools inert:invisible{% if not presentation.show_toc %} lg:hidden{% endif %}"
                      x-data
-                     x-cloak>
+                     inert
+                     x-bind:inert="false">
                     {% if presentation.navigation_tree %}
                         <div class="shrink-0 lg:hidden">
                             <c-ui.drawer title="Help & documentation" side="left" size="sm">
