@@ -560,10 +560,17 @@ def gang_sheet(request, pk, *, read=False):
     layout = props["layout"]
     if yours:
         dead = {card.id for card in sheet.dead}
+        # Removing an owner also removes purchases attached to that card.
+        protected_roots = {
+            layout["roots"][pk] for pk in protected if pk in layout["roots"]
+        }
+        layout["protected"] = sorted(protected_roots)
         layout["refundable"] = [
             key
             for key in layout["order"]
-            if key not in dead and (not gang.credits_unlimited or key in refundable)
+            if key not in dead
+            and key not in protected_roots
+            and (not gang.credits_unlimited or key in refundable)
         ]
     if read:
         return JsonResponse(props)

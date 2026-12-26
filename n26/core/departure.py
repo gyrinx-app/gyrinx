@@ -8,7 +8,7 @@ Separately bought kit on every departing model is included as well.
 from collections import defaultdict
 from dataclasses import dataclass
 
-from django.db.models import F
+from django.db.models import Exists, F, OuterRef
 
 from n26.core.models import Assignment, Miniature
 from n26.core.operations import Refusal
@@ -26,9 +26,9 @@ class Departure:
     stash_refund: tuple[int, int]
 
 
-def protected_model_ids(gang):
+def _protected_roles(gang):
     """Only a role chosen on the membership's own slot restricts departure."""
-    roles = Assignment.objects.filter(
+    return Assignment.objects.filter(
         gang_root=gang,
         archived=False,
         pickable__hire_policy__prevent_departure=True,
@@ -41,7 +41,12 @@ def protected_model_ids(gang):
         chosen_for__slot_id=F("chosen_for_slot_id"),
         miniature__membership__archived=False,
     )
-    return {str(pk) for pk in roles.values_list("miniature_id", flat=True)}
+
+
+def protected_model_ids(gang):
+    return {
+        str(pk) for pk in _protected_roles(gang).values_list("miniature_id", flat=True)
+    }
 
 
 def _departure_graph(gang):
@@ -56,7 +61,11 @@ def _departure_graph(gang):
         model.membership_id: model
         for model in Miniature.objects.filter(
             membership__gang=gang, membership__archived=False
-        ).only("id", "name", "membership_id")
+        )
+        .annotate(
+            protected=Exists(_protected_roles(gang).filter(miniature_id=OuterRef("pk")))
+        )
+        .only("id", "name", "membership_id")
     }
     dependants = defaultdict(set)
     kit = defaultdict(set)
@@ -145,8 +154,7 @@ def _departure(gang, miniature, graph):
     assignments, members, walk, refund_of = graph
     anchor = _purchase_anchor(gang, miniature, assignments, members)
     covered = walk(anchor.pk, with_kit=True)
-    protected = protected_model_ids(gang)
-    if any(str(members[pk].pk) in protected for pk in members.keys() & covered):
+    if any(members[pk].protected for pk in members.keys() & covered):
         raise Refusal("You cannot delete or refund a model with this recruitment role.")
     roots = tuple(
         held
