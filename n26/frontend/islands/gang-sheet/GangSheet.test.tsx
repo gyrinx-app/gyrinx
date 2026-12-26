@@ -401,6 +401,67 @@ it("moves selected cards and reloads the saved order", async () => {
     expect(location.search).toBe("");
 });
 
+it("uses Escape to close the card menu before its dialog", async () => {
+    const user = userEvent.setup();
+    const initial = sheet();
+    initial.layout = {
+        order: ["vex"],
+        default: ["vex"],
+        roots: { vex: "vex" },
+        custom: false,
+        revision: "r",
+        href: "/arrange/",
+    };
+    render(<GangSheet initial={initial} />);
+    await user.click(button("Manage cards"));
+    await user.click(dialogButton("More card actions"));
+    expect(fireEvent.keyDown(document.activeElement!, { key: "Escape" })).toBe(
+        false,
+    );
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(dialogButton("More card actions")).toBe(document.activeElement);
+});
+
+it("keeps hidden models available to the manager and opens a group from its label", async () => {
+    const user = userEvent.setup();
+    const initial = sheet(
+        people("active", ""),
+        people("active", "", "ash", "Ash"),
+    );
+    initial.layout = {
+        order: ["vex", "ash"],
+        default: ["vex", "ash"],
+        roots: { vex: "vex", ash: "ash" },
+        custom: true,
+        revision: "r",
+        href: "/arrange/",
+        groups: [
+            {
+                ids: ["vex", "ash"],
+                name: "Scouts",
+                colour: "teal",
+                outline: true,
+                hidden: false,
+                pin: "",
+            },
+        ],
+        hidden: ["ash"],
+        masked: ["ash"],
+        panels: ["actions", "stash", "campaign"],
+    };
+    render(<GangSheet initial={initial} />);
+    expect(screen.queryByRole("region", { name: "Ash model card" })).toBeNull();
+    await user.click(button("Edit Scouts"));
+    expect(screen.getByDisplayValue("Scouts")).toBeTruthy();
+    await user.click(dialogButton("Done"));
+    await user.click(dialogButton("Show Ash"));
+    await user.click(dialogButton("Move Stash up"));
+    await user.click(dialogButton("Cancel"));
+    await user.click(dialogButton("Discard"));
+    expect(request).not.toHaveBeenCalled();
+    expect(location.search).toBe("");
+});
+
 it("copies the gang link without carrying over the selected model or closing its Lore", async () => {
     const user = userEvent.setup();
     history.replaceState({}, "", here + "?back=/edit/#vex");

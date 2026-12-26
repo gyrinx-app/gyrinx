@@ -1,0 +1,598 @@
+import { useState } from "react";
+import {
+    BulkSelection,
+    Button,
+    ButtonGroup,
+    Checkbox,
+    Icon,
+    MenuAction,
+    MenuButton,
+    MenuSeparator,
+    Stack,
+    Text,
+} from "../../ui";
+import {
+    ReorderDropLine,
+    ReorderItem,
+    ReorderScope,
+    ReorderHoldTarget,
+} from "../../ui/reorder";
+import {
+    blocks,
+    canonical,
+    compareCards,
+    drop,
+    groupByType,
+    groupKey,
+    groupStyle,
+    newGroup,
+    nudge,
+    panelLabels,
+    panels,
+    step,
+    visibility,
+    ungroup,
+    type Arrangement,
+    type Group,
+    type Pin,
+    type Sort,
+} from "./cardLayout";
+import type { Layout, Sheet } from "./sheet";
+
+function Arrows({
+    up,
+    down,
+    label = "",
+}: {
+    up?: () => void;
+    down?: () => void;
+    label?: string;
+}) {
+    const name = label ? " " + label : "";
+    return (
+        <ButtonGroup>
+            <Button
+                size="sm"
+                compact
+                aria-label={"Move" + name + " up"}
+                title="Move up"
+                disabled={!up}
+                onClick={up}
+            >
+                <Icon name="arrow-up" />
+            </Button>
+            <Button
+                size="sm"
+                compact
+                aria-label={"Move" + name + " down"}
+                title="Move down"
+                disabled={!down}
+                onClick={down}
+            >
+                <Icon name="arrow-down" />
+            </Button>
+        </ButtonGroup>
+    );
+}
+
+function Visibility({
+    hidden,
+    label,
+    toggle,
+}: {
+    hidden: boolean;
+    label: string;
+    toggle: () => void;
+}) {
+    const action = (hidden ? "Show " : "Hide ") + label;
+    return (
+        <Button
+            size="sm"
+            variant="ghost"
+            compact
+            title={action}
+            aria-label={action}
+            onClick={toggle}
+        >
+            <Icon
+                name={hidden ? "eye-off" : "eye"}
+                tone={hidden ? "current" : "muted"}
+            />
+        </Button>
+    );
+}
+
+type Props = {
+    sheet: Sheet;
+    layout: Layout;
+    draft: Arrangement;
+    disabled: boolean;
+    change: (value: Arrangement) => void;
+    edit: (group: Group) => void;
+    regroup: (step: {
+        groups: Group[];
+        partial: boolean;
+        next: Arrangement;
+    }) => void;
+    reset: () => void;
+};
+
+export function ManageList({
+    sheet,
+    layout,
+    draft,
+    change,
+    disabled,
+    edit,
+    regroup,
+    reset,
+}: Props) {
+    const [selected, select] = useState<string[]>([]);
+
+    const { order, groups, hidden, pins } = draft;
+    const cards = new Map(
+        sheet.members.map(({ card }) => [card.stored.id, card]),
+    );
+    const items = blocks(draft);
+    const all = (ids: string[]) => ids.every((id) => selected.includes(id));
+    const chosen = order.filter((id) => selected.includes(id));
+    const affected = groups.filter((g) =>
+        g.ids.some((id) => selected.includes(id)),
+    );
+    const touched = selected.length ? affected : groups;
+    const up = nudge(draft, selected, false);
+    const down = nudge(draft, selected, true);
+    const visiblePanels = panels({
+        ...sheet,
+        layout: { ...layout, panels: draft.panels },
+    });
+    function toggle(ids: string[]) {
+        select(
+            all(ids)
+                ? selected.filter((id) => !ids.includes(id))
+                : [...new Set([...selected, ...ids])],
+        );
+    }
+    function pin(value: Pin) {
+        const next = { ...pins };
+        for (const { ids, group } of items) {
+            if (group && all(ids)) continue;
+            for (const id of ids.filter((id) => selected.includes(id))) {
+                if (value) next[id] = value;
+                else delete next[id];
+            }
+        }
+        change(
+            canonical({
+                ...draft,
+                pins: next,
+                groups: groups.map((g) =>
+                    all(g.ids) ? { ...g, pin: value } : g,
+                ),
+            }),
+        );
+    }
+    function sort(kind: Sort) {
+        change(
+            canonical(draft, compareCards(kind, sheet.members, layout.default)),
+        );
+    }
+    function byType() {
+        const next = groupByType(
+            draft,
+            chosen,
+            (id) => cards.get(id)!.typeLine,
+        );
+        if (touched.length)
+            regroup({
+                groups: touched,
+                partial: !!chosen.length && touched.some((g) => !all(g.ids)),
+                next,
+            });
+        else {
+            change(next);
+            select([]);
+        }
+    }
+    function outline(value: boolean) {
+        change({
+            ...draft,
+            groups: groups.map((g) =>
+                touched.includes(g) ? { ...g, outline: value } : g,
+            ),
+        });
+    }
+    function moving(key: string) {
+        const ids = groups.find((g) => groupKey(g) === key)?.ids ?? [key];
+        return all(ids) ? chosen : ids;
+    }
+    const rows = items.flatMap(({ key, group, ids }) => [
+        ...(group ? [{ id: key, name: group.name, ids, group }] : []),
+        ...ids.map((id) => ({
+            id,
+            name: cards.get(id)!.name,
+            ids: [id],
+            group: undefined,
+        })),
+    ]);
+    const targets = [
+        ...order.map((id) => ({ id, label: "Before " + cards.get(id)!.name })),
+        { id: "end", label: "Last" },
+        ...order.map((id) => ({
+            id: "hold-" + id,
+            label: "Group with " + cards.get(id)!.name,
+            hold: true,
+        })),
+    ];
+    const sources = rows.map(({ id, name, ids }) => {
+        const movingIds = moving(id);
+        const rest = order.filter((key) => !movingIds.includes(key));
+        return {
+            id,
+            label: name,
+            origin: ids[0],
+            targets: [
+                ...targets
+                    .filter(
+                        (t) =>
+                            !("hold" in t) &&
+                            !movingIds.includes(t.id) &&
+                            (movingIds.length > 1 ||
+                                t.id !==
+                                    (order[order.indexOf(id) + 1] ?? "end")),
+                    )
+                    .map((t) => t.id),
+                ...rest.map((key) => "hold-" + key),
+            ],
+        };
+    });
+    function relocate(itemId: string, targetId: string) {
+        const ids = moving(itemId);
+        if (!targetId.startsWith("hold-")) {
+            change(drop(draft, ids, targetId));
+            return;
+        }
+        const target = targetId.slice(5);
+        const existing = groups.find((g) => g.ids.includes(target));
+        const together = order.filter(
+            (id) =>
+                ids.includes(id) || (existing?.ids ?? [target]).includes(id),
+        );
+        edit(existing ? { ...existing, ids: together } : newGroup(together));
+    }
+    return (
+        <Stack as="fieldset" spacing="compact" disabled={disabled}>
+            <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 bg-surface py-1 dark:bg-ink-900">
+                <BulkSelection
+                    compact
+                    label="Select all models"
+                    selected={chosen.length}
+                    total={order.length}
+                    onAll={() => select(order)}
+                    onNone={() => select([])}
+                />
+                <div className="flex flex-wrap items-center gap-1">
+                    <Arrows
+                        up={
+                            up.order.join() !== order.join()
+                                ? () => change(up)
+                                : undefined
+                        }
+                        down={
+                            down.order.join() !== order.join()
+                                ? () => change(down)
+                                : undefined
+                        }
+                    />
+                    <Button
+                        size="sm"
+                        disabled={chosen.length < 2}
+                        onClick={() => edit(newGroup(chosen))}
+                    >
+                        Group
+                    </Button>
+                    <MenuButton
+                        label="More card actions"
+                        title="More card actions"
+                        size="sm"
+                        trigger={<Icon name="ellipsis" />}
+                    >
+                        {chosen.length > 0 && (
+                            <>
+                                {affected.length > 0 && (
+                                    <MenuAction
+                                        onClick={() =>
+                                            change(
+                                                canonical(
+                                                    ungroup(draft, chosen),
+                                                ),
+                                            )
+                                        }
+                                    >
+                                        Ungroup
+                                    </MenuAction>
+                                )}
+                                <MenuAction onClick={() => pin("top")}>
+                                    Pin to top
+                                </MenuAction>
+                                <MenuAction onClick={() => pin("bottom")}>
+                                    Pin to bottom
+                                </MenuAction>
+                                <MenuAction onClick={() => pin("")}>
+                                    Unpin
+                                </MenuAction>
+                                <MenuAction
+                                    onClick={() =>
+                                        change(visibility(draft, chosen, true))
+                                    }
+                                >
+                                    Hide selected
+                                </MenuAction>
+                                <MenuAction
+                                    onClick={() =>
+                                        change(visibility(draft, chosen, false))
+                                    }
+                                >
+                                    Show selected
+                                </MenuAction>
+                                <MenuSeparator />
+                            </>
+                        )}
+                        <MenuAction onClick={byType}>Group by type</MenuAction>
+                        {touched.some((g) => !g.outline) && (
+                            <MenuAction onClick={() => outline(true)}>
+                                Show outlines
+                            </MenuAction>
+                        )}
+                        {touched.some((g) => g.outline) && (
+                            <MenuAction onClick={() => outline(false)}>
+                                Hide outlines
+                            </MenuAction>
+                        )}
+                        <MenuSeparator />
+                        <MenuAction onClick={() => sort("default")}>
+                            Default order
+                        </MenuAction>
+                        <MenuAction onClick={() => sort("profile")}>
+                            Sort by profile
+                        </MenuAction>
+                        <MenuAction onClick={() => sort("name")}>
+                            Sort by name
+                        </MenuAction>
+                        <MenuAction onClick={() => sort("rating")}>
+                            Sort by rating
+                        </MenuAction>
+                        <MenuSeparator />
+                        <MenuAction
+                            onClick={() => {
+                                reset();
+                                select([]);
+                            }}
+                        >
+                            Reset layout
+                        </MenuAction>
+                    </MenuButton>
+                </div>
+            </div>
+            <ReorderScope
+                sources={sources}
+                targets={targets}
+                disabled={disabled}
+                onMove={({ itemId, targetId }) => relocate(itemId, targetId)}
+            >
+                <div className="divide-y divide-box-border border-y border-box-border">
+                    {rows.map(({ id, name, ids, group }, index) => {
+                        const card = cards.get(id);
+                        const parent = groups.find((g) => g.ids.includes(id));
+                        const checked = all(ids);
+                        const masked = group?.hidden ?? hidden.includes(id);
+                        const pin = group?.pin ?? pins[id];
+                        const firstChild = parent?.ids[0] === id;
+                        return (
+                            <ReorderItem roomy key={id} id={id}>
+                                {({ ref, handle, active }) => (
+                                    <div
+                                        style={groupStyleOrNone(
+                                            group ?? parent,
+                                        )}
+                                        className={
+                                            parent ? "border-l-2 pl-4" : ""
+                                        }
+                                    >
+                                        {!firstChild && (
+                                            <ReorderDropLine
+                                                id={ids[0]}
+                                                align={
+                                                    index === 0
+                                                        ? "start"
+                                                        : "center"
+                                                }
+                                            />
+                                        )}
+                                        <div
+                                            ref={ref}
+                                            className={`relative flex items-center gap-2 pl-1 ${active || checked ? "bg-accent/10" : ""}`}
+                                        >
+                                            {handle}
+                                            <Checkbox
+                                                id={"model-check-" + id}
+                                                aria-label={name}
+                                                checked={checked}
+                                                onChange={() => toggle(ids)}
+                                                ref={(node) => {
+                                                    if (node)
+                                                        node.indeterminate =
+                                                            !!group &&
+                                                            !checked &&
+                                                            ids.some((key) =>
+                                                                selected.includes(
+                                                                    key,
+                                                                ),
+                                                            );
+                                                }}
+                                            />
+                                            {group ? (
+                                                <div className="min-w-0 flex-1 py-1">
+                                                    <Button
+                                                        variant="ghost"
+                                                        compact
+                                                        size="sm"
+                                                        className="max-w-full"
+                                                        aria-label={
+                                                            "Edit " + name
+                                                        }
+                                                        onClick={() =>
+                                                            edit(group)
+                                                        }
+                                                    >
+                                                        <span className="truncate">
+                                                            {name}
+                                                        </span>{" "}
+                                                        <Icon
+                                                            name="pencil"
+                                                            className="size-3 shrink-0"
+                                                        />
+                                                    </Button>
+                                                </div>
+                                            ) : (
+                                                <label
+                                                    className={`flex min-w-0 flex-1 cursor-pointer flex-wrap items-baseline justify-between gap-x-2 py-2 ${masked || parent?.hidden ? "opacity-60" : ""}`}
+                                                    htmlFor={
+                                                        "model-check-" + id
+                                                    }
+                                                >
+                                                    <Text
+                                                        as="span"
+                                                        variant="small"
+                                                        className="min-w-0 wrap-anywhere"
+                                                    >
+                                                        {name}
+                                                    </Text>
+                                                    <Text
+                                                        as="span"
+                                                        variant="caption"
+                                                    >
+                                                        {card?.profileName}
+                                                    </Text>
+                                                    {sheet.members
+                                                        .filter(
+                                                            ({
+                                                                card: {
+                                                                    stored,
+                                                                },
+                                                            }) =>
+                                                                stored.id !==
+                                                                    id &&
+                                                                layout.roots[
+                                                                    stored.id
+                                                                ] === id,
+                                                        )
+                                                        .map(
+                                                            ({ card: pet }) => (
+                                                                <Text
+                                                                    key={
+                                                                        pet
+                                                                            .stored
+                                                                            .id
+                                                                    }
+                                                                    as="span"
+                                                                    variant="caption"
+                                                                    className="w-full"
+                                                                >
+                                                                    + {pet.name}
+                                                                </Text>
+                                                            ),
+                                                        )}
+                                                </label>
+                                            )}
+                                            {pin && (
+                                                <Icon
+                                                    name="pin"
+                                                    label={"Pinned to " + pin}
+                                                    className={
+                                                        pin === "bottom"
+                                                            ? "size-3 rotate-180"
+                                                            : "size-3"
+                                                    }
+                                                />
+                                            )}
+                                            <Visibility
+                                                hidden={
+                                                    masked || !!parent?.hidden
+                                                }
+                                                label={name}
+                                                toggle={() =>
+                                                    change(
+                                                        visibility(
+                                                            draft,
+                                                            ids,
+                                                            !(
+                                                                masked ||
+                                                                parent?.hidden
+                                                            ),
+                                                            !group,
+                                                        ),
+                                                    )
+                                                }
+                                            />
+                                            {!group && (
+                                                <ReorderHoldTarget
+                                                    id={"hold-" + id}
+                                                    label={"Group with " + name}
+                                                />
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+                            </ReorderItem>
+                        );
+                    })}
+                    <ReorderDropLine id="end" align="end" />
+                </div>
+            </ReorderScope>
+            {visiblePanels.length > 1 && (
+                <div>
+                    <Text as="p" variant="caption" className="py-2">
+                        Gang panels
+                    </Text>
+                    {visiblePanels.map((key, index) => {
+                        function shift(down: boolean) {
+                            const changed = step(visiblePanels, [key], down);
+                            change({
+                                ...draft,
+                                panels: draft.panels.map((p) =>
+                                    visiblePanels.includes(p)
+                                        ? (changed.shift() as typeof key)
+                                        : p,
+                                ),
+                            });
+                        }
+                        return (
+                            <div
+                                key={key}
+                                className="flex items-center justify-between border-t border-box-border py-1"
+                            >
+                                <Text as="span" variant="small">
+                                    {panelLabels[key]}
+                                </Text>
+                                <Arrows
+                                    label={panelLabels[key]}
+                                    up={index ? () => shift(false) : undefined}
+                                    down={
+                                        index + 1 < visiblePanels.length
+                                            ? () => shift(true)
+                                            : undefined
+                                    }
+                                />
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+        </Stack>
+    );
+}
+
+function groupStyleOrNone(group?: Group) {
+    return group ? groupStyle(group) : undefined;
+}
