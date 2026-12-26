@@ -6,16 +6,9 @@
             --rule: color-mix(in srgb, currentColor 16%, transparent);
             position: relative;
             margin-block: 1.25rem;
-            padding: clamp(1rem, 3vw, 1.375rem);
+            --block-padding: clamp(1rem, 3vw, 1.375rem);
+            padding: var(--block-padding);
             background-color: color-mix(in srgb, var(--hue) 10%, transparent);
-            @media screen {
-                background-image: var(
-                    --n26-model-texture,
-                    url("./model-stripes.svg")
-                );
-                background-size: 100% 100%;
-                background-repeat: no-repeat;
-            }
             clip-path: polygon(
                 0 0,
                 calc(100% - 12px) 0,
@@ -26,6 +19,23 @@
             overflow-wrap: anywhere;
             line-height: 1.55;
 
+            /* Extend the heading to the clipped edges, keeping the body plain. */
+            & > :is(header, strong, summary) {
+                margin: calc(-1 * var(--block-padding))
+                    calc(-1 * var(--block-padding)) 0;
+                padding: var(--block-padding) var(--block-padding) 0;
+                @media screen {
+                    background-image: var(
+                        --n26-model-texture,
+                        url("./model-stripes.svg")
+                    );
+                    background-size: 100% 100%;
+                    background-repeat: no-repeat;
+                }
+            }
+            & > strong {
+                display: block;
+            }
             & p {
                 margin-block: 0.5rem 0;
             }
@@ -246,9 +256,7 @@
         & > details > summary {
             padding-inline-end: 2.5rem;
         }
-        & > aside.dice-roll > strong {
-            display: block;
-        }
+
         & .fp-feature-edit {
             position: absolute;
             inset-block-start: 0.75rem;

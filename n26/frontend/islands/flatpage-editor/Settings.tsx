@@ -7,6 +7,8 @@ import {
     Icon,
     Input,
     NativeSelect,
+    RadioCard,
+    RadioCards,
     Textarea,
     StatusText,
     useAnchoredPlacement,
@@ -35,6 +37,9 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
     const [draft, set] = useState(node);
     const { type, items = [] } = draft;
     const download = type === "download";
+    const [source, chooseSource] = useState(node.href ? "url" : "upload");
+    const [uploadedUrl, setUploadedUrl] = useState("");
+    const useUpload = download && source === "upload";
     function moveItem(index: number, to: number) {
         const next = items.slice();
         next.splice(to, 0, ...next.splice(index, 1));
@@ -57,11 +62,11 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
                 throw new Error(
                     String(result.data.error || "Could not upload this file."),
                 );
+            if (download) setUploadedUrl(location);
             set((previous) =>
                 download
                     ? {
                           ...previous,
-                          href: location,
                           label:
                               previous.label ||
                               file.name.replace(/\.[^.]+$/, ""),
@@ -70,6 +75,7 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
                     : { ...previous, src: location },
             );
         } catch (e) {
+            setUploadedUrl("");
             input.value = "";
             fail((e as Error).message);
         } finally {
@@ -129,21 +135,46 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
             pending={pending}
             onSubmit={(event) => {
                 event.preventDefault();
-                if (!pending) apply(draft);
+                if (pending || (useUpload && !uploadedUrl)) return;
+                apply(useUpload ? { ...draft, href: uploadedUrl } : draft);
             }}
             footer={
                 <div className="flex justify-end gap-2">
                     <Button variant="ghost" disabled={pending} onClick={close}>
                         Cancel
                     </Button>
-                    <Button variant="primary" disabled={pending} type="submit">
+                    <Button
+                        variant="primary"
+                        disabled={pending || (useUpload && !uploadedUrl)}
+                        type="submit"
+                    >
                         Apply
                     </Button>
                 </div>
             }
         >
+            {download && (
+                <RadioCards legend="File source" min="8rem">
+                    <RadioCard
+                        name="source"
+                        value="upload"
+                        label="Upload a file"
+                        checked={useUpload}
+                        disabled={pending}
+                        onChange={() => chooseSource("upload")}
+                    />
+                    <RadioCard
+                        name="source"
+                        value="url"
+                        label="Use a URL"
+                        checked={!useUpload}
+                        disabled={pending}
+                        onChange={() => chooseSource("url")}
+                    />
+                </RadioCards>
+            )}
             {(type === "img" || download) && (
-                <>
+                <div hidden={download && !useUpload}>
                     <Field
                         label={download ? "Upload file" : "Upload image"}
                         htmlFor="fp-upload"
@@ -156,7 +187,7 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
                         <Input
                             id="fp-upload"
                             type="file"
-                            disabled={pending}
+                            disabled={pending || (download && !useUpload)}
                             accept={
                                 download
                                     ? "application/pdf,image/png,image/jpeg,image/gif,image/webp"
@@ -171,8 +202,9 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
                             {error}
                         </Alert>
                     )}
-                </>
+                </div>
             )}
+            {download && !useUpload && field("href", "File URL")}
             {type === "img" && (
                 <>
                     {field("src", "Image URL")}
@@ -199,9 +231,7 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
                 )}
             {action && (
                 <>
-                    {type === "email"
-                        ? field("recipient", "Email address")
-                        : field("href", "File URL")}
+                    {type === "email" && field("recipient", "Email address")}
                     {field("action", "Link text")}
                 </>
             )}

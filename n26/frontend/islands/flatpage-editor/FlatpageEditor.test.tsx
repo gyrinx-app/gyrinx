@@ -428,13 +428,44 @@ it("uploads a download without overwriting the author's link text", async () => 
     fireEvent.change(screen.getByLabelText("Upload file"), {
         target: { files: [file] },
     });
-    await screen.findByDisplayValue("/media/guide.pdf");
-    expect(screen.getByDisplayValue("Campaign rules")).toBeTruthy();
+    await screen.findByDisplayValue("Campaign rules");
+    expect(screen.queryByLabelText("File URL")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Use a URL" }));
+    expect(screen.getByLabelText<HTMLInputElement>("File URL").value).toBe("");
+    fireEvent.change(screen.getByLabelText("File URL"), {
+        target: { value: "/ignored.pdf" },
+    });
+    fireEvent.click(screen.getByRole("radio", { name: "Upload a file" }));
     const [url, request] = post.mock.calls[0];
     expect(url).toBe(page.endpoints.upload);
     expect(request.body.get("kind")).toBe("download");
     expect(request.body.get("file").name).toBe(file.name);
     fireEvent.click(button("Apply"));
-    await screen.findByText("Read the rules");
+    expect((await screen.findByText("Read the rules")).title).toBe(
+        "/media/guide.pdf",
+    );
     expect(post).toHaveBeenCalledTimes(1);
+});
+
+it("can apply a download URL without selecting or uploading a file", async () => {
+    render(<FlatpageEditor {...page} />);
+    fireEvent.click(button("Insert"));
+    fireEvent.click(screen.getByRole("option", { name: "Download" }));
+    expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: "Apply" })
+            .disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "Use a URL" }));
+    fireEvent.change(screen.getByLabelText("File URL"), {
+        target: { value: "/existing.pdf" },
+    });
+    fireEvent.change(screen.getByLabelText("Heading"), {
+        target: { value: "Rules" },
+    });
+    fireEvent.change(screen.getByLabelText("Link text"), {
+        target: { value: "Read rules" },
+    });
+    fireEvent.click(button("Apply"));
+    expect((await screen.findByText("Read rules")).title).toBe("/existing.pdf");
+    expect(post).not.toHaveBeenCalled();
 });
