@@ -1,5 +1,3 @@
-"""Shared form validation and durable saves for battle creation and editing."""
-
 import json
 from dataclasses import dataclass
 from uuid import uuid4
@@ -153,7 +151,6 @@ def perform(campaign, actor, playing, data, *, battle=None, catalogue=None):
                 )
                 return submitted
         try:
-            # A refusal must roll back prefix saving and any stake transfer together.
             from django.db import transaction
 
             with transaction.atomic():
@@ -221,7 +218,6 @@ def editor_props(
                     json.loads(values[name]), separators=(",", ":")
                 )
             except ValueError:
-                # Preserve invalid input so validation and exact retries see it unchanged.
                 pass
     scenario = (
         battle_scenario_props(
@@ -237,7 +233,6 @@ def editor_props(
         try:
             selected = json.loads(values["cycle"])
         except ValueError:
-            # Invalid retained JSON has no selectable option; its original value stays above.
             pass
     choices = {}
     for name in ("gangs", "winners", "result", "stake", "stake_awarded_to"):

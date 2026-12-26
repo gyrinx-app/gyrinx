@@ -4,6 +4,8 @@ import re
 
 import pytest
 from allauth.account.models import EmailAddress
+from bs4 import BeautifulSoup
+from django.contrib.auth.password_validation import password_validators_help_texts
 from django.template import Context, Origin, Template
 from django.urls import reverse
 
@@ -12,6 +14,30 @@ from gyrinx.analytics.models import Event, EventVerb
 from gyrinx.analytics.nouns import PlatformNoun
 from gyrinx.editions import COOKIE_NAME
 from gyrinx.site.models import notify
+
+
+@pytest.mark.django_db
+def test_signup_removes_username_fragment_in_head(client):
+    page = BeautifulSoup(client.get(reverse("account_signup")).content, "html.parser")
+    assert any(
+        "history.replaceState" in script.get_text()
+        for script in page.head.find_all("script")
+    )
+
+
+@pytest.mark.django_db
+def test_signup_password_requirements_are_collapsed_next_to_label(client):
+    page = BeautifulSoup(client.get(reverse("account_signup")).content, "html.parser")
+    assert "Microsoft email addresses" not in page.get_text()
+    label = page.select_one('label[for="id_password1"]')
+    help_panel = label.parent.select_one("details")
+    assert not help_panel.has_attr("open")
+    assert help_panel.summary["aria-label"] == "Password requirements"
+    for rule in password_validators_help_texts():
+        assert rule in help_panel.get_text()
+    assert "id_password1_helptext" not in page.select_one("#id_password1").get(
+        "aria-describedby", ""
+    )
 
 
 @pytest.mark.django_db

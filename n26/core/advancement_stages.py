@@ -1,5 +1,3 @@
-"""The roll and skill forms within a generic fighter action flow."""
-
 from contextlib import nullcontext
 from urllib.parse import urlencode
 from uuid import uuid4
@@ -244,7 +242,6 @@ def advancement_step(
 
 
 def _roll_props(form, *, dice, total_help, previous_roll=None, choices=None):
-    """Props for the roll island: roll in Gyrinx, or record a table roll."""
     rolled = form.fields["rolled"]
     rolled_value = form["rolled"].value()
     return {

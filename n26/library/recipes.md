@@ -1,5 +1,20 @@
 # Recipes
 
+## Give all vehicles Juggernaut
+
+Open **Foundations → Types → Vehicle**. Check the attached modifiers first.
+If one already grants Juggernaut to the model carrying it, the rule is in place.
+If the same modifier exists elsewhere, choose it under **Attach an existing
+modifier** and select **Attach**.
+
+To create it, choose **The model carrying it** and **Gives something**, then
+**Configure new modifier**. Choose **Skill** and **Juggernaut**. Leave the
+conditions empty and choose **Attach modifier**. Check an existing vehicle card for
+Juggernaut. New vehicles get the same skill automatically.
+
+Choose **Detach** on Vehicle to remove this grant from all vehicles. Other
+sources of Juggernaut still apply.
+
 ## Stage and launch fighter progression
 
 Open **Foundations → Fighter progression** and choose **Prepare for testing**.

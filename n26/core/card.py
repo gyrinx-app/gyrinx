@@ -1191,9 +1191,9 @@ def build_modifier_index(assignables, max_depth=3):
     Batch each level by carrier and relation, including grants shared by
     several kinds. ``compute`` then runs without database access.
     """
-    from django.db.models import Prefetch
+    from django.db.models import Prefetch, prefetch_related_objects
 
-    from n26.library.models import AddsAssignable, CounterAtLeast
+    from n26.library.models import AddsAssignable, CounterAtLeast, Profile
     from n26.library.models.modifier import (
         COUNTABLE_FIELDS,
         EFFECT_FIELDS,
@@ -1274,6 +1274,10 @@ def build_modifier_index(assignables, max_depth=3):
     index = ModifierIndex()
     seen = set()
     frontier = list(assignables)
+    # Cards already join the type. Other callers may pass bare profiles.
+    profiles = [thing for thing in frontier if isinstance(thing, Profile)]
+    prefetch_related_objects(profiles, "profile_type")
+    frontier.extend(profile.profile_type for profile in profiles)
 
     for _ in range(max_depth):
         by_model = {}

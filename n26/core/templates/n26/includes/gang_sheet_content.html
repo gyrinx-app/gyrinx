@@ -239,12 +239,14 @@
                     <c-n26.model-card :card="member" :sheet_panels="True" edit_href="{{ member_edit_href }}" mode="{{ card_mode }}" notes_href="{{ member_edit_href }}" lore_href="{{ member_edit_href }}" status_href="{% if may_mark %}{% if member.status == 'ransomed' %}?ransom={{ member.id }}{% else %}?status={{ member.id }}{% endif %}{% endif %}" :status_hx="True" owner_href="{{ member.owner_href }}">
                         {% if yours %}
                             <c-slot name="actions">
-                                <c-ui.button size="xs"
-                                             variant="ghost"
-                                             :compact="True"
-                                             href="{% url 'n26-equip' member.id %}">
-                                    Equip
-                                </c-ui.button>
+                                {% if not member.equipment_fixed %}
+                                    <c-ui.button size="xs"
+                                                 variant="ghost"
+                                                 :compact="True"
+                                                 href="{% url 'n26-equip' member.id %}">
+                                        Equip
+                                    </c-ui.button>
+                                {% endif %}
                                 <c-ui.button size="xs"
                                              variant="ghost"
                                              :compact="True"

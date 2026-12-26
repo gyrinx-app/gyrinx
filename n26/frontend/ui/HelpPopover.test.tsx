@@ -105,6 +105,22 @@ describe("HelpPopover", () => {
         ).toBe("/cards/new/");
     });
 
+    it("uses the help cursor when the trigger is the explained figure", () => {
+        render(
+            <HelpPopover
+                label="Vex's rating: 135¢. Rating breakdown"
+                triggerContent="135¢"
+            >
+                <p>Weapons and wargear add to this figure.</p>
+            </HelpPopover>,
+        );
+        expect(
+            screen.getByRole("button", {
+                name: "Vex's rating: 135¢. Rating breakdown",
+            }).className,
+        ).toContain("cursor-help");
+    });
+
     it("closes on a click outside", () => {
         const trigger = setup();
         fireEvent.click(trigger);
