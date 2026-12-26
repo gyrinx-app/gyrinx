@@ -198,11 +198,7 @@ export function move<T extends string>(
     return result;
 }
 
-export function step<T extends string>(
-    order: T[],
-    selected: string[],
-    down: boolean,
-) {
+function step(order: string[], selected: string[], down: boolean) {
     const result = down ? [...order].reverse() : [...order];
     const moving = new Set(selected);
     for (let i = 1; i < result.length; i++) {

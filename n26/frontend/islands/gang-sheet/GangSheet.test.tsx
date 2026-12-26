@@ -571,8 +571,8 @@ it("reorders visible gang panels without moving cards or an unavailable campaign
     }
     expect(document.activeElement).toBe(handle);
     expect(
-        (dialogButton("Move Actions up") as HTMLButtonElement).disabled,
-    ).toBe(true);
+        dialog.getAllByRole("button", { name: /^Move (Actions|Stash)/ }),
+    ).toEqual([handle, dialogButton("Move Stash")]);
     expect(request).not.toHaveBeenCalled();
     await user.click(dialogButton("Save"));
     await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
@@ -770,7 +770,6 @@ it("keeps hidden models available to the manager and opens a group from its labe
         ],
         hidden: ["ash"],
         masked: ["ash"],
-        panels: ["actions", "stash", "campaign"],
     };
     render(<GangSheet initial={initial} />);
     expect(screen.queryByRole("region", { name: "Ash model card" })).toBeNull();
@@ -778,7 +777,6 @@ it("keeps hidden models available to the manager and opens a group from its labe
     expect(screen.getByDisplayValue("Scouts")).toBeTruthy();
     await user.click(dialogButton("Done"));
     await user.click(dialogButton("Show Ash"));
-    await user.click(dialogButton("Move Stash up"));
     await user.click(dialogButton("Cancel"));
     await user.click(dialogButton("Discard"));
     expect(request).not.toHaveBeenCalled();

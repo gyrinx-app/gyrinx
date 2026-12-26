@@ -19,6 +19,7 @@ import {
     ReorderItem,
     ReorderScope,
     ReorderHoldTarget,
+    type ReorderMove,
 } from "../../ui/reorder";
 import {
     blocks,
@@ -32,33 +33,22 @@ import {
     nudge,
     panelLabels,
     panels,
-    step,
     visibility,
     ungroup,
     type Arrangement,
     type Group,
-    type Panel,
     type Pin,
     type Sort,
 } from "./cardLayout";
 import type { Layout, Sheet } from "./sheet";
 
-function Arrows({
-    up,
-    down,
-    label = "",
-}: {
-    up?: () => void;
-    down?: () => void;
-    label?: string;
-}) {
-    const name = label ? " " + label : "";
+function Arrows({ up, down }: { up?: () => void; down?: () => void }) {
     return (
         <ButtonGroup>
             <Button
                 size="sm"
                 compact
-                aria-label={"Move" + name + " up"}
+                aria-label="Move up"
                 title="Move up"
                 disabled={!up}
                 onClick={up}
@@ -70,7 +60,7 @@ function Arrows({
             <Button
                 size="sm"
                 compact
-                aria-label={"Move" + name + " down"}
+                aria-label="Move down"
                 title="Move down"
                 disabled={!down}
                 onClick={down}
@@ -433,9 +423,9 @@ export function ManageList({
                         const firstChild = parent?.ids[0] === id;
                         return (
                             <ReorderItem roomy key={id} id={id}>
-                                {({ ref, handle, active }) => (
+                                {({ ref, handle }) => (
                                     <div
-                                        className={`${group || parent ? "bg-ink-950/10 dark:bg-black/50" : ""} ${parent ? "pl-4" : ""} ${group && index > 0 ? "mt-1" : ""}`}
+                                        className={`${group ? "bg-ink-950/5 dark:bg-ink-50/5" : ""} ${parent ? "pl-4" : ""} ${group && index > 0 ? "mt-1" : ""}`}
                                     >
                                         {!firstChild && (
                                             <ReorderDropLine
@@ -449,7 +439,7 @@ export function ManageList({
                                         )}
                                         <div
                                             ref={ref}
-                                            className={`relative flex items-center gap-2 pl-1 ${active || checked ? "bg-accent/10" : ""}`}
+                                            className="relative flex items-center gap-2 pl-1"
                                         >
                                             {handle}
                                             <Checkbox
@@ -644,7 +634,8 @@ function PanelOrder({
             .map((target) => target.id),
     }));
 
-    function reorder(ordered: Panel[]) {
+    function reorder({ itemId, targetId }: ReorderMove) {
+        const ordered = move(visible, [itemId], targetId);
         // Keep unavailable panels in their saved positions until they return.
         let index = 0;
         change({
@@ -653,10 +644,6 @@ function PanelOrder({
                 visible.includes(key) ? ordered[index++] : key,
             ),
         });
-    }
-
-    function shift(id: Panel, down: boolean) {
-        return () => reorder(step(visible, [id], down));
     }
 
     return (
@@ -668,9 +655,7 @@ function PanelOrder({
                 sources={sources}
                 targets={targets}
                 disabled={disabled}
-                onMove={({ itemId, targetId }) =>
-                    reorder(move(visible, [itemId], targetId))
-                }
+                onMove={reorder}
             >
                 {visible.map((id, index) => (
                     <ReorderItem roomy key={id} id={id}>
@@ -685,24 +670,9 @@ function PanelOrder({
                                     className={`flex items-center gap-2 py-1 pl-1 ${active ? "bg-accent/10" : ""}`}
                                 >
                                     {handle}
-                                    <Text
-                                        as="span"
-                                        variant="small"
-                                        className="flex-1"
-                                    >
+                                    <Text as="span" variant="small">
                                         {panelLabels[id]}
                                     </Text>
-                                    <Arrows
-                                        label={panelLabels[id]}
-                                        up={
-                                            index ? shift(id, false) : undefined
-                                        }
-                                        down={
-                                            index + 1 < visible.length
-                                                ? shift(id, true)
-                                                : undefined
-                                        }
-                                    />
                                 </div>
                             </>
                         )}
