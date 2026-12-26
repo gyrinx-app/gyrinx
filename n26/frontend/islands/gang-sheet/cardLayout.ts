@@ -24,8 +24,11 @@ export const panelLabels = {
     campaign: "Campaign",
 };
 export const defaultPanels: Panel[] = ["stash", "actions", "campaign"];
-export function panels(sheet: Sheet) {
-    return (sheet.layout?.panels ?? defaultPanels).filter(
+export function panels(
+    sheet: Sheet,
+    order = sheet.layout?.panels ?? defaultPanels,
+) {
+    return order.filter(
         (key) =>
             key === "stash" ||
             (key === "campaign" ? sheet.campaign : sheet.activities),
@@ -179,16 +182,27 @@ export function canonical(
     };
 }
 
-export function move(order: string[], selected: string[], before: string) {
+export function move<T extends string>(
+    order: T[],
+    selected: string[],
+    before: string,
+) {
     const moving = new Set(selected);
     const result = order.filter((id) => !moving.has(id));
-    const index = before === "end" ? result.length : result.indexOf(before);
+    const index =
+        before === "end"
+            ? result.length
+            : result.findIndex((id) => id === before);
     if (index < 0) return order;
     result.splice(index, 0, ...order.filter((id) => moving.has(id)));
     return result;
 }
 
-export function step(order: string[], selected: string[], down: boolean) {
+export function step<T extends string>(
+    order: T[],
+    selected: string[],
+    down: boolean,
+) {
     const result = down ? [...order].reverse() : [...order];
     const moving = new Set(selected);
     for (let i = 1; i < result.length; i++) {

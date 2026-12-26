@@ -543,6 +543,46 @@ it("uses the single-card layout for the only visible model in a group", () => {
     ).toBe(true);
 });
 
+it("reorders visible gang panels without moving cards or an unavailable campaign", async () => {
+    const user = userEvent.setup();
+    const initial = oneCardGroup();
+    initial.layout!.panels = ["stash", "campaign", "actions"];
+    request
+        .mockImplementationOnce(saved)
+        .mockResolvedValueOnce(respond(initial));
+    render(<GangSheet initial={initial} />);
+    await openManager(user);
+    const dialog = within(screen.getByRole("dialog"));
+    const handle = dialogButton("Move Actions");
+    expect(
+        dialog.getByRole("heading", { name: "Gang panels", level: 3 }),
+    ).toBeTruthy();
+    expect(dialog.queryByRole("button", { name: "Move Campaign" })).toBeNull();
+    await user.click(dialog.getByRole("checkbox", { name: "Vex" }));
+    const previous = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    try {
+        handle.focus();
+        await user.keyboard(" {ArrowUp}{Escape}");
+        expect((dialogButton("Save") as HTMLButtonElement).disabled).toBe(true);
+        await user.keyboard(" {ArrowUp} ");
+    } finally {
+        HTMLElement.prototype.scrollIntoView = previous;
+    }
+    expect(document.activeElement).toBe(handle);
+    expect(
+        (dialogButton("Move Actions up") as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(request).not.toHaveBeenCalled();
+    await user.click(dialogButton("Save"));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(payload(0).get("layout")!)).toMatchObject({
+        panels: ["actions", "campaign", "stash"],
+        order: initial.layout!.order,
+        groups: initial.layout!.groups,
+    });
+});
+
 it("moves a single-card group to the first position with Home", async () => {
     const user = userEvent.setup();
     const initial = oneCardGroup();

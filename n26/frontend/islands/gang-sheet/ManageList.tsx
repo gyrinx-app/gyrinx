@@ -10,6 +10,7 @@ import {
     MenuAction,
     MenuButton,
     MenuSeparator,
+    SectionHeading,
     Stack,
     Text,
 } from "../../ui";
@@ -26,6 +27,7 @@ import {
     drop,
     groupByProfile,
     groupKey,
+    move,
     newGroup,
     nudge,
     panelLabels,
@@ -35,6 +37,7 @@ import {
     ungroup,
     type Arrangement,
     type Group,
+    type Panel,
     type Pin,
     type Sort,
 } from "./cardLayout";
@@ -151,10 +154,6 @@ export function ManageList({
     const touched = selected.length ? affected : groups;
     const up = nudge(draft, selected, false);
     const down = nudge(draft, selected, true);
-    const visiblePanels = panels({
-        ...sheet,
-        layout: { ...layout, panels: draft.panels },
-    });
     function toggle(ids: string[]) {
         select(
             all(ids)
@@ -436,7 +435,7 @@ export function ManageList({
                             <ReorderItem roomy key={id} id={id}>
                                 {({ ref, handle, active }) => (
                                     <div
-                                        className={`${group || parent ? "bg-ink-950/5 dark:bg-black/20" : ""} ${parent ? "pl-4" : ""} ${group && index > 0 ? "mt-1" : ""}`}
+                                        className={`${group || parent ? "bg-ink-950/10 dark:bg-black/50" : ""} ${parent ? "pl-4" : ""} ${group && index > 0 ? "mt-1" : ""}`}
                                     >
                                         {!firstChild && (
                                             <ReorderDropLine
@@ -611,45 +610,106 @@ export function ManageList({
                     <ReorderDropLine id="end" align="end" />
                 </div>
             </ReorderScope>
-            {visiblePanels.length > 1 && (
-                <div>
-                    <Text as="p" variant="caption" className="py-2">
-                        Gang panels
-                    </Text>
-                    {visiblePanels.map((key, index) => {
-                        function shift(down: boolean) {
-                            const changed = step(visiblePanels, [key], down);
-                            change({
-                                ...draft,
-                                panels: draft.panels.map((p) =>
-                                    visiblePanels.includes(p)
-                                        ? (changed.shift() as typeof key)
-                                        : p,
-                                ),
-                            });
-                        }
-                        return (
-                            <div
-                                key={key}
-                                className="flex items-center justify-between py-1"
-                            >
-                                <Text as="span" variant="small">
-                                    {panelLabels[key]}
-                                </Text>
-                                <Arrows
-                                    label={panelLabels[key]}
-                                    up={index ? () => shift(false) : undefined}
-                                    down={
-                                        index + 1 < visiblePanels.length
-                                            ? () => shift(true)
-                                            : undefined
-                                    }
-                                />
-                            </div>
-                        );
-                    })}
-                </div>
-            )}
+            <PanelOrder
+                sheet={sheet}
+                draft={draft}
+                disabled={disabled}
+                change={change}
+            />
         </Stack>
+    );
+}
+
+function PanelOrder({
+    sheet,
+    draft,
+    disabled,
+    change,
+}: Pick<Props, "sheet" | "draft" | "disabled" | "change">) {
+    const visible = panels(sheet, draft.panels);
+    if (visible.length < 2) return null;
+
+    const targets = [
+        ...visible.map((id) => ({ id, label: "Before " + panelLabels[id] })),
+        { id: "end", label: "Last panel" },
+    ];
+    const sources = visible.map((id, index) => ({
+        id,
+        label: panelLabels[id],
+        origin: id,
+        targets: targets
+            .filter(
+                (_, position) => position !== index && position !== index + 1,
+            )
+            .map((target) => target.id),
+    }));
+
+    function reorder(ordered: Panel[]) {
+        // Keep unavailable panels in their saved positions until they return.
+        let index = 0;
+        change({
+            ...draft,
+            panels: draft.panels.map((key) =>
+                visible.includes(key) ? ordered[index++] : key,
+            ),
+        });
+    }
+
+    function shift(id: Panel, down: boolean) {
+        return () => reorder(step(visible, [id], down));
+    }
+
+    return (
+        <div>
+            <SectionHeading level={3} variant="compact" className="pt-2 pb-1">
+                Gang panels
+            </SectionHeading>
+            <ReorderScope
+                sources={sources}
+                targets={targets}
+                disabled={disabled}
+                onMove={({ itemId, targetId }) =>
+                    reorder(move(visible, [itemId], targetId))
+                }
+            >
+                {visible.map((id, index) => (
+                    <ReorderItem roomy key={id} id={id}>
+                        {({ ref, handle, active }) => (
+                            <>
+                                <ReorderDropLine
+                                    id={id}
+                                    align={index === 0 ? "start" : "center"}
+                                />
+                                <div
+                                    ref={ref}
+                                    className={`flex items-center gap-2 py-1 pl-1 ${active ? "bg-accent/10" : ""}`}
+                                >
+                                    {handle}
+                                    <Text
+                                        as="span"
+                                        variant="small"
+                                        className="flex-1"
+                                    >
+                                        {panelLabels[id]}
+                                    </Text>
+                                    <Arrows
+                                        label={panelLabels[id]}
+                                        up={
+                                            index ? shift(id, false) : undefined
+                                        }
+                                        down={
+                                            index + 1 < visible.length
+                                                ? shift(id, true)
+                                                : undefined
+                                        }
+                                    />
+                                </div>
+                            </>
+                        )}
+                    </ReorderItem>
+                ))}
+                <ReorderDropLine id="end" align="end" />
+            </ReorderScope>
+        </div>
     );
 }
