@@ -35,6 +35,7 @@ export function MenuButton({
     variant = "default",
     disabled = false,
     compact = variant === "ghost",
+    compactItems = false,
     className = buttonClasses({ size, variant, compact }),
     trigger,
     align = "end",
@@ -48,6 +49,8 @@ export function MenuButton({
     variant?: "default" | "ghost";
     disabled?: boolean;
     compact?: boolean;
+    /** Fit longer action lists on desktop while retaining full touch targets. */
+    compactItems?: boolean;
     className?: string;
     /** What the button shows. */
     trigger: ReactNode;
@@ -201,7 +204,7 @@ export function MenuButton({
                     role="menu"
                     aria-orientation="vertical"
                     aria-labelledby={triggerId}
-                    className={`${cotton.actionMenu.panel} fixed`}
+                    className={`${cotton.actionMenu.panel} fixed ${compactItems ? "pointer-fine:[&>[role=menuitem]]:py-1" : ""}`}
                     style={placement}
                     onKeyDown={onPanelKeyDown}
                     onPointerMove={(event) => {

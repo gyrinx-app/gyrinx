@@ -92,6 +92,9 @@ function refund([credits, points]: Amount) {
         .join(" and ");
 }
 
+const receiptLine = "flex items-baseline justify-between gap-3";
+const receiptAmount = "shrink-0 max-w-1/2 text-right tabular-nums";
+
 export function DepartureReview({
     preview,
     disabled,
@@ -128,14 +131,16 @@ export function DepartureReview({
                     return (
                         <div className="py-3" key={row.id}>
                             <Stack spacing="tight">
-                                <Text as="p" variant="small">
-                                    <strong>
+                                <Text variant="small" className={receiptLine}>
+                                    <strong className="min-w-0 wrap-anywhere">
                                         {row.kind === "refund"
                                             ? "Refund"
                                             : "Delete"}{" "}
                                         {names.join(", ")}
                                     </strong>
-                                    {amount ? " · " + amount : " · No refund"}
+                                    <span className={receiptAmount}>
+                                        {amount || "No refund"}
+                                    </span>
                                 </Text>
                                 {row.purchase && (
                                     <Text variant="supporting">
@@ -149,8 +154,8 @@ export function DepartureReview({
                                 )}
                                 {keep && row.staying.length > 0 && (
                                     <Text variant="supporting">
-                                        Still in the gang ·{" "}
-                                        {row.staying.join(", ")}
+                                        {row.staying.join(", ")} will stay in
+                                        the gang.
                                     </Text>
                                 )}
                                 {row.gear.length > 0 && (
@@ -185,8 +190,9 @@ export function DepartureReview({
                 })}
             </div>
             {preview.rows.length > 1 && refund(total) && (
-                <StatusText variant="body">
-                    Total refund · {refund(total)}
+                <StatusText variant="body" className={receiptLine}>
+                    <strong>Total refund</strong>
+                    <strong className={receiptAmount}>{refund(total)}</strong>
                 </StatusText>
             )}
         </Stack>

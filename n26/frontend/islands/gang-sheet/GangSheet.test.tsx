@@ -826,13 +826,30 @@ it.each([false, true])(
         );
         expect(request).not.toHaveBeenCalled();
         await user.click(dialogButton("Review changes"));
-        await screen.findByText("Total refund · 55¢");
+        await screen.findByText("Total refund");
+        function checkReceipt(amount: string) {
+            const total = screen
+                .getByText("Total refund")
+                .closest<HTMLElement>('[role="status"]')!;
+            expect(within(total).getByText(amount)).toBeTruthy();
+            expect(
+                within(screen.getByText("Refund Vex").parentElement!).getByText(
+                    amount,
+                ),
+            ).toBeTruthy();
+            expect(
+                within(screen.getByText("Delete Ash").parentElement!).getByText(
+                    "No refund",
+                ),
+            ).toBeTruthy();
+        }
+        checkReceipt("55¢");
         expect(request).toHaveBeenCalledTimes(1);
         expect(request.mock.calls[0][0]).toBe("/review/?refund=vex&delete=ash");
         await user.click(
             screen.getByRole("checkbox", { name: "Move Lasgun to the stash" }),
         );
-        expect(screen.getByText("Total refund · 40¢")).toBeTruthy();
+        checkReceipt("40¢");
         await user.click(dialogButton("Refund and delete"));
         if (interrupted) {
             await screen.findByRole("button", { name: "Retry save" });
@@ -841,7 +858,7 @@ it.each([false, true])(
             render(<GangSheet initial={after} />);
             expect(screen.getByText("Refund Vex")).toBeTruthy();
             expect(screen.getByText("Delete Ash")).toBeTruthy();
-            expect(screen.getByText("Total refund · 40¢")).toBeTruthy();
+            checkReceipt("40¢");
             const keep = screen.getByRole("checkbox", {
                 name: "Move Lasgun to the stash",
                 checked: true,

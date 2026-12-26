@@ -362,6 +362,7 @@ export function ManageList({
                         Group
                     </Button>
                     <MenuButton
+                        compactItems
                         label="More card actions"
                         title="More card actions"
                         size="sm"
