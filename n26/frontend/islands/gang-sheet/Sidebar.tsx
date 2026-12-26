@@ -358,18 +358,19 @@ function Stash({ sheet, controls }: { sheet: Sheet; controls: Actions }) {
 export function Sidebar({
     sheet,
     controls,
+    panel,
 }: {
     sheet: Sheet;
     controls: Actions;
+    panel: "actions" | "stash";
 }) {
+    if (panel === "actions")
+        return sheet.activities ? (
+            <RosterActions square={sheet.activities} controls={controls} />
+        ) : null;
     return (
-        <>
-            <section id="roster-stash" aria-label="Stash" tabIndex={-1}>
-                <Stash sheet={sheet} controls={controls} />
-            </section>
-            {sheet.activities && (
-                <RosterActions square={sheet.activities} controls={controls} />
-            )}
-        </>
+        <section id="roster-stash" aria-label="Stash" tabIndex={-1}>
+            <Stash sheet={sheet} controls={controls} />
+        </section>
     );
 }

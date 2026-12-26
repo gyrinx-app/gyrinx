@@ -19,6 +19,16 @@ export function emptyContent(node: Descendant): boolean {
         : node.text === "";
 }
 
+export function hasPageContent(node: Descendant): boolean {
+    if (!ElementApi.isElement(node)) return Boolean(node.text.trim());
+    return (
+        node.type === "img" ||
+        node.type === "inlineImage" ||
+        node.type in features ||
+        node.children.some(hasPageContent)
+    );
+}
+
 export function crossesInline(editor: SlateEditor) {
     return editor.api.some({
         match: (node) =>

@@ -4,7 +4,7 @@ import {
     ActionMenu,
     Artwork,
     ButtonLink,
-    ColorSwatch,
+    ColorName,
     GangListFigures,
     Link,
     Stack,
@@ -173,13 +173,7 @@ export type ListedCampaign = ListingItem & {
     battles: number;
 };
 
-function RowName({
-    row,
-    children,
-}: {
-    row: ListingItem;
-    children?: ReactNode;
-}) {
+function RowName({ row, colour }: { row: ListingItem; colour?: string }) {
     return (
         <Text as="div" variant="name">
             <Link
@@ -187,8 +181,11 @@ function RowName({
                 tone="current"
                 className="n26-row-link rounded-control focus-ring"
             >
-                {children}
-                {row.name}
+                {colour !== undefined ? (
+                    <ColorName name={row.name} color={colour} />
+                ) : (
+                    row.name
+                )}
             </Link>
         </Text>
     );
@@ -210,9 +207,7 @@ export function GangListRow({
             data-layout={layout === "profile" ? "menu" : layout}
         >
             <div className="n26-gang-name">
-                <RowName row={gang}>
-                    <ColorSwatch color={gang.colour} />
-                </RowName>
+                <RowName row={gang} colour={gang.colour} />
                 {layout !== "view" ? (
                     <Text variant="supporting">
                         {gang.type}

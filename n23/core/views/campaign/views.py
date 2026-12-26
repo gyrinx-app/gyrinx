@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.utils.http import urlencode
 from django.views import generic
 
+from gyrinx.http import uuid_or_404
 from gyrinx.querysets import search_queryset
 from n23.core.models.campaign import Campaign, CampaignAsset
 from n23.core.models.invitation import CampaignInvitation
@@ -209,7 +210,7 @@ class CampaignDetailView(PublicDetailView):
                     .prefetch_related("badge_grants"),
                 ),
             ),
-            id=self.kwargs["id"],
+            id=uuid_or_404(self.kwargs["id"]),
         )
 
     def get_context_data(self, **kwargs):

@@ -6,10 +6,14 @@ import {
     Button,
     ButtonLink,
     Dialog,
+    Field,
     Icon,
     Input,
     NativeSelect,
     StatusText,
+    TickList,
+    TickListGroup,
+    TickListOption,
     QuickSwitcher,
     type QuickSwitcherProps,
 } from "../../ui";
@@ -18,6 +22,7 @@ import {
     blockLabels,
     crossesInline,
     emptyContent,
+    hasPageContent,
     EditBlock,
     editable,
     features,
@@ -43,7 +48,9 @@ type Page = {
     history: Revision[];
 };
 export type EditorProps = Page & {
-    pages?: QuickSwitcherProps["items"];
+    creating?: boolean;
+    groups?: { id: number; name: string; member: boolean }[];
+    pages?: (QuickSwitcherProps["items"][number] & { access?: string })[];
     url: string;
     csrfToken: string;
     endpoints: Record<
@@ -95,6 +102,25 @@ export function FlatpageEditor(props: EditorProps) {
     );
 }
 
+function suggestedPath(title: string, pages: QuickSwitcherProps["items"]) {
+    const parent = new URLSearchParams(location.search).get("parent");
+    const prefix =
+        parent && pages.some((page) => page.description === parent)
+            ? parent.replace(/\/?$/, "/")
+            : "/";
+    const slug = title
+        .toLowerCase()
+        .normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/['’]/g, "")
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+    return (
+        prefix +
+        (slug ? slug.slice(0, Math.max(0, 99 - prefix.length)) + "/" : "")
+    );
+}
+
 function Document({
     outline,
     toggle,
@@ -102,6 +128,8 @@ function Document({
     blocks: initialBlocks,
     history,
     version,
+    creating = false,
+    groups = [],
     pages = [],
     url,
     endpoints,
@@ -112,7 +140,15 @@ function Document({
     toggle: (value: boolean) => void;
     update: (page: Page) => void;
 }) {
+    const access = pages.find((item) => item.href === endpoints.edit)?.access;
     const [title, setTitle] = useState(initialTitle);
+    const [publishing, publish] = useState(false);
+    const [path, changePath] = useState<string>();
+    const [audience, chooseAudience] = useState("");
+    const [selectedGroups, setSelectedGroups] = useState<number[]>([]);
+    const restricted = audience === "groups";
+    const published = useRef(false);
+    const address = publishing ? (path ?? suggestedPath(title, pages)) : "";
     const [value, setValue] = useState(() => translateLists(initialBlocks));
     const [baseline] = useState(value);
     const editor = usePlateEditor({
@@ -168,6 +204,7 @@ function Document({
     useEffect(() => {
         if (!dirty && !pending) return;
         function warn(event: BeforeUnloadEvent) {
+            if (published.current) return;
             event.preventDefault();
             event.returnValue = true;
         }
@@ -197,6 +234,13 @@ function Document({
                     Accept: "application/json",
                 },
                 body: JSON.stringify({
+                    ...(creating && action === "save"
+                        ? {
+                              path: address,
+                              audience,
+                              ...(restricted ? { groups: selectedGroups } : {}),
+                          }
+                        : {}),
                     ...(action === "preview" &&
                     document.documentElement.classList.contains("dark")
                         ? { dark: true }
@@ -210,9 +254,19 @@ function Document({
             if (!response.ok) {
                 fail(
                     response.status === 409
-                        ? "This page has changed. Your edits are still here. Open the live page to compare before reloading."
+                        ? "This page has changed. Copy your edits, then reload and check who can read the page."
                         : data.error || "Check your changes and try again.",
                 );
+                return;
+            }
+            if (creating && action === "save") {
+                if (
+                    typeof data.edit !== "string" ||
+                    !data.edit.startsWith(endpoints.list)
+                )
+                    throw new Error();
+                published.current = true;
+                window.location.replace(data.edit);
                 return;
             }
             if (action === "preview") {
@@ -238,10 +292,19 @@ function Document({
             fail(
                 action === "preview"
                     ? "Preview unavailable. Try again."
-                    : "Could not confirm the save. Check the live page before trying again.",
+                    : creating
+                      ? "Could not confirm publication. Check Pages before trying again."
+                      : "Could not confirm the save. Check the live page before trying again.",
             );
         } finally {
             wait(false);
+        }
+    }
+
+    function closePublish() {
+        if (!pending) {
+            publish(false);
+            fail("");
         }
     }
 
@@ -519,6 +582,14 @@ function Document({
                         disabled={pending}
                         empty="No matching pages"
                     />
+                    {access && (
+                        <span
+                            className="fp-meta whitespace-nowrap"
+                            aria-label="Page audience"
+                        >
+                            {access}
+                        </span>
+                    )}
                     <span className="fp-meta fp-hint">
                         Type <kbd>/</kbd> to insert a block
                     </span>
@@ -554,25 +625,29 @@ function Document({
                         HTML
                     </Button>
                     <div className="fp-grow" />
-                    <span className="fp-status">
+                    <span className="fp-status mr-3">
                         <StatusText as="span">
                             {pending
                                 ? "Working…"
                                 : dirty
                                   ? "Unsaved changes"
-                                  : "Saved"}
+                                  : creating
+                                    ? "New page"
+                                    : "Saved"}
                         </StatusText>
                     </span>
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label="Version history"
-                        title="Version history"
-                        disabled={pending}
-                        onClick={() => browse(true)}
-                    >
-                        <Icon name="history" />
-                    </Button>
+                    {!creating && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label="Version history"
+                            title="Version history"
+                            disabled={pending}
+                            onClick={() => browse(true)}
+                        >
+                            <Icon name="history" />
+                        </Button>
+                    )}
                     {preview?.revision ? (
                         <Button
                             variant="primary"
@@ -586,10 +661,20 @@ function Document({
                         <Button
                             variant="primary"
                             size="sm"
-                            disabled={pending || !dirty || !title.trim()}
-                            onClick={() => send("save")}
+                            disabled={
+                                pending ||
+                                !dirty ||
+                                !title.trim() ||
+                                (creating && !value.some(hasPageContent))
+                            }
+                            onClick={() => {
+                                if (creating) {
+                                    fail("");
+                                    publish(true);
+                                } else void send("save");
+                            }}
                         >
-                            Save
+                            {creating ? "Publish…" : "Save"}
                         </Button>
                     )}
                 </div>
@@ -701,17 +786,19 @@ function Document({
                         {preview.revision.title} · {preview.revision.author}
                     </div>
                 )}
-                {error && (
+                {error && !publishing && (
                     <Alert tone="error" dismissible={false}>
                         {error}{" "}
-                        <ButtonLink
-                            href={url}
-                            target="_blank"
-                            rel="noopener"
-                            size="sm"
-                        >
-                            Live page
-                        </ButtonLink>{" "}
+                        {!creating && (
+                            <ButtonLink
+                                href={url}
+                                target="_blank"
+                                rel="noopener"
+                                size="sm"
+                            >
+                                Live page
+                            </ButtonLink>
+                        )}{" "}
                         <Button
                             size="sm"
                             variant="ghost"
@@ -767,15 +854,17 @@ function Document({
                                 >
                                     <Icon name="file-text" /> All pages
                                 </ButtonLink>
-                                <ButtonLink
-                                    size="sm"
-                                    variant="ghost"
-                                    href={url}
-                                    target="_blank"
-                                    rel="noopener"
-                                >
-                                    Live page <Icon name="external-link" />
-                                </ButtonLink>
+                                {!creating && (
+                                    <ButtonLink
+                                        size="sm"
+                                        variant="ghost"
+                                        href={url}
+                                        target="_blank"
+                                        rel="noopener"
+                                    >
+                                        Live page <Icon name="external-link" />
+                                    </ButtonLink>
+                                )}
                             </div>
                         </aside>
                     </>
@@ -789,8 +878,9 @@ function Document({
                         maxLength={200}
                         onChange={(event) => setTitle(event.target.value)}
                         placeholder="Page title"
+                        autoFocus={creating}
                     />
-                    {!title.trim() && (
+                    {!title.trim() && !creating && (
                         <Alert tone="warning" dismissible={false}>
                             Enter a page title before saving.
                         </Alert>
@@ -826,6 +916,11 @@ function Document({
                                 <PlateContent
                                     className="fp-body flatpage-prose rich-text"
                                     aria-label="Page content"
+                                    placeholder={
+                                        creating
+                                            ? "Start writing or type / to insert a block"
+                                            : undefined
+                                    }
                                     onKeyDown={key}
                                     onPaste={(event) => {
                                         event.preventDefault();
@@ -957,6 +1052,136 @@ function Document({
                                     Delete block
                                 </Button>
                             </>
+                        )}
+                    </div>
+                </Dialog>
+            )}
+            {publishing && (
+                <Dialog
+                    title="Publish page"
+                    lead={title}
+                    pending={pending}
+                    closeLabel="Close"
+                    onDismiss={closePublish}
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        void send("save");
+                    }}
+                    footer={
+                        <div className="flex justify-end gap-2">
+                            <Button
+                                variant="ghost"
+                                disabled={pending}
+                                onClick={closePublish}
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                type="submit"
+                                variant="primary"
+                                busy={pending}
+                                disabled={
+                                    pending ||
+                                    (restricted && !selectedGroups.length)
+                                }
+                            >
+                                Publish page
+                            </Button>
+                        </div>
+                    }
+                >
+                    <div className="flex flex-col gap-4">
+                        <Field
+                            label="Page path"
+                            htmlFor="new-path"
+                            description="Use a path like /guides/first-game/."
+                        >
+                            <Input
+                                id="new-path"
+                                disabled={pending}
+                                value={address}
+                                required
+                                maxLength={100}
+                                onChange={(event) =>
+                                    changePath(event.target.value)
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label="Who can read this page?"
+                            htmlFor="new-audience"
+                        >
+                            <NativeSelect
+                                id="new-audience"
+                                disabled={pending}
+                                value={audience}
+                                required
+                                onChange={(event) =>
+                                    chooseAudience(event.target.value)
+                                }
+                            >
+                                <option value="">Choose an audience</option>
+                                <option value="public">Everyone</option>
+                                <option value="signed-in">
+                                    Signed-in users
+                                </option>
+                                {groups.length > 0 && (
+                                    <option value="groups">
+                                        Selected groups
+                                    </option>
+                                )}
+                            </NativeSelect>
+                        </Field>
+                        {restricted && (
+                            <>
+                                <TickList>
+                                    <TickListGroup name="Members of any selected group">
+                                        {groups.map((group) => (
+                                            <TickListOption
+                                                key={group.id}
+                                                name="groups"
+                                                value={String(group.id)}
+                                                label={group.name}
+                                                checked={selectedGroups.includes(
+                                                    group.id,
+                                                )}
+                                                disabled={pending}
+                                                onChange={(checked) =>
+                                                    setSelectedGroups((ids) =>
+                                                        checked
+                                                            ? [...ids, group.id]
+                                                            : ids.filter(
+                                                                  (id) =>
+                                                                      id !==
+                                                                      group.id,
+                                                              ),
+                                                    )
+                                                }
+                                            />
+                                        ))}
+                                    </TickListGroup>
+                                </TickList>
+                                {selectedGroups.length > 0 &&
+                                    !groups.some(
+                                        (group) =>
+                                            group.member &&
+                                            selectedGroups.includes(group.id),
+                                    ) && (
+                                        <Alert
+                                            tone="warning"
+                                            dismissible={false}
+                                        >
+                                            You don’t belong to any selected
+                                            group. You won’t be able to open
+                                            this page after publishing.
+                                        </Alert>
+                                    )}
+                            </>
+                        )}
+                        {error && (
+                            <Alert tone="error" dismissible={false}>
+                                {error}
+                            </Alert>
                         )}
                     </div>
                 </Dialog>

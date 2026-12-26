@@ -3,6 +3,7 @@
 from allauth.account.forms import LoginForm, ResetPasswordForm, SignupForm
 from django import forms
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import password_validators_help_texts
 from django.core import validators
 from django.utils.safestring import mark_safe
 from django_recaptcha.fields import ReCaptchaField, ReCaptchaV3
@@ -56,12 +57,9 @@ class SignupForm(SignupForm):
                 ),
             )
 
-        if "email" in self.fields:
-            self.fields["email"].help_text = (
-                "We are having difficulty sending automated emails to Microsoft email addresses "
-                "(live.com, hotmail.com, hotmail.co.uk etc.). "
-                "Please use a different address if you can."
-            )
+        if "password1" in self.fields:
+            self.password_requirements = " ".join(password_validators_help_texts())
+            self.fields["password1"].help_text = ""
 
         # Keep the terms agreement after the other signup fields.
         if "tos_agreement" in self.fields:
