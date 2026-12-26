@@ -8,6 +8,8 @@ Separately bought kit on every departing model is included as well.
 from collections import defaultdict
 from dataclasses import dataclass
 
+from django.db.models import F
+
 from n26.core.models import Assignment, Miniature
 from n26.core.operations import Refusal
 
@@ -22,6 +24,24 @@ class Departure:
     stashable: tuple[Assignment, ...]
     refund: tuple[int, int]
     stash_refund: tuple[int, int]
+
+
+def protected_model_ids(gang):
+    """Only a role chosen on the membership's own slot restricts departure."""
+    roles = Assignment.objects.filter(
+        gang_root=gang,
+        archived=False,
+        pickable__hire_policy__prevent_departure=True,
+        chosen_for__archived=False,
+        # Profile defaults and equipment options can grant the same slot.
+        chosen_for__materialised_from__isnull=True,
+        chosen_for__materialised_for__isnull=True,
+        chosen_for__caused_by_id=F("miniature__membership_id"),
+        chosen_for__miniature_id=F("miniature_id"),
+        chosen_for__slot_id=F("chosen_for_slot_id"),
+        miniature__membership__archived=False,
+    )
+    return {str(pk) for pk in roles.values_list("miniature_id", flat=True)}
 
 
 def _departure_graph(gang):
@@ -116,6 +136,9 @@ def departure_for(miniature):
     assignments, members, walk, refund_of = _departure_graph(gang)
     anchor = _purchase_anchor(gang, miniature, assignments, members)
     covered = walk(anchor.pk, with_kit=True)
+    protected = protected_model_ids(gang)
+    if any(str(members[pk].pk) in protected for pk in members.keys() & covered):
+        raise Refusal("You cannot delete or refund a model with this recruitment role.")
     roots = tuple(
         held
         for held in assignments.values()

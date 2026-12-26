@@ -1716,6 +1716,20 @@ def remove_picks(slot_type, **kwargs):
 
 
 @guarded_write
+def hire_policy(role, prevent_departure=False, **kwargs):
+    """Restrict models that receive this role at recruitment."""
+    from n26.flags import HIRE_POLICIES, switched_on
+    from n26.library.models import HirePolicy
+
+    if not switched_on(HIRE_POLICIES):
+        raise ValidationError("Hire policies are not available yet.")
+    policy = HirePolicy(role=role, prevent_departure=prevent_departure, **kwargs)
+    policy.full_clean()
+    policy.save()
+    return policy
+
+
+@guarded_write
 def recruitment_allowance_rule(**kwargs):
     from n26.library.models import RecruitmentAllowanceRule
 

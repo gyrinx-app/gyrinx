@@ -668,7 +668,7 @@ def edit_fighter(request, pk):
     from n26.analytics import EventVerb, N26Noun, record
     from n26.core.access import model_collections
     from n26.core.card import build_card, build_modifier_index, carriers
-    from n26.core.departure import departure_for
+    from n26.core.departure import departure_for, protected_model_ids
     from n26.core.edit_revisions import edit_snapshot, edit_version
     from n26.core.effects import compute
     from n26.core.fighter_edit_commands import (
@@ -1144,6 +1144,7 @@ def edit_fighter(request, pk):
         "may_clone": miniature.membership.caused_by_id is None,
         # Unlimited-credit gangs refund only founding trade points, including a generated model's originating purchase.
         "may_refund": may_refund,
+        "may_leave": str(miniature.pk) not in protected_model_ids(gang),
         # Use the profile category's bare name for the displayed rank.
         "role": profile.category.name if profile and profile.category else "",
         "form": FighterNotesForm(initial={"notes": miniature.notes}),

@@ -180,6 +180,7 @@ def fighter_edit_props(request, context, host):
             else "",
             may_clone=context["may_clone"],
             may_refund=context["may_refund"],
+            may_leave=context["may_leave"],
         )
     )
 

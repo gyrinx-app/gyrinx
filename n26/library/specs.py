@@ -396,6 +396,7 @@ def _build_registry():
         HasTraits,
         Hidden,
         HidesCategories,
+        HirePolicy,
         ImproveWeapon,
         InCategories,
         Interstitial,
@@ -1601,6 +1602,15 @@ def _build_registry():
             {"slot_type": One(model=SlotType, source=(RemovePicks, "slot_type"))},
             model=RemovePicks,
             identity="slot_type",
+        ),
+        Spec(
+            authoring.hire_policy,
+            {
+                "role": One(model=Pickable, source=(HirePolicy, "role"), fixed=True),
+                "prevent_departure": Bool(source=(HirePolicy, "prevent_departure")),
+            },
+            model=HirePolicy,
+            identity="role",
         ),
         Spec(
             authoring.recruitment_allowance_rule,
