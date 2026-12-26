@@ -96,7 +96,12 @@ def test_open_preview_publish_and_restore(admin_client, page):
     assert not FlatPageRevision.objects.exists()
     saved = submit(admin_client, page, "save", **draft).json()
     assert saved["blocks"] == draft["blocks"]
-    assert submit(admin_client, page, "save", **draft).status_code == 409
+    conflict = submit(admin_client, page, "save", **draft)
+    assert conflict.status_code == 409
+    assert (
+        conflict.json()["error"]
+        == "This page has changed. Copy your edits before reloading."
+    )
     public = admin_client.get(page.url).content.decode()
     assert "After" in public and "flatpage-editor" not in public
     old = dict(revision=1, version=saved["version"])

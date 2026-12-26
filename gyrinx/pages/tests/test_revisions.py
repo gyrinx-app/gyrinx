@@ -300,3 +300,13 @@ def test_upgrade_saved_heading_and_preserve_its_source_on_sibling_edit(page, use
     assert page.content == heading + "\n<p>After</p>"
     old.refresh_from_db()
     assert old.protected == {"old": heading}
+
+
+def test_admin_edit_link_requires_page_access(page, admin_client, settings):
+    settings.FLATPAGE_EDITOR_ENABLED = True
+    url = f"/admin/flatpages/flatpage/{page.pk}/change/"
+    visibility = FlatPageVisibility.objects.create(page=page)
+    assert b"Edit in Plate" not in admin_client.get(url).content
+    visibility.delete()
+    page.sites.clear()
+    assert b"Edit in Plate" not in admin_client.get(url).content

@@ -1,5 +1,10 @@
 import { createContext, useContext, type ComponentProps } from "react";
-import { type TElement, type Descendant, ElementApi } from "platejs";
+import {
+    type TElement,
+    type Descendant,
+    type SlateEditor,
+    ElementApi,
+} from "platejs";
 import { createPlatePlugin, type PlateElementProps } from "platejs/react";
 import {
     BasicMarksPlugin,
@@ -7,6 +12,19 @@ import {
     BlockquotePlugin,
 } from "@platejs/basic-nodes/react";
 import { Button, Icon } from "../../ui";
+
+export function emptyContent(node: Descendant): boolean {
+    return ElementApi.isElement(node)
+        ? node.type !== "inlineImage" && node.children.every(emptyContent)
+        : node.text === "";
+}
+
+export function crossesInline(editor: SlateEditor) {
+    return editor.api.some({
+        match: (node) =>
+            ElementApi.isElement(node) && editor.api.isInline(node),
+    });
+}
 
 export type Block = TElement & {
     label?: string;

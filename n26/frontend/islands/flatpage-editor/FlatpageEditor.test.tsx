@@ -8,7 +8,14 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createPlateEditor } from "platejs/react";
 import { FlatpageEditor, type EditorProps } from "./FlatpageEditor";
-import { features, plugins, translateLists, type Block } from "./blocks";
+import {
+    crossesInline,
+    emptyContent,
+    features,
+    plugins,
+    translateLists,
+    type Block,
+} from "./blocks";
 
 const page: EditorProps = {
     title: "Rules",
@@ -468,4 +475,77 @@ it("can apply a download URL without selecting or uploading a file", async () =>
     fireEvent.click(button("Apply"));
     expect((await screen.findByText("Read rules")).title).toBe("/existing.pdf");
     expect(post).not.toHaveBeenCalled();
+});
+
+it("keeps an image-only paragraph when inserting a divider", async () => {
+    const image = {
+        type: "inlineImage",
+        src: "/diagram.gif",
+        alt: "Diagram",
+        children: [{ text: "" }],
+    };
+    render(
+        <FlatpageEditor
+            {...page}
+            blocks={[
+                { type: "p", children: [{ text: "" }, image, { text: "" }] },
+            ]}
+        />,
+    );
+    fireEvent.click(button("Insert"));
+    fireEvent.click(screen.getByRole("option", { name: "Divider" }));
+    await screen.findByText("Unsaved changes");
+    expect(screen.getByAltText("Diagram")).toBeTruthy();
+});
+
+it("counts an inline image as content in a list item", () => {
+    const item = {
+        type: "li",
+        children: [
+            {
+                type: "p",
+                children: [
+                    { text: "" },
+                    {
+                        type: "inlineImage",
+                        src: "/diagram.gif",
+                        children: [{ text: "" }],
+                    },
+                    { text: "" },
+                ],
+            },
+        ],
+    };
+    expect(emptyContent(item)).toBe(false);
+    expect(
+        emptyContent({
+            type: "li",
+            children: [{ type: "p", children: [{ text: "" }] }],
+        }),
+    ).toBe(true);
+});
+
+it("detects an existing link between plain text selection endpoints", () => {
+    const editor = createPlateEditor({
+        plugins,
+        value: [
+            {
+                type: "p",
+                children: [
+                    { text: "Before " },
+                    {
+                        type: "a",
+                        href: "/guide/",
+                        children: [{ text: "guide" }],
+                    },
+                    { text: " after" },
+                ],
+            },
+        ],
+    });
+    const anchor = { path: [0, 0], offset: 1 };
+    editor.tf.select({ anchor, focus: { path: [0, 2], offset: 3 } });
+    expect(crossesInline(editor)).toBe(true);
+    editor.tf.select({ anchor, focus: { path: [0, 0], offset: 4 } });
+    expect(crossesInline(editor)).toBe(false);
 });

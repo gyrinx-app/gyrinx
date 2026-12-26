@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Plate, PlateContent, usePlateEditor } from "platejs/react";
-import { ElementApi, NodeApi, type Path, type TRange } from "platejs";
+import { ElementApi, type Path, type TRange } from "platejs";
 import {
     Alert,
     Button,
@@ -16,6 +16,8 @@ import {
 import {
     type Block,
     blockLabels,
+    crossesInline,
+    emptyContent,
     EditBlock,
     editable,
     features,
@@ -276,7 +278,7 @@ function Document({
         const index = picker?.index ?? selected;
         pick(undefined);
         const replace =
-            value[index]?.type === "p" && !NodeApi.string(value[index]);
+            value[index]?.type === "p" && emptyContent(value[index]);
         const at = replace ? index : index + 1;
         const node: Block = {
             type,
@@ -317,6 +319,10 @@ function Document({
         const entry = api.above({
             match: (node) => ElementApi.isElement(node) && node.type === "a",
         });
+        if (!entry && crossesInline(editor)) {
+            fail("Select text without links or images to create a link.");
+            return;
+        }
         const node = entry?.[0] as Block | undefined;
         configure({
             node: node ?? { type: "a", children: [] },
@@ -369,7 +375,7 @@ function Document({
                 return true;
             }
         }
-        if (event.key === "/" && row.type === "p" && !NodeApi.string(row)) {
+        if (event.key === "/" && row.type === "p" && emptyContent(row)) {
             event.preventDefault();
             openPicker(i);
             return true;
@@ -387,7 +393,7 @@ function Document({
             event.preventDefault();
             const path = point.path.slice(0, -2);
             if (
-                !NodeApi.string(row.children[point.path[1]]) &&
+                emptyContent(row.children[point.path[1]]) &&
                 point.path.length === 4
             ) {
                 tf.withNewBatch(() => {

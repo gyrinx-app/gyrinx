@@ -11,6 +11,7 @@ from django.http import HttpRequest
 from django.urls import reverse
 from django.utils.html import format_html
 
+from gyrinx.pages.access import accessible_flatpages
 from gyrinx.pages.models import FlatPageOptions, FlatPageVisibility
 from gyrinx.pages.tasks import prepare_flatpage_images
 from gyrinx.widgets import TinyMCEWithUpload
@@ -140,6 +141,9 @@ class FlatPageAdmin(BaseFlatPageAdmin):
             not obj.template_name
             and settings.FLATPAGE_EDITOR_ENABLED
             and self.has_change_permission(request, obj)
+            and accessible_flatpages(site_id=settings.SITE_ID, user=request.user)
+            .filter(pk=obj.pk)
+            .exists()
         )
         result = []
         for name, options in fieldsets:

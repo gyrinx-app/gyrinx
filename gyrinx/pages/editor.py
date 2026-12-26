@@ -125,8 +125,11 @@ def _command(view):
             if not isinstance(data, dict) or not isinstance(data.get("version"), str):
                 raise ValidationError("Reload the page and try again.")
             return JsonResponse(view(request, page, data))
-        except revisions.Conflict as exc:
-            return JsonResponse({"error": str(exc)}, status=409)
+        except revisions.Conflict:
+            return JsonResponse(
+                {"error": "This page has changed. Copy your edits before reloading."},
+                status=409,
+            )
         except ValidationError as exc:
             return JsonResponse({"error": exc.messages[0]}, status=400)
         except ValueError, RecursionError:
