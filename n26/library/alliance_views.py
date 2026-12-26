@@ -243,8 +243,10 @@ def terms_page(request, pk):
             with transaction.atomic():
                 if act == "save":
                     if form.is_valid():
-                        if section == "terms" or editing:
-                            form.apply_to(editing or terms)
+                        if section == "terms":
+                            authoring.replace_alliance_terms(terms, **form.cleaned_data)
+                        elif editing:
+                            form.apply_to(editing)
                         else:
                             form.spec.verb(terms, **form.verb_data())
                         messages.success(request, "Saved.")

@@ -67,10 +67,7 @@ def create_alliance_terms(
     return terms
 
 
-@guarded_write
-@transaction.atomic
-def set_alliance_strength(terms, *, strong_with, strong_markers):
-    current = _lock(terms)
+def _replace_strength(current, strong_with, strong_markers):
     houses, markers = list(strong_with), list(strong_markers)
     if any(
         item.pack_id != current.pack_id or item.archived for item in [*houses, *markers]
@@ -78,6 +75,24 @@ def set_alliance_strength(terms, *, strong_with, strong_markers):
         raise ValidationError("Choose gang types and picks from the same pack.")
     current.strong_with.set(houses)
     current.strong_markers.set(markers)
+
+
+@guarded_write
+@transaction.atomic
+def replace_alliance_terms(terms, *, tithe, group, strong_with, strong_markers):
+    """Check live terms against the replacement matches, even if old ones disappeared."""
+    current = _lock(terms)
+    current.tithe = tithe
+    current.group = group
+    _replace_strength(current, strong_with, strong_markers)
+    return _save(current)
+
+
+@guarded_write
+@transaction.atomic
+def set_alliance_strength(terms, *, strong_with, strong_markers):
+    current = _lock(terms)
+    _replace_strength(current, strong_with, strong_markers)
     current.save(update_fields=["modified"])
     if not current.staged:
         current.check_complete()

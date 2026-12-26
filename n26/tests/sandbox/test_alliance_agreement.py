@@ -278,6 +278,23 @@ def test_hire_later_requires_a_live_restricted_role(deal, owner):
     check(deal.gang, 250, 250)
 
 
+def test_archiving_the_offer_and_terms_returns_the_slot_to_ordinary_use(deal, owner):
+    a.revise(deal.offer, archived=True)
+    with (
+        pytest.raises(Refusal, match="alliance"),
+        operation(deal.gang, actor=owner) as op,
+    ):
+        op.choose(deal.anchor, deal.pick, slot=deal.slot)
+    a.revise(deal.terms, archived=True)
+    with operation(deal.gang, actor=owner) as op:
+        op.choose(deal.anchor, deal.pick, slot=deal.slot)
+    assert Assignment.objects.filter(
+        chosen_for=deal.anchor, pickable=deal.pick
+    ).exists()
+    assert not AllianceAgreement.objects.exists()
+    check(deal.gang, 500, 0)
+
+
 def test_rejects_stale_and_generic_choices(deal, owner):
     gang = deal.gang
     with pytest.raises(Refusal), operation(gang, actor=owner) as op:

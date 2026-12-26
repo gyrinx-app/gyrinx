@@ -107,6 +107,39 @@ def test_staff_set_tithe_and_multiple_strong_matches(author, enabled, ally):
     assert not terms.strong_markers.exists()
 
 
+def test_staff_can_replace_unavailable_strong_matches_on_live_terms(author, terms):
+    old_house = a.create_gang_type("Harbour")
+    house = a.create_gang_type("Docks")
+    old_marker = a.create_pickable("Blue", terms.pick.slot_type)
+    marker = a.create_pickable("Red", terms.pick.slot_type)
+    a.set_alliance_strength(terms, strong_with=[old_house], strong_markers=[old_marker])
+    a.put_live(terms)
+    a.revise(old_house, archived=True)
+    a.stage(old_marker)
+
+    data = {
+        "act": "save",
+        "edit-tithe": 65,
+        "edit-strong_with": str(house.pk),
+        "edit-strong_markers": str(marker.pk),
+    }
+    refused = author.post(
+        detail(terms), data | {"edit-strong_markers": str(old_marker.pk)}
+    )
+    assert refused.status_code == 200
+    assert refused.context["editor"]["errors"]
+    terms.refresh_from_db()
+    assert terms.tithe == 40 and terms.strong_with.get() == old_house
+    assert terms.strong_markers.get() == old_marker
+
+    assert author.post(detail(terms), data).status_code == 302
+    terms.refresh_from_db()
+    assert terms.tithe == 65 and not terms.staged
+    assert terms.strong_with.get() == house
+    assert terms.strong_markers.get() == marker
+    terms.check_complete()
+
+
 def test_staff_release_offer_after_terms_and_hire_policy(author, terms):
     FeatureFlag.objects.create(slug=HIRE_POLICIES, availability=Availability.EVERYONE)
     kind = terms.pick.slot_type

@@ -818,8 +818,18 @@ def require_ordinary_injury(fighter):
 def require_unmanaged_choice(anchor, slot, chosen=None):
     """The free choice route cannot create a paid pick or edit a binding."""
     if (
-        (chosen and AllianceTerms.objects.filter(pick=chosen, staged=False).exists())
-        or (slot and AllianceOffer.objects.filter(slot=slot, staged=False).exists())
+        (
+            chosen
+            and AllianceTerms.objects.filter(
+                pick=chosen, staged=False, archived=False
+            ).exists()
+        )
+        or (
+            slot
+            and AllianceOffer.objects.filter(
+                slot=slot, staged=False, archived=False
+            ).exists()
+        )
         or (
             slot
             and isinstance(anchor, Assignment)

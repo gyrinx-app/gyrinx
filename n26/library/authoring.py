@@ -34,6 +34,7 @@ add_alliance_rule = alliance_authoring.add_alliance_rule
 create_alliance_offer = alliance_authoring.create_alliance_offer
 create_alliance_terms = alliance_authoring.create_alliance_terms
 remove_alliance_part = alliance_authoring.remove_alliance_part
+replace_alliance_terms = alliance_authoring.replace_alliance_terms
 set_alliance_strength = alliance_authoring.set_alliance_strength
 
 
