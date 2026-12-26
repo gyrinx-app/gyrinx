@@ -1929,6 +1929,18 @@ def test_card_lab_keeps_actions_inline_and_equipment_in_sync(live_server, client
         weapons = current.locator(".n26-model-weapons")
         expect(weapons).to_have_css("width", "258px")
         assert weapons.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        page.get_by_role("slider", name="Card width").fill("480")
+        stats = current.get_by_role("table", name="Characteristics")
+        for table in (stats, weapons):
+            widths = table.locator("tr:first-child th[title]").evaluate_all(
+                "cells => cells.map(cell => cell.offsetWidth)"
+            )
+            assert max(widths) - min(widths) <= 1
+            expect(table.locator("td:not(:first-child)").first).to_have_css(
+                "vertical-align", "top"
+            )
+        for heading in stats.locator("th").all():
+            expect(heading).to_have_css("border-bottom-width", "1px")
         for kit, rating in (("Breach", 205), ("Light kit", 190)):
             page.locator("#lab-kit").select_option(label=f"{kit} · {rating}¢")
             expect(current).to_contain_text(f"{rating}¢")
