@@ -158,7 +158,7 @@ function earlierEquipment(sheet: Sheet): Panel | null {
     };
 }
 
-function plainClick(event: MouseEvent<HTMLAnchorElement>) {
+export function plainClick(event: MouseEvent<HTMLAnchorElement>) {
     return (
         !event.defaultPrevented &&
         event.button === 0 &&

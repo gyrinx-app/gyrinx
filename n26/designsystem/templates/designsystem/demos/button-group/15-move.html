@@ -1,0 +1,17 @@
+{# title: Move controls #}
+{# note: Keep both arrows visible when only one direction is available. #}
+<c-n26.button-group aria-label="Move selection">
+    <c-ui.button size="sm" :compact="True" aria-label="Move up" disabled>
+        <span class="n26-icon-only">
+            <c-n26.icon name="arrow-up" class="size-4" />
+        </span>
+    </c-ui.button>
+    <c-ui.button size="sm" :compact="True" aria-label="Move down">
+        <span class="n26-icon-only">
+            <c-n26.icon name="arrow-down" class="size-4" />
+        </span>
+    </c-ui.button>
+</c-n26.button-group>
+<c-ui.button size="sm" :compact="True" disabled>
+    Group
+</c-ui.button>

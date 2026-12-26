@@ -3045,7 +3045,9 @@ def _by_slug() -> dict[str, Component]:
                 notes=(
                     "Join related actions of the same size. Keep the primary "
                     "action separate so the group can wrap together. A dropdown "
-                    "trigger or its wrapper must be a direct child of the group."
+                    "trigger or its wrapper must be a direct child of the group. "
+                    "Wrap a lone icon in a span with n26-icon-only to match the "
+                    "height of a button with a label."
                 ),
             ),
             Component(

@@ -1676,17 +1676,28 @@ dialog:modal {
     .n26-roster-grid .n26-model-header-grid .col-start-2 :is(button, a) {
         padding-inline: min(0.25rem, 2cqw);
     }
-
-    .n26-roster-actions .n26-button-group :is(a, button) {
-        padding-inline: min(0.5rem, 3cqw);
-    }
 }
 
 .n26-roster-actions {
     @apply flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2;
 }
 .n26-roster-actions:has(> :nth-child(2)) {
-    @apply justify-between;
+    @apply justify-between lg:justify-end;
+}
+
+/* Keep Hire and View together opposite the gang actions on phones. */
+@container sheet (width < 24rem) {
+    .n26-roster-actions .rounded-button {
+        @apply px-2;
+    }
+}
+@container sheet (width < 21rem) {
+    .n26-roster-actions {
+        @apply gap-x-1;
+    }
+    .n26-roster-actions .rounded-button {
+        @apply px-1;
+    }
 }
 
 .n26-sheet-management > * {
@@ -1880,8 +1891,7 @@ dialog:modal {
         .n26-button-default,
         .n26-button-outlined
     ) {
-    border-color: color-mix(in oklab, currentColor 65%, transparent);
-    border-style: dashed;
+    border-color: color-mix(in oklab, currentColor 24%, transparent);
 }
 
 /* Balance short rows so Next stays with the page numbers. Use inline

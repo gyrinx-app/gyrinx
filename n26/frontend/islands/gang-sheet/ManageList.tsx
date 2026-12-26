@@ -5,6 +5,7 @@ import {
     Button,
     ButtonGroup,
     Checkbox,
+    ColorSwatch,
     Icon,
     MenuAction,
     MenuButton,
@@ -25,7 +26,6 @@ import {
     drop,
     groupByProfile,
     groupKey,
-    groupStyle,
     newGroup,
     nudge,
     panelLabels,
@@ -60,7 +60,9 @@ function Arrows({
                 disabled={!up}
                 onClick={up}
             >
-                <Icon name="arrow-up" />
+                <span className="n26-icon-only">
+                    <Icon name="arrow-up" />
+                </span>
             </Button>
             <Button
                 size="sm"
@@ -70,7 +72,9 @@ function Arrows({
                 disabled={!down}
                 onClick={down}
             >
-                <Icon name="arrow-down" />
+                <span className="n26-icon-only">
+                    <Icon name="arrow-down" />
+                </span>
             </Button>
         </ButtonGroup>
     );
@@ -292,6 +296,7 @@ export function ManageList({
                     />
                     <Button
                         size="sm"
+                        compact
                         disabled={chosen.length < 2}
                         onClick={() => edit(newGroup(chosen))}
                     >
@@ -301,7 +306,12 @@ export function ManageList({
                         label="More card actions"
                         title="More card actions"
                         size="sm"
-                        trigger={<Icon name="ellipsis" />}
+                        compact
+                        trigger={
+                            <span className="n26-icon-only">
+                                <Icon name="ellipsis" />
+                            </span>
+                        }
                     >
                         {chosen.length > 0 && (
                             <>
@@ -414,7 +424,7 @@ export function ManageList({
                 disabled={disabled}
                 onMove={({ itemId, targetId }) => relocate(itemId, targetId)}
             >
-                <div className="divide-y divide-box-border border-y border-box-border">
+                <div>
                     {rows.map(({ id, name, ids, group }, index) => {
                         const card = cards.get(id);
                         const parent = groups.find((g) => g.ids.includes(id));
@@ -426,12 +436,7 @@ export function ManageList({
                             <ReorderItem roomy key={id} id={id}>
                                 {({ ref, handle, active }) => (
                                     <div
-                                        style={groupStyleOrNone(
-                                            group ?? parent,
-                                        )}
-                                        className={
-                                            parent ? "border-l-2 pl-4" : ""
-                                        }
+                                        className={`${group || parent ? "bg-ink-950/5 dark:bg-black/20" : ""} ${parent ? "pl-4" : ""} ${group && index > 0 ? "mt-1" : ""}`}
                                     >
                                         {!firstChild && (
                                             <ReorderDropLine
@@ -479,6 +484,11 @@ export function ManageList({
                                                             edit(group)
                                                         }
                                                     >
+                                                        {group.colour && (
+                                                            <ColorSwatch
+                                                                color={`var(--color-${group.colour}-500)`}
+                                                            />
+                                                        )}
                                                         <span className="truncate">
                                                             {name}
                                                         </span>{" "}
@@ -621,7 +631,7 @@ export function ManageList({
                         return (
                             <div
                                 key={key}
-                                className="flex items-center justify-between border-t border-box-border py-1"
+                                className="flex items-center justify-between py-1"
                             >
                                 <Text as="span" variant="small">
                                     {panelLabels[key]}
@@ -642,8 +652,4 @@ export function ManageList({
             )}
         </Stack>
     );
-}
-
-function groupStyleOrNone(group?: Group) {
-    return group ? groupStyle(group) : undefined;
 }

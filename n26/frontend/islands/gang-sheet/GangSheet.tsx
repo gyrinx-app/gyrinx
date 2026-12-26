@@ -38,7 +38,7 @@ import { ConfirmAction } from "./Decision";
 import { Notices } from "./Notices";
 import { CampaignBlock, Details } from "./Details";
 import { ChoiceHost } from "../../choices/useChoicePicker";
-import { useSheet } from "./useSheet";
+import { plainClick, useSheet } from "./useSheet";
 import type { Sheet } from "./sheet";
 
 function Heading({ sheet, children }: { sheet: Sheet; children: ReactNode }) {
@@ -198,26 +198,32 @@ function Actions({
     manage: () => void;
     preferences: ReturnType<typeof useRosterView>;
 }) {
-    const { links, menu } = sheet;
+    const { links, menu, layout } = sheet;
+    const manager =
+        layout?.href && layout.order.length
+            ? {
+                  label: "Manage cards",
+                  href: sheet.href + "?sheet=cards",
+                  tone: "default" as const,
+                  separatorBefore: false,
+              }
+            : null;
     return (
         <div className="n26-roster-actions">
             {sheet.members.length > 0 && (
                 <InlineGroup>
                     <Hire sheet={sheet} />
-                    {sheet.layout && sheet.members.length > 1 && (
+                    {layout && (manager || sheet.members.length > 1) && (
                         <ViewMenu
                             {...preferences}
-                            grouped={!!sheet.layout.groups?.length}
+                            grouped={!!layout.groups?.length}
+                            manage={manager ? manage : undefined}
+                            single={sheet.members.length === 1}
                         />
                     )}
                 </InlineGroup>
             )}
             <ButtonGroup>
-                {sheet.layout?.href && sheet.layout.order.length > 0 && (
-                    <Button size="sm" onClick={manage}>
-                        Manage cards
-                    </Button>
-                )}
                 {links.edit && (
                     <ButtonLink size="sm" variant="default" href={links.edit}>
                         Edit
@@ -229,7 +235,21 @@ function Actions({
                     </ButtonLink>
                 )}
                 {menu ? (
-                    <ActionMenu {...menu} />
+                    <ActionMenu
+                        {...menu}
+                        items={manager ? [manager, ...menu.items] : menu.items}
+                        onFollow={(event) => {
+                            if (
+                                manager &&
+                                plainClick(event) &&
+                                event.currentTarget.getAttribute("href") ===
+                                    manager.href
+                            ) {
+                                event.preventDefault();
+                                manage();
+                            }
+                        }}
+                    />
                 ) : (
                     <>
                         <ButtonLink

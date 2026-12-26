@@ -52,7 +52,13 @@ export function ViewMenu({
     view,
     change,
     grouped,
-}: ReturnType<typeof useRosterView> & { grouped: boolean }) {
+    manage,
+    single = false,
+}: ReturnType<typeof useRosterView> & {
+    grouped: boolean;
+    manage?: () => void;
+    single?: boolean;
+}) {
     const layout = !grouped && view.layout === "groups" ? "row" : view.layout;
     return (
         <MenuButton
@@ -67,33 +73,45 @@ export function ViewMenu({
                 </>
             }
         >
-            <MenuGroup label="Layout">
-                {(Object.keys(layouts) as View["layout"][])
-                    .filter((value) => value !== "groups" || grouped)
-                    .map((value) => (
-                        <MenuAction
-                            key={value}
-                            checked={layout === value}
-                            onClick={() => change({ ...view, layout: value })}
-                        >
-                            {layouts[value]}
-                        </MenuAction>
-                    ))}
-            </MenuGroup>
-            <div className="hidden @[38rem]/sheet:block">
-                <MenuSeparator />
-                <MenuGroup label="Card width">
-                    {(Object.keys(widths) as View["width"][]).map((value) => (
-                        <MenuAction
-                            key={value}
-                            checked={view.width === value}
-                            onClick={() => change({ ...view, width: value })}
-                        >
-                            {widths[value]}
-                        </MenuAction>
-                    ))}
-                </MenuGroup>
-            </div>
+            {manage && <MenuAction onClick={manage}>Manage cards</MenuAction>}
+            {!single && (
+                <>
+                    {manage && <MenuSeparator />}
+                    <MenuGroup label="Layout">
+                        {(Object.keys(layouts) as View["layout"][])
+                            .filter((value) => value !== "groups" || grouped)
+                            .map((value) => (
+                                <MenuAction
+                                    key={value}
+                                    checked={layout === value}
+                                    onClick={() =>
+                                        change({ ...view, layout: value })
+                                    }
+                                >
+                                    {layouts[value]}
+                                </MenuAction>
+                            ))}
+                    </MenuGroup>
+                    <div className="hidden @[38rem]/sheet:block">
+                        <MenuSeparator />
+                        <MenuGroup label="Card width">
+                            {(Object.keys(widths) as View["width"][]).map(
+                                (value) => (
+                                    <MenuAction
+                                        key={value}
+                                        checked={view.width === value}
+                                        onClick={() =>
+                                            change({ ...view, width: value })
+                                        }
+                                    >
+                                        {widths[value]}
+                                    </MenuAction>
+                                ),
+                            )}
+                        </MenuGroup>
+                    </div>
+                </>
+            )}
         </MenuButton>
     );
 }
