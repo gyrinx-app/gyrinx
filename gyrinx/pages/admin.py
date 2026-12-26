@@ -5,6 +5,7 @@ from django.contrib import admin
 from django.contrib.flatpages.admin import FlatPageAdmin as BaseFlatPageAdmin
 from django.contrib.flatpages.forms import FlatpageForm
 from django.contrib.flatpages.models import FlatPage
+from django.contrib.sites.models import Site
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.http import HttpRequest
@@ -102,6 +103,11 @@ class FlatPageOptionsInline(admin.StackedInline):
 
 class FlatPageAdminForm(FlatpageForm):
     def clean(self):
+        # Hold the same site locks as first publication before Django checks
+        # URL uniqueness. Admin keeps this transaction open through save_related.
+        sites = self.cleaned_data.get("sites")
+        if sites is not None and transaction.get_connection().in_atomic_block:
+            list(sites.order_by("pk").select_for_update())
         cleaned = super().clean()
         # A TinyMCE tab may still be open when Plate publishes its first revision.
         if "content" not in self.fields and any(
@@ -214,3 +220,22 @@ class FlatPageVisibilityAdmin(admin.ModelAdmin):
     def get_queryset(self, request):
         qs = super().get_queryset(request)
         return qs.prefetch_related("groups").select_related("page")
+
+    def _lock_audience(self, page_ids):
+        # Match FlatPageAdmin's lock order. Saves lock the page and child
+        # publication locks the site before reading ancestor visibility.
+        pages = FlatPage.objects.filter(pk__in=page_ids)
+        list(pages.order_by("pk").select_for_update())
+        list(
+            Site.objects.filter(pk__in=pages.values("sites"))
+            .order_by("pk")
+            .select_for_update()
+        )
+
+    def save_model(self, request, obj, form, change):
+        self._lock_audience({obj.page_id, form.initial.get("page")})
+        super().save_model(request, obj, form, change)
+
+    def delete_model(self, request, obj):
+        self._lock_audience({obj.page_id})
+        super().delete_model(request, obj)

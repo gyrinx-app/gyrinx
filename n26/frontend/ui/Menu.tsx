@@ -8,6 +8,7 @@ import {
     type KeyboardEvent,
     type ReactNode,
 } from "react";
+import { Icon } from "./index";
 import cotton from "../generated/cotton.json";
 import { buttonClasses } from "./Button";
 import { isVirtualClick } from "./ActionMenu";
@@ -33,7 +34,9 @@ export function MenuButton({
     size = "default",
     variant = "default",
     disabled = false,
-    className = buttonClasses({ size, variant, compact: variant === "ghost" }),
+    compact = variant === "ghost",
+    compactItems = false,
+    className = buttonClasses({ size, variant, compact }),
     trigger,
     align = "end",
     minWidth = "12rem",
@@ -45,6 +48,9 @@ export function MenuButton({
     size?: "default" | "sm";
     variant?: "default" | "ghost";
     disabled?: boolean;
+    compact?: boolean;
+    /** Fit longer action lists on desktop while retaining full touch targets. */
+    compactItems?: boolean;
     className?: string;
     /** What the button shows. */
     trigger: ReactNode;
@@ -71,7 +77,9 @@ export function MenuButton({
     });
 
     function items() {
-        return [...(panel.current?.querySelectorAll<HTMLElement>(ITEMS) ?? [])];
+        return [
+            ...(panel.current?.querySelectorAll<HTMLElement>(ITEMS) ?? []),
+        ].filter((item) => item.checkVisibility?.() ?? true);
     }
 
     function focusEdge(edge: Edge) {
@@ -196,7 +204,7 @@ export function MenuButton({
                     role="menu"
                     aria-orientation="vertical"
                     aria-labelledby={triggerId}
-                    className={`${cotton.actionMenu.panel} fixed`}
+                    className={`${cotton.actionMenu.panel} fixed ${compactItems ? "pointer-fine:[&>[role=menuitem]]:py-1" : ""}`}
                     style={placement}
                     onKeyDown={onPanelKeyDown}
                     onPointerMove={(event) => {
@@ -206,7 +214,12 @@ export function MenuButton({
                         item?.focus({ preventScroll: true });
                     }}
                 >
-                    <CloseMenu.Provider value={() => setOpen(false)}>
+                    <CloseMenu.Provider
+                        value={() => {
+                            button.current?.focus({ preventScroll: true });
+                            setOpen(false);
+                        }}
+                    >
                         {children}
                     </CloseMenu.Provider>
                 </div>
@@ -310,6 +323,8 @@ export function MenuGroup({
 
 /** A transient menu action, styled by the same Cotton recipe as menu links. */
 export function MenuAction({
+    checked,
+    checkType = "radio",
     children,
     onClick,
     disabled = false,
@@ -317,6 +332,8 @@ export function MenuAction({
 }: {
     children: ReactNode;
     onClick: () => void;
+    checked?: boolean;
+    checkType?: "checkbox" | "radio";
     disabled?: boolean;
     tone?: "default" | "danger";
 }) {
@@ -324,20 +341,33 @@ export function MenuAction({
     return (
         <button
             type="button"
-            role="menuitem"
+            role={
+                checked === undefined
+                    ? "menuitem"
+                    : checkType === "checkbox"
+                      ? "menuitemcheckbox"
+                      : "menuitemradio"
+            }
+            aria-checked={checked}
             tabIndex={-1}
             aria-disabled={disabled || undefined}
-            className={`${itemClass(tone)} w-full text-left ${disabled ? "opacity-50" : ""}`}
+            className={`${itemClass(tone)} w-full text-left ${disabled ? "cursor-not-allowed opacity-40 hover:bg-transparent!" : ""}`}
             onClick={() => {
                 if (!disabled) {
-                    onClick();
                     close();
+                    onClick();
                 }
             }}
         >
             <span
                 className={`${cotton.actionMenu.itemLabel} inline-flex items-center gap-2`}
             >
+                {checked !== undefined && (
+                    <Icon
+                        name="check"
+                        className={checked ? "size-4" : "invisible size-4"}
+                    />
+                )}
                 {children}
             </span>
         </button>
