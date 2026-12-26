@@ -42,6 +42,7 @@ export function showSuccessToast(
 /** A native modal using Cotton styles and React lifecycle handling. */
 export function Dialog({
     title,
+    headerAction,
     lead,
     closeLabel,
     children,
@@ -54,6 +55,7 @@ export function Dialog({
 }: {
     title: string;
     lead?: string;
+    headerAction?: ReactNode;
     /** Accessible name and tooltip for an optional close button in the header. */
     closeLabel?: string;
     children: ReactNode;
@@ -84,6 +86,11 @@ export function Dialog({
                 target.focus();
         };
     }, [returnFocusId]);
+    const heading = (
+        <h2 id={titleId} className={cotton.dialog.title}>
+            {title}
+        </h2>
+    );
     const body = (
         <>
             <div className={cotton.dialog.header}>
@@ -102,9 +109,14 @@ export function Dialog({
                         </Button>
                     </div>
                 )}
-                <h2 id={titleId} className={cotton.dialog.title}>
-                    {title}
-                </h2>
+                {headerAction ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        {heading}
+                        {headerAction}
+                    </div>
+                ) : (
+                    heading
+                )}
                 {lead && <p className={cotton.dialog.lead}>{lead}</p>}
             </div>
             {children}
@@ -1335,6 +1347,19 @@ export function ActionBar({
     );
 }
 
+export function IndicatorDot() {
+    return (
+        <svg
+            aria-hidden="true"
+            className="size-4"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+        >
+            <circle cx="12" cy="12" r="4" />
+        </svg>
+    );
+}
+
 export function Icon({
     name,
     className = "size-4",
@@ -1447,6 +1472,30 @@ export function ColorSwatch({ color }: { color: string }) {
             aria-hidden="true"
         />
     ) : null;
+}
+
+/** Trailing colour mark. The word joiner keeps the disc on the last word.
+ * Hide the joiner from assistive tech so the accessible name stays the words.
+ * Keep the wrapper inline so the swatch can use its own vertical-align. */
+export function ColorTag({ color }: { color: string }) {
+    return color ? (
+        <>
+            <span aria-hidden="true">{"\u2060"}</span>
+            <span className="ml-[0.4em] [&>span]:mr-0">
+                <ColorSwatch color={color} />
+            </span>
+        </>
+    ) : null;
+}
+
+/** A name with its colour mark after it. */
+export function ColorName({ name, color }: { name: string; color: string }) {
+    return (
+        <>
+            {name}
+            <ColorTag color={color} />
+        </>
+    );
 }
 
 /** A name with optional trailing artwork. Current inherits the surrounding

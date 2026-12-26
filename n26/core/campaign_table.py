@@ -1,12 +1,9 @@
-"""URL-based ordering and grouping for campaign gangs and inventory."""
-
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 CAMPAIGN_VIEW_KEYS = ("sort", "group", "asset_sort", "asset_group")
 
 
 def table_query(request, *, current_url=""):
-    """Read table preferences from a known return URL or the visible HTMX page."""
     source = current_url or (
         request.headers.get("HX-Current-URL", "")
         if request.headers.get("HX-Request")
@@ -23,7 +20,6 @@ def table_query(request, *, current_url=""):
 
 
 def table_view_href(request, here):
-    """Keep only table preferences when returning to the campaign page."""
     query = table_query(request)
     preferences = {key: query.get(key) for key in CAMPAIGN_VIEW_KEYS if key in query}
     return here + ("?" + urlencode(preferences) if preferences else "")
@@ -91,7 +87,6 @@ def prepare_gang_table(sheet, request, here, *, current_url=""):
     def value(line):
         return gang_sort_values(sheet, line)[key]
 
-    # Missing values stay last in either direction. Names break numeric ties.
     named = sorted(sheet.gangs, key=lambda line: (line.name.casefold(), line.gang_id))
     present = [line for line in named if value(line) is not None]
     absent = [line for line in named if value(line) is None]
@@ -184,7 +179,6 @@ def prepare_gang_table(sheet, request, here, *, current_url=""):
 
 
 def label_options(campaign, slots):
-    """Read every offered group and its campaign colour in one query."""
     from n26.library.models import PicklistMember
 
     members = list(
@@ -212,7 +206,6 @@ def label_options(campaign, slots):
 
 
 def gang_table_props(sheet):
-    """JSON-safe table facts and permitted links from the prepared campaign sheet."""
     from hashlib import sha256
 
     from n26.badges import svg_tree
@@ -314,7 +307,6 @@ def gang_table_props(sheet):
 
 
 def prepare_inventory(sheet, query, here):
-    """Validate the independent inventory view without loading more data."""
     sort = query.get("asset_sort", "name")
     if sort.removeprefix("-") not in {"name", "holder", "income"}:
         sort = "name"
@@ -327,7 +319,6 @@ def prepare_inventory(sheet, query, here):
 
 
 def asset_table_props(table):
-    """The inventory's prepared holdings and permitted actions, as display data."""
     return {
         "label": table.label,
         "plural": table.plural,

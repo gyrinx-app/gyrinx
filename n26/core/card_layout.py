@@ -1,0 +1,251 @@
+"""Arrange the gang sheet after game rules have determined the roster."""
+
+import json
+
+from django.urls import reverse
+
+from n26.core import operations
+from n26.core.gang_sheet_changes import (
+    Replayed,
+    Review,
+    SheetChanged,
+    locked_owner,
+    review_signature,
+)
+from n26.core.operations import Refusal
+from n26.core.render import roster
+from n26.core.status import Status
+
+
+def anchors(owners):
+    """A purchase travels with its owner, including through chained purchases."""
+    roots = {}
+    for key in owners:
+        current = key
+        path = set()
+        while owners[current] in owners and current not in path:
+            path.add(current)
+            current = owners[current]
+        roots[key] = current
+    return roots
+
+
+def managed_roots(roots, dead):
+    """Only living owners can be moved. Resolve ownership before excluding the dead."""
+    return {
+        key: root for key, root in roots.items() if key not in dead and root not in dead
+    }
+
+
+def revision(gang, roots):
+    return review_signature(
+        gang, "cards", gang.card_layout.get("key"), sorted(roots.items())
+    )
+
+
+PANELS = ["stash", "actions", "campaign"]
+
+
+def current_layout(saved, default):
+    """Retire missing IDs and keep arrivals ahead of the bottom pins."""
+    available = set(default)
+    order = [key for key in saved.get("order", []) if key in available]
+    existing = set(order)
+    groups = []
+    for group in saved.get("groups", []):
+        ids = [key for key in group["ids"] if key in existing]
+        if ids:
+            groups.append({**group, "ids": ids})
+    pins = {key: pin for key, pin in saved.get("pins", {}).items() if key in existing}
+    bottom = {key for key, pin in pins.items() if pin == "bottom"}
+    for group in groups:
+        bottom.difference_update(group["ids"])
+        if group["pin"] == "bottom":
+            bottom.update(group["ids"])
+    index = next((i for i, key in enumerate(order) if key in bottom), len(order))
+    order[index:index] = [key for key in default if key not in existing]
+    return {
+        "order": order,
+        "groups": groups,
+        "pins": pins,
+        "hidden": [key for key in saved.get("hidden", []) if key in existing],
+        "panels": saved.get("panels", PANELS),
+    }
+
+
+def group_settings(groups):
+    """Ignore card order, pins and visibility when comparing group definitions."""
+    return {
+        frozenset(group["ids"]): (group["name"], group["colour"], group["outline"])
+        for group in groups
+    }
+
+
+def arrange_sheet(gang, sheet, yours):
+    roots = anchors(
+        {card.id: card.owned_by_id for card in [*sheet.models, *sheet.dead]}
+    )
+    managed = managed_roots(roots, {card.id for card in sheet.dead})
+    default = [key for key, root in managed.items() if key == root]
+    layout = current_layout(gang.card_layout, default)
+    position = {key: index for index, key in enumerate(layout["order"])}
+    sheet.models.sort(
+        key=lambda card: (
+            position.get(roots[card.id], len(position)),
+            card.id != roots[card.id],
+        )
+    )
+    masked = set(layout["hidden"])
+    for group in layout["groups"]:
+        if group["hidden"]:
+            masked.update(group["ids"])
+    return {
+        **layout,
+        "groupVersion": gang.card_layout.get("group_version", 0),
+        "href": reverse("n26-arrange-cards", args=[gang.pk]) if yours else "",
+        "revision": revision(gang, managed) if yours else "",
+        "previewHref": reverse("n26-card-departures", args=[gang.pk]) if yours else "",
+        "custom": bool(gang.card_layout.get("order")),
+        "roots": roots,
+        "default": default,
+        "masked": sorted(key for key, root in roots.items() if root in masked),
+    }
+
+
+def checked_layout(data, roots):
+    from n26.core.colours import GANG_COLOURS
+
+    order = data.get("order") if isinstance(data, dict) else None
+    if not isinstance(order, list) or not all(isinstance(key, str) for key in order):
+        raise Refusal("Choose a valid card order.")
+    if order and (len(order) != len(set(order)) or set(order) != set(roots.values())):
+        raise Refusal("Include each model once, with its pets.")
+
+    def subset(ids, available):
+        return (
+            isinstance(ids, list)
+            and all(isinstance(key, str) and key in available for key in ids)
+            and len(ids) == len(set(ids))
+        )
+
+    panels = data.get("panels", PANELS)
+    if not subset(panels, PANELS) or len(panels) != len(PANELS):
+        raise Refusal("Include each gang panel once.")
+    pins = data.get("pins", {})
+    hidden = data.get("hidden", [])
+    if (
+        not isinstance(pins, dict)
+        or any(
+            key not in order or pin not in ("top", "bottom")
+            for key, pin in pins.items()
+        )
+        or not subset(hidden, order)
+    ):
+        raise Refusal("Choose cards on this roster to pin or hide.")
+    groups = data.get("groups", [])
+    if not isinstance(groups, list):
+        raise Refusal("Check your card groups.")
+    available = set(order)
+    for group in groups:
+        if (
+            not isinstance(group, dict)
+            or set(group) != {"ids", "name", "colour", "outline", "hidden", "pin"}
+            or not isinstance(group["name"], str)
+            or not 1 <= len(group["name"].strip()) <= 60
+            or group["colour"] not in ("", *GANG_COLOURS)
+            or group["pin"] not in ("", "top", "bottom")
+            or not isinstance(group["outline"], bool)
+            or not isinstance(group["hidden"], bool)
+            or not group["ids"]
+            or not subset(group["ids"], available)
+        ):
+            raise Refusal("Check the group name, colour and selected models.")
+        ids = group["ids"]
+        start = order.index(ids[0])
+        if order[start : start + len(ids)] != ids:
+            raise Refusal("Keep cards in each group together.")
+        available.difference_update(ids)
+        group["name"] = group["name"].strip()
+    return {
+        "order": order,
+        "groups": groups,
+        "hidden": hidden,
+        "pins": pins,
+        "panels": panels,
+    }
+
+
+def save_layout(gang, actor, data):
+    review = Review.submitted(data)
+    raw = data.get("layout", "")
+    from n26.core.card_departures import apply_selection, removal_choices
+    from n26.core.models import ModelChoiceReceipt
+
+    choices = removal_choices(data)
+    confirmation = data.get("confirmation", "")
+    digest = review_signature(
+        gang, "save-cards", review.revision, raw, choices, confirmation
+    )
+    receipt = {"action": "card-departures", "digest": digest}
+    try:
+        with operations.operation(gang, actor=actor) as op:
+            locked_owner(gang, actor)
+            if choices:
+                previous = ModelChoiceReceipt.objects.filter(
+                    gang=gang, request_key=review.key
+                ).first()
+                if previous:
+                    if previous.actor_id == actor.pk and previous.payload == receipt:
+                        raise Replayed
+                    raise Refusal(
+                        "This request has already been used for a different change."
+                    )
+            if gang.card_layout.get("key") == str(review.key):
+                if gang.card_layout.get("digest") == digest:
+                    raise Replayed
+                raise Refusal(
+                    "This request has already been used for a different change."
+                )
+            members = roster(gang)
+            roots = anchors(
+                {
+                    str(member.pk): str(member.owned_by.pk) if member.owned_by else ""
+                    for member in members
+                }
+            )
+            roots = managed_roots(
+                roots,
+                {str(member.pk) for member in members if member.status == Status.DEAD},
+            )
+            if review.revision != revision(gang, roots):
+                raise SheetChanged(
+                    "The roster has changed. Reload it before arranging cards."
+                )
+            try:
+                layout = checked_layout(json.loads(raw), roots)
+            except ValueError, RecursionError:
+                raise Refusal("Choose a valid card order.") from None
+            if choices:
+                apply_selection(op, gang, members, choices, confirmation)
+                op.record_model_choice_receipt(
+                    review.key, receipt, {"outcome": "saved"}
+                )
+            # Compare only surviving cards so an unrelated save after a
+            # departure does not reset a reader's choice to hide groups.
+            previous = current_layout(
+                gang.card_layout, list(dict.fromkeys(roots.values()))
+            )
+            version = gang.card_layout.get("group_version", 0)
+            if group_settings(layout["groups"]) != group_settings(previous["groups"]):
+                version += 1
+            op.arrange_cards(
+                {
+                    **layout,
+                    "group_version": version,
+                    "key": str(review.key),
+                    "digest": digest,
+                }
+            )
+    except Replayed:
+        return True
+    return False

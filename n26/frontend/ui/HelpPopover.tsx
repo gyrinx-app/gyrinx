@@ -105,7 +105,7 @@ export function HelpPopover({
                 onClick={onClick}
                 className={
                     triggerContent
-                        ? `${cotton.explanationTrigger[0]} focus-ring`
+                        ? `${cotton.explanationTrigger[0]} cursor-help focus-ring`
                         : look.button
                 }
             >
