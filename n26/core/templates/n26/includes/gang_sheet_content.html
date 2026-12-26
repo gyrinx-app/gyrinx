@@ -287,6 +287,15 @@
                         </c-n26.model-card>
                     {% endfor %}
                 {% endif %}
+                {% if sheet.departed %}
+                    <c-n26.divider label="Left gang" class="col-span-full py-2" />
+                    {% for member in sheet.departed %}
+                        <c-n26.model-card :card="member"
+                                          :sheet_panels="True"
+                                          mode="view"
+                                          owner_href="{{ member.owner_href }}" />
+                    {% endfor %}
+                {% endif %}
             </c-slot>
         </c-n26.view.gang-sheet>
         {% if marking or ransoming %}

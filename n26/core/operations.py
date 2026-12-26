@@ -488,6 +488,8 @@ class Operation:
         self.post_battle_occurrence = None
         self.cycle_context = cycle_context
         self._miniatures = {}
+        self._departures = set()
+        self._event_models = set()
         self._effect_depth = 0
         self._campaign = _UNASKED
         #: Created assignment IDs, as strings. ``n26.core.arrivals`` uses
@@ -834,6 +836,10 @@ class Operation:
         events resolve the gang's current membership here.
         """
         assignment = about if isinstance(about, Assignment) else None
+        if assignment and assignment.miniature_root_id:
+            self._event_models.add(assignment.miniature_root_id)
+        elif isinstance(about, Miniature):
+            self._event_models.add(about.pk)
         gang = self.gang
         if gang is None and assignment is not None:
             gang = assignment.gang_root
@@ -1085,6 +1091,7 @@ class Operation:
         *,
         action_record: ActionRecord | None = None,
         request_key: UUID | None = None,
+        restore_departure: bool = False,
     ) -> Miniature:
         """Change a model's status and journal the old and new statuses.
 
@@ -1099,6 +1106,19 @@ class Operation:
         was = Status(miniature.status)
         if was == status:
             return miniature
+        if was == Status.LEFT and not restore_departure:
+            if self.post_battle_occurrence and miniature.pk in self._departures:
+                # A second wound in this batch cannot bring a departed model back.
+                return miniature
+            raise Refusal("Correct the original departure to restore this model.")
+        if status == Status.LEFT:
+            from n26 import flags
+
+            if not flags.enabled(flags.DEPARTURES, self.actor):
+                raise Refusal(
+                    "Recording a model leaving the gang is not available yet."
+                )
+            self._departures.add(miniature.pk)
         miniature.status = status
         miniature.status_revision += 1
         miniature.save(update_fields=["status", "status_revision", "modified"])
@@ -3979,6 +3999,16 @@ class Operation:
             thing.rating = rating
             thing.save(update_fields=["rating", "modified"])
 
+        # Check the current rows under the gang lock, including transfers off
+        # stale bearers. A correction must have restored its subject by now.
+        affected = (self._event_models | self._miniatures.keys()) - self._departures
+        if (
+            affected
+            and Miniature.objects.filter(pk__in=affected, status=Status.LEFT).exists()
+        ):
+            raise Refusal(
+                "This model has left the gang. Correct the original departure first."
+            )
         for miniature in self._miniatures.values():
             repin_rating(miniature)
         if self.gang is not None:

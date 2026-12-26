@@ -389,6 +389,41 @@ it("copies the gang link without carrying over the selected model or closing its
     ).toContain("Born in the Reach");
 });
 
+it("keeps departed models together under a separate heading with read-only cards", () => {
+    function departed(id: string, name: string) {
+        const former = people("left", "Left gang", id, name);
+        former.card.stored.statusHref = "";
+        former.card.stored.modelCardsHref = "";
+        former.editHref = "";
+        former.equipHref = "";
+        return former;
+    }
+    render(
+        <GangSheet
+            initial={sheet(
+                people("active", ""),
+                people("dead", "Dead", "ash", "Ash"),
+                departed("vale", "Vale"),
+                departed("silk", "Silk"),
+            )}
+        />,
+    );
+    const roster = screen.getByRole("region", { name: "Roster" });
+    const dead = within(roster).getByRole("heading", {
+        name: "Dead/Destroyed",
+    });
+    const left = within(roster).getByRole("heading", { name: "Left gang" });
+    expect(
+        dead.compareDocumentPosition(left) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    for (const name of ["Vale", "Silk"]) {
+        const card = member(name);
+        expect(card.getByText("Left gang")).toBeTruthy();
+        expect(card.queryByRole("link")).toBeNull();
+        expect(card.getByRole("tab", { name: "Lore" })).toBeTruthy();
+    }
+});
+
 it("keeps the selected panel when a model moves to the dead group", async () => {
     const user = userEvent.setup();
     const next = sheet(

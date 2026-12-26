@@ -11,6 +11,7 @@ from django.http import Http404
 
 from n26.core.fields import to_ulid
 from n26.core.models import Assignment, Gang, Miniature, PrintConfig
+from n26.core.status import Status
 from n26.write_pause import write_guard
 
 
@@ -79,7 +80,9 @@ class Selection:
                 membership__gang=gang,
                 membership__archived=False,
                 pk__in=selected_ids(data.getlist("fighters")),
-            ).values_list("pk", flat=True)
+            )
+            .exclude(status=Status.LEFT)
+            .values_list("pk", flat=True)
         )
         weapons = dict(
             selected_weapons(gang, data.getlist("weapons"), models).values_list(

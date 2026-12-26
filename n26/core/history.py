@@ -1117,6 +1117,8 @@ def _status_told(e, model, at):
             return (Span("marked "), at, Span(" as captured"), *because)
         case Status.RANSOMED:
             return (Span("marked "), at, Span(" as held for ransom"), *because)
+        case Status.LEFT:
+            return (Span("recorded that "), at, Span(" left the gang"), *because)
         case Status.DEAD:
             return (Span("marked "), at, Span(" as dead"), *because)
         case Status.ACTIVE if why == CLEAN_HOUSE:

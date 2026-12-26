@@ -20,7 +20,7 @@ from n26.core.models.action_record import WeaponProfileChange
 from n26.core.operations import Refusal
 from n26.core.post_cycle import ending_for
 from n26.core.render import _weapon_changes, build_statline
-from n26.core.status import Status
+from n26.core.status import INACTIVE
 from n26.library.models import ImproveWeapon, ModifyWeaponProfile, Weapon
 
 
@@ -201,7 +201,7 @@ def roster(record, config, *, counter_balances=None):
             membership__archived=False,
             membership__profile__profile_type_id=config.bearer_type_id,
         )
-        .exclude(status=Status.DEAD)
+        .exclude(status__in=INACTIVE)
         .exclude(pk__in=fixed_equipment(record.gang))
         .order_by("name", "pk")
     )

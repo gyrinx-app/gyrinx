@@ -3,6 +3,7 @@
 from django.db.models import F
 
 from n26.core.models import Assignment
+from n26.core.status import Status
 from n26.library.models import Action
 
 POST_CYCLE_HOLD = "This model cannot take post-cycle actions in this role."
@@ -54,7 +55,7 @@ def restricted_actors(gang):
 
 
 def role_blocks_action(fighter, action):
-    return (
+    return fighter.status == Status.LEFT or (
         action.timing == Action.Timing.POST_CYCLE
         and restricted_actors(fighter.gang).filter(miniature_id=fighter.pk).exists()
     )

@@ -55,6 +55,7 @@ def roster(record, config, *, folds=None):
             membership__profile__profile_type_id=config.model_type_id,
         )
         .exclude(pk=record.fighter_id)
+        .exclude(status=Status.LEFT)
         .order_by("name", "pk")
     )
     if config.pass_result_id:

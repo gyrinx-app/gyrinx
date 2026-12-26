@@ -28,7 +28,7 @@ from n26.core.post_battle import (
     normalise,
     signed,
 )
-from n26.core.status import Status, label_for, status_colour
+from n26.core.status import MANUAL_STATUSES, Status, label_for, status_colour
 
 
 class StartReportForm(forms.Form):
@@ -519,7 +519,7 @@ def editor_models(
                 effect_options=options,
                 effects=effects,
                 status_options=[
-                    (value, label_for(value, vehicle)) for value in Status.values
+                    (value, label_for(value, vehicle)) for value in MANUAL_STATUSES
                 ],
                 effect_groups=groups,
                 add_effect_label=(

@@ -19,11 +19,17 @@ class Status(models.TextChoices):
     #: Held for D6×10 credits, paid now or the model dies.
     RANSOMED = "ransomed", "Ransomed"
     DEAD = "dead", "Dead"
+    LEFT = "left", "Left gang"
+
+
+INACTIVE = frozenset({Status.DEAD, Status.LEFT})
+# Departures require a source that can be corrected, such as a lasting injury.
+MANUAL_STATUSES = tuple(status for status in Status if status != Status.LEFT)
 
 
 #: The statuses under which a model takes no part in a battle.
 OUT_OF_ACTION = frozenset(
-    {Status.RECOVERY, Status.CRITICAL, Status.CAPTURED, Status.RANSOMED, Status.DEAD}
+    {Status.RECOVERY, Status.CRITICAL, Status.CAPTURED, Status.RANSOMED, *INACTIVE}
 )
 
 
@@ -51,6 +57,8 @@ def explains(status, vehicle=False):
             return "Roll on the Escape table."
         case Status.RANSOMED:
             return "Pay the ransom now, or they die."
+        case Status.LEFT:
+            return "Left with all equipment and no longer counts towards the gang’s rating."
         case Status.DEAD:
             return "Adds nothing to the gang's rating."
     return ""
@@ -65,6 +73,7 @@ _COLOURS = {
     Status.CAPTURED: "red",
     Status.RANSOMED: "red",
     Status.DEAD: "red",
+    Status.LEFT: "ink",
 }
 
 

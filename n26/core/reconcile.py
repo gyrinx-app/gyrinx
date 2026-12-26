@@ -122,7 +122,7 @@ def sum_rating(*, include_dead=False, **root):
 
     ``sum_rating(gang_root=gang)`` or ``sum_rating(miniature_root=model)``.
     """
-    from n26.core.status import Status
+    from n26.core.status import INACTIVE
 
     lookups = {f"assignment__{key}": value for key, value in root.items()}
     entries = LedgerEntry.objects.filter(assignment__archived=False, **lookups).exclude(
@@ -132,7 +132,7 @@ def sum_rating(*, include_dead=False, **root):
     )
     if not include_dead:
         # Rating is what the gang can field; a dead model counts nothing.
-        entries = entries.exclude(assignment__miniature_root__status=Status.DEAD)
+        entries = entries.exclude(assignment__miniature_root__status__in=INACTIVE)
     return entries.aggregate(total=Sum("rating_contribution"))["total"] or 0
 
 

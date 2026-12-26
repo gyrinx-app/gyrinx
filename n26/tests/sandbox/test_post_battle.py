@@ -428,6 +428,58 @@ class TestApplication:
 
 @pytest.mark.usefixtures("counter_tracking")
 class TestCorrections:
+    def test_departure_preserves_gear_and_can_be_corrected(
+        self, report, owner, model, content, gang
+    ):
+        from gyrinx.site.models import Availability, FeatureFlag
+        from n26.flags import DEPARTURES
+
+        FeatureFlag.objects.create(slug=DEPARTURES, availability=Availability.EVERYONE)
+        exile = create_pickable("Claimed by Sanguis", content["kind"])
+        modifier(
+            "Leaves with kit",
+            targets_model(),
+            op_sets_status(Status.LEFT),
+            carried_by=exile,
+        )
+        add_picklist_member(content["table"], exile)
+        rifle = give_weapon(model, create_weapon("Long rifle", price=50), paid=50)
+        gang.refresh_from_db()
+        rating, balance = gang.rating, gang.credits
+        injury = effect_for(report, owner, exile)
+        report = save(
+            report, owner, payload_for(model, effects=[injury], equipment="stash")
+        )
+        apply(report, owner)
+        model.refresh_from_db()
+        gang.refresh_from_db()
+        rifle.refresh_from_db()
+        assert model.status == Status.LEFT
+        assert gang.rating == 0 and gang.credits == balance
+        assert rifle.miniature_root_id == model.pk and not rifle.archived
+        assert_reconciled(gang)
+        with (
+            pytest.raises(Refusal, match="departure"),
+            operation(gang, actor=owner) as op,
+        ):
+            op.set_status(model, Status.ACTIVE)
+        with (
+            pytest.raises(Refusal, match="left the gang"),
+            operation(gang, actor=owner) as op,
+        ):
+            op.move(rifle, gang.stash)
+        later = start_report(gang, actor=owner, request_key=uuid4(), reference="Next")
+        assert not preview_report(later, actor=owner).models
+        report = start_correction(report, actor=owner)
+        injury["pick"] = str(content["wound"].pk)
+        report = save(report, owner, payload_for(model, effects=[injury]))
+        apply(report, owner)
+        model.refresh_from_db()
+        gang.refresh_from_db()
+        assert model.status == Status.RECOVERY
+        assert gang.rating == rating and gang.credits == balance
+        assert_reconciled(gang)
+
     @pytest.mark.parametrize(
         "effect_mode,original_xp,spent_xp,corrected_xp,reversal_delta",
         [("add", 0, 2, 2, -2), ("subtract", 2, 0, 0, 2)],

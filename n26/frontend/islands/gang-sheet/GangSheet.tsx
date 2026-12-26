@@ -221,6 +221,22 @@ function Actions({ sheet }: { sheet: Sheet }) {
     );
 }
 
+function RosterHeading({ label }: { label: string }) {
+    return (
+        <Text
+            as="div"
+            variant="caption"
+            className="col-span-full flex items-center gap-3 py-2"
+        >
+            <span className="h-px flex-1 bg-box-border" aria-hidden="true" />
+            <SectionHeading level={2} variant="strong">
+                {label}
+            </SectionHeading>
+            <span className="h-px flex-1 bg-box-border" aria-hidden="true" />
+        </Text>
+    );
+}
+
 export function GangSheet({
     initial,
     panels = {},
@@ -243,44 +259,30 @@ export function GangSheet({
     const details = useDetails(sheet, controls, actions);
     const campaign = sheet.campaign;
     const blocked = refreshing || !!details.job;
-    const dead = sheet.members.findIndex(
-        (m) => m.card.stored.status === "dead",
-    );
-    const roster = sheet.members.map((member) => (
-        <SheetMember
-            key={member.card.stored.id}
-            member={member}
-            linkHeader
-            csrfToken={sheet.csrfToken}
-            initialPanel={panels[member.card.stored.id]}
-            openStatus={actions.openStatus}
-            pending={actions.pending}
-            frozen={blocked}
-        />
-    ));
-    if (dead !== -1)
-        roster.splice(
-            dead,
-            0,
-            <Text
-                as="div"
-                variant="caption"
-                key="dead"
-                className="col-span-full flex items-center gap-3 py-2"
-            >
-                <span
-                    className="h-px flex-1 bg-box-border"
-                    aria-hidden="true"
-                />
-                <SectionHeading level={2} variant="strong">
-                    Dead/Destroyed
-                </SectionHeading>
-                <span
-                    className="h-px flex-1 bg-box-border"
-                    aria-hidden="true"
-                />
-            </Text>,
+    const roster: ReactNode[] = [];
+    for (const [index, member] of sheet.members.entries()) {
+        const { id, status } = member.card.stored;
+        if (status !== sheet.members[index - 1]?.card.stored.status) {
+            if (status === "dead")
+                roster.push(
+                    <RosterHeading key={status} label="Dead/Destroyed" />,
+                );
+            if (status === "left")
+                roster.push(<RosterHeading key={status} label="Left gang" />);
+        }
+        roster.push(
+            <SheetMember
+                key={id}
+                member={member}
+                linkHeader
+                csrfToken={sheet.csrfToken}
+                initialPanel={panels[id]}
+                openStatus={actions.openStatus}
+                pending={actions.pending}
+                frozen={blocked}
+            />,
         );
+    }
     return (
         <>
             <ChoiceHost choices={choices}>
