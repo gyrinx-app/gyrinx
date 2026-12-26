@@ -147,6 +147,13 @@ it("shows just the gang type without a campaign", () => {
     );
 });
 
+it("draws the gang type in body colour", () => {
+    render(<GangSheet initial={sheet()} />);
+    const type = screen.getByText("Venators");
+    expect(type.className).toContain("text-ink-800");
+    expect(type.className).toContain("dark:text-ink-200");
+});
+
 it("puts the roster first and links only to the sections available to this player", () => {
     const initial = sheet();
     initial.details = [{ label: "Archetype", grouped: false, parts: [] }];

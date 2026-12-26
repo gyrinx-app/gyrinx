@@ -95,6 +95,7 @@ export function GangWriting(props: GangWritingProps) {
                 <FlairName
                     name={props.gangType.name}
                     artwork={props.gangType.artwork}
+                    tone="ink"
                 />
             }
             breadcrumb={

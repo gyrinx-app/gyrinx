@@ -51,7 +51,11 @@ function Heading({ sheet, children }: { sheet: Sheet; children: ReactNode }) {
             trailing={sheet.switcher && <QuickSwitcher {...sheet.switcher} />}
             lead={
                 <span>
-                    <FlairName name={sheet.gangType} artwork={sheet.artwork} />
+                    <FlairName
+                        name={sheet.gangType}
+                        artwork={sheet.artwork}
+                        tone="ink"
+                    />
                     {campaign && (
                         <>
                             {" "}
