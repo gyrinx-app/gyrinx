@@ -1678,11 +1678,8 @@ dialog:modal {
 .n26-roster-actions {
     @apply flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2;
 }
-.n26-roster-actions:has(> :nth-child(2)) {
-    @apply justify-between lg:justify-end;
-}
 
-/* Keep Hire and View together opposite the gang actions on phones. */
+/* Tighten the roster actions so Hire, View and the gang menu still fit on a narrow sheet. */
 @container sheet (width < 24rem) {
     .n26-roster-actions .rounded-button {
         @apply px-2;
