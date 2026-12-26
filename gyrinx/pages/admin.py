@@ -5,6 +5,7 @@ from django.contrib import admin
 from django.contrib.flatpages.admin import FlatPageAdmin as BaseFlatPageAdmin
 from django.contrib.flatpages.forms import FlatpageForm
 from django.contrib.flatpages.models import FlatPage
+from django.contrib.sites.models import Site
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.http import HttpRequest
@@ -220,14 +221,21 @@ class FlatPageVisibilityAdmin(admin.ModelAdmin):
         qs = super().get_queryset(request)
         return qs.prefetch_related("groups").select_related("page")
 
-    def save_model(self, request, obj, form, change):
-        # Keep both pages locked through save_related when a rule moves.
-        page_ids = {obj.page_id, form.initial.get("page")}
+    def _lock_audience(self, page_ids):
+        # Match FlatPageAdmin's lock order. Saves lock the page and child
+        # publication locks the site before reading ancestor visibility.
+        pages = FlatPage.objects.filter(pk__in=page_ids)
+        list(pages.order_by("pk").select_for_update())
         list(
-            FlatPage.objects.filter(pk__in=page_ids).order_by("pk").select_for_update()
+            Site.objects.filter(pk__in=pages.values("sites"))
+            .order_by("pk")
+            .select_for_update()
         )
+
+    def save_model(self, request, obj, form, change):
+        self._lock_audience({obj.page_id, form.initial.get("page")})
         super().save_model(request, obj, form, change)
 
     def delete_model(self, request, obj):
-        FlatPage.objects.select_for_update().get(pk=obj.page_id)
+        self._lock_audience({obj.page_id})
         super().delete_model(request, obj)

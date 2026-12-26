@@ -704,3 +704,7 @@ def test_visibility_admin_locks_page_before_rule_write(page, admin_client):
         'FROM "django_flatpage"' in sql and "FOR UPDATE" in sql
         for sql in statements[:insert]
     )
+    assert any(
+        'FROM "django_site"' in sql and "FOR UPDATE" in sql
+        for sql in statements[:insert]
+    )

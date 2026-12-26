@@ -23,6 +23,16 @@ Use the [release pipeline](deployment.md) for deployment. The job uses `gyrinx.s
 
 The production `gyrinx` service handles web requests and Pub/Sub tasks. Apply-mode releases set `AUDIENCE_WRITES_ENABLED=true` on that service. Before the first such deployment, verify that both the serving and previous revisions include `accounts.0006_reusable_audiences` and older workers have drained. Once writes start, roll back only to compatible revisions. Check the first hourly refresh at minute 17 UTC for imported creation facts, statistics and the `AudienceRefresh.refreshed_at` checkpoint.
 
+### Pages editor
+
+Apply-mode releases of the production `gyrinx` service set `FLATPAGE_EDITOR_ENABLED=true`. The editor uses the existing staff login, second factor and flat page permissions. Page creation and selecting groups require the corresponding add permissions. Files linked from restricted pages still use public media storage.
+
+Before enabling the editor, confirm both the serving and previous revisions include `pages.0012_flatpage_documents` and the Django admin guard. Verify the serving revision includes the [Pages audience checks](https://github.com/gyrinx-app/gyrinx/pull/4070). Wait for older workers to drain. Run `manage audit_flatpages` against a current copy and review legacy and protected sections. Opening a page does not convert it. The first edit stores the original HTML as revision 1.
+
+For an incorrect edit, use **Version history** to preview and restore the last good version. Check the path, sites and audience separately in Django admin. Restoring a version changes the title and body only. For a newly created page, use the admin visibility controls to restrict access if needed.
+
+For a service incident, follow the [release rollback procedure](deployment.md) and keep the schema intact. Roll back only to a compatible revision. If promotion failed, check for an enabled preflight tag and remove it during [release recovery](deployment.md#recover-a-blocked-release). With the flag off, published HTML continues to serve and converted pages remain locked in TinyMCE. Restore editing with a compatible release. To keep the editor disabled across releases, set the release script's service flag explicitly to false before deploying again.
+
 ### Bucket Setup Checklist
 
 1. Create bucket in europe-west2 with uniform access:
