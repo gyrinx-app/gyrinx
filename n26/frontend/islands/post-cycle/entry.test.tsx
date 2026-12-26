@@ -111,6 +111,7 @@ test("selecting an action waits for Start and submits that fighter's choice", as
         expect(
             await screen.findByText("This action is no longer available."),
         ).toBeTruthy();
+        expect(document.activeElement).toBe(screen.getByRole("alert"));
         expect(choice.value).toBe("train");
         expect(start.disabled).toBe(false);
     } finally {
@@ -678,6 +679,7 @@ test("a pending save survives Back and a failed refresh has a read-only retry", 
     expect(screen.getByRole("dialog", { name: "Train" })).toBeTruthy();
     await act(async () => complete(Response.json(confirmed)));
     const retry = await screen.findByRole("button", { name: "Retry refresh" });
+    expect(document.activeElement).toBe(screen.getByRole("alert"));
     expect(
         screen.getByRole<HTMLButtonElement>("button", {
             name: "Start Train for Flint",

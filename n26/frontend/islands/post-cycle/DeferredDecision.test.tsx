@@ -52,7 +52,12 @@ test("recording Greim service requests XP for survivors only", async () => {
     await user.selectOptions(screen.getByLabelText("XP (D6)"), "5");
     await user.selectOptions(screen.getByLabelText("Tens"), "6");
     expect(screen.queryByLabelText("XP (D6)")).toBeNull();
-    expect(screen.getByText("Apply 66 · Rook · 75¢ · Rifle")).toBeTruthy();
+    expect(
+        screen.getByText(
+            /62 counts as 66\. Rook dies and the gang receives 75¢\./,
+        ),
+    ).toBeTruthy();
+    expect(screen.getByText("Equipment lost · Rifle")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Apply result" }));
     expect(submit).toHaveBeenCalledWith("command", {
         command: "decide",

@@ -184,6 +184,8 @@ def test_appointment_is_linked_to_one_holding_period(offer, campaign_type, clien
     site, other, question = _appoint(offer, campaign_type)
     agreement = _submit(offer, "form_and_hire").agreement
     assert agreement.appointment_id == site.pk
+    active = alliances.page(offer.gang, offer.gang.owner)["active"]
+    assert f"Your gang keeps {site}. Its appointment ends." in active["consequences"]
 
     def address(asset, verb="unassign"):
         return reverse(f"n26-campaign-asset-{verb}", args=[offer.campaign.pk, asset.pk])

@@ -1007,15 +1007,16 @@ class XpToolbar:
     """The selected-models bar. The page script redraws it from the templates."""
 
     selected: int
+    eligible: int
     minus_disabled: bool
     plus_disabled: bool
 
     count_one = "1 model took part"
     count_many = "{n} models took part"
-    plus_one = "Add 1 XP to the model that took part"
-    plus_many = "Add 1 XP to each of the {n} models that took part"
-    minus_one = "Remove 1 XP from the model that took part"
-    minus_many = "Remove 1 XP from each of the {n} models that took part"
+    plus_one = "Add 1 XP to the eligible model"
+    plus_many = "Add 1 XP to each of the {n} eligible models"
+    minus_one = "Remove 1 XP from the eligible model"
+    minus_many = "Remove 1 XP from each of the {n} eligible models"
 
     @property
     def minus_attrs(self):
@@ -1031,11 +1032,11 @@ class XpToolbar:
 
     @property
     def plus_label(self):
-        return _plural(self.selected, self.plus_one, self.plus_many)
+        return _plural(self.eligible, self.plus_one, self.plus_many)
 
     @property
     def minus_label(self):
-        return _plural(self.selected, self.minus_one, self.minus_many)
+        return _plural(self.eligible, self.minus_one, self.minus_many)
 
 
 def xp_toolbar(models):
@@ -1050,6 +1051,7 @@ def xp_toolbar(models):
 
     return XpToolbar(
         selected=len(selected),
+        eligible=len(eligible),
         minus_disabled=all(entered(model) <= 0 for model in eligible),
         plus_disabled=not eligible,
     )

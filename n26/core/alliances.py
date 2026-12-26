@@ -251,6 +251,27 @@ def _can_recruit(agreement):
     )
 
 
+def _exit_consequences(agreement):
+    # Read the choices the gang actually has. A staff edit can change the
+    # available questions while an existing agreement is still in force.
+    selections = (
+        Assignment.objects.filter(
+            chosen_for=agreement.source, archived=False, pickable__isnull=False
+        )
+        .order_by("created", "pk")
+        .values_list("pickable__name", "miniature_root__name")
+    )
+    consequences = [
+        f"{recipient or 'Your gang'} loses {choice}."
+        for choice, recipient in selections
+    ]
+    if agreement.appointment_id:
+        consequences.append(
+            f"Your gang keeps {agreement.appointment}. Its appointment ends."
+        )
+    return consequences
+
+
 def page(gang, actor):
     from n26.core.alliance_display import injury_links
     from n26.core.alliance_permission import may_grant
@@ -273,7 +294,7 @@ def page(gang, actor):
             "choices": current.snapshot["labels"],
             "members": [row["name"] for row in injuries],
             "injuries": injuries if available else [],
-            "consequences": [],
+            "consequences": _exit_consequences(current),
         }
         if awakening := current.snapshot.get("awakening"):
             name = awakening["name"]

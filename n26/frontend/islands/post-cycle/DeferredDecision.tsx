@@ -147,10 +147,21 @@ export function DeferredDecision({ check, task, pending, submit }: Props) {
                                     disabled={disabled}
                                 />
                             )}
-                            {death && selected && (
-                                <Text variant="small">
-                                    Apply 66 · {risk(selected)}
-                                </Text>
+                            {death && !!faces[1] && selected && (
+                                <Stack spacing="tight">
+                                    <Text variant="body">
+                                        {faces[1] !== 6 &&
+                                            `6${faces[1]} counts as 66. `}
+                                        {selected.name} dies and the gang
+                                        receives {selected.price}¢.
+                                    </Text>
+                                    {selected.items.length > 0 && (
+                                        <Text variant="supporting">
+                                            Equipment lost ·{" "}
+                                            {selected.items.join(", ")}
+                                        </Text>
+                                    )}
+                                </Stack>
                             )}
                         </>
                     )}

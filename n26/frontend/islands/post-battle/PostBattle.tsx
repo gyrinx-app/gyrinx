@@ -55,11 +55,8 @@ export function PostBattle(props: PostBattleProps) {
         (model) => value(form, `${model.prefix}-participated`) === "on",
     );
     const eligible = selected.filter((model) => model.xpAvailable);
-    const toolbarLabel = (one: string, many: string) =>
-        (selected.length === 1 ? one : many).replace(
-            "{n}",
-            String(selected.length),
-        );
+    const toolbarLabel = (count: number, one: string, many: string) =>
+        (count === 1 ? one : many).replace("{n}", String(count));
     const bulk = (amount: number) => {
         for (const model of eligible) {
             const number = Number(value(form, `${model.prefix}-xp`) || 0);
@@ -326,9 +323,13 @@ export function PostBattle(props: PostBattleProps) {
                                                 className="mr-auto w-full sm:w-auto"
                                             >
                                                 {toolbarLabel(
+                                                    selected.length,
                                                     d.toolbar.countOne,
                                                     d.toolbar.countMany,
                                                 )}
+                                                {selected.length !==
+                                                    eligible.length &&
+                                                    ` · ${eligible.length} eligible for XP`}
                                             </StatusText>
                                             <Button
                                                 disabled={
@@ -361,6 +362,7 @@ export function PostBattle(props: PostBattleProps) {
                                                     )
                                                 }
                                                 aria-label={toolbarLabel(
+                                                    eligible.length,
                                                     d.toolbar.minusOne,
                                                     d.toolbar.minusMany,
                                                 )}
@@ -373,6 +375,7 @@ export function PostBattle(props: PostBattleProps) {
                                                     !eligible.length || !validXp
                                                 }
                                                 aria-label={toolbarLabel(
+                                                    eligible.length,
                                                     d.toolbar.plusOne,
                                                     d.toolbar.plusMany,
                                                 )}
