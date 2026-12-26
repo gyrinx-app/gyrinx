@@ -1608,6 +1608,7 @@ def _build_registry():
             {
                 "role": One(model=Pickable, source=(HirePolicy, "role"), fixed=True),
                 "prevent_departure": Bool(source=(HirePolicy, "prevent_departure")),
+                "prevent_xp": Bool(source=(HirePolicy, "prevent_xp")),
             },
             model=HirePolicy,
             identity="role",

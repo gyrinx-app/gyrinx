@@ -621,3 +621,38 @@ class TestTheConsoleDoor:
         assert record.status == Backfill.Status.DONE
         assert record.summary["totals"]["dropped"] == 1
         settled(gang)
+
+
+def test_repair_preserves_existing_xp_on_a_restricted_hire(
+    gang, person_type, gang_type, default_pack, counter_tracking
+):
+    from gyrinx.site.models import Availability, FeatureFlag
+    from n26.core.operations import HireRole, Refusal
+    from n26.flags import HIRE_POLICIES
+    from n26.library import authoring as a
+
+    FeatureFlag.objects.create(slug=HIRE_POLICIES, availability=Availability.EVERYONE)
+    kind = a.create_slot_type("Recruitment role")
+    role = a.create_pickable("Visitor", kind)
+    menu = a.create_picklist("Roles", kind, members=[role])
+    slot = a.create_slot("Role", kind, menu, hidden=True, allow_dismissal=False)
+    a.hire_policy(role, prevent_xp=True)
+    xp = create_counter("XP")
+    profile = create_profile("Guard", person_type, gang_type, price=100)
+    add_built_in(profile, xp)
+    with operation(gang, actor=gang.owner) as op:
+        fighter = op.hire(profile, "Ana", role=HireRole(slot, role))
+    strip_provenance(gang)
+    member = profile.built_ins.members.get(counter=xp)
+    duplicate = caught_up_copy(gang, fighter, member, fighter.membership, xp)
+    with operation(gang, actor=gang.owner) as op:
+        op.open_counter(duplicate, 7)
+    assert de_duplicate(gang.pk).merged == 1
+    retained = Assignment.objects.get(
+        counter=xp, miniature_root=fighter, archived=False
+    )
+    assert retained.counter_value.value == 7
+    with pytest.raises(Refusal, match="cannot earn XP"):
+        with operation(gang) as op:
+            op.tally(retained, 1)
+    settled(gang)

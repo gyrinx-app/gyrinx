@@ -500,6 +500,12 @@ class Operation:
             self._miniatures[miniature.pk] = miniature
 
     @cached_property
+    def _xp_restricted(self):
+        from n26.core.hire_policy import xp_restricted_ids
+
+        return xp_restricted_ids(self.gang)
+
+    @cached_property
     def counter_tracking_active(self) -> bool:
         from n26.core.counter_tracking import is_active
 
@@ -612,6 +618,8 @@ class Operation:
         )
         self.touched(assignment.miniature_root)
         self.written.add(str(assignment.pk))
+        if assignment.pickable_id:
+            self.__dict__.pop("_xp_restricted", None)
         # Removal assignments must not trigger acquisition effects.
         if not removes:
             self._run_stored_effects(assignment, assignable)
@@ -1777,6 +1785,8 @@ class Operation:
         for target in [assignment, *subtree(assignment)]:
             if target.archived:
                 continue
+            if target.pickable_id:
+                self.__dict__.pop("_xp_restricted", None)
             self._close_hire_time_tp_for(target)
             self.touched(target.miniature_root)
             target.archived = True
@@ -1827,6 +1837,8 @@ class Operation:
             return None
         rows, _ = refund_of(assignment)
         for target in rows:
+            if target.pickable_id:
+                self.__dict__.pop("_xp_restricted", None)
             self._close_hire_time_tp_for(target)
             self.touched(target.miniature_root)
             target.archived = True
@@ -2382,12 +2394,12 @@ class Operation:
         ProfileRole.objects.create(assignment=membership, role=ProfileRole.Role.PRIMARY)
         self.touched(miniature)
         self._record_options(membership, taken)
-        self.reconcile_defaults(membership)
         if role is not None:
             # Keep the role on this hire even if the same profile is also
             # available for ordinary recruitment.
             anchor = self.assign(role.slot, miniature=miniature, caused_by=membership)
             self.choose(anchor, role.pick, slot=role.slot, rating=0)
+        self.reconcile_defaults(membership)
         from n26.core.allowances import grant_recruitment_allowances
 
         grant_recruitment_allowances(self, miniature)
@@ -3470,11 +3482,50 @@ class Operation:
 
         return track_progression_counter(self, fighter, counter_id)
 
+    def carry_duplicate_counter(self, retained, duplicate):
+        """Preserve a higher existing balance without awarding a second rank."""
+        from n26.core.models import CounterValue
+
+        if (
+            retained.gang_root_id != self.gang.pk
+            or duplicate.gang_root_id != self.gang.pk
+            or retained.miniature_root_id != duplicate.miniature_root_id
+            or retained.stash_root_id != duplicate.stash_root_id
+            or not retained.counter_id
+            or retained.counter_id != duplicate.counter_id
+        ):
+            raise ValueError("Counter copies must belong to the same holder.")
+        balances = dict(
+            CounterValue.objects.filter(
+                assignment_id__in=[retained.pk, duplicate.pk]
+            ).values_list("assignment_id", "value")
+        )
+        change = balances.get(duplicate.pk, 0) - balances.get(retained.pk, 0)
+        if change > 0:
+            self._record_tally(retained, change, "Duplicate counter repair")
+
     def tally(self, assignment, change, note="", **event_fields):
         """Change a counter, respecting its minimum, and journal the actual movement.
 
         ``change`` is signed. ``note`` supplies the reason for the adjustment.
         """
+        from n26.core.allowances import grant_rank_allowances
+        from n26.library.standard_content import XP_COUNTER
+
+        if (
+            change > 0
+            and not event_fields.get("reversal_of")
+            and assignment.miniature_root_id
+            and assignment.counter.name.casefold() == XP_COUNTER.casefold()
+            and str(assignment.miniature_root_id) in self._xp_restricted
+        ):
+            raise Refusal("This model cannot earn XP in this role.")
+
+        before, after = self._record_tally(assignment, change, note, **event_fields)
+        grant_rank_allowances(self, assignment, before, after)
+        return after
+
+    def _record_tally(self, assignment, change, note, **event_fields):
         from n26.core.models import CounterValue, LedgerEvent
 
         try:
@@ -3502,10 +3553,7 @@ class Operation:
             **amounts,
             **event_fields,
         )
-        from n26.core.allowances import grant_rank_allowances
-
-        grant_rank_allowances(self, assignment, before, held.value)
-        return held.value
+        return before, held.value
 
     def record_action_roll(
         self,

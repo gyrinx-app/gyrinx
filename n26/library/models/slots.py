@@ -218,6 +218,12 @@ class HirePolicy(Content):
         default=False,
         help_text="Only remove the model through the purchase that recruited it.",
     )
+    prevent_xp = models.BooleanField(
+        default=False,
+        db_default=False,
+        verbose_name="Prevent XP awards",
+        help_text="Keep existing XP and prevent the model from earning more.",
+    )
 
     class Meta:
         verbose_name_plural = "hire policies"

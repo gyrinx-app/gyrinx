@@ -1104,6 +1104,8 @@ def _save_choices(op, record, *, outcome, terms, folds=None):
 
 
 def _plan_apply_changes(op, record, operation, quote, rewards):
+    from n26.core.hire_policy import recruitment_roles
+
     changes = _ordered_changes(operation)
     planned = []
     simulated = {}
@@ -1140,7 +1142,9 @@ def _plan_apply_changes(op, record, operation, quote, rewards):
                     miniature_root=record.fighter,
                     archived=False,
                     pickable__slot_type=change.remove_picks.slot_type,
-                ).order_by("created", "pk")
+                )
+                .exclude(pk__in=recruitment_roles(op.gang).values("pk"))
+                .order_by("created", "pk")
             )
             planned.append(("picks", picks, None))
     changed_counter = any(

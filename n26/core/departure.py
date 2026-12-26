@@ -8,8 +8,9 @@ Separately bought kit on every departing model is included as well.
 from collections import defaultdict
 from dataclasses import dataclass
 
-from django.db.models import Exists, F, OuterRef
+from django.db.models import Exists, OuterRef
 
+from n26.core.hire_policy import recruitment_roles
 from n26.core.models import Assignment, Miniature
 from n26.core.operations import Refusal
 
@@ -28,19 +29,7 @@ class Departure:
 
 def _protected_roles(gang):
     """Only a role chosen on the membership's own slot restricts departure."""
-    return Assignment.objects.filter(
-        gang_root=gang,
-        archived=False,
-        pickable__hire_policy__prevent_departure=True,
-        chosen_for__archived=False,
-        # Profile defaults and equipment options can grant the same slot.
-        chosen_for__materialised_from__isnull=True,
-        chosen_for__materialised_for__isnull=True,
-        chosen_for__caused_by_id=F("miniature__membership_id"),
-        chosen_for__miniature_id=F("miniature_id"),
-        chosen_for__slot_id=F("chosen_for_slot_id"),
-        miniature__membership__archived=False,
-    )
+    return recruitment_roles(gang).filter(pickable__hire_policy__prevent_departure=True)
 
 
 def protected_model_ids(gang):
