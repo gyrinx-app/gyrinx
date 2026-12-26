@@ -229,11 +229,21 @@ class AllianceTerms(Content):
         )
         if self.group_id:
             self.group.check_complete()
+        self.check_parts()
+
+    def check_parts(self, *, changed=None):
+        """One withdrawn grant can invalidate several entries. Allow separate repairs."""
+        rules = self.rules.filter(archived=False).select_related("action")
+        choices = self.active_inputs()
+        if isinstance(changed, AllianceRule):
+            rules, choices = rules.filter(pk=changed.pk), choices.none()
+        elif isinstance(changed, AllianceInput):
+            rules, choices = rules.none(), choices.filter(pk=changed.pk)
         actions, slots = _grants(self.pick, live=True)
-        for rule in self.rules.filter(archived=False).select_related("action"):
+        for rule in rules:
             _available(self, rule, rule.action, live=True)
             rule.check_grant(actions)
-        inputs = list(self.active_inputs())
+        inputs = list(choices)
         lists = [entry.slot.picklist_id for entry in inputs if entry.slot_id]
         available = Counter(
             PicklistMember.available_for_choices(lists)

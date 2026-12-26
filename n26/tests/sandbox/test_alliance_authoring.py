@@ -249,10 +249,17 @@ def test_only_an_existing_grant_can_supply_the_action(author, terms):
         == 302
     )
     assert terms.rules.get().action == action
+    choices = a.create_picklist("River charters", terms.pick.slot_type)
+    a.add_picklist_member(choices, terms.pick, staged=True)
     a.stage(action)
-    assert author.post(detail(terms), {"act": "put_live"}).status_code == 200
+    response = author.post(detail(terms), {"act": "put_live"})
+    assert response.status_code == 200
+    editor = response.context["editor"]
+    assert editor["errors"]
     terms.refresh_from_db()
-    assert terms.staged
+    assert terms.staged and editor["staged"]
+    (entry,) = editor["publication"]["rows"]
+    assert not entry["release"]
 
 
 def test_staff_can_remove_a_rule_even_after_the_grant_is_withdrawn(terms):
@@ -269,6 +276,65 @@ def test_staff_can_remove_a_rule_even_after_the_grant_is_withdrawn(terms):
     a.remove_alliance_part(rule)
     a.put_live(terms)
     assert not terms.staged
+
+
+@pytest.mark.parametrize("remove", [True, False])
+def test_staff_can_repair_live_rules_that_shared_a_withdrawn_grant(
+    author, terms, remove
+):
+    action = a.create_action("Inspect", "post_cycle")
+    grant = a.modifier(
+        "Inspection", a.targets_every_model(), a.ef_adds(action), attach_to=terms.pick
+    )
+    first, second = [
+        a.add_alliance_rule(terms, "benefit", name, "Check a crate.", action=action)
+        for name in ("Inspect", "Audit")
+    ]
+    a.put_live(terms)
+    a.revise(grant, archived=True)
+
+    path = f"{detail(terms)}?section=benefits&entry={first.pk}"
+    data = (
+        {"act": "remove"}
+        if remove
+        else {
+            "act": "save",
+            "edit-name": first.name,
+            "edit-summary": first.summary,
+            "edit-position": first.position,
+            "edit-action": "",
+        }
+    )
+    assert author.post(path, data).status_code == 302
+    first.refresh_from_db()
+    assert first.archived == remove
+    if not remove:
+        assert first.action_id is None
+    terms.refresh_from_db()
+    assert not terms.staged
+    with pytest.raises(ValidationError, match="Grant this Action"):
+        terms.check_complete()
+    a.remove_alliance_part(second)
+    terms.check_complete()
+
+
+def test_repairing_a_live_choice_still_checks_its_own_dependencies(terms):
+    subtype = a.create_subtype("Awakened")
+    first, second = [
+        a.add_alliance_input(terms, prompt, "fighter", subtype=subtype)
+        for prompt in ("Who leads?", "Who follows?")
+    ]
+    a.put_live(terms)
+    a.stage(subtype)
+    a.revise(first, subtype=None)
+    with pytest.raises(ValidationError, match="unavailable"):
+        a.revise(first, subtype=subtype)
+    first.refresh_from_db()
+    assert first.subtype_id is None
+    with pytest.raises(ValidationError, match="unavailable"):
+        terms.check_complete()
+    a.remove_alliance_part(second)
+    terms.check_complete()
 
 
 def test_staff_bind_fighter_slot_and_holding_choices(author, terms):

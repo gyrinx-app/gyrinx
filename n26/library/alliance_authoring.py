@@ -171,8 +171,8 @@ def revise_alliance(content, fields):
         return _save(content)
     content.full_clean()
     content.save()
-    if not parent.staged:
-        parent.check_complete()
+    if not parent.staged and not content.archived:
+        parent.check_parts(changed=content)
     return content
 
 
