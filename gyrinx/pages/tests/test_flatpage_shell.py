@@ -11,6 +11,15 @@ from gyrinx.editions import COOKIE_NAME
 
 pytestmark = pytest.mark.django_db
 
+TELEPORT = '<template x-teleport="body">'
+
+
+def nav_drawer(body):
+    """The site navigation drawer, excluding the noscript fallback links."""
+    header = body[body.index("<header") : body.index("</header>")]
+    start = header.index(TELEPORT)
+    return header[start : header.index("</template>", start)]
+
 
 @pytest.fixture
 def shell_page(site):
@@ -42,6 +51,34 @@ def test_flatpage_shell_preserves_remembered_edition(client, user, shell_page, e
     assert not document.find(string="Your gangs")
     assert b"designsystem/app.css" in response.content
     assert b"core/css/screen.css" not in response.content
+
+
+@pytest.mark.parametrize(
+    ("edition", "expected", "unexpected"),
+    [
+        (
+            "n26",
+            ('href="/n26/gangs/"', "Scenario generator", 'href="/help/n26/"'),
+            ('href="/n23/lists/"', "Customisation"),
+        ),
+        (
+            "n23",
+            ('href="/n23/lists/"', 'href="/n23/campaigns/"', "Customisation"),
+            ("Scenario generator", 'href="/n26/gangs/"'),
+        ),
+    ],
+)
+def test_help_drawer_matches_the_selected_edition_homepage(
+    client, user, shell_page, edition, expected, unexpected
+):
+    """A help page drawer lists the same destinations as the selected edition home."""
+    client.force_login(user)
+    client.cookies[COOKIE_NAME] = edition
+    drawer = nav_drawer(client.get(shell_page.url).content.decode())
+    for marker in expected:
+        assert marker in drawer
+    for marker in unexpected:
+        assert marker not in drawer
 
 
 def test_anonymous_flatpage_has_login_return_and_no_edition_toggle(client, shell_page):

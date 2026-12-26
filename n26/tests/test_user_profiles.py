@@ -9,6 +9,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from gyrinx.editions import COOKIE_NAME
 from n26.core.browse import browse
 from n26.core.campaigns import campaign_operation
 from n26.core.models import CampaignParticipant
@@ -92,35 +93,42 @@ def test_public_gang_wealth_includes_models_credits_and_stashed_equipment(
     assert_reconciled(cash)
 
 
+@pytest.mark.parametrize("tab", ["n23", "n26"])
 @pytest.mark.parametrize("edition", ["n23", "n26"])
-def test_profile_drawer_uses_n26_navigation_and_the_viewers_own_gangs(
-    client, people, gang_type, edition
+def test_profile_drawer_follows_the_viewers_edition_and_lists_their_gangs(
+    client, people, gang_type, tab, edition
 ):
     viewer, player, _ = people
     own = found_gang("Viewer's gang", gang_type, owner=viewer)
     archived = found_gang("Viewer's archived gang", gang_type, owner=viewer)
     with operation(archived, actor=viewer) as op:
         op.archive_gang()
-    response = client.get(
-        reverse("user-profile", args=[player.username]), {"tab": edition}
-    )
+    client.cookies[COOKIE_NAME] = edition
+    response = client.get(reverse("user-profile", args=[player.username]), {"tab": tab})
     soup = BeautifulSoup(response.content, "html.parser")
     dice = soup.find("a", attrs={"aria-label": "Dice roller"})
     assert dice["href"] == reverse("core:dice")
     assert dice.find("svg") is not None
-    assert soup.find("a", href=reverse("n26-gangs")) is not None
-    assert soup.find("a", href=reverse("n26-campaigns")) is not None
-    assert soup.find("a", href=reverse("n26-gang", args=[own.pk])) is not None
-    assert soup.find("a", href=reverse("n26-gang", args=[archived.pk])) is None
-    assert (
-        soup.find("h2", string=lambda text: text and text.strip() == "Your gangs")
-        is not None
-    )
-    assert soup.find("a", href=reverse("authoring-index")) is None
+    if edition == "n26":
+        assert soup.find("a", href=reverse("n26-gangs")) is not None
+        assert soup.find("a", href=reverse("n26-campaigns")) is not None
+        assert soup.find("a", href=reverse("n26-gang", args=[own.pk])) is not None
+        assert soup.find("a", href=reverse("n26-gang", args=[archived.pk])) is None
+        assert (
+            soup.find("h2", string=lambda text: text and text.strip() == "Your gangs")
+            is not None
+        )
+        assert soup.find("a", href=reverse("authoring-index")) is None
+    else:
+        assert soup.find("a", href=reverse("core:lists")) is not None
+        assert soup.find("a", href=reverse("n26-gangs")) is None
+        assert soup.find("a", href=reverse("n26-gang", args=[own.pk])) is None
+        assert (
+            soup.find("h2", string=lambda text: text and text.strip() == "Your gangs")
+            is None
+        )
     client.logout()
-    public = client.get(
-        reverse("user-profile", args=[player.username]), {"tab": edition}
-    )
+    public = client.get(reverse("user-profile", args=[player.username]), {"tab": tab})
     public_soup = BeautifulSoup(public.content, "html.parser")
     assert (
         public_soup.find(
