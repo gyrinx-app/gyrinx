@@ -1,0 +1,109 @@
+"""Gang sheet layout is shared, owner-edited and independent of game rules."""
+
+import json
+from uuid import uuid4
+
+import pytest
+from django.contrib.auth.models import User
+from django.urls import reverse
+
+from n26.core.card_layout import anchors
+from n26.core.operations import operation
+from n26.core.render import roster
+from n26.core.status import Status
+from n26.tests.sandbox.actions import found_gang, hire
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def cards(client, gang_type, make_profile):
+    owner = User.objects.create_user("manager")
+    client.force_login(owner)
+    gang = found_gang("Station", gang_type, owner=owner)
+    profile = make_profile("Driver", price=80)
+    one, two = [hire(gang, profile, name, paid=80) for name in ("Ash", "Beck")]
+    gang.refresh_from_db()
+    return gang, one, two
+
+
+def read(client, gang):
+    return client.get(reverse("n26-gang-sheet-data", args=[gang.pk])).json()
+
+
+def command(layout, **values):
+    return dict(
+        request_key=str(uuid4()), revision=layout["revision"], layout=json.dumps(values)
+    )
+
+
+def test_save_card_order(client, cards, endpoint_result):
+    gang, one, two = cards
+    before = read(client, gang)
+    layout = before["layout"]
+    order = [str(two.pk), str(one.pk)]
+    data = command(layout, order=order)
+    url = layout["href"]
+    assert endpoint_result(client.post(url, data))["replay"] is False
+    assert endpoint_result(client.post(url, data))["replay"] is True
+    assert client.post(url, {**data, "layout": "{}"}).status_code == 422
+    assert client.post(url, command(layout, order=[])).status_code == 409
+    after = read(client, gang)
+    assert after["figures"] == before["figures"]
+    assert [member["card"]["stored"]["id"] for member in after["members"]] == order
+    assert [m.pk for m in roster(gang)] == [one.pk, two.pk]
+    assert (
+        client.get(reverse("n26-gang", args=[gang.pk])).context["sheet"].models[0].id
+        == order[0]
+    )
+    client.force_login(User.objects.create_user("reader"))
+    shared = read(client, gang)["layout"]
+    assert shared["order"] == order
+    assert not shared["href"] and not shared["revision"]
+    assert client.post(url, data).status_code == 404
+    client.force_login(gang.owner)
+    assert client.post(url, command(after["layout"], order=[])).status_code == 200
+    assert read(client, gang)["layout"]["order"] == layout["default"]
+
+
+def test_exact_membership_and_new_arrivals(client, cards, make_profile):
+    gang, one, two = cards
+    layout = read(client, gang)["layout"]
+    url = layout["href"]
+    a, b = layout["order"]
+    for order in [[a], [a, a], [a, "foreign"], [a, {}], None, ""]:
+        assert client.post(url, command(layout, order=order)).status_code == 422
+    assert client.post(url, command(layout, order=[b, a])).status_code == 200
+    saved = read(client, gang)["layout"]
+    other = hire(gang, make_profile("Leader", price=60), "Ada", paid=60)
+    assert client.post(url, command(saved, order=[])).status_code == 409
+    assert read(client, gang)["layout"]["order"] == [b, a, str(other.pk)]
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(two, Status.DEAD)
+    sheet = read(client, gang)
+    assert sheet["layout"]["order"] == [a, str(other.pk)]
+    assert sheet["members"][-1]["card"]["stored"]["id"] == b
+
+
+def test_layout_reuses_rendered_cards(cards, make_profile, django_assert_num_queries):
+    from n26.core.card_layout import arrange_sheet
+    from n26.core.render import render_gang
+
+    gang, _, _ = cards
+    profile = make_profile("Crew", price=10)
+    for count in (2, 12):
+        sheet = render_gang(gang)
+        with django_assert_num_queries(0):
+            assert len(arrange_sheet(gang, sheet, True)["order"]) == count
+        if count == 2:
+            for n in range(10):
+                hire(gang, profile, f"Crew {n}", paid=10)
+
+
+def test_dependants_move_as_one():
+    assert anchors({"a": "", "b": "a", "c": "b", "d": "missing"}) == {
+        "a": "a",
+        "b": "a",
+        "c": "a",
+        "d": "d",
+    }

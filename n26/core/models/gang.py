@@ -96,6 +96,8 @@ class Gang(Base, Owned, Archived, Rated):
     image = models.ImageField(upload_to="gang-images/", blank=True, default="")
     #: Per-field generations for explicit editor saves, including unchanged values.
     edit_versions = models.JSONField(default=dict, db_default={}, editable=False)
+    # Presentation on the gang sheet only. Crew selection and print keep game order.
+    card_layout = models.JSONField(default=dict, db_default={}, editable=False)
 
     #: Cache for ``open_activities``; None until it runs.
     _open_activities = None
