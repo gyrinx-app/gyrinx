@@ -22,6 +22,7 @@ import {
     blockLabels,
     crossesInline,
     emptyContent,
+    hasPageContent,
     EditBlock,
     editable,
     features,
@@ -655,10 +656,7 @@ function Document({
                                 pending ||
                                 !dirty ||
                                 !title.trim() ||
-                                (creating &&
-                                    value.length === 1 &&
-                                    value[0].type === "p" &&
-                                    emptyContent(value[0]))
+                                (creating && !value.some(hasPageContent))
                             }
                             onClick={() => {
                                 if (creating) {

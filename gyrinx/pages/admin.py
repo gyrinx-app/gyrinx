@@ -102,6 +102,11 @@ class FlatPageOptionsInline(admin.StackedInline):
 
 class FlatPageAdminForm(FlatpageForm):
     def clean(self):
+        # Hold the same site locks as first publication before Django checks
+        # URL uniqueness. Admin keeps this transaction open through save_related.
+        sites = self.cleaned_data.get("sites")
+        if sites is not None and transaction.get_connection().in_atomic_block:
+            list(sites.order_by("pk").select_for_update())
         cleaned = super().clean()
         # A TinyMCE tab may still be open when Plate publishes its first revision.
         if "content" not in self.fields and any(

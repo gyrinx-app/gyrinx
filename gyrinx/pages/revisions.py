@@ -254,9 +254,8 @@ def create(page, *, user, path, audience, group_ids, title, blocks):
             "Use a path like /guides/first-game/ with lowercase letters, numbers, hyphens or underscores."
         )
     candidate = _edited(_current(page), title, blocks)
-    if not candidate.content.strip() or re.fullmatch(
-        r"(?:<p>\s*</p>)+", candidate.content
-    ):
+    body = sanitised_soup(candidate.content)
+    if not body.get_text(strip=True) and not body.find("img"):
         raise ValidationError("Add content before publishing.")
     # FlatPage has no per-site uniqueness constraint. Serialise first publishes
     # on this site so simultaneous submissions cannot claim the same path.

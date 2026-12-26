@@ -499,3 +499,64 @@ def test_invalid_groups_cannot_publish_or_fall_back_to_public(page, admin_client
         assert publish_for_groups(admin_client, ids).status_code == 400
     assert publish_for_groups(admin_client, [group.pk], "public").status_code == 400
     assert not FlatPage.objects.filter(url="/secret-guide/").exists()
+
+
+@pytest.mark.parametrize("kind,text", [("h2", ""), ("p", "\n")])
+def test_first_publish_rejects_blank_formatting(page, admin_client, kind, text):
+    data = dict(
+        title="Empty",
+        path="/empty/",
+        version="",
+        audience="public",
+        blocks=[{"id": "blank", "type": kind, "children": [{"text": text}]}],
+    )
+    response = admin_client.post(
+        reverse("flatpage-new-save"), data, content_type="application/json"
+    )
+    assert response.status_code == 400
+    assert not FlatPage.objects.filter(url="/empty/").exists()
+
+
+def test_first_publish_allows_an_image_without_text(page, admin_client):
+    data = dict(
+        title="Diagram",
+        path="/diagram/",
+        version="",
+        audience="public",
+        blocks=[
+            {
+                "id": "diagram",
+                "type": "img",
+                "src": "/diagram.gif",
+                "alt": "",
+                "children": [{"text": ""}],
+            }
+        ],
+    )
+    response = admin_client.post(
+        reverse("flatpage-new-save"), data, content_type="application/json"
+    )
+    assert response.status_code == 200
+    assert "<img" in FlatPage.objects.get(url="/diagram/").content
+
+
+def test_admin_locks_site_before_duplicate_path_check(page, site):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from gyrinx.pages.admin import FlatPageAdminForm
+
+    form = FlatPageAdminForm(
+        data={"url": page.url, "title": "Duplicate", "sites": [str(site.pk)]}
+    )
+    with CaptureQueriesContext(connection) as queries:
+        assert not form.is_valid()
+    assert form.has_error("__all__", "duplicate_url")
+    sql = [q["sql"] for q in queries]
+    duplicate_check = next(
+        i for i, query in enumerate(sql) if 'FROM "django_flatpage"' in query
+    )
+    assert any(
+        'FROM "django_site"' in query and "FOR UPDATE" in query
+        for query in sql[:duplicate_check]
+    )

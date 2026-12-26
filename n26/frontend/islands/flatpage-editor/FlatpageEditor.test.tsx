@@ -618,3 +618,21 @@ it("requires a group and warns when publishing outside the author's groups", asy
     fireEvent.change(audience, { target: { value: "public" } });
     expect(screen.queryByRole("checkbox")).toBeNull();
 });
+
+it.each([
+    ["p", "\n"],
+    ["h2", ""],
+])("keeps Publish disabled for blank %s content", (type, text) => {
+    render(
+        <FlatpageEditor
+            {...page}
+            creating
+            title=""
+            blocks={[{ type, id: "empty", children: [{ text }] }]}
+        />,
+    );
+    fireEvent.change(screen.getByLabelText("Page title"), {
+        target: { value: "Empty" },
+    });
+    expect(button("Publish…").hasAttribute("disabled")).toBe(true);
+});
