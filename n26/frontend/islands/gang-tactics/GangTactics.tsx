@@ -1,6 +1,6 @@
 import { TacticNotes } from "./TacticNotes";
 import { TacticCard, type Card as TacticCardData } from "./TacticCard";
-import { useCarouselGestures } from "./useCarouselGestures";
+import { useCarouselGestures } from "../../ui/useCarouselGestures";
 import { postForm } from "../../http/command";
 import { PrintPreview } from "./PrintPreview";
 import {

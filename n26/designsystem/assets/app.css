@@ -1747,6 +1747,61 @@ dialog:modal {
     }
 }
 
+/* Width is personal. The cards keep their type scale and the sidebar keeps
+   its own track. On narrow screens a row always fits one complete card. */
+.n26-site-container:has([data-card-width="small"]) {
+    --n26-site-width: 92rem;
+}
+
+@container sheet (width >= 38rem) {
+    [data-card-width="small"] .n26-roster-grid:has(> :nth-child(2)) {
+        grid-template-columns: repeat(
+            auto-fit,
+            minmax(min(100%, 17.5rem), 1fr)
+        );
+    }
+
+    [data-card-width="large"] .n26-roster-grid:has(> :nth-child(2)) {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+    }
+}
+
+.n26-card-row {
+    container-type: inline-size;
+    container-name: card-row;
+}
+
+.n26-card-track {
+    @apply flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain;
+    scrollbar-width: thin;
+}
+
+.n26-card-track > * {
+    @apply min-w-0 shrink-0 snap-start;
+    width: 100%;
+}
+
+@container card-row (width >= 36rem) {
+    [data-card-width="small"] .n26-card-track > * {
+        width: calc(50% - 0.5rem);
+    }
+}
+@container card-row (width >= 44rem) {
+    [data-card-width="standard"] .n26-card-track > * {
+        width: calc(50% - 0.5rem);
+    }
+}
+@container card-row (width >= 55rem) {
+    [data-card-width="small"] .n26-card-track > * {
+        width: calc((100% - 2rem) / 3);
+    }
+}
+@container card-row (width >= 57rem) {
+    [data-card-width="large"] .n26-card-track > * {
+        width: calc(50% - 0.5rem);
+    }
+}
+
 /* Two 23rem cards, the management column and both gutters fit together.
    Below that width keep the section links within reach. */
 @container sheet (width >= 68rem) {
@@ -1766,7 +1821,7 @@ dialog:modal {
         grid-template-columns: minmax(0, 1fr) max(19.5rem, 28%);
     }
 
-    .n26-sheet-layout:has(.n26-roster-grid > :only-child) {
+    .n26-sheet-layout:has(#roster > [id^="model-"]:only-child) {
         @apply grid-cols-2;
     }
 
