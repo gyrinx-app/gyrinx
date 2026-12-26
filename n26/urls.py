@@ -543,6 +543,11 @@ urlpatterns = [
     path("fighters/<str:pk>/rename/", views.rename_fighter, name="n26-rename-fighter"),
     path("fighters/<str:pk>/status/", views.mark_fighter, name="n26-mark-fighter"),
     path("fighters/<str:pk>/ransom/", views.pay_ransom, name="n26-pay-ransom"),
+    path(
+        "gangs/<str:pk>/cards/review/",
+        card_manager.card_departures,
+        name="n26-card-departures",
+    ),
     path("gangs/<str:pk>/cards/", card_manager.arrange_cards, name="n26-arrange-cards"),
     path("gangs/<str:pk>/clean-house/", views.clean_house, name="n26-clean-house"),
     path(

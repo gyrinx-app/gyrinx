@@ -549,6 +549,13 @@ def gang_sheet(request, pk, *, read=False):
         ),
     }
     props = sheet_props(request, context)
+    if yours:
+        layout = props["layout"]
+        layout["refundable"] = [
+            key
+            for key in layout["order"]
+            if not gang.credits_unlimited or key in refundable
+        ]
     if read:
         return JsonResponse(props)
     from uuid import uuid4
