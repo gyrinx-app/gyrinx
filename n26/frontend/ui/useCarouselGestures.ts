@@ -1,7 +1,7 @@
 import { useEffect, useState, type RefObject } from "react";
 
 export function useCarouselGestures(
-    ref: RefObject<HTMLUListElement | null>,
+    ref: RefObject<HTMLElement | null>,
     enabled: boolean,
 ) {
     const [dragging, setDragging] = useState(false);

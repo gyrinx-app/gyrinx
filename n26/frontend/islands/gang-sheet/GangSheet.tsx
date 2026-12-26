@@ -1,3 +1,4 @@
+import { ViewMenu, useRosterView } from "./RosterView";
 import { Roster } from "./Roster";
 import { panels as gangPanels, panelLabels } from "./cardLayout";
 import { CardManager } from "./CardManager";
@@ -17,6 +18,7 @@ import {
     Breadcrumbs,
     Button,
     ButtonGroup,
+    InlineGroup,
     ButtonLink,
     CardControlsContext,
     ColorSwatch,
@@ -187,11 +189,29 @@ function EmptyRoster({ sheet }: { sheet: Sheet }) {
     );
 }
 
-function Actions({ sheet, manage }: { sheet: Sheet; manage: () => void }) {
+function Actions({
+    sheet,
+    manage,
+    preferences,
+}: {
+    sheet: Sheet;
+    manage: () => void;
+    preferences: ReturnType<typeof useRosterView>;
+}) {
     const { links, menu } = sheet;
     return (
         <div className="n26-roster-actions">
-            {sheet.members.length > 0 && <Hire sheet={sheet} />}
+            {sheet.members.length > 0 && (
+                <InlineGroup>
+                    <Hire sheet={sheet} />
+                    {sheet.layout && sheet.members.length > 1 && (
+                        <ViewMenu
+                            {...preferences}
+                            grouped={!!sheet.layout.groups?.length}
+                        />
+                    )}
+                </InlineGroup>
+            )}
             <ButtonGroup>
                 {sheet.layout?.href && sheet.layout.order.length > 0 && (
                     <Button size="sm" onClick={manage}>
@@ -252,6 +272,7 @@ export function GangSheet({
         refreshing,
         choices,
     } = useSheet(initial, onReload);
+    const preferences = useRosterView(sheet);
     const details = useDetails(sheet, controls, actions);
     const campaign = sheet.campaign;
     const blocked = refreshing || !!details.job;
@@ -291,6 +312,7 @@ export function GangSheet({
                                 className="flex min-w-0 flex-wrap items-center justify-between gap-2"
                             >
                                 <Actions
+                                    preferences={preferences}
                                     sheet={sheet}
                                     manage={() => actions.decide("cards")}
                                 />
@@ -304,9 +326,11 @@ export function GangSheet({
                             </a>
                             <div
                                 className="n26-sheet-layout"
+                                data-card-width={preferences.view.width}
                                 ref={preservePosition}
                             >
                                 <Roster
+                                    view={preferences.view}
                                     sheet={sheet}
                                     panels={panels}
                                     actions={actions}
