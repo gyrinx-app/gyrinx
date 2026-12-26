@@ -3474,12 +3474,34 @@ class Operation:
 
         return track_progression_counter(self, fighter, counter_id)
 
+    def carry_duplicate_counter(self, retained, duplicate):
+        """Preserve a higher existing balance without awarding a second rank."""
+        from n26.core.models import CounterValue
+
+        if (
+            retained.gang_root_id != self.gang.pk
+            or duplicate.gang_root_id != self.gang.pk
+            or retained.miniature_root_id != duplicate.miniature_root_id
+            or retained.stash_root_id != duplicate.stash_root_id
+            or not retained.counter_id
+            or retained.counter_id != duplicate.counter_id
+        ):
+            raise ValueError("Counter copies must belong to the same holder.")
+        balances = dict(
+            CounterValue.objects.filter(
+                assignment_id__in=[retained.pk, duplicate.pk]
+            ).values_list("assignment_id", "value")
+        )
+        change = balances.get(duplicate.pk, 0) - balances.get(retained.pk, 0)
+        if change > 0:
+            self._record_tally(retained, change, "Duplicate counter repair")
+
     def tally(self, assignment, change, note="", **event_fields):
         """Change a counter, respecting its minimum, and journal the actual movement.
 
         ``change`` is signed. ``note`` supplies the reason for the adjustment.
         """
-        from n26.core.models import CounterValue, LedgerEvent
+        from n26.core.allowances import grant_rank_allowances
         from n26.library.standard_content import XP_COUNTER
 
         if (
@@ -3490,6 +3512,13 @@ class Operation:
             and str(assignment.miniature_root_id) in self._xp_restricted
         ):
             raise Refusal("This model cannot earn XP in this role.")
+
+        before, after = self._record_tally(assignment, change, note, **event_fields)
+        grant_rank_allowances(self, assignment, before, after)
+        return after
+
+    def _record_tally(self, assignment, change, note, **event_fields):
+        from n26.core.models import CounterValue, LedgerEvent
 
         try:
             held = CounterValue.objects.get(assignment=assignment)
@@ -3516,10 +3545,7 @@ class Operation:
             **amounts,
             **event_fields,
         )
-        from n26.core.allowances import grant_rank_allowances
-
-        grant_rank_allowances(self, assignment, before, held.value)
-        return held.value
+        return before, held.value
 
     def record_action_roll(
         self,
