@@ -166,7 +166,9 @@ def _command(view):
             return JsonResponse(view(request, page, data))
         except revisions.Conflict:
             return JsonResponse(
-                {"error": "This page has changed. Copy your edits before reloading."},
+                {
+                    "error": "The page or its audience changed. Copy your edits before reloading."
+                },
                 status=409,
             )
         except ValidationError as exc:

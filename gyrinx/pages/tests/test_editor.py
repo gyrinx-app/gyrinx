@@ -100,7 +100,7 @@ def test_open_preview_publish_and_restore(admin_client, page):
     assert conflict.status_code == 409
     assert (
         conflict.json()["error"]
-        == "This page has changed. Copy your edits before reloading."
+        == "The page or its audience changed. Copy your edits before reloading."
     )
     public = admin_client.get(page.url).content.decode()
     assert "After" in public and "flatpage-editor" not in public
@@ -559,4 +559,148 @@ def test_admin_locks_site_before_duplicate_path_check(page, site):
     assert any(
         'FROM "django_site"' in query and "FOR UPDATE" in query
         for query in sql[:duplicate_check]
+    )
+
+
+@pytest.mark.parametrize("change", ["registration", "groups", "site"])
+def test_editor_rechecks_audience_before_saving(page, admin_client, admin_user, change):
+    from django.contrib.sites.models import Site
+
+    page.registration_required = True
+    page.save()
+    rule = FlatPageVisibility.objects.create(page=page)
+    team = Group.objects.create(name="Writers")
+    admin_user.groups.add(team)
+    rule.groups.add(team)
+    original = load(page)
+    if change == "registration":
+        page.registration_required = False
+        page.save()
+    elif change == "groups":
+        rule.groups.add(Group.objects.create(name="Readers"))
+    else:
+        page.sites.add(Site.objects.create(domain="second.example"))
+    response = submit(
+        admin_client,
+        page,
+        "save",
+        version=original.version,
+        title="Changed",
+        blocks=original.blocks,
+    )
+    assert response.status_code == 409
+    assert not FlatPageRevision.objects.exists()
+
+
+@pytest.mark.parametrize("parent", ["/", "/staff-test", "/staff-test/"])
+def test_editor_checks_ancestor_audience(page, admin_client, parent):
+    page.url = parent
+    page.registration_required = True
+    page.save()
+    path = "/staff-test/deeper/child/"
+    data = dict(
+        title="Child",
+        version="",
+        path=path,
+        audience="public",
+        blocks=load(page).blocks,
+    )
+
+    def publish():
+        return admin_client.post(
+            reverse("flatpage-new-save"), data, content_type="application/json"
+        )
+
+    response = publish()
+    assert response.status_code == 400
+    assert not FlatPage.objects.filter(url=path).exists()
+    data["audience"] = "signed-in"
+    assert publish().status_code == 200
+
+
+def test_group_ancestor_limits_every_selected_group(page, admin_client, admin_user):
+    allowed = Group.objects.create(name="Editors")
+    extra = Group.objects.create(name="Readers")
+    admin_user.groups.add(allowed)
+    FlatPageVisibility.objects.create(page=page).groups.add(allowed)
+    data = dict(
+        title="Child",
+        version="",
+        path="/staff-test/other/child/",
+        audience="groups",
+        blocks=load(page).blocks,
+    )
+
+    def publish(groups):
+        return admin_client.post(
+            reverse("flatpage-new-save"),
+            dict(data, groups=groups),
+            content_type="application/json",
+        )
+
+    assert publish([allowed.pk, extra.pk]).status_code == 400
+    assert publish([allowed.pk]).status_code == 200
+
+
+def test_staff_group_publication_and_recovery(
+    page, user, client, django_assert_num_queries
+):
+    user.is_staff = True
+    user.save()
+    user.user_permissions.add(
+        *Permission.objects.filter(
+            content_type__app_label="flatpages",
+            codename__in=["change_flatpage", "add_flatpage"],
+        ),
+        Permission.objects.get(
+            content_type__app_label="pages", codename="add_flatpagevisibility"
+        ),
+    )
+    group = Group.objects.create(name="Staff readers")
+    user.groups.add(group)
+    client.force_login(user)
+    assert publish_for_groups(client, [group.pk]).status_code == 200
+    created = FlatPage.objects.get(url="/secret-guide/")
+    initial = client.get(url(created)).context["editor"]
+    edited = submit(
+        client,
+        created,
+        "save",
+        version=initial["version"],
+        title="Edited",
+        blocks=initial["blocks"],
+    ).json()
+    restored = submit(
+        client, created, "restore", version=edited["version"], revision=1
+    ).json()
+    assert restored["title"] == initial["title"]
+    rule = FlatPageVisibility.objects.get(page=created)
+    rule.groups.add(
+        *Group.objects.bulk_create([Group(name=f"Readers {i}") for i in range(30)])
+    )
+    with django_assert_num_queries(4):
+        assert load(created).version != restored["version"]
+
+
+def test_visibility_admin_locks_page_before_rule_write(page, admin_client):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    group = Group.objects.create(name="Authors")
+    with CaptureQueriesContext(connection) as queries:
+        response = admin_client.post(
+            reverse("admin:pages_flatpagevisibility_add"),
+            {"page": page.pk, "groups": [group.pk]},
+        )
+    assert response.status_code == 302
+    assert FlatPageVisibility.objects.filter(page=page, groups=group).exists()
+    statements = [query["sql"] for query in queries]
+    insert = next(
+        i
+        for i, sql in enumerate(statements)
+        if 'INSERT INTO "pages_flatpagevisibility"' in sql
+    )
+    assert any(
+        'FROM "django_flatpage"' in sql and "FOR UPDATE" in sql
+        for sql in statements[:insert]
     )

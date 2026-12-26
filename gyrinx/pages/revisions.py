@@ -37,7 +37,19 @@ class Document:
 def _version(page, number):
     # Include the revision number so restoring an earlier body also invalidates tabs.
     data = [page.pk, page.url, page.title, page.content, page.template_name, number]
-    return hashlib.sha256(json.dumps(data).encode()).hexdigest()
+    if page.pk:
+        data.extend(
+            [
+                page.registration_required,
+                list(page.sites.order_by("pk").values_list("pk", flat=True)),
+                list(
+                    FlatPageVisibility.objects.filter(page=page)
+                    .order_by("pk", "groups__pk")
+                    .values_list("pk", "groups__pk")
+                ),
+            ]
+        )
+    return hashlib.sha256(json.dumps(data, default=str).encode()).hexdigest()
 
 
 def _check_schema(revision):
@@ -243,6 +255,33 @@ def _publication_groups(user, audience, group_ids):
     return groups
 
 
+def _check_ancestors(site, path, audience, groups):
+    # Use the submitted path even when the editor cannot see a parent in Pages.
+    prefixes = {"/"}
+    for i, char in enumerate(path[:-1]):
+        if i and char == "/":
+            prefixes.update((path[:i], path[: i + 1]))
+    parents = FlatPage.objects.filter(sites=site, url__in=prefixes).values_list(
+        "pk",
+        "registration_required",
+        "flatpagevisibility__pk",
+        "flatpagevisibility__groups__pk",
+    )
+    allowed = {}
+    for pk, signed_in, rule, group in parents:
+        if signed_in and audience == "public":
+            raise ValidationError(
+                "A parent page requires sign-in. Choose signed-in users or selected groups, or change the path."
+            )
+        if rule is not None:
+            allowed.setdefault(pk, set()).add(group)
+    selected = {group.pk for group in groups}
+    if any(not selected or not selected <= readers for readers in allowed.values()):
+        raise ValidationError(
+            "A parent page limits access to groups. Choose groups that can read the parent page or change the path."
+        )
+
+
 @transaction.atomic
 def create(page, *, user, path, audience, group_ids, title, blocks):
     if (
@@ -266,6 +305,7 @@ def create(page, *, user, path, audience, group_ids, title, blocks):
     ):
         raise ValidationError("This path is already in use. Choose another path.")
     groups = _publication_groups(user, audience, group_ids)
+    _check_ancestors(site, path, audience, groups)
     page.url = path
     page.registration_required = audience != "public"
     _apply(page, candidate).save(force_insert=True)

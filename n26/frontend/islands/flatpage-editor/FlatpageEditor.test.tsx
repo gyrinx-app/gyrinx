@@ -332,9 +332,17 @@ it("identifies the current page by its edit URL even with identical public paths
             {...page}
             pages={[
                 { href: "/29/edit/", label: "Other", description: page.url },
-                { href: "/28/edit/", label: page.title, description: page.url },
+                {
+                    href: "/28/edit/",
+                    label: page.title,
+                    description: page.url,
+                    access: "Signed in",
+                },
             ]}
         />,
+    );
+    expect(screen.getByLabelText("Page audience").textContent).toBe(
+        "Signed in",
     );
     fireEvent.click(button("Switch page"));
     const current = await screen.findByRole("menuitem", { current: "page" });

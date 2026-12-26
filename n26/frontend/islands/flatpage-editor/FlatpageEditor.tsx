@@ -50,7 +50,7 @@ type Page = {
 export type EditorProps = Page & {
     creating?: boolean;
     groups?: { id: number; name: string; member: boolean }[];
-    pages?: QuickSwitcherProps["items"];
+    pages?: (QuickSwitcherProps["items"][number] & { access?: string })[];
     url: string;
     csrfToken: string;
     endpoints: Record<
@@ -140,6 +140,7 @@ function Document({
     toggle: (value: boolean) => void;
     update: (page: Page) => void;
 }) {
+    const access = pages.find((item) => item.href === endpoints.edit)?.access;
     const [title, setTitle] = useState(initialTitle);
     const [publishing, publish] = useState(false);
     const [path, changePath] = useState<string>();
@@ -253,7 +254,7 @@ function Document({
             if (!response.ok) {
                 fail(
                     response.status === 409
-                        ? "This page has changed. Your edits are still here. Open the live page to compare before reloading."
+                        ? "This page has changed. Copy your edits, then reload and check who can read the page."
                         : data.error || "Check your changes and try again.",
                 );
                 return;
@@ -581,6 +582,14 @@ function Document({
                         disabled={pending}
                         empty="No matching pages"
                     />
+                    {access && (
+                        <span
+                            className="fp-meta whitespace-nowrap"
+                            aria-label="Page audience"
+                        >
+                            {access}
+                        </span>
+                    )}
                     <span className="fp-meta fp-hint">
                         Type <kbd>/</kbd> to insert a block
                     </span>
