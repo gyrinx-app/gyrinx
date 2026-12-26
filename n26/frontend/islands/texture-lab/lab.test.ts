@@ -20,6 +20,7 @@ import {
     type Lab,
 } from "./lab";
 import { toCode } from "./settings";
+import { starterLab } from "./starter";
 
 const texture = (lab: Lab, changes: Partial<typeof plain>) =>
     edit(lab, "texture", {
@@ -158,4 +159,12 @@ it("copies only what differs from the plain recipe", () => {
         fibres: 0.45,
         scale: 34,
     });
+});
+
+it("starts from the presets in the link they were agreed in", () => {
+    const link =
+        "lab2-3-Wren-002s2s2v002t2s2v002v00002s00-2s-r2v-0-r2s-0-r2s-2s10620430h40h51e71o901a1eb0uc1yd01-4-1-1-Louis-001t11o30d52360u80k919d0fg19m03-Haz7aardz201z20z28Bluez29-030a50k70p80a90kb0ae2sf08m01-Haz7aardz201z20z28Randomz29-030a50k70p80a90kb0ae2sf08l04m01-Louisz202-003c11y30d51e60u80k90ud0fm03-Minorz20Burn-e203404508-Hatchz201-2s10620430h40h51e71o901a1eb0uc1yd01";
+    const { presets, library, edgeOn } = fromLink(link)!;
+    expect(starterLab).toMatchObject({ presets, library, edgeOn });
+    expect(fromLink(toLink(starterLab))).toEqual(starterLab);
 });

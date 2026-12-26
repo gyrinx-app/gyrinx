@@ -12,15 +12,9 @@ import {
 import { useCopy } from "./controls";
 import { EdgeTab } from "./EdgeTab";
 import { FrameTab } from "./FrameTab";
-import {
-    fromLink,
-    mergePresets,
-    newLab,
-    toLink,
-    type Lab,
-    type Tab,
-} from "./lab";
+import { fromLink, mergePresets, toLink, type Lab, type Tab } from "./lab";
 import { LibraryTab } from "./LibraryTab";
+import { starterLab } from "./starter";
 import { TextureTab } from "./TextureTab";
 
 export type TextureLabProps = {
@@ -54,7 +48,7 @@ function openLab(link = window.location.hash): Lab {
     const linked = fromLink(link);
     return linked && mine
         ? mergePresets(linked, mine)
-        : (linked ?? mine ?? newLab);
+        : (linked ?? mine ?? starterLab);
 }
 
 export function TextureLab({ fighters, address }: TextureLabProps) {

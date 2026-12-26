@@ -4,7 +4,7 @@ import { fromLink, newLab, toLink } from "./lab";
 import { TextureLab } from "./TextureLab";
 
 beforeEach(() => {
-    window.history.replaceState(null, "", "/");
+    window.history.replaceState(null, "", `/#${toLink(newLab)}`);
     localStorage.clear();
     vi.stubGlobal(
         "ResizeObserver",
@@ -120,4 +120,12 @@ it("opens a link pasted into the field", () => {
         target: { value: `https://example.com/lab#${pasted}` },
     });
     expect(screen.getByLabelText<HTMLInputElement>("Seed").value).toBe("Nyx");
+});
+
+it("opens with the agreed presets when there is no link", () => {
+    window.history.replaceState(null, "", "/");
+    render(<TextureLab fighters={[]} />);
+    expect(choice("Card header texture").value).toBe("Hazard 1 (Blue)");
+    tab("Textures");
+    screen.getByRole("button", { name: "Louis 2" });
 });

@@ -11,6 +11,11 @@ Staff can try every setting in the Texture lab at `/n26/design/textures/`.
 - **Copy link** shares everything on the page, including your presets. Opening a
   link adds its presets to yours.
 
+The lab opens with the presets in
+`n26/frontend/islands/texture-lab/starter.ts`. A link, or anything already saved
+in your browser, opens instead. **Copy link** and paste to move presets between
+browsers.
+
 Presets live in the browser and in links, not in the database. To use one in the
 app, choose **Copy recipe** and add it to the code. In code, a recipe holds both
 the texture and its edges, so join the two copied recipes.
