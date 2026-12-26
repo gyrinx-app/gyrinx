@@ -818,6 +818,40 @@ it("shows a group's colour on its label even without an outline", () => {
     ).toContain("--color-teal-500");
 });
 
+it("keeps arrangement available for a selection with a protected fighter", async () => {
+    const user = userEvent.setup();
+    const initial = sheet(
+        people("active", ""),
+        people("active", "", "ash", "Ash"),
+    );
+    initial.layout = {
+        order: ["vex", "ash"],
+        default: ["vex", "ash"],
+        roots: { vex: "vex", ash: "ash" },
+        custom: false,
+        revision: "r",
+        href: "/arrange/",
+        previewHref: "/review/",
+        refundable: ["vex"],
+        protected: ["ash"],
+    };
+    render(<GangSheet initial={initial} />);
+    await openManager(user);
+    for (const name of ["Vex", "Ash"]) {
+        await user.click(screen.getByRole("checkbox", { name }));
+    }
+    await user.click(dialogButton("More card actions"));
+    expect(
+        screen.getByRole("menuitem", { name: "Hide selected" }),
+    ).toBeTruthy();
+    expect(
+        screen.queryByRole("menuitem", { name: "Refund selected" }),
+    ).toBeNull();
+    expect(
+        screen.queryByRole("menuitem", { name: "Delete selected" }),
+    ).toBeNull();
+});
+
 it.each([false, true])(
     "reviews staged removals and chosen equipment with interrupted save %s",
     async (interrupted) => {

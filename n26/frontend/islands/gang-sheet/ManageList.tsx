@@ -195,6 +195,10 @@ export function ManageList({
     const items = blocks(draft);
     const all = (ids: string[]) => ids.every((id) => selected.includes(id));
     const chosen = order.filter((id) => selected.includes(id));
+    const canRemove =
+        chosen.length > 0 &&
+        layout.previewHref &&
+        chosen.every((id) => !layout.protected?.includes(id));
     const affected = groups.filter((g) =>
         g.ids.some((id) => selected.includes(id)),
     );
@@ -511,7 +515,7 @@ export function ManageList({
                             layout={layout}
                             change={change}
                         />
-                        {chosen.length > 0 && layout.previewHref && (
+                        {canRemove && (
                             <>
                                 <MenuSeparator />
                                 {chosen.every((id) =>

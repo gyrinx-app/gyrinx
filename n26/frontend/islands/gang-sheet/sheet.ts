@@ -113,6 +113,7 @@ export type Layout = Partial<import("./cardLayout").Arrangement> & {
     groupVersion?: number;
     previewHref?: string;
     refundable?: string[];
+    protected?: string[];
     href: string;
     revision: string;
     custom: boolean;
