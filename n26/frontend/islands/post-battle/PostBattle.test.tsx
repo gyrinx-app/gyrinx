@@ -927,3 +927,116 @@ test("a report applied in another tab offers its receipt and keeps local entries
     await act(async () => vi.advanceTimersByTime(5000));
     expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+const gangActions = {
+    askResult: true,
+    resultLocked: false,
+    askEnemy: false,
+    fields: {
+        result: "won",
+        "levy-mode": "",
+        "levy-1": "",
+        "levy-proof": "",
+        "other-rule": "",
+        "other-note": "",
+        "other-count": "1",
+        "other-sides": "6",
+        "other-mode": "",
+        "other-1": "",
+        "other-2": "",
+    },
+    items: [
+        {
+            id: "levy",
+            name: "Harbour levy",
+            active: true,
+            optional: false,
+            targets: [],
+            count: 1,
+            sides: 3,
+            error: "",
+            summary: "",
+        },
+    ],
+    otherSummary: "",
+    otherError: "",
+};
+
+test("battle rolls use the keyed draft command and keep generated faces for review", async () => {
+    const fetch = vi.fn().mockResolvedValue(
+        response({
+            ...saved(2),
+            gangActions: {
+                ...gangActions,
+                fields: {
+                    ...gangActions.fields,
+                    "levy-mode": "roll",
+                    "levy-1": "3",
+                    "levy-proof": "signed",
+                },
+                items: [
+                    {
+                        ...gangActions.items[0],
+                        summary: "Gyrinx · 3 · −8¢ paid of 15¢ due",
+                    },
+                ],
+            },
+        }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    render(<PostBattle {...page} gangActions={gangActions} />);
+    fireEvent.click(screen.getByRole("button", { name: "Roll D3 in Gyrinx" }));
+    await screen.findByText("Gyrinx · 3 · −8¢ paid of 15¢ due");
+    expect(bodyAt(fetch).get("intent")).toBe("report-roll:levy");
+    expect(bodyAt(fetch).get("action-result")).toBe("won");
+    expect(bodyAt(fetch).getAll("action_field")).toContain("levy-mode");
+    expect(bodyAt(fetch).get("command_key")).toBeTruthy();
+});
+
+test("tabletop results preserve both faces and a ruling independently of an authored action", async () => {
+    const fetch = vi.fn().mockResolvedValue(response(saved(2)));
+    vi.stubGlobal("fetch", fetch);
+    render(
+        <PostBattle
+            {...page}
+            gangActions={{ ...gangActions, resultLocked: true }}
+        />,
+    );
+    expect(screen.getByLabelText("Battle result")).toHaveProperty(
+        "disabled",
+        true,
+    );
+    fireEvent.click(
+        within(screen.getByRole("region", { name: "Harbour levy" })).getByRole(
+            "button",
+            { name: "Record my roll" },
+        ),
+    );
+    fireEvent.change(screen.getByLabelText("D3"), { target: { value: "2" } });
+    fireEvent.click(screen.getByText("Other roll or result"));
+    fireEvent.change(screen.getByLabelText("Rule name"), {
+        target: { value: "Flooded vault" },
+    });
+    fireEvent.change(screen.getByLabelText("Number of dice"), {
+        target: { value: "2" },
+    });
+    fireEvent.change(screen.getByLabelText("Sides per die"), {
+        target: { value: "8" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Record my roll" }));
+    fireEvent.change(screen.getByLabelText("D8 · Die 1"), {
+        target: { value: "7" },
+    });
+    fireEvent.change(screen.getByLabelText("D8 · Die 2"), {
+        target: { value: "4" },
+    });
+    fireEvent.change(screen.getByLabelText("Result or ruling"), {
+        target: { value: "Take the highest." },
+    });
+    await waitFor(() => expect(fetch).toHaveBeenCalled(), { timeout: 2000 });
+    expect(bodyAt(fetch).get("action-levy-1")).toBe("2");
+    expect(bodyAt(fetch).get("action-other-rule")).toBe("Flooded vault");
+    expect(bodyAt(fetch).get("action-other-1")).toBe("7");
+    expect(bodyAt(fetch).get("action-other-2")).toBe("4");
+    expect(bodyAt(fetch).get("action-other-note")).toBe("Take the highest.");
+});

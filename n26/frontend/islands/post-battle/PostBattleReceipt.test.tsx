@@ -139,3 +139,30 @@ test("a draft offers continue, and a closed report has no correction control", (
         screen.queryByRole("link", { name: "Continue correction" }),
     ).toBeNull();
 });
+
+test("receipt shows the frozen gross earnings, capped payment and recorded ruling", () => {
+    render(
+        <PostBattleReceipt
+            {...props}
+            mission={{
+                ...props.mission,
+                actions: [
+                    { id: "gross", label: "Battle earnings", value: "+8¢" },
+                    {
+                        id: "levy",
+                        label: "Harbour levy",
+                        value: "Gyrinx · 3 · −8¢ paid of 15¢ due",
+                    },
+                    {
+                        id: "other",
+                        label: "Flooded vault",
+                        value: "Recorded · 7 + 4 · Take the highest.",
+                    },
+                ],
+            }}
+        />,
+    );
+    expect(screen.getByText("Battle earnings")).toBeTruthy();
+    expect(screen.getByText(/−8¢ paid of 15¢ due/)).toBeTruthy();
+    expect(screen.getByText(/Take the highest/)).toBeTruthy();
+});

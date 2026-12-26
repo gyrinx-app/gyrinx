@@ -66,6 +66,7 @@ export type PostBattleReceiptProps = {
         balanceText: string;
         reason: string;
         creditLines: { reason: string; amountText: string }[];
+        actions?: { id: string; label: string; value: string }[];
         gangCounters: { name: string; before: number; after: number }[];
     };
     stake: {
@@ -348,6 +349,31 @@ export function PostBattleReceipt(
                         </div>
                     </>
                 )}
+                {mission.actions?.length ? (
+                    <Stack spacing="tight">
+                        <SectionHeading
+                            level={3}
+                            variant="compact"
+                            className="mt-4"
+                        >
+                            Battle results
+                        </SectionHeading>
+                        {mission.actions.map((action) => (
+                            <Text
+                                key={action.id}
+                                as="p"
+                                variant="small"
+                                className="wrap-anywhere whitespace-pre-wrap"
+                            >
+                                <Text as="span" variant="strong">
+                                    {action.label}
+                                </Text>
+                                {" · "}
+                                {action.value}
+                            </Text>
+                        ))}
+                    </Stack>
+                ) : null}
                 {props.stake && (
                     <div className="mt-4">
                         <Stack spacing="tight" data-battle-stake>

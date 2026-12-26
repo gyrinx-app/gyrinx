@@ -71,6 +71,25 @@ export type ReportModel = {
     >;
 };
 export type ReportDisplay = {
+    gangActions?: {
+        fields: Record<string, string>;
+        askResult: boolean;
+        askEnemy: boolean;
+        resultLocked: boolean;
+        otherError: string;
+        otherSummary: string;
+        items: {
+            id: string;
+            name: string;
+            active: boolean;
+            optional: boolean;
+            targets: { label: string; value: string }[];
+            count: number;
+            sides: number;
+            error: string;
+            summary: string;
+        }[];
+    } | null;
     reportId: string;
     title: string;
     lead: string;
@@ -141,6 +160,12 @@ export type PostBattleProps = ReportDisplay & {
 
 export function fields(display: ReportDisplay): URLSearchParams {
     const body = new URLSearchParams();
+    for (const [key, value] of Object.entries(
+        display.gangActions?.fields ?? {},
+    )) {
+        body.append("action_field", key);
+        body.set(`action-${key}`, value);
+    }
     for (const line of display.mission.creditLines) {
         body.append("credit_line", line.id);
         body.set(`credit-${line.id}-amount`, line.amount);

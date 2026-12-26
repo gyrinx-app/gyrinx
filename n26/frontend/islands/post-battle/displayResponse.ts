@@ -131,6 +131,23 @@ const display = record({
         ),
     ),
     models: list(model),
+    gangActions: (value) =>
+        value == null ||
+        record({
+            fields: (fields) =>
+                record({})(fields) &&
+                Object.values(fields as object).every(text),
+            ...booleans("askResult", "askEnemy", "resultLocked"),
+            ...strings("otherError", "otherSummary"),
+            items: list(
+                record({
+                    ...strings("id", "name", "summary", "error"),
+                    ...numbers("count", "sides"),
+                    ...booleans("active", "optional"),
+                    targets: list(option),
+                }),
+            ),
+        })(value),
     mission: record({
         creditLines: list(
             record({
@@ -180,6 +197,9 @@ const receipt = record({
     mission: record({
         ...strings("totalText", "changeText", "balanceText", "reason"),
         creditLines: list(record(strings("reason", "amountText"))),
+        actions: (value) =>
+            value === undefined ||
+            list(record(strings("id", "label", "value")))(value),
         gangCounters: list(counterLine),
     }),
     stake: (value) =>
