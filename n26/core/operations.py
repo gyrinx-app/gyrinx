@@ -55,6 +55,7 @@ from n26.library.models import (
     DefaultAssignmentSet,
     GangType,
     OffersChoice,
+    Pickable,
     Profile,
     Slot,
     Weapon,
@@ -70,6 +71,52 @@ from n26.errors import UserFacingError
 
 #: Minimum proceeds for a sale with a non-negative rating.
 MINIMUM_PROCEEDS = 5
+
+
+@dataclass(frozen=True)
+class HireRole:
+    """A choice fixed by the recruitment source for this membership."""
+
+    slot: Slot
+    pick: Pickable
+
+    def resolve(self, actor):
+        from n26.library.staged import sees_staged
+
+        # Ordinary choices permit off-list picks. A source must name a
+        # specific, non-dismissible role from the configured list.
+        include_staged = sees_staged(actor)
+        slots = Slot.objects.select_related("picklist").filter(
+            pk=self.slot.pk,
+            archived=False,
+            pack__archived=False,
+            picklist__archived=False,
+            picklist__pack__archived=False,
+            hidden=True,
+            allow_dismissal=False,
+            follows_status=False,
+            mode=Slot.Mode.STANDARD,
+            assigned_to=Slot.WillBeAssignedTo.BEARER,
+            min_picks=1,
+            max_picks=1,
+        )
+        if not include_staged:
+            slots = slots.filter(staged=False, picklist__staged=False)
+        slot = slots.first()
+        if slot is None or slot.picklist.slot_type_id != slot.slot_type_id:
+            raise ValueError("Invalid recruitment role.")
+        member = (
+            slot.picklist.available_members(include_staged=include_staged)
+            .filter(
+                pickable_id=self.pick.pk,
+                pickable__slot_type_id=slot.slot_type_id,
+                pickable__record_only=False,
+            )
+            .first()
+        )
+        if member is None:
+            raise ValueError("Invalid recruitment role.")
+        return HireRole(slot, member.pickable)
 
 
 @dataclass(frozen=True)
@@ -2282,6 +2329,7 @@ class Operation:
             | tuple[DefaultAssignmentSet, ...]
             | None
         ) = None,
+        role: HireRole | None = None,
         **kwargs,
     ) -> Miniature:
         """Hire a model: a gang-hosted assignment naming a profile.
@@ -2300,6 +2348,8 @@ class Operation:
         into the membership's line — the items themselves are free, the
         package carries the money.
         """
+        if role is not None:
+            role = role.resolve(self.actor)
         taken = (
             profile.resolve_selection(option)
             if hasattr(profile, "resolve_selection")
@@ -2325,6 +2375,11 @@ class Operation:
         self.touched(miniature)
         self._record_options(membership, taken)
         self.reconcile_defaults(membership)
+        if role is not None:
+            # Keep the role on this hire even if the same profile is also
+            # available for ordinary recruitment.
+            anchor = self.assign(role.slot, miniature=miniature, caused_by=membership)
+            self.choose(anchor, role.pick, slot=role.slot, rating=0)
         from n26.core.allowances import grant_recruitment_allowances
 
         grant_recruitment_allowances(self, miniature)
