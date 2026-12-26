@@ -69,6 +69,7 @@ describe("RatingTooltip", () => {
         const trigger = setup();
         expect(trigger.textContent).toBe("170¢");
         expect(trigger.className).toContain("focus-ring");
+        expect(trigger.className).toContain("cursor-help");
         expect(trigger.firstElementChild!.className).toContain(
             "decoration-dashed",
         );

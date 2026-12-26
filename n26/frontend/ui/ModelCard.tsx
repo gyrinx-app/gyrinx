@@ -432,7 +432,7 @@ export function ModelCard({
                                 >
                                     <button
                                         type="button"
-                                        className="focus-ring"
+                                        className="cursor-help focus-ring"
                                     >
                                         {card.rating}¢
                                     </button>

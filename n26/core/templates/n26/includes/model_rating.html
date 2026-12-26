@@ -4,16 +4,16 @@
       {% if rating_oob %}hx-swap-oob="true"{% endif %}>
     {% if mode == "edit" and rating_href and rating_breakdown %}
         {% react_host "rating-tooltip" rating_breakdown class="inline-flex" %}
-            <span class="underline decoration-dashed underline-offset-4">{{ rating }}¢<span class="sr-only"> rating breakdown</span></span>
+            <span class="cursor-help underline decoration-dashed underline-offset-4">{{ rating }}¢<span class="sr-only"> rating breakdown</span></span>
         {% endreact_host %}
     {% elif rating_override %}
         {% react_host "rating-tooltip" rating_override class="inline-flex" %}
-            <span class="underline decoration-dashed underline-offset-4"
+            <span class="cursor-help underline decoration-dashed underline-offset-4"
                   title="Base rating overridden to {{ rating_override.baseRating }}¢. Base rating without an override: {{ rating_override.defaultBaseRating }}¢.">{{ rating }}¢</span>
         {% endreact_host %}
     {% else %}
         <c-ui.tooltip size="sm">
-            <span>{{ rating }}¢<span class="sr-only"> rating, including weapons and wargear</span></span>
+            <span class="cursor-help">{{ rating }}¢<span class="sr-only"> rating, including weapons and wargear</span></span>
             <c-slot name="content">
                 Rating, including weapons and wargear
             </c-slot>
