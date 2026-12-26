@@ -115,7 +115,12 @@ from n26.library.models.modifier import (
     TargetsWeapons,
 )
 from n26.library.models.pack import ContentPack, default_pack_id, get_default_pack
-from n26.library.models.profile import Profile, ProfileType
+from n26.library.models.profile import (
+    FighterGroup,
+    FighterGroupLine,
+    Profile,
+    ProfileType,
+)
 from n26.library.models.scenario import ScenarioEntry, ScenarioTable
 from n26.library.models.slots import (
     Dice,
@@ -245,6 +250,8 @@ __all__ = [
     "PicklistMember",
     "RollSelects",
     "Power",
+    "FighterGroup",
+    "FighterGroupLine",
     "Profile",
     "ProfileType",
     "Slot",

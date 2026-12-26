@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models.functions import Lower
 
@@ -160,3 +161,75 @@ class Profile(Content, Assignable, Optioned):
     def stats(self):
         """``{field_name: formatted value}``, or ``{}`` if none is defined."""
         return self.statline.as_dict() if self.has_statline else {}
+
+
+class FighterGroup(Content):
+    """Recruit several fighters together. Add profiles before putting the group live."""
+
+    family = Family.GANG
+    name = models.CharField(max_length=200)
+
+    class Meta:
+        ordering = ["name", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                "pack", Lower("name"), name="fighter_group_name_per_pack"
+            ),
+        ]
+
+    def check_complete(self):
+        """A missing profile must never silently reduce the group."""
+        if self.archived or self.pack.archived:
+            raise ValidationError("This group is archived.")
+        roster = list(
+            FighterGroupLine.objects.filter(group=self, archived=False).select_related(
+                "profile__pack", "pack"
+            )
+        )
+        if not roster:
+            raise ValidationError("Add a fighter before putting the group live.")
+        for line in roster:
+            if (
+                line.staged
+                or line.pack.archived
+                or line.profile.archived
+                or line.profile.pack.archived
+                or line.profile.staged
+            ):
+                raise ValidationError(
+                    f"Choose a live profile for {line.profile} or remove it from the group."
+                )
+
+    def __str__(self):
+        return self.name
+
+
+class FighterGroupLine(Content):
+    """Each copy chooses its own starting equipment from this profile."""
+
+    group = models.ForeignKey(
+        FighterGroup, on_delete=models.CASCADE, related_name="lines"
+    )
+    profile = models.ForeignKey(
+        Profile, on_delete=models.PROTECT, related_name="group_lines"
+    )
+    position = models.PositiveIntegerField(
+        default=0, help_text="Lower numbers appear first."
+    )
+    quantity = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MinValueValidator(1)],
+        help_text="How many fighters use this profile.",
+    )
+
+    class Meta:
+        ordering = ["position", "pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(quantity__gte=1),
+                name="fighter_group_positive_quantity",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.quantity} × {self.profile}"

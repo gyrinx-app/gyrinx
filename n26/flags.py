@@ -8,6 +8,7 @@ __all__ = [
     "BUILT_IN_PROPAGATION",
     "CYCLE_TRACKING",
     "HIRE_POLICIES",
+    "FIGHTER_GROUPS",
     "GANG_TACTICS_TEXT",
     "TACTICS_NOTES",
     "POST_CYCLE_SEQUENCE",
@@ -31,6 +32,7 @@ CYCLE_TRACKING = "campaign-cycles"
 
 # Enable policy writes only once rollback revisions know the two protected relations.
 HIRE_POLICIES = "hire-policies"
+FIGHTER_GROUPS = "fighter-groups"
 
 POST_CYCLE_SEQUENCE = "post-cycle-sequence"
 
@@ -38,6 +40,7 @@ TACTICS_NOTES = "tactics-notes"
 GANG_TACTICS_TEXT = "gang-tactics-text"
 
 register_flags(
+    FIGHTER_GROUPS,
     HIRE_POLICIES,
     BUILT_IN_PROPAGATION,
     STAGED_CONTENT,

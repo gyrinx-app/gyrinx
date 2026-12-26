@@ -83,6 +83,7 @@ LEAF_KINDS = {
     "counter-change": "counter_change",
     "remove-picks": "remove_picks",
     "recruitment-allowance-rule": "recruitment_allowance_rule",
+    "fighter-group": "create_fighter_group",
     "hire-policy": "hire_policy",
     "rank-allowance-rule": "rank_allowance_rule",
     "battle-allowance-rule": "battle_allowance_rule",
@@ -328,6 +329,18 @@ def _describe_asset(asset):
     else:
         notes.append(f"{count} modifier" if count == 1 else f"{count} modifiers")
     return _label_for(asset), notes
+
+
+def _describe_group_line(line):
+    names = [option.name for option in line.profile.options.all()]
+    notes = []
+    if line.profile.archived or line.profile.pack.archived:
+        notes.append("Profile archived")
+    elif line.profile.staged:
+        notes.append("Profile staged")
+    if names:
+        notes.append("Starting options for each fighter include " + ", ".join(names))
+    return str(line), notes
 
 
 def _describe_picklist_member(member):
@@ -667,6 +680,28 @@ DETAIL_KINDS = {
         "removes": "authoring-asset-table-entry-remove",
         "add_title": "Add an entry",
         "submit_label": "Add entry",
+    },
+    "fighter-group": {
+        "verb": "add_fighter_group_line",
+        "parts": "lines",
+        "statline": False,
+        "editable": True,
+        "describe": _describe_group_line,
+        "parts_hint": lambda parts: (
+            parts.filter(archived=False)
+            .select_related("profile__pack")
+            .prefetch_related("profile__options")
+        ),
+        "opens": lambda line: reverse(
+            "authoring-detail", args=["profile", line.profile_id]
+        ),
+        "parts_label": "fighters",
+        "part_name": "fighter",
+        "add_title": "Add fighters",
+        "submit_label": "Add fighters",
+        "parts_description": "Set the quantity for each profile. Players choose starting equipment separately for each fighter.",
+        "nothing_yet": "Add a profile to start this group.",
+        "removes": "authoring-fighter-group-line-remove",
     },
     "picklist": {
         "verb": "add_picklist_member",
@@ -1509,10 +1544,12 @@ def _listed_beneath(kind, model):
 def index(request):
     """The menu, grouped by family — the plumbing, the model's own
     qualities, the kit, the gang-scale picks."""
-    from n26.flags import HIRE_POLICIES, switched_on
+    from n26.flags import FIGHTER_GROUPS, HIRE_POLICIES, switched_on
 
     grouped = {family: [] for family in Family}
     for kind, verb_name in LEAF_KINDS.items():
+        if kind == "fighter-group" and not switched_on(FIGHTER_GROUPS):
+            continue
         if kind == "hire-policy" and not switched_on(HIRE_POLICIES):
             continue
         if kind in RETIRED_KINDS or kind in NESTED_KINDS:
@@ -1880,6 +1917,11 @@ def _selected(rows, pks):
 @staff_member_required
 def create(request, kind):
     """The form that makes one more of a leaf kind, on its own page."""
+    if kind == "fighter-group":
+        from n26.flags import FIGHTER_GROUPS, switched_on
+
+        if not switched_on(FIGHTER_GROUPS):
+            raise Http404
     if kind == "hire-policy":
         from n26.flags import HIRE_POLICIES, switched_on
 
@@ -1901,7 +1943,7 @@ def create(request, kind):
     suggestion_class = suggestion_form_for(model)
     # Only kinds a player is offered somewhere can be held back; for the
     # rest the switch would promise a difference nothing would show.
-    holds = stageable(model)
+    holds = stageable(model) and kind != "fighter-group"
 
     if request.method == "POST":
         form = form_class(request.POST, request.FILES)
@@ -1918,14 +1960,16 @@ def create(request, kind):
         ):
             from n26.library import authoring
 
-            staged = held is not None and held.cleaned_data["staged"]
+            staged = kind == "fighter-group" or (
+                held is not None and held.cleaned_data["staged"]
+            )
             try:
                 with transaction.atomic():
                     created = form.compile()
                     if suggestions is not None:
                         suggestions.apply(created)
                     # Stage new content inside the creation transaction to avoid temporary live visibility.
-                    if staged:
+                    if staged and not created.staged:
                         authoring.stage(created)
             except ValidationError as refused:
                 # A verb that turns something away in words is turning
@@ -2255,6 +2299,11 @@ def detail(request, kind, pk):
     own_view = DETAIL_VIEWS.get(kind)
     if own_view is not None:
         return own_view(request, pk)
+    if kind == "fighter-group":
+        from n26.flags import FIGHTER_GROUPS, switched_on
+
+        if not switched_on(FIGHTER_GROUPS):
+            raise Http404
     spec = _spec_for(kind)
     model = _model_for(spec)
     thing = get_object_or_404(model, pk=pk)
@@ -2575,9 +2624,10 @@ def _edit_part(request, kind, thing, sections):
     if section is None:
         raise Http404("Nothing on this page is edited in place")
     part_spec = specs()[section["verb"]]
-    part = get_object_or_404(
-        getattr(thing, section["parts"]).all(), pk=request.POST.get("part", "")
-    )
+    rows = getattr(thing, section["parts"]).all()
+    if kind == "fighter-group":
+        rows = rows.filter(archived=False)
+    part = get_object_or_404(rows, pk=request.POST.get("part", ""))
     form = generate_form(part_spec).opened_on(
         part, request.POST, request.FILES, prefix=f"part-{part.pk}"
     )
@@ -2739,7 +2789,11 @@ def _staging_action(request, thing, act, back):
             request, f"Staged {thing}. Players do not see it until you put it live."
         )
     else:
-        authoring.put_live(thing)
+        try:
+            authoring.put_live(thing)
+        except ValidationError as error:
+            messages.error(request, " ".join(error.messages))
+            return redirect(back)
         messages.success(request, f"{thing} is live.")
     return redirect(back)
 
@@ -4776,6 +4830,35 @@ def collection_page(request, pk):
                 "headings."
             ),
         },
+    )
+
+
+@staff_member_required
+def fighter_group_line_remove(request, pk):
+    from n26.flags import FIGHTER_GROUPS, switched_on
+    from n26.library import authoring
+    from n26.library.models import FighterGroupLine
+
+    if not switched_on(FIGHTER_GROUPS):
+        raise Http404
+    line = get_object_or_404(
+        FighterGroupLine.objects.select_related("group", "profile"),
+        pk=pk,
+        archived=False,
+    )
+    back = reverse("authoring-detail", args=["fighter-group", line.group.pk])
+    if request.method == "POST":
+        try:
+            authoring.remove_fighter_group_line(line)
+        except ValidationError as error:
+            messages.error(request, " ".join(error.messages))
+            return redirect(back)
+        messages.success(request, f"Removed {line} from {line.group}.")
+        return redirect(back)
+    return render(
+        request,
+        "authoring/fighter_group_line_remove.html",
+        {"line": line, "back": back},
     )
 
 

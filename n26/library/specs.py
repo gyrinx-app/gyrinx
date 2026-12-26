@@ -386,6 +386,8 @@ def _build_registry():
         DefaultAssignmentSet,
         ExcludesCampaignAssets,
         FighterCheckResult,
+        FighterGroup,
+        FighterGroupLine,
         GangHasPickable,
         GangType,
         GenerateGangTactic,
@@ -1602,6 +1604,21 @@ def _build_registry():
             {"slot_type": One(model=SlotType, source=(RemovePicks, "slot_type"))},
             model=RemovePicks,
             identity="slot_type",
+        ),
+        Spec(
+            authoring.create_fighter_group,
+            {"name": Text(source=(FighterGroup, "name"))},
+        ),
+        Spec(
+            authoring.add_fighter_group_line,
+            {
+                "profile": One(
+                    model=Profile, source=(FighterGroupLine, "profile"), fixed=True
+                ),
+                "quantity": Int(source=(FighterGroupLine, "quantity")),
+                "position": Int(source=(FighterGroupLine, "position")),
+            },
+            model=FighterGroupLine,
         ),
         Spec(
             authoring.hire_policy,

@@ -1,0 +1,23 @@
+{% extends "authoring/base.html" %}
+{% block head_title %}Remove {{ line }}{% endblock head_title %}
+{% block content %}
+    <c-n26.form-page action="{% url 'authoring-fighter-group-line-remove' line.pk %}"
+                     title="Remove {{ line }} from {{ line.group }}?"
+                     lead="This changes the group for future hires. Fighters already recruited keep their equipment."
+                     submit_label="Remove from group"
+                     submit_variant="danger"
+                     cancel_url="{{ back }}">
+        <c-slot name="breadcrumb">
+            <c-ui.breadcrumbs>
+                <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content management</c-ui.breadcrumbs.item>
+                <c-ui.breadcrumbs.item href="{{ back }}">
+                    {{ line.group }}
+                </c-ui.breadcrumbs.item>
+                <c-ui.breadcrumbs.item :current="True">
+                    Remove from group
+                </c-ui.breadcrumbs.item>
+            </c-ui.breadcrumbs>
+        </c-slot>
+        {% csrf_token %}
+    </c-n26.form-page>
+{% endblock content %}
