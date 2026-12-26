@@ -59,6 +59,33 @@ class TestTheFigures:
         )
         assert labels(campaign) == ["Gangs", "Battles"]
 
+    def test_each_figure_heading_uses_the_help_cursor(self):
+        """The tooltip wraps the label, so the heading itself has to carry
+        cursor-help. A class only on the inner span leaves the heading box
+        on the default arrow, and hovering the dt does not show that a
+        tooltip is there."""
+
+        def headings(html):
+            document = BeautifulSoup(html, "html.parser")
+            return document.select("dt")
+
+        for html in (
+            strip(),
+            render(
+                '<c-n26.wealth :sheet="sheet" lead="models" />',
+                sheet=gang(model_count=1),
+            ),
+            render(
+                '<c-n26.campaign-figures :sheet="sheet" />',
+                sheet=SimpleNamespace(gang_count=2, battles_fought=1),
+            ),
+        ):
+            dts = headings(html)
+            assert dts
+            for dt in dts:
+                classes = dt.get("class", [])
+                assert "cursor-help" in classes
+
     def test_only_the_unlinked_strip_needs_its_own_tab_stop(self):
         assert 'tabindex="0"' in strip()
         assert 'aria-label="Gang figures"' in strip()
