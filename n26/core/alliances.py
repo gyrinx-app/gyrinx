@@ -445,6 +445,16 @@ class Quote:
     snapshot: dict
 
 
+def require_original_role(offer, snapshot):
+    if (
+        str(offer.delegate_role_id) != snapshot["role"]
+        or str(offer.role_slot_id) != snapshot["slot"]
+    ):
+        raise Refusal(
+            "The delegation’s role has changed. Ask the arbitrator to review it."
+        )
+
+
 def _quote(gang, actor, membership, active, ally, choices, rows, *, lock=False):
     if (
         not flags.enabled(flags.ALLIANCES, actor)
@@ -532,13 +542,8 @@ def _quote(gang, actor, membership, active, ally, choices, rows, *, lock=False):
             choices,
         )
     group = _group(gang, actor, option, members, lock=lock) if members else None
-    if group and (
-        str(option.offer.delegate_role_id) != snapshot["role"]
-        or str(option.offer.role_slot_id) != snapshot["slot"]
-    ):
-        raise Refusal(
-            "The delegation’s role has changed. Ask the arbitrator to review it."
-        )
+    if group:
+        require_original_role(option.offer, snapshot)
     combined = _signature(revision, group.revision, rows) if group else ""
     return Quote(
         option, inputs, formation, revision, combined, group, members, snapshot

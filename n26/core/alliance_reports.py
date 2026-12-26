@@ -110,7 +110,8 @@ def bind(gang, terms, *, battle):
                 "name": member.name,
                 "joined": _moment(member.created),
                 "left": _moment(
-                    member.membership.archived_at or departed.get(member.pk)
+                    # Closing the agreement can archive an already departed member.
+                    departed.get(member.pk) or member.membership.archived_at
                 ),
                 "starting": member.pk in starting,
             }
