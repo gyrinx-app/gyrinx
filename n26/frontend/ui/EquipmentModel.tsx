@@ -47,7 +47,7 @@ export function EquipmentModel({
 }) {
     return (
         <div
-            className="n26-model-overview"
+            className="n26-model-overview xl:sticky xl:top-[calc(var(--n26-sticky-top,3.5rem)+0.75rem)] xl:z-10 xl:max-h-[calc(100dvh-var(--n26-sticky-top,3.5rem)-1.5rem)] xl:overflow-y-auto xl:has-[[aria-expanded=true]]:z-50 xl:has-[[aria-expanded=true]]:overflow-visible"
             hidden={cardHidden && !model.panels.length}
         >
             <div hidden={cardHidden} className="contents">
