@@ -108,7 +108,17 @@ export type Confirmation = {
     csrfToken: string;
     cancelUrl: string;
 };
+export type Layout = {
+    href: string;
+    revision: string;
+    custom: boolean;
+    roots: Record<string, string>;
+    order: string[];
+    default: string[];
+};
+
 export type Sheet = {
+    layout?: Layout;
     gangId: string;
     href: string;
     readHref: string;
@@ -290,7 +300,24 @@ export function isSheet(value: unknown, prior: Sheet): value is Sheet {
         value.readHref !== prior.readHref
     )
         return false;
-    const { links, figures, stash, members, switcher } = value;
+    const { links, figures, stash, members, switcher, layout } = value;
+    if (
+        prior.layout &&
+        (!object(layout) ||
+            layout.href !== prior.layout.href ||
+            typeof layout.revision !== "string" ||
+            typeof layout.custom !== "boolean" ||
+            !object(layout.roots) ||
+            !Array.isArray(layout.order) ||
+            !Array.isArray(layout.default) ||
+            !Array.isArray(members) ||
+            ![...layout.order, ...layout.default].every(
+                (id) =>
+                    typeof id === "string" &&
+                    members.some((member) => member?.card?.stored?.id === id),
+            ))
+    )
+        return false;
     return (
         typeof value.name === "string" &&
         typeof value.csrfToken === "string" &&

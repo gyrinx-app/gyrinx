@@ -1121,6 +1121,11 @@ class Operation:
             request_key=request_key,
         )
 
+    def arrange_cards(self, layout):
+        """Save the reviewed display order without changing roster membership."""
+        self.gang.card_layout = layout
+        self.gang.save(update_fields=["card_layout"])
+
     def clean_house(self, *, request_key: UUID | None = None) -> list[Miniature]:
         """Return every model In Recovery to Active and return the changed models.
 

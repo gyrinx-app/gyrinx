@@ -41,6 +41,7 @@ import {
 
 type Panel =
     | DetailPanel
+    | { kind: "cards" }
     | { kind: "stash"; data: StashConfirmation; csrfToken: string }
     | { kind: "status"; confirmation: Confirmation; standalone?: boolean }
     | { kind: "action"; decision: Decision }
@@ -59,7 +60,7 @@ export type Actions = {
         kind: "counter" | "label",
     ) => void;
     beginInline: () => boolean;
-    decide: (action: Action) => void;
+    decide: (action: Action | "cards") => void;
     openStatus: (event: MouseEvent<HTMLAnchorElement>) => void;
     openStash: (
         event: MouseEvent<HTMLAnchorElement>,
@@ -104,6 +105,7 @@ function recover(key: string, sheet: Sheet): Panel | null {
     const labels = workflowRecoveryLabels(key);
     if (!labels) return null;
     try {
+        if (labels.has("cards") && sheet.layout?.href) return { kind: "cards" };
         const stash: unknown = JSON.parse(labels.get("stash") ?? "null");
         if (validStash(stash))
             return { kind: "stash", data: stash, csrfToken: sheet.csrfToken };
@@ -202,7 +204,13 @@ function closeUrl() {
 
 function actionAt(url: URL) {
     const key = url.searchParams.get("sheet");
-    if (key === "budget" || key === "clean" || key === "founding") return key;
+    if (
+        key === "cards" ||
+        key === "budget" ||
+        key === "clean" ||
+        key === "founding"
+    )
+        return key;
     return null;
 }
 
@@ -414,7 +422,10 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
             setPending(kind || detail?.href || href);
             try {
                 let next: Panel;
-                if (kind) {
+                if (kind === "cards") {
+                    if (!sheet.layout?.href) return;
+                    next = { kind };
+                } else if (kind) {
                     const decision =
                         kind === "founding"
                             ? foundingDecision(

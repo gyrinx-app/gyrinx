@@ -1,3 +1,4 @@
+import { CardManager } from "./CardManager";
 import { StashDialog } from "./StashDialog";
 import type { ReactNode } from "react";
 import { CampaignLabelPicker } from "../../ui/CampaignLabelPicker";
@@ -180,12 +181,17 @@ function EmptyRoster({ sheet }: { sheet: Sheet }) {
     );
 }
 
-function Actions({ sheet }: { sheet: Sheet }) {
+function Actions({ sheet, manage }: { sheet: Sheet; manage: () => void }) {
     const { links, menu } = sheet;
     return (
         <div className="n26-roster-actions">
             {sheet.members.length > 0 && <Hire sheet={sheet} />}
             <ButtonGroup>
+                {sheet.layout?.href && sheet.layout.order.length > 0 && (
+                    <Button size="sm" onClick={manage}>
+                        Manage cards
+                    </Button>
+                )}
                 {links.edit && (
                     <ButtonLink size="sm" variant="default" href={links.edit}>
                         Edit
@@ -283,6 +289,14 @@ export function GangSheet({
         );
     return (
         <>
+            {panel?.kind === "cards" && sheet.layout && (
+                <CardManager
+                    sheet={sheet}
+                    layout={sheet.layout}
+                    controls={controls}
+                    dismiss={dismiss}
+                />
+            )}
             <ChoiceHost choices={choices}>
                 <div
                     aria-busy={blocked}
@@ -307,7 +321,10 @@ export function GangSheet({
                                 tabIndex={-1}
                                 className="flex min-w-0 flex-wrap items-center justify-between gap-2"
                             >
-                                <Actions sheet={sheet} />
+                                <Actions
+                                    sheet={sheet}
+                                    manage={() => actions.decide("cards")}
+                                />
                             </div>
                             <Sections sheet={sheet} />
                             <a
