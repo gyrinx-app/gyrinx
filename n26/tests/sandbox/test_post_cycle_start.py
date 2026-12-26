@@ -342,3 +342,157 @@ class TestPostCycleStart:
         assert client.get(href).status_code == 200
         client.force_login(User.objects.create_user("other-arbitrator"))
         assert client.get(href).status_code == 404
+
+
+@pytest.mark.parametrize(
+    "mode,faces,active",
+    [
+        ("skip", [], False),
+        ("record", [5], False),
+        ("record", [6], True),
+        ("roll", [], True),
+    ],
+)
+def test_decisions_precede_fighter_actions(
+    configured,
+    campaign,
+    owner,
+    player,
+    gang_type,
+    make_profile,
+    post_cycle_flag,
+    counter_tracking,
+    client,
+    mode,
+    faces,
+    active,
+    endpoint_result,
+):
+    import json
+
+    from gyrinx.site.models import Availability, FeatureFlag
+    from n26.core.models.cycle import CycleDecision
+    from n26.core.reconcile import assert_reconciled
+    from n26.core.status import Status
+    from n26.flags import GANG_ACTIONS
+    from n26.library.action_builder import create_from_draft
+    from n26.tests.sandbox.actions import found_gang, join_campaign
+
+    FeatureFlag.objects.create(slug=GANG_ACTIONS, availability=Availability.EVERYONE)
+    gang = found_gang("Pool", gang_type, owner=player, budget=500)
+    join_campaign(gang, campaign)
+    fighter = hire(gang, make_profile("Worker"), "Rook")
+    client.force_login(player)
+    recovery = create_from_draft(
+        json.dumps(
+            dict(
+                name="Water supply",
+                subject="gang",
+                timing="before_post_cycle_actions",
+                target="recovering",
+                optional=True,
+                dice="d6",
+                minimum=6,
+                change="recover",
+            )
+        )
+    )
+    carrier = authoring.create_rule("Well")
+    authoring.modifier(
+        "Drink water",
+        authoring.targets_gang(),
+        authoring.ef_adds(recovery),
+        attach_to=carrier,
+    )
+    assign(carrier, gang=gang)
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(fighter, Status.RECOVERY)
+    ended = cycles.start_campaign(campaign, owner)
+    cycles.advance(campaign, owner, ended)
+    cycle = post_cycle.ended_cycle(post_cycle.endings(campaign).get())
+    url = reverse("n26-post-cycle", args=[campaign.pk, gang.pk, cycle.pk])
+
+    def read():
+        return client.get(url, HTTP_ACCEPT="application/json").json()["props"]
+
+    page = read()
+    assert not page["fighters"]
+    (row,) = page["checks"]["pending"]
+    assert row["fighter"] == fighter.name
+    body = {
+        "command": "decide",
+        "key": row["key"],
+        "revision": row["revision"],
+        "mode": mode,
+        "faces": json.dumps(faces),
+    }
+    assert client.post(url, dict(body, mode="record", faces="[7]")).status_code == 422
+    with patch("n26.core.gang_actions.roll_faces", return_value=(6,)) as rolled:
+        assert endpoint_result(client.post(url, body))["resolved"]
+        assert client.post(url, body).status_code == 200
+        assert rolled.call_count == int(mode == "roll")
+    assert client.post(url, dict(body, key=uuid4())).status_code == 422
+    assert CycleDecision.objects.filter(gang=gang, cycle=cycle).count() == 1
+    assert not ActionRecord.objects.filter(gang=gang).exists()
+    fighter.refresh_from_db()
+    assert fighter.status == (Status.ACTIVE if active else Status.RECOVERY)
+    refreshed = read()
+    assert not refreshed["checks"]["pending"]
+    assert len(refreshed["checks"]["resolved"]) == 1
+    assert refreshed["fighters"]
+    assert_reconciled(gang)
+
+
+def test_later_injuries_cannot_reopen_an_ended_cycle(
+    configured, campaign, owner, player, gang_type, make_profile, post_cycle_flag
+):
+    import json
+
+    from gyrinx.site.models import Availability, FeatureFlag
+    from n26.core.cycle_decisions import opportunities
+    from n26.core.status import Status
+    from n26.flags import GANG_ACTIONS
+    from n26.library.action_builder import create_from_draft
+    from n26.tests.sandbox.actions import found_gang, join_campaign
+
+    gang = found_gang("Pool", gang_type, owner=player, budget=500)
+    join_campaign(gang, campaign)
+    FeatureFlag.objects.create(slug=GANG_ACTIONS, availability=Availability.EVERYONE)
+    profile = make_profile("Worker")
+    recovering = hire(gang, profile, "Rook")
+    later = hire(gang, profile, "Echo")
+    action = create_from_draft(
+        json.dumps(
+            dict(
+                name="Water supply",
+                subject="gang",
+                timing="before_post_cycle_actions",
+                target="recovering",
+                optional=True,
+                dice="d6",
+                minimum=6,
+                change="recover",
+            )
+        )
+    )
+    carrier = authoring.create_rule("Well")
+    authoring.modifier(
+        "Drink water",
+        authoring.targets_gang(),
+        authoring.ef_adds(action),
+        attach_to=carrier,
+    )
+    assign(carrier, gang=gang)
+    with operation(gang, actor=player) as op:
+        op.set_status(recovering, Status.RECOVERY)
+    ended = cycles.start_campaign(campaign, owner)
+    cycles.advance(campaign, owner, ended)
+    cycle = post_cycle.ended_cycle(post_cycle.endings(campaign).get())
+    assert [item.fighter for item in opportunities(gang, cycle)] == [recovering]
+
+    # Both are now in Recovery, but neither injury belongs to that cycle.
+    with operation(gang, actor=player) as op:
+        op.set_status(later, Status.RECOVERY)
+        op.set_status(recovering, Status.ACTIVE)
+        op.set_status(recovering, Status.RECOVERY)
+    assert not list(opportunities(gang, cycle))

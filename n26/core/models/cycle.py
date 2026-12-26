@@ -428,3 +428,30 @@ class CycleIncomeReceipt(Base):
         constraints = [
             models.UniqueConstraint(fields=["cycle", "gang"], name="cycle_income_once")
         ]
+
+
+class CycleDecision(Base):
+    """One before-action opportunity per grant, fighter and ended cycle."""
+
+    gang = models.ForeignKey("n26.Gang", on_delete=models.CASCADE)
+    cycle = models.ForeignKey(CampaignCycle, on_delete=models.RESTRICT)
+    actor = models.ForeignKey("auth.User", null=True, on_delete=models.SET_NULL)
+    source = models.ForeignKey("n26.Assignment", on_delete=models.CASCADE)
+    action = models.ForeignKey("library.Action", on_delete=models.PROTECT)
+    fighter = models.ForeignKey("n26.Miniature", on_delete=models.CASCADE)
+    request_key = models.UUIDField()
+    revision = models.TextField()
+    definition = models.JSONField()
+    result = models.JSONField()
+    batch = models.UUIDField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["cycle", "gang", "source", "action", "fighter"],
+                name="cycle_decision_once",
+            ),
+            models.UniqueConstraint(
+                fields=["gang", "request_key"], name="cycle_decision_replay"
+            ),
+        ]

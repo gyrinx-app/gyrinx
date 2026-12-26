@@ -852,6 +852,8 @@ def _tell(e, row, alive):
             ), "model"
         case Kind.STATUS_SET:
             return _status_told(e, model, at), "model"
+        case Kind.CYCLE_CHECK:
+            return (Span("resolved "), Span(e.note), Span(" for "), at), "model"
         case Kind.TRANSFERRED:
             # Positive left this gang, negative arrived. The counterpart
             # is named plain: a gang's history is about this gang, and the
@@ -1159,6 +1161,7 @@ def _for(model, at, word="for"):
 _NOTE_IS_MACHINERY = {
     Kind.CLONED,
     Kind.STATUS_SET,
+    Kind.CYCLE_CHECK,
     Kind.TRANSFERRED,
     Kind.INCOME,
     Kind.CREDITS_ADJUSTED,

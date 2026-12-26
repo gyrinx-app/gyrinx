@@ -1,3 +1,4 @@
+import json
 from uuid import UUID
 
 from django.contrib.auth.decorators import login_required
@@ -10,7 +11,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from n26 import flags
-from n26.core import post_cycle
+from n26.core import cycle_decisions, post_cycle
 from n26.core.action_participants import participants
 from n26.core.action_stages import draft_step, flow_url
 from n26.core.card import build_gang_card, build_modifier_index, carriers
@@ -160,6 +161,16 @@ def sequence(request, pk, gang_pk, cycle_pk):
                 gang.refresh_from_db()
                 campaign.refresh_from_db()
                 check_access()
+                if request.POST.get("command") == "decide":
+                    cycle_decisions.decide(
+                        op,
+                        cycle,
+                        key=UUID(request.POST["key"]),
+                        mode=request.POST["mode"],
+                        revision=request.POST["revision"],
+                        faces=json.loads(request.POST.get("faces", "[]")),
+                    )
+                    return JsonResponse({"resolved": True})
                 if request.POST.get("command") == "income":
                     receipt = post_cycle.collect(op, cycle, request.POST.get("quote"))
                     return JsonResponse(
@@ -227,7 +238,12 @@ def sequence(request, pk, gang_pk, cycle_pk):
             "cycle", "fighter__membership__profile", "action"
         )
     )
-    fighters = post_cycle.fighter_rows(gang, card, index, cycle, drafts)
+    checks = cycle_decisions.sequence(gang, cycle, actor, card)
+    fighters = (
+        []
+        if checks["pending"]
+        else post_cycle.fighter_rows(gang, card, index, cycle, drafts)
+    )
     joined = campaign.memberships.get(gang=gang, left__isnull=True).created
     history = []
     for past in post_cycle.endings(campaign).filter(occurred_at__gte=joined):
@@ -254,6 +270,7 @@ def sequence(request, pk, gang_pk, cycle_pk):
         or cycle.name,
         "arbitrator": actor.pk == campaign.owner_id,
         "fighters": fighters,
+        "checks": checks,
         "otherDrafts": [
             {
                 "id": str(draft.pk),

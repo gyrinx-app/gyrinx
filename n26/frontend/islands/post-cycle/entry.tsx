@@ -18,8 +18,10 @@ import {
 import { FighterActions } from "./FighterActions";
 import { useActionDialog } from "./ActionDialog";
 import type { Roster } from "./actions";
+import { BeforeActions, type Checks } from "./BeforeActions";
 
 type Props = Roster & {
+    checks?: Checks;
     gangHref: string;
     campaign: string;
     campaignHref: string;
@@ -128,7 +130,9 @@ function Sequence(initial: Props) {
                         : "Reload to check the sequence.",
                 );
             }
-            if (fields.command === "income") {
+            if (fields.command === "decide" && data.resolved === true) {
+                await refresh();
+            } else if (fields.command === "income") {
                 if (
                     !isIncomeReceipt(data.receipt) ||
                     typeof data.message !== "string"
@@ -221,12 +225,21 @@ function Sequence(initial: Props) {
             )}
             <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-3">
                 <div className="grid min-w-0 grid-cols-1 gap-4 lg:col-span-2">
-                    <FighterActions
-                        roster={p}
-                        openLink={openLink}
-                        pending={pending}
-                        submit={submit}
-                    />
+                    {p.checks && (
+                        <BeforeActions
+                            checks={p.checks}
+                            pending={pending}
+                            submit={submit}
+                        />
+                    )}
+                    {!p.checks?.pending.length && (
+                        <FighterActions
+                            roster={p}
+                            openLink={openLink}
+                            pending={pending}
+                            submit={submit}
+                        />
+                    )}
                 </div>
                 <Card
                     flush

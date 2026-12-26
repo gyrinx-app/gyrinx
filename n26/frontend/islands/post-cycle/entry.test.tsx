@@ -825,3 +825,51 @@ test("a draft cancelled in another tab returns to the current roster without rep
         "/",
     ]);
 });
+
+test("records a check before offering fighter actions", async () => {
+    const post = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(Response.json({ resolved: true }))
+        .mockResolvedValueOnce(
+            Response.json({
+                props: {
+                    ...props,
+                    checks: {
+                        pending: [],
+                        resolved: [
+                            {
+                                name: "Water supply",
+                                fighter: "Mara",
+                                result: "Recovered",
+                                faces: [6],
+                                credits: 0,
+                            },
+                        ],
+                    },
+                },
+            }),
+        );
+    const user = draw({
+        fighters: [],
+        checks: {
+            pending: [
+                {
+                    name: "Water supply",
+                    fighter: "Mara",
+                    dice: "d6",
+                    optional: true,
+                    key: "roll",
+                    revision: "checked",
+                },
+            ],
+            resolved: [],
+        },
+    });
+    expect(screen.queryByText("Flint")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Record my roll" }));
+    await user.selectOptions(screen.getByLabelText("Mara die 1"), "6");
+    await user.click(screen.getByRole("button", { name: "Confirm result" }));
+    await screen.findByText(/Recovered/);
+    expect(screen.getByText("Flint")).toBeTruthy();
+    expect(String(post.mock.calls[0][1]?.body)).toContain("faces=%5B6%5D");
+});
