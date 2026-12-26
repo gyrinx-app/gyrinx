@@ -67,7 +67,10 @@ it("shows the gang story, the model, and the owner's edit links", () => {
     expect(
         screen.getByRole("heading", { level: 1, name: "The Ashen Choir" }),
     ).toBeTruthy();
-    expect(screen.getByText("Orlock")).toBeTruthy();
+    const gangType = screen.getByText("Orlock");
+    expect(gangType).toBeTruthy();
+    expect(gangType.className).toContain("text-ink-800");
+    expect(gangType.className).toContain("dark:text-ink-200");
     expect(screen.getByText("Founded on a debt.")).toBeTruthy();
     expect(screen.getByText("Nobody knows where Vex came from.")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Vex" })).toBeTruthy();

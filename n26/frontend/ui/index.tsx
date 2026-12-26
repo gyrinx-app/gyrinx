@@ -1417,18 +1417,23 @@ export function ColorSwatch({ color }: { color: string }) {
     ) : null;
 }
 
-/** A name with optional trailing artwork, in the surrounding text colour. */
+/** A name with optional trailing artwork. Current inherits the surrounding
+ * text colour. Ink uses the body colour, including in dark mode. */
 export function FlairName({
     name,
     artwork,
+    tone = "current",
 }: {
     name: string;
     artwork: SvgNode | null;
+    tone?: "current" | "ink";
 }) {
     return (
-        <span className={cotton.userLink.plain}>
+        <span
+            className={`${cotton.userLink.plain}${tone === "ink" ? " text-ink-800 dark:text-ink-200" : ""}`}
+        >
             {name}
-            {artwork && <Artwork node={artwork} />}
+            {artwork && <Artwork node={artwork} tone={tone} />}
         </span>
     );
 }

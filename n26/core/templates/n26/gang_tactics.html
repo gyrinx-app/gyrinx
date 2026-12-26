@@ -40,7 +40,9 @@ address reads it; only the owner sees the roll form.
                     </c-ui.breadcrumbs>
                 </c-slot>
                 <c-slot name="lead">
-                    <c-n26.flair-link text="{{ gang.gang_type.name }}" tone="current">
+                    <c-n26.flair-link text="{{ gang.gang_type.name }}"
+                                      tone="current"
+                                      class="text-ink-800 dark:text-ink-200">
                         <c-n26.flair.gang-type :icon="gang.gang_type.artwork" />
                     </c-n26.flair-link>
                 </c-slot>

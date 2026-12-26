@@ -76,6 +76,7 @@ The budget_notice slot holds campaign budget guidance below the header.
         <c-slot name="lead">
             <span>
                 <c-n26.flair-link text="{{ sheet.gang_type }}" tone="current"
+                                  class="text-ink-800 dark:text-ink-200"
                                   label="{{ type_flair_label }}">{{ type_flair }}</c-n26.flair-link>
                 {% if sheet.campaign %}
                     <span aria-hidden="true">·</span>
