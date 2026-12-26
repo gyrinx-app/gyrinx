@@ -2448,6 +2448,94 @@ class Operation:
             result=result,
         )
 
+    def record_group_intake(self, source, offer, request_key, payload, hires):
+        """Retain the actual starting assignments even if their definitions change."""
+        from collections import defaultdict
+
+        from n26.core.card import hydrate_rows
+        from n26.core.models import (
+            Assignment,
+            ChosenProfileOption,
+            GroupIntake,
+            GroupMember,
+        )
+        from n26.core.models.assignment import ASSIGNABLE_FIELDS
+        from n26.flags import GROUP_INTAKES, switched_on
+
+        if not switched_on(GROUP_INTAKES):
+            raise Refusal("Group recruitment is not available yet.")
+        receipt = GroupIntake.objects.create(
+            gang=self.gang,
+            source=source,
+            group=offer.group,
+            actor=self.actor,
+            request_key=request_key,
+            payload=payload,
+            hire_batch=self.batch,
+            terms={
+                "free": offer.free,
+                "temporary": offer.temporary,
+                "role": str(offer.role.pick.pk) if offer.role else None,
+                "role_slot": str(offer.role.slot.pk) if offer.role else None,
+            },
+        )
+        selected = defaultdict(list)
+        for choice in (
+            ChosenProfileOption.objects.filter(
+                assignment_id__in=[fighter.membership_id for fighter in hires.values()]
+            )
+            .select_related("default_set")
+            .order_by("created", "pk")
+        ):
+            selected[choice.assignment_id].append(
+                {
+                    "id": str(choice.default_set.pk),
+                    "revision": choice.default_set.modified.isoformat(),
+                }
+            )
+        kit = defaultdict(list)
+        rows = list(
+            Assignment.objects.filter(
+                gang_root=self.gang,
+                miniature_root__in=list(hires.values()),
+                archived=False,
+            ).order_by("created", "pk")
+        )
+        hydrate_rows(rows)
+        for row in rows:
+            kind = next(
+                field
+                for field in ASSIGNABLE_FIELDS
+                if getattr(row, field + "_id") is not None
+            )
+            content = getattr(row, kind)
+            kit[row.miniature_root_id].append(
+                {
+                    "assignment": str(row.pk),
+                    "kind": kind,
+                    "content": str(content.pk),
+                    "revision": content.modified.isoformat(),
+                    "parent": str(row.parent_id) if row.parent_id else None,
+                    "cause": str(row.caused_by_id) if row.caused_by_id else None,
+                }
+            )
+        GroupMember.objects.bulk_create(
+            [
+                GroupMember(
+                    intake=receipt,
+                    line_id=line,
+                    ordinal=ordinal,
+                    membership_id=fighter.membership_id,
+                    starting_kit={
+                        "sets": selected[fighter.membership_id],
+                        "assignments": kit[fighter.pk],
+                    },
+                )
+                for (line, ordinal), fighter in hires.items()
+            ]
+        )
+        return receipt
+
     def record_hire_receipt(
         self,
         request_key: UUID,
