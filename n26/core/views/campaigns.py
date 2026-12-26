@@ -23,6 +23,7 @@ from n26.core.invite_pages import invitation_panel
 from n26.core.listing import DANGER, LINK, SECONDARY, Action
 from n26.core.post_cycle import links as post_cycle_links
 from n26.core.views import campaign_additions, campaign_asset_rolls
+from n26.core.views.campaign_commands import with_alliance_losses
 from n26.core.views.campaign_table_pages import (
     campaign_table_page,
     campaign_tables_page,
@@ -859,7 +860,7 @@ def _removal_preview(campaign, membership):
     gang = membership.gang
     losing, returning = _what_the_gang_loses(campaign, gang)
     revision = fingerprint(membership.pk, gang.name, gang.owner_id, losing, returning)
-    return losing, returning, revision
+    return losing, returning, with_alliance_losses(revision, [membership.pk])
 
 
 @never_cache
@@ -1347,6 +1348,7 @@ def _render_asset_gang(
     back = _asset_back(request, campaign, asset)
     action = _table_action_href(request)
     dialog = is_htmx(request)
+    fields = _ownership_fields(request, asset)
     page = asset_gang_page(
         request,
         campaign,
@@ -1361,7 +1363,7 @@ def _render_asset_gang(
         action=action,
         dialog=dialog,
     )
-    page.update(_ownership_fields(request, asset))
+    page.update(fields)
     if _ownership_json(request):
         return JsonResponse(page)
     return render(
@@ -1389,11 +1391,18 @@ def _ownership_json(request):
     )
 
 
+def _ownership_revision(asset):
+    revision = str(asset.ownership_revision)
+    if not asset.held:
+        return revision
+    return with_alliance_losses(revision, [asset.holder_id], holding=asset)
+
+
 def _ownership_fields(request, asset):
     from uuid import uuid4
 
     return {
-        "revision": str(asset.ownership_revision),
+        "revision": _ownership_revision(asset),
         "requestKey": str(uuid4()),
         "recoveryKey": f"ownership:{request.user.pk}:{asset.pk}:{request.path}",
     }
@@ -1445,8 +1454,9 @@ def _unassign_page(request, campaign, asset):
 
     back = _asset_back(request, campaign, asset)
     action = _table_action_href(request)
+    fields = _ownership_fields(request, asset)
     page = unassign_asset_page(request, campaign, asset, action, back)
-    page.update(_ownership_fields(request, asset))
+    page.update(fields)
     page.update(
         verb="Unassign",
         presentation="page",
@@ -1548,14 +1558,15 @@ def _ownership(request, pk, asset_pk, intent):
             intent == "assign" or not _holding_owner(asset, request.user)
         ):
             raise Http404
-        if command and request.POST.get("revision") != str(asset.ownership_revision):
+        if command and revision != (current := _ownership_revision(asset)):
             holder = asset.holder.gang.name if asset.held else "Unclaimed"
+            message = f"Ownership changed. Current holder: {holder}."
+            if revision.partition(":")[0] == str(asset.ownership_revision):
+                message = "The alliance linked to this holding changed. Review it before continuing."
             return JsonResponse(
                 {
-                    "currentRevision": str(asset.ownership_revision),
-                    "errors": {
-                        "__all__": [f"Ownership changed. Current holder: {holder}."]
-                    },
+                    "currentRevision": current,
+                    "errors": {"__all__": [message]},
                 },
                 status=409,
             )
@@ -2313,6 +2324,7 @@ def _departure_preview(campaign, player, *, lock=False):
         [(draft.label, draft.href) for draft in drafts],
         [(battle.label, battle.href) for battle in unrecorded],
     )
+    revision = with_alliance_losses(revision, [pk for pk, _ in memberships])
     return losses, drafts, unrecorded, revision
 
 

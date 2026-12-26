@@ -3,8 +3,11 @@
 from uuid import uuid4
 
 import pytest
+from django.contrib.auth.models import User
+from django.urls import reverse
 
 from n26.core import alliance_injury, alliance_settlement, alliances
+from n26.core.campaigns import campaign_operation
 from n26.core.models import AllianceAgreement, Assignment, LedgerEvent
 from n26.core.operations import Refusal, operation
 from n26.core.status import Status
@@ -12,6 +15,8 @@ from n26.library import authoring as a
 from n26.tests.sandbox.actions import (
     add_asset,
     assign_asset,
+    found_gang,
+    join_campaign,
     remove_asset,
     unassign_asset,
 )
@@ -21,6 +26,7 @@ from n26.tests.sandbox.test_alliance_agreement import (
     check,
     request_for,
 )
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -34,7 +40,94 @@ def _submit(deal, intent):
     return alliances.submit(deal.gang, deal.gang.owner, **request_for(deal, intent))
 
 
-def test_appointment_is_linked_to_one_holding_period(offer, campaign_type):
+@pytest.fixture
+def playing(owner, gang_type, person_type, campaign_type):
+    arbitrator = User.objects.create_user("campaign-owner")
+    offer = build_alliance(
+        owner, gang_type, person_type, campaign_type, arbitrator=arbitrator
+    )
+    campaign = offer.campaign
+    with campaign_operation(campaign, arbitrator) as op:
+        op.invite(owner)
+    with campaign_operation(campaign, owner) as op:
+        op.answer_invitation(owner, accepted=True)
+    return offer
+
+
+def _confirmation(page, **fields):
+    return {"request_key": page["requestKey"], "revision": page["revision"], **fields}
+
+
+def test_exit_must_be_reviewed_if_a_gang_has_since_formed_an_alliance(client, playing):
+    campaign, gang = playing.campaign, playing.gang
+    owner = gang.owner
+    remove = reverse("n26-campaign-remove-gang", args=[campaign.pk, gang.pk])
+    leave = reverse("n26-leave-campaign", args=[campaign.pk])
+    archive = reverse("n26-archive-campaign", args=[campaign.pk])
+    player = reverse("n26-campaign-remove-player", args=[campaign.pk, owner.pk])
+
+    def preview(url):
+        return _confirmation(island_props(client.get(url), "confirm-action")["command"])
+
+    client.force_login(owner)
+    drop, depart = preview(remove), preview(leave)
+    client.force_login(campaign.owner)
+    close, eject = preview(archive), preview(player)
+    _submit(playing, "form")
+    headers = {"HTTP_ACCEPT": "application/json"}
+    assert client.post(archive, close, **headers).status_code == 409
+    assert (
+        client.post(player, eject | {"gangs": "remove"}, **headers).status_code == 409
+    )
+    client.force_login(owner)
+    assert client.post(remove, drop, **headers).status_code == 409
+    assert client.post(leave, depart, **headers).status_code == 409
+    client.force_login(campaign.owner)
+    assert client.post(player, eject | {"gangs": "keep"}, **headers).status_code == 200
+    assert campaign.memberships.filter(
+        gang=gang, left__isnull=True, agreements__ended=""
+    ).exists()
+    fresh = preview(remove)
+    for _ in range(2):
+        assert client.post(remove, fresh, **headers).status_code == 200
+    assert not campaign.memberships.filter(gang=gang, left__isnull=True).exists()
+
+
+def test_only_the_affected_exit_warns_about_the_alliance(client, owner, playing):
+    offer = playing
+    campaign = offer.campaign
+    arbitrator = campaign.owner
+    build_awakening(offer)
+    remove = reverse("n26-campaign-remove-gang", args=[campaign.pk, offer.gang.pk])
+    leave = reverse("n26-leave-campaign", args=[campaign.pk])
+    archive = reverse("n26-archive-campaign", args=[campaign.pk])
+    player = reverse("n26-campaign-remove-player", args=[campaign.pk, owner.pk])
+
+    def confirm(address):
+        return island_props(client.get(address), "confirm-action")
+
+    client.force_login(owner)
+    assert "alliance" not in confirm(remove)["alerts"][0]["body"]
+    _submit(offer, "form_and_hire")
+    assert client.get(archive).status_code == 404
+    assert client.get(player).status_code == 404
+    departures = [confirm(remove), confirm(leave)]
+    client.force_login(arbitrator)
+    departures.append(confirm(archive))
+    keep, drop = confirm(player)["choice"]["options"]
+    assert "alliance" not in keep["description"]
+    for warning in [p["alerts"][0]["body"] for p in departures] + [drop["description"]]:
+        assert "alliance with Harbour guild ends" in warning
+        assert "rating falls by 250¢" in warning
+        assert "delegates leave with their gear" in warning
+        assert "owner must still settle Psychic Awakening" in warning
+
+    client.force_login(User.objects.create_user("observer"))
+    for url in (remove, leave, archive, player):
+        assert client.get(url).status_code == 404
+
+
+def _appoint(offer, campaign_type):
     territory = a.add_asset_type(campaign_type, "Territory", "pooled")
     warehouse = a.create_asset("Warehouse", territory)
     site = add_asset(offer.campaign, warehouse)
@@ -52,8 +145,67 @@ def test_appointment_is_linked_to_one_holding_period(offer, campaign_type):
         asset_type=territory,
     )
     offer.choices[str(question.pk)] = [str(site.pk)]
+    return site, other, question
+
+
+def test_transfer_and_unassign_require_review_after_an_appointment(
+    offer, campaign_type, gang_type, client
+):
+    site, other, _ = _appoint(offer, campaign_type)
+    recipient = found_gang("Receivers", gang_type, owner=offer.gang.owner)
+    member = join_campaign(recipient, offer.campaign)
+    client.force_login(offer.gang.owner)
+    headers = {"HTTP_ACCEPT": "application/json"}
+    unassign = reverse("n26-campaign-asset-unassign", args=[offer.campaign.pk, site.pk])
+    transfer = reverse("n26-campaign-asset-transfer", args=[offer.campaign.pk, site.pk])
+    unrelated = reverse(
+        "n26-campaign-asset-unassign", args=[offer.campaign.pk, other.pk]
+    )
+    release = _confirmation(client.get(unassign, **headers).json())
+    hand_over = _confirmation(
+        client.get(transfer, **headers).json(), membership=str(member.pk)
+    )
+    other_release = _confirmation(client.get(unrelated, **headers).json())
+    agreement = _submit(offer, "form").agreement
+    assert client.post(transfer, hand_over, **headers).status_code == 409
+    assert client.post(unassign, release, **headers).status_code == 409
+    assert client.post(unrelated, other_release, **headers).status_code == 200
+    site.refresh_from_db()
+    agreement.refresh_from_db()
+    assert site.holder_id == offer.membership.pk and not agreement.ended
+    fresh = _confirmation(client.get(unassign, **headers).json())
+    for _ in range(2):
+        assert client.post(unassign, fresh, **headers).status_code == 200
+    agreement.refresh_from_db()
+    assert agreement.ended == AllianceAgreement.End.ASSET
+
+
+def test_appointment_is_linked_to_one_holding_period(offer, campaign_type, client):
+    site, other, question = _appoint(offer, campaign_type)
     agreement = _submit(offer, "form_and_hire").agreement
     assert agreement.appointment_id == site.pk
+
+    def address(asset, verb="unassign"):
+        return reverse(f"n26-campaign-asset-{verb}", args=[offer.campaign.pk, asset.pk])
+
+    client.force_login(offer.gang.owner)
+    for asset in (site, other):
+        page = client.get(address(asset), HTTP_ACCEPT="application/json").json()
+        warning = " ".join(page["bullets"])
+        assert ("alliance with Harbour guild ends" in warning) == (asset == site)
+        assert "Awakening" not in warning
+        transfer = client.get(
+            address(asset, "transfer"), HTTP_ACCEPT="application/json"
+        ).json()
+        assert ("alliance with Harbour guild ends" in transfer.get("warning", "")) == (
+            asset == site
+        )
+    client.force_login(User.objects.create_user("observer"))
+    for verb in ("unassign", "transfer"):
+        assert (
+            client.get(address(site, verb), HTTP_ACCEPT="application/json").status_code
+            == 404
+        )
     unassign_asset(other)
     check(offer.gang, 350, 250)
     unassign_asset(site)
@@ -192,8 +344,6 @@ def test_awakening_survives_until_the_owner_pays_or_releases(offer, decision):
 
 
 def test_leaving_the_campaign_still_requires_settling_an_awakening(offer):
-    from n26.core.campaigns import campaign_operation
-
     fighter = build_awakening(offer)
     gang = offer.gang
     agreement = _submit(offer, "form").agreement

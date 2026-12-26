@@ -28,6 +28,21 @@ def fingerprint(*parts):
     return hashlib.sha256(json.dumps(parts, default=str).encode()).hexdigest()
 
 
+def with_alliance_losses(revision, membership_ids, *, holding=None):
+    """Only extend the revision for agreements this confirmation would end."""
+    from n26.core.models import AllianceAgreement
+
+    agreements = AllianceAgreement.objects.filter(
+        membership_id__in=membership_ids, ended=""
+    )
+    if holding is not None:
+        agreements = agreements.filter(
+            appointment=holding, ownership_revision=holding.ownership_revision
+        )
+    keys = list(agreements.order_by("pk").values_list("pk", flat=True))
+    return f"{revision}:{fingerprint(keys)}" if keys else revision
+
+
 def check_owner(op):
     if op.campaign.archived or op.campaign.owner_id != op.actor.pk:
         raise Http404

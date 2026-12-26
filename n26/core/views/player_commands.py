@@ -16,6 +16,7 @@ from n26.core.views.campaign_commands import (
     command_key,
     fingerprint,
     replayed,
+    with_alliance_losses,
 )
 
 
@@ -66,22 +67,26 @@ def _memberships(campaign, player):
     )
 
 
-def _revision(player, memberships):
-    return fingerprint(
+def _revision(player, memberships, *, with_gangs=True):
+    revision = fingerprint(
         player.pk,
         player.modified,
         player.state,
         [(m.pk, m.gang_id, m.gang.name) for m in memberships],
     )
+    if not with_gangs:
+        return revision
+    return with_alliance_losses(revision, [m.pk for m in memberships])
 
 
 def removal_page(request, campaign, player):
     memberships = _memberships(campaign, player)
+    revision = _revision(player, memberships)
     page = remove_player_page(request, campaign, player, [m.gang for m in memberships])
     page["command"] = {
         "requestKey": str(uuid4()),
         "viewer": str(request.user.pk),
-        "revision": _revision(player, memberships),
+        "revision": revision,
     }
     return page
 
@@ -98,8 +103,11 @@ def remove_participant(request, campaign, user_id):
         players = campaign.participants.select_related("user")
         if key:
             player = players.filter(user_id=user_id).first()
-            if player is None or revision != _revision(
-                player, _memberships(campaign, player)
+            # Keeping the gangs leaves their agreements intact.
+            with_gangs = choice == "remove"
+            submitted = revision if with_gangs else revision.partition(":")[0]
+            if player is None or submitted != _revision(
+                player, _memberships(campaign, player), with_gangs=with_gangs
             ):
                 raise CampaignConflict(
                     "The player or their gangs have changed. Check the latest details before removing them."

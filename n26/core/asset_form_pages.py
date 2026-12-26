@@ -3,7 +3,7 @@ from uuid import uuid4
 from django.middleware.csrf import get_token
 from django.urls import reverse
 
-from n26.core.confirm_page import page_owner
+from n26.core.confirm_page import appointment_loss, page_owner
 
 
 def _crumb(label, href=""):
@@ -194,6 +194,7 @@ def asset_gang_page(
         "legend": legend,
         "empty": empty,
         "heldBy": held_by,
+        "warning": appointment_loss(asset) if held_by else "",
         "errors": list(form.non_field_errors()),
         "membershipErrors": list(form["membership"].errors),
         "gangs": gangs,
