@@ -358,6 +358,49 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
+it("moves selected cards and reloads the saved order", async () => {
+    const user = userEvent.setup();
+    const initial = sheet(
+        people("active", ""),
+        people("active", "", "ash", "Ash"),
+        people("active", "", "jo", "Jo"),
+    );
+    initial.layout = {
+        order: ["vex", "ash", "jo"],
+        default: ["vex", "ash", "jo"],
+        roots: { vex: "vex", ash: "ash", jo: "jo" },
+        custom: false,
+        revision: "r",
+        href: "/arrange/",
+    };
+    const next = {
+        ...initial,
+        members: [initial.members[1], initial.members[2], initial.members[0]],
+        layout: {
+            ...initial.layout,
+            custom: true,
+            order: ["ash", "jo", "vex"],
+        },
+    };
+    request.mockImplementationOnce(saved).mockResolvedValueOnce(respond(next));
+    render(<GangSheet initial={initial} />);
+    await user.click(button("Manage cards"));
+    expect(location.search).toBe("?sheet=cards");
+    await user.click(screen.getByRole("checkbox", { name: "Ash" }));
+    await user.click(screen.getByRole("checkbox", { name: "Jo" }));
+    await user.click(dialogButton("Move up"));
+    await user.click(dialogButton("Cancel"));
+    await user.click(dialogButton("Keep editing"));
+    expect(request).not.toHaveBeenCalled();
+    await user.click(dialogButton("Save"));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(payload(0).get("layout")!).order).toEqual(
+        next.layout.order,
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(location.search).toBe("");
+});
+
 it("copies the gang link without carrying over the selected model or closing its Lore", async () => {
     const user = userEvent.setup();
     history.replaceState({}, "", here + "?back=/edit/#vex");

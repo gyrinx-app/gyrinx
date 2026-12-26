@@ -8,6 +8,7 @@ from django.views.decorators.http import require_POST
 from n26.core import views
 from n26.core.views import (
     battle_editing,
+    card_manager,
     cycle_planning,
     departure,
     options,
@@ -542,6 +543,7 @@ urlpatterns = [
     path("fighters/<str:pk>/rename/", views.rename_fighter, name="n26-rename-fighter"),
     path("fighters/<str:pk>/status/", views.mark_fighter, name="n26-mark-fighter"),
     path("fighters/<str:pk>/ransom/", views.pay_ransom, name="n26-pay-ransom"),
+    path("gangs/<str:pk>/cards/", card_manager.arrange_cards, name="n26-arrange-cards"),
     path("gangs/<str:pk>/clean-house/", views.clean_house, name="n26-clean-house"),
     path(
         "fighters/<str:pk>/departure/command/",

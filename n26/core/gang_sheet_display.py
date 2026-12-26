@@ -8,6 +8,7 @@ from operator import attrgetter
 from django.middleware.csrf import get_token
 from django.urls import reverse
 
+from n26.core.card_layout import arrange_sheet
 from n26.core.gang_sheet_changes import budget_revision, recovery_review
 from n26.core.hire_display import figures_data
 from n26.core.listing_display import artwork_node, swatch
@@ -231,6 +232,7 @@ def sheet_props(request, context):
     by_kind = attrgetter("kind")
     return {
         "gangId": str(gang.pk),
+        "layout": arrange_sheet(gang, sheet, yours),
         "href": at,
         "readHref": reverse("n26-gang-sheet-data", args=[gang.pk]),
         "signInHref": reverse("account_login"),
