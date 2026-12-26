@@ -826,6 +826,14 @@ test("a draft cancelled in another tab returns to the current roster without rep
     ]);
 });
 
+test("an empty action roster does not mean the gang has no fighters", () => {
+    draw({ fighters: [] });
+    expect(
+        screen.getByText("No fighter actions are available to start."),
+    ).toBeTruthy();
+    expect(screen.queryByText("This gang has no fighters.")).toBeNull();
+});
+
 test("records a check before offering fighter actions", async () => {
     const post = vi
         .spyOn(globalThis, "fetch")

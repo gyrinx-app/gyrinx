@@ -163,9 +163,7 @@ export function FighterActions({
             ) : (
                 <div className="px-4 py-3">
                     <Text variant="supporting">
-                        {roster.fighters.length
-                            ? "No fighter actions are available to start."
-                            : "This gang has no fighters."}
+                        No fighter actions are available to start.
                     </Text>
                 </div>
             )}
