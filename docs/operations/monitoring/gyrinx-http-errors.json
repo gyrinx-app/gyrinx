@@ -25,7 +25,7 @@
       }
     },
     {
-      "displayName": "More than 10 429 responses per minute for 2 minutes",
+      "displayName": "More than 200 429 responses per minute for 5 minutes",
       "conditionThreshold": {
         "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"gyrinx\" AND metric.type=\"run.googleapis.com/request_count\" AND metric.labels.response_code=\"429\"",
         "aggregations": [
@@ -36,8 +36,8 @@
           }
         ],
         "comparison": "COMPARISON_GT",
-        "thresholdValue": 0.166667,
-        "duration": "120s",
+        "thresholdValue": 3.333334,
+        "duration": "300s",
         "trigger": { "count": 1 }
       }
     }
