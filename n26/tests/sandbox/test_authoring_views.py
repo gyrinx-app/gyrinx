@@ -731,7 +731,7 @@ class TestSwitchingBetweenKindsAndRows:
         assert ">Special rules</span>" in rows_page
 
         elsewhere = client.get("/n26/authoring/foundations/").content.decode()
-        assert ">Content library</span>" in elsewhere
+        assert ">Content management</span>" in elsewhere
         assert 'href="/n26/authoring/"' in elsewhere
 
     def test_the_collection_page_sits_under_its_own_kind(

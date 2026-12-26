@@ -170,11 +170,29 @@ class TestThePlaces:
             "Gangs",
             "Campaigns",
             "Help",
-            "Content library",
+            "Content management",
+            "Action builder",
+            "Actions",
+            "Staged content",
             "Modifiers",
             "Foundations",
+            "Visit Trading Post",
             "Ingest",
+            "Documentation",
         ]
+
+    def test_pages_switcher_requires_editor_access(
+        self, author, settings, django_assert_num_queries
+    ):
+        settings.FLATPAGE_EDITOR_ENABLED = True
+        request = request_for(author)
+        assert "Pages" not in [item.label for item in places_switcher(request).items]
+        author.is_superuser = True
+        with django_assert_num_queries(0):
+            switcher = places_switcher(request, here="pages")
+        assert switcher.href == reverse("flatpage-list")
+        settings.FLATPAGE_EDITOR_ENABLED = False
+        assert "Pages" not in [item.label for item in places_switcher(request).items]
 
     def test_campaigns_are_one_of_the_places(self, tester, django_assert_num_queries):
         with django_assert_num_queries(0):

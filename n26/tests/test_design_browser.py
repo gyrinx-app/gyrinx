@@ -1118,9 +1118,9 @@ def check_authoring_header(context, server, directory, theme):
     path = reverse("authoring-index")
     visit(page, server + path, theme)
     header = page.locator(".n26-site-nav")
-    link = header.get_by_role("link", name="Content library", exact=True)
+    link = header.get_by_role("link", name="Content management", exact=True)
     expect(link).to_have_attribute("href", path)
-    expect(link).to_have_attribute("title", "Content library")
+    expect(link).to_have_attribute("title", "Content management")
     switch = header.get_by_label("Switch kind")
     for width in (305, 320, 375):
         page.set_viewport_size({"width": width, "height": 900})

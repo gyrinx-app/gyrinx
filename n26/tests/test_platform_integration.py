@@ -937,7 +937,7 @@ class TestTheNavigation:
                 "Your account",
                 "Staff only",
                 "Admin",
-                "Content library",
+                "Content management",
                 "Sign out",
             )
         ]
@@ -980,10 +980,51 @@ class TestTheNavigation:
         rows = menu_rows(account_menu(client.get("/n26/").content.decode()))
         words = [words for _, words in rows]
         assert "Admin" not in words
-        assert "Content library" not in words
+        assert "Content management" not in words
         assert "Staff only" not in words
 
         assert [kind for kind, _ in rows].count("separator") == 2
+
+    def test_authoring_shortcuts_follow_page_permissions(
+        self, staff, client, default_pack, settings
+    ):
+        from django.contrib.auth.models import Permission
+        from django.urls import reverse
+
+        settings.ADMIN_REQUIRE_MFA = False
+        settings.FLATPAGE_EDITOR_ENABLED = True
+        pages = reverse("flatpage-list")
+        home = reverse("authoring-index")
+        assert pages not in client.get(home).content.decode()
+        staff.user_permissions.add(
+            Permission.objects.get(
+                content_type__app_label="flatpages",
+                codename="change_flatpage",
+            )
+        )
+        body = client.get(home).content.decode()
+        menu = BeautifulSoup(body, "html.parser").select_one(
+            'nav[aria-label="Quick links"]'
+        )
+        links = [link["href"] for link in menu.select("a")]
+        assert links[:3] == [
+            pages,
+            reverse("authoring-create", args=["action"]),
+            reverse("authoring-leaf", args=["action"]),
+        ]
+        assert set(links).issubset(
+            {link["href"] for link in links_in(nav_drawer(body)).values()}
+        )
+        directory = client.get(pages).content.decode()
+        assert links_in(nav_drawer(directory))["Pages"].get("aria-current") == "page"
+        assert (
+            links_in(str(BeautifulSoup(directory, "html.parser").find("main")))[
+                "Content management"
+            ]["href"]
+            == home
+        )
+        settings.FLATPAGE_EDITOR_ENABLED = False
+        assert pages not in client.get(home).content.decode()
 
     def test_the_drawer_is_the_same_list_wherever_you_are(
         self, staff, client, default_pack
@@ -995,7 +1036,7 @@ class TestTheNavigation:
             "Home",
             "Gangs",
             "Authoring",
-            "Content library",
+            "Content management",
             "Modifiers",
             "Foundations",
             "Ingest",

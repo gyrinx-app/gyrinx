@@ -16,7 +16,7 @@ The optional carrier determines the heading, attachment and return destination.
                            lead="Pick who it reaches and what it does; the fields for both follow.">
             <c-slot name="breadcrumb">
                 <c-ui.breadcrumbs>
-                    <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content library</c-ui.breadcrumbs.item>
+                    <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content management</c-ui.breadcrumbs.item>
                     <c-ui.breadcrumbs.item href="{% url 'authoring-detail' kind=carrier_kind pk=carrier.pk %}">{{ carrier }}</c-ui.breadcrumbs.item>
                     <c-ui.breadcrumbs.item :current="True">
                         New modifier
@@ -29,7 +29,7 @@ The optional carrier determines the heading, attachment and return destination.
                            lead="Pick who it reaches and what it does; the fields for both follow.">
             <c-slot name="breadcrumb">
                 <c-ui.breadcrumbs>
-                    <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content library</c-ui.breadcrumbs.item>
+                    <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content management</c-ui.breadcrumbs.item>
                     <c-ui.breadcrumbs.item href="{% url 'authoring-modifiers' %}">Modifiers</c-ui.breadcrumbs.item>
                     <c-ui.breadcrumbs.item :current="True">
                         New
