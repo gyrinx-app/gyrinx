@@ -429,6 +429,7 @@ test("wide fighter equip keeps the model card and collections beside a scrolling
     expect(card?.className).toContain("xl:sticky");
     expect(card?.className).toContain("--n26-sticky-top");
     expect(card?.className).toContain("xl:max-h-");
+    expect(card?.className).not.toContain("overscroll-contain");
     expect(card?.className).not.toContain("md:sticky");
     const fighterAside = screen
         .getByRole("navigation", { name: "Which list" })
@@ -436,6 +437,7 @@ test("wide fighter equip keeps the model card and collections beside a scrolling
     expect(fighterAside?.className).toContain("md:sticky");
     expect(fighterAside?.className).toContain("--n26-sticky-top");
     expect(fighterAside?.className).toContain("md:max-h-");
+    expect(fighterAside?.className).not.toContain("overscroll-contain");
     fighter.unmount();
 
     render(<Equip {...page} />);
