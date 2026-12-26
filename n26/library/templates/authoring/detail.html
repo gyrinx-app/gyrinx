@@ -59,7 +59,17 @@
             </c-ui.breadcrumbs>
         </c-slot>
     </c-n26.page-header>
-    {% if kind == "action" %}
+    {% if gang_action %}
+        <div class="mt-4 flex flex-wrap items-center gap-3">
+            {% if not thing.archived and not thing.pack.archived %}
+                <c-ui.button href="?edit=builder" variant="primary">
+                    Edit in builder
+                </c-ui.button>
+            {% endif %}
+            <span class="text-sm text-muted">{{ thing.get_timing_display|capfirst }}</span>
+            <c-n26.link href="{% url 'authoring-recipes' %}#create-a-gang-action">See how to grant a gang action</c-n26.link>
+        </div>
+    {% elif kind == "action" %}
         <div class="mt-4">
             <c-ui.button href="{% url 'authoring-action-grant' thing.pk %}"
                          variant="ghost">Grant to fighter entries →</c-ui.button>

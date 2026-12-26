@@ -34,6 +34,7 @@
         </p>
         <form method="post" class="mt-6">
             {% csrf_token %}
+            {% if editing %}<input type="hidden" name="act" value="gang-action">{% endif %}
             {% react_island "action-builder" builder %}
         </form>
     {% endif %}
