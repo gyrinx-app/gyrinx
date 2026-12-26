@@ -108,7 +108,8 @@ export type Confirmation = {
     csrfToken: string;
     cancelUrl: string;
 };
-export type Layout = {
+export type Layout = Partial<import("./cardLayout").Arrangement> & {
+    masked?: string[];
     href: string;
     revision: string;
     custom: boolean;
@@ -308,6 +309,26 @@ export function isSheet(value: unknown, prior: Sheet): value is Sheet {
             typeof layout.revision !== "string" ||
             typeof layout.custom !== "boolean" ||
             !object(layout.roots) ||
+            (layout.groups !== undefined &&
+                (!Array.isArray(layout.groups) ||
+                    !layout.groups.every(
+                        (g) =>
+                            object(g) &&
+                            typeof g.name === "string" &&
+                            typeof g.colour === "string" &&
+                            Array.isArray(g.ids) &&
+                            g.ids.every(
+                                (id: unknown) => typeof id === "string",
+                            ),
+                    ))) ||
+            (layout.panels !== undefined &&
+                (!Array.isArray(layout.panels) ||
+                    !layout.panels.every((id) =>
+                        ["campaign", "stash", "actions"].includes(id),
+                    ))) ||
+            (layout.hidden !== undefined && !Array.isArray(layout.hidden)) ||
+            (layout.masked !== undefined && !Array.isArray(layout.masked)) ||
+            (layout.pins !== undefined && !object(layout.pins)) ||
             !Array.isArray(layout.order) ||
             !Array.isArray(layout.default) ||
             !Array.isArray(members) ||

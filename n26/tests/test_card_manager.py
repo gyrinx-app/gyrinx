@@ -100,6 +100,53 @@ def test_layout_reuses_rendered_cards(cards, make_profile, django_assert_num_que
                 hire(gang, profile, f"Crew {n}", paid=10)
 
 
+def test_group_follows_visibility_and_pins(client, cards, make_profile):
+    gang, one, two = cards
+    layout = read(client, gang)["layout"]
+    a, b = layout["order"]
+    group = {
+        "ids": [a, b],
+        "name": "Enforcers",
+        "outline": True,
+        "colour": "sky",
+        "pin": "bottom",
+        "hidden": True,
+    }
+    url = layout["href"]
+
+    def save(**values):
+        return client.post(url, command(layout, order=[a, b], **values))
+
+    for invalid in (
+        {"ids": [a, a]},
+        {"ids": [b, a]},
+        {"name": " "},
+        {"colour": "url(bad)"},
+        {"pin": []},
+        {"hidden": "yes"},
+    ):
+        assert save(groups=[{**group, **invalid}]).status_code == 422
+    assert save(groups=[group, group]).status_code == 422
+    assert save(panels=["stash", "actions", "actions"]).status_code == 422
+    assert save(hidden=["foreign"]).status_code == 422
+    assert (
+        save(
+            groups=[group], hidden=[b], panels=["actions", "stash", "campaign"]
+        ).status_code
+        == 200
+    )
+    saved = read(client, gang)["layout"]
+    assert set(saved["masked"]) == {a, b}
+    assert saved["hidden"] == [b]
+    reader = User.objects.create_user("reader")
+    client.force_login(reader)
+    assert read(client, gang)["layout"]["masked"] == saved["masked"]
+    response = client.get(reverse("n26-gang", args=[gang.pk]))
+    assert not response.context["sheet"].models
+    other = hire(gang, make_profile("Rider", price=40), "Zed", paid=40)
+    assert read(client, gang)["layout"]["order"] == [str(other.pk), a, b]
+
+
 def test_dependants_move_as_one():
     assert anchors({"a": "", "b": "a", "c": "b", "d": "missing"}) == {
         "a": "a",

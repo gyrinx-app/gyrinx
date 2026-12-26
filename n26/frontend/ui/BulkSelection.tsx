@@ -7,12 +7,14 @@ export function BulkSelection({
     label,
     selected,
     total,
+    compact = false,
     onAll,
     onNone,
 }: {
     label: string;
     selected: number;
     total: number;
+    compact?: boolean;
     onAll: () => void;
     onNone: () => void;
 }) {
@@ -30,7 +32,13 @@ export function BulkSelection({
                 }
             />
             <SelectionLinks onAll={onAll} onNone={onNone} />
-            <StatusText as="span">{selected} selected</StatusText>
+            {compact ? (
+                <span className="sr-only" aria-live="polite">
+                    {selected} selected
+                </span>
+            ) : (
+                <StatusText as="span">{selected} selected</StatusText>
+            )}
         </InlineGroup>
     );
 }

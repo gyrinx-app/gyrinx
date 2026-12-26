@@ -41,7 +41,7 @@ import {
 
 type Panel =
     | DetailPanel
-    | { kind: "cards" }
+    | { kind: "cards"; groupId?: string }
     | { kind: "stash"; data: StashConfirmation; csrfToken: string }
     | { kind: "status"; confirmation: Confirmation; standalone?: boolean }
     | { kind: "action"; decision: Decision }
@@ -60,7 +60,7 @@ export type Actions = {
         kind: "counter" | "label",
     ) => void;
     beginInline: () => boolean;
-    decide: (action: Action | "cards") => void;
+    decide: (action: Action | "cards", groupId?: string) => void;
     openStatus: (event: MouseEvent<HTMLAnchorElement>) => void;
     openStash: (
         event: MouseEvent<HTMLAnchorElement>,
@@ -194,6 +194,7 @@ function closeUrl() {
         "status",
         "ransom",
         "sheet",
+        "group",
         "counter",
         "label",
         ...stashActions,
@@ -424,7 +425,10 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
                 let next: Panel;
                 if (kind === "cards") {
                     if (!sheet.layout?.href) return;
-                    next = { kind };
+                    next = {
+                        kind,
+                        groupId: url.searchParams.get("group") ?? undefined,
+                    };
                 } else if (kind) {
                     const decision =
                         kind === "founding"
@@ -602,7 +606,7 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
                     : null;
             return true;
         },
-        decide(kind) {
+        decide(kind, groupId) {
             if (frozen.current) return;
             trigger.current =
                 document.activeElement instanceof HTMLElement
@@ -610,6 +614,7 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
                     : null;
             const url = closeUrl();
             url.searchParams.set("sheet", kind);
+            if (groupId) url.searchParams.set("group", groupId);
             void open(url, true);
         },
         dismissBudget(signature) {

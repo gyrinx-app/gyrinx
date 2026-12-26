@@ -34,6 +34,7 @@ export function SheetMember({
     member,
     linkHeader = false,
     initialPanel,
+    onPanelChange,
     csrfToken,
     pending,
     openStatus,
@@ -41,6 +42,7 @@ export function SheetMember({
 }: {
     member: Member;
     linkHeader?: boolean;
+    onPanelChange?: ModelCardTabsProps["onPanelChange"];
     initialPanel?: ModelCardTabsProps["initialPanel"];
     csrfToken: string;
     pending: string;
@@ -154,6 +156,7 @@ export function SheetMember({
                     )
                 }
                 initialPanel={initialPanel}
+                onPanelChange={onPanelChange}
             />
         </ModelCard>
     );
