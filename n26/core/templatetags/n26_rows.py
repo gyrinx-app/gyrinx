@@ -3,7 +3,7 @@
 from django import template
 
 from n26.core.printing import detail_columns
-from n26.core.rows import choice_rows, part_text, row_text, visible_parts
+from n26.core.rows import PartKind, choice_rows, part_text, row_text, visible_parts
 
 register = template.Library()
 
@@ -29,5 +29,12 @@ def read_part(part):
 
 
 @register.simple_tag
-def visible_row_parts(parts, mode=""):
-    return visible_parts(parts, mode=mode)
+def visible_row_parts(parts, mode="", *, card=False):
+    displayed = visible_parts(parts, mode=mode)
+    last = displayed[-1]
+    ends_in_button = (
+        card and mode != "readonly" and last.kind == PartKind.CHOICE and last.value.href
+    )
+    for index, part in enumerate(displayed):
+        before_button = ends_in_button and index == len(displayed) - 2
+        yield part, "" if before_button else ","

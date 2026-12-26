@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { card } from "../test/modelCard";
 import { ModelPreview, type ModelPreviewProps } from "./ModelPreview";
 
 const stat = {
@@ -99,8 +100,32 @@ describe("model preview", () => {
         expect(within(xp).queryByRole("button")).toBeNull();
     });
 
+    it("separates skills but omits the comma before a final choice button", () => {
+        const skills = card.details.find((row) => row.label === "Skills")!;
+        const lines = ["Backstab", "Inspiring"].map((text) => ({
+            ...line,
+            text,
+        }));
+        render(
+            <ModelPreview
+                {...sample}
+                details={[
+                    {
+                        ...skills,
+                        parts: [{ kind: "names", lines }, ...skills.parts],
+                    },
+                ]}
+            />,
+        );
+        const row = screen
+            .getByRole("link", { name: "Choose skills" })
+            .closest("dd")!;
+        expect(row.textContent?.match(/,/g)).toHaveLength(1);
+        expect(screen.getByText("Inspiring").textContent).toBe("Inspiring");
+    });
+
     it.each(["", "Granted by a rank"])(
-        "keeps a comma with the last skill before a choice (provenance: %s)",
+        "keeps a comma with the last skill before a plain text prompt (provenance: %s)",
         async (explanation) => {
             const lines = [
                 { ...line, text: "Overseer" },

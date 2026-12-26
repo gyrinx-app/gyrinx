@@ -51,7 +51,7 @@ def card_html(card, mode="edit"):
 
 
 class TestChoiceControls:
-    def test_a_comma_before_a_choice_stays_inside_the_last_skill_tooltip(self):
+    def test_no_comma_between_the_last_skill_and_a_choice_button(self):
         card = card_with(
             skills=[
                 AssignableLine("Backstab"),
@@ -63,7 +63,8 @@ class TestChoiceControls:
         )
         html = card_html(card)
         skill = html.select_one('[x-ref="trigger"]')
-        assert skill.get_text(strip=True) == "Inspiring(From Rank),"
+        assert skill.get_text(strip=True) == "Inspiring(From Rank)"
+        assert skill.find_parent("dd").get_text(strip=True).count(",") == 1
         assert (
             html.find("a", href="/skills/").get_text(strip=True)
             == "Choose primary skill"
