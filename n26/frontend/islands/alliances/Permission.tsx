@@ -18,6 +18,7 @@ export type PermissionProps = {
     ally: string;
     reason: string;
     granted: boolean;
+    awaitingSettlement: boolean;
     href: string;
     csrfToken: string;
     requestKey: string;
@@ -99,9 +100,11 @@ export function Permission(props: PermissionProps) {
                     </Text>
                 ) : (
                     <Text variant="body">
-                        {props.granted
-                            ? "This gang already has permission to form one new alliance."
-                            : "This gang does not need permission."}
+                        {props.awaitingSettlement
+                            ? "The owner must settle the awakening before you can allow a new alliance."
+                            : props.granted
+                              ? "This gang already has permission to form one new alliance."
+                              : "This gang does not need permission."}
                     </Text>
                 )}
             </FormSection>

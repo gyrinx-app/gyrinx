@@ -4,6 +4,7 @@ from django.db import transaction
 
 from n26 import flags
 from n26.core import alliances
+from n26.core.alliance_settlement import pending
 from n26.core.models import Campaign, LedgerEvent
 from n26.core.models.alliance import AllianceCommand, AlliancePermission
 from n26.core.operations import Refusal, operation
@@ -41,12 +42,19 @@ def preview(gang, actor):
         raise Refusal("Only the current campaign arbitrator can allow a new alliance.")
     previous = alliances._barrier(membership)
     granted = previous is not None and hasattr(previous, "permission")
-    available = previous and not granted and not alliances._active(gang)
+    awaiting_settlement = previous is not None and pending(gang) is not None
+    available = (
+        previous
+        and not granted
+        and not awaiting_settlement
+        and not alliances._active(gang)
+    )
     return {
         "campaign": membership.campaign.name,
         "ally": previous.snapshot["ally"]["name"] if previous else "",
         "reason": previous.get_ended_display() if previous else "",
         "granted": granted,
+        "awaitingSettlement": awaiting_settlement,
         "revision": _revision(gang, membership, previous) if available else "",
     }
 
@@ -74,6 +82,7 @@ def grant(gang, actor, *, request_key, revision):
             not previous
             or hasattr(previous, "permission")
             or alliances._active(gang)
+            or pending(gang)
             or revision != _revision(gang, current, previous)
         ):
             raise alliances.StaleAlliance(

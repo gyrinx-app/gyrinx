@@ -131,6 +131,7 @@ def add_alliance_input(
     asset_type=None,
     target=None,
     purpose="",
+    power_picklist=None,
     **kwargs,
 ):
     """Bind one existing grant or select a live recipient."""
@@ -148,6 +149,7 @@ def add_alliance_input(
         asset_type=asset_type,
         target=target,
         purpose=purpose,
+        power_picklist=power_picklist,
         **kwargs,
     )
 

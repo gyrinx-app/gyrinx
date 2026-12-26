@@ -132,6 +132,11 @@ def _row(entry, path):
         row.update(detail=entry.get_kind_display())
         if entry.slot_id:
             row.update(link=_detail("slot", entry.slot), linkLabel=str(entry.slot))
+        elif entry.power_picklist_id:
+            row.update(
+                link=_detail("picklist", entry.power_picklist),
+                linkLabel=str(entry.power_picklist),
+            )
     return row
 
 

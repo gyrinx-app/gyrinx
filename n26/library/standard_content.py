@@ -15,6 +15,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from n26.library import (
+    alliance_setup,
     asset_actions,
     death_rites,
     enhance_weapon,
@@ -4289,6 +4290,20 @@ def _create_core_post_cycle():
     for name, create in CORE_POST_CYCLE_ACTIONS.items():
         if name.lower() not in present:
             create()
+
+
+# Deployments without Alliances can still run every core foundation.
+ALLIANCE_CONTENT = StandardContent(
+    key=alliance_setup.KEY,
+    name="Alliances",
+    help=(
+        "Stage alliance offers, terms and delegations after importing their equipment. "
+        "Set up the lasting effect tables, skills, gang types and subtypes first. "
+        "Imperial House also needs Territory boons. Review the drafts before putting them live."
+    ),
+    check=alliance_setup.check,
+    create=alliance_setup.install,
+)
 
 
 STANDARD_CONTENT = {

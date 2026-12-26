@@ -1586,6 +1586,27 @@ Tithe to Leaders and Champions. Check the battlefield effect and appointment
 at the table. The last holding collected is marked for reference. Import
 the Claim Jumper profile and rerun the foundation to grant Claim Jump.
 
+## Prepare the published alliances
+
+In **Foundations**, prepare the model characteristics, subtypes, skills
+and lasting effect tables. Import equipment and gang types. Add **Territory
+boons** for Imperial House and to offer alliances in the Territory campaign.
+Select **Alliances** to prepare the drafts. Each ally needs its own gang
+type and equipment. Add any missing content, then run the setup again.
+Existing terms, staging choices and imported cards stay unchanged.
+
+Review each draft in **Alliance terms**. Use **Edit delegation** to check
+its profiles, quantities and starting options. Some imported cards lack a
+power choice or a piece of issued gear. The delegation uses a separate
+profile with the **Alliance delegate** qualifier in those cases. The
+Justicar Court has one Magistrate, one Executioner and three Bailiffs.
+Use one Bailiff line with a quantity of three. The player chooses each
+Bailiff’s equipment separately.
+
+Put the fighter group live, then its terms. Under **Publishing**, choose
+**Put entry live**. Imperial House may already be on the list through
+Territory boons. Put the **Alliance offer** live last.
+
 ## Offer an alliance
 
 1. In **Slot types**, create or reuse **Alliance**. Add a pickable for
@@ -1622,6 +1643,12 @@ roster** question. For House Ty, select the Wyrd subtype. Give those fighters
 a power slot from the alliance pick. Add a second question for this slot
 with a higher position. Select the first question under **A fighter chosen
 earlier**. The player sees available powers for that fighter.
+
+For an awakening, choose **Fighter on this roster** and turn off
+**Required**. Choose the Wyrd subtype and turn on **Exclude this subtype**.
+Set **Purpose** to **Awaken a fighter**. Select a standard picklist under
+**Awakening powers**. Give it six choices in D6 order, each with a modifier
+that grants the bearer one different power.
 
 Use **Current holding** to choose an asset the gang holds. Turn off
 **Required** when the player can skip the choice. For Imperial House, set

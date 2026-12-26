@@ -11,6 +11,7 @@ const props: PermissionProps = {
     ally: "Harbour",
     reason: "Last delegate left",
     granted: false,
+    awaitingSettlement: false,
     href: "/watch/alliances/permission/",
     csrfToken: "token",
     requestKey: "request",
@@ -56,6 +57,14 @@ test("allows a new alliance without choosing an ally or spending credits", async
 test("shows that the owner has yet to use the existing permission", () => {
     render(<Permission {...props} granted revision="" />);
     expect(screen.getByText(/already has permission/)).toBeTruthy();
+    expect(
+        screen.queryByRole("button", { name: "Allow new alliance" }),
+    ).toBeNull();
+});
+
+test("tells the arbitrator which decision the owner still needs to make", () => {
+    render(<Permission {...props} awaitingSettlement revision="" />);
+    expect(screen.getByText(/owner must settle the awakening/)).toBeTruthy();
     expect(
         screen.queryByRole("button", { name: "Allow new alliance" }),
     ).toBeNull();

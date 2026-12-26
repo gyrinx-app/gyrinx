@@ -253,11 +253,19 @@ def _without_holding_choices(assignments, miniature_by_membership):
     equipment. The scalar revision retains that origin after a holding's
     deletion has cleared its foreign key.
     """
+    from n26.core.alliance_settlement import unpaid_grants
+
+    # Awakening belongs to the recipient's own membership. Until the gang
+    # pays, exclude its grants and their descendants just like the agreement.
+    unpaid = unpaid_grants(
+        row.agreement for row in assignments if hasattr(row, "agreement")
+    )
     excluded = {
         assignment.pk
         for assignment in assignments
         if assignment.chosen_for_holding_revision is not None
         or hasattr(assignment, "agreement")
+        or str(assignment.pk) in unpaid
     }
     changed = True
     while changed:

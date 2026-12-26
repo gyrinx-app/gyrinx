@@ -392,6 +392,9 @@ urlpatterns = [
     ),
     path("gangs/<str:pk>/alliances/", alliances.page, name="n26-alliances"),
     path(
+        "gangs/<str:pk>/alliances/settle/", alliances.settle, name="n26-alliance-settle"
+    ),
+    path(
         "gangs/<str:pk>/alliances/permission/",
         alliances.permission,
         name="n26-alliance-permission",

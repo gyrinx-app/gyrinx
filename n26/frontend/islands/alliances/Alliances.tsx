@@ -547,6 +547,11 @@ export function Alliances(props: Props) {
                         Allow a new alliance
                     </ButtonLink>
                 )}
+                {props.settlementHref && (
+                    <ButtonLink href={props.settlementHref} variant="primary">
+                        Settle awakening
+                    </ButtonLink>
+                )}
                 <InjuryHistory items={props.history} />
             </WorkflowPage>
         );

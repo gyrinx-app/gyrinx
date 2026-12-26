@@ -155,6 +155,17 @@
     "django_test": "n26/core/test_views_gang_tactics.py::TestSavingTacticsNotes::test_the_owner_saves_notes_onto_the_card",
     "react_test": "n26/frontend/islands/gang-tactics/GangTactics.test.tsx::saves a note in place and restores focus to its card"
   },
+  "Alliances / settle an awakening": {
+    "page": "n26-alliance-settle",
+    "mount": "n26/core/templates/n26/alliances.html#alliances",
+    "endpoint": "n26-alliance-settle#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/islands/alliances/Settlement.tsx#Settlement useWorkflowForm"
+    ],
+    "django_test": "n26/tests/sandbox/test_alliance_permission.py::test_the_owner_settles_an_awakening",
+    "react_test": "n26/frontend/islands/alliances/Settlement.test.tsx::reviews the balance before paying to keep an awakened fighter"
+  },
   "Alliances / allow a new alliance": {
     "page": "n26-alliance-permission",
     "mount": "n26/core/templates/n26/alliances.html#alliances",
