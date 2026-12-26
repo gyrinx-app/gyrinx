@@ -22,6 +22,7 @@ from n26.library import authoring as a
 from n26.library.action_builder import create_from_draft
 from n26.library.gang_action_content import builder_draft
 from n26.tests.sandbox.test_alliance_agreement import build_alliance, check, request_for
+from n26.tests.sandbox.test_alliance_exit import _injury
 from n26.tests.sandbox.test_alliance_report import apply, save
 
 pytestmark = pytest.mark.django_db
@@ -226,6 +227,39 @@ def test_a_later_break_cannot_restore_attendance_after_a_departure(charter, owne
     report = rolled(report, agreement.source, **{f"member-{first.pk}": "yes"})
     assert apply(report).receipt["credits_total"] == 50
     check(gang, 1050, 0)
+
+
+@pytest.mark.parametrize("already_open", [False, True])
+@pytest.mark.parametrize("linked", [False, True])
+def test_an_undone_replacement_cannot_trigger_the_levy_on_a_same_day_report(
+    charter, owner, already_open, linked
+):
+    gang = charter.gang
+    agreement = form(charter)
+    first, second = alliances.delegates(agreement)
+    loss = _injury(charter, first, "accept")
+    replacement = loss.injury.successor
+    played = battle(charter) if linked else None
+    if already_open:
+        report = report_for(gang, played, [replacement])
+        report = rolled(report, agreement.source)
+        assert preview_report(report, actor=owner).credits_total == 35
+
+    _injury(charter, first, face=4, correction=loss.request_key)
+    if already_open:
+        report.refresh_from_db()
+    else:
+        report = report_for(gang, played)
+        report = rolled(report, agreement.source, **{f"member-{replacement.pk}": "yes"})
+
+    plan = preview_report(report, actor=owner)
+    assert not plan.gang_actions["history"]["members"]
+    receipt = apply(report).receipt
+    assert receipt["credits_total"] == 50
+    assert not receipt["gang_actions"]["participants"]
+    members = receipt["gang_actions"]["agreement"]["members"]
+    assert {member["id"] for member in members} == {str(first.pk), str(second.pk)}
+    check(gang, 1300, 250)
 
 
 def test_a_same_day_unlinked_report_requires_confirmation_and_rejects_an_invented_agreement(

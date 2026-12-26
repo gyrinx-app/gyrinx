@@ -91,7 +91,9 @@ def bind(gang, terms, *, battle):
     )
     members = (
         Miniature.objects.filter(
-            membership__caused_by_id__in=list(by_source), membership__gang=gang
+            membership__caused_by_id__in=list(by_source),
+            membership__gang=gang,
+            replacement_for__reversed_by__isnull=True,
         )
         .select_related("membership")
         .order_by("created", "pk")
@@ -261,6 +263,31 @@ def former_members(report, current_ids, payload, submitted, previous, errors):
     return historical
 
 
+def _battle_members(source, current, day, instant):
+    # An open draft can still name a replacement whose recruitment was undone.
+    # Its original fighter also lost the departure recorded in that draft.
+    absent = {member["id"] for member in source["members"]} - current.keys()
+    undone = set()
+    restored = set()
+    if absent:
+        for successor, fighter, left in AllianceInjury.objects.filter(
+            agreement_id=source["id"],
+            successor_id__in=absent,
+            reversed_by__isnull=False,
+        ).values_list("successor_id", "fighter_id", "created"):
+            undone.add(str(successor))
+            restored.add((str(fighter), _moment(left)))
+    for member in source["members"]:
+        key = member["id"]
+        if key in undone:
+            continue
+        left = member["left"]
+        if (key, left) in restored:
+            left = ""
+        if _candidate(member["joined"], left, day, instant):
+            yield member
+
+
 def select(report, plan, fields, payload):
     """Return the eligible roles and sources, preserving historical attendance."""
     terms = report.gang_action_terms
@@ -326,9 +353,7 @@ def select(report, plan, fields, payload):
         receipt["source"] = source["source"]
         receipt["campaign"] = source.get("campaign")
         current = {model.id: model for model in plan.models}
-        for member in source["members"]:
-            if not _candidate(member["joined"], member["left"], day, instant):
-                continue
+        for member in _battle_members(source, current, day, instant):
             key = member["id"]
             roles[key] = [source["role"]]
             if key not in current:
