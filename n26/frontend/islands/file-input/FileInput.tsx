@@ -29,7 +29,6 @@ export function FileInput({ htmlName, id, accept }: FileInputProps) {
                 name={htmlName}
                 id={id}
                 accept={accept || undefined}
-                className="file:mr-3 file:rounded-control file:border-0 file:bg-ink-100 file:px-3 file:py-1 file:text-sm file:font-medium file:text-ink-700 dark:file:bg-ink-800 dark:file:text-ink-200"
             />
         </div>
     );

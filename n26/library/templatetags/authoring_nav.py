@@ -55,7 +55,7 @@ def kinds_switcher(here="", menu_label="Switch kind", named=False):
         if marked is not None:
             label, href = marked.label, marked.href
         else:
-            label, href = "Content library", reverse("authoring-index")
+            label, href = "Content management", reverse("authoring-index")
     return Switcher(
         label=label,
         href=href,

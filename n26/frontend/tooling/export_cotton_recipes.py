@@ -2536,6 +2536,12 @@ def recipes():
             "<c-n26.rating-receipt />", "dl", "div", "dt", "dd", "div", "dt", "dd"
         ),
         "card": classes('<c-ui.card padding="sm" />', "div")[0],
+        "bevelledCard": classes(
+            '<c-n26.bevelled-card><c-slot name="header">Heading</c-slot>Content</c-n26.bevelled-card>',
+            "div",
+            "div",
+            "div",
+        ),
         "cardWithHeader": classes(
             '<c-ui.card><c-slot name="header">Heading</c-slot>Content</c-ui.card>',
             "div",
@@ -2748,6 +2754,13 @@ def recipes():
                 "copy",
                 "image",
                 "layers",
+                "panel-left",
+                "undo-2",
+                "redo-2",
+                "folder-open",
+                "folder",
+                "file-text",
+                "lock",
                 "flag",
                 "circle-fading-arrow-up",
                 "cat",

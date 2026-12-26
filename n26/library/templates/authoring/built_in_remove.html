@@ -13,7 +13,7 @@ The content itself and copies already granted remain.
                      cancel_url="{{ back }}">
         <c-slot name="breadcrumb">
             <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content library</c-ui.breadcrumbs.item>
+                <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content management</c-ui.breadcrumbs.item>
                 {% if holders|length == 1 and holders.0.kind %}
                     <c-ui.breadcrumbs.item href="{% url 'authoring-detail' holders.0.kind holders.0.pk %}">
                         {{ holders.0.label }}

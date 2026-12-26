@@ -36,7 +36,7 @@
         {% endif %}
         <c-slot name="breadcrumb">
             <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content library</c-ui.breadcrumbs.item>
+                <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content management</c-ui.breadcrumbs.item>
                 {# Nested kinds have no listing page; breadcrumbs follow the containing campaign type. #}
                 {% if nested %}
                     <c-ui.breadcrumbs.item href="{% url 'authoring-leaf' parent.kind %}">

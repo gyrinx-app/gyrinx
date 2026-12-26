@@ -83,7 +83,7 @@ def account_menu(context, compact=False):
             staff.append(
                 {
                     "type": "link",
-                    "label": "Content library",
+                    "label": "Content management",
                     "href": reverse("authoring-index"),
                 }
             )

@@ -1,0 +1,16 @@
+{% comment %}
+<c-n26.bevelled-card> groups a short heading and related content.
+
+    <c-n26.bevelled-card>
+        <c-slot name="header">Campaign rules</c-slot>
+        Decide how long the campaign will last.
+    </c-n26.bevelled-card>
+
+Use the header slot for a title or a title and action. The default slot
+holds the body. The class prop applies to the outer card.
+{% endcomment %}
+<c-vars header="" class="" />
+<div class="n26-bevelled-card {{ class }}">
+    <div class="n26-bevelled-header font-semibold">{{ header }}</div>
+    <div class="n26-bevelled-body">{{ slot }}</div>
+</div>

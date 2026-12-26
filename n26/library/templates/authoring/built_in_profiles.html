@@ -8,7 +8,7 @@ Offer only paid profiles because free profiles already arrive with their weapon.
     <c-n26.page-header title="Add a weapon profile to {{ set_name }}">
         <c-slot name="breadcrumb">
             <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content library</c-ui.breadcrumbs.item>
+                <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content management</c-ui.breadcrumbs.item>
                 {% if holders|length == 1 and holders.0.kind %}
                     <c-ui.breadcrumbs.item href="{{ back }}">
                         {{ holders.0.label }}

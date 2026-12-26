@@ -21,6 +21,7 @@ const recipe = cotton.quickSwitcher;
  */
 export type SwitcherRow = {
     label: string;
+    description?: string;
     href?: string;
     value?: string;
     title?: string;
@@ -172,7 +173,8 @@ export function QuickSwitcher({
     const wanted = query.trim().toLowerCase();
     const searching = !whole && shownQuery !== query.trim();
     const matches = (row: SwitcherRow) =>
-        row.label.toLowerCase().includes(wanted);
+        row.label.toLowerCase().includes(wanted) ||
+        row.description?.toLowerCase().includes(wanted);
     // Filter loaded results immediately while the server search is pending.
     const found = whole
         ? (source ? base.rows : items).filter(matches)
@@ -577,6 +579,11 @@ export function QuickSwitcher({
                                     <>
                                         <span className={recipe.rowLabel}>
                                             {row.label}
+                                            {row.description && (
+                                                <span className="block truncate text-muted">
+                                                    {row.description}
+                                                </span>
+                                            )}
                                         </span>
                                         {here && (
                                             <SvgIcon

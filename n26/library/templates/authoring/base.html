@@ -13,15 +13,15 @@ The keyboard shortcut opens the same kinds menu on every authoring page.
         <c-n26.quick-switcher.of :switcher="bar_kinds_" hotkey="f" />
     {% else %}
         {% kinds_switcher as bar_kinds_ %}
-        <c-n26.button-group class="n26-nav-pair @container/library w-38 max-w-full">
+        <c-n26.button-group class="n26-nav-pair @container/library w-52 max-w-full">
             <c-ui.button variant="ghost"
                          size="sm"
                          href="{% url 'authoring-index' %}"
-                         title="Content library"
-                         aria-label="Content library"
+                         title="Content management"
+                         aria-label="Content management"
                          class="px-2! @max-[6rem]/library:px-0.5!">
-                <span class="@max-[9.5rem]/library:hidden">Content library</span>
-                <span class="hidden @min-[6rem]/library:@max-[9.5rem]/library:inline">Library</span>
+                <span class="@max-[12rem]/library:hidden">Content management</span>
+                <span class="hidden @min-[6rem]/library:@max-[12rem]/library:inline">Content</span>
                 <span class="hidden @max-[6rem]/library:inline-flex">
                     <c-n26.icon name="library" class="size-5" />
                 </span>

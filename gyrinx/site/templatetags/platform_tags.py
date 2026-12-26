@@ -359,7 +359,7 @@ def plain_text_truncate(value, length=150):
 
 
 @register.filter
-def safe_rich_text(value):
+def safe_rich_text(value, *, flatpage=False):
     if not value:
         return ""
 
@@ -421,6 +421,8 @@ def safe_rich_text(value):
         "del",
         "ins",
     ]
+    if flatpage:
+        ALLOWED_TAGS.extend(("details", "summary", "small"))
 
     ALLOWED_ATTRIBUTES = {
         "a": ["href", "title", "target", "rel"],

@@ -15,7 +15,7 @@
                        lead="{% if running %}Still running. This page reloads until it is done.{% elif done %}Everything below is done.{% else %}Nothing was changed.{% endif %}">
         <c-slot name="breadcrumb">
             <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content library</c-ui.breadcrumbs.item>
+                <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content management</c-ui.breadcrumbs.item>
                 <c-ui.breadcrumbs.item :current="True">
                     Deletion
                 </c-ui.breadcrumbs.item>

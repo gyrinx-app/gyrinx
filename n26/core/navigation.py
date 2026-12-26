@@ -98,6 +98,67 @@ def home_url(user):
     return reverse("n26-dashboard" if user and user.is_authenticated else "core:index")
 
 
+@dataclass(frozen=True)
+class AuthoringLink:
+    key: str
+    label: str
+    href: str
+    icon: str
+
+
+def authoring_links(user):
+    """Use the same destinations in the staff drawer, switcher and authoring home."""
+    from django.conf import settings
+    from django.urls import reverse
+
+    if not user or not user.is_staff:
+        return []
+    links = [
+        AuthoringLink(
+            "library", "Content management", reverse("authoring-index"), "library"
+        )
+    ]
+    if settings.FLATPAGE_EDITOR_ENABLED and user.has_perm("flatpages.change_flatpage"):
+        links.append(
+            AuthoringLink("pages", "Pages", reverse("flatpage-list"), "file-text")
+        )
+    return [
+        *links,
+        AuthoringLink(
+            "builder",
+            "Action builder",
+            reverse("authoring-create", args=["action"]),
+            "workflow",
+        ),
+        AuthoringLink(
+            "actions",
+            "Actions",
+            reverse("authoring-leaf", args=["action"]),
+            "list-checks",
+        ),
+        AuthoringLink(
+            "staged", "Staged content", reverse("authoring-staged"), "layers"
+        ),
+        AuthoringLink(
+            "modifiers",
+            "Modifiers",
+            reverse("authoring-modifiers"),
+            "sliders-horizontal",
+        ),
+        AuthoringLink(
+            "foundations", "Foundations", reverse("authoring-foundations"), "blocks"
+        ),
+        AuthoringLink(
+            "trading",
+            "Visit Trading Post",
+            reverse("authoring-trading-post-visit"),
+            "store",
+        ),
+        AuthoringLink("ingest", "Ingest", reverse("authoring-ingest"), "import"),
+        AuthoringLink("docs", "Documentation", reverse("authoring-docs"), "book-open"),
+    ]
+
+
 def places_switcher(request, here="", *, fallback_user=None):
     """The app's places, as the bar's switcher on pages that are no one thing.
 
@@ -105,7 +166,7 @@ def places_switcher(request, here="", *, fallback_user=None):
     works everywhere, and on the pages that are not one of anything — the
     dashboard, the listings — the list it offers is the app itself: the
     same places the drawer holds, authoring included for the accounts
-    that write content. Costs no query.
+    that write content. Pages requires the editor flag and change permission.
 
     A template rendered without a request can still supply the user for
     Home. Staff destinations always require a staff user on the request.
@@ -129,13 +190,7 @@ def places_switcher(request, here="", *, fallback_user=None):
         ("campaigns", "Campaigns", reverse("n26-campaigns")),
         ("help", "Help", "/help/n26/"),
     ]
-    if user is not None and user.is_staff:
-        places += [
-            ("library", "Content library", reverse("authoring-index")),
-            ("modifiers", "Modifiers", reverse("authoring-modifiers")),
-            ("foundations", "Foundations", reverse("authoring-foundations")),
-            ("ingest", "Ingest", reverse("authoring-ingest")),
-        ]
+    places.extend((link.key, link.label, link.href) for link in authoring_links(user))
     items = tuple(
         SwitcherItem(label=label, href=href, current=slug == here)
         for slug, label, href in places

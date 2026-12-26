@@ -8,6 +8,7 @@ from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
 
+UPLOAD_MAX_BYTES = 10 * 1024 * 1024
 UPLOAD_ALLOWED_EXTENSIONS = {"jpg", "jpeg", "png", "gif", "webp"}
 
 
@@ -108,11 +109,30 @@ class UploadedFile(AppBase):
 
         # Check file size (10MB limit)
         if self.file_size:
-            max_size = 10 * 1024 * 1024  # 10MB in bytes
-            if self.file_size > max_size:
+            if self.file_size > UPLOAD_MAX_BYTES:
                 raise ValidationError(
                     f"File size cannot exceed 10MB. Your file is {self.file_size_mb:.1f}MB."
                 )
+
+        name = (self.file.name if self.file else "") or self.original_filename
+        ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+        # Only the staff page editor accepts PDF uploads. Check the stored
+        # extension too, because the CDN uses it to select the media type.
+        if self.content_type == "application/pdf":
+            if ext != "pdf" or not self.file:
+                raise ValidationError("Choose a PDF file.")
+            if self._state.adding:
+                try:
+                    self.file.seek(0)
+                    header = self.file.read(8)
+                    self.file.seek(max(0, self.file.size - 1024))
+                    if not header.startswith(b"%PDF-") or not self.file.read(
+                        1024
+                    ).rstrip().endswith(b"%%EOF"):
+                        raise ValidationError("Choose a valid PDF file.")
+                finally:
+                    self.file.seek(0)
+            return
 
         # Check allowed content types
         if self.content_type:
@@ -131,10 +151,7 @@ class UploadedFile(AppBase):
 
         # The public CDN serves the stored file using its extension. Reject
         # executable extensions even if the browser claims a raster MIME type.
-        name = (self.file.name if self.file else "") or self.original_filename
-        if name:
-            ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
-            if ext not in UPLOAD_ALLOWED_EXTENSIONS:
-                raise ValidationError(
-                    f"File extension '.{ext}' is not allowed. Allowed: JPG, JPEG, PNG, GIF, WebP."
-                )
+        if name and ext not in UPLOAD_ALLOWED_EXTENSIONS:
+            raise ValidationError(
+                f"File extension '.{ext}' is not allowed. Allowed: JPG, JPEG, PNG, GIF, WebP."
+            )

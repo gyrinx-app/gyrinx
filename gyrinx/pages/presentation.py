@@ -108,7 +108,9 @@ def sanitised_soup(html: str) -> BeautifulSoup:
         else:
             iframe.decompose()
 
-    cleaned = BeautifulSoup(str(safe_rich_text(str(source))), "html.parser")
+    cleaned = BeautifulSoup(
+        str(safe_rich_text(str(source), flatpage=True)), "html.parser"
+    )
     for token, attributes in local_embeds.items():
         marker = cleaned.find(id=token)
         if marker is None:

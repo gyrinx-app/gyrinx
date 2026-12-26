@@ -80,3 +80,33 @@ class FlatPageImage(Base):
 
     def can_retry(self, before):
         return not self.width and not self.rejected and self.modified < before
+
+
+class FlatPageDocument(Base):
+    """A page moves from TinyMCE to Plate on its first changed save."""
+
+    page = models.OneToOneField(
+        FlatPage, on_delete=models.CASCADE, related_name="document"
+    )
+
+
+class FlatPageRevision(Base):
+    """The highest numbered snapshot is the published document."""
+
+    document = models.ForeignKey(
+        FlatPageDocument, on_delete=models.CASCADE, related_name="revisions"
+    )
+    number = models.PositiveIntegerField()
+    schema_version = models.PositiveIntegerField(default=1)
+    title = models.CharField(max_length=200)
+    content = models.TextField()
+    blocks = models.JSONField()
+    protected = models.JSONField()
+    author = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("document", "number"), name="unique_flatpage_revision"
+            )
+        ]

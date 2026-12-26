@@ -1522,7 +1522,11 @@ def index(request):
             }
         )
     families = [
-        {"label": family.label, "kinds": sorted(kinds, key=lambda k: k["verbose_name"])}
+        {
+            "id": "types-" + family.value,
+            "label": family.label,
+            "kinds": sorted(kinds, key=lambda k: k["verbose_name"]),
+        }
         for family, kinds in grouped.items()
         if kinds
     ]
