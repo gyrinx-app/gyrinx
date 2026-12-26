@@ -31,7 +31,7 @@ class TestTheMarkFollowsTheTitle:
         mark = heading.find("abbr")
 
         assert mark is not None
-        assert heading_text(html) == "The Ashen ChoirMK"
+        assert heading_text(html) == "The Ashen Choir\u2060MK"
         assert heading.find("a") is None
 
     def test_the_mark_stays_inside_the_heading_when_a_control_trails_it(self):
@@ -46,6 +46,6 @@ class TestTheMarkFollowsTheTitle:
         switch = soup.find("a", href="/others/")
 
         assert heading is not None and switch is not None
-        assert heading_text(html) == "The Ashen ChoirMK"
+        assert heading_text(html) == "The Ashen Choir\u2060MK"
         assert heading.find("a") is None
         assert heading in switch.find_all_previous("h1")

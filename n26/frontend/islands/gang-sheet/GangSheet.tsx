@@ -46,9 +46,12 @@ function Heading({ sheet, children }: { sheet: Sheet; children: ReactNode }) {
                 <>
                     {sheet.name}
                     {sheet.colour && (
-                        <span className="ml-[0.4em] inline-flex [&>span]:mr-0">
-                            <ColorSwatch color={sheet.colour} />
-                        </span>
+                        <>
+                            {"\u2060"}
+                            <span className="ml-[0.4em] inline-flex [&>span]:mr-0">
+                                <ColorSwatch color={sheet.colour} />
+                            </span>
+                        </>
                     )}
                 </>
             }

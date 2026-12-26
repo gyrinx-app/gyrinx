@@ -47,7 +47,7 @@
     "n26/core/templates/cotton/n26/flair_link.html {{ slot.strip|safe }}",
     "n26/core/templates/cotton/n26/link.html {{ slot.strip|safe }}",
     "n26/core/templates/cotton/n26/link.html {{ slot.strip|safe }}",
-    "n26/core/templates/cotton/n26/page_header.html {{ leading.strip|safe }}",
-    "n26/core/templates/cotton/n26/page_header.html {{ leading.strip|safe }}"
+    "n26/core/templates/cotton/n26/page_header.html {{ mark.strip|safe }}",
+    "n26/core/templates/cotton/n26/page_header.html {{ mark.strip|safe }}"
   ]
 }
