@@ -19,16 +19,16 @@ export function runs(sheet: Sheet, showGroups = true) {
             group.ids.map((id) => [id, group] as const),
         ),
     );
-    // Living attachments stay with their owner. A dead attachment is drawn
-    // with the other dead cards, including when its owner is still alive.
+    // Living attachments stay with their owner. A dead card stays in
+    // Dead/Destroyed even when its owner is hidden.
     const attached = new Map<string, Member[]>();
     const owners: Member[] = [];
     for (const member of sheet.members) {
         const id = member.card.stored.id;
-        if (hidden.has(id)) continue;
+        const dead = member.card.stored.status === "dead";
+        if (hidden.has(id) && !dead) continue;
         const root = sheet.layout?.roots[id] ?? id;
-        if (root === id || member.card.stored.status === "dead")
-            owners.push(member);
+        if (root === id || dead) owners.push(member);
         else {
             const children = attached.get(root) ?? [];
             children.push(member);

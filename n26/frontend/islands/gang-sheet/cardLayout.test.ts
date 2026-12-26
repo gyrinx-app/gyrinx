@@ -145,6 +145,29 @@ it("keeps a living pet beside its dead owner", () => {
     ).toEqual(["other", "owner", "pet"]);
 });
 
+it("keeps a dead pet in the dead section when its owner is hidden", () => {
+    const sheet = {
+        layout: {
+            roots: { pet: "owner", owner: "owner", other: "other" },
+            masked: ["owner", "pet"],
+        },
+        members: ["owner", "other", "pet"].map((id) => ({
+            card: {
+                stored: { id, status: id === "pet" ? "dead" : "active" },
+            },
+        })),
+    } as unknown as Sheet;
+    expect(
+        runs(sheet).map((row) => [
+            row.dead,
+            row.members.map((m) => m.card.stored.id),
+        ]),
+    ).toEqual([
+        [false, ["other"]],
+        [true, ["pet"]],
+    ]);
+});
+
 it("keeps attached cards inside a group and skips hidden groups", () => {
     const sheet = {
         layout: { ...draft, roots: { pet: "b" } },
