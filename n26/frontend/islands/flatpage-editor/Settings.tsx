@@ -76,7 +76,7 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
                             ? 100000
                             : ["src", "href"].includes(key)
                               ? 4096
-                              : key === "alt"
+                              : key === "alt" || key === "caption"
                                 ? 2048
                                 : 256
                     }
@@ -151,6 +151,7 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
                     )}
                     {field("src", "Image URL")}
                     {field("alt", "Alternative text", false)}
+                    {node.heading && field("caption", "Caption", false)}
                     <div className="flex gap-2">
                         {field("width", "Width", false)}
                         {field("height", "Height", false)}

@@ -16,6 +16,7 @@ const page: EditorProps = {
     csrfToken: "token",
     url: "/rules/",
     endpoints: {
+        edit: "/28/edit/",
         list: "/pages/",
         upload: "/upload/",
         save: "/save/",
@@ -314,4 +315,22 @@ it("focuses the block popover and returns focus on Escape", () => {
     fireEvent.change(input, { target: { value: "ques" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(screen.getByRole("textbox", { name: "Question" })).toBeTruthy();
+});
+
+it("identifies the current page by its edit URL even with identical public paths", async () => {
+    render(
+        <FlatpageEditor
+            {...page}
+            pages={[
+                { href: "/29/edit/", label: "Other", description: page.url },
+                { href: "/28/edit/", label: page.title, description: page.url },
+            ]}
+        />,
+    );
+    fireEvent.click(button("Switch page"));
+    const current = await screen.findByRole("menuitem", { current: "page" });
+    expect(current.getAttribute("href")).toBe("/28/edit/");
+    expect(screen.getByText("Other").closest("a")?.getAttribute("href")).toBe(
+        "/29/edit/",
+    );
 });

@@ -28,7 +28,8 @@ _TAGS = {v: k for k, v in _MARKS.items()} | {
     "i": "italic",
     "strike": "strikethrough",
 }
-_PROSE = {"p", "blockquote", *(f"h{i}" for i in range(1, 7))}
+_HEADINGS = {f"h{i}" for i in range(1, 7)}
+_PROSE = {"p", "blockquote", *_HEADINGS}
 _ICONS = {
     "Info",
     "Lightbulb",
@@ -136,6 +137,16 @@ def _inline(children, *, links=True):
     return "".join(output)
 
 
+def _prose_attrs(node):
+    attrs = ""
+    if "dir" in node:
+        _check(node["dir"] in ("ltr", "rtl", "auto"))
+        attrs += f' dir="{node["dir"]}"'
+    if "dataHeading" in node:
+        attrs += ' data-heading="' + escape(_string(node["dataHeading"], 1024)) + '"'
+    return attrs
+
+
 def _image(node):
     _attrs(
         node,
@@ -148,6 +159,11 @@ def _image(node):
             "height",
             "wrapped",
             "imageMarks",
+            "dir",
+            "dataHeading",
+            "heading",
+            "caption",
+            "captionBreak",
         },
     )
     attrs = ' src="' + _url(node.get("src")) + '"'
@@ -173,7 +189,25 @@ def _image(node):
     for tag in reversed(marks):
         _check(isinstance(tag, str) and tag in _TAGS)
         image = f"<{tag}>{image}</{tag}>"
-    return f"<p>{image}</p>" if node.get("wrapped") else image
+    wrapper = node.get("heading")
+    if "heading" in node:
+        _check(
+            isinstance(wrapper, str)
+            and wrapper in _HEADINGS
+            and not node.get("wrapped")
+        )
+        _check(isinstance(node.get("captionBreak", False), bool))
+        caption = _text(node.get("caption", ""), 2048)
+        if caption and node.get("captionBreak"):
+            image += "<br>"
+        image += caption
+    else:
+        _check("caption" not in node and "captionBreak" not in node)
+        if node.get("wrapped"):
+            wrapper = "p"
+    metadata = _prose_attrs(node)
+    _check(wrapper or not metadata)
+    return f"<{wrapper}{metadata}>{image}</{wrapper}>" if wrapper else image
 
 
 def _feature(node, kind):
@@ -277,12 +311,7 @@ def _write(node, remaining):
         return _list(node)
     _check(kind in _PROSE)
     _attrs(node, {"dir", "dataHeading"})
-    attrs = ""
-    if "dir" in node:
-        _check(node["dir"] in ("ltr", "rtl", "auto"))
-        attrs += f' dir="{node["dir"]}"'
-    if "dataHeading" in node:
-        attrs += ' data-heading="' + escape(_string(node["dataHeading"], 1024)) + '"'
+    attrs = _prose_attrs(node)
     return f"<{kind}{attrs}>" + _inline(node["children"]) + f"</{kind}>"
 
 
@@ -382,30 +411,61 @@ def _leaves(children, marks=None):
     return result or [{"text": ""}]
 
 
+def _standalone_image(root: Element):
+    """Recognise a single marked image and the legacy heading/caption layout."""
+    image = root
+    options = {}
+    if root.tag == "p" or root.tag in _HEADINGS:
+        if not root.children:
+            return None
+        image, *tail = root.children
+        if not isinstance(image, Element):
+            return None
+        if root.tag == "p":
+            if tail:
+                return None
+            options["wrapped"] = True
+        else:
+            options["heading"] = root.tag
+            if (
+                tail
+                and isinstance(tail[0], Element)
+                and tail[0].tag == "br"
+                and not tail[0].attrs
+            ):
+                options["captionBreak"] = True
+                tail = tail[1:]
+            if tail:
+                if len(tail) != 1 or not isinstance(tail[0], str):
+                    return None
+                options["caption"] = tail[0]
+        if "dir" in root.attrs:
+            options["dir"] = root.attrs["dir"]
+        if "data-heading" in root.attrs:
+            options["dataHeading"] = root.attrs["data-heading"]
+    marks = []
+    while image.tag in _TAGS:
+        if (
+            image.attrs
+            or len(image.children) != 1
+            or not isinstance(image.children[0], Element)
+        ):
+            return None
+        marks.append(image.tag)
+        image = image.children[0]
+    if image.tag != "img":
+        return None
+    if marks:
+        options["imageMarks"] = marks
+    return _convert(image) | options
+
+
 def _convert(root: Element):
     tag = root.tag
-    # TinyMCE can leave marks around a standalone image. Preserve their order
-    # and spelling, but never flatten a link, styled wrapper or adjacent text.
-    if tag == "p" or tag in _TAGS:
-        image = root
-        marks = []
-        while image.tag == "p" or image.tag in _TAGS:
-            if (
-                image.attrs
-                or len(image.children) != 1
-                or not isinstance(image.children[0], Element)
-            ):
-                break
-            if image.tag != "p":
-                marks.append(image.tag)
-            image = image.children[0]
-        if image.tag == "img":
-            block = _convert(image)
-            if tag == "p":
-                block["wrapped"] = True
-            if marks:
-                block["imageMarks"] = marks
-            return block
+    if tag == "p" or tag in _HEADINGS or tag in _TAGS:
+        image = _standalone_image(root)
+        if image:
+            return image
     if tag == "img":
         if root.attrs.keys() - {"src", "alt", "width", "height", "class", "title"}:
             raise ValueError

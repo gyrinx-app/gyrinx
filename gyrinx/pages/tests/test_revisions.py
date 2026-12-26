@@ -225,7 +225,7 @@ def test_disabled_editor_prevents_revision_writes(page, user, settings):
 
 
 def test_previously_protected_image_is_editable_without_rewriting_history(page, user):
-    image = '<p><strong><img alt="" src="/one.jpg"/></strong></p>'
+    image = '<p dir="ltr"><strong><img alt="" src="/one.jpg"/></strong></p>'
     other = '<div class="custom">Keep this</div>'
     page.content = image + "\n" + other
     page.save()
@@ -262,7 +262,7 @@ def test_previously_protected_image_is_editable_without_rewriting_history(page, 
     page.refresh_from_db()
     assert (
         page.content
-        == '<p><strong><img src="/one.jpg" alt="New"></strong></p>\n' + other
+        == '<p dir="ltr"><strong><img src="/one.jpg" alt="New"></strong></p>\n' + other
     )
     revision.refresh_from_db()
     assert revision.protected["old"] == image

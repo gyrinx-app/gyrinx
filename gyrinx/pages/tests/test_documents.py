@@ -235,3 +235,28 @@ def test_image_marks_must_be_safe_and_wrap_only_one_image():
     for marks in (["script"], ["a"], ["strong onclick=alert(1)"], "strong", [{}]):
         with pytest.raises(ValidationError):
             render_body([block("img", src="/one", imageMarks=marks)], {})
+
+
+@pytest.mark.parametrize("separator", ["", "<br>"])
+def test_overview_images_preserve_direction_marks_and_caption(separator):
+    source = (
+        '<p dir="ltr"><strong><img src="/first.jpeg" alt=""></strong></p>\n'
+        f'<h6 dir="ltr"><img src="/card.png" alt="">{separator}^ A printed card.</h6>'
+    )
+    blocks, protected = import_body(source)
+    assert not protected
+    assert [node["type"] for node in blocks] == ["img", "img"]
+    assert blocks[1]["caption"] == "^ A printed card."
+    assert render_body(blocks, protected) == source
+    blocks[1]["caption"] = "<script> & text"
+    blocks[0]["alt"] = "Updated"
+    assert render_body(blocks, protected) == source.replace(
+        'alt=""', 'alt="Updated"', 1
+    ).replace("^ A printed card.", "&lt;script&gt; &amp; text")
+    for key, value in (
+        ("heading", "script"),
+        ("dir", 'ltr" onload="'),
+        ("captionBreak", "true"),
+    ):
+        with pytest.raises(ValidationError):
+            render_body([{**blocks[1], key: value}], {})

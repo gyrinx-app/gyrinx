@@ -213,3 +213,21 @@ def test_directory_read_is_bounded_and_hides_unavailable_pages(
     assert {row["access"] for row in rows} == {"Public", "Signed in"}
     assert b"Not shared" not in admin_client.get(url(page)).content
     assert b"Not shared" not in admin_client.get(reverse("flatpage-list")).content
+
+
+def test_directory_and_editor_use_the_requested_page_id(admin_client, page, site):
+    other = FlatPage.objects.create(
+        url="/another/", title=page.title, content="<p>Another</p>"
+    )
+    other.sites.add(site)
+    links = admin_client.get(reverse("flatpage-list")).context["directory"]["pages"]
+    for target in (page, other):
+        address = f"/n26/authoring/pages/{target.pk}/edit/"
+        assert (
+            next(row for row in links if row["description"] == target.url)["href"]
+            == address
+        )
+        props = admin_client.get(address).context["editor"]
+        assert props["endpoints"]["edit"] == props["pages"][0]["href"] == address
+        assert props["endpoints"]["save"] == url(target, "save")
+        assert props["url"] == target.url

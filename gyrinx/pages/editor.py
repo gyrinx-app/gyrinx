@@ -93,7 +93,7 @@ def edit(request, pk):
         )
     endpoints = {
         key: reverse(f"flatpage-{key}", args=[pk])
-        for key in ("preview", "save", "restore", "upload")
+        for key in ("edit", "preview", "save", "restore", "upload")
     }
     endpoints["list"] = reverse("flatpage-list")
     props = {
@@ -101,7 +101,7 @@ def edit(request, pk):
         "url": page.get_absolute_url(),
         "pages": sorted(
             _directory(request),
-            key=lambda row: (row["href"] == request.path, row["edited"] or ""),
+            key=lambda row: (row["href"] == endpoints["edit"], row["edited"] or ""),
             reverse=True,
         ),
         "endpoints": endpoints,

@@ -45,7 +45,7 @@ export type EditorProps = Page & {
     url: string;
     csrfToken: string;
     endpoints: Record<
-        "preview" | "save" | "restore" | "upload" | "list",
+        "edit" | "preview" | "save" | "restore" | "upload" | "list",
         string
     >;
 };
@@ -490,13 +490,11 @@ function Document({
                         href={endpoints.list}
                         placeholder="Search by title or path"
                         items={pages.map((item) =>
-                            item.description === url
+                            item.href === endpoints.edit
                                 ? { ...item, label: initialTitle }
                                 : item,
                         )}
-                        current={
-                            pages.find((item) => item.description === url)?.href
-                        }
+                        current={endpoints.edit}
                         minWidth="21rem"
                         hotkey="p"
                         disabled={pending}

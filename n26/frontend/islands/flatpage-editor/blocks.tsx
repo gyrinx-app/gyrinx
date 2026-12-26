@@ -22,6 +22,10 @@ export type Block = TElement & {
     href?: string;
     src?: string;
     alt?: string;
+    caption?: string;
+    heading?: "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
+    captionBreak?: boolean;
+    dir?: string;
     width?: string;
     height?: string;
     reason?: string;
@@ -250,17 +254,22 @@ function Feature({ attributes, children, element }: PlateElementProps) {
 function Fixed({ attributes, children, element }: PlateElementProps) {
     const edit = useContext(EditBlock);
     const node = element as Block;
+    const Wrapper = node.heading ?? (node.wrapped ? "p" : "div");
     return (
         <div {...attributes}>
             <div contentEditable={false}>
                 {node.type === "img" ? (
                     <div className="fp-media">
-                        <img
-                            src={node.src}
-                            alt={node.alt || ""}
-                            width={node.width}
-                            height={node.height}
-                        />
+                        <Wrapper dir={node.dir}>
+                            <img
+                                src={node.src}
+                                alt={node.alt || ""}
+                                width={node.width}
+                                height={node.height}
+                            />
+                            {node.caption && node.captionBreak && <br />}
+                            {node.caption}
+                        </Wrapper>
                         <Button
                             variant="subtle"
                             size="sm"
