@@ -1474,6 +1474,9 @@ dialog:modal {
 @media screen {
     .n26-model-header {
         @apply bg-black text-white;
+    }
+    .n26-model-header,
+    .n26-tactic-card[role="checkbox"] .n26-tactic-nameplate::before {
         background-image: var(--n26-model-texture, url("./model-stripes.svg"));
         background-size: 100% 100%;
         background-repeat: no-repeat;
