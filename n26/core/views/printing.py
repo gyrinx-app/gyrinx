@@ -9,7 +9,7 @@ for every print.
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import ValidationError
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import Http404, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import redirect, render
@@ -28,6 +28,7 @@ from n26.core.print_setups import (
     selected_weapons,
     version,
 )
+from n26.core.status import Status
 from n26.core.views.permissions import _any_gang_or_404, _own_gang_or_404
 
 
@@ -383,7 +384,11 @@ def _setup_page(request, gang, loaded, errors=None, posted=None):
 
     yours = gang.owner_id == request.user.pk
     sheet = render_gang(gang)
-    configs = list(gang.print_configs.annotate(model_count=Count("miniatures")))
+    configs = list(
+        gang.print_configs.annotate(
+            model_count=Count("miniatures", filter=~Q(miniatures__status=Status.LEFT))
+        )
+    )
     saved = [config for config in configs if config.name]
     scratch = next((config for config in configs if not config.name), None)
     if posted is not None and posted.get(PICKER_MARKER):

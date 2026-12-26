@@ -97,6 +97,28 @@ def select(model, role="starting", card="full", override=False):
 
 
 class TestSavedCrews:
+    def test_departure_preserves_the_saved_crew_but_disallows_an_override(self, table):
+        from gyrinx.site.models import Availability, FeatureFlag
+        from n26.flags import DEPARTURES
+
+        FeatureFlag.objects.create(slug=DEPARTURES, availability=Availability.EVERYONE)
+        model, other = table.models[:2]
+        crew = save(table, [select(model, card=table.ranged.pk), select(other)])
+        with operation(table.gang, actor=table.owner) as op:
+            op.set_status(model, Status.LEFT)
+        assert model not in [item.miniature for item in crew_roster(table.gang)]
+        saved = next(
+            item for item in crew_roster(table.gang, crew) if item.miniature == model
+        )
+        assert saved.saved and not saved.available
+        with pytest.raises(Refusal, match="no longer available"):
+            save(table, [select(model, override=True)], revision=crew.revision)
+        # The original participants and ratings still describe that battle.
+        assert build_crew_sheet(crew).rating == 55
+        updated = save(table, [select(other)], revision=crew.revision)
+        assert updated.members.get().miniature == other
+        assert_reconciled(table.gang)
+
     def test_card_selection_changes_no_gang_data_and_is_one_model_once(self, table):
         before = LedgerEvent.objects.filter(gang=table.gang).count()
         crew = save(

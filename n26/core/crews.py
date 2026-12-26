@@ -26,7 +26,7 @@ from n26.core.models.crew import BattleCrew, CrewMember
 from n26.core.operations import Refusal
 from n26.core.progression import progression_summaries
 from n26.core.render import ModelCard, brought_in_by, build_model_card
-from n26.core.status import Status
+from n26.core.status import INACTIVE, Status
 from n26.write_pause import guarded_write
 
 
@@ -94,7 +94,7 @@ def crew_roster(gang, crew=None):
         Miniature.objects.filter(
             (
                 Q(membership__gang=gang, membership__archived=False)
-                & ~Q(status=Status.DEAD)
+                & ~Q(status__in=INACTIVE)
             )
             | Q(pk__in=saved_by_model)
         )
@@ -144,7 +144,7 @@ def crew_roster(gang, crew=None):
                     m.membership
                     and m.membership.gang_id == gang.pk
                     and not m.membership.archived
-                    and m.status != Status.DEAD
+                    and m.status not in INACTIVE
                 ),
             )
         )
@@ -441,7 +441,7 @@ def build_crew_sheet(crew):
             membership__archived=False,
             membership__caused_by__miniature_root__in=owners,
         )
-        .exclude(status=Status.DEAD)
+        .exclude(status__in=INACTIVE)
         .select_related(
             "membership__profile__profile_type", "membership__caused_by__miniature_root"
         )

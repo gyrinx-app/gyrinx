@@ -27,6 +27,9 @@ def _writing(value):
 
 
 def member_props(member, *, yours, may_mark, sheet_url):
+    if member.status == Status.LEFT:
+        # Only correcting the original departure can restore this model.
+        yours = may_mark = False
     dead = member.status == Status.DEAD
     key = "ransom" if member.status == Status.RANSOMED else "status"
     data = model_card_props(
@@ -291,7 +294,7 @@ def sheet_props(request, context):
             member_props(
                 member, yours=yours, may_mark=context["may_mark"], sheet_url=at
             )
-            for member in context["roster_cards"]
+            for member in [*context["roster_cards"], *sheet.departed]
         ],
         "commands": {
             "clean": reverse("n26-clean-house", args=[gang.pk]),

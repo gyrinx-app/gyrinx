@@ -122,12 +122,12 @@ it("moves a dead pet into the dead section instead of leaving it beside its owne
     } as unknown as Sheet;
     expect(
         runs(sheet).map((row) => [
-            row.dead,
+            row.section,
             row.members.map((m) => m.card.stored.id),
         ]),
     ).toEqual([
-        [false, ["owner", "other"]],
-        [true, ["pet"]],
+        [undefined, ["owner", "other"]],
+        ["dead", ["pet"]],
     ]);
 });
 
@@ -159,13 +159,24 @@ it("keeps a dead pet in the dead section when its owner is hidden", () => {
     } as unknown as Sheet;
     expect(
         runs(sheet).map((row) => [
-            row.dead,
+            row.section,
             row.members.map((m) => m.card.stored.id),
         ]),
     ).toEqual([
-        [false, ["other"]],
-        [true, ["pet"]],
+        [undefined, ["other"]],
+        ["dead", ["pet"]],
     ]);
+});
+
+it("keeps departed cards out of active groups and the dead row", () => {
+    const sheet = {
+        members: ["active", "recovery", "dead", "left", "left"].map(
+            (status, index) => ({
+                card: { stored: { id: String(index), status } },
+            }),
+        ),
+    } as unknown as Sheet;
+    expect(runs(sheet).map((row) => row.members.length)).toEqual([2, 1, 2]);
 });
 
 it("keeps attached cards inside a group and skips hidden groups", () => {

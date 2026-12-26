@@ -1580,9 +1580,7 @@ LASTING_EFFECT_STATUSES = {
     "Critical Overload": "dead",
 }
 
-#: The delegation table's Critical Injury sends the fighter home rather
-#: than to the Doc: off the roster for good, which the app calls dead.
-DELEGATION_STATUSES = {"Critical Injury": "dead"}
+DELEGATION_STATUSES = {"Critical Injury": "left", "Grievous Wound": "recovery"}
 
 #: What happens to a captured model, rolled straight after the battle
 #: (core rules, the Wrap-up): a D6 band table of its own, under its own
@@ -1757,12 +1755,13 @@ def _create_lasting_effect_tables():
         for _, _, result in rows:
             status = statuses.get(result)
             if status is not None:
-                _status_modifier(
-                    _table_row(
-                        Pickable, result, _twin_qualifier(index, result), slot_type, {}
-                    ),
-                    status,
+                result_pick = _table_row(
+                    Pickable, result, _twin_qualifier(index, result), slot_type, {}
                 )
+                if name == "Delegation Lasting Injury":
+                    _delegation_status(result_pick, status)
+                else:
+                    _status_modifier(result_pick, status)
     escape = _create_escape_table()
     _create_escape_status_modifier(escape)
     for index, (_, _, rows, _, _) in enumerate(LASTING_EFFECT_TABLES):
@@ -1991,6 +1990,52 @@ def _check_power_boost_table():
     return present, 1 + len(POWER_BOOST_TABLE) + 1
 
 
+def _delegation_status(pickable, status):
+    """Replace only the old default death attachment, preserving historical picks."""
+    from django.conf import settings
+
+    from n26.core.status import Status
+    from n26.library.authoring import modifier, op_sets_status, targets_model
+    from n26.library.models import Modifier, TargetsMiniature
+
+    def standard(row, value):
+        scope = row.targets_miniature
+        return (
+            row.pack_id == pickable.pack_id
+            and row.name == f"{pickable}: {Status(value).label}"
+            and row.op_sets_status_id
+            and row.op_sets_status.status == value
+            and scope
+            and scope.reach == TargetsMiniature.Reach.BEARER
+            and not scope._condition_rows()
+        )
+
+    error = f"Review the status modifiers on the delegation result {pickable} before upgrading it."
+    if (
+        pickable.pack.slug != settings.DEFAULT_CONTENT_PACK_SLUG
+        or pickable.qualifier != "delegation"
+    ):
+        raise RuntimeError(error)
+    current = list(pickable.modifiers.filter(op_sets_status__isnull=False))
+    if len(current) == 1 and standard(current[0], status):
+        return
+    if current and not (
+        len(current) == 1
+        and status == Status.LEFT
+        and standard(current[0], Status.DEAD)
+    ):
+        raise RuntimeError(error)
+    name = f"{pickable}: {Status(status).label}"
+    row = Modifier.objects.filter(pack_id=pickable.pack_id, name__iexact=name).first()
+    if row is None:
+        row = modifier(name, targets_model(), op_sets_status(status))
+    elif not standard(row, status):
+        raise RuntimeError(error)
+    if current:
+        pickable.modifiers.remove(*current)
+    pickable.modifiers.add(row)
+
+
 def _status_modifier(pickable, status):
     """Reuse a named status modifier and attach it to the pickable.
 
@@ -2023,7 +2068,20 @@ def _check_lasting_effect_tables():
         picklist__name__in=[f"{name} Table" for name in names],
     )
     present += _count(Slot, name__in=names)
-    return present, len(names) + members + len(names)
+    # The previous seed has exactly the same rows, but a 6 used to kill
+    # the delegate and a 3–5 had no status effect. Count the attachments
+    # separately so Foundations offers the upgrade on existing libraries.
+    statuses = list(
+        PicklistMember.objects.filter(
+            picklist__name="Delegation Lasting Injury Table",
+            pickable__name__in=DELEGATION_STATUSES,
+            pickable__modifiers__op_sets_status__isnull=False,
+        ).values_list("pickable__name", "pickable__modifiers__op_sets_status__status")
+    )
+    for result, status in DELEGATION_STATUSES.items():
+        if [value for name, value in statuses if name == result] == [status]:
+            present += 1
+    return present, len(names) + members + len(names) + len(DELEGATION_STATUSES)
 
 
 FIGHTER_RANKS = (

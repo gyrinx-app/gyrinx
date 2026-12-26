@@ -5,7 +5,7 @@ from django.db.models import Exists, OuterRef
 from n26.core import medical_care
 from n26.core.models import Assignment, LedgerEvent, Miniature
 from n26.core.operations import Refusal
-from n26.core.status import Status
+from n26.core.status import INACTIVE, Status
 from n26.library.models import Dice, Modifier
 
 
@@ -35,7 +35,7 @@ def candidates(record, config):
             membership__profile__profile_type_id=config.model_type_id,
         )
         .exclude(pk=record.fighter_id)
-        .exclude(status=Status.DEAD)
+        .exclude(status__in=INACTIVE)
     )
     if config.medical_care_id:
         models = models.filter(status=Status.CRITICAL)

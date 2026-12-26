@@ -43,7 +43,7 @@ def suppliers(record, care):
             membership__archived=False,
             membership__profile_id=care.supplier_profile_id,
         )
-        .exclude(status__in=[Status.DEAD, Status.RECOVERY])
+        .exclude(status__in=[Status.DEAD, Status.LEFT, Status.RECOVERY])
         .order_by("name", "pk")
         .only("id", "name")
         if str(row.pk) not in used
