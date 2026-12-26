@@ -423,6 +423,29 @@ test("commands preserve the dismissed-choice URL flag through an authoritative r
     );
 });
 
+test("wide fighter equip keeps the model card and collections beside a scrolling catalogue", () => {
+    const fighter = render(<Equip {...page} model={model} />);
+    const card = document.querySelector(".n26-model-overview");
+    expect(card?.className).toContain("xl:sticky");
+    expect(card?.className).toContain("--n26-sticky-top");
+    expect(card?.className).toContain("xl:max-h-");
+    expect(card?.className).not.toContain("md:sticky");
+    const fighterAside = screen
+        .getByRole("navigation", { name: "Which list" })
+        .closest("aside");
+    expect(fighterAside?.className).toContain("md:sticky");
+    expect(fighterAside?.className).toContain("--n26-sticky-top");
+    expect(fighterAside?.className).toContain("md:max-h-");
+    fighter.unmount();
+
+    render(<Equip {...page} />);
+    const stashAside = screen
+        .getByRole("navigation", { name: "Which list" })
+        .closest("aside");
+    expect(stashAside?.className).toContain("md:sticky");
+    expect(document.querySelector(".n26-model-overview")).toBeNull();
+});
+
 test("trade point prompts in the equipment rail stay inside the sidebar", () => {
     const open = render(<Equip {...page} />);
     const track = screen.getByRole("link", {

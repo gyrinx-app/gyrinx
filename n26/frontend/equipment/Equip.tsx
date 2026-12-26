@@ -734,7 +734,7 @@ export function Equip({
                     {loading ? "Loading equipment details…" : ""}
                 </StatusText>
                 <div className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-2 md:grid-cols-[10rem_minmax(0,1fr)]">
-                    <aside className="flex w-full min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 self-start md:flex-col md:items-stretch md:gap-3">
+                    <aside className="flex w-full min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 self-start md:sticky md:top-[calc(var(--n26-sticky-top,3.5rem)+0.75rem)] md:z-10 md:max-h-[calc(100dvh-var(--n26-sticky-top,3.5rem)-1.5rem)] md:flex-col md:items-stretch md:gap-3 md:overflow-y-auto md:overscroll-contain md:has-[[aria-expanded=true]]:z-50 md:has-[[aria-expanded=true]]:overflow-visible">
                         {listMenu && source ? (
                             <nav
                                 aria-label="Which list"
