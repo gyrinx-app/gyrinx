@@ -1811,8 +1811,12 @@ def _by_slug() -> dict[str, Component]:
                 slug="page-header",
                 tag="c-n26.page-header",
                 template="n26/page_header.html",
+                react_adapters=("PageHeader",),
                 react_alternatives=("PageFrame",),
-                react_note="PageFrame supplies the header as part of a full React page.",
+                react_note=(
+                    "PageHeader draws the heading, including the mark after the title. "
+                    "PageFrame supplies that header as part of a full React page."
+                ),
                 summary=(
                     "A page title, with optional breadcrumb, lead text and controls."
                 ),

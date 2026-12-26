@@ -64,9 +64,12 @@ const page: GangWritingProps = {
 
 it("shows the gang story, the model, and the owner's edit links", () => {
     const view = render(<GangWriting {...page} />);
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading).toBeTruthy();
+    expect(heading.textContent).toBe("The Ashen Choir\u2060");
     expect(
-        screen.getByRole("heading", { level: 1, name: "The Ashen Choir" }),
-    ).toBeTruthy();
+        heading.querySelector("[aria-hidden='true']")?.parentElement?.className,
+    ).toBe("ml-[0.4em] [&>span]:mr-0");
     const gangType = screen.getByText("Orlock");
     expect(gangType).toBeTruthy();
     expect(gangType.className).toContain("text-ink-800");
@@ -147,7 +150,5 @@ it("hides edit links from a reader and says when nothing is written", () => {
     );
     expect(screen.queryByRole("link", { name: "Edit" })).toBeNull();
     expect(screen.getByText("Nothing written yet.")).toBeTruthy();
-    expect(
-        screen.getByRole("heading", { level: 1, name: "The Ashen Choir" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
 });

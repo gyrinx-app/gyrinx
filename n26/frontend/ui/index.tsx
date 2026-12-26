@@ -17,8 +17,10 @@ import cotton from "../generated/cotton.json";
 import { useBusyControl } from "./Busy";
 import { ModelScreenTabs, type ModelScreenTab } from "./ModelScreenTabs";
 import { Button, ButtonLink } from "./Button";
+import { PageHeader } from "./PageHeader";
 export { BusyControlScope, Spinner } from "./Busy";
 export { FlowProgress, type FlowStep } from "./FlowProgress";
+export { PageHeader, type PageHeaderProps } from "./PageHeader";
 
 /** Confirm an in-place save through the page shell’s toast container. */
 export function showSuccessToast(
@@ -1853,6 +1855,7 @@ export {
 
 type WorkflowContentsProps = {
     title: ReactNode;
+    mark?: ReactNode;
     lead?: ReactNode;
     breadcrumb: ReactNode;
     breadcrumbActions?: ReactNode;
@@ -1865,6 +1868,7 @@ type WorkflowContentsProps = {
 };
 function WorkflowContents({
     title,
+    mark,
     lead,
     breadcrumb,
     breadcrumbActions,
@@ -1876,7 +1880,6 @@ function WorkflowContents({
     headingRef,
 }: WorkflowContentsProps) {
     const recipe = cotton.workflowPage;
-    const h = recipe.header;
     const body = (
         <>
             {children}
@@ -1885,32 +1888,16 @@ function WorkflowContents({
     );
     return (
         <>
-            <div className={h[0]}>
-                {breadcrumb != null && (
-                    <div className={h[1]}>
-                        <div className={h[2]}>{breadcrumb}</div>
-                        {breadcrumbActions}
-                    </div>
-                )}
-                <div className={h[3]}>
-                    <div className={h[4]}>
-                        <div className="flex items-center gap-2">
-                            <h1
-                                ref={headingRef}
-                                tabIndex={headingRef ? -1 : undefined}
-                                className={h[5]}
-                            >
-                                {title}
-                            </h1>
-                            {trailing && (
-                                <div className="shrink-0">{trailing}</div>
-                            )}
-                        </div>
-                        {lead && <p className={h[6]}>{lead}</p>}
-                    </div>
-                    {actions && <div className={h[7]}>{actions}</div>}
-                </div>
-            </div>
+            <PageHeader
+                title={title}
+                mark={mark}
+                lead={lead}
+                breadcrumb={breadcrumb}
+                breadcrumbActions={breadcrumbActions}
+                actions={actions}
+                trailing={trailing}
+                headingRef={headingRef}
+            />
             {progress ? (
                 <div className={recipe.flowLayout.root}>
                     <div className={recipe.flowLayout.columns}>
@@ -1984,6 +1971,7 @@ export function PageFrame({
 }
 export function WorkflowPage({
     title,
+    mark,
     lead,
     breadcrumb,
     breadcrumbActions,
@@ -2008,6 +1996,7 @@ export function WorkflowPage({
             <WorkflowContents
                 {...{
                     title,
+                    mark,
                     lead,
                     breadcrumb,
                     breadcrumbActions,
