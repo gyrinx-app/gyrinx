@@ -38,6 +38,7 @@ def test_toc_uses_automatic_heading_threshold_and_ignores_legacy_flag(
     document = get_document(client, page)
 
     assert (document.select_one("aside.flatpage-toc") is not None) is shows_toc
+    assert not document.select_one(".flatpage-mobile-tools").has_attr("x-cloak")
     layout = document.select_one(".flatpage-layout")
     assert ("flatpage-layout--with-toc" in layout.get("class", [])) is shows_toc
 
@@ -76,7 +77,7 @@ def test_default_page_has_one_main_landmark(client, site):
     assert document.select_one("main article.flatpage-main") is not None
 
 
-@pytest.mark.parametrize("current_url", ["/help/", "/about/"])
+@pytest.mark.parametrize("current_url", ["/help/", "/help/n26/", "/about/"])
 def test_top_level_navigation_is_shared_by_sidebar_drawer_and_noscript(
     client, site, current_url
 ):
@@ -96,6 +97,10 @@ def test_top_level_navigation_is_shared_by_sidebar_drawer_and_noscript(
     ]:
         assert {link["href"] for link in navigation.select("a")} == set(pages)
         assert navigation.select_one('a[aria-current="page"]')["href"] == current_url
+        branch = navigation.select_one('a[href="/help/n26/"]').find_parent(
+            "div", attrs={"x-show": "open"}
+        )
+        assert branch.has_attr("x-cloak") == (current_url == "/about/")
 
 
 @pytest.mark.parametrize("url", ["/help/", "/guide/"])

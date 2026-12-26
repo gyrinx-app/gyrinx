@@ -22,9 +22,27 @@ def check(
 ):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
+    # The initial article position and visible branches must survive Alpine startup.
+    page.add_init_script(
+        """(() => {
+            window.flatpageLayout = () => ({
+                headingOffset: document.querySelector('.flatpage-header').getBoundingClientRect().top
+                    - document.querySelector('.flatpage-main').getBoundingClientRect().top,
+                links: [...document.querySelectorAll('.flatpage-help-nav a')]
+                    .filter(link => link.getClientRects().length)
+                    .map(link => link.pathname),
+            });
+            document.addEventListener('alpine:init', () => {
+                window.initialLayout = window.flatpageLayout();
+            });
+        })()"""
+    )
     page.goto(url)
     page.wait_for_function("window.Alpine !== undefined")
     page.locator(".flatpage-prose").wait_for()
+    initial = page.evaluate("window.initialLayout")
+    settled = page.evaluate("window.flatpageLayout()")
+    assert initial == settled, (width, initial, settled)
     # The toolbar is a developer control, not part of the application layout.
     page.add_style_tag(content="#djDebugRoot { display: none !important; }")
     assert page.locator("main").count() == 1
@@ -223,6 +241,7 @@ def main():
         )
         page = context.new_page()
         page.goto(args.url)
+        expect(page.locator(".flatpage-mobile-tools")).not_to_be_visible()
         labels = (
             ("Help & documentation",)
             if args.no_toc
@@ -234,6 +253,9 @@ def main():
             )
             disclosure.locator("summary").click()
             expect(disclosure.locator("a").first).to_be_visible()
+            expect(disclosure.locator("a:visible")).to_have_count(
+                disclosure.locator("a").count()
+            )
         assert not page.evaluate("document.documentElement.scrollWidth > innerWidth")
         context.close()
         browser.close()
