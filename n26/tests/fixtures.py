@@ -406,6 +406,16 @@ def cycle_tracking_switch(db):
 
 
 @pytest.fixture
+def gang_actions_enabled(db):
+    from gyrinx.site.models import Availability, FeatureFlag
+    from n26.flags import GANG_ACTIONS
+
+    return FeatureFlag.objects.create(
+        slug=GANG_ACTIONS, availability=Availability.EVERYONE
+    )
+
+
+@pytest.fixture
 def opened_cycle_tracking(db):
     from gyrinx.site.models import Availability, FeatureFlag
     from n26.flags import CYCLE_TRACKING

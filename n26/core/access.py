@@ -67,7 +67,15 @@ def actions_for(
     card: Card | None = None,
     computed: ComputedGrants | None = None,
 ) -> list[ActionAccess]:
-    return _access_for(miniature, Action, ActionAccess, "action", card, computed)
+    # A gang grant may be echoed on every member's card. Only a fighter
+    # action may consume a fighter's allowance or start an ActionRecord.
+    return [
+        access
+        for access in _access_for(
+            miniature, Action, ActionAccess, "action", card, computed
+        )
+        if access.action.subject == Action.Subject.FIGHTER
+    ]
 
 
 def rank_tables_for(

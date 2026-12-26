@@ -2324,6 +2324,11 @@ def detail(request, kind, pk):
             request, thing, act, reverse("authoring-detail", args=[kind, pk])
         )
 
+    if kind == "action" and thing.subject == thing.Subject.GANG:
+        from n26.library.action_builder_views import gang_action_editor
+
+        return gang_action_editor(request, editing=thing)
+
     improvements = None
     if (
         kind == "outcome"

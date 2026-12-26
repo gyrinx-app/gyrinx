@@ -11,6 +11,7 @@ __all__ = [
     "FIGHTER_GROUPS",
     "GROUP_INTAKES",
     "DEPARTURES",
+    "GANG_ACTIONS",
     "GANG_TACTICS_TEXT",
     "TACTICS_NOTES",
     "POST_CYCLE_SEQUENCE",
@@ -37,6 +38,7 @@ HIRE_POLICIES = "hire-policies"
 FIGHTER_GROUPS = "fighter-groups"
 GROUP_INTAKES = "group-intakes"
 DEPARTURES = "model-departures"
+GANG_ACTIONS = "gang-actions"
 
 POST_CYCLE_SEQUENCE = "post-cycle-sequence"
 
@@ -46,6 +48,7 @@ GANG_TACTICS_TEXT = "gang-tactics-text"
 register_flags(
     GROUP_INTAKES,
     DEPARTURES,
+    GANG_ACTIONS,
     FIGHTER_GROUPS,
     HIRE_POLICIES,
     BUILT_IN_PROPAGATION,

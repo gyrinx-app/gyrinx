@@ -473,7 +473,7 @@ def _outcome(spec, *, warn_selected_fighter):
 
 
 @transaction.atomic
-def create_from_draft(raw):
+def create_from_draft(raw, *, editing=None, version=None):
     """Validate the whole draft and create one action atomically."""
     try:
         draft = json.loads(raw)
@@ -491,6 +491,22 @@ def create_from_draft(raw):
         raise ValidationError("Name the action.")
     if len(name) > _char_max(Action, "name"):
         raise ValidationError("Action names cannot exceed 200 characters.")
+    if draft.get("subject") == Action.Subject.GANG:
+        from n26.library.gang_action_content import compile_action
+
+        return compile_action(
+            draft,
+            name=name,
+            choice=_choice,
+            integer=_integer,
+            editing=editing,
+            version=version,
+        )
+    if (
+        editing
+        or draft.get("subject", Action.Subject.FIGHTER) != Action.Subject.FIGHTER
+    ):
+        raise ValidationError("Choose a fighter or a gang action.")
     timing = draft.get("timing")
     if timing not in ("recruitment", "post_cycle"):
         raise ValidationError("Choose when the action starts.")
@@ -649,6 +665,10 @@ def grant_to_profiles(action, profile_ids):
         .select_for_update(of=("self", "pack"))
         .get(pk=action.pk)
     )
+    if action.subject == Action.Subject.GANG:
+        raise ValidationError(
+            "Grant this action through a modifier that targets the gang."
+        )
     if action.staged:
         raise ValidationError(
             "Put the action live before granting it to model entries."
@@ -720,6 +740,8 @@ def set_use_limit(action, value):
         .select_for_update(of=("self", "pack"))
         .get(pk=action.pk)
     )
+    if action.subject == Action.Subject.GANG:
+        raise ValidationError("Gang actions cannot have fighter restrictions.")
     if action.archived or action.pack.archived:
         raise ValidationError(
             "You cannot change this action's use limit. The action or its pack is archived."

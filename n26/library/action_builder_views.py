@@ -1,4 +1,4 @@
-"""The guided staff pages for creating and granting fighter actions."""
+"""The guided staff pages for creating and granting actions."""
 
 import json
 
@@ -7,9 +7,11 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.db.models import Q
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
+from n26 import flags
 from n26.core.status import Status
 from n26.library.action_builder import (
     create_from_draft,
@@ -24,6 +26,8 @@ from n26.library.models import (
     Category,
     Collection,
     Counter,
+    GangActionOptions,
+    GangChange,
     Hidden,
     MedicalCare,
     Modifier,
@@ -335,7 +339,98 @@ def _outcome_detail(row):
 
 
 @staff_member_required
+def gang_action_editor(request, editing=None):
+    if not flags.switched_on(flags.GANG_ACTIONS):
+        raise Http404
+    from n26.library.gang_action_content import (
+        GANG_DICE,
+        builder_draft,
+        role_picks,
+        roll_range,
+    )
+
+    version = str(editing.modified) if editing else ""
+    draft = {}
+    error = None
+    if request.method == "POST":
+        raw = request.POST.get("draft", "")
+        version = request.POST.get("version", "")
+        try:
+            candidate = json.loads(raw)
+        except ValueError, RecursionError:
+            candidate = None
+        if not isinstance(candidate, dict) or candidate.get("subject") != "gang":
+            error = "Reload the gang action and try again."
+        else:
+            draft = {
+                key: value
+                for key, value in candidate.items()
+                if isinstance(value, (str, int))
+            }
+            try:
+                action = create_from_draft(raw, editing=editing, version=version)
+            except ValidationError as exc:
+                error = " ".join(exc.messages)
+            except IntegrityError:
+                error = "An action or outcome with that name already exists."
+            else:
+                messages.success(request, f"Saved {action.name}.")
+                return redirect("authoring-detail", kind="action", pk=action.pk)
+    elif editing or request.GET.get("copy"):
+        try:
+            source = editing or get_object_or_404(
+                _available(Action, subject=Action.Subject.GANG),
+                pk=request.GET["copy"],
+            )
+            draft = builder_draft(source)
+        except (TypeError, ValueError, ValidationError) as exc:
+            raise Http404 from exc
+        if not editing:
+            draft["name"] = f"Copy of {source.name}"
+
+    def choices(options):
+        return [{"value": key, "label": label} for key, label in options]
+
+    return render(
+        request,
+        "authoring/gang_action.html",
+        {
+            "kind": "action",
+            "editing": editing,
+            "error": error,
+            "builder": {
+                "subject": "gang",
+                "draft": draft,
+                "version": version,
+                "cancelUrl": reverse("authoring-leaf", args=["action"]),
+                "roles": _options(Pickable, pk__in=role_picks()),
+                "timings": choices(
+                    [
+                        (Action.Timing.WRAP_UP, "Battle wrap-up"),
+                        (Action.Timing.REWARDS, "Battle rewards"),
+                        (
+                            Action.Timing.BEFORE_POST_CYCLE_ACTIONS,
+                            "Before post-cycle actions",
+                        ),
+                    ]
+                ),
+                "conditions": choices(GangActionOptions.Condition.choices),
+                "targets": choices(GangActionOptions.Target.choices),
+                "changes": choices(GangChange.Kind.choices),
+                "rolls": [
+                    {"value": dice, "label": dice.upper(), "low": low, "high": high}
+                    for dice in GANG_DICE
+                    for low, high in [roll_range(dice)]
+                ],
+            },
+        },
+    )
+
+
+@staff_member_required
 def new_action(request):
+    if request.GET.get("subject") == Action.Subject.GANG:
+        return gang_action_editor(request)
     error = None
     draft = request.POST.get("draft", "") if request.method == "POST" else ""
     if request.method == "POST":
@@ -349,6 +444,8 @@ def new_action(request):
             )
         else:
             messages.success(request, f"Created {action.name}.")
+            if action.subject == Action.Subject.GANG:
+                return redirect("authoring-detail", kind="action", pk=action.pk)
             return redirect("authoring-action-grant", pk=action.pk)
     preset_section = (
         Section.objects.in_default_pack()
@@ -366,6 +463,7 @@ def new_action(request):
         request,
         "authoring/action_builder.html",
         {
+            "gang_actions_enabled": flags.switched_on(flags.GANG_ACTIONS),
             "kind": "action",
             "error": error,
             "builder": {
@@ -438,6 +536,7 @@ def new_action(request):
                     }
                     for row in Outcome.objects.outside_campaign_packs()
                     .unarchived()
+                    .exclude(actions__action__subject=Action.Subject.GANG)
                     .filter(
                         staged=False, pack__archived=False, pack__owner__isnull=True
                     )
@@ -474,6 +573,7 @@ def grant_action(request, pk):
             "usable_by_profile_types", "usable_by_subtypes", "usable_by_profiles"
         ),
         pk=pk,
+        subject=Action.Subject.FIGHTER,
     )
     error = None
     if request.method == "POST":

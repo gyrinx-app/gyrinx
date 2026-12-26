@@ -7,6 +7,7 @@ from n26.library.models import (
     Counter,
     CounterChange,
     Dice,
+    GangChange,
     GiveGangCredits,
     Pickable,
     Picklist,
@@ -19,8 +20,20 @@ from n26.write_pause import guarded_write
 DICE = (Dice.D3, Dice.D6, Dice.TWO_D6)
 
 
-def validate_reward(change, dice, participant, previous, replacement):
+def validate_reward(
+    change, dice, participant, previous, replacement, *, subject="fighter"
+):
     """Only these changes can run inline with the roll, without a new decision."""
+    if subject == Action.Subject.GANG:
+        if (
+            not isinstance(change, GangChange)
+            or dice
+            or participant
+            or previous
+            or replacement
+        ):
+            raise ValidationError("Choose a gang change for this result.")
+        return
     if not isinstance(change, (GiveGangCredits, CounterChange)):
         raise ValidationError("Choose a counter or credit change for a roll result.")
     if change.amount < 0 or dice not in ("", *DICE):
@@ -41,6 +54,19 @@ def validate_reward(change, dice, participant, previous, replacement):
             raise ValidationError(
                 "A result cannot reward and replace the same participant."
             )
+
+
+def check_intervals(intervals):
+    """The same bands must work for every possible adjusted total."""
+    expected = -float("inf")
+    for low, high in sorted(intervals):
+        if low != expected:
+            raise ValidationError(
+                "Cover every modified total once, without gaps or overlaps."
+            )
+        expected = high + 1
+    if expected != float("inf"):
+        raise ValidationError("Include both an upper and a lower open-ended result.")
 
 
 def _rows(value):
@@ -249,15 +275,7 @@ def compile_table(spec, choice, **kwargs):
         results.append(
             (name, bands, changes, effect, profile, rolls, result.get("verdict", ""))
         )
-    expected = -float("inf")
-    for low, high in sorted(intervals):
-        if low != expected:
-            raise ValidationError(
-                "Cover every modified total once, without gaps or overlaps."
-            )
-        expected = high + 1
-    if expected != float("inf"):
-        raise ValidationError("Include both an upper and a lower open-ended result.")
+    check_intervals(intervals)
     return authoring.roll_for_result(
         dice,
         modifiers,
