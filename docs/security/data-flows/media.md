@@ -4,11 +4,11 @@
 | --- | --- |
 | ID | DF-05 |
 | Status | Reviewed against upload code; deployed bucket policy unverified |
-| Entry point | /tinymce/upload/, N26 picture/artwork forms, N26 authoring ingest |
+| Entry point | /tinymce/upload/, N26 picture/artwork forms, N26 authoring ingest, signed-in profile pictures (`/user/@<username>/settings/`), /feedback/ |
 | Actors | Player ([ADV-02](../adversaries/adv-02-player.md)), staff author ([ADV-04](../adversaries/adv-04-staff-session.md)), public reader ([ADV-01](../adversaries/adv-01-anonymous.md)) |
 | Assets | [A-04 media](../assets/a-04-media.md), [A-05 ingest sheets](../assets/a-05-ingest-sheets.md) |
 | Trust boundaries | TB-01, TB-02, TB-03 |
-| Evidence | [TinyMCE upload view](../../../n23/core/views/upload.py), [UploadedFile validation](../../../n23/core/models/upload.py), [N26 picture conversion](../../../n26/core/images.py), [Artwork storage/lookup](../../../gyrinx/artwork.py), [Held sheets](../../../n26/library/models/staging.py), [sheet storage](../../../n26/library/ingest.py), [Production storage settings](../../../gyrinx/storage_settings.py) |
+| Evidence | [TinyMCE upload view](../../../n23/core/views/upload.py), [UploadedFile validation](../../../n23/core/models/upload.py), [shared picture conversion](../../../gyrinx/images.py), [N26 picture conversion](../../../n26/core/images.py), [profile pictures](../../../gyrinx/accounts/profile_settings.py), [feedback screenshots](../../../gyrinx/site/feedback.py), [flatpage renditions](../../../gyrinx/pages/images.py), [flatpage image task](../../../gyrinx/pages/tasks.py), [Artwork storage/lookup](../../../gyrinx/artwork.py), [Held sheets](../../../n26/library/models/staging.py), [sheet storage](../../../n26/library/ingest.py), [Production storage settings](../../../gyrinx/storage_settings.py) |
 
 ## Sequence
 
@@ -18,16 +18,20 @@ sequenceDiagram
     actor Reader
     participant Browser
     participant App as Django upload view
+    participant Task as prepare_flatpage_images
     participant DB as PostgreSQL
     participant Media as GCS or CDN
-    Uploader->>Browser: Choose raster image, artwork SVG, or authoring CSV
+    Uploader->>Browser: Choose raster image, profile picture, feedback screenshot, artwork SVG, or authoring CSV
     Browser->>App: Multipart POST, crossing TB-01
     Note over Browser,App: TB-01: filename, MIME claim and bytes are client-controlled
-    App->>App: Validate quota/type/size or transform picture
+    App->>App: Validate quota/type/size or decode and re-encode picture
     App->>Media: Save object, crossing TB-03
     App->>DB: Store owner and object name, crossing TB-02
     App-->>Browser: Object address, crossing TB-01
-    Reader->>Media: GET object address, crossing TB-03
+    App->>Task: Enqueue after flatpage publication
+    Task->>Media: Read upload and save renditions, crossing TB-03
+    Task->>DB: Store FlatPageImage sizes, crossing TB-02
+    Reader->>Media: GET object or rendition address, crossing TB-03
     Note over Reader,Media: TB-03: media serving is outside Django's owner checks
     Media-->>Reader: Object bytes
 ~~~
@@ -36,7 +40,7 @@ sequenceDiagram
 
 | Boundary | From → to | Data and authority crossing | Current control / assumption |
 | --- | --- | --- | --- |
-| TB-01 | Browser → app | File bytes, filename, content-type header | TinyMCE requires login/POST/CSRF, applies per-file and daily quotas, and allows only raster MIME types and filename extensions. Its MIME claim still comes from the client header or filename guess. N26 pictures are decoded, cropped and re-encoded as JPEG. Artwork uploads require small UTF-8 SVG; inline rendering sanitises the SVG. |
+| TB-01 | Browser → app | File bytes, filename, content-type header | TinyMCE requires login/POST/CSRF, applies per-file and daily quotas, and allows only raster MIME types and filename extensions. Its MIME claim still comes from the client header or filename guess. N26 pictures, signed-in profile pictures (`UserProfile.picture`, `upload_to="profile-pictures/"`) and `/feedback/` screenshots are decoded and re-encoded. Shared conversion lives in `gyrinx/images.py`; `n26/core/images.py` wraps it. Artwork uploads require small UTF-8 SVG; inline rendering sanitises the SVG. Published flatpages enqueue rendition and link-preview generation from stored TinyMCE uploads (`FlatPageImage`, `gyrinx/pages/images.py`, `gyrinx/pages/tasks.py`). |
 | TB-03 | App → storage; reader → storage/CDN | Uploaded object becomes a URL-served asset | Production uses GCS; MEDIA_URL points to CDN or direct bucket, querystring_auth=False, and public cache headers. External bucket/CDN access policy is not in this repo. |
 | TB-02 | App → database | Owner, filename, content type, held-sheet path | UploadedFile tracks owner and quota. UploadedSheet is limited to one sheet per staff author and sheet kind. New held sheets receive unpredictable per-upload keys; cleanup retains a legacy shared object while another row names it. |
 
