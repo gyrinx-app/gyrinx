@@ -53,6 +53,7 @@ type SheetExample = { member: Member; plain: boolean };
 function SheetDemo(props: SheetExample) {
     return (
         <SheetMember
+            linkHeader
             {...props}
             csrfToken=""
             pending=""

@@ -12,7 +12,27 @@
     {% for example in card_texture_examples %}
         <div class="min-w-0 space-y-2">
             <h3 class="font-semibold">{{ example.label }} · Cotton</h3>
-            <c-n26.model-card :card="example.card" :sheet_panels="True" :plain="example.plain" />
+            <c-n26.model-card :card="example.card"
+                              :sheet_panels="True"
+                              :plain="example.plain"
+                              edit_href="{{ example.props.member.editHref }}"
+                              status_href="#"
+                              mode="gang">
+                <c-slot name="actions">
+                    <c-ui.button size="xs"
+                                 variant="ghost"
+                                 :compact="True"
+                                 href="{{ example.props.member.equipHref }}">
+                        Equip
+                    </c-ui.button>
+                    <c-ui.button size="xs"
+                                 variant="ghost"
+                                 :compact="True"
+                                 href="{{ example.props.member.editHref }}">
+                        Edit
+                    </c-ui.button>
+                </c-slot>
+            </c-n26.model-card>
         </div>
     {% endfor %}
 </div>

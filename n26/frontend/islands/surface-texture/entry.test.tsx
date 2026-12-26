@@ -1,5 +1,6 @@
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PixelTexture, plain } from "../../pixel-texture";
 import { ModelCard, ModelPreview } from "../../ui";
 import { card } from "../../test/modelCard";
 import { mount } from "./entry";
@@ -85,4 +86,28 @@ it("finds the segmented Cotton tab strip after the no-script fallback", () => {
     });
     expect(layers(host)).toHaveLength(3);
     act(() => dispose());
+});
+
+it("uses lighter wear without chips on the body alone", () => {
+    const { container } = render(<ModelCard card={card} frozen csrfToken="" />);
+    const expected = render(
+        <PixelTexture
+            seed={card.stored.id}
+            recipe={{
+                ...plain,
+                strength: 0.7,
+                contrast: 0.6,
+                scale: 13,
+                mottle: 0.5,
+                grain: 0.3,
+                brushed: 0.2,
+                stains: 0.3,
+                fade: "bottom",
+                fadeLength: 0.7,
+            }}
+        />,
+    );
+    expect(layers(container.querySelector(".n26-model-card-body")!)).toEqual(
+        layers(expected.container),
+    );
 });

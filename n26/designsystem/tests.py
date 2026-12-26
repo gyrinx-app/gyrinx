@@ -1644,3 +1644,26 @@ def test_only_textured_cotton_example_mounts_a_surface(reader, component, select
     assert seed == (
         "cotton-vesna-krail-textured" if component == "model-card" else None
     )
+
+
+@pytest.mark.parametrize(
+    "path", ["shell/gang", "c/view-gang-sheet", "view/view-gang-sheet"]
+)
+def test_gang_previews_use_the_live_roster_and_info_rows(reader, path):
+    page = BeautifulSoup(reader.get(f"/n26/design/{path}/").content, "html.parser")
+    host = page.select_one('[data-react-name="gang-sheet"]')
+    assert host is not None
+    props = json.loads(page.find(id=host["data-react-props"]).string)
+    assert props["commands"] is None
+    assert not props["layout"]["href"]
+    assert props["links"]["hire"] == reverse("designsystem:shell_hire")
+    assert len(props["members"]) == len(host.select(".n26-model-card-fallback")) == 5
+    assert props["layout"]["order"] == [
+        m["card"]["stored"]["id"] for m in props["members"]
+    ]
+    assert all(m["editHref"] and m["equipHref"] and m["menu"] for m in props["members"])
+    labels = [row["label"] for row in props["details"]]
+    assert "Rules" in labels
+    assert [
+        term.get_text(strip=True) for term in host.select("#gang-details dt")
+    ] == labels

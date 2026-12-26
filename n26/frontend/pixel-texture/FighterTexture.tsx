@@ -30,20 +30,20 @@ const louis2: Recipe = {
     fadeLength: 0.7,
 };
 
+const cardBody: Recipe = { ...louis2, strength: 0.7, contrast: 0.6, chips: 0 };
+
+const surfaces = { header: hazard, body: cardBody, tabs: louis2, menu: louis2 };
+
 /** A null seed leaves the card plain for comparisons and lab previews. */
 export const FighterSeed = createContext<string | null>(null);
 
-export function FighterTexture({
-    part,
-}: {
-    part: "header" | "body" | "tabs" | "menu";
-}) {
+export function FighterTexture({ part }: { part: keyof typeof surfaces }) {
     const seed = useContext(FighterSeed);
     if (!seed) return null;
     return (
         <PixelTexture
             seed={part === "body" ? seed : seed + " " + part}
-            recipe={part === "header" ? hazard : louis2}
+            recipe={surfaces[part]}
         />
     );
 }

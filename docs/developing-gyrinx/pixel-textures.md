@@ -27,6 +27,8 @@ the texture and its edges, so join the two copied recipes.
 Fighter cards and the site footer use the recipes in
 `n26/frontend/pixel-texture/FighterTexture.tsx`. The fighter ID seeds the
 pattern. Hire previews use the profile name or, when empty, the preview name.
+The body uses Louis 2 without chips, with strength 0.7 and contrast 0.6.
+The tabs, action menu and footer keep the heavier finish.
 The footer has a fixed seed. Cotton mounts the `surface-texture` island behind
 its content. React cards draw the same layers directly. Both omit textures in
 print. The gallery compares plain and textured cards at

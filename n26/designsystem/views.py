@@ -104,8 +104,10 @@ def _demo_context(request, found, examples, gallery_samples=None):
             "icon_total": len(icon_names),
             "brand_icon_names": BRAND_ICONS,
         }
+    samples = gallery_samples or _samples()
     return {
-        **(gallery_samples or _samples()),
+        **samples,
+        "gang_preview": lambda: sampledata.gang_sheet_preview(request, samples),
         "needs_rich_text": needs_rich_text,
         **icon_context,
     }
@@ -721,14 +723,18 @@ def shell_next(request):
 
 @staff_member_required
 def shell_gang(request):
+    samples = {
+        **sampledata.nav_context(),
+        **sampledata.gang_sheet_context(),
+        **sampledata.dashboard_context(),
+    }
     return render(
         request,
         "designsystem/shell/gang.html",
         {
             "banner": _SHELL_BANNER,
-            **sampledata.nav_context(),
-            **sampledata.gang_sheet_context(),
-            **sampledata.dashboard_context(),
+            **samples,
+            "gang_preview": sampledata.gang_sheet_preview(request, samples),
         },
     )
 
