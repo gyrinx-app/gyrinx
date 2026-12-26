@@ -137,7 +137,19 @@ def _inline(children, *, links=True):
 
 
 def _image(node):
-    _attrs(node, {"src", "alt", "title", "className", "width", "height", "wrapped"})
+    _attrs(
+        node,
+        {
+            "src",
+            "alt",
+            "title",
+            "className",
+            "width",
+            "height",
+            "wrapped",
+            "imageMarks",
+        },
+    )
     attrs = ' src="' + _url(node.get("src")) + '"'
     for key in ("alt", "title"):
         if key in node:
@@ -155,7 +167,13 @@ def _image(node):
         if node["className"]:
             attrs += f' class="{node["className"]}"'
     _check(isinstance(node.get("wrapped", False), bool))
-    return f"<p><img{attrs}></p>" if node.get("wrapped") else f"<img{attrs}>"
+    marks = node.get("imageMarks", [])
+    _check(isinstance(marks, list) and len(marks) <= 16)
+    image = f"<img{attrs}>"
+    for tag in reversed(marks):
+        _check(isinstance(tag, str) and tag in _TAGS)
+        image = f"<{tag}>{image}</{tag}>"
+    return f"<p>{image}</p>" if node.get("wrapped") else image
 
 
 def _feature(node, kind):
@@ -366,10 +384,28 @@ def _leaves(children, marks=None):
 
 def _convert(root: Element):
     tag = root.tag
-    if tag == "p" and not root.attrs and len(root.children) == 1:
-        image = root.children[0]
-        if isinstance(image, Element) and image.tag == "img":
-            return _convert(image) | {"wrapped": True}
+    # TinyMCE can leave marks around a standalone image. Preserve their order
+    # and spelling, but never flatten a link, styled wrapper or adjacent text.
+    if tag == "p" or tag in _TAGS:
+        image = root
+        marks = []
+        while image.tag == "p" or image.tag in _TAGS:
+            if (
+                image.attrs
+                or len(image.children) != 1
+                or not isinstance(image.children[0], Element)
+            ):
+                break
+            if image.tag != "p":
+                marks.append(image.tag)
+            image = image.children[0]
+        if image.tag == "img":
+            block = _convert(image)
+            if tag == "p":
+                block["wrapped"] = True
+            if marks:
+                block["imageMarks"] = marks
+            return block
     if tag == "img":
         if root.attrs.keys() - {"src", "alt", "width", "height", "class", "title"}:
             raise ValueError

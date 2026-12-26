@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
     Alert,
     Button,
@@ -9,9 +9,19 @@ import {
     Input,
     NativeSelect,
     Textarea,
+    StatusText,
+    useAnchoredPlacement,
+    useDismiss,
 } from "../../ui";
 import { postForm } from "../../http/command";
-import { type Block, choices, colours, features, symbols } from "./blocks";
+import {
+    BlockIcon,
+    type Block,
+    choices,
+    colours,
+    features,
+    symbols,
+} from "./blocks";
 
 type Props = {
     close: () => void;
@@ -309,37 +319,70 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
 }
 
 export function Picker({
+    anchor,
+    restoreFocus,
     close,
     choose,
 }: {
     close: () => void;
+    anchor: HTMLElement;
+    restoreFocus: () => void;
     choose: (type: string) => void;
 }) {
+    const trigger = useRef(anchor);
+    const panel = useRef<HTMLDivElement>(null);
+    const placement = useAnchoredPlacement({
+        open: true,
+        trigger,
+        panel,
+        width: 304,
+        gap: 6,
+        margin: 8,
+        clampHeight: true,
+    });
+    useDismiss(panel, trigger, true, close, {
+        onEscape: () => {
+            close();
+            restoreFocus();
+        },
+    });
     const [query, filter] = useState("");
     const [index, select] = useState(0);
     const matches = Object.keys(choices).filter((key) =>
         (key + " " + choices[key]).toLowerCase().includes(query.toLowerCase()),
     );
     return (
-        <Dialog
-            title="Insert a block"
-            closeLabel="Close"
-            onDismiss={close}
-            onSubmit={(event) => {
-                event.preventDefault();
-                if (matches[index]) choose(matches[index]);
-            }}
+        <div
+            ref={panel}
+            style={placement}
+            className="fixed z-50 flex flex-col gap-2 rounded-box border border-box-border bg-surface p-2 shadow-lg"
         >
             <Input
                 autoFocus
+                role="combobox"
+                aria-expanded="true"
+                aria-autocomplete="list"
+                aria-controls="fp-choices"
+                aria-activedescendant={
+                    matches.length ? "fp-item-" + index : undefined
+                }
                 aria-label="Find a block"
                 placeholder="Find a block…"
                 value={query}
                 onChange={(event) => {
                     filter(event.target.value);
+                    panel.current
+                        ?.querySelector("#fp-choices")
+                        ?.scrollTo?.(0, 0);
                     select(0);
                 }}
                 onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing) return;
+                    if (event.key === "Enter") {
+                        event.preventDefault();
+                        if (matches[index]) choose(matches[index]);
+                        return;
+                    }
                     if (
                         matches.length &&
                         ["ArrowUp", "ArrowDown"].includes(event.key)
@@ -357,24 +400,36 @@ export function Picker({
                     }
                 }}
             />
-            <div className="grid max-h-[50dvh] gap-1 overflow-y-auto">
-                {!matches.length && "No matching blocks."}
+            {!matches.length && <StatusText>No matching blocks.</StatusText>}
+            <div
+                id="fp-choices"
+                role="listbox"
+                aria-label="Block types"
+                className="grid min-h-0 max-h-[min(45dvh,20rem)] gap-1 overflow-y-auto"
+            >
                 {matches.map((key, i) => (
                     <Button
                         key={key}
                         id={"fp-item-" + i}
+                        role="option"
+                        aria-selected={index === i}
+                        tabIndex={-1}
+                        onMouseDown={(event) => event.preventDefault()}
                         size="sm"
                         variant={index === i ? "tint" : "ghost"}
                         className="justify-start!"
                         onClick={() => choose(key)}
                     >
+                        <span
+                            aria-hidden="true"
+                            className="inline-flex w-5 justify-center opacity-70"
+                        >
+                            <BlockIcon kind={key} />
+                        </span>
                         {choices[key]}
                     </Button>
                 ))}
-                <Button type="submit" className="sr-only" tabIndex={-1}>
-                    Insert
-                </Button>
             </div>
-        </Dialog>
+        </div>
     );
 }

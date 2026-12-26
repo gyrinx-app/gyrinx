@@ -222,3 +222,47 @@ def test_disabled_editor_prevents_revision_writes(page, user, settings):
     with pytest.raises(PermissionDenied):
         revisions.restore(page, version=saved.version, number=1, user=user)
     assert FlatPageRevision.objects.count() == 2
+
+
+def test_previously_protected_image_is_editable_without_rewriting_history(page, user):
+    image = '<p><strong><img alt="" src="/one.jpg"/></strong></p>'
+    other = '<div class="custom">Keep this</div>'
+    page.content = image + "\n" + other
+    page.save()
+    revision = FlatPageRevision.objects.create(
+        document=FlatPageDocument.objects.create(page=page),
+        number=1,
+        title=page.title,
+        content=page.content,
+        protected={"old": image, "other": other},
+        blocks=[
+            {
+                "id": key,
+                "type": "protected",
+                "ref": key,
+                "reason": "Existing formatting",
+                "children": [{"text": ""}],
+            }
+            for key in ("old", "other")
+        ],
+    )
+    draft = revisions.load(page)
+    assert [b["type"] for b in draft.blocks] == ["img", "protected"]
+    assert draft.blocks[0]["id"] == "old"
+    assert (
+        revisions.preview(
+            page, title="New", version=draft.version, blocks=draft.blocks
+        ).content
+        == page.content
+    )
+    draft.blocks[0]["alt"] = "New"
+    revisions.save(
+        page, title=page.title, version=draft.version, blocks=draft.blocks, user=user
+    )
+    page.refresh_from_db()
+    assert (
+        page.content
+        == '<p><strong><img src="/one.jpg" alt="New"></strong></p>\n' + other
+    )
+    revision.refresh_from_db()
+    assert revision.protected["old"] == image

@@ -4,12 +4,11 @@ import {
     useMemo,
     useRef,
     useState,
-    type ComponentProps,
     type KeyboardEvent,
 } from "react";
 import { NodeApi } from "platejs";
 import { Button, Icon, LiveRegion } from "../../ui";
-import { choices, type Block } from "./blocks";
+import { BlockIcon, choices, type Block } from "./blocks";
 
 type Props = {
     blocks: Block[];
@@ -18,27 +17,6 @@ type Props = {
     focus: (index: number) => void;
     actions: (index: number) => void;
     close: () => void;
-};
-
-const icons: Record<string, ComponentProps<typeof Icon>["name"]> = {
-    note: "info",
-    expand: "chevron-down",
-    example: "book-open",
-    carousel: "gallery-horizontal",
-    links: "layers",
-    download: "arrow-down",
-    email: "external-link",
-    faq: "circle-question-mark",
-    dice: "dices",
-    protected: "pin",
-    img: "image",
-    ul: "menu",
-};
-const glyphs: Record<string, string> = {
-    p: "¶",
-    blockquote: "❝",
-    hr: "—",
-    ol: "1.",
 };
 
 function describe(block: Block) {
@@ -288,13 +266,7 @@ export function Outline({
                                 onClick={() => focus(i)}
                             >
                                 <span aria-hidden="true">
-                                    {icons[kind] ? (
-                                        <Icon name={icons[kind]} />
-                                    ) : heading ? (
-                                        kind.toUpperCase()
-                                    ) : (
-                                        glyphs[kind]
-                                    )}
+                                    <BlockIcon kind={kind} />
                                 </span>
                                 <span>{title}</span>
                             </Button>

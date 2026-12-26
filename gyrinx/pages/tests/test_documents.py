@@ -204,3 +204,34 @@ def test_other_unknown_attributes_are_protected():
     blocks, protected = import_body(source)
     assert blocks[0]["type"] == "protected"
     assert render_body(blocks, protected) == source
+
+
+def test_tinymce_image_with_formatting_marks():
+    src = "https://cdn.gyrinx.app/7ae3c476-aa5f-41d2-864c-3c39675df432.jpeg"
+    source = f'<p><strong><img alt="" src="{src}"/></strong></p>'
+    blocks, protected = import_body(source)
+    assert not protected
+    assert blocks[0]["type"] == "img"
+    assert blocks[0]["src"] == src
+    blocks[0]["alt"] = 'A "gang"'
+    assert (
+        render_body(blocks, protected)
+        == f'<p><strong><img src="{src}" alt="A &quot;gang&quot;"></strong></p>'
+    )
+
+
+def test_image_marks_must_be_safe_and_wrap_only_one_image():
+    source = '<p><em><strong><img src="/one" width="50%"></strong></em></p>'
+    assert render_body(*import_body(source)) == source
+    for inner in (
+        '<strong>Text<img src="/one"></strong>',
+        '<strong><img src="/one"><img src="/two"></strong>',
+        '<strong class="custom"><img src="/one"></strong>',
+        '<a href="/"><img src="/one"></a>',
+    ):
+        blocks, protected = import_body(f"<p>{inner}</p>")
+        assert blocks[0]["type"] == "protected"
+        assert render_body(blocks, protected) == f"<p>{inner}</p>"
+    for marks in (["script"], ["a"], ["strong onclick=alert(1)"], "strong", [{}]):
+        with pytest.raises(ValidationError):
+            render_body([block("img", src="/one", imageMarks=marks)], {})

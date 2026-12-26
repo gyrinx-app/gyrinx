@@ -122,7 +122,11 @@ function Document({
     const [selected, select] = useState(0);
     const [active, highlight] = useState<Record<string, unknown>>({});
 
-    const [picker, pick] = useState<number>();
+    const [picker, pick] = useState<{
+        index: number;
+        anchor: HTMLElement;
+        fromEditor: boolean;
+    }>();
     const [actions, open] = useState<number>();
     const [options, configure] = useState<Options>();
     const [preview, show] = useState<Preview>();
@@ -239,13 +243,16 @@ function Document({
         }
     }
 
+    function blockElement(index: number) {
+        return root.current?.querySelectorAll<HTMLElement>(
+            ".fp-body > [data-slate-node='element']",
+        )[index];
+    }
     function focus(index: number) {
         select(index);
         tf.select(api.end([index])!);
         tf.focus();
-        root.current
-            ?.querySelectorAll(".fp-body > [data-slate-node='element']")
-            [index]?.scrollIntoView({ block: "nearest" });
+        blockElement(index)?.scrollIntoView({ block: "nearest" });
     }
     function move(from: number, to: number) {
         if (to === from || to < 0 || to >= value.length) return;
@@ -261,8 +268,12 @@ function Document({
         );
         focus(at);
     }
+    function openPicker(index: number, trigger?: HTMLElement) {
+        const anchor = trigger ?? blockElement(index);
+        if (anchor) pick({ index, anchor, fromEditor: !trigger });
+    }
     function choose(type: string) {
-        const index = picker ?? selected;
+        const index = picker?.index ?? selected;
         pick(undefined);
         const replace =
             value[index]?.type === "p" && !NodeApi.string(value[index]);
@@ -347,7 +358,7 @@ function Document({
         }
         if (event.key === "/" && row.type === "p" && !NodeApi.string(row)) {
             event.preventDefault();
-            pick(i);
+            openPicker(i);
             return true;
         }
         if (event.key !== "Enter" || api.isExpanded()) return;
@@ -644,7 +655,9 @@ function Document({
                         <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => pick(selected)}
+                            onClick={(event) =>
+                                openPicker(selected, event.currentTarget)
+                            }
                         >
                             <Icon name="plus" />
                             Insert
@@ -828,7 +841,9 @@ function Document({
                     <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => pick(value.length - 1)}
+                        onClick={(event) =>
+                            openPicker(value.length - 1, event.currentTarget)
+                        }
                     >
                         <Icon name="plus" />
                         Add block
@@ -857,7 +872,16 @@ function Document({
                 />
             )}
             {picker !== undefined && (
-                <Picker choose={choose} close={() => pick(undefined)} />
+                <Picker
+                    anchor={picker.anchor}
+                    choose={choose}
+                    close={() => pick(undefined)}
+                    restoreFocus={() =>
+                        picker.fromEditor
+                            ? focus(picker.index)
+                            : picker.anchor.focus()
+                    }
+                />
             )}
             {actions !== undefined && (
                 <Dialog
@@ -884,7 +908,7 @@ function Document({
                                 Edit block
                             </Button>
                         )}
-                        <Button onClick={() => pick(actions)}>
+                        <Button onClick={() => openPicker(actions)}>
                             Insert block below
                         </Button>
                         {value[actions].type !== "protected" && (

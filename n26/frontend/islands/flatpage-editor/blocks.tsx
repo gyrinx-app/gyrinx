@@ -56,6 +56,32 @@ export const choices: Record<string, string> = {
     ol: "Numbered list",
     ...prose,
 };
+const icons: Record<string, ComponentProps<typeof Icon>["name"]> = {
+    note: "info",
+    expand: "chevron-down",
+    example: "book-open",
+    carousel: "gallery-horizontal",
+    links: "layers",
+    download: "arrow-down",
+    email: "external-link",
+    faq: "circle-question-mark",
+    dice: "dices",
+    protected: "pin",
+    img: "image",
+    ul: "menu",
+};
+const glyphs: Record<string, string> = {
+    p: "¶",
+    blockquote: "❝",
+    hr: "—",
+    ol: "1.",
+};
+
+export function BlockIcon({ kind }: { kind: string }) {
+    const icon = icons[kind];
+    return icon ? <Icon name={icon} /> : (glyphs[kind] ?? kind.toUpperCase());
+}
+
 export const colours =
     "ink red orange amber yellow lime green emerald teal cyan sky blue indigo violet purple fuchsia pink rose".split(
         " ",

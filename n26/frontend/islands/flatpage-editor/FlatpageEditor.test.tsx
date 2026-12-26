@@ -146,9 +146,9 @@ it("inserts a configured block and saves a structured document", async () => {
     render(<FlatpageEditor {...page} />);
     fireEvent.click(button("Insert"));
     Object.values(features).forEach((label) =>
-        expect(button(label)).toBeTruthy(),
+        expect(screen.getByRole("option", { name: label })).toBeTruthy(),
     );
-    fireEvent.click(button("Information"));
+    fireEvent.click(screen.getByRole("option", { name: "Information" }));
     fireEvent.change(screen.getByLabelText("Heading"), {
         target: { value: "Caution" },
     });
@@ -298,4 +298,20 @@ it("finds a page by its path in the editor switcher", async () => {
     );
     expect(screen.getByText("Starting out")).toBeTruthy();
     expect(screen.queryByText("Later")).toBeNull();
+});
+
+it("focuses the block popover and returns focus on Escape", () => {
+    render(<FlatpageEditor {...page} />);
+    const trigger = button("Insert");
+    fireEvent.click(trigger);
+    const search = screen.getByRole("combobox", { name: "Find a block" });
+    expect(document.activeElement).toBe(search);
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(screen.queryByLabelText("Find a block")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    fireEvent.click(trigger);
+    const input = screen.getByLabelText("Find a block");
+    fireEvent.change(input, { target: { value: "ques" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByRole("textbox", { name: "Question" })).toBeTruthy();
 });
