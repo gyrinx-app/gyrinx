@@ -196,7 +196,7 @@ def decide(op, cycle, *, key, revision, mode, faces, target):
         ):
             raise Refusal("That request was already used for a different decision.")
         return previous
-    if not flags.enabled(flags.GANG_ACTIONS, op.actor):
+    if not flags.enabled(flags.GANG_ACTIONS, op.gang.owner):
         raise Refusal("Gang actions are unavailable.")
     pool = None
     rows = _rows(op.gang, cycle).order_by("created", "pk")

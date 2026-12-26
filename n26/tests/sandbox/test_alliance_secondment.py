@@ -104,6 +104,25 @@ def body(check, target="", faces=(), mode="record"):
     )
 
 
+def test_an_arbitrator_can_resolve_service_for_a_gang_in_the_rollout(offer, client):
+    from django.contrib.auth.models import Group
+
+    group = Group.objects.create(name="Gang actions")
+    group.user_set.add(offer.gang.owner)
+    FeatureFlag.objects.filter(slug=GANG_ACTIONS).update(
+        group=group, availability=Availability.ALLOWLIST
+    )
+    result(offer)
+    url = end(offer)
+    client.force_login(offer.campaign.owner)
+    (check,) = read(client, url)["checks"]["pending"]
+    response = client.post(url, body(check, offer.recruit.pk, [3, 1, 4]))
+    assert response.status_code == 200
+    assert not read(client, url)["checks"]["pending"]
+    offer.gang.refresh_from_db()
+    assert_reconciled(offer.gang)
+
+
 @pytest.mark.parametrize(
     "faces,status,credits,xp",
     [
