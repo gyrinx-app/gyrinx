@@ -1,0 +1,142 @@
+{% extends "n26/layouts/base.html" %}
+{% load static discovery pages react %}
+{% block metadata %}
+    {% home_metadata request %}
+{% endblock metadata %}
+{% block head_title %}
+    {% home_title %}
+{% endblock head_title %}
+{% block site_nav %}
+    <c-n26.site.nav title="Gyrinx"
+                    href="/"
+                    sticky="1"
+                    class="min-[375px]:[&_.n26-site-brand_span]:inline">
+        <c-slot name="logo">
+            <img src="{% static 'platform/img/brand/logo-gold-transparent-bg.svg' %}"
+                 alt=""
+                 width="24"
+                 height="24"
+                 class="size-6">
+        </c-slot>
+        <c-slot name="actions">
+            <c-ui.mode-toggle storage_key="theme" size="sm" />
+            <c-ui.button href="{% url 'account_login' %}" size="sm">Sign in</c-ui.button>
+            {% if signup %}<c-ui.button href="{{ signup.signupUrl }}"
+                                        variant="primary"
+                                        size="sm">Sign up</c-ui.button>{% endif %}
+        </c-slot>
+        <c-ui.navbar.item href="/">
+            Home
+        </c-ui.navbar.item>
+        <c-ui.navbar.item href="{% url 'core:dice' %}">Dice roller</c-ui.navbar.item>
+        <c-ui.navbar.item href="/help/">
+            Help
+        </c-ui.navbar.item>
+        <c-ui.navbar.item href="/about/">
+            About Gyrinx
+        </c-ui.navbar.item>
+    </c-n26.site.nav>
+{% endblock site_nav %}
+{% block body %}
+    <main id="content" class="flex-1">
+        <div class="relative isolate flex min-h-[clamp(15rem,30vw,26rem)] items-end bg-gray-950">
+            <img class="absolute inset-0 -z-20 size-full object-cover"
+                 src="{% static 'platform/img/home/hero.webp' %}"
+                 width="1440"
+                 height="554"
+                 fetchpriority="high"
+                 alt="">
+            <div class="absolute inset-0 -z-10 bg-linear-to-b from-transparent from-30% via-black/65 via-75% to-gray-950">
+            </div>
+            <div class="n26-site-container py-6">
+                <h1 class="max-w-[890px] text-[clamp(1.375rem,3.3vw,3rem)] leading-[1.15] font-[350] tracking-tight text-balance text-white">
+                    <strong class="font-semibold">Gyrinx:</strong> a free Necromunda gang builder and campaign manager.
+                </h1>
+            </div>
+        </div>
+        <div class="n26-site-container pt-4 pb-10">
+            {% include "n26/includes/messages.html" %}
+            <div class="grid items-start gap-6 md:grid-cols-2 md:gap-x-12 md:gap-y-8">
+                <div class="min-w-0 space-y-4">
+                    {% if signup %}
+                        <section class="border border-box-border bg-surface p-4 md:p-6"
+                                 aria-labelledby="signup-heading">
+                            <h2 id="signup-heading" class="mb-4 text-lg">
+                                <strong class="font-semibold">Create your account</strong> or <c-n26.link href="{% url 'account_login' %}" underline="always"><em>sign in</em></c-n26.link>
+                            </h2>
+                            {% react_host "home-signup" signup %}
+                                <form method="post"
+                                      action="{{ signup.checkUrl }}"
+                                      data-username-check
+                                      data-signup="{{ signup.signupUrl }}"
+                                      class="space-y-3"
+                                      inert>
+                                    {% csrf_token %}
+                                    <c-ui.field label="Choose a username" for="home-username">
+                                        <c-ui.input id="home-username"
+                                                    name="username"
+                                                    autocomplete="username"
+                                                    maxlength="150"
+                                                    required />
+                                    </c-ui.field>
+                                    <c-ui.button type="submit" variant="primary">
+                                        Sign up
+                                        <c-n26.icon name="arrow-right" class="size-4" />
+                                    </c-ui.button>
+                                </form>
+                                <noscript>
+                                    <style>form[data-username-check] { display: none; }</style>
+                                    <c-ui.button href="{{ signup.signupUrl }}" variant="primary">
+                                        Sign up
+                                    </c-ui.button>
+                                </noscript>
+                            {% endreact_host %}
+                        </section>
+                    {% else %}
+                        <c-ui.button href="{% url 'account_login' %}" variant="primary">Sign in</c-ui.button>
+                    {% endif %}
+                    {% get_page_by_url "/about/" as about_page %}
+                    {% if about_page %}<c-n26.link href="{{ about_page.url }}"
+                                                   tone="muted"
+                                                   class="text-sm">About Gyrinx →</c-n26.link>{% endif %}
+                </div>
+                <div class="order-last min-w-0 md:order-none">
+                    <c-n26.changelog href="{% url 'changelog' %}" empty="Nothing new yet.">
+                        {% for entry in updates %}
+                            <c-n26.changelog.entry title="{{ entry.title }}"
+                                                   date="{{ entry.date|date:'j M' }}"
+                                                   href="{% url 'changelog-entry' entry.pk %}"
+                                                   :body="entry.body" />
+                        {% endfor %}
+                    </c-n26.changelog>
+                </div>
+                <section aria-label="Gyrinx features" class="min-w-0 md:col-span-2">
+                    <div id="home-features"
+                         tabindex="0"
+                         class="grid snap-x snap-mandatory auto-cols-[100%] grid-flow-col gap-6 overflow-x-auto motion-safe:scroll-smooth focus-ring md:grid-cols-3 md:grid-flow-row">
+                        {% for title, body in features %}
+                            <div class="n26-bevelled-card grid min-w-0 snap-start bg-box-border p-px">
+                                <c-n26.bevelled-card class="bg-surface [&_.n26-bevelled-header]:h-4 [&_.n26-bevelled-header]:p-0 [&_.n26-bevelled-header]:bg-black [&_.n26-bevelled-header]:bg-size-[100%_48px]">
+                                    <h2 class="mb-2 text-xl font-semibold text-balance">{{ title }}</h2>
+                                    <p class="text-[0.9375rem] leading-relaxed text-muted">{{ body }}</p>
+                                </c-n26.bevelled-card>
+                            </div>
+                        {% endfor %}
+                    </div>
+                    <div class="mt-3 h-10 md:hidden">
+                        {% react_host "home-features" carousel %}
+                        {% endreact_host %}
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+{% endblock body %}
+{% block patreon_image %}
+    <img src="{% static 'platform/img/home/support.webp' %}"
+         width="1440"
+         height="756"
+         loading="lazy"
+         alt="Support Gyrinx on Patreon"
+         class="w-full rounded-box border border-box-border">
+{% endblock patreon_image %}

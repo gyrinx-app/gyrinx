@@ -71,7 +71,7 @@ def test_homepage_shows_only_listed_active_featured_packs(client, user, make_use
 
 
 @pytest.mark.django_db
-def test_homepage_caps_featured_packs_at_three(make_user):
+def test_homepage_caps_featured_packs_at_three(client, make_user):
     """Only up to 3 featured packs are returned for the front page."""
     owner = make_user("packowner", "password")
     for i in range(5):
@@ -83,7 +83,8 @@ def test_homepage_caps_featured_packs_at_three(make_user):
             owner=owner,
         )
 
-    response = Client().get(reverse("core:index"))
+    client.force_login(owner)
+    response = client.get(reverse("core:index"))
 
     assert response.status_code == 200
     assert len(list(response.context["featured_packs"])) == 3
