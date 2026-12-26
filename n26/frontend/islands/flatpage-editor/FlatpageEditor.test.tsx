@@ -413,3 +413,28 @@ it("finds the FAQ carousel by alias and keeps its usual label", () => {
     fireEvent.keyDown(search, { key: "Enter" });
     expect(screen.getByText("FAQ carousel")).toBeTruthy();
 });
+
+it("uploads a download without overwriting the author's link text", async () => {
+    post.mockResolvedValueOnce(Response.json({ location: "/media/guide.pdf" }));
+    render(<FlatpageEditor {...page} />);
+    fireEvent.click(button("Insert"));
+    fireEvent.click(screen.getByRole("option", { name: "Download" }));
+    fireEvent.change(screen.getByLabelText("Link text"), {
+        target: { value: "Read the rules" },
+    });
+    const file = new File(["%PDF-1.4"], "Campaign rules.pdf", {
+        type: "application/pdf",
+    });
+    fireEvent.change(screen.getByLabelText("Upload file"), {
+        target: { files: [file] },
+    });
+    await screen.findByDisplayValue("/media/guide.pdf");
+    expect(screen.getByDisplayValue("Campaign rules")).toBeTruthy();
+    const [url, request] = post.mock.calls[0];
+    expect(url).toBe(page.endpoints.upload);
+    expect(request.body.get("kind")).toBe("download");
+    expect(request.body.get("file").name).toBe(file.name);
+    fireEvent.click(button("Apply"));
+    await screen.findByText("Read the rules");
+    expect(post).toHaveBeenCalledTimes(1);
+});

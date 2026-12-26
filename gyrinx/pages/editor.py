@@ -24,7 +24,8 @@ from gyrinx.pages.presentation import (
     build_flatpage_presentation,
     sanitise_flatpage_html,
 )
-from n23.core.views.upload import tinymce_upload
+from n23.core.models.upload import UPLOAD_MAX_BYTES
+from n23.core.views.upload import save_upload
 
 
 def _pages(request):
@@ -191,12 +192,23 @@ def restore(request, page, data):
 @csrf_protect
 def upload(request, pk):
     get_object_or_404(_pages(request), pk=pk, template_name="")
+    file = request.FILES.get("file")
+    if file and file.size > UPLOAD_MAX_BYTES:
+        return JsonResponse({"error": "Choose a file up to 10 MB."}, status=400)
+    download = request.POST.get("kind") == "download"
+    if download and file and file.content_type == "application/pdf":
+        return save_upload(request, allow_pdf=True)
     try:
-        image = forms.ImageField().clean(request.FILES.get("file"))
+        image = forms.ImageField().clean(file)
     except ValidationError:
-        return JsonResponse({"error": "Choose an image file."}, status=400)
+        message = (
+            "Choose a PDF, JPEG, PNG, GIF or WebP file."
+            if download
+            else "Choose an image file."
+        )
+        return JsonResponse({"error": message}, status=400)
     if image.image.format not in {"JPEG", "PNG", "GIF", "WEBP"}:
         return JsonResponse(
             {"error": "Choose a JPEG, PNG, GIF or WebP image."}, status=400
         )
-    return tinymce_upload(request)
+    return save_upload(request)

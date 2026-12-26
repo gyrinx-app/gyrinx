@@ -231,3 +231,107 @@ def test_directory_and_editor_use_the_requested_page_id(admin_client, page, site
         assert props["endpoints"]["edit"] == props["pages"][0]["href"] == address
         assert props["endpoints"]["save"] == url(target, "save")
         assert props["url"] == target.url
+
+
+def test_download_upload_saves_pdf_without_publishing(
+    admin_client, page, settings, tmp_path
+):
+    from io import BytesIO
+
+    from PIL import Image
+
+    from n23.core.models import UploadedFile
+
+    settings.MEDIA_ROOT = tmp_path
+    settings.STORAGES = {
+        **settings.STORAGES,
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    }
+    settings.CDN_DOMAIN = "cdn.example.com"
+    pdf = BytesIO()
+    Image.new("RGB", (4, 4)).save(pdf, format="PDF")
+    data = pdf.getvalue()
+    response = admin_client.post(
+        url(page, "upload"),
+        {
+            "kind": "download",
+            "file": SimpleUploadedFile("rules.pdf", data, "application/pdf"),
+        },
+    )
+    assert response.status_code == 200
+    upload = UploadedFile.objects.get()
+    assert upload.file.read() == data
+    assert upload.file_size == len(data)
+    assert upload.file.name.endswith(".pdf")
+    assert response.json()["location"] == f"https://cdn.example.com/{upload.file.name}"
+    assert not FlatPageRevision.objects.exists()
+    document = load(page)
+    download = {
+        "id": "guide",
+        "type": "download",
+        "label": "Rules",
+        "action": "Get the PDF",
+        "href": upload.file_url,
+        "children": [{"text": ""}],
+    }
+    saved = submit(
+        admin_client,
+        page,
+        "save",
+        title=page.title,
+        version=document.version,
+        blocks=[download],
+    )
+    assert saved.status_code == 200
+    page.refresh_from_db()
+    assert f'href="{upload.file_url}"' in page.content
+    assert load(page).blocks == [download]
+
+
+@pytest.mark.parametrize(
+    ("filename", "mime", "content"),
+    [
+        ("rules.pdf", "application/pdf", b"<html>not a document</html>"),
+        ("rules.pdf", "application/pdf", b"%PDF-1.4"),
+        ("rules.svg", "application/pdf", b"%PDF-1.4\n%%EOF"),
+        ("rules.pdf", "text/html", b"%PDF-1.4\n%%EOF"),
+        (
+            "rules.pdf",
+            "application/pdf",
+            b"%PDF-1.4" + b"x" * (10 * 1024 * 1024) + b"%%EOF",
+        ),
+    ],
+)
+def test_download_rejects_invalid_files(admin_client, page, filename, mime, content):
+    from n23.core.models import UploadedFile
+
+    response = admin_client.post(
+        url(page, "upload"),
+        {"kind": "download", "file": SimpleUploadedFile(filename, content, mime)},
+    )
+    assert response.status_code == 400
+    assert not UploadedFile.objects.exists()
+
+
+def test_download_uses_upload_quota_and_other_uploads_stay_image_only(
+    admin_client, page, monkeypatch
+):
+    from n23.core.models import UploadedFile
+
+    def pdf():
+        return SimpleUploadedFile("guide.pdf", b"%PDF-1.4\n%%EOF", "application/pdf")
+
+    assert admin_client.post(url(page, "upload"), {"file": pdf()}).status_code == 400
+    assert (
+        admin_client.post(
+            reverse("core:tinymce-upload"), {"kind": "download", "file": pdf()}
+        ).status_code
+        == 400
+    )
+    monkeypatch.setattr(
+        UploadedFile, "get_user_usage_today", lambda user: 100 * 1024 * 1024
+    )
+    result = admin_client.post(url(page, "upload"), {"kind": "download", "file": pdf()})
+    assert result.status_code == 400
+    assert "Daily upload limit" in result.json()["error"]
+    assert not UploadedFile.objects.exists()

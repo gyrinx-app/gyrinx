@@ -34,6 +34,7 @@ type Props = {
 export function Settings({ node, close, apply, upload, csrfToken }: Props) {
     const [draft, set] = useState(node);
     const { type, items = [] } = draft;
+    const download = type === "download";
     function moveItem(index: number, to: number) {
         const next = items.slice();
         next.splice(to, 0, ...next.splice(index, 1));
@@ -41,9 +42,12 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
     }
     const [pending, wait] = useState(false);
     const [error, fail] = useState("");
-    async function send(file: File) {
+    async function send(input: HTMLInputElement) {
+        const file = input.files?.[0];
+        if (!file) return;
         const data = new FormData();
         data.set("file", file);
+        if (download) data.set("kind", "download");
         wait(true);
         fail("");
         try {
@@ -51,10 +55,22 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
             const location = result.data.location;
             if (result.status >= 400 || typeof location !== "string")
                 throw new Error(
-                    String(result.data.error || "Could not upload this image."),
+                    String(result.data.error || "Could not upload this file."),
                 );
-            set((previous) => ({ ...previous, src: location }));
+            set((previous) =>
+                download
+                    ? {
+                          ...previous,
+                          href: location,
+                          label:
+                              previous.label ||
+                              file.name.replace(/\.[^.]+$/, ""),
+                          action: previous.action || "Download",
+                      }
+                    : { ...previous, src: location },
+            );
         } catch (e) {
+            input.value = "";
             fail((e as Error).message);
         } finally {
             wait(false);
@@ -70,6 +86,7 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
                     onChange={(event) =>
                         set({ ...draft, [key]: event.target.value })
                     }
+                    disabled={pending && (key === "href" || key === "src")}
                     required={required}
                     maxLength={
                         key === "detail"
@@ -125,30 +142,39 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
                 </div>
             }
         >
-            {type === "img" && (
+            {(type === "img" || download) && (
                 <>
                     <Field
-                        label="Upload image"
+                        label={download ? "Upload file" : "Upload image"}
                         htmlFor="fp-upload"
-                        description="Uploaded images are public, even on restricted pages."
+                        description={
+                            download
+                                ? "PDF, JPEG, PNG, GIF or WebP up to 10 MB. Anyone with the link can open the file, even on a restricted page."
+                                : "Uploaded images are public, even on restricted pages."
+                        }
                     >
                         <Input
                             id="fp-upload"
                             type="file"
                             disabled={pending}
-                            accept="image/png,image/jpeg,image/gif,image/webp"
-                            onChange={(event) => {
-                                const file = event.target.files?.[0];
-                                if (file) void send(file);
-                            }}
+                            accept={
+                                download
+                                    ? "application/pdf,image/png,image/jpeg,image/gif,image/webp"
+                                    : "image/png,image/jpeg,image/gif,image/webp"
+                            }
+                            onChange={(event) => void send(event.currentTarget)}
                         />
                     </Field>
-                    {pending && "Uploading image…"}
+                    {pending && <StatusText>Uploading…</StatusText>}
                     {error && (
                         <Alert tone="error" dismissible={false}>
                             {error}
                         </Alert>
                     )}
+                </>
+            )}
+            {type === "img" && (
+                <>
                     {field("src", "Image URL")}
                     {field("alt", "Alternative text", false)}
                     {node.heading && field("caption", "Caption", false)}
