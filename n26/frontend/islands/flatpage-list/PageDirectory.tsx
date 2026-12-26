@@ -27,14 +27,17 @@ const date = new Intl.DateTimeFormat("en-GB", {
     year: "numeric",
 });
 
-type Branch = { path: string; page?: Page; children: Map<string, Branch> };
+type Branch = {
+    folder: boolean;
+    path: string;
+    page?: Page;
+    children: Map<string, Branch>;
+};
 
 function pageTree(pages: Page[], query: string) {
     const terms = query.toLowerCase().split(/\s+/);
     const byPath = new Map(pages.map((page) => [page.description, page]));
     const roots = new Map<string, Branch>();
-    // Only matching paths create branches. Fill in their ancestors from the
-    // same permission-filtered directory, even when their titles don't match.
     function include(path: string): Branch {
         const slash = path.lastIndexOf("/", path.length - 2);
         const prefix = path === "/" ? "" : path.slice(0, slash + 1);
@@ -44,22 +47,38 @@ function pageTree(pages: Page[], query: string) {
             byPath.has(prefix.slice(0, -1))
                 ? prefix.slice(0, -1)
                 : prefix;
-        const siblings =
+        const ancestor =
             parent && (parent !== "/" || byPath.has("/"))
-                ? include(parent).children
-                : roots;
+                ? include(parent)
+                : undefined;
+        if (ancestor) ancestor.folder = true;
+        const siblings = ancestor?.children ?? roots;
         let branch = siblings.get(path);
         if (!branch) {
-            branch = { path, page: byPath.get(path), children: new Map() };
+            branch = {
+                folder: false,
+                path,
+                page: byPath.get(path),
+                children: new Map(),
+            };
             siblings.set(path, branch);
         }
         return branch;
     }
-    for (const page of pages) {
-        const text = (page.label + " " + page.description).toLowerCase();
-        if (terms.every((term) => text.includes(term)))
-            include(page.description);
+    for (const page of pages) include(page.description);
+    // Keep folder icons and disclosure controls even if all children are filtered out.
+    function filter(branches: Map<string, Branch>) {
+        for (const [path, branch] of branches) {
+            filter(branch.children);
+            const text = (branch.page?.label + " " + path).toLowerCase();
+            if (
+                !branch.children.size &&
+                !(branch.page && terms.every((term) => text.includes(term)))
+            )
+                branches.delete(path);
+        }
     }
+    if (query) filter(roots);
     return roots;
 }
 
@@ -72,37 +91,34 @@ function PageBranch({
     controls?: { folded: Set<string>; toggle: (path: string) => void };
     depth?: number;
 }) {
-    const { page, path, children } = branch;
-    const open = !controls?.folded.has(path);
+    const { page, path, children, folder } = branch;
+    const open = children.size > 0 && !controls?.folded.has(path);
     const label = page?.label || path;
     return (
         <li>
             <div className="flex items-center gap-1 px-2 hover:bg-ink-50 dark:hover:bg-ink-800">
-                {controls && (
-                    <div className="flex w-9 shrink-0 justify-center">
-                        {children.size > 0 ? (
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                aria-expanded={open}
-                                aria-label={
-                                    (open ? "Collapse " : "Expand ") + label
-                                }
-                                onClick={() => controls.toggle(path)}
-                            >
-                                <Icon
-                                    name={
-                                        open ? "chevron-down" : "chevron-right"
-                                    }
-                                />
-                            </Button>
-                        ) : null}
-                    </div>
-                )}
+                <div className="flex w-9 shrink-0 justify-center">
+                    {folder ? (
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-expanded={open}
+                            aria-label={
+                                (open ? "Collapse " : "Expand ") + label
+                            }
+                            disabled={!controls}
+                            onClick={() => controls?.toggle(path)}
+                        >
+                            <Icon
+                                name={open ? "chevron-down" : "chevron-right"}
+                            />
+                        </Button>
+                    ) : null}
+                </div>
                 <div className="relative flex min-w-0 grow items-center gap-2 py-2 pr-2">
                     <Icon
                         name={
-                            children.size
+                            folder
                                 ? open
                                     ? "folder-open"
                                     : "folder"
@@ -160,7 +176,7 @@ function PageBranch({
                     )}
                 </div>
             </div>
-            {open && children.size > 0 && (
+            {open && (
                 <ul
                     className={
                         depth < 5

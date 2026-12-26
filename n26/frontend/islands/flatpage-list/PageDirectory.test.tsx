@@ -53,6 +53,11 @@ it("opens the whole path to a result and restores folded branches on clearing se
         target: { value: "PLAY dice" },
     });
     expect(links()).toEqual(["Guide", "Rules", "Dice"]);
+    for (const name of ["Collapse Guide", "Collapse Rules"]) {
+        expect(
+            screen.getByRole("button", { name }).hasAttribute("disabled"),
+        ).toBe(true);
+    }
     expect(new URLSearchParams(location.search).get("q")).toBe("PLAY dice");
     fireEvent.change(screen.getByRole("searchbox"), {
         target: { value: "missing" },
@@ -89,4 +94,21 @@ it("retains a home page and parents with no trailing slash", () => {
         />,
     );
     expect(links()).toEqual(["News", "Guide", "Rules"]);
+});
+
+it("keeps a disabled chevron when only the folder title matches", () => {
+    render(
+        <PageDirectory
+            pages={[{ ...pages[0], label: "Handbook" }, pages[1]]}
+        />,
+    );
+    fireEvent.change(screen.getByRole("searchbox"), {
+        target: { value: "Handbook" },
+    });
+    expect(links()).toEqual(["Handbook"]);
+    expect(
+        screen
+            .getByRole("button", { name: "Expand Handbook" })
+            .hasAttribute("disabled"),
+    ).toBe(true);
 });
