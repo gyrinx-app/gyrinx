@@ -1821,7 +1821,8 @@ dialog:modal {
         grid-template-columns: minmax(0, 1fr) max(19.5rem, 28%);
     }
 
-    .n26-sheet-layout:has(#roster > [id^="model-"]:only-child) {
+    .n26-sheet-layout:has(#roster > [id^="model-"]:only-child),
+    .n26-sheet-layout:has(#roster[data-single-card]) {
         @apply grid-cols-2;
     }
 

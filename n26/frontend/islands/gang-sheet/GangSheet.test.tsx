@@ -401,6 +401,166 @@ it("moves selected cards and reloads the saved order", async () => {
     expect(location.search).toBe("");
 });
 
+function oneCardGroup() {
+    const initial = sheet(
+        people("active", ""),
+        people("active", "", "ash", "Ash"),
+    );
+    initial.layout = {
+        order: ["vex", "ash"],
+        default: ["vex", "ash"],
+        roots: { vex: "vex", ash: "ash" },
+        custom: true,
+        revision: "r",
+        href: "/arrange/",
+        groups: [
+            {
+                ids: ["ash"],
+                name: "Crew",
+                colour: "teal",
+                outline: false,
+                hidden: false,
+                pin: "",
+            },
+        ],
+    };
+    return initial;
+}
+
+it("uses the single-card layout for the only visible model in a group", () => {
+    const initial = oneCardGroup();
+    initial.layout!.masked = ["vex"];
+    render(<GangSheet initial={initial} />);
+    expect(
+        screen
+            .getByRole("region", { name: "Roster" })
+            .hasAttribute("data-single-card"),
+    ).toBe(true);
+});
+
+it("moves a single-card group to the first position with Home", async () => {
+    const user = userEvent.setup();
+    const initial = oneCardGroup();
+    render(<GangSheet initial={initial} />);
+    await user.click(button("Manage cards"));
+    const handle = dialogButton("Move Crew");
+    const previous = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    handle.focus();
+    fireEvent.keyDown(handle, { key: " " });
+    fireEvent.keyDown(handle, { key: "Home" });
+    fireEvent.keyDown(handle, { key: " " });
+    HTMLElement.prototype.scrollIntoView = previous;
+    const list = within(screen.getByRole("dialog")).getAllByRole("checkbox");
+    expect(list[1].getAttribute("aria-label")).toBe("Crew");
+});
+
+it("shows a group's colour on its label even without an outline", () => {
+    render(<GangSheet initial={oneCardGroup()} />);
+    expect(
+        button("Edit Crew").querySelector("[style]")?.getAttribute("style"),
+    ).toContain("--color-teal-500");
+});
+
+it("reviews staged removals and chosen equipment before one save", async () => {
+    const user = userEvent.setup();
+    const initial = sheet(
+        people("active", ""),
+        people("active", "", "ash", "Ash"),
+    );
+    initial.layout = {
+        order: ["vex", "ash"],
+        default: ["vex", "ash"],
+        roots: { vex: "vex", ash: "ash" },
+        custom: false,
+        revision: "r",
+        href: "/arrange/",
+        previewHref: "/review/",
+        refundable: ["vex", "ash"],
+    };
+    const row = {
+        fixed: [],
+        staying: [],
+        purchase: "",
+        retained: [],
+        gear: [],
+        returned: [0, 0],
+        withStash: [0, 0],
+    };
+    const preview = {
+        confirmation: "signed",
+        rows: [
+            {
+                ...row,
+                id: "vex",
+                kind: "refund",
+                models: ["Vex"],
+                leaving: ["Vex"],
+                gear: ["Lasgun"],
+                returned: [55, 0],
+                withStash: [40, 0],
+            },
+            {
+                ...row,
+                id: "ash",
+                kind: "delete",
+                models: ["Ash"],
+                leaving: ["Ash"],
+            },
+        ],
+    };
+    request
+        .mockResolvedValueOnce(respond(preview))
+        .mockImplementationOnce(saved)
+        .mockResolvedValueOnce(
+            respond({
+                ...initial,
+                members: [],
+                layout: {
+                    ...initial.layout,
+                    order: [],
+                    default: [],
+                    roots: {},
+                },
+            }),
+        );
+    render(<GangSheet initial={initial} />);
+    await user.click(button("Manage cards"));
+    async function stage(name: string, action: string) {
+        await user.click(screen.getByRole("checkbox", { name }));
+        await user.click(dialogButton("More card actions"));
+        await user.click(
+            screen.getByRole("menuitem", { name: action + " selected" }),
+        );
+    }
+    await stage("Vex", "Delete");
+    await user.click(dialogButton("Undo Vex"));
+    await stage("Vex", "Refund");
+    await stage("Ash", "Delete");
+    await user.click(dialogButton("More card actions"));
+    await user.click(screen.getByRole("menuitem", { name: "Reset layout" }));
+    expect(request).not.toHaveBeenCalled();
+    await user.click(dialogButton("Review changes"));
+    await screen.findByText("Total refund · 55¢");
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0][0]).toBe("/review/?refund=vex&delete=ash");
+    await user.click(
+        screen.getByRole("checkbox", { name: "Move Lasgun to the stash" }),
+    );
+    expect(screen.getByText("Total refund · 40¢")).toBeTruthy();
+    await user.click(dialogButton("Refund and delete"));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+    expect(Object.fromEntries(payload(1))).toMatchObject({
+        refund: "vex",
+        delete: "ash",
+        stash: "vex",
+        confirmation: "signed",
+        revision: "r",
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("No models yet")).toBeTruthy();
+});
+
 it("uses Escape to close the card menu before its dialog", async () => {
     const user = userEvent.setup();
     const initial = sheet();

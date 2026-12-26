@@ -49,7 +49,7 @@ def _revision(departure, review):
     return sha256(json.dumps(facts, default=str, sort_keys=True).encode()).hexdigest()
 
 
-def review_for(miniature, kind, departure):
+def review_for(miniature, kind, departure, *, loaded=None):
     gang = miniature.gang
     if kind == "refund" and gang.credits_unlimited and not departure.refund[1]:
         kind = "delete"
@@ -58,7 +58,11 @@ def review_for(miniature, kind, departure):
     linked = anchor != miniature.membership_id
     keep = {item.pk for item in departure.stashable}
     roots = {item.pk for item in departure.roots if item.pk != anchor or linked}
-    items = Assignment.with_assignables(Assignment.objects.filter(pk__in=roots))
+    items = (
+        Assignment.with_assignables(Assignment.objects.filter(pk__in=roots))
+        if loaded is None
+        else [loaded[key] for key in roots]
+    )
     gear, fixed, retained = [], [], []
     purchase = ""
     for held in items:

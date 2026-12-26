@@ -1,3 +1,4 @@
+import type { Queue } from "./CardDepartures";
 import { useState } from "react";
 import {
     BulkSelection,
@@ -103,6 +104,8 @@ function Visibility({
 }
 
 type Props = {
+    queue: Queue;
+    stage: (ids: string[], kind?: "refund" | "delete") => void;
     sheet: Sheet;
     layout: Layout;
     draft: Arrangement;
@@ -118,6 +121,8 @@ type Props = {
 };
 
 export function ManageList({
+    queue,
+    stage,
     sheet,
     layout,
     draft,
@@ -239,7 +244,8 @@ export function ManageList({
                             !movingIds.includes(t.id) &&
                             (movingIds.length > 1 ||
                                 t.id !==
-                                    (order[order.indexOf(id) + 1] ?? "end")),
+                                    (order[order.indexOf(movingIds[0]) + 1] ??
+                                        "end")),
                     )
                     .map((t) => t.id),
                 ...rest.map((key) => "hold-" + key),
@@ -371,6 +377,32 @@ export function ManageList({
                         >
                             Reset layout
                         </MenuAction>
+                        {chosen.length > 0 && layout.previewHref && (
+                            <>
+                                <MenuSeparator />
+                                {chosen.every((id) =>
+                                    layout.refundable?.includes(id),
+                                ) && (
+                                    <MenuAction
+                                        onClick={() => {
+                                            stage(chosen, "refund");
+                                            select([]);
+                                        }}
+                                    >
+                                        Refund selected
+                                    </MenuAction>
+                                )}
+                                <MenuAction
+                                    tone="danger"
+                                    onClick={() => {
+                                        stage(chosen, "delete");
+                                        select([]);
+                                    }}
+                                >
+                                    Delete selected
+                                </MenuAction>
+                            </>
+                        )}
                     </MenuButton>
                 </div>
             </div>
@@ -472,7 +504,12 @@ export function ManageList({
                                                         as="span"
                                                         variant="caption"
                                                     >
-                                                        {card?.profileName}
+                                                        {queue[id]
+                                                            ? queue[id] ===
+                                                              "refund"
+                                                                ? "Refund"
+                                                                : "Delete"
+                                                            : card?.profileName}
                                                     </Text>
                                                     {sheet.members
                                                         .filter(
@@ -516,25 +553,37 @@ export function ManageList({
                                                     }
                                                 />
                                             )}
-                                            <Visibility
-                                                hidden={
-                                                    masked || !!parent?.hidden
-                                                }
-                                                label={name}
-                                                toggle={() =>
-                                                    change(
-                                                        visibility(
-                                                            draft,
-                                                            ids,
-                                                            !(
-                                                                masked ||
-                                                                parent?.hidden
+                                            {queue[id] ? (
+                                                <Button
+                                                    size="xs"
+                                                    variant="subtle"
+                                                    aria-label={"Undo " + name}
+                                                    onClick={() => stage([id])}
+                                                >
+                                                    Undo
+                                                </Button>
+                                            ) : (
+                                                <Visibility
+                                                    hidden={
+                                                        masked ||
+                                                        !!parent?.hidden
+                                                    }
+                                                    label={name}
+                                                    toggle={() =>
+                                                        change(
+                                                            visibility(
+                                                                draft,
+                                                                ids,
+                                                                !(
+                                                                    masked ||
+                                                                    parent?.hidden
+                                                                ),
+                                                                !group,
                                                             ),
-                                                            !group,
-                                                        ),
-                                                    )
-                                                }
-                                            />
+                                                        )
+                                                    }
+                                                />
+                                            )}
                                             {!group && (
                                                 <ReorderHoldTarget
                                                     id={"hold-" + id}

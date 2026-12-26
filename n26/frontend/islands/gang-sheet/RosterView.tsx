@@ -7,7 +7,7 @@ import {
     MenuButton,
     MenuGroup,
     MenuSeparator,
-    StatusText,
+    Text,
 } from "../../ui";
 import { useCarouselGestures } from "../../ui/useCarouselGestures";
 import type { Sheet } from "./sheet";
@@ -161,12 +161,12 @@ export function CardRow({
                     <div className="min-w-0">{title}</div>
                     {overflow && (
                         <div className="flex shrink-0 items-center gap-2">
-                            <StatusText as="span" variant="caption">
+                            <Text as="span" variant="caption">
                                 {first === last
                                     ? first + 1
                                     : `${first + 1}–${last + 1}`}{" "}
                                 of {cards.length}
-                            </StatusText>
+                            </Text>
                             <ButtonGroup>
                                 <Button
                                     size="sm"

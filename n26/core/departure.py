@@ -110,10 +110,19 @@ def trade_point_refund_ids(gang):
     return eligible
 
 
+def departures_for(gang, miniatures):
+    """Build one purchase graph for a selection from the same gang."""
+    graph = _departure_graph(gang)
+    return [_departure(gang, miniature, graph) for miniature in miniatures]
+
+
 def departure_for(miniature):
     """Prepare the same departure for its confirmation and its operation."""
-    gang = miniature.gang
-    assignments, members, walk, refund_of = _departure_graph(gang)
+    return departures_for(miniature.gang, [miniature])[0]
+
+
+def _departure(gang, miniature, graph):
+    assignments, members, walk, refund_of = graph
     anchor = _purchase_anchor(gang, miniature, assignments, members)
     covered = walk(anchor.pk, with_kit=True)
     roots = tuple(

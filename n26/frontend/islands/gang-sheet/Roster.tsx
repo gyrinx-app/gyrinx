@@ -1,6 +1,13 @@
 import { CardRow, type View } from "./RosterView";
 import { useRef, type ReactNode } from "react";
-import { Button, Icon, SectionHeading, SheetMember, Text } from "../../ui";
+import {
+    Button,
+    ColorSwatch,
+    Icon,
+    SectionHeading,
+    SheetMember,
+    Text,
+} from "../../ui";
 import { groupStyle, type Group } from "./cardLayout";
 import type { Actions } from "./useSheet";
 import type { Member, Sheet } from "./sheet";
@@ -65,6 +72,10 @@ export function Roster({
     }
     function label(group?: Group) {
         if (!group) return null;
+        const swatch =
+            group.colour && (!group.outline || view.layout === "row") ? (
+                <ColorSwatch color={`var(--color-${group.colour}-500)`} />
+            ) : null;
         return sheet.layout?.href ? (
             <Button
                 variant="ghost"
@@ -74,10 +85,12 @@ export function Roster({
                 aria-label={"Edit " + group.name}
                 onClick={() => actions.decide("cards", group.ids[0])}
             >
+                {swatch}
                 {group.name} <Icon name="pencil" className="size-3 shrink-0" />
             </Button>
         ) : (
             <SectionHeading level={2} variant="strong">
+                {swatch}
                 {group.name}
             </SectionHeading>
         );
@@ -104,6 +117,9 @@ export function Roster({
     return (
         <section
             id="roster"
+            data-single-card={
+                (rows.length === 1 && rows[0].members.length === 1) || undefined
+            }
             tabIndex={-1}
             aria-label="Roster"
             className="n26-roster-grid"
