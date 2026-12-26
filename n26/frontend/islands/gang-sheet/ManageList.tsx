@@ -124,8 +124,56 @@ type Props = {
         partial: boolean;
         next: Arrangement;
     }) => void;
-    reset: () => void;
 };
+
+function ProfileAction({
+    draft,
+    chosen,
+    profileName,
+    apply,
+}: {
+    draft: Arrangement;
+    chosen: string[];
+    profileName: (id: string) => string;
+    apply: (plan: ReturnType<typeof groupByProfile>) => void;
+}) {
+    const plan = groupByProfile(draft, chosen, profileName);
+    return (
+        <MenuAction disabled={plan.next === draft} onClick={() => apply(plan)}>
+            Group by profile
+        </MenuAction>
+    );
+}
+
+const sortLabels: Record<Sort, string> = {
+    default: "Default order",
+    profile: "Sort by profile",
+    name: "Sort by name",
+    rating: "Sort by rating",
+};
+
+function SortActions({
+    draft,
+    sheet,
+    layout,
+    change,
+}: Pick<Props, "draft" | "sheet" | "layout" | "change">) {
+    return (Object.keys(sortLabels) as Sort[]).map((kind) => {
+        const sorted = canonical(
+            draft,
+            compareCards(kind, sheet.members, layout.default),
+        );
+        return (
+            <MenuAction
+                key={kind}
+                disabled={sorted.order.every((id, i) => id === draft.order[i])}
+                onClick={() => change(sorted)}
+            >
+                {sortLabels[kind]}
+            </MenuAction>
+        );
+    });
+}
 
 export function ManageList({
     queue,
@@ -137,7 +185,6 @@ export function ManageList({
     disabled,
     edit,
     regroup,
-    reset,
 }: Props) {
     const [selected, select] = useState<string[]>([]);
 
@@ -152,6 +199,17 @@ export function ManageList({
         g.ids.some((id) => selected.includes(id)),
     );
     const touched = selected.length ? affected : groups;
+    // A fully selected group takes a single pin and visibility setting.
+    const selection = items.flatMap(({ group, ids }) => {
+        if (group && all(ids))
+            return [{ pin: group.pin, hidden: group.hidden }];
+        return ids
+            .filter((id) => selected.includes(id))
+            .map((id) => ({
+                pin: pins[id] ?? "",
+                hidden: !!group?.hidden || hidden.includes(id),
+            }));
+    });
     const up = nudge(draft, selected, false);
     const down = nudge(draft, selected, true);
     function toggle(ids: string[]) {
@@ -180,17 +238,12 @@ export function ManageList({
             }),
         );
     }
-    function sort(kind: Sort) {
-        change(
-            canonical(draft, compareCards(kind, sheet.members, layout.default)),
-        );
+    function profileName(id: string) {
+        const card = cards.get(id)!;
+        // Cards omit the profile label when it matches the model name.
+        return card.profileName || card.name;
     }
-    function byProfile() {
-        const { next, replaced } = groupByProfile(draft, chosen, (id) => {
-            const card = cards.get(id)!;
-            // Cards omit the profile label when it matches the model name.
-            return card.profileName || card.name;
-        });
+    function byProfile({ next, replaced }: ReturnType<typeof groupByProfile>) {
         if (replaced.length)
             regroup({
                 groups: replaced,
@@ -388,16 +441,34 @@ export function ManageList({
                                         Ungroup
                                     </MenuAction>
                                 )}
-                                <MenuAction onClick={() => pin("top")}>
+                                <MenuAction
+                                    disabled={selection.every(
+                                        (target) => target.pin === "top",
+                                    )}
+                                    onClick={() => pin("top")}
+                                >
                                     Pin to top
                                 </MenuAction>
-                                <MenuAction onClick={() => pin("bottom")}>
+                                <MenuAction
+                                    disabled={selection.every(
+                                        (target) => target.pin === "bottom",
+                                    )}
+                                    onClick={() => pin("bottom")}
+                                >
                                     Pin to bottom
                                 </MenuAction>
-                                <MenuAction onClick={() => pin("")}>
+                                <MenuAction
+                                    disabled={selection.every(
+                                        (target) => target.pin === "",
+                                    )}
+                                    onClick={() => pin("")}
+                                >
                                     Unpin
                                 </MenuAction>
                                 <MenuAction
+                                    disabled={selection.every(
+                                        (target) => target.hidden,
+                                    )}
                                     onClick={() =>
                                         change(visibility(draft, chosen, true))
                                     }
@@ -405,6 +476,9 @@ export function ManageList({
                                     Hide selected
                                 </MenuAction>
                                 <MenuAction
+                                    disabled={selection.every(
+                                        (target) => !target.hidden,
+                                    )}
                                     onClick={() =>
                                         change(visibility(draft, chosen, false))
                                     }
@@ -414,9 +488,12 @@ export function ManageList({
                                 <MenuSeparator />
                             </>
                         )}
-                        <MenuAction onClick={byProfile}>
-                            Group by profile
-                        </MenuAction>
+                        <ProfileAction
+                            draft={draft}
+                            chosen={chosen}
+                            profileName={profileName}
+                            apply={byProfile}
+                        />
                         {touched.some((g) => !g.outline) && (
                             <MenuAction onClick={() => outline(true)}>
                                 Show outlines
@@ -428,27 +505,12 @@ export function ManageList({
                             </MenuAction>
                         )}
                         <MenuSeparator />
-                        <MenuAction onClick={() => sort("default")}>
-                            Default order
-                        </MenuAction>
-                        <MenuAction onClick={() => sort("profile")}>
-                            Sort by profile
-                        </MenuAction>
-                        <MenuAction onClick={() => sort("name")}>
-                            Sort by name
-                        </MenuAction>
-                        <MenuAction onClick={() => sort("rating")}>
-                            Sort by rating
-                        </MenuAction>
-                        <MenuSeparator />
-                        <MenuAction
-                            onClick={() => {
-                                reset();
-                                select([]);
-                            }}
-                        >
-                            Reset layout
-                        </MenuAction>
+                        <SortActions
+                            draft={draft}
+                            sheet={sheet}
+                            layout={layout}
+                            change={change}
+                        />
                         {chosen.length > 0 && layout.previewHref && (
                             <>
                                 <MenuSeparator />
@@ -456,6 +518,9 @@ export function ManageList({
                                     layout.refundable?.includes(id),
                                 ) && (
                                     <MenuAction
+                                        disabled={chosen.every(
+                                            (id) => queue[id] === "refund",
+                                        )}
                                         onClick={() => {
                                             stage(chosen, "refund");
                                             select([]);
@@ -466,6 +531,9 @@ export function ManageList({
                                 )}
                                 <MenuAction
                                     tone="danger"
+                                    disabled={chosen.every(
+                                        (id) => queue[id] === "delete",
+                                    )}
                                     onClick={() => {
                                         stage(chosen, "delete");
                                         select([]);

@@ -101,6 +101,7 @@ export function CardManager({
     const [draft, setDraft] = useState<Arrangement | null>(
         layout.custom ? initial : null,
     );
+    const [resetKey, setResetKey] = useState(0);
     const current = draft ?? initialLayout(layout, true);
     const [edit, setEdit] = useState<Group | undefined>(() =>
         initial.groups.find((group) => group.ids[0] === groupId),
@@ -194,6 +195,25 @@ export function CardManager({
                         : discard
                           ? "Discard changes?"
                           : "Manage cards"
+            }
+            headerAction={
+                !review &&
+                !retryingRemovals &&
+                !edit &&
+                !regroup &&
+                !discard && (
+                    <Button
+                        size="sm"
+                        variant="subtle"
+                        disabled={!draft || form.frozen || checking}
+                        onClick={() => {
+                            setDraft(null);
+                            setResetKey((key) => key + 1);
+                        }}
+                    >
+                        Reset layout
+                    </Button>
+                )
             }
             pending={form.frozen || checking}
             onDismiss={cancel}
@@ -356,6 +376,7 @@ export function CardManager({
             ) : (
                 !discard && (
                     <ManageList
+                        key={resetKey}
                         queue={queue}
                         stage={stage}
                         regroup={setRegroup}
@@ -365,7 +386,6 @@ export function CardManager({
                         disabled={form.frozen || checking}
                         change={setDraft}
                         edit={setEdit}
-                        reset={() => setDraft(null)}
                     />
                 )
             )}

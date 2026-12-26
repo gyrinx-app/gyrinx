@@ -582,6 +582,58 @@ it("drops a fighter into the next group from the keyboard and saves the shared o
     ]);
 });
 
+it("updates available card actions for mixed selections and resets only the draft", async () => {
+    const user = userEvent.setup();
+    const initial = oneCardGroup();
+    const group = initial.layout!.groups![0];
+    group.hidden = true;
+    group.pin = "bottom";
+    render(<GangSheet initial={initial} />);
+    await openManager(user);
+    const menu = () => user.click(dialogButton("More card actions"));
+    const action = (name: string) => screen.getByRole("menuitem", { name });
+    const available = (name: string) =>
+        action(name).getAttribute("aria-disabled") !== "true";
+    const check = (name: string) =>
+        user.click(screen.getByRole("checkbox", { name }));
+    await check("Vex");
+    await menu();
+    expect(available("Unpin")).toBe(false);
+    expect(available("Show selected")).toBe(false);
+    expect(available("Hide selected")).toBe(true);
+    expect(available("Default order")).toBe(false);
+    await user.click(action("Unpin"));
+    expect(screen.queryByRole("menuitem", { name: "Reset layout" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await check("Crew");
+    await menu();
+    expect(available("Show selected")).toBe(true);
+    expect(available("Hide selected")).toBe(true);
+    expect(available("Unpin")).toBe(true);
+    await user.click(action("Pin to bottom"));
+    await menu();
+    expect(available("Pin to bottom")).toBe(false);
+    expect(available("Pin to top")).toBe(true);
+    await user.click(action("Hide selected"));
+    await menu();
+    expect(available("Hide selected")).toBe(false);
+    await user.click(action("Show selected"));
+    await menu();
+    expect(available("Show selected")).toBe(false);
+    await user.keyboard("{Escape}");
+    await user.click(dialogButton("Reset layout"));
+    expect(screen.queryByRole("checkbox", { name: "Crew" })).toBeNull();
+    expect(
+        screen.getByRole("checkbox", { name: "Vex", checked: false }),
+    ).toBeTruthy();
+    expect(dialogButton("Reset layout").matches(":disabled")).toBe(true);
+    await menu();
+    await user.click(action("Group by profile"));
+    await menu();
+    expect(available("Group by profile")).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+});
+
 it("keeps a pet beside its owner on the roster and out of Manage cards", async () => {
     const user = userEvent.setup();
     const initial = oneCardGroup();
@@ -816,14 +868,13 @@ it.each([false, true])(
                 screen.getByRole("menuitem", { name: action + " selected" }),
             );
         }
+        expect(dialogButton("Reset layout").matches(":disabled")).toBe(true);
+        await user.click(dialogButton("Hide Vex"));
         await stage("Vex", "Delete");
         await user.click(dialogButton("Undo Vex"));
         await stage("Vex", "Refund");
         await stage("Ash", "Delete");
-        await user.click(dialogButton("More card actions"));
-        await user.click(
-            screen.getByRole("menuitem", { name: "Reset layout" }),
-        );
+        await user.click(dialogButton("Reset layout"));
         expect(request).not.toHaveBeenCalled();
         await user.click(dialogButton("Review changes"));
         await screen.findByText("Total refund");

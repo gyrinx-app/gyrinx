@@ -351,7 +351,7 @@ export function MenuAction({
             aria-checked={checked}
             tabIndex={-1}
             aria-disabled={disabled || undefined}
-            className={`${itemClass(tone)} w-full text-left ${disabled ? "opacity-50" : ""}`}
+            className={`${itemClass(tone)} w-full text-left ${disabled ? "cursor-not-allowed opacity-40 hover:bg-transparent!" : ""}`}
             onClick={() => {
                 if (!disabled) {
                     close();

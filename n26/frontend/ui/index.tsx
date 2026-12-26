@@ -40,6 +40,7 @@ export function showSuccessToast(
 /** A native modal using Cotton styles and React lifecycle handling. */
 export function Dialog({
     title,
+    headerAction,
     lead,
     closeLabel,
     children,
@@ -52,6 +53,7 @@ export function Dialog({
 }: {
     title: string;
     lead?: string;
+    headerAction?: ReactNode;
     /** Accessible name and tooltip for an optional close button in the header. */
     closeLabel?: string;
     children: ReactNode;
@@ -82,6 +84,11 @@ export function Dialog({
                 target.focus();
         };
     }, [returnFocusId]);
+    const heading = (
+        <h2 id={titleId} className={cotton.dialog.title}>
+            {title}
+        </h2>
+    );
     const body = (
         <>
             <div className={cotton.dialog.header}>
@@ -100,9 +107,14 @@ export function Dialog({
                         </Button>
                     </div>
                 )}
-                <h2 id={titleId} className={cotton.dialog.title}>
-                    {title}
-                </h2>
+                {headerAction ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        {heading}
+                        {headerAction}
+                    </div>
+                ) : (
+                    heading
+                )}
                 {lead && <p className={cotton.dialog.lead}>{lead}</p>}
             </div>
             {children}

@@ -99,7 +99,7 @@ it("reuses a matching profile group for a selection or the entire roster", () =>
             { ...group, ids: ["c", "a"] },
         ]);
         expect(result.order).toEqual(["b", "c", "a", "d", "e"]);
-        expect(groupByProfile(result, chosen, profile).next).toEqual(result);
+        expect(groupByProfile(result, chosen, profile).next).toBe(result);
     }
 });
 

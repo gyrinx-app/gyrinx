@@ -123,6 +123,7 @@ export function groupByProfile(
     // profile too, since long names can share a truncated group label.
     const retained: Group[] = [];
     const replaced: Group[] = [];
+    let extended = false;
     for (const group of draft.groups) {
         const name = profileName(group.ids[0]);
         const additions = profiles.get(name);
@@ -131,10 +132,9 @@ export function groupByProfile(
             group.name === name.slice(0, 60) &&
             group.ids.every((id) => profileName(id) === name)
         ) {
-            retained.push({
-                ...group,
-                ids: [...new Set([...group.ids, ...additions])],
-            });
+            const members = [...new Set([...group.ids, ...additions])];
+            extended ||= members.length !== group.ids.length;
+            retained.push({ ...group, ids: members });
             profiles.delete(name);
         } else if (group.ids.some((id) => ids.includes(id))) {
             replaced.push(group);
@@ -142,6 +142,8 @@ export function groupByProfile(
             retained.push(group);
         }
     }
+    if (!extended && !profiles.size && !replaced.length)
+        return { next: draft, replaced };
     let next = canonical({ ...draft, groups: retained });
     for (const [name, members] of profiles) {
         next = combine(next, newGroup(members, name.slice(0, 60)));
