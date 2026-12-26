@@ -15,6 +15,7 @@ from n26.core.card import build_gang_card, build_modifier_index, carriers
 from n26.core.counter_tracking import is_active as counter_tracking_active
 from n26.core.cycle_data import credits_from_data
 from n26.core.effects import compute, compute_gang, counter_readings
+from n26.core.hire_policy import restricted_actors
 from n26.core.income import income_sources
 from n26.core.models import (
     ActionAllowance,
@@ -87,7 +88,7 @@ def drafts_for(gang):
         action__timing=Action.Timing.POST_CYCLE,
         fighter__membership__archived=False,
         fighter__membership__gang=gang,
-    )
+    ).exclude(fighter_id__in=restricted_actors(gang))
 
 
 def completed_actions(gang, cycle_id):
@@ -262,7 +263,8 @@ def fighter_rows(gang, card, index, cycle, drafts, *, tracking=None):
 
     blocked = {(draft.fighter_id, draft.action_id) for draft in drafts}
     usage = fighter_usage(cycle_history(completed_actions(gang, cycle.pk)))
-    fighters = roster(gang)
+    restricted = set(restricted_actors(gang))
+    fighters = [fighter for fighter in roster(gang) if fighter.pk not in restricted]
     if tracking is None:
         tracking = counter_tracking_active()
     earned = defaultdict(dict)

@@ -83,18 +83,14 @@ class ChoiceResult:
 
 def write_pick(op, gang, actor, slot_key, wanted, *, dropped="", roll=""):
     """Validate against the current offer under the caller's choice locks."""
-    from n26.core.action_records import battle_action_for_slot
-    from n26.core.allowances import require_allowance_available
+    from n26.core.action_records import require_slot_access
     from n26.core.render import NONE_KEY, build_choice_offer
 
     found = find_slot(gang, slot_key)
     offer = build_choice_offer(
         found.slot, found.computed, include_staged=sees_staged(actor)
     )
-    battle_action = battle_action_for_slot(found.anchor)
-    if battle_action is not None:
-        require_allowance_available(battle_action.allowance)
-        raise Refusal("Choose this result through its earned action flow.")
+    require_slot_access(found.anchor)
     rolled_on = _roll_at(roll, gang, found)
     if wanted == NONE_KEY and not dropped:
         if not any(
@@ -471,15 +467,9 @@ def change(
                         facts["offer"] = label
                         next_url = back
                     elif intent in {"roll", "enter"}:
-                        from n26.core.action_records import battle_action_for_slot
-                        from n26.core.allowances import require_allowance_available
+                        from n26.core.action_records import require_slot_access
 
-                        battle_action = battle_action_for_slot(found.anchor)
-                        if battle_action is not None:
-                            require_allowance_available(battle_action.allowance)
-                            raise Refusal(
-                                "Choose this result through its earned action flow."
-                            )
+                        require_slot_access(found.anchor)
                         if found.slot.slot is None or not found.slot.slot.picklist.dice:
                             raise Refusal("This choice has no roll table.")
                         if found.slot.is_full:

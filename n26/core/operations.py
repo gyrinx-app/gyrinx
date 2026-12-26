@@ -2863,16 +2863,9 @@ class Operation:
         if anchor.archived or anchor.gang_root_id != self.gang.pk:
             raise Refusal("That choice is no longer available.")
 
-        from n26.core.action_records import battle_action_for_slot
-        from n26.core.allowances import require_allowance_available
+        from n26.core.action_records import require_slot_access
 
-        battle_action = battle_action_for_slot(
-            anchor, record=kwargs.get("action_record")
-        )
-        if battle_action is not None:
-            require_allowance_available(battle_action.allowance)
-            if getattr(kwargs.get("action_record"), "pk", None) != battle_action.pk:
-                raise Refusal("Choose this result through its earned action flow.")
+        require_slot_access(anchor, record=kwargs.get("action_record"))
 
         if offer is None:
             # Infer the slot from its assignment when no offer was supplied.

@@ -60,6 +60,7 @@ from n26.core.effect_removal import (
     undo_snapshot as treatment_undo_snapshot,
 )
 from n26.core.flow import FlowStep
+from n26.core.hire_policy import POST_CYCLE_HOLD, role_blocks_action
 from n26.core.models import ActionAllowance, ActionRecord, LedgerEvent, SkillSelection
 from n26.core.operations import Refusal
 from n26.core.tactics import TacticTableUnavailable
@@ -1098,6 +1099,8 @@ def action_start(command, fighter, action_id):
         access.action.pk for access in actions_for(fighter)
     }:
         raise Http404("No such action")
+    if role_blocks_action(fighter, action):
+        return _held_page(command, fighter, action, POST_CYCLE_HOLD)
     if not counter_tracking_is_active():
         form = EmptyActionForm({})
         form.add_error(
@@ -1360,6 +1363,8 @@ def action_by_hand(command, fighter, action_id):
             .order_by("threshold", "created", "pk")
             .first()
         )
+    if allowance and role_blocks_action(fighter, action):
+        return _held_page(command, fighter, action, POST_CYCLE_HOLD)
     return _by_hand_page(command, fighter, action, form, allowance=allowance)
 
 
@@ -1423,6 +1428,14 @@ def action_flow(command, fighter, record_id, step):
         )
     if step == "undo":
         return _undo(command, fighter, record)
+    if (
+        record.state == ActionRecord.State.STARTED
+        and step != "cancel"
+        and role_blocks_action(fighter, record.action)
+    ):
+        return _held_page(
+            command, fighter, record.action, POST_CYCLE_HOLD, record=record
+        )
     if (
         record.state == ActionRecord.State.STARTED
         and record.allowance_id

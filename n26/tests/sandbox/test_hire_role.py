@@ -379,3 +379,132 @@ def test_clear_picks_action_keeps_the_recruitment_role(gang, guard, role):
     picked.refresh_from_db()
     assert picked.archived
     assert xp_restricted_ids(gang) == {str(visitor.pk)}
+
+
+@pytest.mark.usefixtures("policies", "counter_tracking")
+def test_post_cycle_restriction_applies_to_resumed_and_new_actions(
+    gang, guard, role, make_statline, client
+):
+    from uuid import uuid4
+
+    from django.urls import reverse
+
+    from n26.core.action_flow import available_action_names
+    from n26.core.hire_policy import POST_CYCLE_HOLD
+    from n26.core.models import ActionRecord
+    from n26.core.operations import Refusal
+    from n26.core.render import build_model_card
+    from n26.tests.test_react_helpers import fighter_edit_props
+
+    make_statline(guard)
+    counter = a.create_counter("Favours")
+    outcome = a.create_outcome("Call in a favour", a.record_action())
+    action = a.create_action(
+        "Contact patron",
+        "post_cycle",
+        outcomes=[outcome],
+        use_price=[
+            {"resource": "counter", "payer": "fighter", "counter": counter, "amount": 1}
+        ],
+    )
+    a.add_built_in(guard, counter, amount=2)
+    a.add_built_in(guard, action)
+    with operation(gang, actor=gang.owner) as op:
+        visitor = op.hire(guard, "Visitor", paid=0, role=role)
+        regular = op.hire(guard, "Regular")
+        key = uuid4()
+        draft = op.start_action(visitor, action, key)
+        op.start_action(regular, action, uuid4())
+        reviewed = op.review_action(draft, outcome=outcome)
+    policy = a.hire_policy(role.pick, prevent_post_cycle_actions=True)
+    cards = [build_model_card(model) for model in (visitor, regular)]
+    offers = available_action_names(gang, cards)
+    assert action.name in offers[str(regular.pk)]
+    assert not offers.get(str(visitor.pk))
+    client.force_login(gang.owner)
+    page = client.get(reverse("n26-edit-fighter", args=[visitor.pk]))
+
+    assert str(fighter_edit_props(page)).count(POST_CYCLE_HOLD) == 1
+    for request_key in (key, uuid4()):
+        with pytest.raises(Refusal, match="post-cycle"):
+            with operation(gang, actor=gang.owner) as op:
+                op.start_action(visitor, action, request_key)
+    with pytest.raises(Refusal, match="post-cycle"):
+        with operation(gang, actor=gang.owner) as op:
+            op.complete_action(
+                reviewed,
+                revision=reviewed.revision,
+                review=reviewed.review,
+                outcome=outcome,
+            )
+    reviewed.refresh_from_db()
+    assert reviewed.state == ActionRecord.State.STARTED
+    a.revise(policy, prevent_post_cycle_actions=False)
+    with operation(gang, actor=gang.owner) as op:
+        resumed = op.start_action(visitor, action, key)
+        assert resumed.pk == reviewed.pk
+        result = op.complete_action(
+            resumed, revision=resumed.revision, review=resumed.review, outcome=outcome
+        )
+    assert result.state == ActionRecord.State.COMPLETED
+    assert_reconciled(gang)
+
+
+@pytest.mark.usefixtures("policies", "counter_tracking")
+def test_paused_rank_draft_cannot_be_filled_through_ordinary_slot(
+    gang, guard, role, make_statline, client, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from n26.core.operations import Refusal
+    from n26.core.progression import progression_for
+    from n26.tests.sandbox.test_advancement_action_flows import (
+        _load_rolls,
+        _post_roll,
+        _start,
+    )
+
+    make_statline(guard)
+    kind = a.create_slot_type("Advancement")
+    result = a.create_pickable("Advance", kind)
+    table = a.create_picklist("Results", kind, dice="2d6", roll_selects="threshold")
+    a.add_picklist_member(table, result, position=0, roll_low=2)
+    slot = a.create_slot("Advancement", kind, table)
+    outcome = a.create_outcome("Advance", a.resolve_advancement(slot))
+    xp = a.create_counter("XP")
+    ranks = a.create_rank_table("Ranks", xp, thresholds=[4])
+    action = a.create_action(
+        "Advance",
+        "post_cycle",
+        outcomes=[outcome],
+        allowance_rule=a.rank_allowance_rule(xp),
+    )
+    with operation(gang, actor=gang.owner) as op:
+        fighter = op.hire(guard, "Visitor", paid=0, role=role)
+        op.assign(action, miniature=fighter)
+        op.assign(ranks, miniature=fighter)
+        counter = op.assign(xp, miniature=fighter)
+        op.open_counter(counter, 0)
+        op.tally(counter, 4)
+    use = SimpleNamespace(
+        owner=gang.owner,
+        gang=gang,
+        fighter=fighter,
+        action=action,
+        outcome=outcome,
+        allowance=ActionAllowance.objects.get(fighter=fighter, threshold=4),
+    )
+    _load_rolls(monkeypatch, 12)
+    record = _start(client, use)
+    _post_roll(client, use, record)
+    anchor = record.advancement_selection.slot_assignment
+    policy = a.hire_policy(role.pick, prevent_post_cycle_actions=True)
+    with pytest.raises(Refusal, match="cannot take post-cycle"):
+        with operation(gang, actor=gang.owner) as op:
+            op.choose(anchor, result)
+    assert progression_for(fighter).history[0].state == "on_hold"
+    a.revise(policy, prevent_post_cycle_actions=False)
+    with operation(gang, actor=gang.owner) as op:
+        op.choose(anchor, result)
+    gang.refresh_from_db()
+    assert_reconciled(gang)

@@ -256,7 +256,7 @@ def _choice_destination(request, gang, result):
 def choose(request, pk, slot):
     """Only the current gang owner may inspect or resolve a computed choice."""
     from n26.core import choice_display, choice_workflow
-    from n26.core.action_records import battle_action_for_slot
+    from n26.core.action_records import guarded_action_for_slot
 
     gang = _own_gang_or_404(request, pk)
     here, back, returning = _choice_addresses(request, gang, slot)
@@ -293,13 +293,13 @@ def choose(request, pk, slot):
             raise
         found = None
     if found:
-        battle_action = battle_action_for_slot(found.anchor)
-        if battle_action is not None:
+        guarded_action = guarded_action_for_slot(found.anchor)
+        if guarded_action is not None:
             destination = reverse(
                 "n26-action-flow",
                 kwargs={
-                    "pk": battle_action.fighter_id,
-                    "record_id": battle_action.pk,
+                    "pk": guarded_action.fighter_id,
+                    "record_id": guarded_action.pk,
                     "step": "resume",
                 },
             )

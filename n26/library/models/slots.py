@@ -224,6 +224,11 @@ class HirePolicy(Content):
         verbose_name="Prevent XP awards",
         help_text="Keep existing XP and prevent the model from earning more.",
     )
+    prevent_post_cycle_actions = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Keep recruitment actions and past results. Pause unfinished post-cycle actions.",
+    )
 
     class Meta:
         verbose_name_plural = "hire policies"
