@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import {
     Button,
     Checkbox,
@@ -20,6 +20,14 @@ import {
     type Arrangement,
     type Group,
 } from "./cardLayout";
+import {
+    DepartureReview,
+    removalParams,
+    validPreview,
+    type Queue,
+    type Preview,
+} from "./CardDepartures";
+import { read } from "./useSheet";
 import { ManageList } from "./ManageList";
 
 export function CardManager({
@@ -31,11 +39,63 @@ export function CardManager({
 }: {
     sheet: Sheet;
     layout: Layout;
-    controls: SaveControls;
+    controls: SaveControls & {
+        onCardBack: (handler: (() => void) | null) => void;
+    };
     dismiss: () => void;
     groupId?: string;
 }) {
     const [key] = useState(() => crypto.randomUUID());
+    const [queue, setQueue] = useState<Queue>({});
+    const staged = Object.keys(queue).length > 0;
+    const [preview, setPreview] = useState<Preview>();
+    const [stash, setStash] = useState<string[]>([]);
+    const [checking, setChecking] = useState(false);
+    const [problem, report] = useState("");
+    const pendingReview = useRef<AbortController | null>(null);
+    useEffect(() => () => pendingReview.current?.abort(), []);
+
+    function stage(ids: string[], action?: "refund" | "delete") {
+        const next = { ...queue };
+        for (const id of ids) {
+            if (action) next[id] = action;
+            else delete next[id];
+        }
+        setQueue(next);
+        report("");
+        setStash([]);
+    }
+    async function checkSelection() {
+        if (!layout.previewHref || pendingReview.current) return;
+        const work = new AbortController();
+        pendingReview.current = work;
+        setChecking(true);
+        report("");
+        try {
+            const data = await read(
+                layout.previewHref + "?" + removalParams(queue),
+                work.signal,
+            );
+            if (validPreview(data, queue)) setPreview(data);
+            else
+                report(
+                    typeof data === "object" &&
+                        data &&
+                        "error" in data &&
+                        typeof data.error === "string"
+                        ? data.error
+                        : "Could not review these models. Reload the roster and try again.",
+                );
+        } catch {
+            if (!work.signal.aborted)
+                report(
+                    "Could not load the review. Check your connection and try again.",
+                );
+        } finally {
+            pendingReview.current = null;
+            setChecking(false);
+        }
+    }
     const initial = initialLayout(layout);
     const [draft, setDraft] = useState<Arrangement | null>(
         layout.custom ? initial : null,
@@ -51,15 +111,17 @@ export function CardManager({
     }>();
     const [discard, setDiscard] = useState(false);
     const dirty =
+        staged ||
         JSON.stringify(draft) !==
-        JSON.stringify(layout.custom ? initial : null);
+            JSON.stringify(layout.custom ? initial : null);
     const form = useWorkflowForm({
         values: { request_key: key },
         recoveryKey: controls.recoveryKey,
         errors: {},
         csrfToken: sheet.csrfToken,
         commandHref: layout.href,
-        onComplete: () => controls.onSaved("Card layout saved."),
+        onComplete: () =>
+            controls.onSaved(staged ? "Roster updated." : "Card layout saved."),
         interpret(code, data) {
             if (code === 200 && data.requestKey === form.values.request_key)
                 return { kind: "completed" };
@@ -74,47 +136,59 @@ export function CardManager({
             return null;
         },
     });
-    const { onFrozen } = controls;
+    const { onFrozen, onCardBack } = controls;
     useEffect(() => {
-        onFrozen(form.frozen);
-    }, [onFrozen, form.frozen]);
-    useEffect(() => {
-        if (!dirty || form.frozen) return;
-        function back(event: PopStateEvent) {
-            event.stopImmediatePropagation();
-            history.pushState(history.state, "", sheet.href + "?sheet=cards");
+        onFrozen(form.frozen || checking);
+    }, [onFrozen, form.frozen, checking]);
+    useLayoutEffect(() => {
+        if (!dirty || form.frozen || checking) return;
+        onCardBack(() => {
+            setPreview(undefined);
             setEdit(undefined);
             setRegroup(undefined);
             setDiscard(true);
-        }
-        window.addEventListener("popstate", back, true);
-        return () => window.removeEventListener("popstate", back, true);
-    }, [dirty, form.frozen, sheet.href]);
+        });
+        return () => onCardBack(null);
+    }, [dirty, form.frozen, checking, onCardBack]);
 
     function cancel() {
-        if (regroup) setRegroup(undefined);
+        if (preview) setPreview(undefined);
+        else if (regroup) setRegroup(undefined);
         else if (edit) setEdit(undefined);
         else if (dirty) setDiscard(!discard);
         else dismiss();
     }
-    const error = form.notice || Object.values(form.errors).flat()[0];
+    function submitLabel() {
+        if (form.conflicted) return "Reload roster";
+        if (form.uncertain) return "Retry save";
+        if (!preview) return staged ? "Review changes" : "Save";
+        if (preview.rows.every((row) => row.kind === "refund"))
+            return "Confirm refund";
+        if (preview.rows.every((row) => row.kind === "delete"))
+            return "Confirm deletion";
+        return "Refund and delete";
+    }
+    const error =
+        problem || form.notice || Object.values(form.errors).flat()[0];
     return (
         <Dialog
             title={
-                regroup
-                    ? "Replace groups?"
-                    : edit
-                      ? "Card group"
-                      : discard
-                        ? "Discard changes?"
-                        : "Manage cards"
+                preview
+                    ? "Review roster changes"
+                    : regroup
+                      ? "Replace groups?"
+                      : edit
+                        ? "Card group"
+                        : discard
+                          ? "Discard changes?"
+                          : "Manage cards"
             }
-            pending={form.frozen}
+            pending={form.frozen || checking}
             onDismiss={cancel}
             formProps={{ action: layout.href, method: "post" }}
             onSubmit={(event) => {
                 event.preventDefault();
-                if (form.pending || discard || regroup) return;
+                if (form.pending || checking || discard || regroup) return;
                 if (edit) {
                     if (edit.name.trim()) {
                         setDraft(
@@ -131,15 +205,20 @@ export function CardManager({
                     form.review(controls.review);
                     return;
                 }
-                if (dirty || form.uncertain)
-                    void form.submit(
-                        new URLSearchParams({
-                            request_key: form.values.request_key,
-                            revision: layout.revision,
-                            layout: JSON.stringify(draft ?? { order: [] }),
-                        }),
-                        new URLSearchParams({ cards: "1" }),
-                    );
+                if (staged && !preview && !form.uncertain) {
+                    void checkSelection();
+                    return;
+                }
+                if (!dirty && !form.uncertain) return;
+                const payload = removalParams(queue);
+                payload.set("request_key", form.values.request_key);
+                payload.set("revision", layout.revision);
+                payload.set("layout", JSON.stringify(draft ?? { order: [] }));
+                if (preview) {
+                    payload.set("confirmation", preview.confirmation);
+                    for (const id of stash) payload.append("stash", id);
+                }
+                void form.submit(payload, new URLSearchParams({ cards: "1" }));
             }}
             footer={
                 <>
@@ -149,12 +228,13 @@ export function CardManager({
                             <>
                                 <Button onClick={cancel}>Back</Button>
                                 <Button
+                                    key="regroup"
                                     onClick={() => {
                                         setDraft(regroup.next);
                                         setRegroup(undefined);
                                     }}
                                 >
-                                    Group by type
+                                    Group by profile
                                 </Button>
                             </>
                         ) : discard ? (
@@ -168,10 +248,10 @@ export function CardManager({
                             <>
                                 <Button
                                     variant="ghost"
-                                    disabled={form.frozen}
+                                    disabled={form.frozen || checking}
                                     onClick={cancel}
                                 >
-                                    Cancel
+                                    {preview ? "Back" : "Cancel"}
                                 </Button>
                                 {edit ? (
                                     <Button
@@ -183,15 +263,11 @@ export function CardManager({
                                 ) : (
                                     <Button
                                         type="submit"
-                                        variant="success"
-                                        busy={form.pending}
+                                        variant={preview ? "danger" : "success"}
+                                        busy={form.pending || checking}
                                         disabled={!dirty && !form.frozen}
                                     >
-                                        {form.conflicted
-                                            ? "Reload roster"
-                                            : form.uncertain
-                                              ? "Retry save"
-                                              : "Save"}
+                                        {submitLabel()}
                                     </Button>
                                 )}
                             </>
@@ -200,10 +276,17 @@ export function CardManager({
                 </>
             }
         >
-            {regroup ? (
+            {preview ? (
+                <DepartureReview
+                    preview={preview}
+                    disabled={form.frozen}
+                    stash={stash}
+                    onStash={setStash}
+                />
+            ) : regroup ? (
                 <Stack>
                     <Text variant="body">
-                        Grouping by type will replace these groups.
+                        Grouping by profile will replace these groups.
                         {regroup.partial &&
                             " Unselected models will leave these groups."}
                     </Text>
@@ -250,11 +333,13 @@ export function CardManager({
             ) : (
                 !discard && (
                     <ManageList
+                        queue={queue}
+                        stage={stage}
                         regroup={setRegroup}
                         sheet={sheet}
                         layout={layout}
                         draft={current}
-                        disabled={form.frozen}
+                        disabled={form.frozen || checking}
                         change={setDraft}
                         edit={setEdit}
                         reset={() => setDraft(null)}

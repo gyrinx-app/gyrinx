@@ -36,6 +36,31 @@ it("validates personal preferences and remembers them for each viewer", async ()
         }),
     ).toBeTruthy();
 });
+it("shows the scroll position without a live announcement on each change", () => {
+    const bounds = vi
+        .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+        .mockImplementation(function (this: HTMLElement) {
+            return new DOMRect(
+                this.textContent === "Second" ? 320 : 0,
+                0,
+                320,
+                400,
+            );
+        });
+    render(
+        <CardRow
+            label="Scouts"
+            cards={[
+                <span key="first">First</span>,
+                <span key="second">Second</span>,
+            ]}
+        />,
+    );
+    expect(screen.getByText("1 of 2")).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+    bounds.mockRestore();
+});
+
 it("scrolls the focused row and leaves card keys alone", () => {
     render(
         <CardRow

@@ -30,6 +30,13 @@ def anchors(owners):
     return roots
 
 
+def managed_roots(roots, dead):
+    """Only living owners can be moved. Resolve ownership before excluding the dead."""
+    return {
+        key: root for key, root in roots.items() if key not in dead and root not in dead
+    }
+
+
 def revision(gang, roots):
     return review_signature(
         gang, "cards", gang.card_layout.get("key"), sorted(roots.items())
@@ -67,13 +74,18 @@ def current_layout(saved, default):
 
 
 def arrange_sheet(gang, sheet, yours):
-    # Dead models retain their separate section, even with a living owner.
-    roots = anchors({card.id: card.owned_by_id for card in sheet.models})
-    default = [key for key in roots if key == roots[key]]
+    roots = anchors(
+        {card.id: card.owned_by_id for card in [*sheet.models, *sheet.dead]}
+    )
+    managed = managed_roots(roots, {card.id for card in sheet.dead})
+    default = [key for key, root in managed.items() if key == root]
     layout = current_layout(gang.card_layout, default)
     position = {key: index for index, key in enumerate(layout["order"])}
     sheet.models.sort(
-        key=lambda card: (position[roots[card.id]], card.id != roots[card.id])
+        key=lambda card: (
+            position.get(roots[card.id], len(position)),
+            card.id != roots[card.id],
+        )
     )
     masked = set(layout["hidden"])
     for group in layout["groups"]:
@@ -82,7 +94,8 @@ def arrange_sheet(gang, sheet, yours):
     return {
         **layout,
         "href": reverse("n26-arrange-cards", args=[gang.pk]) if yours else "",
-        "revision": revision(gang, roots) if yours else "",
+        "revision": revision(gang, managed) if yours else "",
+        "previewHref": reverse("n26-card-departures", args=[gang.pk]) if yours else "",
         "custom": bool(gang.card_layout.get("order")),
         "roots": roots,
         "default": default,
@@ -156,22 +169,44 @@ def checked_layout(data, roots):
 def save_layout(gang, actor, data):
     review = Review.submitted(data)
     raw = data.get("layout", "")
-    digest = review_signature(gang, "save-cards", review.revision, raw)
+    from n26.core.card_departures import apply_selection, removal_choices
+    from n26.core.models import ModelChoiceReceipt
+
+    choices = removal_choices(data)
+    confirmation = data.get("confirmation", "")
+    digest = review_signature(
+        gang, "save-cards", review.revision, raw, choices, confirmation
+    )
+    receipt = {"action": "card-departures", "digest": digest}
     try:
         with operations.operation(gang, actor=actor) as op:
             locked_owner(gang, actor)
+            if choices:
+                previous = ModelChoiceReceipt.objects.filter(
+                    gang=gang, request_key=review.key
+                ).first()
+                if previous:
+                    if previous.actor_id == actor.pk and previous.payload == receipt:
+                        raise Replayed
+                    raise Refusal(
+                        "This request has already been used for a different change."
+                    )
             if gang.card_layout.get("key") == str(review.key):
                 if gang.card_layout.get("digest") == digest:
                     raise Replayed
                 raise Refusal(
                     "This request has already been used for a different change."
                 )
+            members = roster(gang)
             roots = anchors(
                 {
                     str(member.pk): str(member.owned_by.pk) if member.owned_by else ""
-                    for member in roster(gang)
-                    if member.status != Status.DEAD
+                    for member in members
                 }
+            )
+            roots = managed_roots(
+                roots,
+                {str(member.pk) for member in members if member.status == Status.DEAD},
             )
             if review.revision != revision(gang, roots):
                 raise SheetChanged(
@@ -181,6 +216,11 @@ def save_layout(gang, actor, data):
                 layout = checked_layout(json.loads(raw), roots)
             except ValueError, RecursionError:
                 raise Refusal("Choose a valid card order.") from None
+            if choices:
+                apply_selection(op, gang, members, choices, confirmation)
+                op.record_model_choice_receipt(
+                    review.key, receipt, {"outcome": "saved"}
+                )
             op.arrange_cards({**layout, "key": str(review.key), "digest": digest})
     except Replayed:
         return True

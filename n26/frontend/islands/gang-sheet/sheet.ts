@@ -110,6 +110,8 @@ export type Confirmation = {
 };
 export type Layout = Partial<import("./cardLayout").Arrangement> & {
     masked?: string[];
+    previewHref?: string;
+    refundable?: string[];
     href: string;
     revision: string;
     custom: boolean;
@@ -306,6 +308,9 @@ export function isSheet(value: unknown, prior: Sheet): value is Sheet {
         prior.layout &&
         (!object(layout) ||
             layout.href !== prior.layout.href ||
+            layout.previewHref !== prior.layout.previewHref ||
+            (layout.refundable !== undefined &&
+                !Array.isArray(layout.refundable)) ||
             typeof layout.revision !== "string" ||
             typeof layout.custom !== "boolean" ||
             !object(layout.roots) ||

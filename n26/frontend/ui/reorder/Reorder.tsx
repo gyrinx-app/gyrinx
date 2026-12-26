@@ -32,8 +32,14 @@ export type ReorderSource = {
     origin: string;
     /** Allowed, non-no-op boundaries. The owner retains all domain rules. */
     targets: string[];
+    /** Row hits can resolve to an insertion line before a longer hold. */
+    pointerTargets?: Record<string, string>;
 };
-export type ReorderDestination = { id: string; label: string; hold?: boolean };
+export type ReorderDestination = {
+    id: string;
+    label: string;
+    pointer?: "hold" | "drop";
+};
 
 type Session = {
     itemId: string;
@@ -142,11 +148,17 @@ export function ReorderScope({
     function over(id: string | null) {
         if (hover.current?.id === id) return;
         clearHover();
-        if (!id || !latest.current.targets.some((t) => t.id === id && t.hold)) {
-            target(id);
-            return;
-        }
-        target(null);
+        const source = latest.current.sources.find(
+            (s) => s.id === sessionRef.current?.itemId,
+        );
+        const line = id && source?.pointerTargets?.[id];
+        const hold =
+            id &&
+            latest.current.targets.some(
+                (t) => t.id === id && t.pointer === "hold",
+            );
+        target(line ?? (hold ? null : id));
+        if (!id || !hold) return;
         hover.current = { id, timer: window.setTimeout(() => target(id), 650) };
     }
     function finish(cancel: boolean, restoreFocus = true) {
@@ -198,7 +210,7 @@ export function ReorderScope({
         const source = latest.current.sources.find(
             (source) => source.id === itemId,
         );
-        const all = latest.current.targets.filter((t) => !t.hold);
+        const all = latest.current.targets.filter((t) => !t.pointer);
         const choices = all.filter((choice) => eligible(itemId, choice.id));
         const position = all.findIndex(
             (choice) => choice.id === (current.targetId ?? source?.origin),
@@ -378,14 +390,8 @@ export function ReorderItem({
     });
 }
 
-/** A secondary drop action that only becomes active after hovering over a row. */
-export function ReorderHoldTarget({
-    id,
-    label,
-}: {
-    id: string;
-    label: string;
-}) {
+/** A pointer target inside a row, separate from the insertion lines at its edges. */
+export function ReorderRowTarget({ id, label }: { id: string; label: string }) {
     const context = useReorder();
     const allowed =
         !!context.session &&
@@ -401,7 +407,7 @@ export function ReorderHoldTarget({
         <div
             ref={ref}
             aria-hidden="true"
-            data-hold-target={id}
+            data-row-target={id}
             className={`pointer-events-none absolute inset-x-0 inset-y-2 ${active ? "bg-accent/20 outline-2 outline-accent" : ""}`}
         >
             {active && <span className="sr-only">{label}</span>}

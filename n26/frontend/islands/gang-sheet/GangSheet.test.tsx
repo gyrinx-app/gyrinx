@@ -358,6 +358,74 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
+async function openManager(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(button("Roster view"));
+    await user.click(screen.getByRole("menuitem", { name: "Manage cards" }));
+}
+
+function gangMenu() {
+    const initial = oneCardGroup();
+    initial.menu = {
+        label: "More actions",
+        items: [
+            {
+                label: "Notes",
+                href: "/notes/",
+                tone: "default",
+                separatorBefore: false,
+            },
+        ],
+    };
+    return initial;
+}
+
+it.each(["Roster view", "More actions"])(
+    "opens Manage cards from %s and returns focus there",
+    async (label) => {
+        const user = userEvent.setup();
+        render(<GangSheet initial={gangMenu()} />);
+        expect(
+            screen.queryByRole("button", { name: "Manage cards" }),
+        ).toBeNull();
+        const trigger = button(label);
+        trigger.focus();
+        await user.keyboard("{Enter}");
+        const first = screen.getByRole("menuitem", { name: "Manage cards" });
+        expect(document.activeElement).toBe(first);
+        if (label === "More actions") {
+            expect(first.getAttribute("href")).toBe(here + "?sheet=cards");
+            expect(
+                screen
+                    .getByRole("menuitem", { name: "Notes" })
+                    .getAttribute("href"),
+            ).toBe("/notes/");
+        }
+        await user.keyboard("{Enter}");
+        expect(location.search).toBe("?sheet=cards");
+        expect(screen.queryByRole("menu")).toBeNull();
+        await user.click(dialogButton("Cancel"));
+        expect(document.activeElement).toBe(trigger);
+        expect(request).not.toHaveBeenCalled();
+    },
+);
+
+it("keeps personal view options available to readers without either manager entry", async () => {
+    const user = userEvent.setup();
+    const initial = gangMenu();
+    initial.layout!.href = "";
+    initial.commands = null;
+    initial.links.edit = "";
+    initial.links.hire = "";
+    render(<GangSheet initial={initial} />);
+    await user.click(button("Roster view"));
+    expect(screen.getByRole("menuitemradio", { name: "Grid" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Manage cards" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.click(button("More actions"));
+    expect(screen.getByRole("menuitem", { name: "Notes" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Manage cards" })).toBeNull();
+});
+
 it("moves selected cards and reloads the saved order", async () => {
     const user = userEvent.setup();
     const initial = sheet(
@@ -384,7 +452,7 @@ it("moves selected cards and reloads the saved order", async () => {
     };
     request.mockImplementationOnce(saved).mockResolvedValueOnce(respond(next));
     render(<GangSheet initial={initial} />);
-    await user.click(button("Manage cards"));
+    await openManager(user);
     expect(location.search).toBe("?sheet=cards");
     await user.click(screen.getByRole("checkbox", { name: "Ash" }));
     await user.click(screen.getByRole("checkbox", { name: "Jo" }));
@@ -401,6 +469,338 @@ it("moves selected cards and reloads the saved order", async () => {
     expect(location.search).toBe("");
 });
 
+function oneCardGroup() {
+    const initial = sheet(
+        people("active", ""),
+        people("active", "", "ash", "Ash"),
+    );
+    initial.layout = {
+        order: ["vex", "ash"],
+        default: ["vex", "ash"],
+        roots: { vex: "vex", ash: "ash" },
+        custom: true,
+        revision: "r",
+        href: "/arrange/",
+        groups: [
+            {
+                ids: ["ash"],
+                name: "Crew",
+                colour: "teal",
+                outline: false,
+                hidden: false,
+                pin: "",
+            },
+        ],
+    };
+    return initial;
+}
+
+it("drops a fighter into the next group from the keyboard and saves the shared order", async () => {
+    const user = userEvent.setup();
+    const initial = oneCardGroup();
+    request
+        .mockImplementationOnce(saved)
+        .mockResolvedValueOnce(respond(initial));
+    render(<GangSheet initial={initial} />);
+    await openManager(user);
+    const previous = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    try {
+        dialogButton("Move Vex").focus();
+        await user.keyboard(" {ArrowDown} ");
+    } finally {
+        HTMLElement.prototype.scrollIntoView = previous;
+    }
+    await user.click(dialogButton("Save"));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(payload(0).get("layout")!).groups).toMatchObject([
+        { name: "Crew", ids: ["vex", "ash"], colour: "teal", outline: false },
+    ]);
+});
+
+it("keeps a pet beside its owner on the roster and out of Manage cards", async () => {
+    const user = userEvent.setup();
+    const initial = oneCardGroup();
+    initial.members.push(people("active", "", "pet", "Fang"));
+    initial.layout!.roots.pet = "ash";
+    render(<GangSheet initial={initial} />);
+    const crew = within(screen.getByRole("region", { name: "Crew" }));
+    expect(
+        crew
+            .getAllByRole("region")
+            .map((row) => row.getAttribute("aria-label"))
+            .filter((label) => label?.endsWith(" model card")),
+    ).toEqual(["Ash model card", "Fang model card"]);
+    await openManager(user);
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.queryByText(/Fang/)).toBeNull();
+    expect(dialog.queryByRole("checkbox", { name: "Fang" })).toBeNull();
+});
+
+it("groups cards by profile name across subtypes and waits for Save", async () => {
+    const user = userEvent.setup();
+    const initial = oneCardGroup();
+    const [vex, ash] = initial.members;
+    vex.card.profileName = "Huntress";
+    ash.card.profileName = "Wyld Runner";
+    vex.card.typeLine = "Fighter (Ganger)";
+    ash.card.typeLine = "Fighter (Ganger)";
+    const runner = people("active", "", "runner", "Wyld Runner");
+    runner.card.profileName = "";
+    runner.card.typeLine = "Fighter (Specialist)";
+    initial.members.push(runner);
+    initial.layout!.order.push("runner");
+    initial.layout!.default.push("runner");
+    initial.layout!.roots.runner = "runner";
+    request
+        .mockImplementationOnce(saved)
+        .mockResolvedValueOnce(respond(initial));
+    render(<GangSheet initial={initial} />);
+    await openManager(user);
+    await user.click(dialogButton("More card actions"));
+    await user.click(
+        screen.getByRole("menuitem", { name: "Group by profile" }),
+    );
+    const confirm = dialogButton("Group by profile");
+    await user.click(confirm);
+    expect(request).not.toHaveBeenCalled();
+    // Chrome submits the form if the clicked button becomes Save during the click.
+    expect(dialogButton("Save")).not.toBe(confirm);
+    await user.click(dialogButton("Save"));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(payload(0).get("layout")!).groups).toMatchObject([
+        { name: "Huntress", ids: ["vex"] },
+        { name: "Wyld Runner", ids: ["ash", "runner"] },
+    ]);
+});
+
+it("uses the single-card layout for the only visible model in a group", () => {
+    const initial = oneCardGroup();
+    initial.layout!.masked = ["vex"];
+    render(<GangSheet initial={initial} />);
+    expect(
+        screen
+            .getByRole("region", { name: "Roster" })
+            .hasAttribute("data-single-card"),
+    ).toBe(true);
+});
+
+it("moves checked panels with shared arrows without touching the fighter selection", async () => {
+    const user = userEvent.setup();
+    const initial = oneCardGroup();
+    initial.campaign = withCampaign(counter(1)).campaign;
+    request
+        .mockImplementationOnce(saved)
+        .mockResolvedValueOnce(respond(initial));
+    render(<GangSheet initial={initial} />);
+    await openManager(user);
+    const dialog = within(screen.getByRole("dialog"));
+    const up = dialogButton("Move panels up") as HTMLButtonElement;
+    const down = dialogButton("Move panels down") as HTMLButtonElement;
+    const check = (name: string) =>
+        dialog.getByRole("checkbox", { name }) as HTMLInputElement;
+    await user.click(check("Ash"));
+    expect(up.disabled && down.disabled).toBe(true);
+    await user.click(check("Actions"));
+    await user.click(check("Campaign"));
+    expect(down.disabled).toBe(true);
+    await user.click(up);
+    expect(up.disabled).toBe(true);
+    expect(check("Ash").checked).toBe(true);
+    await user.click(down);
+    expect((dialogButton("Save") as HTMLButtonElement).disabled).toBe(true);
+    await user.click(up);
+    expect(request).not.toHaveBeenCalled();
+    await user.click(dialogButton("Save"));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(payload(0).get("layout")!)).toMatchObject({
+        panels: ["actions", "campaign", "stash"],
+        order: initial.layout!.order,
+        groups: initial.layout!.groups,
+    });
+});
+
+it("reorders visible gang panels without moving cards or an unavailable campaign", async () => {
+    const user = userEvent.setup();
+    const initial = oneCardGroup();
+    initial.layout!.panels = ["stash", "campaign", "actions"];
+    request
+        .mockImplementationOnce(saved)
+        .mockResolvedValueOnce(respond(initial));
+    render(<GangSheet initial={initial} />);
+    await openManager(user);
+    const dialog = within(screen.getByRole("dialog"));
+    const handle = dialogButton("Move Actions");
+    expect(
+        dialog.getByRole("heading", { name: "Gang panels", level: 3 }),
+    ).toBeTruthy();
+    expect(dialog.queryByRole("button", { name: "Move Campaign" })).toBeNull();
+    await user.click(dialog.getByRole("checkbox", { name: "Vex" }));
+    const previous = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    try {
+        handle.focus();
+        await user.keyboard(" {ArrowUp}{Escape}");
+        expect((dialogButton("Save") as HTMLButtonElement).disabled).toBe(true);
+        await user.keyboard(" {ArrowUp} ");
+    } finally {
+        HTMLElement.prototype.scrollIntoView = previous;
+    }
+    expect(document.activeElement).toBe(handle);
+    expect(
+        dialog.getAllByRole("button", { name: /^Move (Actions|Stash)/ }),
+    ).toEqual([handle, dialogButton("Move Stash")]);
+    expect(request).not.toHaveBeenCalled();
+    await user.click(dialogButton("Save"));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(payload(0).get("layout")!)).toMatchObject({
+        panels: ["actions", "campaign", "stash"],
+        order: initial.layout!.order,
+        groups: initial.layout!.groups,
+    });
+});
+
+it("moves a single-card group to the first position with Home", async () => {
+    const user = userEvent.setup();
+    const initial = oneCardGroup();
+    render(<GangSheet initial={initial} />);
+    await openManager(user);
+    const handle = dialogButton("Move Crew");
+    const previous = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    handle.focus();
+    fireEvent.keyDown(handle, { key: " " });
+    fireEvent.keyDown(handle, { key: "Home" });
+    fireEvent.keyDown(handle, { key: " " });
+    HTMLElement.prototype.scrollIntoView = previous;
+    const list = within(screen.getByRole("dialog")).getAllByRole("checkbox");
+    expect(list[1].getAttribute("aria-label")).toBe("Crew");
+});
+
+it("shows a group's colour on its label even without an outline", () => {
+    render(<GangSheet initial={oneCardGroup()} />);
+    expect(
+        button("Edit Crew").querySelector("[style]")?.getAttribute("style"),
+    ).toContain("--color-teal-500");
+});
+
+it("reviews staged removals and chosen equipment before one save", async () => {
+    const user = userEvent.setup();
+    const initial = sheet(
+        people("active", ""),
+        people("active", "", "ash", "Ash"),
+    );
+    initial.layout = {
+        order: ["vex", "ash"],
+        default: ["vex", "ash"],
+        roots: { vex: "vex", ash: "ash" },
+        custom: false,
+        revision: "r",
+        href: "/arrange/",
+        previewHref: "/review/",
+        refundable: ["vex", "ash"],
+    };
+    const row = {
+        fixed: [],
+        staying: [],
+        purchase: "",
+        retained: [],
+        gear: [],
+        returned: [0, 0],
+        withStash: [0, 0],
+    };
+    const preview = {
+        confirmation: "signed",
+        rows: [
+            {
+                ...row,
+                id: "vex",
+                kind: "refund",
+                models: ["Vex"],
+                leaving: ["Vex"],
+                gear: ["Lasgun"],
+                returned: [55, 0],
+                withStash: [40, 0],
+            },
+            {
+                ...row,
+                id: "ash",
+                kind: "delete",
+                models: ["Ash"],
+                leaving: ["Ash"],
+            },
+        ],
+    };
+    request
+        .mockResolvedValueOnce(respond(preview))
+        .mockImplementationOnce(saved)
+        .mockResolvedValueOnce(
+            respond({
+                ...initial,
+                members: [],
+                layout: {
+                    ...initial.layout,
+                    order: [],
+                    default: [],
+                    roots: {},
+                },
+            }),
+        );
+    render(<GangSheet initial={initial} />);
+    await openManager(user);
+    async function stage(name: string, action: string) {
+        await user.click(screen.getByRole("checkbox", { name }));
+        await user.click(dialogButton("More card actions"));
+        await user.click(
+            screen.getByRole("menuitem", { name: action + " selected" }),
+        );
+    }
+    await stage("Vex", "Delete");
+    await user.click(dialogButton("Undo Vex"));
+    await stage("Vex", "Refund");
+    await stage("Ash", "Delete");
+    await user.click(dialogButton("More card actions"));
+    await user.click(screen.getByRole("menuitem", { name: "Reset layout" }));
+    expect(request).not.toHaveBeenCalled();
+    await user.click(dialogButton("Review changes"));
+    await screen.findByText("Total refund · 55¢");
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0][0]).toBe("/review/?refund=vex&delete=ash");
+    await user.click(
+        screen.getByRole("checkbox", { name: "Move Lasgun to the stash" }),
+    );
+    expect(screen.getByText("Total refund · 40¢")).toBeTruthy();
+    await user.click(dialogButton("Refund and delete"));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+    expect(Object.fromEntries(payload(1))).toMatchObject({
+        refund: "vex",
+        delete: "ash",
+        stash: "vex",
+        confirmation: "signed",
+        revision: "r",
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("No models yet")).toBeTruthy();
+});
+
+it("keeps the active manager address and draft when going back", async () => {
+    const user = userEvent.setup();
+    const initial = oneCardGroup();
+    history.replaceState({}, "", here + "?back=/campaign/");
+    render(<GangSheet initial={initial} />);
+    await openManager(user);
+    const address = location.href;
+    await user.click(dialogButton("Hide Vex"));
+    act(() => {
+        history.replaceState({}, "", here);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(location.href).toBe(address);
+    await user.click(dialogButton("Keep editing"));
+    expect(dialogButton("Show Vex")).toBeTruthy();
+    expect(request).not.toHaveBeenCalled();
+});
+
 it("uses Escape to close the card menu before its dialog", async () => {
     const user = userEvent.setup();
     const initial = sheet();
@@ -413,7 +813,7 @@ it("uses Escape to close the card menu before its dialog", async () => {
         href: "/arrange/",
     };
     render(<GangSheet initial={initial} />);
-    await user.click(button("Manage cards"));
+    await openManager(user);
     await user.click(dialogButton("More card actions"));
     expect(fireEvent.keyDown(document.activeElement!, { key: "Escape" })).toBe(
         false,
@@ -447,7 +847,6 @@ it("keeps hidden models available to the manager and opens a group from its labe
         ],
         hidden: ["ash"],
         masked: ["ash"],
-        panels: ["actions", "stash", "campaign"],
     };
     render(<GangSheet initial={initial} />);
     expect(screen.queryByRole("region", { name: "Ash model card" })).toBeNull();
@@ -455,7 +854,6 @@ it("keeps hidden models available to the manager and opens a group from its labe
     expect(screen.getByDisplayValue("Scouts")).toBeTruthy();
     await user.click(dialogButton("Done"));
     await user.click(dialogButton("Show Ash"));
-    await user.click(dialogButton("Move Stash up"));
     await user.click(dialogButton("Cancel"));
     await user.click(dialogButton("Discard"));
     expect(request).not.toHaveBeenCalled();

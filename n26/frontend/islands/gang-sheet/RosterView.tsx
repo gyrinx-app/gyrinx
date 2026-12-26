@@ -7,7 +7,7 @@ import {
     MenuButton,
     MenuGroup,
     MenuSeparator,
-    StatusText,
+    Text,
 } from "../../ui";
 import { useCarouselGestures } from "../../ui/useCarouselGestures";
 import type { Sheet } from "./sheet";
@@ -52,7 +52,13 @@ export function ViewMenu({
     view,
     change,
     grouped,
-}: ReturnType<typeof useRosterView> & { grouped: boolean }) {
+    manage,
+    single = false,
+}: ReturnType<typeof useRosterView> & {
+    grouped: boolean;
+    manage?: () => void;
+    single?: boolean;
+}) {
     const layout = !grouped && view.layout === "groups" ? "row" : view.layout;
     return (
         <MenuButton
@@ -67,33 +73,45 @@ export function ViewMenu({
                 </>
             }
         >
-            <MenuGroup label="Layout">
-                {(Object.keys(layouts) as View["layout"][])
-                    .filter((value) => value !== "groups" || grouped)
-                    .map((value) => (
-                        <MenuAction
-                            key={value}
-                            checked={layout === value}
-                            onClick={() => change({ ...view, layout: value })}
-                        >
-                            {layouts[value]}
-                        </MenuAction>
-                    ))}
-            </MenuGroup>
-            <div className="hidden @[38rem]/sheet:block">
-                <MenuSeparator />
-                <MenuGroup label="Card width">
-                    {(Object.keys(widths) as View["width"][]).map((value) => (
-                        <MenuAction
-                            key={value}
-                            checked={view.width === value}
-                            onClick={() => change({ ...view, width: value })}
-                        >
-                            {widths[value]}
-                        </MenuAction>
-                    ))}
-                </MenuGroup>
-            </div>
+            {manage && <MenuAction onClick={manage}>Manage cards</MenuAction>}
+            {!single && (
+                <>
+                    {manage && <MenuSeparator />}
+                    <MenuGroup label="Layout">
+                        {(Object.keys(layouts) as View["layout"][])
+                            .filter((value) => value !== "groups" || grouped)
+                            .map((value) => (
+                                <MenuAction
+                                    key={value}
+                                    checked={layout === value}
+                                    onClick={() =>
+                                        change({ ...view, layout: value })
+                                    }
+                                >
+                                    {layouts[value]}
+                                </MenuAction>
+                            ))}
+                    </MenuGroup>
+                    <div className="hidden @[38rem]/sheet:block">
+                        <MenuSeparator />
+                        <MenuGroup label="Card width">
+                            {(Object.keys(widths) as View["width"][]).map(
+                                (value) => (
+                                    <MenuAction
+                                        key={value}
+                                        checked={view.width === value}
+                                        onClick={() =>
+                                            change({ ...view, width: value })
+                                        }
+                                    >
+                                        {widths[value]}
+                                    </MenuAction>
+                                ),
+                            )}
+                        </MenuGroup>
+                    </div>
+                </>
+            )}
         </MenuButton>
     );
 }
@@ -161,12 +179,12 @@ export function CardRow({
                     <div className="min-w-0">{title}</div>
                     {overflow && (
                         <div className="flex shrink-0 items-center gap-2">
-                            <StatusText as="span" variant="caption">
+                            <Text as="span" variant="caption">
                                 {first === last
                                     ? first + 1
                                     : `${first + 1}–${last + 1}`}{" "}
                                 of {cards.length}
-                            </StatusText>
+                            </Text>
                             <ButtonGroup>
                                 <Button
                                     size="sm"

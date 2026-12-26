@@ -24,8 +24,11 @@ export const panelLabels = {
     campaign: "Campaign",
 };
 export const defaultPanels: Panel[] = ["stash", "actions", "campaign"];
-export function panels(sheet: Sheet) {
-    return (sheet.layout?.panels ?? defaultPanels).filter(
+export function panels(
+    sheet: Sheet,
+    order = sheet.layout?.panels ?? defaultPanels,
+) {
+    return order.filter(
         (key) =>
             key === "stash" ||
             (key === "campaign" ? sheet.campaign : sheet.activities),
@@ -54,6 +57,7 @@ export function groupStyle(group: Group): CSSProperties {
     };
 }
 
+export const groupEnd = (group: Group) => "tail-" + group.ids[0];
 export const groupKey = (group: Group) => "group-" + group.ids[0];
 export function blocks(draft: Arrangement) {
     const groups = new Map(
@@ -75,18 +79,14 @@ export function blocks(draft: Arrangement) {
     });
 }
 
-export function ungroup(
-    draft: Arrangement,
-    selected: string[],
-    whole = false,
-): Arrangement {
+export function ungroup(draft: Arrangement, selected: string[]): Arrangement {
     const chosen = new Set(selected);
     return {
         ...draft,
         groups: draft.groups.flatMap((group) => {
             if (!group.ids.some((id) => chosen.has(id))) return [group];
             const ids = group.ids.filter((id) => !chosen.has(id));
-            return whole || ids.length < 2 ? [] : [{ ...group, ids }];
+            return ids.length < 2 ? [] : [{ ...group, ids }];
         }),
     };
 }
@@ -106,24 +106,47 @@ export function newGroup(ids: string[], name = ""): Group {
     return { ids, name, colour: "", pin: "", hidden: false, outline: true };
 }
 
-export function groupByType(
+export function groupByProfile(
     draft: Arrangement,
     selected: string[],
-    type: (id: string) => string,
+    profileName: (id: string) => string,
 ) {
     const ids = draft.order.filter(
         (id) => !selected.length || selected.includes(id),
     );
-    const types = new Map<string, string[]>();
+    const profiles = new Map<string, string[]>();
     ids.forEach((id) => {
-        const name = type(id);
-        types.set(name, [...(types.get(name) ?? []), id]);
+        const name = profileName(id);
+        profiles.set(name, [...(profiles.get(name) ?? []), id]);
     });
-    const rest = ungroup(draft, ids, true);
-    const groups = [...types].map(([name, items]) =>
-        newGroup(items, name.slice(0, 60)),
-    );
-    return groups.reduce(combine, rest);
+    // A matching group keeps its position and settings. Check the full
+    // profile too, since long names can share a truncated group label.
+    const retained: Group[] = [];
+    const replaced: Group[] = [];
+    for (const group of draft.groups) {
+        const name = profileName(group.ids[0]);
+        const additions = profiles.get(name);
+        if (
+            additions &&
+            group.name === name.slice(0, 60) &&
+            group.ids.every((id) => profileName(id) === name)
+        ) {
+            retained.push({
+                ...group,
+                ids: [...new Set([...group.ids, ...additions])],
+            });
+            profiles.delete(name);
+        } else if (group.ids.some((id) => ids.includes(id))) {
+            replaced.push(group);
+        } else {
+            retained.push(group);
+        }
+    }
+    let next = canonical({ ...draft, groups: retained });
+    for (const [name, members] of profiles) {
+        next = combine(next, newGroup(members, name.slice(0, 60)));
+    }
+    return { next, replaced };
 }
 
 export type Sort = "default" | "profile" | "rating" | "name";
@@ -179,16 +202,27 @@ export function canonical(
     };
 }
 
-export function move(order: string[], selected: string[], before: string) {
+export function move<T extends string>(
+    order: T[],
+    selected: string[],
+    before: string,
+) {
     const moving = new Set(selected);
     const result = order.filter((id) => !moving.has(id));
-    const index = before === "end" ? result.length : result.indexOf(before);
+    const index =
+        before === "end"
+            ? result.length
+            : result.findIndex((id) => id === before);
     if (index < 0) return order;
     result.splice(index, 0, ...order.filter((id) => moving.has(id)));
     return result;
 }
 
-export function step(order: string[], selected: string[], down: boolean) {
+export function step<T extends string>(
+    order: T[],
+    selected: string[],
+    down: boolean,
+) {
     const result = down ? [...order].reverse() : [...order];
     const moving = new Set(selected);
     for (let i = 1; i < result.length; i++) {
@@ -227,14 +261,21 @@ function regroup(draft: Arrangement, order: string[]) {
 }
 
 export function drop(draft: Arrangement, selected: string[], before: string) {
-    const parent = draft.groups.find(
-        (g) => g.ids.includes(before) && before !== g.ids[0],
-    );
-    const own = draft.groups.find((g) =>
-        selected.every((id) => g.ids.includes(id)),
-    );
-    const order = move(draft.order, selected, before);
-    if (own && own.ids.includes(before)) return regroup(draft, order);
+    // The gap above a heading is outside the group. The gap below
+    // it is inside, even when there is just one member.
+    const tail = draft.groups.find((g) => groupEnd(g) === before);
+    if (tail) {
+        const ids = move(tail.ids, selected, "end");
+        const start = draft.order.indexOf(tail.ids[0]);
+        const order = [...draft.order];
+        order.splice(start, ids.length, ...ids);
+        return regroup(draft, order);
+    }
+    const entry = draft.groups.find((g) => groupKey(g) === before);
+    const parent =
+        entry ??
+        draft.groups.find((g) => g.ids.includes(before) && before !== g.ids[0]);
+    const order = move(draft.order, selected, entry?.ids[0] ?? before);
     const groups = draft.groups.flatMap((group) => {
         if (group === parent)
             return [

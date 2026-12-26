@@ -34,7 +34,8 @@ export function MenuButton({
     size = "default",
     variant = "default",
     disabled = false,
-    className = buttonClasses({ size, variant, compact: variant === "ghost" }),
+    compact = variant === "ghost",
+    className = buttonClasses({ size, variant, compact }),
     trigger,
     align = "end",
     minWidth = "12rem",
@@ -46,6 +47,7 @@ export function MenuButton({
     size?: "default" | "sm";
     variant?: "default" | "ghost";
     disabled?: boolean;
+    compact?: boolean;
     className?: string;
     /** What the button shows. */
     trigger: ReactNode;
@@ -209,7 +211,12 @@ export function MenuButton({
                         item?.focus({ preventScroll: true });
                     }}
                 >
-                    <CloseMenu.Provider value={() => setOpen(false)}>
+                    <CloseMenu.Provider
+                        value={() => {
+                            button.current?.focus({ preventScroll: true });
+                            setOpen(false);
+                        }}
+                    >
                         {children}
                     </CloseMenu.Provider>
                 </div>
@@ -336,8 +343,8 @@ export function MenuAction({
             className={`${itemClass(tone)} w-full text-left ${disabled ? "opacity-50" : ""}`}
             onClick={() => {
                 if (!disabled) {
-                    onClick();
                     close();
+                    onClick();
                 }
             }}
         >
