@@ -349,6 +349,11 @@ def check_button_feedback(page: Page):
     expect(matrix.first).to_be_visible()
     expect(busy.first).to_be_visible()
     link = page.locator("#demo-states").get_by_role("link", name="Link button")
+    alert = page.locator("#demo-alert .demo-canvas [role=alert]")
+    subtle = alert.get_by_role("link", name="Use a custom budget")
+    expect(subtle).to_have_css(
+        "color", alert.evaluate("el => getComputedStyle(el).color")
+    )
     # Sample final colours even if the theme animates transitions.
     style = page.add_style_tag(
         content=".demo-canvas :is(button, a) { transition: none !important }"
@@ -384,7 +389,7 @@ def check_button_feedback(page: Page):
             page.mouse.up()
 
     try:
-        for control in [*matrix.all(), *busy.all(), link]:
+        for control in [*matrix.all(), *busy.all(), link, subtle]:
             check(control)
         # PhaseSettings guards its links while a schedule edit is pending.
         for disabled in ("true", "false"):
