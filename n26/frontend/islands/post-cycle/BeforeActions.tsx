@@ -8,6 +8,7 @@ import {
     Text,
 } from "../../ui";
 import type { Controls } from "./FighterRows";
+import { DeferredDecision, type Deferred } from "./DeferredDecision";
 
 type Check = {
     key: string;
@@ -16,6 +17,7 @@ type Check = {
     name: string;
     dice: string;
     optional: boolean;
+    deferred?: Deferred;
 };
 export type Checks = {
     pending: Check[];
@@ -150,13 +152,22 @@ export function BeforeActions({
                         {row.credits ? " · " + row.credits + "¢" : ""}
                     </Text>
                 ))}
-                {checks.pending.map((check) => (
-                    <Decision
-                        key={check.revision}
-                        check={check}
-                        {...controls}
-                    />
-                ))}
+                {checks.pending.map((check) =>
+                    check.deferred ? (
+                        <DeferredDecision
+                            key={check.revision}
+                            task={check.deferred}
+                            check={check}
+                            {...controls}
+                        />
+                    ) : (
+                        <Decision
+                            key={check.revision}
+                            check={check}
+                            {...controls}
+                        />
+                    ),
+                )}
             </div>
         </Card>
     );

@@ -169,6 +169,7 @@ def sequence(request, pk, gang_pk, cycle_pk):
                         mode=request.POST["mode"],
                         revision=request.POST["revision"],
                         faces=json.loads(request.POST.get("faces", "[]")),
+                        target=request.POST.get("target", ""),
                     )
                     return JsonResponse({"resolved": True})
                 if request.POST.get("command") == "income":

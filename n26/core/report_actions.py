@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 from django.core import signing
 
 from n26 import flags
-from n26.core import gang_actions
+from n26.core import deferred_actions, gang_actions
 from n26.core.hire_policy import recruitment_roles
 from n26.core.models import Battle, Miniature
 from n26.core.operations import Refusal
@@ -452,6 +452,7 @@ def plan_actions(report, payload, plan, previous, facts, miniatures):
         if plan.credits_after is not None:
             plan.credits_after += entry["delta"]
         receipt["results"].append(entry)
+    deferred_actions.preview(report, plan, old)
     try:
         other = _other(report, fields)
     except Refusal as error:
@@ -485,6 +486,7 @@ def apply_actions(op, plan):
                 note=entry["name"],
             )
     op.post_battle_occurrence = None
+    deferred_actions.sync(op, plan)
 
 
 def receipt(actions, events):

@@ -768,13 +768,21 @@ def start_action(
             fighter, action
         ):
             raise Refusal(POST_CYCLE_HOLD)
+        if (
+            existing.state == ActionRecord.State.STARTED
+            and existing.cycle_id
+            and action.timing == Action.Timing.POST_CYCLE
+        ):
+            from n26.core.cycle_decisions import require_complete
+
+            require_complete(op.gang, existing.cycle, op.actor, fighter=fighter)
         return resume(existing)
     if role_blocks_action(fighter, action):
         raise Refusal(POST_CYCLE_HOLD)
     if action.timing == Action.Timing.POST_CYCLE and op.cycle_context:
         from n26.core.cycle_decisions import require_complete
 
-        require_complete(op.gang, op.cycle_context.resolve(), op.actor)
+        require_complete(op.gang, op.cycle_context.resolve(), op.actor, fighter=fighter)
     if not op.counter_tracking_active:
         raise Refusal(
             "Fighter actions are unavailable until counter tracking is active."
@@ -955,7 +963,7 @@ def _locked(op, record, *, historical=False):
     ):
         from n26.core.cycle_decisions import require_complete
 
-        require_complete(op.gang, locked.cycle, op.actor)
+        require_complete(op.gang, locked.cycle, op.actor, fighter=locked.fighter)
     return locked
 
 
