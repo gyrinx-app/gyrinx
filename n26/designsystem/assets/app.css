@@ -1761,14 +1761,28 @@ dialog:modal {
 }
 
 @container sheet (width >= 38rem) {
-    [data-card-width="small"] .n26-roster-grid:has(> .n26-model-card) {
+    [data-card-width="small"] .n26-roster-grid:has(> :nth-child(2)) {
+        grid-template-columns: repeat(
+            auto-fit,
+            minmax(min(100%, 17.5rem), 1fr)
+        );
+    }
+
+    [data-card-width="large"] .n26-roster-grid:has(> :nth-child(2)) {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+    }
+
+    /* One card keeps the chosen track instead of stretching across the roster. */
+    [data-card-width="small"]
+        .n26-roster-grid:has(> .n26-model-card):not(:has(> :nth-child(2))) {
         grid-template-columns: repeat(
             auto-fill,
             minmax(min(100%, 17.5rem), 1fr)
         );
     }
 
-    [data-card-width="large"] .n26-roster-grid:has(> .n26-model-card) {
+    [data-card-width="large"]
+        .n26-roster-grid:has(> .n26-model-card):not(:has(> :nth-child(2))) {
         grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr));
     }
 }
