@@ -11,6 +11,7 @@ from dataclasses import asdict
 from uuid import uuid4
 
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 from django.utils import timezone
 
 from n26.core import gang_actions
@@ -56,14 +57,16 @@ def _moment(instant):
 
 
 def _departure_history(agreement_ids):
-    # A correction belongs to the original injury. Changing only the election
-    # must not move the departure past a battle recorded between the two saves.
+    # Reports record only losses here. Direct commands record every D6 result.
+    # Carry the date across a changed election, but start a new departure
+    # when a correction replaces a non-departing injury.
     corrections = {}
     departed = {}
     undone = set()
     corrected = set()
     rows = (
         AllianceInjury.objects.filter(agreement_id__in=agreement_ids)
+        .filter(Q(occurrence__isnull=False) | Q(command__payload__face=6))
         .order_by("created", "pk")
         .values_list(
             "fighter_id",
