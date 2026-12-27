@@ -93,6 +93,23 @@ afterEach(() => {
     window.history.replaceState(null, "", "/");
 });
 
+it("draws the profile badge in the heading at the title size", () => {
+    render(
+        <PublicProfile
+            {...props}
+            badge="data:image/svg+xml,badge"
+            badgeLabel="Guilder supporter"
+        />,
+    );
+    const heading = screen.getByRole("heading", { name: /ash-road/ });
+    const badge = screen.getByRole("img", { name: "Guilder supporter" });
+    expect(heading.contains(badge)).toBe(true);
+    expect(badge.className).toContain("n26-icon-inline");
+    expect(badge.className).toContain("[--n26-icon-size:1em]");
+    expect(badge.querySelector("img")?.getAttribute("src")).toBe(
+        "data:image/svg+xml,badge",
+    );
+});
 it("shows the profile identity, edition destinations and the persisted gang figures", () => {
     render(<PublicProfile {...props} />);
     expect(screen.getByRole("heading", { name: "ash-road" })).toBeTruthy();
