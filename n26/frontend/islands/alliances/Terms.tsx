@@ -1,16 +1,13 @@
-import { type ReactNode, useState } from "react";
 import {
     Alert,
     Badge,
     Button,
     ButtonLink,
-    Card,
     Field,
     FormSection,
     Input,
     RadioCard,
     RadioCards,
-    SectionHeading,
     SplitRow,
     Stack,
     Tally,
@@ -23,25 +20,35 @@ import { money } from "./workflow";
 
 export function Terms({ ally }: { ally: Ally }) {
     return (
-        <Card
-            header={
-                <SplitRow>
-                    <SectionHeading level={2}>{ally.name}</SectionHeading>
+        <FormSection
+            boxed
+            title={
+                <>
+                    {ally.name}{" "}
                     {ally.strong && (
                         <Badge color="green">Strong alliance</Badge>
                     )}
-                </SplitRow>
+                </>
             }
         >
-            <Stack spacing="roomy">
+            <div className="grid gap-5 @3xl:grid-cols-2">
                 <Rules title="Benefits" rules={ally.benefits} />
                 <Rules title="Drawbacks" rules={ally.drawbacks} />
-                <Text variant="supporting">
-                    The tithe is {money(ally.tithe)}. You pay the same amount to
-                    break the alliance voluntarily.
-                </Text>
-            </Stack>
-        </Card>
+            </div>
+            <Text variant="supporting">
+                The tithe is {money(ally.tithe)}. You pay the same amount to
+                break the alliance voluntarily.
+            </Text>
+        </FormSection>
+    );
+}
+
+export function matchingAllies(allies: Ally[], filter: string) {
+    const term = filter.trim().toLowerCase();
+    return allies.filter((ally) =>
+        [ally.name, ...ally.fighters.map((fighter) => fighter.name)].some(
+            (name) => name.toLowerCase().includes(term),
+        ),
     );
 }
 
@@ -51,60 +58,52 @@ export function Offers({
     select,
     filter,
     setFilter,
-    children,
+    searchable,
 }: {
     allies: Ally[];
     chosen: Ally;
     select: (ally: Ally) => void;
     filter: string;
     setFilter: (value: string) => void;
-    children: ReactNode;
+    searchable: boolean;
 }) {
-    const visible = allies.filter((ally) =>
-        [ally.name, ...ally.fighters.map((fighter) => fighter.name)].some(
-            (name) => name.toLowerCase().includes(filter.trim().toLowerCase()),
-        ),
-    );
     return (
-        <>
-            <Stack>
-                {allies.length > 3 && (
-                    <Field label="Find an ally or fighter" htmlFor="find-ally">
-                        <Input
-                            id="find-ally"
-                            type="search"
-                            value={filter}
-                            onChange={(event) => setFilter(event.target.value)}
+        <FormSection boxed>
+            {searchable && (
+                <Field label="Find an ally or fighter" htmlFor="find-ally">
+                    <Input
+                        id="find-ally"
+                        type="search"
+                        value={filter}
+                        onChange={(event) => setFilter(event.target.value)}
+                    />
+                </Field>
+            )}
+            {allies.length ? (
+                <RadioCards legend="Available allies" min="16rem">
+                    {allies.map((ally) => (
+                        <RadioCard
+                            key={ally.key}
+                            name="ally"
+                            value={ally.key}
+                            label={ally.name}
+                            checked={chosen.key === ally.key}
+                            onChange={() => select(ally)}
+                            flair={
+                                ally.strong ? (
+                                    <Badge color="green">Strong</Badge>
+                                ) : undefined
+                            }
+                            description={money(ally.tithe)}
                         />
-                    </Field>
-                )}
-                {visible.length ? (
-                    <RadioCards legend="Available allies">
-                        {visible.map((ally) => (
-                            <RadioCard
-                                key={ally.key}
-                                name="ally"
-                                value={ally.key}
-                                label={ally.name}
-                                checked={chosen.key === ally.key}
-                                onChange={() => select(ally)}
-                                flair={
-                                    ally.strong ? (
-                                        <Badge color="green">Strong</Badge>
-                                    ) : undefined
-                                }
-                                description={money(ally.tithe)}
-                            />
-                        ))}
-                    </RadioCards>
-                ) : (
-                    <Text variant="supporting">
-                        No allies match. Try another name.
-                    </Text>
-                )}
-            </Stack>
-            {visible.includes(chosen) && children}
-        </>
+                    ))}
+                </RadioCards>
+            ) : (
+                <Text variant="supporting">
+                    No allies match. Try another name.
+                </Text>
+            )}
+        </FormSection>
     );
 }
 
@@ -112,49 +111,50 @@ export function Delegation({
     ally,
     review,
     draft,
+    loading,
 }: {
     ally: Ally;
     review?: Review;
     draft: Draft;
+    loading: boolean;
 }) {
-    const [expanded, setExpanded] = useState(false);
     if (!ally.fighters.length) return null;
+    const names = ally.fighters
+        .filter((fighter) => fighter.ordinal === 1)
+        .map((fighter) => {
+            const copies = ally.fighters.filter(
+                (f) => f.line === fighter.line,
+            ).length;
+            return copies === 1 ? fighter.name : copies + " × " + fighter.name;
+        });
     return (
-        <Stack>
-            <SplitRow>
-                <SectionHeading level={2}>Delegation</SectionHeading>
-                <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={!review}
-                    aria-expanded={expanded}
-                    onClick={() => setExpanded(!expanded)}
-                >
-                    {expanded ? "Hide profiles" : "Show profiles"}
-                </Button>
-            </SplitRow>
-            {expanded && review ? (
-                <Profiles
-                    fighters={ally.fighters}
-                    review={review}
-                    draft={draft}
-                />
-            ) : (
-                <Text variant="body">
-                    {ally.fighters
-                        .filter((fighter) => fighter.ordinal === 1)
-                        .map((fighter) => {
-                            const copies = ally.fighters.filter(
-                                (f) => f.line === fighter.line,
-                            ).length;
-                            return copies === 1
-                                ? fighter.name
-                                : copies + " × " + fighter.name;
-                        })
-                        .join(" · ")}
-                </Text>
-            )}
-        </Stack>
+        <FormSection boxed title="Delegation">
+            <Stack spacing="tight">
+                <Text variant="body">{names.join(" · ")}</Text>
+                {(review || loading) && (
+                    <details>
+                        <summary className="cursor-pointer py-2">
+                            <Text variant="strong" as="span">
+                                Fighter profiles
+                            </Text>
+                        </summary>
+                        {review ? (
+                            <Stack spacing="roomy">
+                                <Profiles
+                                    fighters={ally.fighters}
+                                    review={review}
+                                    draft={draft}
+                                />
+                            </Stack>
+                        ) : (
+                            <Text variant="supporting">
+                                Loading fighter profiles…
+                            </Text>
+                        )}
+                    </details>
+                )}
+            </Stack>
+        </FormSection>
     );
 }
 
@@ -242,46 +242,15 @@ export function FormAlliance({
     );
     if (!ally.fighters.length) return pay;
     return (
-        <FormSection
-            title="When do you want to add the delegation?"
-            description="The delegation joins for free. Pay the tithe once either way."
-        >
-            <div className="grid items-stretch gap-3 sm:grid-cols-[1fr_auto_1fr]">
-                <Card className="flex flex-col items-start justify-between gap-3">
-                    <Stack spacing="tight">
-                        <SectionHeading level={3} variant="strong">
-                            Now
-                        </SectionHeading>
-                        <Text variant="supporting">
-                            Choose equipment first. Pay when you review the
-                            fighters.
-                        </Text>
-                    </Stack>
-                    <Button
-                        variant="primary"
-                        disabled={disabled}
-                        onClick={choose}
-                    >
-                        Choose fighters now
-                    </Button>
-                </Card>
-                <Text variant="supporting" className="self-center text-center">
-                    or
-                </Text>
-                <Card className="flex flex-col items-start justify-between gap-3">
-                    <Stack spacing="tight">
-                        <SectionHeading level={3} variant="strong">
-                            Later
-                        </SectionHeading>
-                        <Text variant="supporting">
-                            Start the alliance now. Add the delegation from the
-                            gang sheet later.
-                        </Text>
-                    </Stack>
-                    {pay}
-                </Card>
-            </div>
-        </FormSection>
+        <div className="flex w-full flex-col gap-2 text-center @4xl:w-auto @4xl:flex-row @4xl:items-center">
+            <Button variant="primary" disabled={disabled} onClick={choose}>
+                Choose fighters now
+            </Button>
+            <Text variant="supporting" as="span">
+                or
+            </Text>
+            {pay}
+        </div>
     );
 }
 
@@ -308,7 +277,7 @@ function MemberInjury({ name, link }: { name: string; link?: InjuryLink }) {
 export function InjuryHistory({ items }: { items?: InjuryLink[] }) {
     if (!items?.length) return null;
     return (
-        <FormSection title="Previous injuries">
+        <FormSection boxed title="Previous injuries">
             {items.map((item) => (
                 <MemberInjury
                     key={item.href}
@@ -336,7 +305,7 @@ export function Manage({
     return (
         <Stack spacing="roomy">
             {active.choices.length > 0 && (
-                <FormSection title="Alliance choices">
+                <FormSection boxed title="Alliance choices">
                     {active.choices.map((choice, i) => (
                         <Text key={i} variant="body">
                             {choice}
@@ -345,7 +314,7 @@ export function Manage({
                 </FormSection>
             )}
             {(active.members.length > 0 || active.canRecruit) && (
-                <FormSection title="Delegation">
+                <FormSection boxed title="Delegation">
                     {active.members.map((name, i) => (
                         <MemberInjury
                             key={i}
@@ -384,7 +353,10 @@ export function BreakAlliance({ active }: { active: Agreement }) {
                 this campaign.
             </Alert>
             {active.members.length > 0 && (
-                <FormSection title="Fighters leaving with their equipment">
+                <FormSection
+                    boxed
+                    title="Fighters leaving with their equipment"
+                >
                     {active.members.map((name, i) => (
                         <Text key={i} variant="body">
                             {name}

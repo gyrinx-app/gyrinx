@@ -242,6 +242,31 @@ it("keeps the first hire inside the empty roster and respects a reader’s permi
     expect(screen.queryByRole("link", { name: "Hire Fighters" })).toBeNull();
 });
 
+it("keeps the post-cycle sequence in Campaign without a header shortcut", async () => {
+    const initial = withCampaign(counter(2));
+    initial.campaign!.sequence = {
+        name: "Embers",
+        href: "/cycle/",
+        cycle: "Cycle 2",
+        visit_action: null,
+        collected: false,
+        unlimited: false,
+        started: null,
+        started_count: 0,
+        available_count: 1,
+        award: null,
+        receipt: null,
+        receipt_href: "",
+        pending: false,
+    };
+    render(<GangSheet initial={initial} />);
+    expect(
+        screen.queryByRole("link", { name: "Post-cycle sequence" }),
+    ).toBeNull();
+    await userEvent.click(gangTab("Campaign"));
+    expect(link("View sequence").getAttribute("href")).toBe("/cycle/");
+});
+
 it("keeps an open visit in Actions without repeating it above the roster", async () => {
     const initial = sheet();
     initial.activities!.visit = { trade_points_left: 3, href: "/visit/" };

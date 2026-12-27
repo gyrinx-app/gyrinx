@@ -22,9 +22,7 @@ from n26.core import (
 )
 from n26.core.alliance_display import injury_name
 from n26.core.fields import to_ulid
-from n26.core.hire_display import figures_data
 from n26.core.operations import FieldRefusal, Refusal
-from n26.core.render import roster, summarise_roster
 from n26.core.views.permissions import _any_gang_or_404, _own_gang_or_404
 from n26.library.models import Dice
 
@@ -119,7 +117,6 @@ def page(request, pk):
         **alliances.page(gang, request.user),
         "gangName": gang.name,
         "gangHref": reverse("n26-gang", args=[gang.pk]),
-        "figures": figures_data(gang, summarise_roster(roster(gang))),
         "credits": None if gang.credits_unlimited else gang.credits,
         "rating": gang.rating,
         "href": reverse("n26-alliances", args=[gang.pk]),

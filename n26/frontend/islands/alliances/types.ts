@@ -1,4 +1,4 @@
-import type { GangFiguresData, HireGroup, ModelPreviewProps } from "../../ui";
+import type { HireGroup, ModelPreviewProps } from "../../ui";
 import type { Rule } from "../../alliances/Rules";
 
 export type Fighter = {
@@ -32,7 +32,6 @@ export type Agreement = {
 export type AllianceProps = {
     gangName: string;
     gangHref: string;
-    figures: GangFiguresData;
     credits: number | null;
     rating: number;
     href: string;

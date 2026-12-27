@@ -72,6 +72,19 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
+test("puts Back beside the injury submission and clears the unsaved roll", async () => {
+    render(<Injury {...props} />);
+    await choose("3");
+    expect(screen.queryByRole("link", { name: "Gang sheet" })).toBeNull();
+    expect(button("Record injury").parentElement).toBe(
+        button("Back").parentElement,
+    );
+    await click("Back");
+    expect(navigate).toHaveBeenCalledWith(props.allianceHref);
+    expect(sessionStorage.length).toBe(0);
+    expect(requests).toHaveLength(0);
+});
+
 test("keeps the generated injury through reload and resolves a last replacement before saving", async () => {
     const view = render(<Injury {...props} />);
     await click("Roll in Gyrinx");

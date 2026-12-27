@@ -1937,6 +1937,7 @@ export {
 } from "./campaignNavigation";
 
 type WorkflowContentsProps = {
+    fullWidth?: boolean;
     title: ReactNode;
     mark?: ReactNode;
     lead?: ReactNode;
@@ -1950,6 +1951,7 @@ type WorkflowContentsProps = {
     headingRef?: Ref<HTMLHeadingElement>;
 };
 function WorkflowContents({
+    fullWidth,
     title,
     mark,
     lead,
@@ -1982,7 +1984,13 @@ function WorkflowContents({
                 headingRef={headingRef}
             />
             {progress ? (
-                <div className={recipe.flowLayout.root}>
+                <div
+                    className={
+                        fullWidth
+                            ? recipe.flowLayout.wideRoot
+                            : recipe.flowLayout.root
+                    }
+                >
                     <div className={recipe.flowLayout.columns}>
                         {progress}
                         <div className={recipe.flowLayout.body}>{body}</div>
@@ -2023,10 +2031,7 @@ export function ModelHeader({
     );
 }
 
-export function WorkflowLayout({
-    fullWidth,
-    ...props
-}: WorkflowContentsProps & { fullWidth?: boolean }) {
+export function WorkflowLayout({ fullWidth, ...props }: WorkflowContentsProps) {
     return (
         <div
             data-busy="off"
@@ -2036,7 +2041,7 @@ export function WorkflowLayout({
                     : cotton.workflowPage.root
             }
         >
-            <WorkflowContents {...props} />
+            <WorkflowContents fullWidth={fullWidth} {...props} />
         </div>
     );
 }
@@ -2053,6 +2058,7 @@ export function PageFrame({
     );
 }
 export function WorkflowPage({
+    fullWidth,
     title,
     mark,
     lead,
@@ -2071,13 +2077,14 @@ export function WorkflowPage({
             {...form}
             data-busy="off"
             className={
-                progress
+                progress || fullWidth
                     ? cotton.workflowPage.wideRoot
                     : cotton.workflowPage.root
             }
         >
             <WorkflowContents
                 {...{
+                    fullWidth,
                     title,
                     mark,
                     lead,

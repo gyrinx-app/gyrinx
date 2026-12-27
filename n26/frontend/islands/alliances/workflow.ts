@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { fieldErrors } from "../../http/command";
 import { isModelPreview } from "../../ui";
 import type {
@@ -119,9 +119,12 @@ function restore(props: AllianceProps, ally: Ally): Draft {
 }
 
 export function useDraft(props: AllianceProps, ally: Ally) {
-    const [draft, setDraft] = useState(() => restore(props, ally));
+    const key = draftKey(props, ally);
+    const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+    const saved = useMemo(() => restore(props, ally), [props, ally]);
+    const draft = drafts[key] ?? saved;
     function update(next: Draft | null) {
-        setDraft(next ?? emptyDraft(ally));
+        setDrafts((all) => ({ ...all, [key]: next ?? emptyDraft(ally) }));
         try {
             if (next)
                 sessionStorage.setItem(
@@ -171,6 +174,7 @@ function isReview(value: unknown, count: number): value is Review {
 }
 
 type ResponseState = {
+    ally: string;
     address: string;
     attempt: number;
     review?: Review;
@@ -210,7 +214,12 @@ export function useReview(
                 const result: unknown = await response.json();
                 if (signal.aborted) return;
                 if (response.ok && isReview(result, count)) {
-                    setRead({ address, attempt, review: result });
+                    setRead({
+                        ally: ally.key,
+                        address,
+                        attempt,
+                        review: result,
+                    });
                     return;
                 }
                 if (!response.ok && object(result)) {
@@ -218,7 +227,7 @@ export function useReview(
                         ? Object.values(result.errors).flat().join(" ")
                         : result.error;
                     if (typeof error === "string" && error) {
-                        setRead({ address, attempt, error });
+                        setRead({ ally: ally.key, address, attempt, error });
                         return;
                     }
                 }
@@ -226,6 +235,7 @@ export function useReview(
             } catch {
                 if (!signal.aborted)
                     setRead({
+                        ally: ally.key,
                         address,
                         attempt,
                         error: "The alliance could not be loaded. Check your connection and try again.",
@@ -234,13 +244,13 @@ export function useReview(
         }
         void load();
         return () => controller.abort();
-    }, [address, attempt, count]);
+    }, [address, ally.key, attempt, count]);
     const current = read?.address === address && read.attempt === attempt;
     return {
         loading: enabled && !current,
         error: current ? read.error : undefined,
         // Keep the last preview visible. Only a matching revision may be submitted.
-        review: read?.review,
+        review: read?.ally === ally.key ? read.review : undefined,
         retry: () => setAttempt((value) => value + 1),
     };
 }

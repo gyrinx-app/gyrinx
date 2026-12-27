@@ -940,7 +940,12 @@ def workflow_page_recipe():
         "root": class_name(form[0]),
         "wideRoot": _without(class_name(form[0]), "max-w-3xl"),
         "footer": class_name(form[-2]),
-        "flowLayout": {"root": flow_root, "columns": flow_columns, "body": flow_body},
+        "flowLayout": {
+            "root": flow_root,
+            "wideRoot": _without(flow_root, "max-w-5xl"),
+            "columns": flow_columns,
+            "body": flow_body,
+        },
         "header": header,
         "section": section,
         "breadcrumb": {

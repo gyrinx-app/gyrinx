@@ -61,6 +61,7 @@ def test_forming_and_adding_a_delegation(client, watch, endpoint_result, now):
     page = _page(client, watch)
     assert entry["href"] == page["href"]
     assert page["mode"] == "offer"
+    assert "figures" not in page
     assert page["credits"] == 500
     (ally,) = page["allies"]
     assert ally["strong"]

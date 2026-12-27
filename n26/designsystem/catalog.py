@@ -2099,7 +2099,7 @@ def _by_slug() -> dict[str, Component]:
                 template="n26/form_page.html",
                 react_adapters=("WorkflowPage", "WorkflowLayout"),
                 react_alternatives=("CommandFormPage",),
-                react_note="Use CommandFormPage for a save with errors and retry. Use WorkflowPage for a custom footer or WorkflowLayout for a page without a form.",
+                react_note="Use CommandFormPage for a save with errors and retry. Use WorkflowPage for a custom footer or WorkflowLayout for a page without a form. Set fullWidth for a wide workspace with profiles or tables alongside progress.",
                 summary=(
                     "The wrapper for a form screen: heading, non-field errors, "
                     "fields and footer."

@@ -6,13 +6,18 @@ export type Stage =
     "offer" | "manage" | "form" | `fighter-${number}` | "review" | "break";
 
 export function stepsFor(ally: Ally, forming: boolean) {
-    const steps: Array<{ step: Stage; label: string }> = [];
-    if (forming) steps.push({ step: "form", label: "Alliance terms" });
+    const steps: Array<{ step: Stage; label: string; fighterIndex?: number }> =
+        [];
+    if (forming) {
+        steps.push({ step: "offer", label: "Choose alliance" });
+        steps.push({ step: "form", label: "Alliance terms" });
+    }
     if (ally.fighters.length) {
         ally.fighters.forEach((fighter, index) =>
             steps.push({
                 step: `fighter-${index + 1}`,
                 label: fighterName(fighter, ally.fighters),
+                fighterIndex: index,
             }),
         );
         steps.push({ step: "review", label: "Review fighters" });
