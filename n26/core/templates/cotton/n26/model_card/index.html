@@ -13,6 +13,7 @@ An empty href draws nothing. A print sheet or hire preview that passes none cann
 card.base_rating_href offers a pencil beside the total rating on the owner's Edit page.
 card.rename_href lets the name pencil fetch a dialog on the owner's Edit page.
 status_hx needs the host in n26/includes/status_dialogs.html.
+The roster grid shares the header row and the block below it. Keep the action bar inside that block so a card with no action leaves no empty track.
 {% endcomment %}
 
 {% load model_card_panels react richtext theme %}
@@ -132,6 +133,7 @@ status_hx needs the host in n26/includes/status_dialogs.html.
         </div>
     </div>
 
+    <div class="n26-model-card-below">
     {% if mode == 'gang' and card.action_names %}
         <a href="{% url 'n26-edit-fighter' card.id %}#actions"
            class="flex items-center gap-2 border-b border-box-border bg-blue-50 px-2 py-2 text-sm text-ink-900 hover:bg-blue-100/70 focus-visible:outline-2 focus-visible:outline-offset-2 dark:bg-blue-950/20 dark:text-ink-100 dark:hover:bg-blue-950/35"
@@ -223,4 +225,5 @@ status_hx needs the host in n26/includes/status_dialogs.html.
     {% else %}
         <c-n26.model-card.body :card="card" mode="{{ mode }}" :htmx="htmx" />
     {% endif %}
+    </div>
 </c-ui.card>

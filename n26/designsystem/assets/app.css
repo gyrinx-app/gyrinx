@@ -1721,8 +1721,8 @@ dialog:modal {
     }
 
     @supports (grid-template-rows: subgrid) {
-        /* The empty action track must collapse to zero, so the gutter goes
-           between complete cards instead of between their shared tracks. */
+        /* Shared rows are the heading and the body. An action bar lives in
+           the body, so a card with no action does not keep an empty track. */
         .n26-roster-grid {
             @apply -mb-4 gap-y-0;
         }
@@ -1731,18 +1731,14 @@ dialog:modal {
             @apply mb-4;
         }
 
-        /* Give each pair a shared heading, available-action row and card body.
+        /* Give each pair a shared heading and card body.
            A name can wrap without shifting its stats out of line with its neighbour. */
-        .n26-roster-grid
-            > :has(
-                > :is(.n26-model-card-panel-tabs, .n26-model-card-fallback)
-            ) {
-            @apply row-span-3 grid grid-cols-1 grid-rows-subgrid gap-y-0;
+        .n26-roster-grid > :has(> .n26-model-card-below) {
+            @apply row-span-2 grid grid-cols-1 grid-rows-subgrid gap-y-0;
         }
 
-        .n26-roster-grid
-            :is(.n26-model-card-panel-tabs, .n26-model-card-fallback) {
-            @apply row-start-3;
+        .n26-roster-grid > * > .n26-model-card-below {
+            @apply row-start-2;
         }
 
         .n26-roster-grid > [id^="model-"] > :first-child > div,
