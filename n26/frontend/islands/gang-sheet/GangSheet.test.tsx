@@ -505,6 +505,10 @@ it("disables Show groups for a reader with one ungrouped card", async () => {
     await user.click(toggle);
     expect(toggle.isConnected).toBe(true);
     expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("menuitemradio", { name: "Grid" })).toBeTruthy();
+    expect(
+        screen.getByRole("menuitemradio", { name: "Standard" }),
+    ).toBeTruthy();
     expect(request).not.toHaveBeenCalled();
 });
 
@@ -708,15 +712,19 @@ it("groups cards by profile name across subtypes and waits for Save", async () =
     ]);
 });
 
-it("uses the single-card layout for the only visible model in a group", () => {
+it("keeps roster layout and card width options when only one card is visible", async () => {
+    const user = userEvent.setup();
     const initial = oneCardGroup();
     initial.layout!.masked = ["vex"];
     render(<GangSheet initial={initial} />);
+    await user.click(button("Roster view"));
+    expect(screen.getByRole("menuitemradio", { name: "Grid" })).toBeTruthy();
+    await user.click(screen.getByRole("menuitemradio", { name: "Large" }));
     expect(
-        screen
-            .getByRole("region", { name: "Roster" })
-            .hasAttribute("data-single-card"),
-    ).toBe(true);
+        document
+            .querySelector(".n26-sheet-layout")
+            ?.getAttribute("data-card-width"),
+    ).toBe("large");
 });
 
 it("moves checked panels with shared arrows without touching the fighter selection", async () => {

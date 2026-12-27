@@ -1715,7 +1715,9 @@ dialog:modal {
 /* Keep models adjacent, in reading order. The management column never
    determines the height of a model, even with a full stash. */
 @container sheet (width >= 44rem) {
+    /* One card keeps the same tracks a second standard card would occupy. */
     .n26-roster-grid:has(> :nth-child(2)),
+    .n26-roster-grid:has(> .n26-model-card),
     .n26-sheet-management {
         @apply grid-cols-2;
     }
@@ -1759,15 +1761,15 @@ dialog:modal {
 }
 
 @container sheet (width >= 38rem) {
-    [data-card-width="small"] .n26-roster-grid:has(> :nth-child(2)) {
+    [data-card-width="small"] .n26-roster-grid:has(> .n26-model-card) {
         grid-template-columns: repeat(
-            auto-fit,
+            auto-fill,
             minmax(min(100%, 17.5rem), 1fr)
         );
     }
 
-    [data-card-width="large"] .n26-roster-grid:has(> :nth-child(2)) {
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+    [data-card-width="large"] .n26-roster-grid:has(> .n26-model-card) {
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr));
     }
 }
 
@@ -1824,11 +1826,6 @@ dialog:modal {
 
     .n26-sheet-layout {
         grid-template-columns: minmax(0, 1fr) max(19.5rem, 28%);
-    }
-
-    .n26-sheet-layout:has(#roster > [id^="model-"]:only-child),
-    .n26-sheet-layout:has(#roster[data-single-card]) {
-        @apply grid-cols-2;
     }
 
     .n26-sheet-management {
