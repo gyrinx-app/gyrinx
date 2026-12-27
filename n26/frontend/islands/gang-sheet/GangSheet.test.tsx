@@ -725,6 +725,13 @@ it("keeps roster layout and card width options when only one card is visible", a
             .querySelector(".n26-sheet-layout")
             ?.getAttribute("data-card-width"),
     ).toBe("large");
+    await user.click(button("Roster view"));
+    await user.click(screen.getByRole("menuitemradio", { name: "Small" }));
+    expect(
+        document
+            .querySelector(".n26-sheet-layout")
+            ?.getAttribute("data-card-width"),
+    ).toBe("small");
 });
 
 it("moves checked panels with shared arrows without touching the fighter selection", async () => {

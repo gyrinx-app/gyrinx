@@ -1715,7 +1715,7 @@ dialog:modal {
 /* Keep models adjacent, in reading order. The management column never
    determines the height of a model, even with a full stash. */
 @container sheet (width >= 44rem) {
-    /* One card keeps the same tracks a second standard card would occupy. */
+    /* One card keeps the same tracks a second card of the chosen width would occupy. */
     .n26-roster-grid:has(> :nth-child(2)),
     .n26-roster-grid:has(> .n26-model-card),
     .n26-sheet-management {
