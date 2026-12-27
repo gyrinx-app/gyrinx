@@ -130,6 +130,16 @@ describe("Independent listing filters", () => {
         }
     });
 
+    it("matches the Type filter to the Search button size", async () => {
+        await listings();
+        const search = screen.getAllByRole("button", { name: "Search" })[0];
+        const type = screen.getByRole("button", { name: "Type" });
+        expect(search.className).toContain("py-2");
+        expect(search.className).toContain("px-4");
+        expect(type.className).toContain("py-2");
+        expect(type.className).toContain("px-4");
+    });
+
     it("submits the live query to the existing search URL with Enter", async () => {
         const user = await listings();
         const field = screen.getByRole("searchbox", { name: "Search gangs" });

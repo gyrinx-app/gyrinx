@@ -83,6 +83,7 @@ export function RecordTableControls({
                             label="Type"
                             applyLabel="Filter this page"
                             options={typeOptions}
+                            size="md"
                             onApply={(values) => {
                                 setTypes(values);
                                 onFilter({ query, types: values });

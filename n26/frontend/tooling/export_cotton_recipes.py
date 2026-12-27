@@ -1519,6 +1519,10 @@ def filter_menu_recipe():
             '<c-ui.button size="xs" variant="default">Filter</c-ui.button>',
             "button",
         )[0],
+        "triggerMd": classes(
+            '<c-ui.button size="md" variant="default">Filter</c-ui.button>',
+            "button",
+        )[0],
     }
 
 
