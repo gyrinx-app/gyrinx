@@ -1,5 +1,3 @@
-"""Arrange the gang sheet after game rules have determined the roster."""
-
 import json
 
 from django.urls import reverse
@@ -26,7 +24,6 @@ from n26.core.status import Status
 
 
 def anchors(owners):
-    """A purchase travels with its owner, including through chained purchases."""
     roots = {}
     for key in owners:
         current = key
@@ -58,7 +55,6 @@ PANELS = ["stash", "actions", "campaign"]
 
 
 def current_layout(saved, default, dead):
-    """Retire missing IDs and keep arrivals ahead of the bottom pins."""
     available = set(default)
     order = [key for key in saved.get("order", []) if key in available]
     existing = set(order)
@@ -88,7 +84,6 @@ def current_layout(saved, default, dead):
 
 
 def group_settings(groups):
-    """Ignore card order, pins and visibility when comparing group definitions."""
     return {
         frozenset(group["ids"]): (group["name"], group["colour"], group["outline"])
         for group in groups
@@ -265,8 +260,6 @@ def save_layout(gang, actor, data):
                 op.record_model_choice_receipt(
                     review.key, receipt, {"outcome": "saved"}
                 )
-            # Compare only surviving cards so an unrelated save after a
-            # departure does not reset a reader's choice to hide groups.
             default = list(dict.fromkeys(roots.values()))
             previous = current_layout(gang.card_layout, default, dead)
             if layout["order"]:

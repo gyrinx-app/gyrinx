@@ -1,11 +1,3 @@
-"""Computed choice commands shared by native forms and React.
-
-A request key identifies one deliberate pick, removal or roll. Its receipt is
-read under current ownership before mutable choices are resolved. A vanished
-choice consumes the key with a terminal refusal, preventing a delayed request
-from applying after its carrier or ownership period returns.
-"""
-
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from typing import NotRequired, TypedDict
@@ -26,8 +18,6 @@ FORMAT = "computed-choice-v1"
 
 
 class _ChoiceReceipt(TypedDict):
-    """The receipt ``change`` stores and reads back from ``ModelChoiceReceipt.result``."""
-
     format: str
     outcome: str
     message: str
@@ -82,7 +72,6 @@ class ChoiceResult:
 
 
 def write_pick(op, gang, actor, slot_key, wanted, *, dropped="", roll=""):
-    """Validate against the current offer under the caller's choice locks."""
     from n26.core.action_records import require_slot_access
     from n26.core.render import NONE_KEY, build_choice_offer
 
@@ -176,7 +165,6 @@ def destination(gang, actor, op, slot_key, found, offer, *, here, back):
 
 
 def _legacy_picker_replay(previous, payload, gang, slot_key, data):
-    """Recall old bodies across the two entry contexts of the same owned picker."""
     from urllib.parse import parse_qsl, urlsplit
 
     if "__choice_command" in data or not isinstance(previous, dict):
@@ -215,7 +203,6 @@ def _legacy_picker_replay(previous, payload, gang, slot_key, data):
 
 
 def _current_owner(form, actor, gang):
-    # Older pages and other callers of the shared command omit the display scope.
     if (
         "__choice_scope" in form.data
         and form.data["__choice_scope"] != f"{actor.pk}:{gang.pk}"
@@ -226,7 +213,6 @@ def _current_owner(form, actor, gang):
 
 
 def label_revision(found):
-    """Identify the carrier and its current picks, even if a gang chose the same value again."""
     from hashlib import sha256
 
     facts = [
@@ -243,7 +229,6 @@ def territory_key(actor, gang, holding):
 
 
 def _on_territory(found, actor, gang, territory):
-    """A pick can grant a nested choice addressed by its assignment."""
     from n26.core.effects import asset_origins
     from n26.core.models import CampaignAsset
 
@@ -272,11 +257,6 @@ def change(
     dismissal=None,
     territory=None,
 ):
-    """Apply one actor-bound command, retaining its canonical result atomically.
-
-    The adapters validate here and back as local navigation. Neither credentials
-    nor browser display labels are part of the retained business input.
-    """
     from n26.core.models import DismissedOffer, ModelChoiceReceipt
 
     form = ChoiceForm(data)
@@ -360,7 +340,6 @@ def change(
                 except Http404:
                     found = None
                 if dismissal is not None:
-                    # A stale tab cannot restore a later dismissal of this slot.
                     current = (
                         DismissedOffer.objects.filter(gang=gang, slot_key=slot_key)
                         .values_list("pk", flat=True)
@@ -406,7 +385,6 @@ def change(
                         "facts": {},
                     }
                 elif found is None:
-                    # intent is restore. The slot is already gone, so the label is generic.
                     DismissedOffer.objects.filter(gang=gang, slot_key=slot_key).delete()
                     label = "the choice"
                     stored = {
@@ -571,9 +549,7 @@ def change(
             result.message = stored["message"]
             result.next_url = stored["next_url"]
             result.facts = stored["facts"]
-            if result.replayed and result.next_url.startswith(
-                previous.payload["here"]  # ty: ignore[missing-union-attribute]  # replayed is set only when previous is a receipt
-            ):
+            if result.replayed and result.next_url.startswith(previous.payload["here"]):  # ty: ignore[missing-union-attribute]
                 try:
                     find_slot(gang, slot_key)
                 except Http404:
@@ -607,7 +583,6 @@ class ArrivalRead:
 
 
 def prepare_arrivals(gang, actor, keys, back):
-    """Resolve URL-selected questions once and group their authored screens."""
     from n26.core.arrivals import interstitials_on, next_url
     from n26.core.render import (
         ArrivalBlock,
@@ -742,7 +717,6 @@ def _arrival_revisions(raw):
 
 
 def change_arrivals(gang, actor, keys, data, *, back):
-    """Settle selected arrival questions atomically through the picker writer."""
     import json
 
     from n26.core.arrivals import next_url
@@ -781,7 +755,6 @@ def change_arrivals(gang, actor, keys, data, *, back):
             form.add_error("asks", "These choices could not be read. Reload the page.")
             return result
         keys = list(dict.fromkeys(values["asks"]))
-    # Cached forms can omit the guard. Never treat an unreadable guard as absent.
     revisions = None
     if "__choice_revision" in data:
         revisions = _arrival_revisions(data["__choice_revision"])
@@ -943,11 +916,6 @@ def change_arrivals(gang, actor, keys, data, *, back):
 
 @contextmanager
 def choice_operation(gang, keys, *, actor=None):
-    """Lock holding campaigns in stable order before the gang operation.
-
-    Ordinary assignment choices require only the gang lock. Resolve choices again
-    inside these locks before writing.
-    """
     from n26.core.campaigns import campaign_operation
     from n26.core.models import CampaignAsset
     from n26.core.models.dismissed_offer import HOLDING_SLOT_HOST
@@ -978,17 +946,13 @@ def choice_operation(gang, keys, *, actor=None):
 
 @dataclass(frozen=True)
 class _Found:
-    """A resolved computed choice, its computation, carrier and optional target model."""
-
     slot: object
     computed: object
     anchor: object
-    #: The model whose card displays the choice; None for a gang choice.
     miniature: object = None
 
 
 def find_slot(gang, key):
-    """Recompute the addressed card and resolve the current choice, otherwise return 404."""
     from n26.core.card import (
         build_card,
         build_gang_card,
@@ -1017,7 +981,6 @@ def find_slot(gang, key):
                 membership__archived=False,
             )
         except ValidationError:
-            # Convert malformed model identifiers into missing-choice responses.
             raise Http404("No such fighter") from None
         card = build_card(miniature)
 
@@ -1050,11 +1013,6 @@ def find_slot(gang, key):
 
 
 def find_slots(gang, keys):
-    """Resolve many choice addresses through one gang-card derivation.
-
-    Return a key-to-Found mapping, omitting malformed, missing and vanished choices.
-    Canonicalise model identifiers for lookup without rewriting the requested keys.
-    """
     from n26.core.card import build_gang_card, build_modifier_index, carriers
     from n26.core.effects import compute, compute_gang
     from n26.core.models import Miniature
@@ -1069,11 +1027,8 @@ def find_slots(gang, keys):
             continue
         if where not in (GANG_SLOT_HOST, HOLDING_SLOT_HOST):
             try:
-                # Canonicalise model ULIDs for dictionary lookup because the field also accepts UUID spelling.
-                # Match carrier and offer identifiers exactly, preserving the original URL key.
                 where = str(Miniature._meta.pk.to_python(where))
             except ValidationError:
-                # Convert malformed model identifiers into missing-choice responses.
                 continue
         wanted.setdefault(where, {})[(anchor_pk, offer_pk)] = key
     if not wanted:
@@ -1128,12 +1083,10 @@ def find_slots(gang, keys):
 
 
 def _settled(found):
-    """Read stored picks from the computed choice's scoped and adopted picks."""
     return [pick for pick in found.slot.picks if pick.assignment is not None]
 
 
 def _pick_of(found, wanted):
-    """Find a stored settled pick matching an option identity, or return None."""
     from n26.core.render import option_key
 
     return next(
@@ -1143,29 +1096,22 @@ def _pick_of(found, wanted):
 
 
 def _roll_table(found):
-    """Build roll controls for a non-full choice with an authored die."""
     from n26.core.render import RollTable
     from n26.library.models import Dice
 
     slot = found.slot.slot
     if slot is None or not slot.picklist.dice or found.slot.is_full:
-        # Full choices cannot accept another roll until a pick is removed.
         return None
     dice = Dice(slot.picklist.dice)
     rolls = Dice.rolls(dice)
     return RollTable(
-        dice_label=dice.label,  # ty: ignore[invalid-argument-type]  # TextChoices.label is str | gettext Promise; these dice labels are plain strings
+        dice_label=dice.label,  # ty: ignore[invalid-argument-type]
         lowest=rolls[0],
         highest=rolls[-1],
     )
 
 
 def _roll_at(key, gang, found, select_related=()):
-    """Resolve a roll scoped to this gang, choice, model and revision context.
-
-    Holding ownership and status-follow-up revisions prevent reuse after their
-    context changes. Invalid or unrelated identifiers return 404.
-    """
     from n26.core.models import LedgerEvent
 
     if not key or found.slot.slot is None:
@@ -1193,12 +1139,6 @@ def _roll_at(key, gang, found, select_related=()):
 
 
 def _roll_result(event, found, offer, *, include_staged=False):
-    """Describe a recorded roll and identify the visible picklist results it reaches.
-
-    Apply archive and staged visibility through picklist_lines. An archived pick
-    releases its roll for reuse. Prefer the recorded die, falling back to the
-    current table for unknown stored values.
-    """
     from django.db.models import F
 
     from n26.core.browse import picklist_lines
@@ -1207,7 +1147,6 @@ def _roll_result(event, found, offer, *, include_staged=False):
     from n26.library.models import Dice, RollSelects
 
     picklist = found.slot.slot.picklist
-    # Read visible results in the same roll order as the displayed picklist.
     members = picklist_lines(picklist, include_staged=include_staged).order_by(
         F("roll_low").asc(nulls_last=True), "position", "pickable__name"
     )
@@ -1216,9 +1155,7 @@ def _roll_result(event, found, offer, *, include_staged=False):
     named = {
         option.key: option.name for group in offer.groups for option in group.options
     }
-    # Only live picks consume a roll; removing a pick releases it.
     spent = event.picks.filter(archived=False).select_related("pickable").first()
-    # Prefer the recorded die, falling back to the current table for unknown values.
     dice = Dice(picklist.dice)
     try:
         dice = Dice(event.dice) if event.dice else dice
@@ -1227,7 +1164,7 @@ def _roll_result(event, found, offer, *, include_staged=False):
     result = RollResult(
         key=str(event.pk),
         total=event.roll,
-        dice_label=dice.label,  # ty: ignore[invalid-argument-type]  # TextChoices.label is str | gettext Promise; these dice labels are plain strings
+        dice_label=dice.label,  # ty: ignore[invalid-argument-type]
         faces=Dice.faces(dice, event.roll),
         landed=tuple(named.get(option_key(m.pickable), m.label) for m in landed),
         entered=event.note in (ROLL_ENTERED, ROLL_ENTERED_BEFORE),
@@ -1238,7 +1175,6 @@ def _roll_result(event, found, offer, *, include_staged=False):
 
 
 def _host(found):
-    """Identify the target model for choices broadcast from gang-held assignments."""
     if (
         found.miniature is not None
         and found.slot.anchor is not None
@@ -1271,11 +1207,10 @@ def _campaign_label_or_404(gang, found, *, active_only=False):
 
 
 class NotOnTheList(Exception):
-    """A stale or invalid submitted option requiring the current picker to be redisplayed."""
+    pass
 
 
 def pick_message(picked, offer, dropped):
-    """Describe choice, addition or removal using the offer's single- or multi-pick terms."""
     if picked is None:
         return f"Chose none — {offer.label}."
     if dropped:

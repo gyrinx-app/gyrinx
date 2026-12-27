@@ -1,33 +1,13 @@
-"""Capture player-visible gang facts for conversion equivalence checks.
-
-Build on ``render_gang`` and compare plain primitives with equality.
-Include names, values, choices and selections. Preserve meaningful order,
-such as statline columns, and sort unordered groups such as rules.
-
-Omit action URLs and control targets. Preserve reader-visible ownership
-lines and brought marks. Retain model keys so differences identify the
-affected fighter.
-"""
-
 from n26.core.render import group_campaign_assets, render_gang
 
 
 def _each(lines):
-    """Every assignment a run of lines stands for.
-
-    A card draws several of one thing as one line with a count; the
-    capture writes that line once per assignment, so a gang holding two
-    of a thing never compares equal to a gang holding one, and a
-    conversion that lost the second is a difference rather than a
-    silence.
-    """
     for line in lines:
         for _ in range(line.count):
             yield line
 
 
 def _line_label(line):
-    """Append the rendered brought mark to the captured line name."""
     return str(line.name) + line.brought_mark
 
 
@@ -36,15 +16,12 @@ def _names(lines):
 
 
 def _assets(lines):
-    """What the campaign gave, each with the label it is drawn under and
-    the income printed beside it."""
     return sorted(
         (str(line.type_label), str(line.name), str(line.income)) for line in lines
     )
 
 
 def _asset_groups(block):
-    """Display groups with canonical type and name order for comparison."""
     lines = [*block.lines, *block.holdings]
     names = {}
     for line in lines:
@@ -65,12 +42,10 @@ def _asset_groups(block):
 
 
 def _rated(lines):
-    """Lines whose printed figure matters as much as their name."""
     return sorted((_line_label(line), line.rating) for line in _each(lines))
 
 
 def _item_choices(lines):
-    """Every question filed beneath its exact carried item."""
     return sorted(
         (_line_label(line), tuple(_choices(line.choices)))
         for line in _each(lines)
@@ -79,7 +54,6 @@ def _item_choices(lines):
 
 
 def _choices(lines):
-    """Each question as (what the card calls it, what settled it)."""
     return sorted((line.kind_label, line.chosen or "") for line in lines)
 
 
@@ -118,7 +92,6 @@ def _model_state(card):
         "rating": card.rating,
         "profile": card.profile_name,
         "type_line": card.type_line,
-        # Capture pet ownership so a changed or missing cause alters the comparison.
         "owner": card.owner_line,
         "statline": _statline(card.statline),
         "subtypes": _names(card.subtypes),
@@ -128,9 +101,6 @@ def _model_state(card):
         "rules": _names(card.rules),
         "equipment": _rated(card.equipment),
         "equipment_choices": _item_choices(card.equipment),
-        # Preserve category headings and their order. Names are unique only
-        # within sections, so a dictionary keyed by heading would merge distinct
-        # categories and hide movements between them.
         "gear_groups": [
             (group.name, _rated(group.lines)) for group in card.gear_groups
         ],
@@ -140,8 +110,6 @@ def _model_state(card):
             if _item_choices(group.lines)
         ],
         "collections": _names(card.collections),
-        # The card's own rows; a question a weapon carries is captured with
-        # the weapon, where the page draws it.
         "choices": _choices(card.row_questions),
         "remarks": _remarks(card.remarks),
         "xp": card.xp,
@@ -150,8 +118,6 @@ def _model_state(card):
 
 
 def gang_state(gang):
-    """One gang's pages, as comparable data. Models are keyed by their
-    stored ids, so a diff names the fighter rather than an index."""
     sheet = render_gang(gang)
     return {
         "name": sheet.name,
@@ -165,15 +131,11 @@ def gang_state(gang):
         "counters": sorted(
             (str(counter.name), str(counter.value)) for counter in sheet.counters
         ),
-        # Capture campaign-provided content separately to detect broken carriers
-        # and grants.
         "campaign": (
             {
                 "name": sheet.campaign.name,
                 "choices": _choices(sheet.campaign.choices),
                 "lines": _assets(sheet.campaign.lines),
-                # Grouped display and individual income facts are both kept:
-                # presentation changes must not conceal a lost copy or boon.
                 "assets": _asset_groups(sheet.campaign),
                 "counters": sorted(
                     (str(counter.name), str(counter.value))
@@ -192,12 +154,6 @@ def gang_state(gang):
 
 
 def differences(before, after, at=""):
-    """Every place two captures disagree, as readable paths.
-
-    Empty means the pages say the same things. Listed rather than a bare
-    boolean so a refusing conversion can say exactly what it would have
-    changed.
-    """
     if isinstance(before, dict) and isinstance(after, dict):
         found = []
         for key in sorted(set(before) | set(after)):

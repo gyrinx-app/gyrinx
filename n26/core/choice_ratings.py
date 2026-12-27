@@ -1,6 +1,3 @@
-"""Resolve a new slot rating or retain the setting of an applied action."""
-
-
 def rating_for_pick(slot, pickable, *, record=None):
     if record is None:
         return slot.rating_for_pick(pickable)

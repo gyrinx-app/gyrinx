@@ -1,26 +1,3 @@
-"""Write campaign changes and their append-only campaign events.
-
-Gang changes belong to gang ledgers through ``n26.core.operations``.
-Campaign-only changes are recorded here. The campaign history combines
-both sources without duplicating the events.
-
-Each operation locks and reloads the campaign before deciding changes.
-Campaign metadata moves no credits and needs no settlement step.
-
-Use it as a context manager::
-
-    with campaign_operation(campaign, actor=arbitrator) as act:
-        act.rename("Dust Falls II")
-        act.set_budget(1200)
-
-Founding accepts an unsaved campaign and creates its pack and additions
-type before saving the campaign::
-
-    campaign = Campaign(name="Dust Falls", owner=arbitrator)
-    with campaign_operation(campaign, actor=arbitrator) as act:
-        act.found(territory_campaign)
-"""
-
 from contextlib import contextmanager
 from dataclasses import dataclass
 from uuid import UUID, uuid4
@@ -30,16 +7,11 @@ from django.utils import timezone
 
 from n26.core.models import Campaign, CampaignAsset, CampaignEvent, LedgerEvent
 
-#: What the log stores for a budget that is not set. The reader matches on it
-#: to say "no ceiling" in words, so the two must be the same string.
 NO_CEILING = "unlimited"
 
 
-#: Left as it is: what ``edit_battle`` takes for a stake it is not given.
 KEEP = object()
 
-#: Structured prefix for counter values recorded at archival. Distinguish
-#: these from player-authored reasons before displaying the previous value.
 ARCHIVED_COUNTER_NOTE_PREFIX = "archived-counter:v1:"
 
 
@@ -48,18 +20,13 @@ def _now():
 
 
 def budget_word(credits):
-    """A gang budget as the log stores it: a figure, or no ceiling at all."""
     return NO_CEILING if credits is None else str(credits)
 
 
 class CampaignOperation:
-    """Write one campaign's changes and corresponding log entries."""
-
     def __init__(self, campaign, actor=None):
         self.campaign = campaign
         self.actor = actor
-        #: Every event this operation writes carries the same mark, so what
-        #: was written together stays recognisable as one submit.
         self.batch = uuid4()
 
     def event(
@@ -72,7 +39,6 @@ class CampaignOperation:
         *,
         command_digest=None,
     ):
-        """Append to the log. Nothing already written is ever altered."""
         return CampaignEvent.objects.create(
             campaign=self.campaign,
             kind=kind,
@@ -86,16 +52,9 @@ class CampaignOperation:
         )
 
     def created(self):
-        """Record that the campaign was set up. Its first line."""
         return self.event(CampaignEvent.Kind.CREATED)
 
     def found(self, campaign_type):
-        """Create the campaign with its shared type, owned pack and additions type.
-
-        Name the pack and additions after the campaign. Key the pack slug by
-        campaign ID so duplicate names cannot collide. Record the founding type
-        in the first event. Member gangs receive the two types when they join.
-        """
         from n26.library.authoring import create_campaign_type, create_pack
 
         campaign = self.campaign
@@ -115,7 +74,6 @@ class CampaignOperation:
         return campaign
 
     def rename(self, name):
-        """Rename the campaign and record its old and new names."""
         campaign = self.campaign
         was = campaign.name
         if was == name:
@@ -126,7 +84,6 @@ class CampaignOperation:
         return campaign
 
     def set_status(self, status):
-        """Change the campaign's status without changing its gangs or credits."""
         from n26.core.operations import Refusal
 
         if status not in Campaign.Status.values:
@@ -152,7 +109,6 @@ class CampaignOperation:
         return campaign
 
     def set_gang_grouping(self, grouping, colours):
-        """Set the campaign's default label grouping and its group colours."""
         from n26.core.campaign_table import label_options
         from n26.core.colours import GANG_COLOURS
         from n26.core.operations import Refusal
@@ -184,10 +140,6 @@ class CampaignOperation:
         return self.campaign
 
     def set_budget(self, credits):
-        """Set the starting credit budget for future gangs founded in this campaign.
-
-        ``credits=None`` means unlimited. Existing gangs and their balances are unchanged.
-        """
         campaign = self.campaign
         was = campaign.budget
         if was == credits:
@@ -201,10 +153,6 @@ class CampaignOperation:
         return campaign
 
     def edit_summary(self, summary):
-        """Save the campaign summary and journal the change without copying its prose.
-
-        An unchanged value produces neither a save nor an event.
-        """
         campaign = self.campaign
         if campaign.summary == summary:
             return campaign
@@ -214,7 +162,6 @@ class CampaignOperation:
         return campaign
 
     def set_starting_from_pool(self, enabled):
-        """Choose where future starting territories come from; leave completed ones alone."""
         campaign = self.campaign
         if campaign.starting_from_pool == enabled:
             return campaign
@@ -227,11 +174,6 @@ class CampaignOperation:
         return campaign
 
     def invite(self, user, message="", *, command_digest=None):
-        """Invite a person, retaining one invitation record per campaign and person.
-
-        Reinvite declined players through that record; accepted invitations remain
-        unchanged. Record the event independently of delivering the notification.
-        """
         from n26.core.models import CampaignParticipant
         from n26.core.operations import Refusal
         from n26.notifications import deliver
@@ -282,10 +224,6 @@ class CampaignOperation:
         return player
 
     def answer_invitation(self, user, accepted, *, command_digest=None):
-        """Record the invitation's first answer and notify the arbitrator.
-
-        Repeated submissions for an answered invitation make no change.
-        """
         from n26.core.models import CampaignParticipant
         from n26.notifications import deliver
 
@@ -318,12 +256,6 @@ class CampaignOperation:
         return player
 
     def remove_player(self, player, *, with_gangs=False, command_digest=None):
-        """Remove a player and optionally their gangs, retaining the history.
-
-        Delete the invitation record so removal is distinct from declining.
-        ``with_gangs`` removes their gangs through remove_gang and returns them.
-        Return None if the player is already absent.
-        """
         from n26.core.models import CampaignParticipant
 
         player = (
@@ -344,10 +276,6 @@ class CampaignOperation:
         return gangs
 
     def leave(self, *, command_digest=None):
-        """Remove the actor's accepted player membership and all their gangs.
-
-        Return removed gangs, or None when the actor is absent or is the arbitrator.
-        """
         from n26.core.models import CampaignParticipant
 
         player = CampaignParticipant.objects.filter(
@@ -367,11 +295,7 @@ class CampaignOperation:
         return gangs
 
     def _remove_gangs_of(self, user):
-        """Take every gang this person owns out of the campaign, in key
-        order, and return them."""
         removed = []
-        # Each gang's line stays held until the transaction commits, so they
-        # are taken in key order, the order every multi-gang operation uses.
         for membership in (
             self.campaign.memberships.filter(left__isnull=True, gang__owner=user)
             .select_related("gang")
@@ -382,7 +306,6 @@ class CampaignOperation:
         return removed
 
     def _battle_details(self, *, scenario, result, gangs, winners, battle=None):
-        """Validate shared metadata without changing any gang."""
         from django.core.exceptions import ValidationError
 
         from n26.core.models import Battle, CampaignMembership
@@ -418,12 +341,6 @@ class CampaignOperation:
         scenario_rolls=None,
         cycle=KEEP,
     ):
-        """Record a battle without applying rewards or changing any gang.
-
-        ``scenario_rolls`` is what each scenario generator table landed on,
-        as ``{key: roll}``. A table left out is not named; a roll that is not
-        on its table refuses the battle rather than dropping that part.
-        """
         from n26.core.models import Battle
         from n26.core.operations import Refusal
         from n26.core.scenarios import rolls_of
@@ -504,11 +421,6 @@ class CampaignOperation:
         battle=None,
         rng=None,
     ):
-        """Save one result per submission, including when a POST is retried.
-
-        The campaign lock serialises recording with player removal. Check
-        the key before generating, so a retry never rerolls.
-        """
         from uuid import UUID
 
         from n26.core.models import Battle, CampaignMembership, CampaignRoll, Miniature
@@ -524,7 +436,7 @@ class CampaignOperation:
             campaign=self.campaign, request_key=request_key
         ).first()
         if prior is not None:
-            if prior.actor_id != self.actor.pk:  # ty: ignore[missing-union-attribute]  # _require_recorder refuses when actor is missing
+            if prior.actor_id != self.actor.pk:  # ty: ignore[missing-union-attribute]
                 raise Refusal("Reload the page before recording this roll.")
             return prior
         reason = reason.strip()
@@ -602,7 +514,6 @@ class CampaignOperation:
         return roll
 
     def note_roll(self, roll, outcome):
-        """Update the recorder's note, preserving previous notes in the log."""
         from n26.core.models import CampaignRoll
         from n26.core.operations import Refusal
 
@@ -620,8 +531,8 @@ class CampaignOperation:
             )
         outcome = outcome.strip()
         outcome_field = CampaignRoll._meta.get_field("outcome")
-        outcome_limit = outcome_field.max_length  # ty: ignore[missing-union-attribute]  # get_field returns Field | relation; outcome is a concrete field
-        if len(outcome) > outcome_limit:  # ty: ignore[unsupported-operator]  # CharField.max_length is int | None in the stubs; the column sets it
+        outcome_limit = outcome_field.max_length  # ty: ignore[missing-union-attribute]
+        if len(outcome) > outcome_limit:  # ty: ignore[unsupported-operator]
             raise Refusal("Enter an outcome note of up to 512 characters.")
         if roll.outcome == outcome:
             return roll
@@ -651,13 +562,6 @@ class CampaignOperation:
         return found, wrong
 
     def save_scenario(self, rolls, *, name, command_digest=None):
-        """Save a named generated scenario and its table rolls for the arbitrator.
-
-        ``rolls`` maps table keys to rolls. Use battle scenario name validation
-        and battle-recording permissions, recording one event for the scenario.
-        ``command_digest`` records the submitted fields so a retry of this save
-        can be recognised.
-        """
         from n26.core.operations import Refusal
         from n26.core.scenarios import history_note, rolls_of
 
@@ -679,13 +583,6 @@ class CampaignOperation:
         )
 
     def connect_scenario(self, battle, rolls, *, revision):
-        """Attach generated components without changing the battle's name or outcome.
-
-        The arbitrator may change any battle's scenario. A player in the
-        battle may until its date has passed or its outcome is recorded
-        (``may_change_battle_scenario``). The log records the old and new
-        components, and who changed them.
-        """
         from n26.core.campaign_permissions import may_change_battle_scenario
         from n26.core.operations import Refusal
         from n26.core.scenarios import change_note, rolls_of
@@ -728,11 +625,6 @@ class CampaignOperation:
         stake_revision=None,
         cycle=KEEP,
     ):
-        """Amend the battle record, retaining its gang history.
-
-        ``stake`` and ``stake_awarded_to`` are left as they are unless
-        given. See ``_settle_stake`` for what changing them moves.
-        """
         from n26.core.operations import Refusal
 
         battle = self._locked_battle(battle)
@@ -811,7 +703,6 @@ class CampaignOperation:
         return battle
 
     def record_outcome(self, battle, *, result, winners, revision):
-        """Record the first outcome, preserving the battle's metadata and stake."""
         from django.core.exceptions import ValidationError
 
         from n26.core.campaign_permissions import may_record_outcome
@@ -849,11 +740,6 @@ class CampaignOperation:
     def _stake_details(
         self, battle, *, stake, awarded_to, gang_ids, expected_revision=None
     ):
-        """Validate the current battle stake and recipient under the campaign lock.
-
-        A new stake must be unclaimed or held by a participant. Its recipient
-        must be a participant.
-        """
         from n26.core.operations import Refusal
 
         if stake is None:
@@ -884,16 +770,8 @@ class CampaignOperation:
         return stake, awarded_to
 
     def _settle_stake(self, battle, stake, awarded_to, gang_ids):
-        """Apply a battle's asset transfer idempotently.
-
-        Reverse an earlier transfer only while its recipient still holds the
-        asset. Transfer to the new recipient only if needed, and retain the
-        transfer mark so repeated saves cannot repeat it.
-        """
         from n26.core.operations import Refusal, _hold
 
-        # A correction retains its reversal locks until commit. Take every
-        # involved gang together, in the same order as a payment.
         gangs = [awarded_to]
         for asset in (battle.stake, stake):
             if asset is not None and asset.held:
@@ -991,7 +869,6 @@ class CampaignOperation:
         return membership
 
     def remove_battle(self, battle, *, revision):
-        """Archive the occasion, retaining its records and applied gang changes."""
         from n26.core.operations import Refusal
 
         self._require_battle_admin()
@@ -1006,7 +883,6 @@ class CampaignOperation:
         return battle
 
     def restore_battle(self, battle, *, revision):
-        """Return an archived battle to the campaign with all records intact."""
         from n26.core.operations import Refusal
 
         self._require_battle_admin()
@@ -1030,7 +906,6 @@ class CampaignOperation:
         from n26.core.models import Battle
         from n26.core.operations import Refusal
 
-        # The full lock also excludes concurrent inserts naming this battle.
         try:
             found = Battle.objects.select_for_update().get(
                 pk=battle.pk, campaign=self.campaign
@@ -1042,11 +917,6 @@ class CampaignOperation:
         return found
 
     def add_asset(self, asset, name="", *, income_override=None):
-        """Add an unclaimed Holding asset eligible for this campaign.
-
-        Possession assets belong to member gangs and cannot enter the campaign
-        pool. Only the campaign log changes while the asset is unclaimed.
-        """
         asset_type = asset.asset_type
         if not asset_type.is_holding:
             raise ValueError(
@@ -1063,8 +933,6 @@ class CampaignOperation:
                 f"{asset_type.campaign_type}, not of this campaign's type or "
                 "the campaign's own."
             )
-        # Limit asset eligibility to this campaign's allowed packs, plus entries
-        # on held tables. Share the addable_assets rule with discovery.
         if asset.pack_id not in (
             self.campaign.pack_id,
             self.campaign.campaign_type.pack_id,
@@ -1079,11 +947,6 @@ class CampaignOperation:
         return campaign_asset
 
     def add_assets(self, assets, *, name="", names=None, income=None, request_key):
-        """Add a selection once, under the campaign lock.
-
-        The request mark is recorded with the events, so a retry cannot add
-        another copy even after the first holdings have moved or gone.
-        """
         from n26.core.operations import Refusal
 
         if not isinstance(request_key, UUID):
@@ -1124,10 +987,6 @@ class CampaignOperation:
         return True
 
     def _keep(self, asset, name="", *, income_override=None):
-        """Create an unclaimed campaign holding without recording an event.
-
-        Manual addition and rolling each record their own event.
-        """
         return CampaignAsset.objects.create(
             campaign=self.campaign,
             asset=asset,
@@ -1138,20 +997,6 @@ class CampaignOperation:
     def roll_asset(
         self, table, *, membership=None, rolled=None, rng=None, avoid_duplicates=False
     ):
-        """Resolve an asset-table roll and record its resulting holding.
-
-        Pool rolls require a campaign-held table and create an unclaimed asset.
-        Starting rolls require a table held by the gang and assign the asset
-        with a GAINED event. With starting_from_pool, a Territory result claims
-        a matching unclaimed asset instead of creating another.
-
-        Generated rolls avoid assets already present when configured; manual
-        ``rolled`` values are retained but must be valid for the die. ``rng``
-        supports deterministic tests.
-
-        Record ASSET_ROLLED once without an additional ASSET_ADDED event. Refuse
-        unheld tables, tables without dice, and results without an eligible entry.
-        """
         self._check_roll_table(table, membership=membership)
         entries = self._roll_entries(table)
         pool = None
@@ -1163,7 +1008,6 @@ class CampaignOperation:
             and self.campaign.starting_from_pool
             and table.asset_type.label_singular == TERRITORY
         ):
-            # The campaign lock protects the pool until assign takes the gang lock.
             pool = {}
             for asset in unclaimed_roll_holdings(self.campaign, entries):
                 pool.setdefault(asset.asset_id, asset)
@@ -1209,7 +1053,6 @@ class CampaignOperation:
                 include_staged=sees_staged(self.actor),
             )
         }:
-            # New rolls require staged-content permission even when the table is held.
             gang = membership.gang.name
             raise Refusal(
                 f"{gang} cannot roll for a {table.asset_type.label_singular.lower()} "
@@ -1278,7 +1121,6 @@ class CampaignOperation:
         rng=None,
         avoid_duplicates=False,
     ):
-        """Generate an unclaimed pool together and record the submission."""
         from n26.core.operations import Refusal
 
         if not 1 <= count <= 100:
@@ -1298,7 +1140,6 @@ class CampaignOperation:
             available = {entry.asset_id for entry in entries} - set(
                 self.campaign.campaign_assets.values_list("asset_id", flat=True)
             )
-            # Count reachable assets, not entries: bands may name the same asset.
             reachable = {
                 entry.asset_id
                 for roll in Dice.rolls(table.dice)
@@ -1322,7 +1163,6 @@ class CampaignOperation:
         return results
 
     def edit_asset(self, campaign_asset, *, name="", income=None):
-        """Change one holding's name and base income under the campaign lock."""
         from n26.core.operations import Refusal
         from n26.library.authoring import (
             delete_modifier,
@@ -1359,8 +1199,6 @@ class CampaignOperation:
         if holding.name != name:
             changes.append(f"name {was} → {now}")
         if previous_income != income:
-            # Batch-added holdings can share an override. Replace the reference
-            # so editing this holding cannot change another one's income.
             holding.income_override = (
                 modifier(
                     f"Income override {uuid4()}",
@@ -1389,10 +1227,6 @@ class CampaignOperation:
         return holding
 
     def remove_asset(self, campaign_asset):
-        """Remove an unclaimed asset from the campaign, or return None if absent.
-
-        Refuse held assets: unassigning first records the loss in the gang's history.
-        """
         from n26.core.operations import Refusal
 
         campaign_asset = _asset_under_the_lock(campaign_asset)
@@ -1416,12 +1250,6 @@ class CampaignOperation:
         return campaign_asset
 
     def assign(self, campaign_asset, membership, *, battle=None, mark=None):
-        """Assign an unclaimed asset to a current member gang.
-
-        Lock campaign before gang, matching all ownership writers. Record a
-        journal-only GAINED event without a ledger entry or rating. Refuse assets
-        held by another gang; the same holder is a no-op.
-        """
         from n26.core.operations import Refusal, operation
 
         if membership.campaign_id != self.campaign.pk or not membership.playing:
@@ -1450,12 +1278,6 @@ class CampaignOperation:
     def unassign(
         self, campaign_asset, by_holder=None, *, battle=None, reverses=None, mark=None
     ):
-        """Release a held asset and record a journal-only LOST event for its gang.
-
-        Lock campaign before gang. Return None if already unclaimed. ``by_holder``
-        revalidates the membership authorised when the command was submitted;
-        arbitrator commands omit it.
-        """
         from n26.core.operations import operation
 
         campaign_asset = _asset_under_the_lock(campaign_asset)
@@ -1499,15 +1321,6 @@ class CampaignOperation:
         mark=None,
         reverses=None,
     ):
-        """Move a held asset between current member gangs and journal both sides.
-
-        Record LOST and GAINED with one shared batch under the campaign lock.
-        Refuse unclaimed assets and transfers to the existing holder.
-
-        ``battle`` identifies the cause. ``mark`` supplies a shared batch when
-        needed. ``reverses`` links each gang event to the corresponding earlier
-        transfer event being undone.
-        """
         from n26.core.operations import Refusal, operation
 
         if membership.campaign_id != self.campaign.pk or not membership.playing:
@@ -1563,9 +1376,6 @@ class CampaignOperation:
             )
         return campaign_asset
 
-    # Campaign additions write only this campaign's pack and additions type;
-    # shared content remains unchanged.
-
     def add_asset_type(
         self,
         label_singular,
@@ -1575,11 +1385,6 @@ class CampaignOperation:
         *,
         command_digest=None,
     ):
-        """Create an asset type in this campaign's additions and pack.
-
-        Refuse labels already used by shared or campaign-owned types to prevent
-        indistinguishable headings.
-        """
         from n26.core.operations import FieldRefusal
         from n26.library.authoring import add_asset_type
         from n26.library.models import AssetType
@@ -1616,11 +1421,6 @@ class CampaignOperation:
     def edit_asset_type(
         self, asset_type, label_singular, ownership, label_plural="", display_group=""
     ):
-        """Change a campaign-owned asset type's labels or unfixed ownership.
-
-        Reject duplicate labels and ownership changes after an asset or table exists.
-        Compare against locked current values; an unchanged submission returns None.
-        """
         from n26.core.operations import FieldRefusal, Refusal
         from n26.library.models import AssetType
 
@@ -1683,12 +1483,6 @@ class CampaignOperation:
     def create_asset(
         self, asset_type, name, annotation="", income=0, *, command_digest=None
     ):
-        """Create content in the campaign pack under a shared or owned asset type.
-
-        Income becomes the asset's counter contribution. Possession assets are
-        built into additions so future members receive them on joining and current
-        members receive them through built-in propagation.
-        """
         from n26.core.operations import FieldRefusal
         from n26.library.authoring import create_asset
         from n26.library.models import Asset
@@ -1723,12 +1517,6 @@ class CampaignOperation:
         return asset
 
     def add_counter(self, name, opening=0, *, command_digest=None):
-        """Create a campaign counter and build its opening value into additions.
-
-        Future gangs receive it on joining; current gangs receive it through
-        propagation. Refuse names already used by the pack or shared counters,
-        which would merge otherwise distinct table columns.
-        """
         from n26.core.operations import FieldRefusal
         from n26.library.authoring import add_built_in, create_counter
         from n26.library.models import Counter, DefaultAssignment
@@ -1767,12 +1555,6 @@ class CampaignOperation:
         return counter
 
     def add_label(self, name, options, *, command_digest=None):
-        """Create a gang-level choice and its options in the campaign pack.
-
-        Create the slot type, qualified pickables, ordered picklist and built-in
-        slot. Future and current gangs receive it through the ordinary additions
-        paths. Refuse an existing question name.
-        """
         from n26.core.operations import FieldRefusal
         from n26.library.authoring import (
             add_built_in,
@@ -1828,13 +1610,6 @@ class CampaignOperation:
         return slot
 
     def archive_counter(self, member, *, command_digest=None):
-        """Archive an authored counter and its copies while retaining their values.
-
-        Archive the built-in member first, then remove each current gang's copy
-        under its lock in key order. Archive the content counter last. Keep
-        history and record the value at removal. External library references block
-        archival through _refuse_while_named.
-        """
         from n26.core.models import CounterValue
 
         member = self._still_own(member, "counter")
@@ -1857,12 +1632,6 @@ class CampaignOperation:
         return counter
 
     def archive_label(self, member, *, command_digest=None):
-        """Archive an authored label and each gang's slot and selection.
-
-        Archive the member first, remove copies under each gang lock, then archive
-        the slot and type. Record each removed pick for later restoration.
-        External references to the label or its options block archival.
-        """
         from n26.core.models import Assignment
 
         member = self._still_own(member, "slot")
@@ -1878,8 +1647,6 @@ class CampaignOperation:
                 op.remove(copy, before_pick=pick)
 
         self._off_every_gang(member, remove)
-        # The options and their list stay live: a clone outside the campaign
-        # still carries the label, and its picker offers only live options.
         for row in (slot, slot.slot_type):
             row.archive()
         self.event(
@@ -1890,10 +1657,6 @@ class CampaignOperation:
         return slot
 
     def _still_own(self, member, kind):
-        """Reload a live authored member under lock; refuse if it was archived.
-
-        Unrelated members remain caller errors.
-        """
         from n26.core.operations import Refusal
 
         try:
@@ -1908,12 +1671,6 @@ class CampaignOperation:
             raise Refusal(f"{name} was already archived.") from None
 
     def _off_every_gang(self, member, remove):
-        """Remove each current member gang's copies under gang locks in key order.
-
-        Visit every gang after locking it, including copies a concurrent propagation
-        committed before the lock. Later propagation sees the archived member and
-        creates nothing. Exclude cloned copies outside this campaign.
-        """
         from n26.core.models import Assignment
         from n26.core.operations import operation
 
@@ -1925,11 +1682,6 @@ class CampaignOperation:
                     remove(op, copy)
 
     def unarchive_counter(self, member, *, command_digest=None):
-        """Restore an authored counter and current member gangs' archived balances.
-
-        Restore the exact copy removed by archival. Gangs that joined during
-        archival receive a new starting-value copy through filed propagation.
-        """
         from n26.core.models import CounterValue
         from n26.core.propagation import file_propagation_task
 
@@ -1953,11 +1705,6 @@ class CampaignOperation:
         return counter
 
     def unarchive_label(self, member, *, command_digest=None):
-        """Restore an authored label and selections removed by its archival.
-
-        Restore only picks identified by that removal, preserving independently
-        replaced selections. Previously unresolved labels remain unresolved.
-        """
         from n26.core.propagation import file_propagation_task
 
         member = self._still_archived(member, "slot")
@@ -1988,7 +1735,6 @@ class CampaignOperation:
         return slot
 
     def _still_archived(self, member, kind):
-        """Reload an archived member under lock; refuse if already restored."""
         from n26.core.operations import Refusal
 
         try:
@@ -2001,11 +1747,6 @@ class CampaignOperation:
             raise Refusal(f"{name} is not archived.") from None
 
     def _back_on_every_gang(self, member, restore):
-        """Restore copies removed by archival for each gang's current membership.
-
-        Lock gangs in key order. Ignore copies from closed memberships and those
-        last removed for another reason.
-        """
         from n26.core.models import Assignment
         from n26.core.operations import operation
 
@@ -2036,13 +1777,6 @@ class CampaignOperation:
                 restore(op, copy, removal)
 
     def open_table(self, table):
-        """Build a rollable table into campaign additions for current and future gangs.
-
-        Require an eligible system or campaign table. Revive archived members to
-        preserve existing copy provenance. Tables built into the shared type and
-        tables already opened through additions are no-ops. Propagation grants
-        new copies where needed.
-        """
         from n26.core.operations import Refusal
         from n26.core.propagation import file_propagation_task
         from n26.library.authoring import add_built_in
@@ -2080,12 +1814,6 @@ class CampaignOperation:
         return member
 
     def close_table(self, table):
-        """Withdraw a table opened through additions without removing held copies.
-
-        Archive its member when copies exist, otherwise delete it. Existing
-        territories remain. Tables built into the shared type cannot be closed
-        here.
-        """
         from n26.core.operations import Refusal
         from n26.library.authoring import remove_default_member
         from n26.library.models import DefaultAssignment
@@ -2114,12 +1842,6 @@ class CampaignOperation:
         return members[0]
 
     def create_table(self, asset_type, name, dice=""):
-        """Create a campaign-pack table under an eligible Holding asset type.
-
-        Build it into additions for current and future gangs. ``dice`` selects
-        the die; blank means an ordered list. Refuse duplicate pack names.
-        Add entries separately through add_table_entry.
-        """
         from n26.core.operations import Refusal
         from n26.library.authoring import create_asset_table
         from n26.library.models import AssetTable
@@ -2154,11 +1876,6 @@ class CampaignOperation:
         return table
 
     def add_table_entry(self, table, asset, roll_low=None, roll_high=None):
-        """Add an eligible asset to a table authored in this campaign's pack.
-
-        The authoring verb validates asset type and roll bands, including reversed
-        bands and bands on unrolled tables. Surface its validation errors to forms.
-        """
         from n26.library.authoring import add_asset_table_entry
 
         _own_table(self.campaign, table)
@@ -2167,18 +1884,12 @@ class CampaignOperation:
         )
 
     def remove_table_entry(self, entry):
-        """Take one asset off one of the campaign's own tables. What was
-        already rolled stays in the campaign."""
         from n26.library.authoring import remove_asset_table_entry
 
         _own_table(self.campaign, entry.table)
         remove_asset_table_entry(entry)
 
     def add_gang(self, gang, *, request_key=None):
-        """Join this non-archived campaign through Operation.join_campaign.
-
-        The campaign lock prevents archival between validation and membership creation.
-        """
         from n26.core.operations import Refusal, operation
 
         if self.campaign.archived:
@@ -2191,11 +1902,6 @@ class CampaignOperation:
         return membership
 
     def remove_gang(self, membership, *, request_key=None):
-        """End a gang's membership through Operation.leave_campaign.
-
-        Acquire the gang lock inside the campaign lock. Return None if the
-        membership has already closed.
-        """
         from n26.core.models import CampaignMembership
         from n26.core.operations import operation
 
@@ -2212,16 +1918,9 @@ class CampaignOperation:
             return op.leave_campaign(request_key=request_key)
 
     def archive(self):
-        """Remove every gang, archive the campaign and pack, and record the change.
-
-        Ordinary departures release holdings and remove campaign grants. Preserve
-        the campaign log and all archived history.
-        """
         campaign = self.campaign
         if campaign.archived:
             return campaign
-        # Each gang's line stays held until the archive commits, so they are
-        # taken in key order, the order every multi-gang operation uses.
         for membership in campaign.memberships.filter(left__isnull=True).order_by(
             "gang_id"
         ):
@@ -2234,9 +1933,6 @@ class CampaignOperation:
 
 @dataclass(frozen=True)
 class AssetRoll:
-    """What one roll on an asset table came to: the number, the die, the
-    table, and the campaign asset it added."""
-
     roll: int
     dice: object
     table: object
@@ -2244,11 +1940,6 @@ class AssetRoll:
 
 
 def _available_roll(table, entries, available, *, rng=None, pool=None):
-    """A roll conditioned on eligible assets, retaining each die's probability.
-
-    Enumerating the dice avoids an unbounded re-roll loop when the table is
-    exhausted or when a test generator keeps returning an excluded result.
-    """
     import random
 
     from n26.core.operations import Refusal
@@ -2267,20 +1958,15 @@ def _available_roll(table, entries, available, *, rng=None, pool=None):
             if pool is not None
             else f"No different {label} remain on this table. Allow duplicates to roll again."
         )
-    return outcomes[(rng or random).randint(0, len(outcomes) - 1)]  # nosec B311
+    return outcomes[(rng or random).randint(0, len(outcomes) - 1)]
 
 
 def _table_named(table):
-    """A table as a sentence names it: "the Territory Selection Table",
-    but "Goliath Territories". The article follows the name's own last
-    word, since the name is the author's."""
     name = str(table)
     return f"the {name}" if name.lower().endswith("table") else name
 
 
 def _playing_gangs(campaign):
-    """The gangs playing this campaign now, in the order gang lines are
-    taken."""
     from n26.core.models import Gang
 
     return Gang.objects.filter(
@@ -2289,28 +1975,18 @@ def _playing_gangs(campaign):
 
 
 def own_additions(campaign, kind):
-    """Return live counter or label members authored in this campaign's pack.
-
-    ``kind`` is the field name ``"counter"`` or ``"slot"``. Shared campaign-type
-    content and gang-owned content are excluded because the arbitrator cannot
-    archive them here.
-    """
     return _additions(campaign, kind, archived=False)
 
 
 def archived_additions(campaign, kind):
-    """Return archived counter or label additions in authored order."""
     return _additions(campaign, kind, archived=True)
 
 
 def own_addition(campaign, member_pk, kind):
-    """One of :func:`own_additions` by key, or ValueError. A view turns the
-    ValueError into a 404."""
     return _one(own_additions(campaign, kind), campaign, member_pk, kind)
 
 
 def archived_addition(campaign, member_pk, kind):
-    """One of :func:`archived_additions` by key, or ValueError."""
     return _one(archived_additions(campaign, kind), campaign, member_pk, kind)
 
 
@@ -2344,7 +2020,6 @@ def _one(members, campaign, member_pk, kind):
 
 
 def _last_removal(assignment):
-    """The latest removal written for an assignment, or None."""
     return (
         LedgerEvent.objects.filter(assignment=assignment, kind=LedgerEvent.Kind.REMOVED)
         .select_related("before_pick")
@@ -2355,30 +2030,18 @@ def _last_removal(assignment):
 
 @dataclass(frozen=True)
 class UnarchiveLine:
-    """One gang, as the unarchive page lists it: what it gets back, or
-    what it gets for the first time."""
-
     gang: str
     value: str
-    #: Nothing to show beyond its absence: no option picked yet.
     muted: bool
 
 
 @dataclass(frozen=True)
 class UnarchivePreview:
-    """Per-gang restoration results using the same rules as _back_on_every_gang."""
-
     returning: list
     new: list
 
 
 def unarchive_preview(campaign, member):
-    """Preview restoration for current member gangs in a fixed query count.
-
-    Restore archived copies with their previous values or selections. Gangs
-    that joined during archival receive a new counter at its starting value
-    or a new unresolved label.
-    """
     from n26.core.models import Assignment
 
     memberships = list(
@@ -2394,7 +2057,6 @@ def unarchive_preview(campaign, member):
             materialised_for_id__in=[m.additions_carrier_id for m in memberships],
         )
         .select_related("counter_value")
-        # Match execution's last-copy selection for each carrier.
         .order_by("pk")
     }
     removals = _last_removals(copies.values())
@@ -2420,7 +2082,6 @@ def unarchive_preview(campaign, member):
             continue
         removal = removals.get(copy.pk)
         if removal is None or removal.batch not in archives:
-            # Do not restore independently removed copies or regrant satisfied members.
             continue
         if member.counter_id:
             held = getattr(copy, "counter_value", None)
@@ -2438,7 +2099,6 @@ def unarchive_preview(campaign, member):
 
 
 def _last_removals(assignments):
-    """The latest removal of each of these assignments, by key: one query."""
     keys = [assignment.pk for assignment in assignments]
     if not keys:
         return {}
@@ -2459,11 +2119,6 @@ def _key(row):
 
 
 def archive_refusal(campaign, member):
-    """Return the reason an addition cannot be archived, or empty when permitted.
-
-    Confirmation checks this before displaying the action. Execution checks
-    again under the campaign lock.
-    """
     from n26.core.operations import Refusal
 
     try:
@@ -2474,15 +2129,12 @@ def archive_refusal(campaign, member):
 
 
 def _label_rows(campaign, slot):
-    """What ``add_label`` wrote beside the slot: its picklist, the options
-    in the campaign's pack, and the picklist's entries for them."""
     picklist = slot.picklist
     pickables = list(slot.slot_type.pickables.filter(pack_id=campaign.pack_id))
     return picklist, pickables, list(picklist.members.all())
 
 
 def _refuse_archiving(campaign, member):
-    """Refuse to archive an addition referenced by other library content."""
     if member.counter_id is not None:
         counter = member.counter
         _refuse_while_named(counter, [counter], own={_key(member)})
@@ -2499,18 +2151,10 @@ def _refuse_archiving(campaign, member):
 
 
 def _refuse_while_named(name, things, own):
-    """Refuse archival while external library content references these objects.
-
-    ``own`` contains the addition's own supporting objects, whose references
-    are permitted. Player assignments and history are handled by archival and
-    do not block it. External conditions or grants must be changed first.
-    """
     from n26.core.operations import Refusal
     from n26.library.references import named, references_to
 
     def said(row):
-        # A modifier's part says what it does ("adds 2 to Faith"); the
-        # rule it belongs to is what an admin would look for.
         modifier = getattr(row, "modifier", None)
         return str(modifier) if modifier is not None else named(row)
 
@@ -2531,20 +2175,11 @@ def _refuse_while_named(name, things, own):
 
 
 def _own_table(campaign, table):
-    """Require a table authored in this campaign's pack before changing it."""
     if table.pack_id != campaign.pack_id:
         raise ValueError(f"{table} is not one of {campaign}'s own tables.")
 
 
 def addable_assets(campaign, *, include_staged=False):
-    """List visible, non-archived Holding assets eligible for manual addition.
-
-    Include relevant asset types from the system, shared type and campaign
-    packs. Also include entries of held tables regardless of pack, allowing
-    those tables to extend eligibility. Exclude Possession assets, which are
-    granted to member gangs. ``add_asset`` checks type and pack or held-table
-    eligibility without applying these archive and staging filters.
-    """
     from n26.library.models import Asset
 
     tabled = Asset.objects.filter(
@@ -2570,7 +2205,6 @@ def addable_assets(campaign, *, include_staged=False):
 
 
 def _on_a_held_table(campaign, asset):
-    """Whether a held table lists this asset, regardless of its pack."""
     from n26.library.models import AssetTableEntry
 
     return AssetTableEntry.objects.filter(
@@ -2579,7 +2213,6 @@ def _on_a_held_table(campaign, asset):
 
 
 def unclaimed_roll_holdings(campaign, entries):
-    """Preview and allocate the oldest unclaimed copy of each matching asset."""
     return (
         campaign.campaign_assets.filter(
             holder__isnull=True, asset_id__in={entry.asset_id for entry in entries}
@@ -2590,7 +2223,6 @@ def unclaimed_roll_holdings(campaign, entries):
 
 
 def roll_table_entries(table, actor):
-    """The entries a new campaign roll may land on, including preview reads."""
     from n26.library.staged import sees_staged
 
     entries = table.entries.select_related("asset__asset_type")
@@ -2600,15 +2232,8 @@ def roll_table_entries(table, actor):
 
 
 def tables_in_play(campaign, *, include_staged=False):
-    """Load live tables built into the shared type or additions in one query.
-
-    These generate the campaign's pool. ``include_staged`` permits staged
-    tables for authorised discovery or inspection of already held content.
-    """
     from n26.library.models import AssetTable, CampaignType, DefaultAssignment
 
-    # Reload built-in sets: opening a table may create additions' set through
-    # a different instance within this transaction.
     sets = CampaignType.objects.filter(
         pk__in=(campaign.campaign_type_id, campaign.additions_id),
         built_ins__isnull=False,
@@ -2621,13 +2246,6 @@ def tables_in_play(campaign, *, include_staged=False):
 
 
 def tables_on(card, computed, withdrawn=frozenset(), *, include_staged=False):
-    """Return distinct rollable tables from the gang's loaded card in card order.
-
-    Include stored and computed tables. ``withdrawn`` identifies archived
-    built-in members whose copies remain held but cannot offer new rolls.
-    Exclude staged tables unless ``include_staged`` permits discovery.
-    This function performs no queries.
-    """
     from n26.library.models import AssetTable
 
     held = {}
@@ -2640,17 +2258,10 @@ def tables_on(card, computed, withdrawn=frozenset(), *, include_staged=False):
         held.setdefault(node.assignable.pk, node.assignable)
     for contribution in computed.tables:
         held.setdefault(contribution.thing.pk, contribution.thing)
-    return [
-        table
-        for table in held.values()
-        if include_staged or not table.staged  # ty: ignore[missing-union-attribute]  # held values are asset tables; an empty dict does not narrow them
-    ]
+    return [table for table in held.values() if include_staged or not table.staged]  # ty: ignore[missing-union-attribute]
 
 
 def withdrawn_members(*cards):
-    """The built-in members, since archived, that table copies on these
-    cards came from. One query for however many cards, and none where no
-    card holds a table by a member."""
     from n26.library.models import AssetTable, DefaultAssignment
 
     given_by = {
@@ -2671,11 +2282,6 @@ def withdrawn_members(*cards):
 
 
 def tables_held_by(gang, campaign, *, include_staged=False):
-    """Build one gang's effective card and return its eligible campaign tables.
-
-    For multi-gang pages, use tables_on with preloaded cards and batch
-    foreign_tables instead. ``include_staged`` follows tables_on.
-    """
     from n26.core.card import build_gang_card, build_modifier_index, carriers
     from n26.core.effects import compute
 
@@ -2689,11 +2295,6 @@ def tables_held_by(gang, campaign, *, include_staged=False):
 
 
 def foreign_tables(campaign, tables):
-    """Return table IDs authored in another campaign's private pack.
-
-    Only system tables and this campaign's own tables are eligible. Use one
-    query for the supplied tables, skipping it when all belong to this campaign.
-    """
     from django.db.models import Q
 
     from n26.library.models import AssetTable
@@ -2709,10 +2310,6 @@ def foreign_tables(campaign, tables):
 
 
 def _still_held_by(campaign_asset, membership_id):
-    """Refuse a holder's command if the asset changed hands before execution.
-
-    ``None`` bypasses the holder check for arbitrator commands.
-    """
     from n26.core.operations import Refusal
 
     if membership_id is not None and campaign_asset.holder_id != membership_id:
@@ -2723,11 +2320,6 @@ def _still_held_by(campaign_asset, membership_id):
 
 
 def ownership_fixed_because(campaign, asset_type):
-    """Explain why an asset type's ownership is fixed, or return empty.
-
-    An existing asset or table fixes ownership because it determines how those
-    objects are created; only Holding types can have tables.
-    """
     plural = asset_type.plural.lower()
     if asset_type.assets.exists():
         return f"{campaign.name} already has {plural}."
@@ -2737,21 +2329,12 @@ def ownership_fixed_because(campaign, asset_type):
 
 
 def _asset_type_under_the_lock(asset_type):
-    """Reload the campaign-owned asset type after acquiring the campaign lock.
-
-    Labels or ownership may have changed since the form was loaded.
-    """
     from n26.library.models import AssetType
 
     return AssetType.objects.get(pk=asset_type.pk)
 
 
 def _asset_under_the_lock(campaign_asset):
-    """Reload the asset and holder under the campaign lock, or return None.
-
-    All ownership writers take that lock, making this state authoritative for
-    a stale or concurrent submission.
-    """
     return (
         CampaignAsset.objects.select_related("holder__gang", "asset__asset_type")
         .filter(pk=campaign_asset.pk)
@@ -2761,13 +2344,10 @@ def _asset_under_the_lock(campaign_asset):
 
 @dataclass(frozen=True)
 class BattleStake:
-    """A battle's staked asset and current holder for display."""
-
     label: str
     name: str
     awarded_to: str
     holder: str
-    #: Whether the reader is the campaign's arbitrator, who can change it.
     arbitrator: bool = False
 
     @property
@@ -2780,7 +2360,6 @@ class BattleStake:
 
     @property
     def held_by(self):
-        """Who holds it now, where the outcome does not already say so."""
         if not self.holder:
             return "Not held by any gang."
         if self.holder == (self.awarded_to or self.holder):
@@ -2789,7 +2368,6 @@ class BattleStake:
 
     @property
     def note(self):
-        """The line under the stake: who holds it, and who can change it."""
         who = (
             ""
             if self.arbitrator
@@ -2799,15 +2377,11 @@ class BattleStake:
 
 
 def a_stake(label):
-    """A stake's type word in a sentence: "a territory", "an asset"."""
     word = label[:1].lower() + label[1:]
     return f"{'an' if word[:1] in 'aeiou' else 'a'} {word}"
 
 
 def stake_came_from(battle):
-    """The gang holding the battle's stake before the battle moved it: the
-    gang its transfer took it from, or the holder now where it has not
-    moved. None where the battle stakes nothing or nobody holds it."""
     if battle is None or battle.stake_id is None:
         return None
     if battle.stake_transfer_mark is not None:
@@ -2826,19 +2400,10 @@ def stake_came_from(battle):
         .filter(pk=battle.stake_id)
         .first()
     )
-    return (
-        stake.holder.gang  # ty: ignore[missing-union-attribute]  # held is true only when holder is set
-        if stake is not None and stake.held
-        else None
-    )
+    return stake.holder.gang if stake is not None and stake.held else None  # ty: ignore[missing-union-attribute]
 
 
 def battle_stake(battle, viewer=None):
-    """The battle's stake as ``BattleStake``, or None where it has none.
-
-    ``viewer`` is who is reading, so the arbitrator is not told to ask
-    themselves.
-    """
     if battle is None or battle.stake_id is None:
         return None
     stake = (
@@ -2854,21 +2419,12 @@ def battle_stake(battle, viewer=None):
         label=f"{label[:1].upper()}{label[1:]} staked",
         name=str(stake),
         awarded_to=awarded_to.name if awarded_to else "",
-        holder=(
-            stake.holder.gang.name  # ty: ignore[missing-union-attribute]  # held is true only when holder is set
-            if stake.held
-            else ""
-        ),
+        holder=(stake.holder.gang.name if stake.held else ""),  # ty: ignore[missing-union-attribute]
         arbitrator=viewer is not None and viewer.pk == battle.campaign.owner_id,
     )
 
 
 def starting_asset_types_received(campaign, memberships):
-    """Asset types already received during each gang's current membership.
-
-    A starting allocation stays complete after a holding is lost or transferred.
-    An asset assigned by hand also fills that starting allocation.
-    """
     from django.db.models import F
 
     received = {membership.pk: set() for membership in memberships}
@@ -2892,12 +2448,6 @@ def starting_asset_types_received(campaign, memberships):
 
 
 def over_budget(campaign, gang):
-    """Whether a pre-campaign gang's wealth exceeds the campaign's finite budget.
-
-    Wealth includes model rating, stash rating and unspent credits. Purchases
-    transfer value between these components. Active campaigns and unlimited
-    budgets produce no warning.
-    """
     return (
         campaign.status == Campaign.Status.PRE_CAMPAIGN
         and campaign.budget is not None
@@ -2906,12 +2456,6 @@ def over_budget(campaign, gang):
 
 
 def archive_gang(gang, actor=None):
-    """Archive a gang after removing its current campaign membership.
-
-    Recheck membership while locking campaign before gang, retrying if it
-    changed. Joining checks gang archival under the same gang lock so a
-    concurrent join cannot add the archived gang.
-    """
     from n26.core.models import CampaignMembership
     from n26.core.operations import operation
 
@@ -2941,18 +2485,9 @@ def archive_gang(gang, actor=None):
 
 @contextmanager
 def campaign_operation(campaign, actor=None):
-    """Run campaign writes atomically after locking and reloading the campaign.
-
-    Use a no-key-update lock to serialise campaign writers while allowing
-    gang events to reference the campaign. A stronger lock could deadlock
-    with a gang write that holds its gang lock before inserting that reference.
-    Campaign operations never change the campaign primary key.
-    """
     from n26.write_pause import write_guard
 
     with transaction.atomic(), write_guard():
-        # A campaign being founded has a key already and no row yet, so
-        # there is nothing to lock and nothing to read back.
         if not campaign._state.adding:
             Campaign.objects.select_for_update(no_key=True).filter(
                 pk=campaign.pk
@@ -2961,17 +2496,8 @@ def campaign_operation(campaign, actor=None):
         yield CampaignOperation(campaign, actor=actor)
 
 
-# --- What a type gives, for the screen that offers it ------------------------
-
-
 @dataclass(frozen=True)
 class CampaignTypeSummary:
-    """Authored setup information about a campaign type and its starting grants.
-
-    ``kinds`` describes asset types in authored order. ``starts_with`` describes
-    the built-ins, or is empty. ``rules`` describes campaign-wide modifiers.
-    """
-
     pk: str
     name: str
     description: str
@@ -2982,7 +2508,6 @@ class CampaignTypeSummary:
 
 
 def setup_types(types):
-    """Load grants and campaign rules once for all the offered setup cards."""
     from django.db.models import Prefetch
 
     from n26.library.models import DefaultAssignment, Modifier
@@ -3005,7 +2530,6 @@ def setup_types(types):
 
 
 def summarise_campaign_type(campaign_type, checked=False):
-    """Summarise a single type or a card already loaded by setup_types."""
     from n26.library.models.defaults import DEFAULT_ASSIGNABLE_FIELDS
     from n26.library.prose import Carriage, sentence_for
     from n26.library.references import reading_sentences
@@ -3014,8 +2538,6 @@ def summarise_campaign_type(campaign_type, checked=False):
         _asset_type_sentence(asset_type)
         for asset_type in campaign_type.asset_types.all()
     )
-    # A table is drawn nowhere, the founding page included: it is how a
-    # gang comes to roll, not something the gang starts with.
     members = getattr(campaign_type.built_ins, "setup_members", None)
     if members is None:
         members = (
@@ -3044,16 +2566,12 @@ def summarise_campaign_type(campaign_type, checked=False):
 
 
 def _asset_type_sentence(asset_type):
-    """How assets of one type behave, in one sentence: "each" rather than
-    an article, so the label needs no a/an."""
     if asset_type.is_holding:
         return f"Each {asset_type.label_singular} is held by one gang at a time."
     return f"Each gang has its own {asset_type.label_singular.lower()}."
 
 
 def _given(member):
-    """One built-in member as a gang receives it: a counter with its
-    opening value, an asset by the one, anything else by name."""
     thing = member.assignable
     if member.counter_id is not None:
         return f"{thing} at {member.amount}"

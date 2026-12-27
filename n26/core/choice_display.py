@@ -1,5 +1,3 @@
-"""JSON-safe display facts for computed choices and their recorded rolls."""
-
 import json
 from dataclasses import replace
 from urllib.parse import urlencode
@@ -44,7 +42,6 @@ def offer_data(offer: ChoiceOffer):
 
 
 def table_label(request, gang, slot_key, found, *, here, back, sheet=False):
-    """Show the current campaign choice with the same options as the standalone picker."""
     from n26.core.choice_workflow import label_revision
     from n26.core.render import build_choice_offer
 
@@ -110,7 +107,6 @@ def picker(
     event = _roll_at(roll_key, gang, found) if found else None
     roll = None
     if event is not None:
-        # A recorded roll is only loaded for a slot that built an offer.
         if not isinstance(offer, ChoiceOffer):
             raise AttributeError
         roll, landed = _roll_result(event, found, offer, include_staged=shown)
@@ -227,7 +223,6 @@ def picker(
 
 
 def _guard(request, gang, form, revision):
-    # A rejected form still describes the choices the player originally saw.
     if form.is_bound:
         return {
             key: request.POST[key]
