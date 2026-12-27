@@ -262,6 +262,30 @@ def test_an_undone_replacement_cannot_trigger_the_levy_on_a_same_day_report(
     check(gang, 1300, 250)
 
 
+@pytest.mark.parametrize("already_open", [False, True])
+def test_declining_a_replacement_in_a_correction_keeps_the_original_departure(
+    charter, owner, already_open
+):
+    gang = charter.gang
+    agreement = form(charter)
+    first, second = alliances.delegates(agreement)
+    loss = _injury(charter, first, "accept")
+    played = battle(charter)
+    if already_open:
+        report = report_for(gang, played, [loss.injury.successor])
+    _injury(charter, first, "decline", correction=loss.request_key)
+    if not already_open:
+        report = report_for(gang, played)
+    report = rolled(report, agreement.source, **{f"member-{first.pk}": "yes"})
+    plan = preview_report(report, actor=owner)
+    assert not plan.gang_actions["history"]["members"]
+    receipt = apply(report).receipt
+    assert receipt["credits_total"] == 50
+    members = receipt["gang_actions"]["agreement"]["members"]
+    assert [member["id"] for member in members] == [str(second.pk)]
+    check(gang, 1300, 250)
+
+
 def test_a_same_day_unlinked_report_requires_confirmation_and_rejects_an_invented_agreement(
     charter, owner
 ):

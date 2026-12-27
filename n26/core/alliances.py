@@ -325,6 +325,7 @@ def page(gang, actor):
         recruit = available and _can_recruit(current)
         consequences = _exit_consequences(current)
         active = {
+            "id": str(current.pk),
             "ally": ally["key"],
             "revision": _agreement_revision(gang, current, consequences=consequences),
             "canRecruit": recruit,
