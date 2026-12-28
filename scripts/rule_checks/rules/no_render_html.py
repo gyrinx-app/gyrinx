@@ -13,7 +13,9 @@ The scan reads the display modules that assemble those structures:
 ``access.py``, and ``render_text.py``. Views and template tags still
 build HTML. ``format_html``, ``mark_safe``, ``django.utils.html``,
 ``django.utils.safestring``, and a string that contains an HTML tag
-fail. A stored lore or notes field may still hold untrusted HTML; the
+fail. A tag is ``<`` or ``</``, a name, then whitespace, ``/``, ``>``,
+or the end of that string. ``"<4"`` and ``"rank < 3"`` stay allowed.
+A stored lore or notes field may still hold untrusted HTML; the
 check looks at the Python source, not at that data. Concatenating
 ``"<"`` with a tag name is outside the check. This module does not
 import Django.
@@ -63,7 +65,9 @@ BANNED_MODULES = frozenset(
         "django.utils.safestring",
     }
 )
-HTML_TAG = re.compile(r"</?[A-Za-z!]")
+# A tag name, then whitespace, `/`, `>`, or the end of that string.
+# `"<4"` and `"rank < 3"` stay allowed. Format specs such as `"<8"` do too.
+HTML_TAG = re.compile(r"</?[A-Za-z][\w:-]*(?:[\s>/]|$)")
 
 MESSAGE = "N26 display modules return plain dataclasses. Do not build HTML there"
 
@@ -78,14 +82,6 @@ def _banned_module(name: str | None) -> bool:
     return name in BANNED_MODULES or any(
         name.startswith(module + ".") for module in BANNED_MODULES
     )
-
-
-def _joined_text(node: ast.JoinedStr) -> str:
-    parts = []
-    for value in node.values:
-        if isinstance(value, ast.Constant) and isinstance(value.value, str):
-            parts.append(value.value)
-    return "".join(parts)
 
 
 def _scan_tree(tree: ast.AST, rel: str) -> list[Finding]:
@@ -124,10 +120,6 @@ def _scan_tree(tree: ast.AST, rel: str) -> list[Finding]:
                 findings.append(
                     _finding(rel, node.lineno, f"{MESSAGE}: HTML tag in a string")
                 )
-        elif isinstance(node, ast.JoinedStr) and HTML_TAG.search(_joined_text(node)):
-            findings.append(
-                _finding(rel, node.lineno, f"{MESSAGE}: HTML tag in a string")
-            )
     return findings
 
 

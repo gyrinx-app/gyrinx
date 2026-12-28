@@ -54,7 +54,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `n26-n23-fixtures` | AST of N26 test modules and fixtures; a request for a root-conftest fixture that N26 does not redefine fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Pytest injects a fixture by parameter name, so a copied N23 test still runs. `lint-imports` does not see that request. `make_statline` stays allowed because N26 defines it too. Platform identity fixtures `user`, `make_user`, `site`, and `cc_user` stay allowed. A helper parameter, a `parametrize` argument, and `request.getfixturevalue` are outside the check. `.venv`, `node_modules`, and `n26/frontend` are skipped. |
 | `scripts/rule_checks.py` `no-testcase` | AST of test modules under `gyrinx/`, `n23/`, and `n26/`; a collected Django `TestCase` subclass fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. N26 narrative heading classes stay allowed. A class nested in a function is not collected. The helper in `gyrinx/tests/test_pytest_database.py` uses that shape. A base imported from a helper module is outside the check. `.venv`, `node_modules`, and migrations are skipped. |
 | `scripts/rule_checks.py` `generated-css` | `git ls-files` of `n23/core/static/core/css/`; a tracked `*.css` or `*.css.map` fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. A local `npm run css` writes those files on disk; the check reads the git index. Self-test copies are not a git checkout, so that scan reads files on disk. |
-| `scripts/rule_checks.py` `no-render-html` | AST of the N26 display modules that assemble player-facing dataclasses; `format_html`, `mark_safe`, `django.utils.html`, `django.utils.safestring`, and a string that contains an HTML tag fail | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Views and template tags still build HTML. A stored lore or notes field may hold untrusted HTML; the check reads the Python source. Concatenating `"<"` with a tag name is outside the check. |
+| `scripts/rule_checks.py` `no-render-html` | AST of the N26 display modules that assemble player-facing dataclasses; `format_html`, `mark_safe`, `django.utils.html`, `django.utils.safestring`, and a string that contains an HTML tag fail | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Views and template tags still build HTML. A stored lore or notes field may hold untrusted HTML; the check reads the Python source. `"<4"` and `"rank < 3"` stay allowed. Concatenating `"<"` with a tag name is outside the check. |
 | `scripts/rule_checks.py` `alert-icon` | `class` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a colour `alert-*` that omits `alert-icon` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `.alert-icon` is the screen-sheet flex layout. N26 `c-ui.alert` is not scanned. An `{% extends %}` of `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` is the CDN shell and is not scanned. `site_banner.html` keeps its `hstack` row. `alert-dismissible` is not a colour. `callout.html` writes the token unless `icon="none"`. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a double-quoted warning and stays unwired. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
@@ -199,8 +199,9 @@ imports stay with Reactor.
   `mark_safe`, `django.utils.html`, `django.utils.safestring`, and a
   string that contains an HTML tag fail. Views and template tags still
   build HTML. A stored lore or notes field may hold untrusted HTML;
-  the check reads the Python source. Concatenating `"<"` with a tag
-  name is outside the check. Stated in `n26/core/AGENTS.md`.
+  the check reads the Python source. `"<4"` and `"rank < 3"` stay
+  allowed. Concatenating `"<"` with a tag name is outside the check.
+  Stated in `n26/core/AGENTS.md`.
 - Runtime imports of `n26.library` under `n26/core/models`.
   `no-models-runtime-library-import`. Library models import
   `n26.core.models`, so a runtime import cycles. `settings.py` may
@@ -1480,7 +1481,9 @@ scripts it deletes. Do not combine them.
     `rows.py`, `notes.py`, `listing.py`, `owned.py`, `preview.py`,
     `access.py`, and `render_text.py`. `format_html`, `mark_safe`,
     `django.utils.html`, `django.utils.safestring`, and a string that
-    contains an HTML tag fail. Web templates and `render_text` consume
+    contains an HTML tag fail. A tag is `<` or `</`, a name, then
+    whitespace, `/`, `>`, or the end of that string. `"<4"` and
+    `"rank < 3"` stay allowed. Web templates and `render_text` consume
     the same structures, so markup built in Python shows up as tags on
     the text and print paths. Views and template tags still build HTML.
     A stored lore or notes field may hold untrusted HTML; the check
