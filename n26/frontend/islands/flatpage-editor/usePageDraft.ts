@@ -6,37 +6,41 @@ import {
     useState,
 } from "react";
 import { CommandError } from "../../http/command";
-import { hasPageContent, translateLists, type Block } from "./blocks";
+import { hasPageContent, type Block } from "./blocks";
+import { useAutosave, useDraftSave, type WorkingCopy } from "./useDraftSave";
+import { retain } from "./draftRecovery";
 import {
     changePage,
     readPreview,
-    saveDraft,
     type EditorProps,
     type Preview,
     type Proposal,
     type Revision,
-    type Saved,
 } from "./draftClient";
 
 type DialogName =
     "history" | "publish" | "details" | "review" | "discard" | "restore";
-type WorkingCopy = { title: string; value: Block[] };
-type SavedCopy = WorkingCopy & Saved & { proposal?: Proposal };
 export type PageDraft = ReturnType<typeof usePageDraft>;
 
 export function usePageDraft(
     props: EditorProps,
     copy: WorkingCopy,
     baseline: Block[],
+    configuring: boolean,
 ) {
-    const [saved, setSaved] = useState<SavedCopy>({
-        title: props.title,
-        value: baseline,
-        draftVersion: props.draftVersion,
-        savedAt: props.savedAt,
-        savedBy: props.savedBy,
-        proposal: props.proposal,
-    });
+    const {
+        saved,
+        dirty,
+        reopened,
+        canAutosave,
+        saving,
+        interrupted,
+        retained,
+        documentBody,
+        version,
+        saveChanges,
+        retry,
+    } = useDraftSave(props, copy, baseline);
     const [dialog, setDialog] = useState<DialogName | undefined>(
         props.discarded ? "history" : undefined,
     );
@@ -47,30 +51,22 @@ export function usePageDraft(
     const [conflict, block] = useState(false);
     const leaving = useRef(false);
     const busy = useRef(false);
-    const dirty = copy.title !== saved.title || copy.value !== saved.value;
+    const [needsSession, requireSession] = useState(false);
+    const latestUrl =
+        props.creating && !saved.draftVersion
+            ? props.endpoints.list
+            : props.endpoints.edit;
     const active = !!saved.savedAt;
-    const locked = conflict || props.needsReview || props.discarded;
+    const locked =
+        conflict || !!interrupted || props.needsReview || props.discarded;
     const canPublish =
         (active || dirty) &&
         !locked &&
         !!copy.title.trim() &&
         (!props.creating || copy.value.some(hasPageContent));
 
-    function documentBody() {
-        return {
-            title: copy.title,
-            blocks:
-                copy.value === baseline
-                    ? props.blocks
-                    : translateLists(copy.value, true),
-        };
-    }
-    function version(snapshot: Saved) {
-        return { version: props.version, draftVersion: snapshot.draftVersion };
-    }
-
     useEffect(() => {
-        if (!dirty && !pending) return;
+        if (!dirty && !pending && !saving && !interrupted) return;
         function warn(event: BeforeUnloadEvent) {
             if (leaving.current) return;
             event.preventDefault();
@@ -78,7 +74,24 @@ export function usePageDraft(
         }
         window.addEventListener("beforeunload", warn);
         return () => window.removeEventListener("beforeunload", warn);
-    }, [dirty, pending]);
+    }, [dirty, pending, saving, interrupted]);
+    useEffect(() => {
+        function refresh(event: PageTransitionEvent) {
+            if (
+                event.persisted &&
+                (leaving.current ||
+                    (!dirty && !pending && !saving && !interrupted))
+            )
+                window.location.reload();
+        }
+        window.addEventListener("pageshow", refresh);
+        return () => window.removeEventListener("pageshow", refresh);
+    }, [dirty, pending, saving, interrupted]);
+
+    const showWarning = !!interrupted || (!!error && !dialog);
+    useLayoutEffect(() => {
+        if (showWarning) window.scrollTo(0, 0);
+    }, [showWarning]);
 
     function open(next?: DialogName) {
         if (busy.current) return;
@@ -86,16 +99,30 @@ export function usePageDraft(
         setDialog(next);
     }
 
-    async function run(work: () => Promise<void>, fallback: string) {
+    async function run(
+        work: () => Promise<void>,
+        fallback: string,
+        background = false,
+    ) {
         if (busy.current || conflict) return;
         busy.current = true;
-        wait(true);
+        if (!background) wait(true);
         fail("");
         try {
             await work();
             setDialog(undefined);
         } catch (err) {
-            if (err instanceof CommandError && err.status === 409) {
+            requireSession(
+                err instanceof CommandError &&
+                    (err.status === 403 || err.status === 401),
+            );
+            // A refusal on retry cannot disprove the earlier write. Keep its
+            // text for comparison and stop offering the same invalid request.
+            if (
+                err instanceof CommandError &&
+                (err.status === 409 ||
+                    (interrupted && (err.status === 400 || err.status === 404)))
+            ) {
                 block(true);
                 setDialog(undefined);
             }
@@ -110,34 +137,43 @@ export function usePageDraft(
         }
     }
 
-    async function saveChanges(proposal?: Proposal) {
-        if (!dirty && !proposal) return saved;
-        const receipt = await saveDraft(props, {
-            ...version(saved),
-            ...documentBody(),
-            proposal,
-        });
-        const next = {
-            ...copy,
-            ...receipt,
-            proposal: proposal ?? saved.proposal,
-        };
-        setSaved(next);
-        if (props.creating && !saved.draftVersion) {
-            const url = new URL(props.endpoints.edit, location.href);
-            const parent = new URLSearchParams(location.search).get("parent");
-            if (parent && !proposal?.path)
-                url.searchParams.set("parent", parent);
-            window.history.replaceState(history.state, "", url);
-        }
-        return next;
-    }
-
     function save(proposal?: Proposal) {
         if (locked) return;
+        return run(
+            async () => {
+                await saveChanges(proposal);
+            },
+            "Couldn’t confirm the save. Your edits are still here.",
+            !proposal,
+        );
+    }
+
+    useAutosave(
+        copy,
+        canAutosave &&
+            !locked &&
+            !saving &&
+            !pending &&
+            !dialog &&
+            !configuring,
+        () => void save(),
+    );
+
+    function navigate(path: string) {
+        leaving.current = true;
+        window.location.replace(path);
+    }
+
+    function retrySave() {
         return run(async () => {
-            await saveChanges(proposal);
-        }, "Couldn’t confirm the save. Your edits are still here. Try saving again.");
+            const path = await retry();
+            if (path) navigate(path);
+        }, "Couldn’t confirm the save. Check your connection and try again.");
+    }
+
+    function abandonRetry() {
+        retain(props.recoveryKey);
+        navigate(latestUrl);
     }
 
     function finish(
@@ -155,8 +191,7 @@ export function usePageDraft(
                     version(current),
                     action === "restore" ? preview?.revision : undefined,
                 );
-                leaving.current = true;
-                window.location.replace(path);
+                navigate(path);
             },
             action === "publish"
                 ? "Couldn’t confirm publication. Check Pages before trying again."
@@ -206,6 +241,7 @@ export function usePageDraft(
         event.preventDefault();
         if (
             dirty &&
+            !configuring &&
             !document.querySelector("dialog[open]") &&
             !preview?.revision
         )
@@ -222,6 +258,15 @@ export function usePageDraft(
         title: copy.title,
         active,
         pending,
+        saving,
+        reopened,
+        interrupted,
+        retained,
+        needsSession,
+        latestUrl,
+        retrySave,
+        abandonRetry,
+        refreshSession: () => navigate(location.href),
         dirty,
         locked,
         canPublish,

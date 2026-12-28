@@ -1,10 +1,11 @@
 """Staff reads for Pages. Draft commands live in drafts.api."""
 
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from django.conf import settings
 from django.contrib.auth.models import Group
 from django.contrib.flatpages.models import FlatPage
+from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Exists, Max, OuterRef
 from django.http import Http404
@@ -152,6 +153,10 @@ def _endpoints(target):
     }
 
 
+def _recovery_scope(user):
+    return f"page-draft:{settings.SITE_ID}:{user.pk}"
+
+
 def _editor(request, target, page, draft):
     current = drafts.working_copy(page, draft)
     version = revisions.page_version(page, None if draft.active else current.number)
@@ -204,8 +209,14 @@ def _editor(request, target, page, draft):
         ],
         "endpoints": endpoints,
         "csrfToken": get_token(request),
+        "recoveryKey": f"{_recovery_scope(request.user)}:{page.pk or draft.pk}",
     }
     if not page.pk:
+        if not draft.version:
+            signer = signing.Signer(salt=_recovery_scope(request.user))
+            props["resume"] = reverse(
+                "flatpage-new", query={"resume": signer.sign(str(draft.pk))}
+            )
         can_select_groups = request.user.has_perm("pages.add_flatpagevisibility")
         props["proposal"] = {
             "path": draft.path,
@@ -228,7 +239,27 @@ def _editor(request, target, page, draft):
 def edit(request, pk=None, draft_id=None):
     _check_access(request)
     start = pk is None and draft_id is None
-    target = drafts.Target(page_id=pk, draft_id=uuid4() if start else draft_id)
+    if start:
+        # Before the first save there is no record to reopen. An interrupted
+        # request must retry the original UUID, even if it committed already.
+        if "resume" in request.GET:
+            signer = signing.Signer(salt=_recovery_scope(request.user))
+            try:
+                draft_id = UUID(signer.unsign(request.GET["resume"]))
+            except signing.BadSignature, ValueError:
+                raise Http404 from None
+            if FlatPageDraft.objects.filter(pk=draft_id).exists():
+                parent = request.GET.get("parent")
+                return redirect(
+                    reverse(
+                        "flatpage-draft-edit",
+                        args=[draft_id],
+                        query={"parent": parent} if parent else None,
+                    )
+                )
+        else:
+            draft_id = uuid4()
+    target = drafts.Target(page_id=pk, draft_id=draft_id)
     try:
         page, draft = target.open(request.user, start=start)
         return _editor(request, target, page, draft)

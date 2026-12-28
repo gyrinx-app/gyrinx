@@ -93,7 +93,12 @@ export function FlatpageEditor(props: EditorProps) {
     const [actions, open] = useState<number>();
     const [options, configure] = useState<Options>();
     const [mobile, resize] = useState(false);
-    const draft = usePageDraft(props, { title, value }, baseline);
+    const draft = usePageDraft(
+        props,
+        { title, value },
+        baseline,
+        !!options || !!picker || actions !== undefined,
+    );
     const { preview, source, pending, fail, locked } = draft;
     const [floating, float] = useState<{ top: number; left: number }>();
     const root = useRef<HTMLDivElement>(null);
@@ -212,7 +217,7 @@ export function FlatpageEditor(props: EditorProps) {
         });
     }
     function apply(node: Block) {
-        if (!options) return;
+        if (!options || locked) return;
         configure(undefined);
         if (options.link) {
             tf.select(options.link);
@@ -692,7 +697,9 @@ export function FlatpageEditor(props: EditorProps) {
                         data-mobile={mobile}
                     />
                 ))}
-            {options && (
+            {/* A rejected background save freezes the document. Wait for its
+                receipt before mounting a form with local, unapplied fields. */}
+            {options && !draft.saving && !locked && (
                 <Settings
                     node={options.node}
                     close={() => configure(undefined)}
@@ -701,7 +708,7 @@ export function FlatpageEditor(props: EditorProps) {
                     upload={endpoints.upload}
                 />
             )}
-            {picker !== undefined && (
+            {picker !== undefined && !draft.saving && !locked && (
                 <Picker
                     anchor={picker.anchor}
                     choose={choose}
@@ -713,7 +720,7 @@ export function FlatpageEditor(props: EditorProps) {
                     }
                 />
             )}
-            {actions !== undefined && (
+            {actions !== undefined && !draft.saving && !locked && (
                 <Dialog
                     title={
                         blockLabels[value[actions].type] || "Protected section"
@@ -771,7 +778,7 @@ export function FlatpageEditor(props: EditorProps) {
                     </div>
                 </Dialog>
             )}
-            <DraftDialogs draft={draft} />
+            {!draft.interrupted && <DraftDialogs draft={draft} />}
         </div>
     );
 }

@@ -63,6 +63,38 @@ If the live page changes under a draft, a publisher must review it before
 keeping the draft against the new live version. A second change invalidates
 that review. Discarding a draft leaves the live page alone.
 
+## Autosave and interrupted requests
+
+The React editor sends one save at a time. Each edit restarts a two-second
+timer. A second timer fires after 30 seconds of continuous editing. Opening
+a dialog pauses autosave. Previewing or publishing cannot start a second
+write during a save. Typing remains available during a background save.
+A receipt acknowledges only the submitted title and blocks. Later edits
+stay dirty and use that receipt’s version for the next save.
+
+PostgreSQL holds the shared draft. During a save the tab also keeps the
+request in session storage, keyed by site, user and page ID or draft UUID.
+It records later edits if the request fails or the page is leaving during
+the request. The editor ignores expired copies after 24 hours and removes
+the recovery record on success. Storage is optional. If storage fails, the
+open tab can still retry from memory. There is no cross-device recovery
+until a save reaches the server.
+
+Before a new page’s first save, the editor replaces the current history
+entry with a temporary resume URL. Django signs the draft UUID for this
+user and site. A reload either reuses the same UUID for the first request
+or follows the normal editor URL if the save already committed. This
+address grants no permission to read, edit or publish.
+
+An interrupted save needs an explicit retry. The editor sends the original
+content and versions to the current server-provided endpoint with a fresh
+CSRF token. It never stores credentials or hydrates Plate from browser
+storage. Review shows plain text. If the writer typed while the request
+was in flight, the retry first confirms that save, then sends the later
+text against the acknowledged counter. On conflict the editor leaves
+the local text available for comparison. A retry never resumes an
+interrupted publication automatically.
+
 ## History and recovery
 
 Saves update the working copy in place. On the next changed save at least

@@ -2207,3 +2207,88 @@ class TestPageDrafts:
         expect(
             editor.get_by_role("button", name=re.compile(r"Preview version "))
         ).to_have_count(1)
+
+    def test_autosave_leaves_the_caret_alone_and_preserves_later_edits(
+        self, editor, live_server
+    ):
+        delayed = []
+        editor.route("**/drafts/*/save/", lambda route: delayed.append(route), times=1)
+        editor.goto(live_server.url + reverse("flatpage-new"))
+        title = editor.get_by_label("Page title", exact=True)
+        title.fill("Market guide")
+        body = editor.locator(".fp-body")
+        body.click()
+        editor.keyboard.type("Bring a roster")
+        expect(editor.get_by_text("Saving…", exact=True)).to_be_visible(timeout=8000)
+        expect(body).to_be_focused()
+        editor.keyboard.type(" and a pencil.")
+        expect(body).to_contain_text("Bring a roster and a pencil.")
+        delayed[0].continue_()
+        expect(editor.get_by_text("Draft saved", exact=True)).to_be_visible(
+            timeout=8000
+        )
+        expect(body).to_be_focused()
+        editor.reload()
+        expect(body).to_contain_text("Bring a roster and a pencil.")
+        reader = editor.context.browser.new_page()
+        assert reader.request.get(live_server.url + "/market-guide/").status == 404
+
+    @pytest.fixture
+    def new_session(self, admin_user, settings):
+        from django.test import Client
+
+        login = Client()
+        login.force_login(admin_user)
+        return login.cookies[settings.SESSION_COOKIE_NAME].value
+
+    def test_reauthentication_retries_the_same_save_after_losing_its_receipt(
+        self, new_session, editor, live_server, settings
+    ):
+        attempts = []
+
+        def lose_receipt(route):
+            attempts.append(route.request)
+            response = route.fetch()
+            assert response.status == 200
+            route.abort()
+
+        editor.on("dialog", lambda dialog: dialog.accept())
+        editor.route("**/drafts/*/save/", lose_receipt, times=1)
+        editor.goto(live_server.url + reverse("flatpage-new"))
+        title = editor.get_by_label("Page title", exact=True)
+        title.fill("Interrupted work")
+        expect(editor.get_by_text("Save interrupted", exact=True)).to_be_visible(
+            timeout=8000
+        )
+        expect(editor).to_have_url(re.compile(r"/new/\?resume="))
+        editor.context.clear_cookies()
+        editor.context.add_cookies(
+            [
+                {
+                    "name": settings.SESSION_COOKIE_NAME,
+                    "value": new_session,
+                    "url": live_server.url,
+                }
+            ]
+        )
+        editor.reload()
+        expect(editor).to_have_url(re.compile("/drafts/[^/]+/edit/$"))
+        expect(title).to_have_value("Interrupted work")
+        expect(editor.get_by_text("Save interrupted", exact=True)).to_be_visible()
+        with editor.expect_response("**/drafts/*/save/") as retried:
+            editor.get_by_role("button", name="Retry save").click()
+        response = retried.value
+        assert response.status == 200
+        assert response.request.url == attempts[0].url
+        assert response.request.post_data == attempts[0].post_data
+        assert (
+            response.request.headers["x-csrftoken"]
+            != attempts[0].headers["x-csrftoken"]
+        )
+        expect(editor.get_by_text("Draft saved", exact=True)).to_be_visible()
+        assert (
+            editor.evaluate(
+                "Object.keys(sessionStorage).filter(key=>key.startsWith('page-draft:'))"
+            )
+            == []
+        )
