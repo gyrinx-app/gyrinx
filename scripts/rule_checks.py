@@ -26,6 +26,7 @@
     python scripts/rule_checks.py n26-n23-routes
     python scripts/rule_checks.py n26-n23-tags
     python scripts/rule_checks.py n26-root-fixtures
+    python scripts/rule_checks.py n26-n23-fixtures
     python scripts/rule_checks.py no-testcase
     python scripts/rule_checks.py generated-css
     python scripts/rule_checks.py cotton-comment
