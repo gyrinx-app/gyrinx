@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 56 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 57 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -57,6 +57,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `no-render-html` | AST of the N26 display modules that assemble player-facing dataclasses; `format_html`, `mark_safe`, `django.utils.html`, `django.utils.safestring`, and a string that contains an HTML tag fail | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Views and template tags still build HTML. A stored lore or notes field may hold untrusted HTML; the check reads the Python source. `"<4"` and `"rank < 3"` stay allowed. Concatenating `"<"` with a tag name is outside the check. |
 | `scripts/rule_checks.py` `n26-staff-views` | AST of `path()` routes in `n26/urls.py` and `n26/designsystem/urls.py`; an `authoring/`, `preview/`, or gallery view without `@staff_member_required` fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `authoring_views.recipes` is the named exception: it permanently redirects to the staff-gated cookbook page. `authoring/pages/` is an include of the Pages editor and is not scanned. Helper functions that take `request` but are not wired in `urls.py` stay outside the check. An aliased `staff_member_required` import stays allowed. |
 | `scripts/rule_checks.py` `no-archived-default-manager` | AST of manager `get_queryset` methods under `n26/core/models/` and `n26/library/models/`; a default queryset that filters `archived` or `staged`, or that calls `unarchived()`, `live()`, `selectable()`, or a pack narrower, fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Discovery surfaces still call `selectable()` or filter `archived=False` themselves. A narrowing helper on the manager stays allowed. Admin `get_queryset` methods live outside the models packages and are not scanned. A filter stored on another name is outside the check. |
+| `scripts/rule_checks.py` `debug-views-404` | AST of `path()` routes in `gyrinx/urls.py`; a `_debug/` view whose body does not raise `Http404` when `DEBUG` is false fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `/_debug/login/` creates a staff user and starts that session. N23 `_debug/` routes under `n23/core/urls/` are staff production support tools and are not scanned. A `DEBUG` test inside a helper the view calls is outside the check. An aliased view import stays allowed. |
 | `scripts/rule_checks.py` `alert-icon` | `class` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a colour `alert-*` that omits `alert-icon` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `.alert-icon` is the screen-sheet flex layout. N26 `c-ui.alert` is not scanned. An `{% extends %}` of `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` is the CDN shell and is not scanned. `site_banner.html` keeps its `hstack` row. `alert-dismissible` is not a colour. `callout.html` writes the token unless `icon="none"`. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a double-quoted warning and stays unwired. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
@@ -250,6 +251,13 @@ imports stay with Reactor.
   Admin `get_queryset` methods are not scanned. A filter stored on
   another name is outside the pattern. Stated in
   `n26/core/models/AGENTS.md` and `n26/library/models/AGENTS.md`.
+- Platform `/_debug/` views 404 when `DEBUG` is false.
+  `debug-views-404`. `/_debug/login/` creates a staff user and starts
+  that session. A `_debug/` route in `gyrinx/urls.py` whose view does
+  not raise `Http404` when `settings.DEBUG` is false fails. N23
+  `_debug/` routes are staff production support tools and are not
+  scanned. A `DEBUG` test inside a helper the view calls is outside
+  the pattern. Stated in `.agents/skills/dev-server/SKILL.md`.
 - The identifier `request` under `n23/core/handlers`.
   `no-handler-request`. Views keep the HTTP request and pass domain
   objects. `request_refund` is a different name. A request stored on
@@ -866,7 +874,7 @@ pytest). Keep both so skipping the hook still fails CI.
 | Import and seam bans | `[tool.importlinter]` in `pyproject.toml` |
 | Scoped API ban | `n26/core/ruff.toml` extending the root Ruff config |
 | Structural Python | `scripts/rule_checks/ast-grep/<id>.yml` |
-| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports, hyphenated Bootstrap Icons classes, badge colour classes, the compact `small` class, the Bootstrap `text-muted` class, colour alerts without `alert-icon`, hardcoded inline colours, subscriber `with_packs()` archive flag, N26 reverses of N23 URLs, N26 loads of N23 tag libraries, N26 fixtures imported from a platform or N23 conftest, N26 tests requesting an N23 fixture, collected Django `TestCase` subclasses, tracked generated N23 CSS, HTML construction in N26 display modules, staff gates on N26 authoring and gallery views, implicit archived filters on N26 model managers | `scripts/rule_checks/rules/<id>.py` |
+| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports, hyphenated Bootstrap Icons classes, badge colour classes, the compact `small` class, the Bootstrap `text-muted` class, colour alerts without `alert-icon`, hardcoded inline colours, subscriber `with_packs()` archive flag, N26 reverses of N23 URLs, N26 loads of N23 tag libraries, N26 fixtures imported from a platform or N23 conftest, N26 tests requesting an N23 fixture, collected Django `TestCase` subclasses, tracked generated N23 CSS, HTML construction in N26 display modules, staff gates on N26 authoring and gallery views, implicit archived filters on N26 model managers, platform debug views that 404 when DEBUG is false | `scripts/rule_checks/rules/<id>.py` |
 | Registry agreement | the app's `checks.py`, id kept (`n26.E001`) |
 | Request query budget | the pytest that already owns it |
 
@@ -900,6 +908,8 @@ The original wording stays in `n26/AGENTS.md`.
 The original wording stays in `n26/AGENTS.md`.
 `no-archived-default-manager` stays in `n26/core/models/AGENTS.md` and
 `n26/library/models/AGENTS.md`.
+The original wording for `debug-views-404` stays in
+`.agents/skills/dev-server/SKILL.md`.
 `no-modelobjects-manager-assignment` stays in `gyrinx/typed_manager.py`,
 `n26/core/models/AGENTS.md`, and `n26/library/models/AGENTS.md`.
 The original wording stays in `n26/AGENTS.md`.
@@ -1759,6 +1769,20 @@ scripts it deletes. Do not combine them.
     already edits `n26/AGENTS.md`, so that file keeps the original
     wording and `n26/core/models/AGENTS.md` plus
     `n26/library/models/AGENTS.md` name the check.
+57. **Platform debug views 404 when DEBUG is false.** Done.
+    `debug-views-404` (`scripts/rule_checks/rules/debug_views_404.py`)
+    reads `path()` routes in `gyrinx/urls.py`. A `_debug/` view whose
+    body does not raise `Http404` when `DEBUG` is false fails.
+    `/_debug/login/` creates a staff user and starts that session.
+    N23 `_debug/` routes under `n23/core/urls/` are staff production
+    support tools and are not scanned. A `DEBUG` test inside a helper
+    the view calls is outside the check. An aliased view import stays
+    allowed. `--self-test` uses
+    `scripts/rule_checks/examples/debug-views-404/`. The same
+    `rule-checks` hook and ci-checks step run it. The hook's `files`
+    pattern already includes `gyrinx/**/*.py`. Open pull requests
+    already edit `.agents/skills/dev-server/SKILL.md`, so that file
+    keeps the original wording.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
