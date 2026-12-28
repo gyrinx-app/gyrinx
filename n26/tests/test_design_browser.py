@@ -1524,6 +1524,77 @@ def test_roster_precedes_management_and_keeps_models_comparable(
 
 @pytest.mark.skipif(not CAPTURE, reason="requires the design browser and stylesheet")
 @pytest.mark.django_db(transaction=True)
+def test_a_roster_card_without_an_action_leaves_no_gap_under_the_header(
+    live_server,
+    client,
+    gang_type,
+    campaign_type,
+    counter_tracking,
+    make_profile,
+    make_statline,
+):
+    """A neighbour's available action must not reserve an empty band on this card."""
+    from uuid import uuid4
+
+    from n26.core.operations import operation
+    from n26.library.authoring import apply_changes, create_action, create_outcome
+    from n26.tests.sandbox.actions import hire
+
+    owner = User.objects.create_user("roster-action-owner")
+    campaign = found_campaign("Dust Falls", campaign_type, owner=owner)
+    gang = found_gang("Ashen Choir", gang_type, owner=owner, budget=1000)
+    profile = make_profile("Sister", price=50)
+    make_statline(profile)
+    hire(gang, profile, "Aster")
+    busy = hire(gang, profile, "Briar")
+    join_campaign(gang, campaign)
+    outcome = create_outcome("Stand down", apply_changes())
+    action = create_action("Brief the gang", "post_cycle", outcomes=[outcome])
+    with operation(gang, actor=owner) as op:
+        op.assign(action, miniature=busy)
+        op.start_action(busy, action, uuid4())
+    client.force_login(owner)
+    cookie = settings.SESSION_COOKIE_NAME
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1100, "height": 900})
+        page.route("**/*", lambda route: local_asset(route, live_server.url))
+        page.context.add_cookies(
+            [
+                {
+                    "url": live_server.url,
+                    "name": cookie,
+                    "value": client.cookies[cookie].value,
+                }
+            ]
+        )
+        page.goto(live_server.url + reverse("n26-gang", args=[gang.pk]))
+        expect(
+            page.get_by_role("link", name="Actions available for Briar: Brief the gang")
+        ).to_be_visible()
+        idle_card = page.get_by_role("region", name="Aster model card")
+        busy_card = page.get_by_role("region", name="Briar model card")
+        idle_gap = idle_card.evaluate(
+            """card => {
+                const header = card.querySelector(".n26-model-header");
+                const tabs = card.querySelector(".n26-model-card-panel-tabs");
+                return tabs.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+            }"""
+        )
+        busy_gap = busy_card.evaluate(
+            """card => {
+                const header = card.querySelector(".n26-model-header");
+                const tabs = card.querySelector(".n26-model-card-panel-tabs");
+                return tabs.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+            }"""
+        )
+        assert idle_gap < 2, idle_gap
+        assert busy_gap > 20, busy_gap
+        browser.close()
+
+
+@pytest.mark.skipif(not CAPTURE, reason="requires the design browser and stylesheet")
+@pytest.mark.django_db(transaction=True)
 def test_campaign_names_fit_and_different_statuses_keep_the_counts_aligned(
     live_server, client, campaign_type
 ):
