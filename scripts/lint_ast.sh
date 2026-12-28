@@ -72,5 +72,7 @@ prove fail no-operation-http "${EXAMPLES}/no-operation-http/fail" 23
 prove pass no-operation-http "${EXAMPLES}/no-operation-http/ok" 0
 prove fail no-operation-request "${EXAMPLES}/no-operation-request/fail" 12
 prove pass no-operation-request "${EXAMPLES}/no-operation-request/ok" 0
+prove fail no-search-module-querysets "${EXAMPLES}/no-search-module-querysets/fail" 10
+prove pass no-search-module-querysets "${EXAMPLES}/no-search-module-querysets/ok" 0
 
 "$SG" scan --color=never --globs '!scripts/rule_checks/examples/**' .
