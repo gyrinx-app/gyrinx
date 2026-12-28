@@ -45,6 +45,9 @@ explanations.
   `if TYPE_CHECKING`. A dynamic `import_module` call is outside the
   check.
 - Readers opt into `archived=False`; it is never a default manager filter.
+  `python scripts/rule_checks.py no-archived-default-manager` rejects a
+  manager `get_queryset` that filters `archived` or `staged`, or that
+  calls `unarchived()`, `live()`, or `selectable()`.
 - An assignment with `removes=True` is never displayed as a line.
   `assemble()` keeps it in `Card.removals`, but direct database readers must
   also exclude it.

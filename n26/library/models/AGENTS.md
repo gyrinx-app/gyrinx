@@ -8,6 +8,9 @@ author-facing documentation. Read `base.py` first, then `assignable.py`.
 - Managers do not filter implicitly. `Profile.objects.all()` returns every
   pack's content, including archived rows. Subscriber reads must not add
   `archived=False`; discovery surfaces use `selectable()`.
+  `python scripts/rule_checks.py no-archived-default-manager` rejects a
+  manager `get_queryset` that filters `archived` or `staged`, or that
+  calls `unarchived()`, `live()`, `selectable()`, or a pack narrower.
 - Annotate `objects` and reverse managers. Do not assign `ModelObjects` or
   another `typed_manager` contract as a manager.
   `npm run lint:ast` (`no-modelobjects-manager-assignment`) rejects that
