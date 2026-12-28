@@ -40,11 +40,14 @@ or the admin really does.
 
 - Shared fixtures live in **`n26/tests/fixtures.py`** — an importable
   module, not a conftest. Each test-bearing tree has a one-line
-  conftest doing `from n26.tests.fixtures import *`. **Never add n26
-  fixtures to the repo-root conftest, and never flatten these into a
-  higher conftest**: the host repo's root conftest defines fixtures
-  with the same names (`make_statline`), and the nearer file wins
-  silently.
+  conftest doing `from n26.tests.fixtures import *`. Keep those
+  fixtures out of the repo-root conftest and out of any higher
+  conftest: the host repo's root conftest defines fixtures with the
+  same names (`make_statline`), and the nearer file wins silently.
+  `python scripts/rule_checks.py n26-root-fixtures` rejects an
+  `n26` import or `pytest_plugins` entry in a `conftest.py` outside
+  `n26/`. `lint-imports` does not see the repository-root
+  `conftest.py`.
 - `fixtures.py` stays small. File-local fixtures composing the verbs
   are the norm — a sandbox file typically defines ten or so of its own.
 - Content shapes go in module-level data tables (a `GRID`, an

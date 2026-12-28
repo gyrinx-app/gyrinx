@@ -126,6 +126,10 @@ manage = "scripts.manage:main"
 addopts = "--import-mode=importlib -p no:warnings -p gyrinx.pytest_worktree_lock -n auto --dist worksteal --nomigrations --strict-markers"
 DJANGO_SETTINGS_MODULE = "gyrinx.settings_dev"
 python_files = "tests.py test_*.py *_tests.py"
+# pytest loads every conftest.py it walks. The n26-root-fixtures fail
+# examples are named conftest.py on purpose, and importing them would
+# register N26 fixtures for the whole suite.
+norecursedirs = [".*", "*.egg", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}", "scripts/rule_checks/examples"]
 markers = [
     "core: the required CI job runs these (pytest -m core); see docs/developing-gyrinx/testing.md",
 ]

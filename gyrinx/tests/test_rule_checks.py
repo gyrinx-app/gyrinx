@@ -91,6 +91,8 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "n26-n23-routes ok: passed" in self_test.stdout
     assert "n26-n23-tags fail: passed" in self_test.stdout
     assert "n26-n23-tags ok: passed" in self_test.stdout
+    assert "n26-root-fixtures fail: passed" in self_test.stdout
+    assert "n26-root-fixtures ok: passed" in self_test.stdout
     assert "cotton-comment fail: passed" in self_test.stdout
     assert "cotton-comment ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
@@ -115,6 +117,7 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "pack-archive: ok" in repo.stdout
     assert "n26-n23-routes: ok" in repo.stdout
     assert "n26-n23-tags: ok" in repo.stdout
+    assert "n26-root-fixtures: ok" in repo.stdout
     assert "cotton-comment: ok" in repo.stdout
 
 
