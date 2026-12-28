@@ -8,6 +8,10 @@ author-facing documentation. Read `base.py` first, then `assignable.py`.
 - Managers do not filter implicitly. `Profile.objects.all()` returns every
   pack's content, including archived rows. Subscriber reads must not add
   `archived=False`; discovery surfaces use `selectable()`.
+- Annotate `objects` and reverse managers. Do not assign `ModelObjects` or
+  another `typed_manager` contract as a manager.
+  `npm run lint:ast` (`no-modelobjects-manager-assignment`) rejects that
+  assignment. A bare annotation stays allowed.
 - `Assignable` is a mixin rather than a table. Each kind is a concrete model
   with a `family`, the standard uniqueness constraints, a nullable foreign key
   on `n26.core.Assignment`, and an `ASSIGNABLE_FIELDS` entry.

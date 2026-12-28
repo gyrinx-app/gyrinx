@@ -12,6 +12,10 @@ in the platform package so a model file can name the contract without
 importing an edition's model package. Annotate ``objects`` on each concrete
 model, as a bare annotation: ``objects: ModelObjects[Self]``. Django ignores
 annotations, so the real manager stays in place.
+``npm run lint:ast`` (``no-modelobjects-manager-assignment``) rejects
+assigning one of these classes, including a call or a subscript call.
+A bare annotation stays allowed. An alias of the contract class is
+outside the check.
 
 ``HistoryAwareObjects`` is that contract for ``HistoryAwareManager``.
 ``create_with_user`` is on the manager. ``filter`` returns the queryset

@@ -30,6 +30,12 @@ explanations.
 - Import every `@setting_group` model from `models/__init__.py`. The decorator
   registers the class in `SETTING_GROUPS` when that import runs.
   `python scripts/rule_checks.py setting-groups` checks the import.
+- Annotate `objects` and reverse managers. Do not assign `ModelObjects` or
+  another `typed_manager` contract as a manager: Django ignores the
+  annotation, and an assignment replaces the real manager at runtime.
+  `npm run lint:ast` (`no-modelobjects-manager-assignment`) rejects that
+  assignment. A bare annotation stays allowed. An alias of the contract
+  class is outside the check.
 - Readers opt into `archived=False`; it is never a default manager filter.
 - An assignment with `removes=True` is never displayed as a line.
   `assemble()` keeps it in `Card.removals`, but direct database readers must
