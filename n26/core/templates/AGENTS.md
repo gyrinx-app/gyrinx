@@ -22,6 +22,10 @@ local step counter unless the interaction has a documented exception.
 - Reverse an N23 URL only for account or site concerns.
   `python scripts/rule_checks.py n26-n23-routes` rejects any other
   `core:` or `content:` name in these templates.
+- Load a platform tag library only for account or site concerns.
+  `python scripts/rule_checks.py n26-n23-tags` rejects `custom_tags`
+  and `color_tags`. Those are N23 libraries. `custom_tags` re-exports
+  the platform tags, so a copied N23 load still renders.
 
 ## Component contract
 

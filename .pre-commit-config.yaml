@@ -110,7 +110,7 @@ repos:
       # gallery-demos, gallery-extends, gallery-meta, gallery-template,
       # n26-apps, spec-within, setting-groups, hash-comment, icon-class,
       # badge-class, small-class, muted-class, alert-icon, inline-colour,
-      # pack-archive, and n26-n23-routes.
+      # pack-archive, n26-n23-routes, and n26-n23-tags.
       # The wrapper runs python scripts/rule_checks.py with the worktree
       # interpreter.
       # catalog.py, the N26 apps.py files, gyrinx/settings.py, the library
