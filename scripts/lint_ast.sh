@@ -58,5 +58,7 @@ prove fail no-csrf-exempt "${EXAMPLES}/no-csrf-exempt/fail.py" 7
 prove pass no-csrf-exempt "${EXAMPLES}/no-csrf-exempt/ok.py" 0
 prove fail no-library-module-select-browse "${EXAMPLES}/no-library-module-select-browse/fail" 10
 prove pass no-library-module-select-browse "${EXAMPLES}/no-library-module-select-browse/ok" 0
+prove fail no-changelog-module-site-models "${EXAMPLES}/no-changelog-module-site-models/fail" 10
+prove pass no-changelog-module-site-models "${EXAMPLES}/no-changelog-module-site-models/ok" 0
 
 "$SG" scan --color=never --globs '!scripts/rule_checks/examples/**' .

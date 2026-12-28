@@ -374,7 +374,8 @@ ignore_imports = [
     # ModelObjects is the type-checker contract for Model.objects.
     "n26.core.models.** -> gyrinx.typed_manager",
     "n26.library.models.** -> gyrinx.typed_manager",
-    # Kept deferred in the changelog queryset helpers. The check cannot see that.
+    # Kept deferred in the changelog queryset helpers. lint-imports cannot
+    # see that; no-changelog-module-site-models rejects a module-level import.
     "n26.core.views.changelog -> gyrinx.site.models",
     # Tests may import the platform to verify integration.
     "n26.tests.** -> gyrinx.**",
