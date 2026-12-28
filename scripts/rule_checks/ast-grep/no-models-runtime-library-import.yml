@@ -12,6 +12,8 @@ note: >-
   call is outside this rule.
 # lint-imports cannot tell TYPE_CHECKING from a runtime import of the
 # ignored settings.py edge. The rule applies to the models package.
+# Only the body of `if TYPE_CHECKING` is annotation-only. `if not
+# TYPE_CHECKING`, `else`, and `elif` run at import time.
 files:
   - "**/n26/core/models/**/*.py"
 ignores:
@@ -22,17 +24,40 @@ ignores:
 rule:
   all:
     - not:
-        inside:
-          kind: if_statement
-          stopBy: end
-          has:
-            field: condition
-            regex: (^|[^\w])TYPE_CHECKING$
+        all:
+          - inside:
+              kind: if_statement
+              stopBy: end
+              has:
+                field: condition
+                regex: ^\(?((typing\.)?TYPE_CHECKING)\)?$
+          - not:
+              inside:
+                kind: else_clause
+                stopBy: end
+          - not:
+              inside:
+                kind: elif_clause
+                stopBy: end
     - any:
         - kind: import_from_statement
           has:
             field: module_name
-            regex: ^n26\.library(\.|$)
+            regex: ^(n26\.library|\.+library)(\.|$)
+        - kind: import_from_statement
+          all:
+            - has:
+                field: module_name
+                regex: ^\.+$
+            - has:
+                field: name
+                stopBy: end
+                any:
+                  - regex: ^library$
+                  - kind: aliased_import
+                    has:
+                      field: name
+                      regex: ^library$
         - kind: import_statement
           has:
             stopBy: end

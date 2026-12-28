@@ -182,9 +182,11 @@ imports stay with Reactor.
   `n26.core.models`, so a runtime import cycles. `settings.py` may
   import `DefaultAssignmentSet` under `TYPE_CHECKING`. `lint-imports`
   ignores that edge and cannot see whether the import is
-  annotation-only. A `TYPE_CHECKING` import stays allowed. String
-  labels stay allowed. A dynamic `import_module` call is outside the
-  pattern. Stated in `n26/AGENTS.md` and `n26/core/models/AGENTS.md`.
+  annotation-only. Only the body of `if TYPE_CHECKING` stays allowed.
+  `if not TYPE_CHECKING`, `else`, and `elif` run at import time.
+  A relative `library` import is the same cycle. String labels stay
+  allowed. A dynamic `import_module` call is outside the pattern.
+  Stated in `n26/AGENTS.md` and `n26/core/models/AGENTS.md`.
 
 ### Template and markup patterns
 
@@ -551,8 +553,9 @@ subscript, a call, a subscript call, and a parenthesized value.
 A bare annotation stays allowed. An alias of the contract class
 is outside that pattern.
 `no-models-runtime-library-import` matches a `n26.library` import
-under `n26/core/models` that is not inside `if TYPE_CHECKING`.
-A `TYPE_CHECKING` import stays allowed. String labels stay allowed.
+under `n26/core/models` that is not in the body of `if TYPE_CHECKING`.
+A relative `library` import is the same match. `if not TYPE_CHECKING`,
+`else`, and `elif` still fail. String labels stay allowed.
 A dynamic `import_module` call is outside that pattern.
 Ruff `TID251` still fails a local
 `ModelForm` alias, because the import or the `forms.ModelForm` assignment
@@ -1211,15 +1214,16 @@ scripts it deletes. Do not combine them.
     `scripts/rule_checks/examples/no-modelobjects-manager-assignment/`.
 36. **Models runtime library imports.** Done.
     `no-models-runtime-library-import` matches a `n26.library` import
-    under `n26/core/models` that is not inside `if TYPE_CHECKING`,
-    including `from n26.library.models.defaults import DefaultAssignmentSet`
-    and `import n26.library`. Library models import `n26.core.models`,
-    so a runtime import cycles. `settings.py` imports
-    `DefaultAssignmentSet` under `TYPE_CHECKING` for the
+    under `n26/core/models` that is not in the body of `if TYPE_CHECKING`,
+    including `from n26.library.models.defaults import DefaultAssignmentSet`,
+    `import n26.library`, and a relative `library` import. Library models
+    import `n26.core.models`, so a runtime import cycles. `settings.py`
+    imports `DefaultAssignmentSet` under `TYPE_CHECKING` for the
     `ChosenProfileOption.default_set` annotation. `lint-imports`
     ignores that `n26.core.models.settings -> n26.library.models.defaults`
-    edge and cannot see whether the import is annotation-only. A
-    `TYPE_CHECKING` import stays allowed. String labels stay allowed.
+    edge and cannot see whether the import is annotation-only. Only the
+    body of `if TYPE_CHECKING` stays allowed. `if not TYPE_CHECKING`,
+    `else`, and `elif` run at import time. String labels stay allowed.
     The rule ignores test modules. A dynamic `import_module` call is
     outside the pattern. `npm run lint:ast` proves
     `scripts/rule_checks/examples/no-models-runtime-library-import/`.
