@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 48 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 49 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -106,7 +106,7 @@ exclusions are `scripts/rule_checks/allow/safe.json`. Django checks share
 
 ### Forbidden imports and seams
 
-Stated in `n26/AGENTS.md` and `n26/frontend/AGENTS.md`. The five Python
+Stated in `n26/AGENTS.md` and `n26/frontend/AGENTS.md`. The six Python
 boundaries below are `lint-imports` contracts in `pyproject.toml`. Island
 imports stay with Reactor.
 
@@ -129,6 +129,12 @@ imports stay with Reactor.
   `n26.library`. The contract is the models package, not all of core.
 - `n26.core` does not import `n26.designsystem`. Current core hits are
   strings and CSS paths, not imports.
+- `n23.core.admin.maintenance` does not import `gyrinx.maintenance.admin`.
+  That module patches `admin.site` on import and must run after
+  `gyrinx.analytics.admin`. `n23.core` is autodiscovered first.
+  `n26.maintenance` is already blocked: the `gyrinx` seam contract has
+  no `ignore_imports` edge for `gyrinx.maintenance.admin`. A dynamic
+  `import_module` call is outside the check.
 - Browser code does not import `n26/frontend/tooling`. An island does not
   import another island. Reactor owns adoption.
 
@@ -588,7 +594,8 @@ new edge with the same kind of reason the table already requires.
 uses the edition redirect helper rather than `gyrinx.http`.
 
 `n26` → `n23`, `gyrinx` / `n23` → `n26`, `n26.core.models` → `n26.library`,
-and `n26.core` → `n26.designsystem` do not need `allow_indirect_imports`.
+`n26.core` → `n26.designsystem`, and `n23.core.admin.maintenance` →
+`gyrinx.maintenance.admin` do not need `allow_indirect_imports`.
 Indirect is a breach. The models contract ignores the `TYPE_CHECKING` import in
 `n26/core/models/settings.py`. `lint-imports` cannot tell that import
 from a runtime import of the same module.
@@ -834,6 +841,10 @@ and `.agents/skills/gyrinx-conventions/SKILL.md`.
 The original wording stays in `n26/AGENTS.md`.
 `no-operation-request` stays in `n26/core/AGENTS.md`.
 The original wording stays in `docs/developing-gyrinx/react.md`.
+The N23 maintenance-admin import ban stays in `n23/AGENTS.md`,
+`gyrinx/maintenance/AGENTS.md`, and the module docstring of
+`n23/core/admin/maintenance.py`.
+The original wording stays in `n26/AGENTS.md`.
 `no-testcase` stays in `n23/core/AGENTS.md`, `n23/AGENTS.md`,
 `n26/tests/AGENTS.md`, and `.github/copilot-instructions.md`.
 `generated-css` stays in `n23/core/static/AGENTS.md` and
@@ -1545,6 +1556,17 @@ scripts it deletes. Do not combine them.
     and draft PR #2997 already edits
     `docs/developing-gyrinx/react.md`, so those files keep the
     original wording and `n26/core/AGENTS.md` names the check.
+49. **N23 maintenance admin import of `gyrinx.maintenance.admin`.** Done.
+    `lint-imports` forbids `n23.core.admin.maintenance` from importing
+    `gyrinx.maintenance.admin`. That module patches `admin.site.__class__`
+    on import and must run after `gyrinx.analytics.admin`. `n23.core` is
+    autodiscovered first, so the import would drop the maintenance
+    routes. `registry` and `views` stay allowed. `n26.maintenance` is
+    already blocked: the `gyrinx` seam contract has no `ignore_imports`
+    edge for `gyrinx.maintenance.admin`. A dynamic `import_module` call
+    is outside the contract. Draft PR #3311 already edits `n26/AGENTS.md`,
+    so that file keeps the original wording and `n23/AGENTS.md` names
+    the check.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.

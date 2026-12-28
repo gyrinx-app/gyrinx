@@ -22,6 +22,14 @@ Use `convert_specialisation` in `n26/maintenance.py` as the example for a task
 that records its result. See [`../tasks/AGENTS.md`](../tasks/AGENTS.md) for retry
 and duplicate-delivery rules.
 
+Edition admin modules import `gyrinx.maintenance.registry` and
+`gyrinx.maintenance.views`. They do not import `gyrinx.maintenance.admin`.
+That module patches `admin.site` on import and must run after
+`gyrinx.analytics.admin`. `lint-imports` rejects the import from
+`n23/core/admin/maintenance.py`. The `n26` seam contract already rejects it
+from `n26/maintenance.py`. A dynamic `import_module` call is outside the
+check.
+
 ## N26 gang-by-gang repairs
 
 For repairs that process gangs one at a time, define `find` and
