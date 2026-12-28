@@ -70,11 +70,16 @@ test("starts a standalone report with the date, reference and request key", asyn
     vi.stubGlobal("fetch", fetch);
     const navigate = vi.fn();
     render(<PostBattleList {...props} onNavigate={navigate} />);
-    expect(
-        screen
-            .getByRole("heading", { name: "Start a standalone report" })
-            .closest("section")?.className,
-    ).toContain("n26-form-section-card");
+    const card = screen
+        .getByRole("heading", { name: "Start a standalone report" })
+        .closest("section");
+    expect(card?.className).toContain("n26-form-section-card");
+    const startDraft = screen.getByRole("button", { name: "Start draft" });
+    expect(card?.contains(startDraft)).toBe(false);
+    expect(startDraft.closest("form")?.className).toContain("space-y-8");
+    expect(startDraft.parentElement?.parentElement?.className).toContain(
+        "border-t",
+    );
     const user = userEvent.setup();
     await user.type(
         screen.getByRole("textbox", { name: "Reference" }),
