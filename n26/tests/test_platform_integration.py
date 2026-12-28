@@ -8,6 +8,7 @@ import re
 import pytest
 from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
+from django.test import Client
 
 from n26.core.views.changelog import CHANGELOG_TAG
 from n26.tests.test_react_helpers import founding_key, island_props
@@ -249,6 +250,28 @@ class TestTheChangelogLinks:
 
         assert 'href="/changelog/?tag=N26"' in body
         assert "View all" in body
+
+    def test_the_dashboard_heading_rule_matches_the_tab_strip(
+        self, tester, client, default_pack
+    ):
+        """The Latest updates rule sits on the same line as the Gangs tabs."""
+        changelog_entry("Trading post", CHANGELOG_TAG)
+        home = BeautifulSoup(client.get("/n26/").content.decode(), "html.parser")
+        heading = home.find("h2", string="Latest updates")
+        header = heading.parent
+        listing = heading.find_parent("section").find(
+            "div", class_=lambda value: value and "divide-y" in value
+        )
+
+        assert "text-sm" in heading["class"]
+        assert "py-1.5" in header["class"]
+        assert "border-b-2" in header["class"]
+        assert "border-y" not in listing["class"]
+        assert "border-b" in listing["class"]
+
+        public = BeautifulSoup(Client().get("/").content.decode(), "html.parser")
+        public_heading = public.find("h2", string="Latest updates")
+        assert "text-lg" in public_heading["class"]
 
 
 class TestTheChangelogIndex:

@@ -5,14 +5,15 @@ Slot the entries. Whitespace-only content counts as empty and shows the empty me
 The header renders if heading or href is set. href without a heading still draws View all.
 There is no pagination or load-more.
 The view-all link sits in the heading so every line in the list opens an entry.
+align_rule draws the heading as a tab-height row with a 2px bottom rule, so Home can line that rule up with the Gangs tabs.
 {% endcomment %}
 
-<c-vars heading="Latest updates" href="" empty="" class="" />
+<c-vars heading="Latest updates" href="" empty="" class="" :align_rule="False" />
 
-<section class="flex flex-col gap-2 {{ class }}">
+<section class="flex flex-col {% if not align_rule %}gap-2{% endif %} {{ class }}">
     {% if heading or href %}
-        <div class="flex items-baseline justify-between gap-2">
-            {% if heading %}<h2 class="text-lg font-semibold text-ink-900 dark:text-ink-100">{{ heading }}</h2>{% endif %}
+        <div class="flex justify-between gap-2 {% if align_rule %}items-center border-b-2 border-box-border py-1.5{% else %}items-baseline{% endif %}">
+            {% if heading %}<h2 class="{% if align_rule %}text-sm font-medium{% else %}text-lg font-semibold{% endif %} text-ink-900 dark:text-ink-100">{{ heading }}</h2>{% endif %}
             {% if href %}
                 <c-n26.link href="{{ href }}" tone="muted" class="text-sm">
                     <c-slot name="trailing"><span aria-hidden="true">&nbsp;→</span></c-slot>
@@ -23,7 +24,7 @@ The view-all link sits in the heading so every line in the list opens an entry.
     {% endif %}
 
     {% if slot.strip %}
-        <div class="divide-y divide-box-border border-y border-box-border">{{ slot }}</div>
+        <div class="divide-y divide-box-border {% if align_rule %}border-b{% else %}border-y{% endif %} border-box-border">{{ slot }}</div>
     {% elif empty %}
         <p class="py-4 text-sm text-muted">{{ empty }}</p>
     {% endif %}
