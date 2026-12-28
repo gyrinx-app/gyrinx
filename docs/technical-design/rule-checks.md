@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 51 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 52 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -237,6 +237,14 @@ imports stay with Reactor.
   `HttpResponse`, `redirect`, `render`, and the other Django response
   names. `render_rows` is a different name. A response stored on
   another name is outside the pattern. Stated in
+  `.agents/skills/gyrinx-conventions/SKILL.md` and
+  `n23/core/AGENTS.md`.
+- The identifier `messages` under `n23/core/handlers`.
+  `no-handler-messages`. Views own `messages.success` and the other
+  Django flash helpers. Handlers raise `ValidationError`.
+  `public_message` is a different name. A `django.contrib.messages`
+  import fails even when the imported name is aliased. Flash messages
+  stored on another name are outside the pattern. Stated in
   `.agents/skills/gyrinx-conventions/SKILL.md` and
   `n23/core/AGENTS.md`.
 - HTTP responses in `n26/core/operations.py`.
@@ -675,6 +683,11 @@ request stored on another name is outside that pattern.
 `n23/core/handlers`.
 `render_rows` is a different name. A response stored on another name
 is outside that pattern.
+`no-handler-messages` matches the identifier or attribute
+`messages` under `n23/core/handlers`, and a
+`django.contrib.messages` import. Views own flash messages.
+Handlers raise `ValidationError`. `public_message` is a different
+name. Flash messages stored on another name are outside that pattern.
 `no-operation-http` matches the same identifier or attribute names in
 `n26/core/operations.py`. Views own HTTP responses. Operations stay
 callable from a view, a sandbox verb, or a test. `render_rows` is a
@@ -863,6 +876,7 @@ The original wording stays in `n26/AGENTS.md`.
 `no-handler-request` stays in `n23/core/AGENTS.md`, `n23/AGENTS.md`,
 and `.agents/skills/gyrinx-conventions/SKILL.md`.
 `no-handler-http` stays in those same files.
+`no-handler-messages` stays in those same files.
 `no-operation-http` stays in `n26/core/AGENTS.md`.
 The original wording stays in `n26/AGENTS.md`.
 `no-operation-request` stays in `n26/core/AGENTS.md`.
@@ -1624,6 +1638,16 @@ scripts it deletes. Do not combine them.
     #3311 already edits `n26/AGENTS.md` and `n26/core/operations.py`,
     so those files keep the original wording and `n26/core/AGENTS.md`
     names the check.
+52. **Flash messages in N23 handlers.** Done.
+    `no-handler-messages` matches the identifier or attribute
+    `messages` under `n23/core/handlers`, and a
+    `django.contrib.messages` import, including an aliased import.
+    Views catch `ValidationError` and convert it to flash messages.
+    Handlers return result dataclasses. `public_message` is a
+    different name. Flash messages stored on another name are outside
+    the pattern. `npm run lint:ast` proves
+    `scripts/rule_checks/examples/no-handler-messages/`. Current
+    handlers do not import or name `messages`.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
