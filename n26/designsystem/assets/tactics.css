@@ -526,15 +526,28 @@
 @media screen {
     .n26-tactic-card[role="checkbox"] {
         --tactic-band: 0px;
-        box-shadow:
-            0 2px 4px #1c19171a,
-            0 5px 12px #1c191710;
+        --tactic-outline: var(--color-box-border);
+        --tactic-line: var(--color-box-border);
+        isolation: isolate;
+        background: var(--color-surface);
+    }
+    .n26-tactic-card[role="checkbox"] .n26-tactic-nameplate {
+        flex-basis: auto;
+        min-height: 48px;
+        background: black;
+        border-bottom: 2px solid var(--tactic-theme, var(--color-box-border));
+        padding: 4px 12px 4px 10px;
     }
     .n26-tactic-card[role="checkbox"] .n26-tactic-nameplate::before {
-        bottom: 0;
-        mask: none;
+        content: none;
+    }
+    .n26-tactic-card[role="checkbox"]
+        > :is(.n26-tactic-strip, .n26-tactic-footer):last-child {
+        padding-inline-end: var(--n26-card-cut-bottom);
+        padding-bottom: 12px;
     }
     .n26-tactic-card[role="checkbox"] .n26-tactic-nameplate h3 {
+        -webkit-line-clamp: 3;
         text-wrap: balance;
     }
 }
@@ -548,9 +561,7 @@
     .n26-tactic-item:hover > .n26-tactic-card[role="checkbox"],
     .n26-tactic-card[role="checkbox"]:focus-visible {
         top: -2px;
-        box-shadow:
-            0 4px 8px #1c191733,
-            0 8px 16px #1c19171a;
+        @apply shadow-md dark:shadow-black/30;
     }
 }
 @media print {
