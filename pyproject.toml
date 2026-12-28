@@ -323,7 +323,8 @@ unmatched_ignore_imports_alerting = "error"
 ignore_imports = [
     # Annotation only. ChosenProfileOption.default_set stores the string label
     # "library.DefaultAssignmentSet"; a runtime import cycles through n26.core.models.
-    # The check cannot tell TYPE_CHECKING from a runtime import of this same module.
+    # lint-imports cannot tell TYPE_CHECKING from a runtime import of this same
+    # module. no-models-runtime-library-import rejects a runtime import.
     "n26.core.models.settings -> n26.library.models.defaults",
 ]
 

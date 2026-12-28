@@ -1,0 +1,40 @@
+id: no-models-runtime-library-import
+language: Python
+severity: error
+message: >-
+  Import n26.library only under TYPE_CHECKING in n26/core/models.
+  Library models import n26.core.models, so a runtime import cycles.
+  lint-imports ignores the settings.py edge for the DefaultAssignmentSet
+  annotation and cannot see whether that import is TYPE_CHECKING.
+note: >-
+  A TYPE_CHECKING import stays allowed. String labels such as
+  "library.DefaultAssignmentSet" stay allowed. A dynamic import_module
+  call is outside this rule.
+# lint-imports cannot tell TYPE_CHECKING from a runtime import of the
+# ignored settings.py edge. The rule applies to the models package.
+files:
+  - "**/n26/core/models/**/*.py"
+ignores:
+  - "**/test_*.py"
+  - "**/tests/**"
+  - "**/*_tests.py"
+  - "**/tests.py"
+rule:
+  all:
+    - not:
+        inside:
+          kind: if_statement
+          stopBy: end
+          has:
+            field: condition
+            regex: (^|[^\w])TYPE_CHECKING$
+    - any:
+        - kind: import_from_statement
+          has:
+            field: module_name
+            regex: ^n26\.library(\.|$)
+        - kind: import_statement
+          has:
+            stopBy: end
+            kind: dotted_name
+            regex: ^n26\.library(\.|$)
