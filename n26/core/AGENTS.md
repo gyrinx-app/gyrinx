@@ -123,6 +123,11 @@ Model-specific wiring rules live there.
   `request` in `operations.py`. `request_key` and
   `current_request_correlation()` are different names. A request stored
   on another name is outside the check.
+  Operations return domain results. Views own flash messages.
+  `npm run lint:ast` (`no-operation-messages`) rejects the identifier
+  `messages` and a `django.contrib.messages` import in `operations.py`.
+  `public_message` is a different name. Flash messages stored on
+  another name are outside the check.
   Ruff `TID251` in `n26/core/ruff.toml`
   bans `ModelForm` and the model-form factories under `n26/core`. A form
   outside this package, or one that calls `save()` without those APIs,

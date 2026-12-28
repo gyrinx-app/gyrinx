@@ -1,0 +1,32 @@
+id: no-operation-messages
+language: Python
+severity: error
+message: >-
+  Return a domain result from n26/core/operations.py. Views own
+  messages.success and the other Django flash helpers.
+note: >-
+  A name such as public_message is a different identifier. Flash
+  messages stored on another name are outside this rule. The rule
+  applies only to n26/core/operations.py.
+# Views own flash messages. Operations stay callable from a view, a
+# sandbox verb, or a test without the messages framework.
+# public_message is the Refusal text, not django.contrib.messages.
+files:
+  - "**/n26/core/operations.py"
+rule:
+  any:
+    - kind: identifier
+      regex: ^messages$
+    - kind: attribute
+      has:
+        field: attribute
+        regex: ^messages$
+    - kind: import_statement
+      has:
+        stopBy: end
+        kind: dotted_name
+        regex: ^django\.contrib\.messages(\.|$)
+    - kind: import_from_statement
+      has:
+        field: module_name
+        regex: ^django\.contrib\.messages(\.|$)

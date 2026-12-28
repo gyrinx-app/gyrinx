@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 50 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 51 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -251,6 +251,12 @@ imports stay with Reactor.
   different names. A request stored on another name is outside the
   pattern. Stated in `docs/developing-gyrinx/react.md` and
   `n26/core/AGENTS.md`.
+- The identifier `messages` in `n26/core/operations.py`.
+  `no-operation-messages`. Views own `messages.success` and the other
+  Django flash helpers. `public_message` is a different name. A
+  `django.contrib.messages` import fails even when the imported name
+  is aliased. Flash messages stored on another name are outside the
+  pattern. Stated in `n26/core/AGENTS.md`.
 - N26 reverses of an N23 URL. `n26-n23-routes`. Account and site
   destinations stay allowed: account home, notifications, dice,
   banners, impersonation, the landing page, and rich-text upload.
@@ -679,6 +685,11 @@ in `n26/core/operations.py`. Views own the HTTP request. Operations
 take domain inputs. `request_key` and
 `current_request_correlation()` are different names. A request stored
 on another name is outside that pattern.
+`no-operation-messages` matches the identifier or attribute
+`messages` in `n26/core/operations.py`, and a
+`django.contrib.messages` import. Views own flash messages.
+Operations return domain results. `public_message` is a different
+name. Flash messages stored on another name are outside that pattern.
 Ruff `TID251` still fails a local
 `ModelForm` alias, because the import or the `forms.ModelForm` assignment
 is itself a banned reference. The queryset gap is the one this rule
@@ -856,6 +867,8 @@ and `.agents/skills/gyrinx-conventions/SKILL.md`.
 The original wording stays in `n26/AGENTS.md`.
 `no-operation-request` stays in `n26/core/AGENTS.md`.
 The original wording stays in `docs/developing-gyrinx/react.md`.
+`no-operation-messages` stays in `n26/core/AGENTS.md`.
+The original wording stays in `n26/AGENTS.md`.
 The N23 maintenance-admin import ban stays in `n23/AGENTS.md`,
 `gyrinx/maintenance/AGENTS.md`, and the module docstring of
 `n23/core/admin/maintenance.py`.
@@ -1599,6 +1612,18 @@ scripts it deletes. Do not combine them.
     `n26/core/views/campaigns.py`, and PR #4115 already edits
     `n26/core/views/gangs.py`, so those files keep the original
     wording and `n26/core/AGENTS.md` names the check.
+51. **Flash messages in N26 operations.** Done.
+    `no-operation-messages` matches the identifier or attribute
+    `messages` in `n26/core/operations.py`, and a
+    `django.contrib.messages` import, including an aliased import.
+    Views own `messages.success`. Operations return domain results.
+    `public_message` is a different name. Flash messages stored on
+    another name are outside the pattern.
+    `npm run lint:ast` proves
+    `scripts/rule_checks/examples/no-operation-messages/`. Draft PR
+    #3311 already edits `n26/AGENTS.md` and `n26/core/operations.py`,
+    so those files keep the original wording and `n26/core/AGENTS.md`
+    names the check.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
