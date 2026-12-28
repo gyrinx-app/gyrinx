@@ -132,9 +132,6 @@ export function Roster({
     return (
         <section
             id="roster"
-            data-single-card={
-                (rows.length === 1 && rows[0].members.length === 1) || undefined
-            }
             tabIndex={-1}
             aria-label="Roster"
             className="n26-roster-grid"

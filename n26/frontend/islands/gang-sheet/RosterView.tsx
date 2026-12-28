@@ -70,11 +70,9 @@ export function ViewMenu({
     change,
     grouped,
     manage,
-    single = false,
 }: ReturnType<typeof useRosterView> & {
     grouped: boolean;
     manage?: () => void;
-    single?: boolean;
 }) {
     const showingGroups = grouped && view.showGroups;
     const layout =
@@ -111,50 +109,41 @@ export function ViewMenu({
             >
                 Show groups
             </MenuAction>
-            {!single && (
-                <>
-                    <MenuSeparator />
-                    <MenuGroup label="Layout">
-                        {(Object.keys(layouts) as View["layout"][])
-                            .filter((value) => value !== "groups" || grouped)
-                            .map((value) => (
-                                <MenuAction
-                                    key={value}
-                                    checked={layout === value}
-                                    onClick={() =>
-                                        change({
-                                            ...view,
-                                            layout: value,
-                                            showGroups:
-                                                value === "groups" ||
-                                                view.showGroups,
-                                        })
-                                    }
-                                >
-                                    {layouts[value]}
-                                </MenuAction>
-                            ))}
-                    </MenuGroup>
-                    <div className="hidden @[38rem]/sheet:block">
-                        <MenuSeparator />
-                        <MenuGroup label="Card width">
-                            {(Object.keys(widths) as View["width"][]).map(
-                                (value) => (
-                                    <MenuAction
-                                        key={value}
-                                        checked={view.width === value}
-                                        onClick={() =>
-                                            change({ ...view, width: value })
-                                        }
-                                    >
-                                        {widths[value]}
-                                    </MenuAction>
-                                ),
-                            )}
-                        </MenuGroup>
-                    </div>
-                </>
-            )}
+            <MenuSeparator />
+            <MenuGroup label="Layout">
+                {(Object.keys(layouts) as View["layout"][])
+                    .filter((value) => value !== "groups" || grouped)
+                    .map((value) => (
+                        <MenuAction
+                            key={value}
+                            checked={layout === value}
+                            onClick={() =>
+                                change({
+                                    ...view,
+                                    layout: value,
+                                    showGroups:
+                                        value === "groups" || view.showGroups,
+                                })
+                            }
+                        >
+                            {layouts[value]}
+                        </MenuAction>
+                    ))}
+            </MenuGroup>
+            <div className="hidden @[38rem]/sheet:block">
+                <MenuSeparator />
+                <MenuGroup label="Card width">
+                    {(Object.keys(widths) as View["width"][]).map((value) => (
+                        <MenuAction
+                            key={value}
+                            checked={view.width === value}
+                            onClick={() => change({ ...view, width: value })}
+                        >
+                            {widths[value]}
+                        </MenuAction>
+                    ))}
+                </MenuGroup>
+            </div>
         </MenuButton>
     );
 }

@@ -218,7 +218,6 @@ function Actions({
                             {...preferences}
                             grouped={!!layout.groups?.length}
                             manage={manager ? manage : undefined}
-                            single={sheet.members.length === 1}
                         />
                     )}
                 </InlineGroup>
