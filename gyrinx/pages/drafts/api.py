@@ -1,5 +1,3 @@
-"""Staff commands for shared page drafts. All URLs use the admin access gate."""
-
 import json
 from functools import wraps
 
@@ -15,6 +13,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_GET, require_POST
 
+from gyrinx.admin_site import admin_gated_patterns
 from gyrinx.pages import revisions
 from gyrinx.pages.access import accessible_flatpages
 from gyrinx.pages.drafts import services as drafts
@@ -55,8 +54,6 @@ def _response(view):
 
 
 def _command(*fields):
-    """Require both versions. Publish never accepts a replacement document."""
-
     def decorate(view):
         @require_POST
         @csrf_protect
@@ -208,7 +205,6 @@ def upload(request, target):
     return save_media(request)
 
 
-# These paths must never match an older worker's direct publication URLs.
 actions = {
     "save": save,
     "publish": publish,
@@ -219,11 +215,12 @@ actions = {
     "preview": preview,
     "upload": upload,
 }
-patterns = [
-    path(f"{prefix}/{action}/", view, name=f"flatpage-draft-{action}")
-    for prefix in ("<int:page_id>/draft", "drafts/<uuid:draft_id>")
-    for action, view in actions.items()
-]
+urlpatterns = admin_gated_patterns(
+    [
+        path(f"{action}/", view, name=f"flatpage-draft-{action}")
+        for action, view in actions.items()
+    ]
+)
 
 
 def render_preview(request, draft, *, dark):

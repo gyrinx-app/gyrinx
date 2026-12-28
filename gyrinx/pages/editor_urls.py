@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import include, path
 
 from gyrinx.admin_site import admin_gated_patterns
 
@@ -8,7 +8,6 @@ from .drafts import api
 urlpatterns = admin_gated_patterns(
     [
         path("", editor.index, name="flatpage-list"),
-        *api.patterns,
         path("new/", editor.edit, name="flatpage-new"),
         path("new/preview/", editor.preview, name="flatpage-new-preview"),
         path("new/publish/", editor.save, name="flatpage-new-save"),
@@ -19,4 +18,7 @@ urlpatterns = admin_gated_patterns(
         path("<int:pk>/restore/", editor.restore, name="flatpage-restore"),
         path("<int:pk>/upload/", editor.upload, name="flatpage-upload"),
     ]
-)
+) + [
+    path("<int:page_id>/draft/", include(api.urlpatterns)),
+    path("drafts/<uuid:draft_id>/", include(api.urlpatterns)),
+]
