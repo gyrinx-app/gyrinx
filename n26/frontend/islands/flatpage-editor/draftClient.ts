@@ -1,0 +1,193 @@
+import type { QuickSwitcherProps } from "../../ui";
+import type { Block } from "./blocks";
+import { CommandError } from "../../http/command";
+
+export type Proposal = {
+    path: string;
+    audience: string;
+    groups: number[];
+};
+export type Version = { version: string; draftVersion: number };
+export type Saved = {
+    draftVersion: number;
+    savedAt: string | null;
+    savedBy: string | null;
+};
+export type DocumentBody = { title: string; blocks: Block[] };
+export type Snapshot = {
+    number: number;
+    title: string;
+    created: string;
+    author: string;
+};
+export type Revision = Snapshot & { kind: "revision" | "snapshot" };
+export type History = { published: Snapshot[]; checkpoints: Snapshot[] };
+export type Preview = { html: string; body: string; revision?: Revision };
+export type PageItem = QuickSwitcherProps["items"][number] & {
+    access?: string;
+    draft?: "new" | "changed";
+    draftTitle?: string;
+};
+type Write = "save" | "restore" | "review" | "publish" | "discard";
+export type EditorProps = DocumentBody &
+    Version &
+    Saved & {
+        canPublish: boolean;
+        needsReview: boolean;
+        discarded: boolean;
+        liveTitle: string;
+        creating: boolean;
+        proposal?: Proposal;
+        groups?: { id: number; name: string; member: boolean }[];
+        pages?: PageItem[];
+        url: string;
+        csrfToken: string;
+        endpoints: Record<
+            Write | "preview" | "history" | "edit" | "upload" | "list",
+            string
+        >;
+    };
+
+function invalidResponse(): never {
+    throw new CommandError(
+        "The server didn’t confirm the change. Check the latest copy before trying again.",
+        "unknown",
+    );
+}
+
+async function request(
+    props: EditorProps,
+    action: Write | "preview" | "history",
+    payload?: object,
+) {
+    const response = await fetch(props.endpoints[action], {
+        method: payload ? "POST" : "GET",
+        credentials: "same-origin",
+        redirect: "error",
+        headers: {
+            Accept: "application/json",
+            ...(payload && {
+                "Content-Type": "application/json",
+                "X-CSRFToken": props.csrfToken,
+            }),
+        },
+        body: payload && JSON.stringify(payload),
+    });
+    if (response.status === 403 || response.status === 401)
+        throw new CommandError(
+            "Check your sign-in and page permissions. Your edits are still here.",
+            "rejected",
+            response.status,
+        );
+    if (response.status === 404)
+        throw new CommandError(
+            "This page is no longer available. Check Pages before continuing.",
+            "rejected",
+            404,
+        );
+    if (response.status === 409)
+        throw new CommandError(
+            "This page has changed. Open the latest copy to compare it with your edits.",
+            "rejected",
+            409,
+        );
+    if (
+        response.status >= 500 ||
+        !response.headers.get("Content-Type")?.includes("application/json")
+    )
+        invalidResponse();
+    const data = await response.json();
+    if (!data || typeof data !== "object" || Array.isArray(data))
+        invalidResponse();
+    if (!response.ok)
+        throw new CommandError(
+            typeof data.error === "string"
+                ? data.error
+                : "Check your changes and try again.",
+            "rejected",
+            response.status,
+        );
+    return data as Record<string, unknown>;
+}
+
+export async function saveDraft(
+    props: EditorProps,
+    payload: Version & DocumentBody & { proposal?: Proposal },
+): Promise<Saved> {
+    const { draftVersion, savedAt, savedBy } = await request(
+        props,
+        "save",
+        payload,
+    );
+    if (
+        (draftVersion !== payload.draftVersion + 1 &&
+            (draftVersion !== payload.draftVersion || draftVersion === 0)) ||
+        typeof savedBy !== "string" ||
+        typeof savedAt !== "string" ||
+        Number.isNaN(Date.parse(savedAt))
+    )
+        invalidResponse();
+    return { draftVersion, savedBy, savedAt };
+}
+
+export async function changePage(
+    props: EditorProps,
+    action: Exclude<Write, "save">,
+    version: Version,
+    revision?: Revision,
+) {
+    const result = await request(
+        props,
+        action,
+        revision ? { ...version, [revision.kind]: revision.number } : version,
+    );
+    if (action === "restore") {
+        if (result.draftVersion !== version.draftVersion + 1) invalidResponse();
+        return props.endpoints.edit;
+    }
+    const path = result.edit;
+    if (
+        typeof path !== "string" ||
+        !path.startsWith(props.endpoints.list) ||
+        new URL(path, location.href).origin !== location.origin
+    )
+        invalidResponse();
+    return path;
+}
+
+export async function readPreview(
+    props: EditorProps,
+    version: Version,
+    source: Revision | DocumentBody,
+): Promise<Preview> {
+    const revision = "kind" in source ? source : undefined;
+    const { html, body } = await request(props, "preview", {
+        ...version,
+        ...(revision ? { [revision.kind]: revision.number } : source),
+        ...(document.documentElement.classList.contains("dark") && {
+            dark: true,
+        }),
+    });
+    if (typeof html !== "string" || typeof body !== "string") invalidResponse();
+    return { html, body, revision };
+}
+
+function snapshots(rows: unknown): rows is Snapshot[] {
+    return (
+        Array.isArray(rows) &&
+        rows.every(
+            (row) =>
+                row &&
+                Number.isSafeInteger(row.number) &&
+                typeof row.title === "string" &&
+                typeof row.author === "string" &&
+                typeof row.created === "string" &&
+                !Number.isNaN(Date.parse(row.created)),
+        )
+    );
+}
+export async function readHistory(props: EditorProps): Promise<History> {
+    const { published, checkpoints } = await request(props, "history");
+    if (!snapshots(published) || !snapshots(checkpoints)) invalidResponse();
+    return { published, checkpoints };
+}

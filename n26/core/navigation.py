@@ -118,7 +118,10 @@ def authoring_links(user):
             "library", "Content management", reverse("authoring-index"), "library"
         )
     ]
-    if settings.FLATPAGE_EDITOR_ENABLED and user.has_perm("flatpages.change_flatpage"):
+    if settings.FLATPAGE_EDITOR_ENABLED and (
+        user.has_perm("flatpages.change_flatpage")
+        or user.has_perm("page_drafts.change_flatpagedraft")
+    ):
         links.append(
             AuthoringLink("pages", "Pages", reverse("flatpage-list"), "file-text")
         )

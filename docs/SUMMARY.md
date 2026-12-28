@@ -9,6 +9,7 @@
 
 ## How-To Guides
 
+- [Write, review and publish a page](how-to-guides/page-drafts.md)
 - [Publish a guide for search engines and AI agents](how-to-guides/public-guides.md)
 - [Maintaining N26 Cotton, Alpine and htmx screens](how-to-guides/n26-frontend-stack.md)
 - [Bootstrap Usage Guide](bootstrap-usage-guide.md)

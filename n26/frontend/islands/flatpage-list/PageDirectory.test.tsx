@@ -140,3 +140,87 @@ it("offers page-specific tools and carries the parent into a new subpage", () =>
         ).toBe(href);
     }
 });
+
+it("keeps pending titles and authors searchable with their live ancestors", () => {
+    render(
+        <PageDirectory
+            pages={[
+                pages[0],
+                {
+                    ...pages[1],
+                    draft: "changed",
+                    draftTitle: "First battle",
+                    savedBy: "Louis",
+                },
+            ]}
+        />,
+    );
+    fireEvent.change(screen.getByRole("searchbox"), {
+        target: { value: "battle louis" },
+    });
+    expect(links()).toEqual(["Guide", "First battle"]);
+    expect(
+        screen.getByRole("button", { name: "Actions for First battle" }),
+    ).toBeTruthy();
+    expect(screen.getAllByText("Draft changes").length).toBeGreaterThan(0);
+});
+
+it("shows new drafts once even with missing or duplicate paths and never links a proposed URL", () => {
+    const drafts: DirectoryProps["pages"] = [
+        "",
+        "/guide/",
+        "/next/",
+        "/next/",
+        "/guide/child/",
+        "https://example.org/",
+    ].map((description, i) => ({
+        label: "Note " + i,
+        href: "/draft/" + i,
+        description,
+        draft: "new",
+        edited: null,
+        savedBy: "A",
+    }));
+    render(<PageDirectory pages={[pages[0], ...drafts]} create="/new/" />);
+    expect(links()).toEqual([
+        "Note 0",
+        "Note 1",
+        "Note 2",
+        "Note 3",
+        "Note 5",
+        "Guide",
+        "Note 4",
+    ]);
+    expect(
+        screen.queryByRole("button", { name: "Actions for Note 4" }),
+    ).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), {
+        target: { value: "child" },
+    });
+    expect(links()).toEqual(["Guide", "Note 4"]);
+});
+
+it("makes a discarded page recoverable without mixing it into the tree", () => {
+    render(
+        <PageDirectory
+            pages={[
+                pages[0],
+                {
+                    label: "Old copy",
+                    draft: "discarded",
+                    description: "",
+                    href: "/recover/",
+                    edited: null,
+                },
+            ]}
+        />,
+    );
+    expect(screen.getByText("Old copy").closest("details")?.open).toBe(false);
+    fireEvent.change(screen.getByRole("searchbox"), {
+        target: { value: "old" },
+    });
+    const link = screen.getByRole("link", { name: "Old copy" });
+    expect(link.closest("details")?.open).toBe(true);
+    expect(link.getAttribute("href")).toBe("/recover/");
+    expect(screen.queryByText("No matching pages")).toBeNull();
+});

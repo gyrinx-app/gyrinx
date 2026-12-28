@@ -180,8 +180,8 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
                         htmlFor="fp-upload"
                         description={
                             download
-                                ? "PDF, JPEG, PNG, GIF or WebP up to 10 MB. Anyone with the link can open the file, even on a restricted page."
-                                : "Uploaded images are public, even on restricted pages."
+                                ? "PDF, JPEG, PNG, GIF or WebP up to 10 MB. Anyone with the link can open the file, even in a draft or on a restricted page."
+                                : "Uploaded images are public, even in drafts and on restricted pages."
                         }
                     >
                         <Input

@@ -16,13 +16,20 @@ type Page = {
     label: string;
     description: string;
     href: string;
-    access: "Signed in" | "Groups" | "Public";
+    access?: "Signed in" | "Groups" | "Public";
+    draft?: "new" | "changed" | "discarded";
+    draftTitle?: string;
+    savedBy?: string | null;
     edited: string | null;
-    custom: boolean;
+    custom?: boolean;
     settings?: string;
 };
 export type DirectoryProps = { pages: Page[]; create?: string | null };
 
+const shortDate = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+});
 const date = new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
     month: "short",
@@ -36,8 +43,45 @@ type Branch = {
     children: Map<string, Branch>;
 };
 
-function pageTree(pages: Page[], query: string) {
-    const terms = query.toLowerCase().split(/\s+/);
+function matches(page: Page, terms: string[]) {
+    const haystack = [
+        page.label,
+        page.description,
+        page.draftTitle,
+        page.savedBy,
+    ]
+        .join(" ")
+        .toLowerCase();
+    return terms.every((term) => haystack.includes(term));
+}
+
+// A proposed path is never a reservation. Keep both drafts reachable when
+// two people propose the same path or when a published page already uses it.
+function directorySections(pages: Page[], terms: string[]) {
+    const paths = new Map<string, number>();
+    for (const page of pages) {
+        const path = page.description;
+        paths.set(path, (paths.get(path) ?? 0) + 1);
+    }
+    const drafts: Page[] = [];
+    const discarded: Page[] = [];
+    const tree: Page[] = [];
+    for (const page of pages) {
+        const path = page.description;
+        if (page.draft === "discarded") {
+            if (matches(page, terms)) discarded.push(page);
+        } else if (
+            page.draft === "new" &&
+            (paths.get(path) !== 1 ||
+                !/^\/(?:[a-z0-9][a-z0-9_-]*\/)+$/.test(path))
+        ) {
+            if (matches(page, terms)) drafts.push(page);
+        } else tree.push(page);
+    }
+    return { drafts, discarded, ...pageTree(tree, terms) };
+}
+
+function pageTree(pages: Page[], terms: string[]) {
     const byPath = new Map(pages.map((page) => [page.description, page]));
     const folders = new Set<string>();
     const roots = new Map<string, Branch>();
@@ -76,19 +120,23 @@ function pageTree(pages: Page[], query: string) {
     function filter(branches: Map<string, Branch>) {
         for (const [path, branch] of branches) {
             filter(branch.children);
-            const text = (branch.page?.label + " " + path).toLowerCase();
             if (
                 !branch.children.size &&
-                !(branch.page && terms.every((term) => text.includes(term)))
+                !(branch.page && matches(branch.page, terms))
             )
                 branches.delete(path);
         }
     }
-    if (query) filter(roots);
+    if (terms.length) filter(roots);
     return { roots, folders };
 }
 
+function pageTitle(page: Page) {
+    return page.draftTitle?.trim() || page.label;
+}
+
 function PageActions({ page, create }: { page: Page; create?: string | null }) {
+    if (page.draft === "new" || page.draft === "discarded") return null;
     const path = page.description;
     const items = [
         {
@@ -113,7 +161,7 @@ function PageActions({ page, create }: { page: Page; create?: string | null }) {
     return (
         <div className="shrink-0 sm:opacity-60 sm:group-focus-within/row:opacity-100 sm:group-hover/row:opacity-100">
             <ActionMenu
-                label={"Actions for " + page.label}
+                label={"Actions for " + pageTitle(page)}
                 trigger="inline-ellipsis"
                 variant="ghost"
                 align="end"
@@ -140,12 +188,19 @@ function PageBranch({
 }) {
     const { page, path, children, folder } = branch;
     const open = children.size > 0 && !controls?.folded.has(path);
-    const label = page?.label || path;
+    const label = page ? pageTitle(page) : path;
     const badges =
-        page && (page.custom || page.access !== "Public") ? (
+        page &&
+        (page.draft ||
+            page.custom ||
+            (page.access && page.access !== "Public")) ? (
             <div className="flex flex-wrap items-center gap-1">
+                {page.draft === "new" && <Badge>Draft</Badge>}
+                {page.draft === "changed" && <Badge>Draft changes</Badge>}
                 {page.custom && <Badge color="ink">Admin</Badge>}
-                {page.access !== "Public" && <Badge>{page.access}</Badge>}
+                {page.access && page.access !== "Public" && (
+                    <Badge color="ink">{page.access}</Badge>
+                )}
             </div>
         ) : null;
     return (
@@ -215,7 +270,7 @@ function PageBranch({
                                         variant="strong"
                                         className="wrap-anywhere"
                                     >
-                                        {page.label}
+                                        {label}
                                     </Text>
                                 </Link>
                                 <Text
@@ -223,10 +278,39 @@ function PageBranch({
                                     className="wrap-anywhere"
                                 >
                                     {path}
+                                    {page.savedBy && (
+                                        <span className="hidden sm:inline">
+                                            {path && " · "}
+                                            {page.draft === "discarded"
+                                                ? "Discarded by "
+                                                : "Saved by "}
+                                            {page.savedBy}
+                                        </span>
+                                    )}
                                 </Text>
-                                {badges && (
-                                    <div className="mt-1 sm:hidden">
+                                {(badges || page.savedBy) && (
+                                    <div className="mt-1 flex flex-wrap items-center gap-2 sm:hidden">
                                         {badges}
+                                        {page.savedBy && (
+                                            <Text
+                                                as="span"
+                                                variant="supporting"
+                                                className="wrap-anywhere"
+                                            >
+                                                {page.savedBy}
+                                                {page.edited && (
+                                                    <span className="whitespace-nowrap">
+                                                        {" "}
+                                                        ·{" "}
+                                                        {shortDate.format(
+                                                            new Date(
+                                                                page.edited,
+                                                            ),
+                                                        )}
+                                                    </span>
+                                                )}
+                                            </Text>
+                                        )}
                                     </div>
                                 )}
                             </div>
@@ -272,6 +356,24 @@ function PageBranch({
     );
 }
 
+function DraftList({ pages }: { pages: Page[] }) {
+    return (
+        <ul className="-mx-1 overflow-x-auto px-1">
+            {pages.map((page) => (
+                <PageBranch
+                    key={page.href}
+                    branch={{
+                        path: page.description,
+                        folder: false,
+                        page,
+                        children: new Map(),
+                    }}
+                />
+            ))}
+        </ul>
+    );
+}
+
 export function PageDirectory({ pages, create }: DirectoryProps) {
     const [query, search] = useState(
         () => new URLSearchParams(location.search).get("q") || "",
@@ -290,7 +392,11 @@ export function PageDirectory({ pages, create }: DirectoryProps) {
         else url.searchParams.delete("q");
         history.replaceState(history.state, "", url);
     }
-    const { roots, folders } = pageTree(pages, query.trim());
+    const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const { roots, folders, drafts, discarded } = directorySections(
+        pages,
+        terms,
+    );
     return (
         <Stack>
             <InlineGroup variant="roomy">
@@ -314,20 +420,53 @@ export function PageDirectory({ pages, create }: DirectoryProps) {
                     </Button>
                 )}
             </InlineGroup>
-            {roots.size ? (
-                <ul className="-mx-1 overflow-x-auto px-1">
-                    {[...roots.values()].map((branch) => (
-                        <PageBranch
-                            key={branch.path}
-                            branch={branch}
-                            create={create}
-                            controls={
-                                query.trim() ? undefined : { folded, toggle }
-                            }
-                        />
-                    ))}
-                </ul>
-            ) : (
+            {drafts.length > 0 && (
+                <section>
+                    <SectionHeading level={2}>New drafts</SectionHeading>
+                    <DraftList pages={drafts} />
+                </section>
+            )}
+            {roots.size > 0 && (
+                <section>
+                    {drafts.length > 0 && (
+                        <SectionHeading level={2}>Pages by path</SectionHeading>
+                    )}
+                    <ul className="-mx-1 overflow-x-auto px-1">
+                        {[...roots.values()].map((branch) => (
+                            <PageBranch
+                                key={branch.path}
+                                branch={branch}
+                                create={create}
+                                controls={
+                                    query.trim()
+                                        ? undefined
+                                        : { folded, toggle }
+                                }
+                            />
+                        ))}
+                    </ul>
+                </section>
+            )}
+            {discarded.length > 0 && (
+                <details
+                    key={query.trim() ? "search" : "all"}
+                    open={terms.length > 0}
+                >
+                    <Text
+                        as="summary"
+                        variant="strong"
+                        className="cursor-pointer"
+                    >
+                        Discarded drafts
+                    </Text>
+                    <Text variant="supporting">
+                        Open a draft to recover it within 30 days of discarding
+                        it.
+                    </Text>
+                    <DraftList pages={discarded} />
+                </details>
+            )}
+            {!roots.size && !drafts.length && !discarded.length && (
                 <SectionHeading level={2}>
                     {query.trim() ? "No matching pages" : "No pages yet"}
                 </SectionHeading>

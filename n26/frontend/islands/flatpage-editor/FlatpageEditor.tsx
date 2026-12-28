@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+    type KeyboardEvent,
+} from "react";
 import { Plate, PlateContent, usePlateEditor } from "platejs/react";
 import { ElementApi, type Path, type TRange } from "platejs";
 import {
@@ -6,23 +12,15 @@ import {
     Button,
     ButtonLink,
     Dialog,
-    Field,
     Icon,
     Input,
     NativeSelect,
-    StatusText,
-    TickList,
-    TickListGroup,
-    TickListOption,
-    QuickSwitcher,
-    type QuickSwitcherProps,
 } from "../../ui";
 import {
     type Block,
     blockLabels,
     crossesInline,
     emptyContent,
-    hasPageContent,
     EditBlock,
     editable,
     features,
@@ -34,31 +32,13 @@ import {
 import { Picker, Settings } from "./Settings";
 import { Outline } from "./Outline";
 import { Grips } from "./Grips";
+import type { EditorProps } from "./draftClient";
+import { DraftHeader, DraftNotice } from "./DraftHeader";
+import { DraftDialogs } from "./DraftDialogs";
+import { usePageDraft } from "./usePageDraft";
 
-type Revision = {
-    number: number;
-    created: string;
-    author: string;
-    title: string;
-};
-type Page = {
-    title: string;
-    blocks: Block[];
-    version: string;
-    history: Revision[];
-};
-export type EditorProps = Page & {
-    creating?: boolean;
-    groups?: { id: number; name: string; member: boolean }[];
-    pages?: (QuickSwitcherProps["items"][number] & { access?: string })[];
-    url: string;
-    csrfToken: string;
-    endpoints: Record<
-        "edit" | "preview" | "save" | "restore" | "upload" | "list",
-        string
-    >;
-};
-type Preview = { html: string; body: string; revision?: Revision };
+export type { EditorProps } from "./draftClient";
+
 type Options = {
     node: Block;
     at: number;
@@ -82,79 +62,24 @@ const noLink = (node: Block) =>
     node.type === "protected" || node.type === "hr" || node.type === "img";
 
 export function FlatpageEditor(props: EditorProps) {
-    // Restoring the current version still discards the local Plate state.
-    const [{ page, generation }, setPage] = useState<{
-        page: Page;
-        generation: number;
-    }>({ page: props, generation: 0 });
+    const {
+        title: initialTitle,
+        blocks: initialBlocks,
+        creating,
+        url,
+        csrfToken,
+        endpoints,
+    } = props;
     const [outline, toggle] = useState(false);
-    return (
-        <Document
-            outline={outline}
-            toggle={toggle}
-            key={generation}
-            {...props}
-            {...page}
-            update={(next) =>
-                setPage({ page: next, generation: generation + 1 })
-            }
-        />
-    );
-}
-
-function suggestedPath(title: string, pages: QuickSwitcherProps["items"]) {
-    const parent = new URLSearchParams(location.search).get("parent");
-    const prefix =
-        parent && pages.some((page) => page.description === parent)
-            ? parent.replace(/\/?$/, "/")
-            : "/";
-    const slug = title
-        .toLowerCase()
-        .normalize("NFKD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/['’]/g, "")
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "");
-    return (
-        prefix +
-        (slug ? slug.slice(0, Math.max(0, 99 - prefix.length)) + "/" : "")
-    );
-}
-
-function Document({
-    outline,
-    toggle,
-    title: initialTitle,
-    blocks: initialBlocks,
-    history,
-    version,
-    creating = false,
-    groups = [],
-    pages = [],
-    url,
-    endpoints,
-    csrfToken,
-    update,
-}: EditorProps & {
-    outline: boolean;
-    toggle: (value: boolean) => void;
-    update: (page: Page) => void;
-}) {
-    const access = pages.find((item) => item.href === endpoints.edit)?.access;
     const [title, setTitle] = useState(initialTitle);
-    const [publishing, publish] = useState(false);
-    const [path, changePath] = useState<string>();
-    const [audience, chooseAudience] = useState("");
-    const [selectedGroups, setSelectedGroups] = useState<number[]>([]);
-    const restricted = audience === "groups";
-    const published = useRef(false);
-    const address = publishing ? (path ?? suggestedPath(title, pages)) : "";
     const [value, setValue] = useState(() => translateLists(initialBlocks));
     const [baseline] = useState(value);
+    // Plate assigns node IDs. Keep the original block structure for title-only saves.
+    const [initialValue] = useState(() => structuredClone(baseline));
     const editor = usePlateEditor({
         plugins,
         nodeId: true,
-        value: structuredClone(baseline),
+        value: initialValue,
     });
     const { tf, api } = editor;
     const [selected, select] = useState(0);
@@ -167,13 +92,9 @@ function Document({
     }>();
     const [actions, open] = useState<number>();
     const [options, configure] = useState<Options>();
-    const [preview, show] = useState<Preview>();
-    const [source, code] = useState(false);
     const [mobile, resize] = useState(false);
-    const [revisions, browse] = useState(false);
-    const [restore, confirm] = useState(false);
-    const [pending, wait] = useState(false);
-    const [error, fail] = useState("");
+    const draft = usePageDraft(props, { title, value }, baseline);
+    const { preview, source, pending, fail, locked } = draft;
     const [floating, float] = useState<{ top: number; left: number }>();
     const root = useRef<HTMLDivElement>(null);
     const outlineButton = useRef<HTMLButtonElement>(null);
@@ -196,118 +117,12 @@ function Document({
                 trigger.focus({ preventScroll: true });
         };
     }, [outline, preview]);
+    const writeFocus = useRef<HTMLElement | null>(null);
+    useLayoutEffect(() => {
+        if (!preview && writeFocus.current?.isConnected)
+            writeFocus.current.focus({ preventScroll: true });
+    }, [preview]);
     const current = value[selected] || value[0];
-    const dirty = title !== initialTitle || value !== baseline;
-    const body = () =>
-        value === baseline ? initialBlocks : translateLists(value, true);
-
-    useEffect(() => {
-        if (!dirty && !pending) return;
-        function warn(event: BeforeUnloadEvent) {
-            if (published.current) return;
-            event.preventDefault();
-            event.returnValue = true;
-        }
-        window.addEventListener("beforeunload", warn);
-        return () => window.removeEventListener("beforeunload", warn);
-    }, [dirty, pending]);
-
-    async function send(
-        action: "save" | "preview" | "restore",
-        revision?: Revision,
-        html = false,
-    ) {
-        if (pending) return;
-        wait(true);
-        fail("");
-        browse(false);
-        confirm(false);
-        float(undefined);
-        try {
-            const response = await fetch(endpoints[action], {
-                method: "POST",
-                credentials: "same-origin",
-                redirect: "error",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRFToken": csrfToken,
-                    Accept: "application/json",
-                },
-                body: JSON.stringify({
-                    ...(creating && action === "save"
-                        ? {
-                              path: address,
-                              audience,
-                              ...(restricted ? { groups: selectedGroups } : {}),
-                          }
-                        : {}),
-                    ...(action === "preview" &&
-                    document.documentElement.classList.contains("dark")
-                        ? { dark: true }
-                        : {}),
-                    ...(revision
-                        ? { revision: revision.number, version }
-                        : { title, blocks: body(), version }),
-                }),
-            });
-            const data = await response.json();
-            if (!response.ok) {
-                fail(
-                    response.status === 409
-                        ? "This page has changed. Copy your edits, then reload and check who can read the page."
-                        : data.error || "Check your changes and try again.",
-                );
-                return;
-            }
-            if (creating && action === "save") {
-                if (
-                    typeof data.edit !== "string" ||
-                    !data.edit.startsWith(endpoints.list)
-                )
-                    throw new Error();
-                published.current = true;
-                window.location.replace(data.edit);
-                return;
-            }
-            if (action === "preview") {
-                if (
-                    typeof data.html !== "string" ||
-                    typeof data.body !== "string"
-                )
-                    throw new Error();
-                code(html);
-                show({ ...data, revision });
-                window.scrollTo(0, 0);
-            } else {
-                if (
-                    !Array.isArray(data.blocks) ||
-                    !data.version ||
-                    !Array.isArray(data.history)
-                )
-                    throw new Error();
-                show(undefined);
-                update(data);
-            }
-        } catch {
-            fail(
-                action === "preview"
-                    ? "Preview unavailable. Try again."
-                    : creating
-                      ? "Could not confirm publication. Check Pages before trying again."
-                      : "Could not confirm the save. Check the live page before trying again.",
-            );
-        } finally {
-            wait(false);
-        }
-    }
-
-    function closePublish() {
-        if (!pending) {
-            publish(false);
-            fail("");
-        }
-    }
-
     function blockElement(index: number) {
         return root.current?.querySelectorAll<HTMLElement>(
             ".fp-body > [data-slate-node='element']",
@@ -354,6 +169,7 @@ function Document({
         else insert(node, at, replace);
     }
     function edit(node: Block) {
+        if (locked) return;
         if (node.type === "inlineImage") {
             const path = api.findPath(node);
             if (path)
@@ -415,6 +231,7 @@ function Document({
         } else insert(node, options.at, options.replace);
     }
     function key(event: KeyboardEvent) {
+        if (locked) return;
         const point = editor.selection?.anchor;
         if (!point || event.nativeEvent.isComposing) return;
         const i = point.path[0];
@@ -564,121 +381,8 @@ function Document({
     return (
         <div className="fp-editor" data-busy="off" aria-busy={pending}>
             <div className="fp-header">
-                <div className="fp-row">
-                    <QuickSwitcher
-                        heading="Pages"
-                        menuLabel="Switch page"
-                        label="Pages"
-                        href={endpoints.list}
-                        placeholder="Search by title or path"
-                        items={pages.map((item) =>
-                            item.href === endpoints.edit
-                                ? { ...item, label: initialTitle }
-                                : item,
-                        )}
-                        current={endpoints.edit}
-                        minWidth="21rem"
-                        hotkey="p"
-                        disabled={pending}
-                        empty="No matching pages"
-                    />
-                    {access && (
-                        <span
-                            className="fp-meta whitespace-nowrap"
-                            aria-label="Page audience"
-                        >
-                            {access}
-                        </span>
-                    )}
-                    <span className="fp-meta fp-hint">
-                        Type <kbd>/</kbd> to insert a block
-                    </span>
-                    <div className="fp-grow" />
-                    <Button
-                        variant={!preview ? "tint" : "ghost"}
-                        size="sm"
-                        disabled={pending}
-                        onClick={() => show(undefined)}
-                    >
-                        Write
-                    </Button>
-                    <Button
-                        variant={preview && !source ? "tint" : "ghost"}
-                        size="sm"
-                        disabled={pending}
-                        onClick={() =>
-                            preview ? code(false) : send("preview")
-                        }
-                    >
-                        Preview
-                    </Button>
-                    <Button
-                        variant={preview && source ? "tint" : "ghost"}
-                        size="sm"
-                        disabled={pending}
-                        onClick={() =>
-                            preview
-                                ? code(true)
-                                : send("preview", undefined, true)
-                        }
-                    >
-                        HTML
-                    </Button>
-                    <div className="fp-grow" />
-                    <span className="fp-status mr-3">
-                        <StatusText as="span">
-                            {pending
-                                ? "Working…"
-                                : dirty
-                                  ? "Unsaved changes"
-                                  : creating
-                                    ? "New page"
-                                    : "Saved"}
-                        </StatusText>
-                    </span>
-                    {!creating && (
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            aria-label="Version history"
-                            title="Version history"
-                            disabled={pending}
-                            onClick={() => browse(true)}
-                        >
-                            <Icon name="history" />
-                        </Button>
-                    )}
-                    {preview?.revision ? (
-                        <Button
-                            variant="primary"
-                            size="sm"
-                            disabled={pending}
-                            onClick={() => confirm(true)}
-                        >
-                            Restore
-                        </Button>
-                    ) : (
-                        <Button
-                            variant="primary"
-                            size="sm"
-                            disabled={
-                                pending ||
-                                !dirty ||
-                                !title.trim() ||
-                                (creating && !value.some(hasPageContent))
-                            }
-                            onClick={() => {
-                                if (creating) {
-                                    fail("");
-                                    publish(true);
-                                } else void send("save");
-                            }}
-                        >
-                            {creating ? "Publish…" : "Save"}
-                        </Button>
-                    )}
-                </div>
-                {!preview && (
+                <DraftHeader draft={draft} />
+                {!preview && !locked && (
                     <div className="fp-row fp-toolbar" inert={pending}>
                         <Button
                             variant={outline ? "tint" : "ghost"}
@@ -773,6 +477,7 @@ function Document({
                     <Button
                         variant={mobile ? "tint" : "ghost"}
                         size="sm"
+                        className="fp-width"
                         aria-pressed={mobile}
                         onClick={() => resize(!mobile)}
                     >
@@ -782,35 +487,28 @@ function Document({
                 )}
                 {preview?.revision && (
                     <div className="fp-meta">
-                        Version {preview.revision.number} ·{" "}
-                        {preview.revision.title} · {preview.revision.author}
+                        {preview.revision.kind === "revision"
+                            ? "Version"
+                            : "Draft checkpoint"}{" "}
+                        {preview.revision.number} · {preview.revision.title} ·{" "}
+                        {preview.revision.author}
                     </div>
                 )}
-                {error && !publishing && (
-                    <Alert tone="error" dismissible={false}>
-                        {error}{" "}
-                        {!creating && (
-                            <ButtonLink
-                                href={url}
-                                target="_blank"
-                                rel="noopener"
-                                size="sm"
-                            >
-                                Live page
-                            </ButtonLink>
-                        )}{" "}
-                        <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => fail("")}
-                        >
-                            Dismiss
+            </div>
+            <DraftNotice draft={draft} />
+            {props.discarded && !preview && (
+                <div className="fp-page">
+                    <Alert tone="warning" dismissible={false}>
+                        This draft was discarded. Choose a checkpoint to recover
+                        it.{" "}
+                        <Button size="sm" onClick={() => draft.open("history")}>
+                            Choose checkpoint
                         </Button>
                     </Alert>
-                )}
-            </div>
-            <div className="fp-workspace" hidden={!!preview}>
-                {outline && !preview && (
+                </div>
+            )}
+            <div className="fp-workspace" hidden={!!preview || props.discarded}>
+                {outline && !preview && !locked && (
                     <>
                         <div
                             className="fp-shade"
@@ -869,20 +567,28 @@ function Document({
                         </aside>
                     </>
                 )}
-                <div className="fp-page" hidden={!!preview} inert={pending}>
+                <div
+                    className="fp-page"
+                    hidden={!!preview}
+                    inert={pending}
+                    onFocusCapture={(event) => {
+                        if (event.target.matches(".fp-title,.fp-body"))
+                            writeFocus.current = event.target;
+                    }}
+                >
                     <Input
                         className="fp-title"
                         aria-label="Page title"
-                        required
+                        readOnly={locked}
                         value={title}
                         maxLength={200}
                         onChange={(event) => setTitle(event.target.value)}
                         placeholder="Page title"
-                        autoFocus={creating}
+                        autoFocus={creating && !draft.active && !locked}
                     />
                     {!title.trim() && !creating && (
                         <Alert tone="warning" dismissible={false}>
-                            Enter a page title before saving.
+                            Add a page title before publishing.
                         </Alert>
                     )}
                     <div ref={root} className="fp-canvas">
@@ -916,6 +622,7 @@ function Document({
                                 <PlateContent
                                     className="fp-body flatpage-prose rich-text"
                                     aria-label="Page content"
+                                    readOnly={locked}
                                     placeholder={
                                         creating
                                             ? "Start writing or type / to insert a block"
@@ -923,6 +630,7 @@ function Document({
                                     }
                                     onKeyDown={key}
                                     onPaste={(event) => {
+                                        if (locked) return;
                                         event.preventDefault();
                                         tf.insertText(
                                             event.clipboardData.getData(
@@ -938,13 +646,15 @@ function Document({
                                 />
                             </Plate>
                         </EditBlock.Provider>
-                        <Grips
-                            root={root}
-                            blocks={value}
-                            move={move}
-                            open={open}
-                        />
-                        {floating && (
+                        {!locked && (
+                            <Grips
+                                root={root}
+                                blocks={value}
+                                move={move}
+                                open={open}
+                            />
+                        )}
+                        {floating && !locked && (
                             <div
                                 className="fp-floating fp-row"
                                 style={floating}
@@ -953,16 +663,21 @@ function Document({
                             </div>
                         )}
                     </div>
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={(event) =>
-                            openPicker(value.length - 1, event.currentTarget)
-                        }
-                    >
-                        <Icon name="plus" />
-                        Add block
-                    </Button>
+                    {!locked && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={(event) =>
+                                openPicker(
+                                    value.length - 1,
+                                    event.currentTarget,
+                                )
+                            }
+                        >
+                            <Icon name="plus" />
+                            Add block
+                        </Button>
+                    )}
                 </div>
             </div>
             {preview &&
@@ -1056,187 +771,7 @@ function Document({
                     </div>
                 </Dialog>
             )}
-            {publishing && (
-                <Dialog
-                    title="Publish page"
-                    lead={title}
-                    pending={pending}
-                    closeLabel="Close"
-                    onDismiss={closePublish}
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        void send("save");
-                    }}
-                    footer={
-                        <div className="flex justify-end gap-2">
-                            <Button
-                                variant="ghost"
-                                disabled={pending}
-                                onClick={closePublish}
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                variant="primary"
-                                busy={pending}
-                                disabled={
-                                    pending ||
-                                    (restricted && !selectedGroups.length)
-                                }
-                            >
-                                Publish page
-                            </Button>
-                        </div>
-                    }
-                >
-                    <div className="flex flex-col gap-4">
-                        <Field
-                            label="Page path"
-                            htmlFor="new-path"
-                            description="Use a path like /guides/first-game/."
-                        >
-                            <Input
-                                id="new-path"
-                                disabled={pending}
-                                value={address}
-                                required
-                                maxLength={100}
-                                onChange={(event) =>
-                                    changePath(event.target.value)
-                                }
-                            />
-                        </Field>
-                        <Field
-                            label="Who can read this page?"
-                            htmlFor="new-audience"
-                        >
-                            <NativeSelect
-                                id="new-audience"
-                                disabled={pending}
-                                value={audience}
-                                required
-                                onChange={(event) =>
-                                    chooseAudience(event.target.value)
-                                }
-                            >
-                                <option value="">Choose an audience</option>
-                                <option value="public">Everyone</option>
-                                <option value="signed-in">
-                                    Signed-in users
-                                </option>
-                                {groups.length > 0 && (
-                                    <option value="groups">
-                                        Selected groups
-                                    </option>
-                                )}
-                            </NativeSelect>
-                        </Field>
-                        {restricted && (
-                            <>
-                                <TickList>
-                                    <TickListGroup name="Members of any selected group">
-                                        {groups.map((group) => (
-                                            <TickListOption
-                                                key={group.id}
-                                                name="groups"
-                                                value={String(group.id)}
-                                                label={group.name}
-                                                checked={selectedGroups.includes(
-                                                    group.id,
-                                                )}
-                                                disabled={pending}
-                                                onChange={(checked) =>
-                                                    setSelectedGroups((ids) =>
-                                                        checked
-                                                            ? [...ids, group.id]
-                                                            : ids.filter(
-                                                                  (id) =>
-                                                                      id !==
-                                                                      group.id,
-                                                              ),
-                                                    )
-                                                }
-                                            />
-                                        ))}
-                                    </TickListGroup>
-                                </TickList>
-                                {selectedGroups.length > 0 &&
-                                    !groups.some(
-                                        (group) =>
-                                            group.member &&
-                                            selectedGroups.includes(group.id),
-                                    ) && (
-                                        <Alert
-                                            tone="warning"
-                                            dismissible={false}
-                                        >
-                                            You don’t belong to any selected
-                                            group. You won’t be able to open
-                                            this page after publishing.
-                                        </Alert>
-                                    )}
-                            </>
-                        )}
-                        {error && (
-                            <Alert tone="error" dismissible={false}>
-                                {error}
-                            </Alert>
-                        )}
-                    </div>
-                </Dialog>
-            )}
-            {revisions && (
-                <Dialog
-                    title="Version history"
-                    closeLabel="Close"
-                    onDismiss={() => browse(false)}
-                    onSubmit={(event) => event.preventDefault()}
-                >
-                    {!history.length &&
-                        "Versions will appear here after the first save."}
-                    {history.map((item) => (
-                        <div className="fp-row fp-revision" key={item.number}>
-                            <div className="fp-grow">
-                                <strong>
-                                    {item.number}. {item.title}
-                                </strong>
-                                <div className="fp-meta">
-                                    {item.author} ·{" "}
-                                    {new Date(item.created).toLocaleString()}
-                                </div>
-                            </div>
-                            <Button
-                                size="sm"
-                                onClick={() => send("preview", item)}
-                            >
-                                Preview version {item.number}
-                            </Button>
-                        </div>
-                    ))}
-                </Dialog>
-            )}
-            {restore && preview?.revision && (
-                <Dialog
-                    title={"Restore version " + preview.revision.number + "?"}
-                    onDismiss={() => confirm(false)}
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        void send("restore", preview.revision);
-                    }}
-                >
-                    <p>
-                        This publishes the version you previewed.
-                        {dirty ? " Your unsaved changes will be lost." : ""}
-                    </p>
-                    <Button variant="ghost" onClick={() => confirm(false)}>
-                        Cancel
-                    </Button>{" "}
-                    <Button variant="primary" type="submit">
-                        Restore version
-                    </Button>
-                </Dialog>
-            )}
+            <DraftDialogs draft={draft} />
         </div>
     );
 }
