@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 46 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 47 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -225,6 +225,12 @@ imports stay with Reactor.
   another name is outside the pattern. Stated in
   `.agents/skills/gyrinx-conventions/SKILL.md` and
   `n23/core/AGENTS.md`.
+- HTTP responses in `n26/core/operations.py`.
+  `no-operation-http`. Operations return domain results. Views own
+  `HttpResponse`, `redirect`, `render`, and the other Django response
+  names. `render_rows` is a different name. A response stored on
+  another name is outside the pattern. Stated in
+  `n26/core/AGENTS.md`.
 - N26 reverses of an N23 URL. `n26-n23-routes`. Account and site
   destinations stay allowed: account home, notifications, dice,
   banners, impersonation, the landing page, and rich-text upload.
@@ -635,6 +641,11 @@ request stored on another name is outside that pattern.
 `n23/core/handlers`.
 `render_rows` is a different name. A response stored on another name
 is outside that pattern.
+`no-operation-http` matches the same identifier or attribute names in
+`n26/core/operations.py`. Views own HTTP responses. Operations stay
+callable from a view, a sandbox verb, or a test. `render_rows` is a
+different name. A response stored on another name is outside that
+pattern.
 Ruff `TID251` still fails a local
 `ModelForm` alias, because the import or the `forms.ModelForm` assignment
 is itself a banned reference. The queryset gap is the one this rule
@@ -808,6 +819,8 @@ The original wording stays in `n26/AGENTS.md`.
 `no-handler-request` stays in `n23/core/AGENTS.md`, `n23/AGENTS.md`,
 and `.agents/skills/gyrinx-conventions/SKILL.md`.
 `no-handler-http` stays in those same files.
+`no-operation-http` stays in `n26/core/AGENTS.md`.
+The original wording stays in `n26/AGENTS.md`.
 `no-testcase` stays in `n23/core/AGENTS.md`, `n23/AGENTS.md`,
 `n26/tests/AGENTS.md`, and `.github/copilot-instructions.md`.
 `generated-css` stays in `n23/core/static/AGENTS.md` and
@@ -1494,6 +1507,19 @@ scripts it deletes. Do not combine them.
     pattern already includes `n26/**/*.py`. Draft PR #3311 already
     edits `n26/AGENTS.md` and `n26/core/render.py`, so those files keep
     the original wording and `n26/core/AGENTS.md` names the check.
+47. **HTTP responses in N26 operations.** Done.
+    `no-operation-http` matches the identifier or attribute of
+    `HttpResponse` and its subclasses, `JsonResponse`,
+    `StreamingHttpResponse`, `FileResponse`, `SimpleTemplateResponse`,
+    `TemplateResponse`, `redirect`, `render`, and `safe_redirect` in
+    `n26/core/operations.py`. Operations return domain results. Views
+    own HTTP responses. `render_rows` is a different name. A response
+    stored on another name is outside the pattern.
+    `npm run lint:ast` proves
+    `scripts/rule_checks/examples/no-operation-http/`. Draft PR #3311
+    already edits `n26/AGENTS.md` and `n26/core/operations.py`, so
+    those files keep the original wording and `n26/core/AGENTS.md`
+    names the check.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
