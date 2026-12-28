@@ -12,7 +12,8 @@ not a git checkout, so that scan reads files on disk. This module does
 not import Django.
 """
 
-import subprocess
+import shutil
+import subprocess  # nosec B404 — runs one fixed git command to list tracked CSS
 from pathlib import Path
 
 from rule_checks_finding import Finding
@@ -41,8 +42,11 @@ def _git_tracked(root: Path) -> list[str] | None:
     """Return tracked generated CSS paths, or None when root is not a checkout."""
     if not (root / ".git").exists():
         return None
+    git = shutil.which("git")
+    if git is None:
+        raise RuntimeError("git is not on PATH")
     result = subprocess.run(
-        ["git", "-C", str(root), "ls-files", "-z", "--", CSS_DIR],
+        [git, "-C", str(root), "ls-files", "-z", "--", CSS_DIR],
         capture_output=True,
         check=False,
     )

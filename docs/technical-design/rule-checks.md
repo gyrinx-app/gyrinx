@@ -1371,9 +1371,11 @@ scripts it deletes. Do not combine them.
     `*.css` or `*.css.map` fails. `npm run css` writes those files.
     `.gitignore` already lists the directory, but `git add -f` still
     tracks them. A local build still writes the files on disk; the
-    check reads the git index. `--self-test` uses
+    check reads the git index.     `--self-test` uses
     `scripts/rule_checks/examples/generated-css/`. Those copies are
     not a git checkout, so the self-test scan reads files on disk.
+    `.gitignore` lists `css/`, so the fail fixtures are excepted and
+    stay tracked.
     The same `rule-checks` hook and ci-checks step run it. The hook's
     `files` pattern includes `n23/core/static/core/css/`. Draft PR
     #2997 already edits root `AGENTS.md`, so that file keeps the
