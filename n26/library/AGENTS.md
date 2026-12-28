@@ -20,6 +20,16 @@ Read `authoring.py` before changing write flows. Read
 [`models/AGENTS.md`](models/AGENTS.md) before changing library models or
 modifiers.
 
+## Import boundaries
+
+Library code imports `n26.core.select` and `n26.core.browse` inside
+functions. `browse` reads library models at import time, and `select`
+reads `WeaponProfile` when a lookup runs. `npm run lint:ast`
+(`no-library-module-select-browse`) rejects a module-level import of
+those modules. Importing them inside a function is allowed. The rule
+ignores test modules. A dynamic `import_module` call is outside the
+check. The same rule is stated in [`../AGENTS.md`](../AGENTS.md).
+
 ## Library models and modifiers
 
 The model manager, validation, migration and modifier rules live in

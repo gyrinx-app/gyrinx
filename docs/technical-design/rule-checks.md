@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 32 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 33 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -153,6 +153,13 @@ imports stay with Reactor.
   writes keep Django's CSRF token. The rule ignores test modules,
   `gyrinx/views_csrf.py`, `gyrinx/tasks/views.py`, and
   `gyrinx/api/views.py`.
+- Module-level imports of `n26.core.select` and `n26.core.browse` under
+  `n26/library`. `no-library-module-select-browse`. `browse` reads
+  library models at import time, and `select` reads `WeaponProfile`
+  when a lookup runs. Importing those modules inside a function is
+  allowed. The rule ignores test modules. A dynamic `import_module`
+  call is outside the pattern. Stated in `n26/AGENTS.md` and
+  `n26/library/AGENTS.md`.
 
 ### Template and markup patterns
 
@@ -502,7 +509,11 @@ queryset `delete`, and `LedgerEntry` or `LedgerEvent` queryset `update`,
 `or` / `and` around one. A URL stored on another name is outside that
 pattern. `no-csrf-exempt` matches the name or attribute `csrf_exempt`.
 The CSRF failure view, signed webhooks, and the Pub/Sub push handler
-are the named exceptions. Ruff `TID251` still fails a local
+are the named exceptions. `no-library-module-select-browse` matches a
+module-level import of `n26.core.select` or `n26.core.browse` under
+`n26/library`. Importing those modules inside a function stays allowed.
+The rule ignores test modules. A dynamic `import_module` call is
+outside that pattern. Ruff `TID251` still fails a local
 `ModelForm` alias, because the import or the `forms.ModelForm` assignment
 is itself a banned reference. The queryset gap is the one this rule
 leaves, and it is not worth a custom walker.
@@ -646,6 +657,8 @@ Root `AGENTS.md` links this file beside `docs/developing-gyrinx/testing.md`:
 `badge-class`, `small-class`, `muted-class`, `alert-icon`, and
 `inline-colour` stay there and in `docs/DESIGN-SYSTEM.md`.
 `pack-archive` stays in `n23/AGENTS.md`.
+`no-library-module-select-browse` stays in `n26/library/AGENTS.md`.
+The original wording stays in `n26/AGENTS.md`.
 
 ## Migration
 
@@ -1114,6 +1127,15 @@ scripts it deletes. Do not combine them.
     `scripts/rule_checks/examples/pack-archive/`. The same `rule-checks`
     hook and ci-checks step run it. The hook's `files` pattern includes
     `n23/**/*.py`.
+33. **Library select and browse imports.** Done.
+    `no-library-module-select-browse` matches a module-level import of
+    `n26.core.select` or `n26.core.browse` under `n26/library`, including
+    `from n26.core import select` and `import n26.core.browse`.
+    `browse` reads library models at import time, and `select` reads
+    `WeaponProfile` when a lookup runs. Importing those modules inside
+    a function stays allowed. The rule ignores test modules. A dynamic
+    `import_module` call is outside the pattern. `npm run lint:ast`
+    proves `scripts/rule_checks/examples/no-library-module-select-browse/`.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.

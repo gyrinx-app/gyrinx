@@ -1,0 +1,51 @@
+id: no-library-module-select-browse
+language: Python
+severity: error
+message: >-
+  Import n26.core.select and n26.core.browse inside a function in
+  n26/library. browse reads library models at import time, and select
+  reads WeaponProfile when a lookup runs.
+note: >-
+  Importing those modules inside a function is allowed. A dynamic
+  import_module call is outside this rule.
+# Tests import the selector and browse APIs at module level. The rule
+# applies only under n26/library, including fixtures whose path contains
+# that package.
+files:
+  - "**/n26/library/**/*.py"
+ignores:
+  - "**/test_*.py"
+  - "**/tests/**"
+  - "**/*_tests.py"
+  - "**/tests.py"
+rule:
+  all:
+    - not:
+        inside:
+          kind: function_definition
+          stopBy: end
+    - any:
+        - kind: import_from_statement
+          has:
+            field: module_name
+            regex: ^n26\.core\.(select|browse)(\.|$)
+        - kind: import_from_statement
+          all:
+            - has:
+                field: module_name
+                regex: ^n26\.core$
+            - has:
+                field: name
+                stopBy: end
+                any:
+                  - kind: dotted_name
+                    regex: ^(select|browse)$
+                  - kind: aliased_import
+                    has:
+                      field: name
+                      regex: ^(select|browse)$
+        - kind: import_statement
+          has:
+            stopBy: end
+            kind: dotted_name
+            regex: ^n26\.core\.(select|browse)(\.|$)
