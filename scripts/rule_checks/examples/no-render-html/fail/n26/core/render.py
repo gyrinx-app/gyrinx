@@ -9,7 +9,7 @@ def badge(name):
 
 
 def trusted(name):
-    return mark_safe(f"<strong>{name}</strong>")
+    return mark_safe(f"<strong>{name}</strong>")  # nosec B308 B703 - fail fixture for no-render-html
 
 
 LABEL = "<em>Leader</em>"
