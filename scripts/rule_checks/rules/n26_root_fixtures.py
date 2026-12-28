@@ -82,12 +82,16 @@ def _scan_file(path: Path, rel: str) -> list[Finding]:
 def run(root: Path) -> list[Finding]:
     """Return one finding per N26 import in a conftest outside n26/."""
     findings: list[Finding] = []
-    for path in sorted(root.rglob("conftest.py")):
+    # Self-test copies examples to a temp root. Those files are named
+    # example_conftest.py so pytest and find_conftests() do not treat
+    # them as real fixture registrations.
+    names = ("conftest.py", "example_conftest.py")
+    paths = [path for name in names for path in root.rglob(name)]
+    for path in sorted(paths):
         rel = path.relative_to(root).as_posix()
         if rel == "n26" or rel.startswith("n26/"):
             continue
-        # Self-test copies examples to a temp root, so those files are
-        # not under this prefix. The checkout scan must skip them.
+        # The checkout scan must skip the committed examples tree.
         if rel.startswith("scripts/rule_checks/examples/"):
             continue
         # CI installs .venv and node_modules before this check. A

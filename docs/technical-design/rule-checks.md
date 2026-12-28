@@ -1322,13 +1322,14 @@ scripts it deletes. Do not combine them.
     in a `root_packages` tree. `--self-test` uses
     `scripts/rule_checks/examples/n26-root-fixtures/`. The checkout
     scan skips that examples tree, and skips `.venv`, `node_modules`,
-    `venv`, `staticfiles`, `__pycache__`, and `.git`. Pytest
-    `norecursedirs` also skips the examples tree, because pytest
-    loads every `conftest.py` it walks. The same
-    `rule-checks` hook and ci-checks step run it. The hook's `files`
-    pattern includes the root `conftest.py` and `n23/**/*.py`. Draft
-    PR #3311 already edits `n26/AGENTS.md`, so that file keeps the
-    original wording and `n26/tests/AGENTS.md` names the check.
+    `venv`, `staticfiles`, `__pycache__`, and `.git`. The example
+    files are named `example_conftest.py`, because pytest loads every
+    `conftest.py` it walks and `find_conftests()` treats that name as
+    a real fixture registration. The same `rule-checks` hook and
+    ci-checks step run it. The hook's `files` pattern includes the
+    root `conftest.py` and `n23/**/*.py`. Draft PR #3311 already
+    edits `n26/AGENTS.md`, so that file keeps the original wording
+    and `n26/tests/AGENTS.md` names the check.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
