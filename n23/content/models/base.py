@@ -63,8 +63,9 @@ class ContentQuerySet[ModelT: models.Model](models.QuerySet[ModelT]):
         ``Campaign.packs`` subscription — should pass
         ``include_archived_items=True``. Archiving is a pack-owner
         soft-delete and must not retract content from lists/gangs already
-        subscribed to the pack. See "Archived content pack behaviour" in
-        n23/AGENTS.md.
+        subscribed to the pack. ``pack-archive``
+        (``python scripts/rule_checks.py pack-archive``) checks that flag.
+        See "Archived content pack behaviour" in n23/AGENTS.md.
         """
         from django.db.models import Exists, OuterRef
 

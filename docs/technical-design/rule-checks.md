@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 31 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 32 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -47,6 +47,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `small-class` | `class` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a `small` token | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `<small>`, `btn-sm`, `form-control-sm`, and `small-text` stay. `n26/` and the flatpage shell are Tailwind and are not scanned. An `{% extends %}` of `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` is the CDN shell and is not scanned. `n23/core/templates/core/debug/design_system.html` keeps the comparison row. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a double-quoted warning and stays unwired. |
 | `scripts/rule_checks.py` `muted-class` | `class` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a `text-muted` token | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. The replacement is `text-secondary`. N26 `text-muted` is the Tailwind `--color-muted` colour and is not scanned. The flatpage shell, account pages, allauth elements, `gyrinx/templates/platform/` outside `includes/`, `gyrinx/templates/errors/`, and `404.html` load that Tailwind sheet. An `{% extends %}` of `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` is stock Bootstrap from a CDN and is not scanned. `text-muted-extra` and `not-text-muted` stay. The design-system page's struck-through word is prose. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a double-quoted error and stays unwired. |
 | `scripts/rule_checks.py` `inline-colour` | `style` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a hardcoded `color`, `background`, or `background-color` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. A value that contains `{{` is a data colour and stays. `inherit`, `transparent`, `currentColor`, `none`, and `var(--token)` stay. N26 is Tailwind and is not scanned. An `{% extends %}` of `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` is the CDN shell and is not scanned. The print-lab debug pages keep the classic sheet paper and ink. `background-image`, `border-color`, `font-size`, `margin`, and `padding` are other properties. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. `scripts/lint_templates.py` matches a broader inline-style warning and stays unwired. |
+| `scripts/rule_checks.py` `pack-archive` | AST of `with_packs(...)` in `n23/**/*.py`; a subscriber packs argument without `include_archived_items=True` fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. A subscriber argument is a `.packs` expression, a name bound from one in that function, or a `packs` parameter. Owner paths pass `[pack]`. The `with_packs` wrappers forward the flag. Test modules are ignored. A packs queryset stored on another attribute is outside the check. |
 | `scripts/rule_checks.py` `alert-icon` | `class` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a colour `alert-*` that omits `alert-icon` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `.alert-icon` is the screen-sheet flex layout. N26 `c-ui.alert` is not scanned. An `{% extends %}` of `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` is the CDN shell and is not scanned. `site_banner.html` keeps its `hstack` row. `alert-dismissible` is not a colour. `callout.html` writes the token unless `icon="none"`. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a double-quoted warning and stays unwired. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
@@ -527,8 +528,9 @@ scan, `cotton-newline` (a component file's trailing byte), the `|safe`
 scan, gallery demo directory names, gallery demo `{% extends %}` tags,
 gallery demo metadata comments and layout values, catalog template paths, N26 app labels plus
 Cotton UI order, `@setting_group` imports,
-`{#` comments that cross a line or never close, and the opening
-`{% comment %}` block on an N26 Cotton component.
+`{#` comments that cross a line or never close, the opening
+`{% comment %}` block on an N26 Cotton component, and subscriber
+`with_packs()` calls that omit `include_archived_items=True`.
 
 ```python
 # scripts/rule_checks/rules/raw_markup.py
@@ -622,7 +624,7 @@ pytest). Keep both so skipping the hook still fails CI.
 | Import and seam bans | `[tool.importlinter]` in `pyproject.toml` |
 | Scoped API ban | `n26/core/ruff.toml` extending the root Ruff config |
 | Structural Python | `scripts/rule_checks/ast-grep/<id>.yml` |
-| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports, hyphenated Bootstrap Icons classes, badge colour classes, the compact `small` class, the Bootstrap `text-muted` class, colour alerts without `alert-icon`, hardcoded inline colours | `scripts/rule_checks/rules/<id>.py` |
+| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports, hyphenated Bootstrap Icons classes, badge colour classes, the compact `small` class, the Bootstrap `text-muted` class, colour alerts without `alert-icon`, hardcoded inline colours, subscriber `with_packs()` archive flag | `scripts/rule_checks/rules/<id>.py` |
 | Registry agreement | the app's `checks.py`, id kept (`n26.E001`) |
 | Request query budget | the pytest that already owns it |
 
@@ -643,6 +645,7 @@ Root `AGENTS.md` links this file beside `docs/developing-gyrinx/testing.md`:
 `icon-class` stays in `.github/instructions/templates.instructions.md`.
 `badge-class`, `small-class`, `muted-class`, `alert-icon`, and
 `inline-colour` stay there and in `docs/DESIGN-SYSTEM.md`.
+`pack-archive` stays in `n23/AGENTS.md`.
 
 ## Migration
 
@@ -1098,6 +1101,19 @@ scripts it deletes. Do not combine them.
     and `gyrinx/api/views.py` (signed Patreon and Discord webhooks).
     `npm run lint:ast` proves
     `scripts/rule_checks/examples/no-csrf-exempt/`.
+32. **Subscriber pack archive reads.** Done. `pack-archive`
+    (`scripts/rule_checks/rules/pack_archive.py`) reads `with_packs(...)`
+    in `n23/**/*.py`. A call whose packs argument is a `.packs`
+    expression, a name bound from one in that function, or a `packs`
+    parameter fails unless it passes `include_archived_items=True`.
+    Archiving is the pack owner's soft-delete; a subscribed list or
+    campaign must still see the item. Owner paths pass `[pack]`. The
+    `with_packs` wrappers forward `include_archived_items`. Test modules
+    are ignored. A packs queryset stored on another attribute is outside
+    the check. `--self-test` uses
+    `scripts/rule_checks/examples/pack-archive/`. The same `rule-checks`
+    hook and ci-checks step run it. The hook's `files` pattern includes
+    `n23/**/*.py`.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
