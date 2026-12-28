@@ -343,6 +343,18 @@ source_modules = ["n26.core"]
 forbidden_modules = ["n26.designsystem"]
 
 [[tool.importlinter.contracts]]
+name = "n23 maintenance admin does not import gyrinx.maintenance.admin"
+type = "forbidden"
+source_modules = ["n23.core.admin.maintenance"]
+forbidden_modules = ["gyrinx.maintenance.admin"]
+# gyrinx.maintenance.admin patches admin.site.__class__ on import and must
+# run after gyrinx.analytics.admin. n23.core is autodiscovered first, so
+# importing that module here would drop the maintenance routes.
+# n26.maintenance is already blocked: the gyrinx seam contract has no
+# ignore_imports edge for gyrinx.maintenance.admin.
+broken_contract_guidance = "Import gyrinx.maintenance.registry and gyrinx.maintenance.views."
+
+[[tool.importlinter.contracts]]
 name = "n26 imports gyrinx only through seams"
 type = "forbidden"
 source_modules = ["n26"]

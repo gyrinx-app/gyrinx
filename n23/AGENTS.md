@@ -51,6 +51,12 @@ settings and URL includes. `lint-imports` checks that `gyrinx` and `n23` do
 not import `n26`. A dynamic `import_module` call is outside the check. The
 same rule is stated in [`n26/AGENTS.md`](../n26/AGENTS.md).
 
+`n23/core/admin/maintenance.py` does not import `gyrinx.maintenance.admin`.
+That module patches `admin.site` on import and must run after
+`gyrinx.analytics.admin`. `lint-imports` rejects the import. `registry` and
+`views` are the safe imports. A dynamic `import_module` call is outside the
+check.
+
 ## N23 implementation rules
 
 - Views call handlers with domain objects and keep the HTTP request in the

@@ -8,10 +8,11 @@ template that renders its summary on a record's detail page.
 Every view is a plain function. The platform mounts them and applies the
 superuser gate, so nothing here can publish an ungated page.
 
-Do NOT import ``gyrinx.maintenance.admin`` from this module. It patches
-``admin.site.__class__`` on import and must run after ``gyrinx.analytics.admin``;
-this module is autodiscovered first, so importing it here would silently drop
-every maintenance route. ``registry`` and ``views`` are the safe imports.
+``lint-imports`` rejects an import of ``gyrinx.maintenance.admin`` from this
+module. That module patches ``admin.site.__class__`` on import and must run
+after ``gyrinx.analytics.admin``. This module is autodiscovered first.
+``registry`` and ``views`` are the safe imports. A dynamic ``import_module``
+call is outside the check.
 
 Imported by ``n23.core.admin``; drop that import and the console goes empty.
 """
