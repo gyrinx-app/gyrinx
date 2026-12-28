@@ -91,6 +91,8 @@ tree stays on the left and the page contents move into a popover. On phones,
 a compact row above the breadcrumbs and title holds the menu icon for the
 **Help & documentation** drawer and an underlined **On this page** popover control.
 Both controls have native disclosure fallbacks when JavaScript is disabled.
+On phones, that row sticks under the site header while scrolling, and heading
+scroll-margin clears both the header and the row.
 
 The navigation tree lists accessible top-level pages, including Help with both
 editions beneath it. It expands the current
