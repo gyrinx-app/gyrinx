@@ -114,6 +114,11 @@ Model-specific wiring rules live there.
   outside this package, or one that calls `save()` without those APIs,
   still has to go through `operation(...)`.
 - Compute display logic in the view, not the template.
+- Reverse an N23 URL only for account or site concerns: account home,
+  notifications, dice, banners, impersonation, the landing page, and
+  rich-text upload. `python scripts/rule_checks.py n26-n23-routes`
+  rejects any other `core:` or `content:` name. Test modules are
+  ignored. The same rule is stated in [`../AGENTS.md`](../AGENTS.md).
 - `n26/core/views/changelog.py` imports `ChangelogEntry` and
   `ChangelogEntryTag` inside functions. `lint-imports` allows that
   `gyrinx.site.models` edge and cannot see whether the import is

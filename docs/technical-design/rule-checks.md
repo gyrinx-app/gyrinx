@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 37 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 38 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -48,6 +48,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `muted-class` | `class` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a `text-muted` token | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. The replacement is `text-secondary`. N26 `text-muted` is the Tailwind `--color-muted` colour and is not scanned. The flatpage shell, account pages, allauth elements, `gyrinx/templates/platform/` outside `includes/`, `gyrinx/templates/errors/`, and `404.html` load that Tailwind sheet. An `{% extends %}` of `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` is stock Bootstrap from a CDN and is not scanned. `text-muted-extra` and `not-text-muted` stay. The design-system page's struck-through word is prose. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a double-quoted error and stays unwired. |
 | `scripts/rule_checks.py` `inline-colour` | `style` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a hardcoded `color`, `background`, or `background-color` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. A value that contains `{{` is a data colour and stays. `inherit`, `transparent`, `currentColor`, `none`, and `var(--token)` stay. N26 is Tailwind and is not scanned. An `{% extends %}` of `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` is the CDN shell and is not scanned. The print-lab debug pages keep the classic sheet paper and ink. `background-image`, `border-color`, `font-size`, `margin`, and `padding` are other properties. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. `scripts/lint_templates.py` matches a broader inline-style warning and stays unwired. |
 | `scripts/rule_checks.py` `pack-archive` | AST of `with_packs(...)` in `n23/**/*.py`; a subscriber packs argument without `include_archived_items=True` fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. A subscriber argument is a `.packs` expression, a name bound from one in that function, or an unrebound `packs` parameter. Owner paths pass `[pack]`, including a local rebound to `[pack]`. The `with_packs` wrappers forward the flag. Test modules are ignored. A packs queryset stored on another attribute is outside the check. |
+| `scripts/rule_checks.py` `n26-n23-routes` | quoted `core:` and `content:` URL names in `n26/**/*.py` and `n26/**/*.html`; a name outside the account and site allowlist fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Allowed names are `core:account_home`, `core:dice`, `core:dismiss-banner`, `core:impersonate-start`, `core:impersonate-stop`, `core:index`, `core:notifications`, `core:tinymce-upload`, and `core:track-banner-click`. Test modules, migrations, `n26/frontend`, and static vendor files are ignored. `lint-imports` does not see URL names. |
 | `scripts/rule_checks.py` `alert-icon` | `class` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a colour `alert-*` that omits `alert-icon` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `.alert-icon` is the screen-sheet flex layout. N26 `c-ui.alert` is not scanned. An `{% extends %}` of `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` is the CDN shell and is not scanned. `site_banner.html` keeps its `hstack` row. `alert-dismissible` is not a colour. `callout.html` writes the token unless `icon="none"`. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a double-quoted warning and stays unwired. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
@@ -193,6 +194,13 @@ imports stay with Reactor.
   A relative `library` import is the same cycle. String labels stay
   allowed. A dynamic `import_module` call is outside the pattern.
   Stated in `n26/AGENTS.md` and `n26/core/models/AGENTS.md`.
+- N26 reverses of an N23 URL. `n26-n23-routes`. Account and site
+  destinations stay allowed: account home, notifications, dice,
+  banners, impersonation, the landing page, and rich-text upload.
+  Any other `core:` or `content:` name fails. `lint-imports` does
+  not see URL names. Test modules are ignored. Stated in
+  `n26/AGENTS.md`, `n26/core/AGENTS.md`, and
+  `n26/core/templates/AGENTS.md`.
 
 ### Template and markup patterns
 
@@ -590,8 +598,9 @@ scan, gallery demo directory names, gallery demo `{% extends %}` tags,
 gallery demo metadata comments and layout values, catalog template paths, N26 app labels plus
 Cotton UI order, `@setting_group` imports,
 `{#` comments that cross a line or never close, the opening
-`{% comment %}` block on an N26 Cotton component, and subscriber
-`with_packs()` calls that omit `include_archived_items=True`.
+`{% comment %}` block on an N26 Cotton component, subscriber
+`with_packs()` calls that omit `include_archived_items=True`, and N26
+reverses of an N23 URL outside the account and site allowlist.
 
 ```python
 # scripts/rule_checks/rules/raw_markup.py
@@ -685,7 +694,7 @@ pytest). Keep both so skipping the hook still fails CI.
 | Import and seam bans | `[tool.importlinter]` in `pyproject.toml` |
 | Scoped API ban | `n26/core/ruff.toml` extending the root Ruff config |
 | Structural Python | `scripts/rule_checks/ast-grep/<id>.yml` |
-| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports, hyphenated Bootstrap Icons classes, badge colour classes, the compact `small` class, the Bootstrap `text-muted` class, colour alerts without `alert-icon`, hardcoded inline colours, subscriber `with_packs()` archive flag | `scripts/rule_checks/rules/<id>.py` |
+| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports, hyphenated Bootstrap Icons classes, badge colour classes, the compact `small` class, the Bootstrap `text-muted` class, colour alerts without `alert-icon`, hardcoded inline colours, subscriber `with_packs()` archive flag, N26 reverses of N23 URLs | `scripts/rule_checks/rules/<id>.py` |
 | Registry agreement | the app's `checks.py`, id kept (`n26.E001`) |
 | Request query budget | the pytest that already owns it |
 
@@ -716,6 +725,9 @@ The original wording stays in `n26/AGENTS.md`.
 `n26/core/models/AGENTS.md`, and `n26/library/models/AGENTS.md`.
 The original wording stays in `n26/AGENTS.md`.
 `no-models-runtime-library-import` stays in `n26/core/models/AGENTS.md`.
+The original wording stays in `n26/AGENTS.md`.
+`n26-n23-routes` stays in `n26/core/AGENTS.md` and
+`n26/core/templates/AGENTS.md`.
 The original wording stays in `n26/AGENTS.md`.
 
 ## Migration
@@ -1245,6 +1257,23 @@ scripts it deletes. Do not combine them.
     outside the contract. Draft PR #3311 already edits `n26/AGENTS.md`,
     so that file keeps the original wording and `n23/AGENTS.md` names
     the check.
+38. **N26 reverses of N23 routes.** Done.
+    `n26-n23-routes` (`scripts/rule_checks/rules/n26_n23_routes.py`)
+    reads quoted `core:` and `content:` URL names in `n26/**/*.py` and
+    `n26/**/*.html`. N26 may reverse a platform URL only for account or
+    site concerns. The allowlist is `core:account_home`, `core:dice`,
+    `core:dismiss-banner`, `core:impersonate-start`,
+    `core:impersonate-stop`, `core:index`, `core:notifications`,
+    `core:tinymce-upload`, and `core:track-banner-click`. Any other
+    `core:` or `content:` name fails. `lint-imports` does not see URL
+    names. Test modules, migrations, `n26/frontend`, and static vendor
+    files are ignored. `--self-test` uses
+    `scripts/rule_checks/examples/n26-n23-routes/`. The same
+    `rule-checks` hook and ci-checks step run it. The hook's `files`
+    pattern includes `n26/**/*.py`. Draft PR #3311 already edits
+    `n26/AGENTS.md`, so that file keeps the original wording and
+    `n26/core/AGENTS.md` plus `n26/core/templates/AGENTS.md` name the
+    check.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
