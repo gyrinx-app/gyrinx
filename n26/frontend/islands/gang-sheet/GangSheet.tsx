@@ -341,12 +341,10 @@ function Actions({
 
 export function GangSheet({
     initial,
-    initialSection,
     panels = {},
     onReload,
 }: {
     initial: Sheet;
-    initialSection?: string;
     onReload?: () => void;
     panels?: Record<string, "lore" | "notes">;
 }) {
@@ -361,7 +359,7 @@ export function GangSheet({
         choices,
         section,
         selectSection,
-    } = useSheet(initial, onReload, initialSection);
+    } = useSheet(initial, onReload);
     const preferences = useRosterView(sheet);
     const details = useDetails(sheet, controls, actions);
     const blocked = refreshing || !!details.job;

@@ -435,6 +435,9 @@ def gang_sheet(request, pk, *, read=False):
             back=at,
             dismiss_back=at,
         )
+        # Native choice forms reload the sheet, so their return URL selects the card.
+        for choice in sheet.choices:
+            choice.back = f"{at}#info"
         link_skills(*sheet.models)
         host = EquipHost.stash(gang, card, at=at)
         link_stash_actions(
@@ -443,6 +446,7 @@ def gang_sheet(request, pk, *, read=False):
         if sheet.campaign:
             link_counters(sheet.campaign, back=at, adjust=True)
             for choice in sheet.campaign.choices:
+                choice.back = f"{at}#campaign"
                 if choice.href and not choice.holding_name:
                     choice.href = with_query(choice.href, dialog="campaign")
     # Give departure confirmation priority so only one modal opens.

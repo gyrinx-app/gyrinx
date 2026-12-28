@@ -107,26 +107,22 @@ The budget_notice slot holds campaign budget guidance below the header.
             {% endif %}
         </div>
     </div>
-    <div role="radiogroup" aria-label="Gang sections" class="n26-section-nav n26-sheet-tabs">
-        <input class="sr-only" type="radio" name="{{ id_prefix }}gang-section" id="{{ id_prefix }}tab-roster" value="roster" checked>
-        <label for="{{ id_prefix }}tab-roster">Roster</label>
+    <span id="{{ id_prefix }}tab-roster" hidden></span>
+    <nav aria-label="Gang sections" class="n26-section-nav n26-sheet-tabs">
+        <a href="#{{ id_prefix }}tab-roster" data-section="roster">Roster</a>
         {% if details.strip %}
-            <input class="sr-only" type="radio" name="{{ id_prefix }}gang-section" id="{{ id_prefix }}tab-info" value="info">
-            <label for="{{ id_prefix }}tab-info">Info</label>
+            <a href="#{{ id_prefix }}info" data-section="info">Info</a>
         {% endif %}
         {% for panel in panels %}
             {% if panel == "stash" %}
-                <input class="sr-only" type="radio" name="{{ id_prefix }}gang-section" id="{{ id_prefix }}tab-stash" value="stash">
-                <label for="{{ id_prefix }}tab-stash">Stash</label>
+                <a href="#{{ id_prefix }}stash" data-section="stash">Stash</a>
             {% elif panel == "actions" and activities_square.strip %}
-                <input class="sr-only" type="radio" name="{{ id_prefix }}gang-section" id="{{ id_prefix }}tab-actions" value="actions">
-                <label for="{{ id_prefix }}tab-actions">Actions</label>
+                <a href="#{{ id_prefix }}actions" data-section="actions">Actions</a>
             {% elif panel == "campaign" and campaign_state.strip %}
-                <input class="sr-only" type="radio" name="{{ id_prefix }}gang-section" id="{{ id_prefix }}tab-campaign" value="campaign">
-                <label for="{{ id_prefix }}tab-campaign">Campaign</label>
+                <a href="#{{ id_prefix }}campaign" data-section="campaign">Campaign</a>
             {% endif %}
         {% endfor %}
-    </div>
+    </nav>
     <a class="n26-skip-management" href="#{{ id_prefix }}gang-management">Skip to gang management</a>
 
     <div class="n26-sheet-layout">
@@ -147,7 +143,8 @@ The budget_notice slot holds campaign budget guidance below the header.
         </section>
         <aside id="{{ id_prefix }}gang-management" tabindex="-1" class="n26-sheet-management" aria-label="Gang management">
             {% if details.strip %}
-                <section id="{{ id_prefix }}gang-details" tabindex="-1" aria-label="Gang info">
+                <section id="{{ id_prefix }}gang-details" tabindex="-1" aria-label="Gang info" data-section="info">
+                    <span id="{{ id_prefix }}info" hidden></span>
                     <c-ui.card padding="none">
                         <c-slot name="header">
                             <h2 class="n26-sheet-heading text-sm font-semibold">Gang info</h2>
@@ -158,7 +155,8 @@ The budget_notice slot holds campaign budget guidance below the header.
             {% endif %}
             {% for panel in panels %}
                 {% if panel == "stash" %}
-                    <section id="{{ id_prefix }}roster-stash" tabindex="-1" aria-label="Stash">
+                    <section id="{{ id_prefix }}roster-stash" tabindex="-1" aria-label="Stash" data-section="stash">
+                        <span id="{{ id_prefix }}stash" hidden></span>
                         <c-n26.stash :lines="sheet.stash" :total="sheet.stash_rating" :credits="sheet.credits" :credits_unlimited="sheet.credits_unlimited">
                             {% if stash_actions %}<c-slot name="actions">{{ stash_actions }}</c-slot>{% endif %}
                             {% if stash_controls %}<c-slot name="controls">{{ stash_controls }}</c-slot>{% endif %}
@@ -167,9 +165,15 @@ The budget_notice slot holds campaign budget guidance below the header.
                         </c-n26.stash>
                     </section>
                 {% elif panel == "actions" and activities_square.strip %}
-                    <div id="{{ id_prefix }}roster-activities" tabindex="-1">{{ activities_square }}</div>
+                    <div id="{{ id_prefix }}roster-activities" tabindex="-1" data-section="actions">
+                        <span id="{{ id_prefix }}actions" hidden></span>
+                        {{ activities_square }}
+                    </div>
                 {% elif panel == "campaign" and campaign_state.strip %}
-                    {{ campaign_state }}
+                    <div data-section="campaign">
+                        <span id="{{ id_prefix }}campaign" hidden></span>
+                        {{ campaign_state }}
+                    </div>
                 {% endif %}
             {% endfor %}
         </aside>

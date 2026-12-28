@@ -239,14 +239,10 @@ function sectionAt(url: URL, sheet: Sheet) {
     }
 }
 
-export function useSheet(
-    initial: Sheet,
-    onReload?: () => void,
-    initialSection?: string,
-) {
+export function useSheet(initial: Sheet, onReload?: () => void) {
     const [sheet, setSheet] = useState(initial);
-    const [section, setSection] = useState(
-        () => initialSection || sectionAt(new URL(location.href), initial),
+    const [section, setSection] = useState(() =>
+        sectionAt(new URL(location.href), initial),
     );
     const recoveryKey = `n26:gang-sheet:${initial.viewer}:${initial.gangId}`;
     const [panel, setPanel] = useState<Panel | null>(() => {

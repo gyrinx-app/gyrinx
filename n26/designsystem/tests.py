@@ -797,7 +797,7 @@ class TestTheShellStillDraws:
     def test_the_gang_shell_draws_the_activities_square(self, reader):
         response = reader.get("/n26/design/shell/gang/")
         page = BeautifulSoup(response.content, "html.parser")
-        sections = page.select_one('[role="radiogroup"][aria-label="Gang sections"]')
+        sections = page.select_one('nav[aria-label="Gang sections"]')
         assert list(sections.stripped_strings) == [
             "Roster",
             "Info",

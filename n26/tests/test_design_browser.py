@@ -1557,9 +1557,16 @@ def test_roster_precedes_management_and_keeps_models_comparable(
         fallback.route("**/*", lambda route: local_asset(route, live_server.url))
         fallback.context.add_cookies(page.context.cookies())
         fallback.goto(live_server.url + reverse("n26-gang", args=[gang.pk]))
-        native = fallback.get_by_role("radiogroup", name="Gang sections")
+        native = fallback.get_by_label("Gang sections", exact=True)
         expect(fallback.locator("#roster")).to_be_visible()
         expect(fallback.locator("#gang-management")).to_be_hidden()
+        for fragment in ("roster-stash", "stash", "n26-campaign-state", "campaign"):
+            fallback.goto(
+                live_server.url + reverse("n26-gang", args=[gang.pk]) + "#" + fragment
+            )
+            expect(fallback.locator("#roster")).to_be_hidden()
+            target = "#roster-stash" if "stash" in fragment else "#n26-campaign-state"
+            expect(fallback.locator(target)).to_be_visible()
         native.get_by_text("Actions", exact=True).click()
         expect(fallback.locator("#roster")).to_be_hidden()
         expect(fallback.locator("#roster-stash")).to_be_hidden()

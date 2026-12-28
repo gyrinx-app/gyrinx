@@ -221,33 +221,28 @@ dialog:modal {
         top: var(--n26-sticky-top, 0px);
     }
 
-    .n26-section-nav :is(a, [role="tab"], label) {
+    .n26-section-nav :is(a, [role="tab"]) {
         min-height: max(44px, 1.5rem);
         @apply flex max-w-full flex-auto cursor-pointer items-center justify-center border-b-2 border-box-border px-1 text-sm font-medium text-ink-600 no-underline transition-colors motion-reduce:transition-none dark:text-ink-300;
         overflow-wrap: anywhere;
     }
 
-    .n26-section-nav :is(a, [role="tab"], label):hover {
+    .n26-section-nav :is(a, [role="tab"]):hover {
         @apply border-ink-400 text-ink-900 dark:text-ink-50;
     }
 
-    .n26-section-nav
-        :is(
-            a[aria-current],
-            [role="tab"][aria-selected="true"],
-            input:checked + label
-        ) {
+    .n26-section-nav :is(a[aria-current], [role="tab"][aria-selected="true"]) {
         @apply border-accent font-semibold text-ink-900 dark:text-ink-50;
     }
 
     @container sections (width < 21rem) {
-        .n26-section-nav :is(a, [role="tab"], label) {
+        .n26-section-nav :is(a, [role="tab"]) {
             @apply px-0.5 text-xs;
         }
     }
 
     @container sections (width >= 38rem) {
-        .n26-section-nav :is(a, [role="tab"], label) {
+        .n26-section-nav :is(a, [role="tab"]) {
             @apply flex-none px-3;
         }
         .n26-section-nav::after {
@@ -1654,33 +1649,50 @@ dialog:modal {
     position: static;
 }
 
-.n26-sheet-tabs input:focus-visible + label {
-    @apply outline-2 outline-offset-2 outline-accent;
+.n26-sheet-layout > *,
+.n26-sheet-management > * {
+    min-width: 0;
 }
 
-/* Native radio controls keep the same panels available before React mounts. */
+/* Before React mounts, a short section fragment or a target inside the
+   card selects it. Unrecognised fragments leave the roster visible. */
 @container sheet (width < 68rem) {
-    .n26-sheet-tabs:has(> [value="roster"]:checked) ~ .n26-sheet-layout > aside,
-    .n26-sheet-tabs:has(> :checked:not([value="roster"]))
-        ~ .n26-sheet-layout
-        > .n26-roster-grid,
-    .n26-sheet-tabs:has(> [value="info"]:checked)
-        ~ .n26-sheet-layout
-        > aside
-        > :not([id$="gang-details"]),
-    .n26-sheet-tabs:has(> [value="stash"]:checked)
-        ~ .n26-sheet-layout
-        > aside
-        > :not([id$="roster-stash"]),
-    .n26-sheet-tabs:has(> [value="actions"]:checked)
-        ~ .n26-sheet-layout
-        > aside
-        > :not([id$="roster-activities"]),
-    .n26-sheet-tabs:has(> [value="campaign"]:checked)
-        ~ .n26-sheet-layout
-        > aside
-        > :not(#n26-campaign-state) {
-        display: none;
+    nav.n26-sheet-tabs ~ .n26-sheet-layout {
+        &:has(> aside :target) > .n26-roster-grid,
+        &:not(:has(> aside :target)) > aside,
+        > aside > :not(:target, :has(:target)) {
+            display: none;
+        }
+    }
+
+    .n26-gang-sheet:not(:has(> .n26-sheet-layout > aside :target))
+        > nav.n26-sheet-tabs
+        [data-section="roster"],
+    .n26-gang-sheet:has(
+            aside > [data-section="info"]:target,
+            aside > [data-section="info"] :target
+        )
+        > nav.n26-sheet-tabs
+        [data-section="info"],
+    .n26-gang-sheet:has(
+            aside > [data-section="stash"]:target,
+            aside > [data-section="stash"] :target
+        )
+        > nav.n26-sheet-tabs
+        [data-section="stash"],
+    .n26-gang-sheet:has(
+            aside > [data-section="actions"]:target,
+            aside > [data-section="actions"] :target
+        )
+        > nav.n26-sheet-tabs
+        [data-section="actions"],
+    .n26-gang-sheet:has(
+            aside > [data-section="campaign"]:target,
+            aside > [data-section="campaign"] :target
+        )
+        > nav.n26-sheet-tabs
+        [data-section="campaign"] {
+        @apply border-accent font-semibold text-ink-900 dark:text-ink-50;
     }
 }
 
