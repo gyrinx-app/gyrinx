@@ -38,7 +38,13 @@ TESTCASE_NAMES = frozenset(
         "StaticLiveServerTestCase",
     }
 )
-DJANGO_TEST_MODULES = frozenset({"django.test", "django.test.testcases"})
+DJANGO_TEST_MODULES = frozenset(
+    {
+        "django.test",
+        "django.test.testcases",
+        "django.contrib.staticfiles.testing",
+    }
+)
 
 MESSAGE = (
     "Write a pytest function, or an N26 narrative class with no TestCase base. "
@@ -66,12 +72,21 @@ def _testcase_bindings(tree: ast.AST) -> tuple[set[str], set[str]]:
     class_names: set[str] = set()
     module_names: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module in DJANGO_TEST_MODULES:
-            for alias in node.names:
-                if alias.name in TESTCASE_NAMES:
-                    class_names.add(alias.asname or alias.name)
-                elif alias.name == "testcases":
-                    module_names.add(alias.asname or alias.name)
+        if isinstance(node, ast.ImportFrom):
+            if node.module in DJANGO_TEST_MODULES:
+                for alias in node.names:
+                    if alias.name in TESTCASE_NAMES:
+                        class_names.add(alias.asname or alias.name)
+                    elif alias.name == "testcases":
+                        module_names.add(alias.asname or alias.name)
+            elif node.module == "django":
+                for alias in node.names:
+                    if alias.name == "test":
+                        module_names.add(alias.asname or alias.name)
+            elif node.module == "django.contrib.staticfiles":
+                for alias in node.names:
+                    if alias.name == "testing":
+                        module_names.add(alias.asname or alias.name)
         elif isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name == "django" or alias.name.startswith("django."):
@@ -91,18 +106,22 @@ def _base_name(base: ast.AST) -> str | None:
     return None
 
 
+def _root_name(node: ast.AST) -> str | None:
+    while isinstance(node, ast.Attribute):
+        node = node.value
+    if isinstance(node, ast.Name):
+        return node.id
+    return None
+
+
 def _is_testcase_base(
     base: ast.AST, class_names: set[str], module_names: set[str]
 ) -> bool:
     if isinstance(base, ast.Name):
         return base.id in class_names
-    if not isinstance(base, ast.Attribute) or base.attr not in TESTCASE_NAMES:
-        return False
-    value = base.value
-    if isinstance(value, ast.Name):
-        return value.id in module_names
-    if isinstance(value, ast.Attribute) and isinstance(value.value, ast.Name):
-        return value.value.id in module_names and value.attr in {"test", "testcases"}
+    if isinstance(base, ast.Attribute) and base.attr in TESTCASE_NAMES:
+        root = _root_name(base)
+        return root in module_names
     return False
 
 
