@@ -315,6 +315,14 @@ source_modules = ["n26"]
 forbidden_modules = ["n23"]
 
 [[tool.importlinter.contracts]]
+name = "platform and n23 do not import n26"
+type = "forbidden"
+source_modules = ["gyrinx", "n23"]
+forbidden_modules = ["n26"]
+# Platform code refers to N26 through app labels, settings, and URL includes.
+# n26 already cannot import n23.
+
+[[tool.importlinter.contracts]]
 name = "n26 core models do not import n26.library"
 type = "forbidden"
 source_modules = ["n26.core.models"]

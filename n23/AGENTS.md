@@ -44,6 +44,13 @@ retain the content in their lists and campaigns.
 When extending pack behaviour, test the distinction between an existing
 subscriber and an owner or new subscriber.
 
+## Import boundaries
+
+N23 does not import N26. Platform code refers to N26 through app labels,
+settings and URL includes. `lint-imports` checks that `gyrinx` and `n23` do
+not import `n26`. A dynamic `import_module` call is outside the check. The
+same rule is stated in [`n26/AGENTS.md`](../n26/AGENTS.md).
+
 ## N23 implementation rules
 
 - The fighter list is performance-sensitive. When `ListFighter` fetches a new
