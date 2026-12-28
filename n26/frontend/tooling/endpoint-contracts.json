@@ -414,7 +414,7 @@
       "n26/frontend/ui/CampaignLabelPicker.tsx#CampaignLabelPicker form Dialog save"
     ],
     "django_test": "n26/tests/test_campaign_table_labels.py::test_sheet_choice_is_returned_once_without_a_table",
-    "react_test": "n26/frontend/islands/gang-sheet/GangSheet.test.tsx::edits a campaign label over the roster and keeps the selected tab"
+    "react_test": "n26/frontend/islands/gang-sheet/GangSheet.test.tsx::edits a campaign label in its panel and keeps the selected fighter tab"
   },
   "Gang sheet / dismiss a choice": {
     "page": "n26-gang",
