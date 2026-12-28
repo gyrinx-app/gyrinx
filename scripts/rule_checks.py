@@ -29,6 +29,7 @@
     python scripts/rule_checks.py n26-n23-fixtures
     python scripts/rule_checks.py no-testcase
     python scripts/rule_checks.py generated-css
+    python scripts/rule_checks.py no-render-html
     python scripts/rule_checks.py cotton-comment
     python scripts/rule_checks.py --self-test
     python scripts/rule_checks.py raw-markup --update

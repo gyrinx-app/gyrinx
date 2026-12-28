@@ -69,8 +69,11 @@ Model-specific wiring rules live there.
 - The query budget is an invariant: a whole gang loads in a fixed
   number of queries however many models and however much kit. Tests
   check the count stays flat as the gang grows.
-- **Renderers get plain dataclasses.** Nothing in `render.py` builds HTML.
-  A new display fact is a new field, computed in Python.
+- **Renderers get plain dataclasses.** A new display fact is a new field,
+  computed in Python. `python scripts/rule_checks.py no-render-html`
+  rejects `format_html`, `mark_safe`, and HTML tag strings in
+  `render.py` and the other display modules that assemble those
+  dataclasses. Views and template tags still build HTML.
 - Every assignable a card shows carries a `Provenance` saying where it
   came from.
 - **The host decides which cards an assignment is on; the scope's
