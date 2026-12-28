@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 47 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 48 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -230,6 +230,12 @@ imports stay with Reactor.
   `HttpResponse`, `redirect`, `render`, and the other Django response
   names. `render_rows` is a different name. A response stored on
   another name is outside the pattern. Stated in
+  `n26/core/AGENTS.md`.
+- The identifier `request` in `n26/core/operations.py`.
+  `no-operation-request`. Views own the HTTP request and pass domain
+  objects. `request_key` and `current_request_correlation()` are
+  different names. A request stored on another name is outside the
+  pattern. Stated in `docs/developing-gyrinx/react.md` and
   `n26/core/AGENTS.md`.
 - N26 reverses of an N23 URL. `n26-n23-routes`. Account and site
   destinations stay allowed: account home, notifications, dice,
@@ -646,6 +652,11 @@ is outside that pattern.
 callable from a view, a sandbox verb, or a test. `render_rows` is a
 different name. A response stored on another name is outside that
 pattern.
+`no-operation-request` matches the identifier or attribute `request`
+in `n26/core/operations.py`. Views own the HTTP request. Operations
+take domain inputs. `request_key` and
+`current_request_correlation()` are different names. A request stored
+on another name is outside that pattern.
 Ruff `TID251` still fails a local
 `ModelForm` alias, because the import or the `forms.ModelForm` assignment
 is itself a banned reference. The queryset gap is the one this rule
@@ -821,6 +832,8 @@ and `.agents/skills/gyrinx-conventions/SKILL.md`.
 `no-handler-http` stays in those same files.
 `no-operation-http` stays in `n26/core/AGENTS.md`.
 The original wording stays in `n26/AGENTS.md`.
+`no-operation-request` stays in `n26/core/AGENTS.md`.
+The original wording stays in `docs/developing-gyrinx/react.md`.
 `no-testcase` stays in `n23/core/AGENTS.md`, `n23/AGENTS.md`,
 `n26/tests/AGENTS.md`, and `.github/copilot-instructions.md`.
 `generated-css` stays in `n23/core/static/AGENTS.md` and
@@ -1520,6 +1533,18 @@ scripts it deletes. Do not combine them.
     already edits `n26/AGENTS.md` and `n26/core/operations.py`, so
     those files keep the original wording and `n26/core/AGENTS.md`
     names the check.
+48. **HTTP request in N26 operations.** Done.
+    `no-operation-request` matches the identifier or attribute `request`
+    in `n26/core/operations.py`. Views own the HTTP request and pass
+    domain objects. `request_key` and
+    `current_request_correlation()` are different names. A request
+    stored on another name is outside the pattern.
+    `npm run lint:ast` proves
+    `scripts/rule_checks/examples/no-operation-request/`. Draft PR
+    #3311 already edits `n26/AGENTS.md` and `n26/core/operations.py`,
+    and draft PR #2997 already edits
+    `docs/developing-gyrinx/react.md`, so those files keep the
+    original wording and `n26/core/AGENTS.md` names the check.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
