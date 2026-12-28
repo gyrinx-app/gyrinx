@@ -55,8 +55,10 @@ same rule is stated in [`n26/AGENTS.md`](../n26/AGENTS.md).
 
 - Views call handlers with domain objects and keep the HTTP request in the
   view. `npm run lint:ast` (`no-handler-request`) rejects the identifier
-  `request` under `n23/core/handlers`. The same rule is stated in
-  [`core/AGENTS.md`](core/AGENTS.md).
+  `request` under `n23/core/handlers`. Handlers return result dataclasses.
+  `npm run lint:ast` (`no-handler-http`) rejects `HttpResponse`,
+  `redirect`, `render`, and the other Django response names there. The
+  same rules are stated in [`core/AGENTS.md`](core/AGENTS.md).
 - The fighter list is performance-sensitive. When `ListFighter` fetches a new
   relation, follow the prefetch rule in [`core/AGENTS.md`](core/AGENTS.md).
 - Use the existing fixtures in the root `conftest.py`; N23 tests are module-level

@@ -21,7 +21,11 @@ These are the canonical conventions for the Gyrinx project. All new code should 
   `npm run lint:ast` (`no-handler-request`) rejects the identifier `request`
   under `n23/core/handlers`. `request_refund` is a different name. A request
   stored on another name is outside the check.
-- Handlers return result dataclasses, never HTTP responses
+- Handlers return result dataclasses, never HTTP responses.
+  `npm run lint:ast` (`no-handler-http`) rejects `HttpResponse`,
+  `redirect`, `render`, and the other Django response names under
+  `n23/core/handlers`. `render_rows` is a different name. A response
+  stored on another name is outside the check.
 
 ## Model Conventions
 

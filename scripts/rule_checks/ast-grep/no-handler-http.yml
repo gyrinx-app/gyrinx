@@ -1,0 +1,23 @@
+id: no-handler-http
+language: Python
+severity: error
+message: >-
+  Return a result dataclass from an N23 handler. Views own HTTP
+  responses, redirects, and template rendering.
+note: >-
+  A name such as render_rows is a different identifier. A response
+  stored on another name is outside this rule. The rule applies only
+  under n23/core/handlers.
+# Views own HTTP. Handlers stay callable from a view, a task, or a
+# management command without constructing a response. render_rows is a
+# helper name, not django.shortcuts.render.
+files:
+  - "**/n23/core/handlers/**/*.py"
+rule:
+  any:
+    - kind: identifier
+      regex: ^(HttpResponse.*|JsonResponse|StreamingHttpResponse|FileResponse|SimpleTemplateResponse|TemplateResponse|redirect|render|safe_redirect)$
+    - kind: attribute
+      has:
+        field: attribute
+        regex: ^(HttpResponse.*|JsonResponse|StreamingHttpResponse|FileResponse|SimpleTemplateResponse|TemplateResponse|redirect|render|safe_redirect)$

@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 43 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 44 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -205,6 +205,13 @@ imports stay with Reactor.
 - The identifier `request` under `n23/core/handlers`.
   `no-handler-request`. Views keep the HTTP request and pass domain
   objects. `request_refund` is a different name. A request stored on
+  another name is outside the pattern. Stated in
+  `.agents/skills/gyrinx-conventions/SKILL.md` and
+  `n23/core/AGENTS.md`.
+- HTTP responses under `n23/core/handlers`.
+  `no-handler-http`. Handlers return result dataclasses. Views own
+  `HttpResponse`, `redirect`, `render`, and the other Django response
+  names. `render_rows` is a different name. A response stored on
   another name is outside the pattern. Stated in
   `.agents/skills/gyrinx-conventions/SKILL.md` and
   `n23/core/AGENTS.md`.
@@ -601,6 +608,13 @@ A dynamic `import_module` call is outside that pattern.
 `no-handler-request` matches the identifier or attribute `request`
 under `n23/core/handlers`. `request_refund` is a different name. A
 request stored on another name is outside that pattern.
+`no-handler-http` matches the identifier or attribute of
+`HttpResponse` and its subclasses, `JsonResponse`,
+`StreamingHttpResponse`, `FileResponse`, `SimpleTemplateResponse`,
+`TemplateResponse`, `redirect`, `render`, and `safe_redirect` under
+`n23/core/handlers`.
+`render_rows` is a different name. A response stored on another name
+is outside that pattern.
 Ruff `TID251` still fails a local
 `ModelForm` alias, because the import or the `forms.ModelForm` assignment
 is itself a banned reference. The queryset gap is the one this rule
@@ -768,6 +782,7 @@ The original wording stays in `n26/AGENTS.md`.
 The original wording stays in `n26/AGENTS.md`.
 `no-handler-request` stays in `n23/core/AGENTS.md`, `n23/AGENTS.md`,
 and `.agents/skills/gyrinx-conventions/SKILL.md`.
+`no-handler-http` stays in those same files.
 `no-testcase` stays in `n23/core/AGENTS.md`, `n23/AGENTS.md`,
 `n26/tests/AGENTS.md`, and `.github/copilot-instructions.md`.
 `generated-css` stays in `n23/core/static/AGENTS.md` and
@@ -1399,6 +1414,16 @@ scripts it deletes. Do not combine them.
     A request stored on another name is outside the pattern.
     `npm run lint:ast` proves
     `scripts/rule_checks/examples/no-handler-request/`.
+44. **N23 handler HTTP responses.** Done.
+    `no-handler-http` matches the identifier or attribute of
+    `HttpResponse` and its subclasses, `JsonResponse`,
+    `StreamingHttpResponse`, `FileResponse`, `SimpleTemplateResponse`,
+    `TemplateResponse`, `redirect`, `render`, and `safe_redirect` under
+    `n23/core/handlers`. Handlers return result dataclasses. Views
+    own HTTP responses. `render_rows` is a different name. A response
+    stored on another name is outside the pattern.
+    `npm run lint:ast` proves
+    `scripts/rule_checks/examples/no-handler-http/`.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
