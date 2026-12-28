@@ -32,6 +32,9 @@ retain the content in their lists and campaigns.
 - Subscriber read paths driven by `list.packs` or `campaign.packs` must not
   filter archived packs or items. Use
   `ContentQuerySet.with_packs(..., include_archived_items=True)`.
+  `python scripts/rule_checks.py pack-archive` rejects a subscriber
+  `with_packs()` call that omits that flag. Owner paths pass `[pack]`.
+  A packs queryset stored on another attribute is outside the check.
 - Pack-owner libraries, galleries, featured listings, new-subscription pickers,
   and live-item uniqueness checks must exclude archived rows.
 - Apply this rule to every pack-aware content type, including fighters,

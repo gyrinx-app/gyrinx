@@ -85,6 +85,8 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "alert-icon ok: passed" in self_test.stdout
     assert "inline-colour fail: passed" in self_test.stdout
     assert "inline-colour ok: passed" in self_test.stdout
+    assert "pack-archive fail: passed" in self_test.stdout
+    assert "pack-archive ok: passed" in self_test.stdout
     assert "cotton-comment fail: passed" in self_test.stdout
     assert "cotton-comment ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
@@ -106,6 +108,7 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "muted-class: ok" in repo.stdout
     assert "alert-icon: ok" in repo.stdout
     assert "inline-colour: ok" in repo.stdout
+    assert "pack-archive: ok" in repo.stdout
     assert "cotton-comment: ok" in repo.stdout
 
 

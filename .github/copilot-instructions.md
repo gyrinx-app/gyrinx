@@ -78,8 +78,9 @@ prefetch degrades silently in dev and only shows up under load.
 **Content packs: archive is a soft-delete for the *owner*, not a retraction.** Once
 a list or campaign subscribes to a pack, archived items in it must stay visible to
 that subscriber. Subscriber read paths must not filter `archived=False`; pass
-`include_archived_items=True` to `ContentQuerySet.with_packs()`. Owner-side
-library, gallery and picker views should filter it out.
+`include_archived_items=True` to `ContentQuerySet.with_packs()`.
+`pack-archive` fails a subscriber `with_packs()` call that omits that flag.
+Owner-side library, gallery and picker views should filter it out.
 
 **Models and tests.** Core models inherit `AppBase` (UUID pk, owner, archive,
 history); content models inherit `Content`. `no-full-clean-in-save` rejects
