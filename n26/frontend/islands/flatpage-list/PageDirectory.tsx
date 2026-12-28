@@ -55,8 +55,6 @@ function matches(page: Page, terms: string[]) {
     return terms.every((term) => haystack.includes(term));
 }
 
-// A proposed path is never a reservation. Keep both drafts reachable when
-// two people propose the same path or when a published page already uses it.
 function directorySections(pages: Page[], terms: string[]) {
     const paths = new Map<string, number>();
     for (const page of pages) {

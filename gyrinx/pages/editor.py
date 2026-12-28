@@ -1,5 +1,3 @@
-"""Staff reads for Pages. Draft commands live in drafts.api."""
-
 from uuid import uuid4
 
 from django.conf import settings
@@ -31,7 +29,6 @@ def _check_access(request):
 
 
 def _directory(request):
-    """Fetch only the metadata for every accessible page and its shared draft."""
     publisher = drafts.can_publish(request.user, new=False)
     pages = accessible_flatpages(site_id=settings.SITE_ID, user=request.user)
     if not publisher:
@@ -164,8 +161,6 @@ def _editor(request, target, page, draft):
         reverse=True,
     )
     saved_at = draft.modified.isoformat() if draft.active else None
-    # The directory already includes the author. Ignore a newer save made
-    # between reading the draft and loading the page switcher.
     saved_by = next(
         (
             row.get("savedBy")
@@ -233,8 +228,6 @@ def edit(request, pk=None, draft_id=None):
         page, draft = target.open(request.user, start=start)
         return _editor(request, target, page, draft)
     except FlatPageDraft.DoesNotExist:
-        # A link shared for review can outlive the first publication. Only
-        # follow it to a page the viewer is still allowed to open.
         page = (
             accessible_flatpages(site_id=settings.SITE_ID, user=request.user)
             .filter(draft__pk=draft_id, draft__site_id=settings.SITE_ID)

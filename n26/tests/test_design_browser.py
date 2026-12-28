@@ -2066,8 +2066,6 @@ def test_catalogue_remembers_desktop_collapse_without_hiding_mobile_navigation(
 @pytest.mark.skipif(not CAPTURE, reason="requires the design browser and stylesheet")
 @pytest.mark.django_db(transaction=True)
 class TestPageDrafts:
-    """The Pages staff workflow and the anonymous reader use different copies."""
-
     @pytest.fixture
     def editor(self, live_server, admin_user, client, settings, site):
         settings.FLATPAGE_EDITOR_ENABLED = True
@@ -2193,7 +2191,7 @@ class TestPageDrafts:
         editor.route("**/drafts/*/publish/", lose_confirmation, times=1)
         publish.click()
         expect(
-            editor.get_by_text("Couldn’t confirm publication.", exact=False)
+            editor.get_by_text("Could not confirm publication.", exact=False)
         ).to_be_visible()
         reader = editor.context.browser.new_page()
         assert (

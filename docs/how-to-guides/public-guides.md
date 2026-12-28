@@ -10,15 +10,18 @@ publish. [Saving a draft](page-drafts.md) leaves the public guide as it is.
    ending in a slash, such as `/help/n26/printing/`. Check that each parent
    page exists and is public so readers can reach the guide from the help
    tree. The parent title also helps distinguish editions in search results.
-2. Name the task in the title. Use the introduction to summarise what the
-   reader can do and which edition it applies to. Gyrinx uses the introduction
-   for the page description and falls back to the body when it is empty.
+2. Name the task in the title. Open with what the reader can do and which
+   edition the guide covers.
 3. Start sections with level-two headings. Write the instructions as text so
    they also work without screenshots or embedded content.
 4. Choose **Publish…**, enter the path and select **Everyone**. Choose
    **Publish page**. Check the audience of each page separately when you
    update existing guides. Restricting a parent leaves public children
    accessible.
+5. To set a separate description, return to **Pages**, open the guide’s
+   **Page settings** and fill in **Introduction**. This appears above the
+   guide and in the page description. If you leave it empty, Gyrinx uses
+   the body for the description.
 
 ## Check the result
 

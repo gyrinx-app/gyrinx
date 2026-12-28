@@ -50,7 +50,7 @@ export type EditorProps = DocumentBody &
 
 function invalidResponse(): never {
     throw new CommandError(
-        "The server didn’t confirm the change. Check the latest copy before trying again.",
+        "The server did not confirm the change. Check the latest copy before trying again.",
         "unknown",
     );
 }
@@ -130,19 +130,31 @@ export async function saveDraft(
     return { draftVersion, savedBy, savedAt };
 }
 
+export type DraftCommand =
+    | { action: "publish" | "review" | "discard" }
+    | { action: "restore"; revision: Revision };
+
+type SavedVersion = Version & {
+    title?: never;
+    blocks?: never;
+    proposal?: never;
+};
+
 export async function changePage(
     props: EditorProps,
-    action: Exclude<Write, "save">,
-    version: Version,
-    revision?: Revision,
+    command: DraftCommand,
+    { version, draftVersion }: SavedVersion,
 ) {
+    const current = { version, draftVersion };
     const result = await request(
         props,
-        action,
-        revision ? { ...version, [revision.kind]: revision.number } : version,
+        command.action,
+        command.action === "restore"
+            ? { ...current, [command.revision.kind]: command.revision.number }
+            : current,
     );
-    if (action === "restore") {
-        if (result.draftVersion !== version.draftVersion + 1) invalidResponse();
+    if (command.action === "restore") {
+        if (result.draftVersion !== draftVersion + 1) invalidResponse();
         return props.endpoints.edit;
     }
     const path = result.edit;

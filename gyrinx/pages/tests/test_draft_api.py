@@ -1,5 +1,3 @@
-"""Exercise the staff URLs, including the transition from new draft to live page."""
-
 from uuid import uuid4
 
 import pytest
@@ -8,6 +6,7 @@ from django.contrib.flatpages.models import FlatPage
 from django.test import Client
 from django.urls import reverse
 
+from gyrinx.pages.drafts import api
 from gyrinx.pages.drafts.models import FlatPageDraft
 from gyrinx.pages.models import FlatPageRevision, FlatPageVisibility
 from gyrinx.pages.revisions import page_version
@@ -71,10 +70,28 @@ def post(client, target, action, payload):
 
 def test_draft_and_restore_routes_cannot_publish_on_older_workers(page):
     base = reverse("flatpage-list")
-    for action in ("save", "restore", "publish"):
+    for action in api.actions:
         assert url(page, action) == f"{base}{page.pk}/draft/{action}/"
         draft_id = uuid4()
         assert url(draft_id, action) == f"{base}drafts/{draft_id}/{action}/"
+
+
+def test_stale_body_only_save_cannot_publish_another_tabs_settings(admin_client):
+    draft_id = uuid4()
+    group = Group.objects.create(name="Readers")
+    private = {"path": "/guide/", "audience": "groups", "groups": [group.pk]}
+    public = {"path": "/guide/", "audience": "public", "groups": []}
+    start = seen(draft_id, 0) | BODY | {"proposal": private}
+    assert post(admin_client, draft_id, "save", start).status_code == 200
+
+    same_text = seen(draft_id, 1) | BODY | {"title": "Revised"}
+    edited = same_text | {"proposal": public}
+    saved = post(admin_client, draft_id, "save", edited)
+    assert saved.json()["draftVersion"] == 2
+    assert post(admin_client, draft_id, "save", same_text).status_code == 409
+    assert post(admin_client, draft_id, "publish", seen(draft_id, 1)).status_code == 409
+    assert post(admin_client, draft_id, "save", edited).json() == saved.json()
+    assert not FlatPage.objects.exists()
 
 
 def test_publish_requires_the_exact_saved_version_and_permission(

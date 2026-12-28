@@ -11,6 +11,7 @@ import {
     changePage,
     readPreview,
     saveDraft,
+    type DraftCommand,
     type EditorProps,
     type Preview,
     type Proposal,
@@ -137,30 +138,20 @@ export function usePageDraft(
         if (locked) return;
         return run(async () => {
             await saveChanges(proposal);
-        }, "Couldn’t confirm the save. Your edits are still here. Try saving again.");
+        }, "Could not confirm the save. Your edits are still here. Try saving again.");
     }
 
-    function finish(
-        action: "restore" | "publish" | "discard" | "review",
-        proposal?: Proposal,
-    ) {
+    function finish(command: DraftCommand, proposal?: Proposal) {
         return run(
             async () => {
-                // Preserve unfinished work before a restore or discard. Never send
-                // replacement content to the publication endpoint.
                 const current = locked ? saved : await saveChanges(proposal);
-                const path = await changePage(
-                    props,
-                    action,
-                    version(current),
-                    action === "restore" ? preview?.revision : undefined,
-                );
+                const path = await changePage(props, command, version(current));
                 leaving.current = true;
                 window.location.replace(path);
             },
-            action === "publish"
-                ? "Couldn’t confirm publication. Check Pages before trying again."
-                : "Couldn’t confirm the change. Check Pages before trying again.",
+            command.action === "publish"
+                ? "Could not confirm publication. Check Pages before trying again."
+                : "Could not confirm the change. Check Pages before trying again.",
         );
     }
 

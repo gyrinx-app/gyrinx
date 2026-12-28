@@ -664,7 +664,7 @@ it("retries the same publication after a lost response without resaving the prop
         target: { value: "public" },
     });
     fireEvent.click(button("Publish page"));
-    await screen.findByText(/Couldn’t confirm publication/);
+    await screen.findByText(/Could not confirm publication/);
     fireEvent.click(button("Publish page"));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
     expect(post.mock.calls.map(([path]) => path)).toEqual([
@@ -700,9 +700,9 @@ it("requires a group and warns when publishing outside the author's groups", asy
     fireEvent.change(audience, { target: { value: "groups" } });
     expect(button("Publish page").hasAttribute("disabled")).toBe(true);
     fireEvent.click(screen.getByRole("checkbox", { name: "Readers" }));
-    expect(screen.getByText(/You don’t belong/)).toBeTruthy();
+    expect(screen.getByText(/You do not belong/)).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "Editors" }));
-    expect(screen.queryByText(/You don’t belong/)).toBeNull();
+    expect(screen.queryByText(/You do not belong/)).toBeNull();
     fireEvent.click(button("Publish page"));
     await screen.findByText("Path taken");
     expect(JSON.parse(post.mock.calls[0][1].body).proposal).toMatchObject({

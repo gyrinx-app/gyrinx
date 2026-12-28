@@ -835,7 +835,6 @@ def test_pending_page_keeps_live_title_and_detects_admin_changes(
     page.save()
     with CaptureQueriesContext(connection) as queries:
         resumed = admin_client.get(url(page)).context["editor"]
-    # The directory already provides the author. Only the request user needs a lookup.
     assert sum('FROM "auth_user" WHERE' in query["sql"] for query in queries) <= 1
     assert resumed["savedBy"] == admin_user.username
     assert resumed["needsReview"]
