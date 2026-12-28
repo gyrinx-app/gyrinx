@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 36 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 37 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -99,11 +99,17 @@ exclusions are `scripts/rule_checks/allow/safe.json`. Django checks share
 
 ### Forbidden imports and seams
 
-Stated in `n26/AGENTS.md` and `n26/frontend/AGENTS.md`. The four Python
+Stated in `n26/AGENTS.md` and `n26/frontend/AGENTS.md`. The five Python
 boundaries below are `lint-imports` contracts in `pyproject.toml`. Island
 imports stay with Reactor.
 
 - `n26` does not import `n23`. A direct-import search of `n26/` is empty.
+- `gyrinx` and `n23` do not import `n26`. Platform code refers to N26
+  through app labels, settings, and URL includes. `include("n26.urls")`
+  and `apps.get_model("n26", ...)` stay allowed. Tests under
+  `gyrinx/tests/` may import N26; that directory is not a `gyrinx`
+  submodule in the import graph. A dynamic `import_module` call is
+  outside the check.
 - `n26` imports `gyrinx` only from the seam modules in that table. Tests may
   import the platform. Indirect use through a seam module is the point of
   the seam.
@@ -507,9 +513,9 @@ new edge with the same kind of reason the table already requires.
 `n26/request_context.py` is a seam in that table. `n26/core/views/arrivals.py`
 uses the edition redirect helper rather than `gyrinx.http`.
 
-`n26` → `n23`, `n26.core.models` → `n26.library`, and `n26.core` →
-`n26.designsystem` do not need `allow_indirect_imports`. Indirect is a
-breach. The models contract ignores the `TYPE_CHECKING` import in
+`n26` → `n23`, `gyrinx` / `n23` → `n26`, `n26.core.models` → `n26.library`,
+and `n26.core` → `n26.designsystem` do not need `allow_indirect_imports`.
+Indirect is a breach. The models contract ignores the `TYPE_CHECKING` import in
 `n26/core/models/settings.py`. `lint-imports` cannot tell that import
 from a runtime import of the same module.
 `no-models-runtime-library-import` rejects a runtime import. A runtime
@@ -701,6 +707,8 @@ Root `AGENTS.md` links this file beside `docs/developing-gyrinx/testing.md`:
 `badge-class`, `small-class`, `muted-class`, `alert-icon`, and
 `inline-colour` stay there and in `docs/DESIGN-SYSTEM.md`.
 `pack-archive` stays in `n23/AGENTS.md`.
+The platform and N23 ban on importing `n26` stays there too.
+The original wording stays in `n26/AGENTS.md`.
 `no-library-module-select-browse` stays in `n26/library/AGENTS.md`.
 `no-changelog-module-site-models` stays in `n26/core/AGENTS.md`.
 The original wording stays in `n26/AGENTS.md`.
@@ -1227,6 +1235,16 @@ scripts it deletes. Do not combine them.
     The rule ignores test modules. A dynamic `import_module` call is
     outside the pattern. `npm run lint:ast` proves
     `scripts/rule_checks/examples/no-models-runtime-library-import/`.
+37. **Platform and N23 imports of N26.** Done.
+    `lint-imports` forbids `gyrinx` and `n23` from importing `n26`.
+    Platform code refers to N26 through app labels, settings, and URL
+    includes. `n26` already cannot import `n23`. `include("n26.urls")`
+    and a string `apps.get_model("n26", ...)` stay allowed. Tests under
+    `gyrinx/tests/` may import N26; that directory is not a `gyrinx`
+    submodule in the import graph. A dynamic `import_module` call is
+    outside the contract. Draft PR #3311 already edits `n26/AGENTS.md`,
+    so that file keeps the original wording and `n23/AGENTS.md` names
+    the check.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
