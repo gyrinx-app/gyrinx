@@ -54,8 +54,14 @@ or the admin really does.
   `ARCHETYPES` dict) that fixtures loop over. Importing another file's
   table is fine.
 - The platform's fixtures (`content_fighter`, `make_list`, …) are the
-  other edition's models — never use them in n26 tests. Make users
-  inline with `User.objects.create_user(...)`.
+  other edition's models. Pytest injects a fixture by parameter name,
+  so a copied N23 test still runs. `lint-imports` does not see that
+  request. `python scripts/rule_checks.py n26-n23-fixtures` rejects
+  an N26 test or fixture that requests a repository-root fixture
+  N26 does not redefine. A nearer N26 fixture of the same name,
+  including `make_statline`, stays allowed. Platform identity
+  fixtures such as `user` are outside the check. Make users inline
+  with `User.objects.create_user(...)`.
 - Request `default_pack` in content-creating tests so the pack exists
   before counting anything.
 
