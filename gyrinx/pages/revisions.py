@@ -136,26 +136,26 @@ def display_blocks(revision):
     return [_with_excerpt(block, revision.protected) for block in revision.blocks]
 
 
-def _document(page, revision):
-    history = []
-    if revision.number:
-        rows = (
-            FlatPageRevision.objects.filter(
-                document_id=revision.document_id, number__lte=revision.number
-            )
-            .order_by("-number")
-            .values("number", "title", "created", "author__username")
+def published_history(page, through=None):
+    rows = FlatPageRevision.objects.filter(document__page=page)
+    if through is not None:
+        rows = rows.filter(number__lte=through)
+    return [
+        dict(
+            number=row["number"],
+            title=row["title"],
+            created=row["created"].isoformat(),
+            author=row["author__username"]
+            or ("Original page" if row["number"] == 1 else "Deleted user"),
         )
-        history = [
-            dict(
-                number=row["number"],
-                title=row["title"],
-                created=row["created"].isoformat(),
-                author=row["author__username"]
-                or ("Original page" if row["number"] == 1 else "Deleted user"),
-            )
-            for row in rows
-        ]
+        for row in rows.order_by("-number").values(
+            "number", "title", "created", "author__username"
+        )
+    ]
+
+
+def _document(page, revision):
+    history = published_history(page, revision.number) if revision.number else []
     return Document(
         revision.title,
         display_blocks(revision),

@@ -4,7 +4,6 @@ import json
 from dataclasses import asdict
 from functools import wraps
 
-from django import forms
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.models import Group
@@ -14,7 +13,6 @@ from django.db.models import Exists, Max, OuterRef
 from django.http import Http404, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, render
-from django.template.loader import render_to_string
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
@@ -22,13 +20,8 @@ from django.views.decorators.http import require_GET, require_POST
 
 from gyrinx.pages import revisions
 from gyrinx.pages.access import accessible_flatpages
+from gyrinx.pages.drafts import api
 from gyrinx.pages.models import FlatPageVisibility
-from gyrinx.pages.presentation import (
-    build_flatpage_presentation,
-    sanitise_flatpage_html,
-)
-from n23.core.models.upload import UPLOAD_MAX_BYTES
-from n23.core.views.upload import save_upload
 
 
 def _pages(request):
@@ -190,20 +183,7 @@ def preview(request, page, data):
             title=data.get("title"),
             blocks=data.get("blocks"),
         )
-    presentation = build_flatpage_presentation(
-        page=draft, site_id=settings.SITE_ID, user=request.user
-    )
-    return {
-        "html": render_to_string(
-            "flatpages/preview.html",
-            {
-                "flatpage": draft,
-                "presentation": presentation,
-                "dark": data.get("dark") is True,
-            },
-        ),
-        "body": sanitise_flatpage_html(draft.content),
-    }
+    return api.render_preview(request, draft, dark=data.get("dark") is True)
 
 
 @_command
@@ -257,23 +237,4 @@ def restore(request, page, data):
 def upload(request, pk=None):
     if _target(request, pk).template_name:
         raise Http404
-    file = request.FILES.get("file")
-    if file and file.size > UPLOAD_MAX_BYTES:
-        return JsonResponse({"error": "Choose a file up to 10 MB."}, status=400)
-    download = request.POST.get("kind") == "download"
-    if download and file and file.content_type == "application/pdf":
-        return save_upload(request, allow_pdf=True)
-    try:
-        image = forms.ImageField().clean(file)
-    except ValidationError:
-        message = (
-            "Choose a PDF, JPEG, PNG, GIF or WebP file."
-            if download
-            else "Choose an image file."
-        )
-        return JsonResponse({"error": message}, status=400)
-    if image.image.format not in {"JPEG", "PNG", "GIF", "WEBP"}:
-        return JsonResponse(
-            {"error": "Choose a JPEG, PNG, GIF or WebP image."}, status=400
-        )
-    return save_upload(request)
+    return api.save_media(request)
