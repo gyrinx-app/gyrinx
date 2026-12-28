@@ -388,6 +388,8 @@ ignore_imports = [
     "n26.core.templatetags.banner -> gyrinx.site.icons",
     "n26.badges -> gyrinx.svg_tree",
     "n26.badges -> gyrinx.site.templatetags.badge_tags",
+    # Kept deferred in the gang and campaign search views. lint-imports cannot
+    # see that; no-search-module-querysets rejects a module-level import.
     "n26.core.views.campaigns -> gyrinx.querysets",
     "n26.core.views.gangs -> gyrinx.querysets",
     "n26.core.propagation -> gyrinx.state_machine",

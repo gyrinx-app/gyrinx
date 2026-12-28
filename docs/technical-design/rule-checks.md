@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 49 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 50 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -193,6 +193,14 @@ imports stay with Reactor.
   whether the import is deferred. Importing those models inside a
   function is allowed. A dynamic `import_module` call is outside the
   pattern. Stated in `n26/AGENTS.md` and `n26/core/AGENTS.md`.
+- Module-level imports of `gyrinx.querysets` under `n26/core/views`.
+  `no-search-module-querysets`. Gang and campaign search views import
+  `search_queryset` inside functions. `lint-imports` allows those
+  `gyrinx.querysets` edges and cannot see whether the import is
+  deferred. Importing that helper inside a function is allowed. The
+  rule ignores test modules. A dynamic `import_module` call is outside
+  the pattern. The search helper is named in `n26/AGENTS.md`. The
+  deferred-import check is named in `n26/core/AGENTS.md`.
 - Assigning `ModelObjects` or another `typed_manager` contract as a
   manager. `no-modelobjects-manager-assignment`. Django ignores a
   bare annotation, so the real manager stays in place. An assignment
@@ -634,6 +642,13 @@ outside that pattern. `no-changelog-module-site-models` matches a
 module-level import of `gyrinx` in `n26/core/views/changelog.py`.
 Importing `ChangelogEntry` or `ChangelogEntryTag` inside a function
 stays allowed. A dynamic `import_module` call is outside that pattern.
+`no-search-module-querysets` matches a module-level import of
+`gyrinx.querysets` under `n26/core/views`, including
+`from gyrinx.querysets import search_queryset`,
+`from gyrinx import querysets`, and `import gyrinx.querysets`.
+Importing that helper inside a function stays allowed. The rule
+ignores test modules. A dynamic `import_module` call is outside that
+pattern.
 `no-modelobjects-manager-assignment` matches assignment of
 `ModelObjects` or another `typed_manager` contract, including a
 subscript, a call, a subscript call, and a parenthesized value.
@@ -1567,6 +1582,23 @@ scripts it deletes. Do not combine them.
     is outside the contract. Draft PR #3311 already edits `n26/AGENTS.md`,
     so that file keeps the original wording and `n23/AGENTS.md` names
     the check.
+50. **Gang and campaign search helper imports.** Done.
+    `no-search-module-querysets` matches a module-level import of
+    `gyrinx.querysets` under `n26/core/views`, including
+    `from gyrinx.querysets import search_queryset`,
+    `from gyrinx import querysets`, and `import gyrinx.querysets`.
+    Gang and campaign search views import that helper inside functions.
+    `lint-imports` allows the
+    `n26.core.views.gangs -> gyrinx.querysets` and
+    `n26.core.views.campaigns -> gyrinx.querysets` edges and cannot
+    see whether the import is deferred. Importing that helper inside
+    a function stays allowed. The rule ignores test modules. A dynamic
+    `import_module` call is outside the pattern. `npm run lint:ast`
+    proves `scripts/rule_checks/examples/no-search-module-querysets/`.
+    Draft PR #3311 already edits `n26/AGENTS.md` and
+    `n26/core/views/campaigns.py`, and PR #4115 already edits
+    `n26/core/views/gangs.py`, so those files keep the original
+    wording and `n26/core/AGENTS.md` names the check.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
