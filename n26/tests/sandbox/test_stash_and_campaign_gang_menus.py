@@ -184,7 +184,10 @@ class TestTheGangSheetAfterChoice:
             props["commandHref"], payload, HTTP_ACCEPT="application/json"
         )
         assert response.status_code == 200
-        assert response.json()["nextUrl"] == reverse("n26-gang", args=[gang.pk])
+        assert (
+            response.json()["nextUrl"]
+            == reverse("n26-gang", args=[gang.pk]) + "#campaign"
+        )
         body = client.get(response.json()["nextUrl"]).content.decode()
         assert BeautifulSoup(body, "html.parser").find(id="n26-gang-sheet") is not None
         menu = menus(body, within="n26-gang-sheet")["Actions for Respirator"]

@@ -191,7 +191,7 @@ def test_the_menu_comes_back_when_a_label_choice_redraws_the_sheet(
         HTTP_ACCEPT="application/json",
     )
     assert response.status_code == 200
-    assert response.json()["nextUrl"] == gang_url("n26-gang", gang)
+    assert response.json()["nextUrl"] == gang_url("n26-gang", gang) + "#campaign"
     refreshed = client.get(response.json()["nextUrl"])
     assert refreshed.status_code == 200
     html = refreshed.content.decode()
