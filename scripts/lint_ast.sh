@@ -78,5 +78,7 @@ prove fail no-handler-messages "${EXAMPLES}/no-handler-messages/fail" 20
 prove pass no-handler-messages "${EXAMPLES}/no-handler-messages/ok" 0
 prove fail no-search-module-querysets "${EXAMPLES}/no-search-module-querysets/fail" 10
 prove pass no-search-module-querysets "${EXAMPLES}/no-search-module-querysets/ok" 0
+prove fail no-n26-notify-import "${EXAMPLES}/no-n26-notify-import/fail" 10
+prove pass no-n26-notify-import "${EXAMPLES}/no-n26-notify-import/ok" 0
 
 "$SG" scan --color=never --globs '!scripts/rule_checks/examples/**' .

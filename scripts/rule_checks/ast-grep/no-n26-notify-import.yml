@@ -1,0 +1,49 @@
+id: no-n26-notify-import
+language: Python
+severity: error
+message: >-
+  Send N26 notifications through n26.notifications. Importing notify from
+  gyrinx.site.models is the platform seam, and that file is the only N26
+  writer.
+note: >-
+  Match the import of notify from gyrinx.site.models, not the identifier
+  notify. A notify= boolean and a local flash helper of that name stay
+  allowed. n26/notifications.py is the named exception. Test modules may
+  import the platform. A dynamic import_module call is outside this rule.
+# lint-imports already rejects this import in ordinary N26 modules.
+# n26/core/views/changelog.py has a gyrinx.site.models ignore edge, so
+# that file can still import notify. Match the import, not the name:
+# hire.py and owned.py use notify= as a boolean, and creation.py binds
+# a local flash helper to notify.
+files:
+  - "**/n26/**/*.py"
+ignores:
+  - "**/test_*.py"
+  - "**/tests/**"
+  - "**/*_tests.py"
+  - "**/tests.py"
+  - "**/n26/notifications.py"
+rule:
+  any:
+    - kind: import_from_statement
+      all:
+        - has:
+            field: module_name
+            regex: ^gyrinx\.site\.models$
+        - has:
+            field: name
+            stopBy: end
+            any:
+              - regex: ^notify$
+              - kind: aliased_import
+                has:
+                  field: name
+                  regex: ^notify$
+    - kind: import_from_statement
+      all:
+        - has:
+            field: module_name
+            regex: ^gyrinx\.site\.models$
+        - has:
+            stopBy: end
+            kind: wildcard_import
