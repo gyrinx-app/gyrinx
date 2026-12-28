@@ -70,7 +70,10 @@ or the admin really does.
   Test names are full sentences:
   `test_the_house_list_arrives_without_anyone_assigning_it`. This
   deliberately differs from the platform's module-level-functions rule;
-  do not "fix" it.
+  do not "fix" it. Those heading classes do not subclass Django
+  `TestCase`. `python scripts/rule_checks.py no-testcase` rejects a
+  collected `TestCase` subclass. A class nested in a function is not
+  collected.
 - Drive domain behaviour through the verbs; drive view behaviour
   through the test client with real URLs and full POST payloads
   (including formset management data).

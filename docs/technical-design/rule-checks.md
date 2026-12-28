@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 40 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 41 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -51,6 +51,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `n26-n23-routes` | quoted `core:` and `content:` URL names in `n26/**/*.py` and `n26/**/*.html`; a name outside the account and site allowlist fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Allowed names are `core:account_home`, `core:dice`, `core:dismiss-banner`, `core:impersonate-start`, `core:impersonate-stop`, `core:index`, `core:notifications`, `core:tinymce-upload`, and `core:track-banner-click`. Test modules, migrations, `n26/frontend`, and static vendor files are ignored. `lint-imports` does not see URL names. |
 | `scripts/rule_checks.py` `n26-n23-tags` | `{% load %}` of `custom_tags` or `color_tags` in `n26/**/*.html` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Those names are the N23 tag libraries. `custom_tags` re-exports the platform tags, so a copied N23 load still renders. Platform libraries such as `platform_tags` and `badge_tags` stay allowed. Test modules, migrations, `n26/frontend`, and static vendor files are ignored. `lint-imports` does not see template loads. |
 | `scripts/rule_checks.py` `n26-root-fixtures` | AST of `conftest.py` files outside `n26/`; an `n26` import or `pytest_plugins` entry fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. N26 conftest files may import `n26.tests.fixtures`. The root conftest already defines same-named fixtures such as `make_statline`, and a nearer file wins silently. `lint-imports` does not see the repository-root `conftest.py`. `.venv`, `node_modules`, and other vendor trees are skipped. |
+| `scripts/rule_checks.py` `no-testcase` | AST of test modules under `gyrinx/`, `n23/`, and `n26/`; a collected Django `TestCase` subclass fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. N26 narrative heading classes stay allowed. A class nested in a function is not collected. The helper in `gyrinx/tests/test_pytest_database.py` uses that shape. `.venv`, `node_modules`, and migrations are skipped. |
 | `scripts/rule_checks.py` `alert-icon` | `class` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a colour `alert-*` that omits `alert-icon` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `.alert-icon` is the screen-sheet flex layout. N26 `c-ui.alert` is not scanned. An `{% extends %}` of `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` is the CDN shell and is not scanned. `site_banner.html` keeps its `hstack` row. `alert-dismissible` is not a colour. `callout.html` writes the token unless `icon="none"`. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a double-quoted warning and stays unwired. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
@@ -137,6 +138,10 @@ imports stay with Reactor.
 - `full_clean()` inside `save()`. `no-full-clean-in-save`. A helper that
   `save()` calls is outside the pattern. Stated in
   `.github/copilot-instructions.md`.
+- A collected Django `TestCase` subclass in a test module under
+  `gyrinx/`, `n23/`, or `n26/`. `no-testcase`. N26 narrative heading
+  classes stay allowed. A class nested in a function is not collected.
+  Stated in `n23/core/AGENTS.md` and `.github/copilot-instructions.md`.
 - `Assignment.objects.update()` and `bulk_update()`, including a filter
   chain. `no-assignment-queryset-update`. A queryset stored on another
   name is outside the pattern. The rule ignores test modules, and
@@ -615,8 +620,8 @@ Cotton UI order, `@setting_group` imports,
 `{% comment %}` block on an N26 Cotton component, subscriber
 `with_packs()` calls that omit `include_archived_items=True`, N26
 reverses of an N23 URL outside the account and site allowlist, N26
-loads of an N23 tag library, and N26 fixtures imported from a
-platform or N23 conftest.
+loads of an N23 tag library, N26 fixtures imported from a
+platform or N23 conftest, and collected Django `TestCase` subclasses.
 
 ```python
 # scripts/rule_checks/rules/raw_markup.py
@@ -710,7 +715,7 @@ pytest). Keep both so skipping the hook still fails CI.
 | Import and seam bans | `[tool.importlinter]` in `pyproject.toml` |
 | Scoped API ban | `n26/core/ruff.toml` extending the root Ruff config |
 | Structural Python | `scripts/rule_checks/ast-grep/<id>.yml` |
-| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports, hyphenated Bootstrap Icons classes, badge colour classes, the compact `small` class, the Bootstrap `text-muted` class, colour alerts without `alert-icon`, hardcoded inline colours, subscriber `with_packs()` archive flag, N26 reverses of N23 URLs, N26 loads of N23 tag libraries, N26 fixtures imported from a platform or N23 conftest | `scripts/rule_checks/rules/<id>.py` |
+| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports, hyphenated Bootstrap Icons classes, badge colour classes, the compact `small` class, the Bootstrap `text-muted` class, colour alerts without `alert-icon`, hardcoded inline colours, subscriber `with_packs()` archive flag, N26 reverses of N23 URLs, N26 loads of N23 tag libraries, N26 fixtures imported from a platform or N23 conftest, collected Django `TestCase` subclasses | `scripts/rule_checks/rules/<id>.py` |
 | Registry agreement | the app's `checks.py`, id kept (`n26.E001`) |
 | Request query budget | the pytest that already owns it |
 
@@ -749,6 +754,8 @@ The original wording stays in `n26/AGENTS.md`.
 The original wording stays in `n26/AGENTS.md`.
 `n26-root-fixtures` stays in `n26/tests/AGENTS.md`.
 The original wording stays in `n26/AGENTS.md`.
+`no-testcase` stays in `n23/core/AGENTS.md`, `n23/AGENTS.md`,
+`n26/tests/AGENTS.md`, and `.github/copilot-instructions.md`.
 
 ## Migration
 
@@ -1330,6 +1337,25 @@ scripts it deletes. Do not combine them.
     root `conftest.py` and `n23/**/*.py`. Draft PR #3311 already
     edits `n26/AGENTS.md`, so that file keeps the original wording
     and `n26/tests/AGENTS.md` names the check.
+41. **Django `TestCase` subclasses.** Done.
+    `no-testcase` (`scripts/rule_checks/rules/no_testcase.py`) reads
+    test modules under `gyrinx/`, `n23/`, and `n26/`. A collected class
+    that subclasses `TestCase`, `SimpleTestCase`,
+    `TransactionTestCase`, `LiveServerTestCase`, or
+    `StaticLiveServerTestCase` fails, including an alias import and
+    `django.test.TestCase`. N26 narrative heading classes stay allowed.
+    A class nested in a function is not collected. The helper in
+    `gyrinx/tests/test_pytest_database.py` uses that shape to ask
+    whether a Django `TestCase` item creates a database.
+    `--self-test` uses `scripts/rule_checks/examples/no-testcase/`.
+    The example files are named `example_*.py`, because pytest collects
+    `test_*.py`. The checkout scan skips `.venv`, `node_modules`, and
+    migrations. The same `rule-checks` hook and ci-checks step run it.
+    The hook's `files` pattern includes `gyrinx/**/*.py`. Draft PR
+    #2997 already edits root `AGENTS.md`, so that file keeps the
+    original wording and `n23/core/AGENTS.md`, `n23/AGENTS.md`,
+    `n26/tests/AGENTS.md`, and `.github/copilot-instructions.md` name
+    the check.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
