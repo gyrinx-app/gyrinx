@@ -2233,6 +2233,47 @@ class TestPageDrafts:
         reader = editor.context.browser.new_page()
         assert reader.request.get(live_server.url + "/market-guide/").status == 404
 
+    @pytest.mark.parametrize("long_page", [False, True], ids=["empty", "long"])
+    def test_slash_menu_and_block_form_survive_an_interrupted_autosave(
+        self, editor, live_server, long_page
+    ):
+        delayed = []
+        editor.route("**/drafts/*/save/", lambda route: delayed.append(route), times=1)
+        editor.goto(live_server.url + reverse("flatpage-new"))
+        prompt = editor.get_by_text("Start writing or type / to insert a block")
+        expect(prompt).to_be_visible()
+        editor.get_by_label("Page title", exact=True).fill("Outpost directions")
+        expect(editor.get_by_text("Saving…", exact=True)).to_be_visible(timeout=8000)
+        editor.locator(".fp-body").click()
+        if long_page:
+            editor.keyboard.insert_text("Follow the road. " * 150)
+            editor.keyboard.press("Enter")
+        editor.keyboard.press("/")
+        picker = editor.get_by_role("combobox", name="Find a block")
+        expect(picker).to_be_focused()
+        picker.fill("Question")
+        picker.press("Enter")
+        field = editor.get_by_role("textbox", name="Question", exact=True)
+        field.fill("Where is the gate?")
+        delayed[0].abort()
+        expect(editor.get_by_text("Save interrupted", exact=True)).to_be_visible()
+        expect(field).to_be_focused()
+        expect(field).to_have_value("Where is the gate?")
+        editor.get_by_role("button", name="Apply", exact=True).click()
+        review = editor.get_by_role("button", name="Review text", exact=True)
+        expect(review).to_be_in_viewport()
+        review.click()
+        expect(editor.get_by_label("Unsaved text")).to_have_value(
+            re.compile("Where is the gate")
+        )
+        with editor.expect_navigation():
+            editor.get_by_role("button", name="Retry save", exact=True).click()
+        expect(editor.get_by_text("Draft saved", exact=True)).to_be_visible()
+        expect(
+            editor.get_by_role("button", name="Edit Where is the gate?")
+        ).to_be_visible()
+        expect(prompt).to_have_count(0)
+
     @pytest.fixture
     def new_session(self, admin_user, settings):
         from django.test import Client

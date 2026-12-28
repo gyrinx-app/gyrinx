@@ -99,6 +99,21 @@ export function useDraftSave(
         return () => window.removeEventListener("pagehide", leave);
     }, []);
 
+    function keep(work: Interrupted) {
+        setRetained(retain(recoveryKey, work));
+        setInterrupted(work);
+    }
+
+    function keepInterruptedEdit(value: Block[]) {
+        // A settings form can outlive the request. If the writer applies it
+        // afterwards, keep its edits separate from the original retry.
+        if (!interrupted || reopened) return;
+        keep({
+            request: interrupted.request,
+            later: documentBody({ title: copy.title, value }),
+        });
+    }
+
     async function saveChanges(proposal?: Proposal) {
         if (!dirty && !proposal) return saved;
         const request = { ...version(), ...documentBody(), proposal };
@@ -133,8 +148,7 @@ export function useDraftSave(
                 retain(recoveryKey);
             } else {
                 const pending = unfinished();
-                setRetained(retain(recoveryKey, pending));
-                setInterrupted(pending);
+                if (pending) keep(pending);
             }
             throw err;
         } finally {
@@ -154,9 +168,7 @@ export function useDraftSave(
                 title: later.title,
                 blocks: later.blocks,
             };
-            const work = { request: next };
-            setInterrupted(work);
-            setRetained(retain(recoveryKey, work));
+            keep({ request: next });
             await saveDraft(props, next);
         }
         retain(recoveryKey);
@@ -175,6 +187,7 @@ export function useDraftSave(
         version,
         documentBody,
         saveChanges,
+        keepInterruptedEdit,
         interrupted,
         retry,
         retained,

@@ -39,6 +39,7 @@ export function usePageDraft(
         documentBody,
         version,
         saveChanges,
+        keepInterruptedEdit,
         retry,
     } = useDraftSave(props, copy, baseline);
     const [dialog, setDialog] = useState<DialogName | undefined>(
@@ -87,11 +88,6 @@ export function usePageDraft(
         window.addEventListener("pageshow", refresh);
         return () => window.removeEventListener("pageshow", refresh);
     }, [dirty, pending, saving, interrupted]);
-
-    const showWarning = !!interrupted || (!!error && !dialog);
-    useLayoutEffect(() => {
-        if (showWarning) window.scrollTo(0, 0);
-    }, [showWarning]);
 
     function open(next?: DialogName) {
         if (busy.current) return;
@@ -264,6 +260,7 @@ export function usePageDraft(
         retained,
         needsSession,
         latestUrl,
+        keepInterruptedEdit,
         retrySave,
         abandonRetry,
         refreshSession: () => navigate(location.href),

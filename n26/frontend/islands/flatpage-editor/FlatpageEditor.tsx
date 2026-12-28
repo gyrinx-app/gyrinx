@@ -100,6 +100,13 @@ export function FlatpageEditor(props: EditorProps) {
         !!options || !!picker || actions !== undefined,
     );
     const { preview, source, pending, fail, locked } = draft;
+    // A native dialog restores focus when it closes. Reveal the warning
+    // afterwards so returning to a block far down the page cannot hide it.
+    const showWarning =
+        !options && (!!draft.interrupted || (!!draft.error && !draft.dialog));
+    useEffect(() => {
+        if (showWarning) window.scrollTo(0, 0);
+    }, [showWarning]);
     const [floating, float] = useState<{ top: number; left: number }>();
     const root = useRef<HTMLDivElement>(null);
     const outlineButton = useRef<HTMLButtonElement>(null);
@@ -151,7 +158,7 @@ export function FlatpageEditor(props: EditorProps) {
                 tf.insertNodes(node, { at: [at] });
             }),
         );
-        focus(at);
+        if (!locked) focus(at);
     }
     function openPicker(index: number, trigger?: HTMLElement) {
         const anchor = trigger ?? blockElement(index);
@@ -217,7 +224,7 @@ export function FlatpageEditor(props: EditorProps) {
         });
     }
     function apply(node: Block) {
-        if (!options || locked) return;
+        if (!options) return;
         configure(undefined);
         if (options.link) {
             tf.select(options.link);
@@ -230,7 +237,7 @@ export function FlatpageEditor(props: EditorProps) {
                     children: [{ text: node.href || "" }],
                 });
             tf.collapse({ edge: "end" });
-            tf.focus();
+            if (!locked) tf.focus();
         } else if (options.path) {
             tf.setNodes({ ...node, type: "inlineImage" }, { at: options.path });
         } else insert(node, options.at, options.replace);
@@ -620,6 +627,7 @@ export function FlatpageEditor(props: EditorProps) {
                                         );
                                         return;
                                     }
+                                    draft.keepInterruptedEdit(next);
                                     setValue(next);
                                     selection();
                                 }}
@@ -629,7 +637,9 @@ export function FlatpageEditor(props: EditorProps) {
                                     aria-label="Page content"
                                     readOnly={locked}
                                     placeholder={
-                                        creating
+                                        creating &&
+                                        value.length === 1 &&
+                                        value[0].type === "p"
                                             ? "Start writing or type / to insert a block"
                                             : undefined
                                     }
@@ -697,9 +707,9 @@ export function FlatpageEditor(props: EditorProps) {
                         data-mobile={mobile}
                     />
                 ))}
-            {/* A rejected background save freezes the document. Wait for its
-                receipt before mounting a form with local, unapplied fields. */}
-            {options && !draft.saving && !locked && (
+            {/* Let an open form finish even if a background save fails. Its
+                applied changes join the recovery copy before the next retry. */}
+            {options && (
                 <Settings
                     node={options.node}
                     close={() => configure(undefined)}
@@ -708,7 +718,7 @@ export function FlatpageEditor(props: EditorProps) {
                     upload={endpoints.upload}
                 />
             )}
-            {picker !== undefined && !draft.saving && !locked && (
+            {picker !== undefined && !locked && (
                 <Picker
                     anchor={picker.anchor}
                     choose={choose}
@@ -720,7 +730,7 @@ export function FlatpageEditor(props: EditorProps) {
                     }
                 />
             )}
-            {actions !== undefined && !draft.saving && !locked && (
+            {actions !== undefined && !locked && (
                 <Dialog
                     title={
                         blockLabels[value[actions].type] || "Protected section"

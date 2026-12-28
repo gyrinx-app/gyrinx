@@ -58,8 +58,10 @@ the new live page and its audience before keeping the draft.
 
 ## If a save is interrupted
 
-Keep the tab open. Choose **Retry save** when you reconnect. The editor
-checks the original save before sending anything you typed while waiting.
+Keep the tab open. If a block form is open, finish your changes and choose
+**Apply** so the editor can recover those fields too. When you reconnect,
+choose **Retry save**. The editor checks the original save before sending
+anything you typed while waiting.
 Retrying a draft save never publishes it. If you need to sign in again,
 choose **Reload to sign in** when offered and use the same account.
 

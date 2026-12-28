@@ -70,7 +70,9 @@ timer. A second timer fires after 30 seconds of continuous editing. Opening
 a dialog pauses autosave. Previewing or publishing cannot start a second
 write during a save. Typing remains available during a background save.
 A receipt acknowledges only the submitted title and blocks. Later edits
-stay dirty and use that receipt’s version for the next save.
+stay dirty and use that receipt’s version for the next save. A block form
+opened during a save stays open if the request fails. Applying it adds the
+changed blocks to the work waiting for recovery.
 
 PostgreSQL holds the shared draft. During a save the tab also keeps the
 request in session storage, keyed by site, user and page ID or draft UUID.

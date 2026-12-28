@@ -1153,11 +1153,13 @@ it("keeps autosaving after an unrelated preview error", async () => {
     expect(screen.getByText("Draft saved")).toBeTruthy();
 });
 
-it("keeps unfinished block settings out of an interrupted background request", async () => {
+async function startSlowSave() {
     vi.useFakeTimers();
+    let resolve!: (response: Response) => void;
     let reject!: (reason: Error) => void;
     post.mockReturnValueOnce(
-        new Promise<Response>((_, fail) => {
+        new Promise<Response>((done, fail) => {
+            resolve = done;
             reject = fail;
         }),
     );
@@ -1176,14 +1178,66 @@ it("keeps unfinished block settings out of an interrupted background request", a
     );
     changeTitle("While saving");
     await advance(2000);
+    expect(screen.getByText("Saving…")).toBeTruthy();
+    return { resolve, reject };
+}
+
+it("opens settings immediately during autosave and keeps the same form on success", async () => {
+    const { resolve } = await startSlowSave();
+    post.mockResolvedValueOnce(receipt(2));
     fireEvent.click(button("Edit Where?"));
+    const question = screen.getByRole("textbox", { name: "Question" });
+    fireEvent.change(question, { target: { value: "Where do we meet?" } });
+    await act(async () => resolve(receipt()));
+    expect(screen.getByRole("textbox", { name: "Question" })).toBe(question);
+    fireEvent.click(button("Apply"));
+    await advance(1);
+    await advance(2000);
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByLabelText("Page title").hasAttribute("readonly")).toBe(
-        false,
+    expect(JSON.parse(post.mock.calls[1][1].body).blocks[0].label).toBe(
+        "Where do we meet?",
     );
+});
+
+it("opens the block picker without waiting for autosave and respects dismissal on refusal", async () => {
+    const { resolve } = await startSlowSave();
+    fireEvent.click(button("Insert"));
+    const search = screen.getByLabelText("Find a block");
+    expect(document.activeElement).toBe(search);
+    fireEvent.keyDown(search, { key: "Escape" });
+    changeTitle("Carried on typing");
+    await act(async () =>
+        resolve(
+            Response.json({ error: "Review this block." }, { status: 400 }),
+        ),
+    );
+    expect(screen.queryByLabelText("Find a block")).toBeNull();
+    expect(screen.getByDisplayValue("Carried on typing")).toBeTruthy();
+});
+
+it("retains a form applied after the background save was interrupted", async () => {
+    mockNavigation();
+    const { reject } = await startSlowSave();
+    post.mockResolvedValueOnce(receipt()).mockResolvedValueOnce(receipt(2));
+    fireEvent.click(button("Edit Where?"));
+    const question = screen.getByRole("textbox", { name: "Question" });
+    fireEvent.change(question, { target: { value: "Where is the gate?" } });
     await act(async () => reject(new TypeError("Offline")));
-    expect(screen.getByText("Save interrupted")).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Question" })).toBe(question);
+    fireEvent.click(button("Apply"));
+    await advance(1);
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("Save interrupted")).toBeTruthy();
+    const work = JSON.parse(sessionStorage.getItem(page.recoveryKey)!);
+    expect(work.request.blocks[0].label).toBe("Where?");
+    expect(work.later.blocks[0].label).toBe("Where is the gate?");
+    fireEvent.click(button("Retry save"));
+    await advance(1);
+    expect(JSON.parse(post.mock.calls[2][1].body)).toMatchObject({
+        draftVersion: 1,
+        blocks: [{ label: "Where is the gate?" }],
+    });
+    expect(navigate).toHaveBeenCalledWith(page.endpoints.edit);
 });
 
 it("offers the local text for correction when a previously uncertain save is invalid", async () => {
