@@ -1,0 +1,23 @@
+id: no-operation-http
+language: Python
+severity: error
+message: >-
+  Return a domain result from n26/core/operations.py. Views own HTTP
+  responses, redirects, and template rendering.
+note: >-
+  A name such as render_rows is a different identifier. A response
+  stored on another name is outside this rule. The rule applies only
+  to n26/core/operations.py.
+# Views own HTTP. Operations stay callable from a view, a sandbox verb,
+# or a test without constructing a response. render_rows is a helper
+# name, not django.shortcuts.render.
+files:
+  - "**/n26/core/operations.py"
+rule:
+  any:
+    - kind: identifier
+      regex: ^(HttpResponse.*|JsonResponse|StreamingHttpResponse|FileResponse|SimpleTemplateResponse|TemplateResponse|redirect|render|safe_redirect)$
+    - kind: attribute
+      has:
+        field: attribute
+        regex: ^(HttpResponse.*|JsonResponse|StreamingHttpResponse|FileResponse|SimpleTemplateResponse|TemplateResponse|redirect|render|safe_redirect)$

@@ -112,7 +112,13 @@ Model-specific wiring rules live there.
 
 - Views are thin function-based views: validate a plain `forms.Form`,
   wrap side effects in `operation(...)`, `messages.success`, redirect.
-  `create_gang` is the shape to copy. Ruff `TID251` in `n26/core/ruff.toml`
+  `create_gang` is the shape to copy. Operations return domain results.
+  Views own `HttpResponse`, `redirect`, `render`, and the other Django
+  response names.
+  `npm run lint:ast` (`no-operation-http`) rejects those names in
+  `operations.py`. `render_rows` is a different name. A response stored
+  on another name is outside the check.
+  Ruff `TID251` in `n26/core/ruff.toml`
   bans `ModelForm` and the model-form factories under `n26/core`. A form
   outside this package, or one that calls `save()` without those APIs,
   still has to go through `operation(...)`.

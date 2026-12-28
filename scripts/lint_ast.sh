@@ -68,5 +68,7 @@ prove fail no-handler-request "${EXAMPLES}/no-handler-request/fail" 12
 prove pass no-handler-request "${EXAMPLES}/no-handler-request/ok" 0
 prove fail no-handler-http "${EXAMPLES}/no-handler-http/fail" 23
 prove pass no-handler-http "${EXAMPLES}/no-handler-http/ok" 0
+prove fail no-operation-http "${EXAMPLES}/no-operation-http/fail" 23
+prove pass no-operation-http "${EXAMPLES}/no-operation-http/ok" 0
 
 "$SG" scan --color=never --globs '!scripts/rule_checks/examples/**' .
