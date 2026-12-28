@@ -21,3 +21,5 @@ def helper(packs):
 
 def owner_library(pack):
     ContentRule.objects.with_packs([pack])
+    packs = [pack]
+    ContentRule.objects.with_packs(packs)

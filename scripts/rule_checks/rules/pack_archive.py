@@ -99,24 +99,18 @@ class _Visitor(ast.NodeVisitor):
             return True
         return any(self._bound(name) for name in _names_in(node))
 
-    def _subscriber_packs(self, node: ast.AST) -> bool:
-        if self._subscriber_expr(node):
-            return True
-        if not isinstance(node, ast.Name) or node.id != "packs":
-            return False
-        if not self.functions or self.functions[-1] == "with_packs":
-            return False
-        return True
-
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         self.scopes.append({})
         self.functions.append(node.name)
+        # Helpers receive a subscription as ``packs``. Rebinding that name
+        # to an owner value such as ``[pack]`` clears the mark.
+        subscriber_param = node.name != "with_packs"
         for arg in (
             *node.args.posonlyargs,
             *node.args.args,
             *node.args.kwonlyargs,
         ):
-            self.scopes[-1][arg.arg] = False
+            self.scopes[-1][arg.arg] = subscriber_param and arg.arg == "packs"
         if node.args.vararg:
             self.scopes[-1][node.args.vararg.arg] = False
         if node.args.kwarg:
@@ -150,7 +144,7 @@ class _Visitor(ast.NodeVisitor):
             )
             if (
                 packs is not None
-                and self._subscriber_packs(packs)
+                and self._subscriber_expr(packs)
                 and not _is_true(include)
                 and not wrapper
             ):
