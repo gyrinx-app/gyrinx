@@ -112,7 +112,8 @@ repos:
       # badge-class, small-class, muted-class, alert-icon, inline-colour,
       # pack-archive, n26-n23-routes, n26-n23-tags, n26-root-fixtures,
       # n26-n23-fixtures, no-testcase, generated-css, no-render-html,
-      # n26-staff-views, no-archived-default-manager, and debug-views-404.
+      # n26-staff-views, no-archived-default-manager, debug-views-404,
+      # and pages-admin-gate.
       # The wrapper runs python scripts/rule_checks.py with the worktree
       # interpreter.
       # catalog.py, the N26 apps.py files, gyrinx Python, n26 Python,

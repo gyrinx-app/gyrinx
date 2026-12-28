@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 57 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 58 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -58,6 +58,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `n26-staff-views` | AST of `path()` routes in `n26/urls.py` and `n26/designsystem/urls.py`; an `authoring/`, `preview/`, or gallery view without `@staff_member_required` fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `authoring_views.recipes` is the named exception: it permanently redirects to the staff-gated cookbook page. `authoring/pages/` is an include of the Pages editor and is not scanned. Helper functions that take `request` but are not wired in `urls.py` stay outside the check. An aliased `staff_member_required` import stays allowed. |
 | `scripts/rule_checks.py` `no-archived-default-manager` | AST of manager `get_queryset` methods under `n26/core/models/` and `n26/library/models/`; a default queryset that filters `archived` or `staged`, or that calls `unarchived()`, `live()`, `selectable()`, or a pack narrower, fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Discovery surfaces still call `selectable()` or filter `archived=False` themselves. A narrowing helper on the manager stays allowed. Admin `get_queryset` methods live outside the models packages and are not scanned. A filter stored on another name is outside the check. |
 | `scripts/rule_checks.py` `debug-views-404` | AST of `path()` routes in `gyrinx/urls.py`; a `_debug/` view whose body does not raise `Http404` when `DEBUG` is false fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `/_debug/login/` creates a staff user and starts that session. N23 `_debug/` routes under `n23/core/urls/` are staff production support tools and are not scanned. A `DEBUG` test inside a helper the view calls is outside the check. An aliased view import stays allowed. |
+| `scripts/rule_checks.py` `pages-admin-gate` | AST of `path()` routes in `gyrinx/pages/editor_urls.py` and `gyrinx/pages/drafts/api.py`; a Pages editor or draft-API route that is not wrapped in `admin_gated_patterns` fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `n26-staff-views` skips the `authoring/pages/` include. An `include()` of the already-gated draft API stays outside the wrap, because `admin_gated_patterns` wraps `URLPattern` callbacks. An aliased `admin_gated_patterns` import stays allowed. |
 | `scripts/rule_checks.py` `alert-icon` | `class` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a colour `alert-*` that omits `alert-icon` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `.alert-icon` is the screen-sheet flex layout. N26 `c-ui.alert` is not scanned. An `{% extends %}` of `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` is the CDN shell and is not scanned. `site_banner.html` keeps its `hstack` row. `alert-dismissible` is not a colour. `callout.html` writes the token unless `icon="none"`. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a double-quoted warning and stays unwired. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
@@ -258,6 +259,15 @@ imports stay with Reactor.
   `_debug/` routes are staff production support tools and are not
   scanned. A `DEBUG` test inside a helper the view calls is outside
   the pattern. Stated in `.agents/skills/dev-server/SKILL.md`.
+- Pages editor routes use the admin MFA gate.
+  `pages-admin-gate`. A `path()` in `gyrinx/pages/editor_urls.py` or
+  `gyrinx/pages/drafts/api.py` that is not wrapped in
+  `admin_gated_patterns` fails. `n26-staff-views` skips the
+  `authoring/pages/` include. An `include()` of the already-gated
+  draft API stays outside the wrap. An aliased
+  `admin_gated_patterns` import stays allowed. Stated in
+  `docs/security/data-flows/staff-authoring.md` and
+  `n26/library/AGENTS.md`.
 - The identifier `request` under `n23/core/handlers`.
   `no-handler-request`. Views keep the HTTP request and pass domain
   objects. `request_refund` is a different name. A request stored on
@@ -910,6 +920,8 @@ The original wording stays in `n26/AGENTS.md`.
 `n26/library/models/AGENTS.md`.
 The original wording for `debug-views-404` stays in
 `.agents/skills/dev-server/SKILL.md`.
+`pages-admin-gate` stays in `n26/library/AGENTS.md` and
+`docs/security/data-flows/staff-authoring.md`.
 `no-modelobjects-manager-assignment` stays in `gyrinx/typed_manager.py`,
 `n26/core/models/AGENTS.md`, and `n26/library/models/AGENTS.md`.
 The original wording stays in `n26/AGENTS.md`.
@@ -1783,6 +1795,19 @@ scripts it deletes. Do not combine them.
     pattern already includes `gyrinx/**/*.py`. Open pull requests
     already edit `.agents/skills/dev-server/SKILL.md`, so that file
     keeps the original wording.
+58. **Pages editor routes use the admin MFA gate.** Done.
+    `pages-admin-gate` (`scripts/rule_checks/rules/pages_admin_gate.py`)
+    reads `path()` routes in `gyrinx/pages/editor_urls.py` and
+    `gyrinx/pages/drafts/api.py`. A route that is not wrapped in
+    `admin_gated_patterns` fails. `n26-staff-views` skips the
+    `authoring/pages/` include. An `include()` of the already-gated
+    draft API stays outside the wrap, because `admin_gated_patterns`
+    wraps `URLPattern` callbacks. An aliased `admin_gated_patterns`
+    import stays allowed. `--self-test` uses
+    `scripts/rule_checks/examples/pages-admin-gate/`. The same
+    `rule-checks` hook and ci-checks step run it. The hook's `files`
+    pattern already includes `gyrinx/**/*.py`. Several open pull
+    requests already edit `n26/urls.py`, so that file is not scanned.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
