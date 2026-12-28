@@ -58,11 +58,32 @@ def _is_include(view: ast.AST) -> bool:
     return isinstance(view, ast.Call) and _call_name(view.func) == "include"
 
 
-def _includes_urlpatterns(view: ast.Call) -> bool:
+def _api_names(tree: ast.AST) -> set[str]:
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            if module == "drafts" or module.endswith(".drafts"):
+                for alias in node.names:
+                    if alias.name == "api":
+                        names.add(alias.asname or alias.name)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name.endswith("drafts.api"):
+                    names.add(alias.asname or "api")
+    return names
+
+
+def _includes_draft_api(view: ast.Call, api_names: set[str]) -> bool:
     if not view.args:
         return False
     target = view.args[0]
-    return isinstance(target, ast.Attribute) and target.attr == "urlpatterns"
+    return (
+        isinstance(target, ast.Attribute)
+        and target.attr == "urlpatterns"
+        and isinstance(target.value, ast.Name)
+        and target.value.id in api_names
+    )
 
 
 def _route_label(route: ast.AST) -> str:
@@ -107,6 +128,7 @@ def _scan(root: Path, rel: Path, *, allow_gated_include: bool) -> list[Finding]:
         return [_finding(str(rel), tree.line, tree.message)]
 
     gates = _gate_names(tree)
+    api_names = _api_names(tree)
     parents = _parents(tree)
     findings: list[Finding] = []
     saw_route = False
@@ -119,7 +141,9 @@ def _scan(root: Path, rel: Path, *, allow_gated_include: bool) -> list[Finding]:
         saw_route = True
         route, view, line = parsed
         if allow_gated_include and _is_include(view):
-            if not isinstance(view, ast.Call) or not _includes_urlpatterns(view):
+            if not isinstance(view, ast.Call) or not _includes_draft_api(
+                view, api_names
+            ):
                 findings.append(
                     _finding(
                         str(rel),
