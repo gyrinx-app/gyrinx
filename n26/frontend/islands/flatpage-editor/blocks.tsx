@@ -5,6 +5,7 @@ import {
     type SlateEditor,
     ElementApi,
     PathApi,
+    RangeApi,
 } from "platejs";
 import { createPlatePlugin, type PlateElementProps } from "platejs/react";
 import {
@@ -365,7 +366,10 @@ function Fixed({ attributes, children, element }: PlateElementProps) {
 }
 
 export function currentListItem(editor: SlateEditor) {
+    if (!editor.selection) return;
+    // A range across items has the list as its common ancestor.
     return editor.api.above({
+        at: RangeApi.start(editor.selection),
         match: (node) => ElementApi.isElement(node) && node.type === "li",
     });
 }
@@ -396,8 +400,12 @@ const blockBoundaries = createPlatePlugin({
                     const entry = currentListItem(editor);
                     if (!entry) return insertBreak();
                     const [item, path] = entry;
-                    if (!item.children.every(emptyContent)) {
-                        // Splitting just the paragraph would rejoin both runs on save.
+                    if (
+                        editor.api.isExpanded() ||
+                        !item.children.every(emptyContent)
+                    ) {
+                        // splitNodes deletes the selection first. Split the whole
+                        // item so its text runs stay separate after saving.
                         editor.tf.withNewBatch(() =>
                             editor.tf.splitNodes({
                                 match: (node) =>

@@ -356,3 +356,35 @@ it("does not nest a pasted link inside a partly replaced link", () => {
     editor.tf.undo();
     expect(editor.api.string([])).toBe("Before old link");
 });
+
+it.each([false, true])(
+    "replaces a selection spanning list items with a new item (backwards %s)",
+    (backwards) => {
+        const editor = page();
+        paste(
+            editor,
+            "<ul><li>Keep this</li><li>Remove entirely</li><li>and that</li></ul>",
+        );
+        const start = { path: [0, 0, 0, 0], offset: 4 };
+        const end = { path: [0, 2, 0, 0], offset: 4 };
+        editor.tf.select(
+            backwards
+                ? { anchor: end, focus: start }
+                : { anchor: start, focus: end },
+        );
+        editor.tf.insertBreak();
+        const stored = translateLists(editor.children, true);
+        expect(stored).toMatchObject([
+            {
+                type: "ul",
+                children: [
+                    { type: "li", children: [{ text: "Keep" }] },
+                    { type: "li", children: [{ text: "that" }] },
+                ],
+            },
+        ]);
+        expect(editor.selection?.focus.path).toEqual([0, 1, 0, 0]);
+        editor.tf.undo();
+        expect(editor.api.string([])).toBe("Keep thisRemove entirelyand that");
+    },
+);
