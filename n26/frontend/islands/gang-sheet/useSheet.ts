@@ -188,8 +188,10 @@ async function readRoster(initial: Sheet, signal: AbortSignal) {
     return data;
 }
 
-function closeUrl() {
+function closeUrl(section?: string) {
     const url = new URL(location.href);
+    // A direct link to a confirmation can arrive without the section fragment.
+    if (!url.hash && section && section !== "roster") url.hash = section;
     for (const key of [
         "status",
         "ransom",
@@ -215,8 +217,37 @@ function actionAt(url: URL) {
     return null;
 }
 
-export function useSheet(initial: Sheet, onReload?: () => void) {
+// Tab names differ from the card IDs so Back won't scroll to an anchor.
+// Existing links to cards and their dialogs still open the right section.
+function sectionAt(url: URL, sheet: Sheet) {
+    if (stashTarget(url)) return "stash";
+    const action = actionAt(url);
+    if (action === "clean" || action === "founding") return "actions";
+    if (detailTarget(sheet, url)) return "campaign";
+    switch (url.hash) {
+        case "#post-cycle":
+        case "#n26-campaign-state":
+            return "campaign";
+        case "#roster-stash":
+            return "stash";
+        case "#roster-activities":
+            return "actions";
+        case "#gang-details":
+            return "info";
+        default:
+            return url.hash.slice(1) || "roster";
+    }
+}
+
+export function useSheet(
+    initial: Sheet,
+    onReload?: () => void,
+    initialSection?: string,
+) {
     const [sheet, setSheet] = useState(initial);
+    const [section, setSection] = useState(
+        () => initialSection || sectionAt(new URL(location.href), initial),
+    );
     const recoveryKey = `n26:gang-sheet:${initial.viewer}:${initial.gangId}`;
     const [panel, setPanel] = useState<Panel | null>(() => {
         if (workflowRecoveryLabels(recoveryKey + ":details")) return null;
@@ -270,10 +301,20 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
         request.current = null;
         setPending("");
     }
+    function selectSection(id: string) {
+        if (frozen.current || id === section) return;
+        cancelRead();
+        trigger.current = null;
+        const url = closeUrl();
+        url.hash = id === "roster" ? "" : id;
+        history.pushState(history.state, "", url);
+        active.current = location.href;
+        setSection(id);
+    }
     function close() {
         cancelRead();
         frozen.current = false;
-        history.replaceState(history.state, "", closeUrl());
+        history.replaceState(history.state, "", closeUrl(section));
         active.current = location.href;
         setPanel(null);
     }
@@ -388,7 +429,7 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
             try {
                 const data = await readRoster(initial, activeRead.signal);
                 if (activeRead.signal.aborted) return;
-                history.replaceState(history.state, "", closeUrl());
+                history.replaceState(history.state, "", closeUrl(section));
                 active.current = location.href;
                 restore.current = target;
                 setSheet(data);
@@ -404,7 +445,7 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
                 }
             }
         },
-        [initial, panel, recoveryKey],
+        [initial, panel, recoveryKey, section],
     );
 
     const open = useCallback(
@@ -497,7 +538,10 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
                     };
                 }
                 if (work.signal.aborted) return;
-                if (push) history.pushState(history.state, "", url);
+                if (push) {
+                    url.hash = location.hash;
+                    history.pushState(history.state, "", url);
+                }
                 active.current = location.href;
                 setPanel(next);
             } catch {
@@ -532,6 +576,7 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
                 return;
             }
             const url = new URL(location.href);
+            setSection(sectionAt(url, sheet));
             if (
                 url.searchParams.has("status") ||
                 url.searchParams.has("ransom") ||
@@ -650,6 +695,8 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
     };
     return {
         sheet,
+        section,
+        selectSection,
         actions,
         controls,
         panel,

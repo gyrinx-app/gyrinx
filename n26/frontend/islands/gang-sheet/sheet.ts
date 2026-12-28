@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 import type { StashConfirmation } from "./stash";
 import {
     isModelCard,
+    type CardChoiceControl,
     type ActionMenuProps,
     type CountedName,
     type GangFiguresData,
@@ -11,7 +12,6 @@ import {
     type UserLink,
 } from "../../ui";
 import { isCardChoice } from "../../ui/ModelCard";
-import type { CardChoiceControl } from "../../ui/ModelPreview";
 import type { StatusDialogData } from "../../ui/StatusDialog";
 import type { IncomeTooltipProps } from "../../ui/IncomeTooltip";
 

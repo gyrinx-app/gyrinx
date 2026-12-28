@@ -1901,11 +1901,14 @@ export {
     ModelPreview,
     isModelPreview,
     ModelCardBody,
-    CardControlsContext,
-    ChoiceDismiss,
-    type CardChoiceControl,
     type ModelPreviewProps,
 } from "./ModelPreview";
+export {
+    CardChoice,
+    CardControlsContext,
+    ChoiceVisibilityButton,
+    type CardChoiceControl,
+} from "./CardChoice";
 export {
     useAnchoredPlacement,
     useDismiss,

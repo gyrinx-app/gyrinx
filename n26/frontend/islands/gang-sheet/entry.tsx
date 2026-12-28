@@ -27,6 +27,9 @@ export function mount(element: HTMLElement, props: Sheet) {
     observer.observe(element, { childList: true });
     return mountRoot(element, GangSheet, {
         initial: props,
+        initialSection: element.querySelector<HTMLInputElement>(
+            ".n26-sheet-tabs input:checked:not([value=roster])",
+        )?.value,
         panels: initialPanels(element),
     });
 }

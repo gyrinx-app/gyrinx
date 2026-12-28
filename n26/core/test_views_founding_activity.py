@@ -272,8 +272,7 @@ class TestTheLedgerIsUnaffected:
 
 
 class TestTheSquareOnTheGangPage:
-    """The Actions square: what the gang has open, in the first square of
-    the roster grid, and the plain control that starts something."""
+    """The Actions card shows open activities and the controls to manage them."""
 
     @pytest.fixture(autouse=True)
     def signed_in(self, client, tester):
@@ -289,11 +288,10 @@ class TestTheSquareOnTheGangPage:
     def test_the_action_is_marked(self, client, gang):
         """Use the same founding symbol on the activity, cards and allowance block."""
         page = BeautifulSoup(client.get(sheet(gang)).content, "html.parser")
-        shortcut = page.select_one('a[href="#roster-activities"]')
+        assert not page.select('a[href="#roster-activities"]')
         title = page.select_one('[role="region"][aria-label="Actions"] h3')
-        for label in (shortcut, title):
-            assert label.get_text(strip=True) == "Spend founding TP"
-            assert label.find(class_=MARK)
+        assert title.get_text(strip=True) == "Spend founding TP"
+        assert title.find(class_=MARK)
 
     def test_the_title_is_followed_by_what_the_action_allows(self, client, gang):
         body = client.get(sheet(gang)).content.decode()

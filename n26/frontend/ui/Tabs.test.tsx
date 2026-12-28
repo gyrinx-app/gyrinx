@@ -4,7 +4,7 @@ import { useState } from "react";
 import { expect, it } from "vitest";
 import { Tabs } from "./Tabs";
 
-function ExampleTabs() {
+function ExampleTabs({ wide = false }: { wide?: boolean }) {
     const [selected, setSelected] = useState("first");
     return (
         <Tabs
@@ -18,7 +18,7 @@ function ExampleTabs() {
                 { id: "second", label: "Second", content: "Second panel" },
                 { id: "third", label: "Third", content: "Third panel" },
             ]}
-            value={selected}
+            value={wide ? null : selected}
             onChange={setSelected}
         />
     );
@@ -48,4 +48,28 @@ it("links each tab to its own panel and retains input when switching panels", as
     expect(document.activeElement).toBe(first);
     expect(screen.getByRole("textbox", { name: "Name" })).toBe(input);
     expect(input.value).toBe("Unsaved");
+});
+
+it("can show all panels without discarding tab contents or the last selection", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<ExampleTabs />);
+    const input = screen.getByRole<HTMLInputElement>("textbox");
+    await user.type(input, "Vex");
+    await user.click(screen.getByRole("tab", { name: "Second" }));
+
+    rerender(<ExampleTabs wide />);
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByRole("tabpanel")).toBeNull();
+    expect(screen.getByRole("textbox")).toBe(input);
+    expect(input.value).toBe("Vex");
+    expect(screen.getByText("Second panel").hidden).toBe(false);
+    expect(screen.getByText("Third panel").hidden).toBe(false);
+
+    rerender(<ExampleTabs />);
+    expect(screen.getByRole("tab", { selected: true }).textContent).toBe(
+        "Second",
+    );
+    expect(screen.queryByRole("textbox")).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "First" }));
+    expect(screen.getByRole("textbox")).toBe(input);
 });

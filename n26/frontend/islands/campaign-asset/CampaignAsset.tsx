@@ -1,20 +1,13 @@
 import { useHoldingDialog } from "../../ui/AssetGang";
-import {
-    useContext,
-    useEffect,
-    useRef,
-    useState,
-    type MouseEvent,
-} from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import {
     Breadcrumbs,
     ButtonLink,
     CardControlsContext,
-    ChoiceDismiss,
+    CardChoice,
     FormSection,
     IncomeTooltip,
     InlineError,
-    InlineGroup,
     Link,
     PageFrame,
     Pagination,
@@ -96,14 +89,6 @@ type PageProps = CampaignAssetProps & {
     onOpenDialog?: (href: string) => Promise<void>;
     onNavigate?: (href: string) => void;
 };
-
-function choiceLabel(choice: BoonChoice) {
-    if (choice.dismissed) return "Dismissed";
-    if (choice.resolved) return choice.chosen || "—";
-    if (!choice.href) return "—";
-    if (choice.followsStatus) return "Resolve →";
-    return "Choose";
-}
 
 function AssetActions({
     actions,
@@ -239,30 +224,19 @@ function ChoiceValue({
     choice: BoonChoice;
     choose: Choose;
 }) {
-    const label = choiceLabel(choice);
-    const controls = useContext(CardControlsContext);
     return (
         <div
             data-choice-key={choice.key}
             role="group"
             aria-label={choice.label}
         >
-            <InlineGroup>
-                {choice.href && !choice.dismissed ? (
-                    <ButtonLink
-                        href={choice.href}
-                        data-busy="off"
-                        aria-disabled={controls?.frozen || undefined}
-                        onClick={(event) => choose(event, choice)}
-                        className="max-w-full whitespace-normal! text-left"
-                    >
-                        {label}
-                    </ButtonLink>
-                ) : (
-                    <Text variant="small">{label}</Text>
-                )}
-                <ChoiceDismiss choice={choice} />
-            </InlineGroup>
+            <CardChoice
+                choice={choice}
+                value={choice.chosen}
+                dismissed={choice.dismissed}
+                size="md"
+                onClick={(event) => choose(event, choice)}
+            />
         </div>
     );
 }

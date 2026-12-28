@@ -17,6 +17,8 @@ import {
     ButtonLink,
     Card,
     FieldErrors,
+    type CardChoiceControl,
+    ChoiceVisibilityButton,
     GangFigures,
     ModelHeader,
     QuickSwitcher,
@@ -27,7 +29,6 @@ import {
 } from "../../ui";
 import { ActionMenu } from "../../ui/ActionMenu";
 import { ModelCard } from "../../ui/ModelCard";
-import type { CardChoiceControl } from "../../ui/ModelPreview";
 import { PictureEditor, type PictureEditorProps } from "../../ui/PictureEditor";
 import { FighterActivity, FighterHistory } from "./Activity";
 import { CounterEditor } from "./CardDialogs";
@@ -820,17 +821,14 @@ export function FighterEdit({
                                             <Text as="span" variant="small">
                                                 {choice.label}
                                             </Text>
-                                            <Button
-                                                size="xs"
-                                                variant="ghost"
+                                            <ChoiceVisibilityButton
+                                                action="Restore"
+                                                label={choice.label}
                                                 disabled={blocked}
-                                                aria-label={`Restore ${choice.label}`}
                                                 onClick={() =>
                                                     choiceVisibility(choice)
                                                 }
-                                            >
-                                                Restore
-                                            </Button>
+                                            />
                                         </li>
                                     ))}
                                 </Stack>

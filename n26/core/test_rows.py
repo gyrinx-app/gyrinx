@@ -51,6 +51,47 @@ def card_html(card, mode="edit"):
 
 
 class TestChoiceControls:
+    def test_editable_detail_values_default_to_subtle_buttons(self):
+        html = BeautifulSoup(
+            Template(
+                CottonCompiler().process(
+                    '<c-n26.detail-list.row label="Type" value="Goliath" :editable="False" />'
+                    '<c-n26.detail-list.row label="Variant" value="Choose" href="/choose/" />'
+                )
+            ).render(Context()),
+            "html.parser",
+        )
+        fixed, editable = html.select("dd")
+        assert fixed.get_text(strip=True) == "Goliath"
+        assert not fixed.select("a, button")
+        assert "bg-current/8" in editable.select_one('a[href="/choose/"]')["class"]
+
+    def test_gang_choices_use_the_same_subtle_controls_as_fighter_cards(self):
+        choices = [
+            ChoiceLine("Archetype", "Brawler", href="/archetype/"),
+            ChoiceLine("Variant", None, href="/variant/", dismiss_href="/dismiss/"),
+            ChoiceLine("Allegiance", "Guild"),
+        ]
+        html = BeautifulSoup(
+            Template(
+                CottonCompiler().process('<c-n26.choice-slots :choices="choices" />')
+            ).render(Context({"choices": choices})),
+            "html.parser",
+        )
+        controls = html.select("a, button")
+        assert [control.get_text(strip=True) for control in controls] == [
+            "Brawler",
+            "Choose",
+            "",
+        ]
+        assert "Guild" in html.get_text()
+        for control in controls:
+            assert "bg-current/8" in control["class"]
+            assert "n26-inline-choice" in control["class"]
+        group = controls[1].find_parent(role="group")
+        assert group is not None
+        assert controls[2].find_parent(role="group") is group
+
     def test_no_comma_between_the_last_skill_and_a_choice_button(self):
         card = card_with(
             skills=[
@@ -108,7 +149,7 @@ class TestChoiceControls:
         assert dismiss["aria-label"] == "Dismiss Primary skill"
         legacy_group = legacy.find_parent(attrs={"role": "group"})
         assert legacy_group.find("form", action="/dismiss-legacy/")
-        assert "bg-ink-100" in held["class"]
+        assert "bg-current/8" in held["class"]
         assert "n26-inline-choice" in held["class"]
         assert held.find_parent(attrs={"role": "group"}) is None
 

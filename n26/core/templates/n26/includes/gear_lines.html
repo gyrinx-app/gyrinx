@@ -9,16 +9,7 @@ empty tiers.
             <li>
                 <div class="flex flex-wrap items-center gap-1">
                     <span class="min-w-0">{% include "n26/includes/assignable_name.html" %}</span>
-                    <c-n26.model-card.mode when="edit">
-                        {% for choice in line.choices %}
-                            {% if choice.is_tier_ladder %}
-                                <span class="inline-flex items-center gap-0">
-                                    {% if choice.href %}<c-ui.button href="{{ choice.href }}" variant="ghost" size="xs">{% if choice.is_resolved %}Change tier{% else %}Choose tier{% endif %}</c-ui.button>{% endif %}
-                                    <c-n26.choice-dismiss :choice="choice" />
-                                </span>
-                            {% endif %}
-                        {% endfor %}
-                    </c-n26.model-card.mode>
+                    {% include "n26/includes/tier_choices.html" with choices=line.choices %}
                     <c-n26.owned-actions :sell="line.sell"
                                          :more="line.more"
                                          :htmx="htmx"

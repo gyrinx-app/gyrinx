@@ -1,5 +1,5 @@
 {# title: A gang, whole #}
-{# note: The roster comes first. Compare two models side by side at tablet width. A wider screen adds a separate column for the stash, campaign and gang details. The section links keep these destinations in reach on a phone. #}
+{# note: On phones and tablets, switch between the roster and the gang cards. A wider screen shows the management cards beside the roster. #}
 {# layout: full #}
 <c-n26.view.gang-sheet :sheet="gang"
                        id_prefix="example-"
@@ -19,24 +19,11 @@
     </c-slot>
     <c-slot name="details">
         <c-n26.detail-list>
-            {% for choice in gang.choices %}
-                <c-n26.detail-list.row label="{{ choice.kind_label }}"
-                                       value="{% if choice.chosen %}{{ choice.chosen }}{% else %}Choose{% endif %}">
-                    <c-slot name="dialog_header">
-                        <h2 class="text-base font-semibold">{{ choice.kind_label }}</h2>
-                    </c-slot>
-                    <c-slot name="dialog">
-                        <p class="text-sm text-muted">The picker for this choice would sit here.</p>
-                    </c-slot>
-                    <c-slot name="dialog_footer">
-                        <c-ui.button size="sm" variant="primary">
-                            Save
-                        </c-ui.button>
-                    </c-slot>
-                </c-n26.detail-list.row>
-            {% endfor %}
+            <c-n26.choice-slots :choices="gang.choices" />
             {% for counter in gang.counters %}
-                <c-n26.detail-list.row label="{{ counter.name }}" value="{{ counter.value }}" />
+                <c-n26.detail-list.row label="{{ counter.name }}"
+                                       value="{{ counter.value }}"
+                                       :editable="False" />
             {% endfor %}
         </c-n26.detail-list>
     </c-slot>
@@ -70,6 +57,9 @@
                 </c-ui.dropdown.item>
             </c-ui.dropdown>
         </c-n26.button-group>
+    </c-slot>
+    <c-slot name="activities_square">
+        <c-n26.activities-square :square="sample_square_both" />
     </c-slot>
     <c-slot name="stash_empty">
         Nothing in the stash yet.

@@ -24,10 +24,9 @@ import {
 import {
     ModelPreview,
     isModelPreview,
-    CardControlsContext,
-    type CardControls,
     type ModelPreviewProps,
 } from "./ModelPreview";
+import { CardControlsContext, type CardControls } from "./CardChoice";
 
 type StoredFacts = {
     id: string;

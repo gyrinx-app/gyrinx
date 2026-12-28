@@ -34,7 +34,9 @@
                 {% endif %}
                 <c-n26.choice-slots :choices="gang.choices" />
                 {% for counter in gang.counters %}
-                    <c-n26.detail-list.row label="{{ counter.name }}" value="{{ counter.value }}" />
+                    <c-n26.detail-list.row label="{{ counter.name }}"
+                                           value="{{ counter.value }}"
+                                           :editable="False" />
                 {% endfor %}
             </c-n26.detail-list>
         </c-slot>

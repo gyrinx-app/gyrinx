@@ -1076,15 +1076,21 @@ def capture(context, server, directory, theme, gang, campaign):
             if name == "gangs":
                 check_toggle_feedback(page)
             if name == "gang":
+                sections = page.get_by_role("tablist", name="Gang sections")
+                if sections.is_visible():
+                    sections.get_by_role("tab", name="Actions").click()
                 # Wrapping the explanation must leave the action at the row's end.
                 post_battle = page.locator("#roster-activities").get_by_role(
                     "link", name="Post-battle", exact=True
                 )
+                expect(post_battle).to_be_visible()
                 inset = post_battle.evaluate("""link =>
                     link.parentElement.getBoundingClientRect().right -
                     link.getBoundingClientRect().right
                 """)
                 assert abs(inset) <= 1, ("Post-battle", inset)
+                if sections.is_visible():
+                    sections.get_by_role("tab", name="Roster").click()
             if name in ("campaign", "gang"):
                 check_share_confirmation(page)
             if name == "campaign":
@@ -1420,7 +1426,12 @@ def test_roster_precedes_management_and_keeps_models_comparable(
             ]
         )
         page.goto(live_server.url + reverse("n26-gang", args=[gang.pk]))
-        nav = page.get_by_role("navigation", name="Gang sections")
+        nav = page.get_by_role("tablist", name="Gang sections")
+        roster = nav.get_by_role("tab", name="Roster")
+        stash = nav.get_by_role("tab", name="Stash")
+        actions = nav.get_by_role("tab", name="Actions")
+        state = nav.get_by_role("tab", name="Campaign")
+        expect(roster).to_have_attribute("aria-selected", "true")
         models = page.locator("#roster > [id^='model-']")
         expect(models).to_have_count(3)
         page.evaluate("document.fonts.ready")
@@ -1432,47 +1443,62 @@ def test_roster_precedes_management_and_keeps_models_comparable(
                 ratio=1
             )
             assert first.bounding_box()["x"] == page.locator("h1").bounding_box()["x"]
-            assert (
-                first.bounding_box()["y"]
-                < page.locator("#roster-activities").bounding_box()["y"]
-            )
-            for label in ("Stash", "Campaign", "Actions", "Roster"):
-                link = nav.get_by_role("link", name=label, exact=True)
-                link.press("Enter")
-                expect(link).to_have_attribute("aria-current", "location")
-                target = page.locator(link.get_attribute("href"))
-                expect(target).to_be_focused()
-                assert target.evaluate("""el => {
-                    const heading = el.getBoundingClientRect();
-                    const bars = document.querySelectorAll(".n26-site-nav, .n26-section-nav");
-                    return heading.top < innerHeight && Array.from(bars).every(bar => {
-                        const box = bar.getBoundingClientRect();
-                        return heading.top >= box.bottom || heading.bottom <= box.top;
-                    });
-                }"""), label
-            roster = page.locator("#roster")
+            expect(page.locator("#gang-management")).to_be_hidden()
+            for tab in (stash, state, actions, roster):
+                tab.press("Enter")
+                expect(tab).to_be_focused()
+                expect(tab).to_have_attribute("aria-selected", "true")
+                panels = page.locator(
+                    ".n26-sheet-layout > [role=tabpanel]:visible, #gang-management > [role=tabpanel]:visible"
+                )
+                expect(panels).to_have_count(1)
+                expect(panels).to_have_id(tab.get_attribute("aria-controls"))
+                assert page.evaluate("scrollY") == 0
+                assert (
+                    panels.bounding_box()["y"]
+                    > tab.bounding_box()["y"] + tab.bounding_box()["height"]
+                )
+                page.keyboard.press("Tab")
+                expect(panels).to_be_focused()
+                page.keyboard.press("Shift+Tab")
+                expect(tab).to_be_focused()
+            roster.press("End")
+            expect(nav.get_by_role("tab").last).to_be_focused()
+            page.keyboard.press("ArrowRight")
             expect(roster).to_be_focused()
-            expect(roster).to_have_css("outline-style", "solid")
-            expect(roster).to_have_css("animation-name", "none")
             expect(first.get_by_role("tab", name="Card", exact=True)).to_be_in_viewport(
                 ratio=1
             )
-            nav.get_by_role("link", name="Stash").click()
-            expect(page.locator("#roster-stash")).to_have_css("outline-style", "none")
 
-            # Reverse keyboard travel from the last section must not put the
-            # previous control under either sticky bar.
-            nav.get_by_role("link", name="Campaign").press("Enter")
-            expect(page.locator("#n26-campaign-state")).to_be_focused()
-            for _ in range(12):
-                page.keyboard.press("Shift+Tab")
-                assert page.evaluate("""() => {
-                    const active = document.activeElement;
-                    const bounds = active.getBoundingClientRect();
-                    const nav = document.querySelector(".n26-section-nav");
-                    return nav.contains(active) || (bounds.top >= nav.getBoundingClientRect().bottom
-                        && bounds.bottom <= innerHeight);
-                }"""), page.evaluate("document.activeElement.outerHTML.slice(0, 200)")
+        # Back from the top of the sheet must keep the gang header in view.
+        page.evaluate("scrollTo(0, 0)")
+        state.click()
+        roster.click()
+        page.go_back()
+        expect(state).to_have_attribute("aria-selected", "true")
+        assert page.evaluate("scrollY") == 0
+        page.go_forward()
+        expect(roster).to_have_attribute("aria-selected", "true")
+
+        # Switching from the middle of a long roster reveals the new card's heading.
+        page.set_viewport_size({"width": 375, "height": 480})
+        page.evaluate("scrollTo(0, 750)")
+        expect(actions).to_be_in_viewport(ratio=1)
+        actions.click()
+        expect(page.locator("#roster-activities h2").first).to_be_in_viewport(ratio=1)
+        assert (
+            page.locator("#roster-activities").bounding_box()["y"]
+            >= actions.bounding_box()["y"] + actions.bounding_box()["height"]
+        )
+        stash.click()
+        page.go_back()
+        expect(actions).to_have_attribute("aria-selected", "true")
+        page.go_forward()
+        expect(stash).to_have_attribute("aria-selected", "true")
+        page.reload()
+        expect(stash).to_have_attribute("aria-selected", "true")
+        expect(first).to_be_hidden()
+        roster.click()
 
         page.evaluate("scrollTo(0, 0)")
         for width in (768, 1024, 1440):
@@ -1493,10 +1519,14 @@ def test_roster_precedes_management_and_keeps_models_comparable(
                 gutter.evaluate("style => style.remove()")
             if width <= 1024:
                 expect(nav).to_be_visible()
-                assert (
-                    page.locator("#gang-management").bounding_box()["y"]
-                    >= models.last.bounding_box()["y"]
-                )
+                expect(page.locator("#gang-management")).to_be_hidden()
+                state.click()
+                expect(first).to_be_hidden()
+                expect(page.locator("#n26-campaign-state")).to_be_visible()
+                roster.click()
+            else:
+                expect(nav).to_be_hidden()
+                expect(page.locator("#gang-management")).to_be_visible()
         # An enlarged characteristics table must be keyboard-scrollable.
         stats = first.get_by_role("table", name="Characteristics")
         area = stats.locator("..")
@@ -1519,6 +1549,24 @@ def test_roster_precedes_management_and_keeps_models_comparable(
         row = models.nth(2).bounding_box()
         page.locator("#roster-stash").evaluate("el => el.style.minHeight = '1200px'")
         assert models.nth(2).bounding_box() == row
+
+        # Before the island loads, the native controls reveal the same cards.
+        fallback = browser.new_page(
+            viewport={"width": 375, "height": 812}, java_script_enabled=False
+        )
+        fallback.route("**/*", lambda route: local_asset(route, live_server.url))
+        fallback.context.add_cookies(page.context.cookies())
+        fallback.goto(live_server.url + reverse("n26-gang", args=[gang.pk]))
+        native = fallback.get_by_role("radiogroup", name="Gang sections")
+        expect(fallback.locator("#roster")).to_be_visible()
+        expect(fallback.locator("#gang-management")).to_be_hidden()
+        native.get_by_text("Actions", exact=True).click()
+        expect(fallback.locator("#roster")).to_be_hidden()
+        expect(fallback.locator("#roster-stash")).to_be_hidden()
+        expect(fallback.locator("#roster-activities")).to_be_visible()
+        fallback.set_viewport_size({"width": 1440, "height": 900})
+        expect(fallback.locator("#roster")).to_be_visible()
+        expect(fallback.locator("#roster-stash")).to_be_visible()
         browser.close()
 
 

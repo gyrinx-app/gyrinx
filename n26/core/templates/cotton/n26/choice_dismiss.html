@@ -3,17 +3,16 @@
 
 choice must be a ChoiceLine. restore_href wins over dismiss_href. Empty URLs draw nothing.
 Both buttons POST a back field, so the response returns to the page that drew them.
-A line that already holds a pick has neither URL, so this draws nothing.
-variant defaults to ghost. The card passes tint, and button_class, when this control sits beside its choice.
+Pass back to override the return address on the line.
 {% endcomment %}
 
-<c-vars :choice="None" class="" variant="ghost" button_class="" />
+<c-vars :choice="None" back="" class="" />
 
 {% if choice.restore_href %}
     <form method="post" action="{{ choice.restore_href }}" class="inline-flex shrink-0 items-center {{ class }}">
         {% csrf_token %}
-        <input type="hidden" name="back" value="{{ choice.back }}">
-        <c-ui.button type="submit" size="xs" variant="{{ variant }}" class="{{ button_class }}">
+        <input type="hidden" name="back" value="{{ back|default:choice.back }}">
+        <c-ui.button type="submit" size="xs" variant="subtle" class="n26-inline-choice" aria-label="Restore {{ choice.kind_label }}">
             Restore
         </c-ui.button>
     </form>
@@ -21,13 +20,13 @@ variant defaults to ghost. The card passes tint, and button_class, when this con
 
     <form method="post" action="{{ choice.dismiss_href }}" class="inline-flex shrink-0 items-center [&>div]:flex [&>div>div]:flex {{ class }}">
         {% csrf_token %}
-        <input type="hidden" name="back" value="{{ choice.back }}">
+        <input type="hidden" name="back" value="{{ back|default:choice.back }}">
         <c-ui.tooltip size="sm">
             <c-ui.button type="submit"
                          size="xs"
-                         variant="{{ variant }}"
-                         class="{{ button_class }}"
-                         aria-label="Dismiss {{ choice.kind_label }}">
+                         variant="subtle"
+                         class="n26-inline-choice"
+                         aria-label="Dismiss {{ choice.kind_label }}{% if choice.holding_name %} for {{ choice.holding_name }}{% endif %}">
                 <span class="n26-icon-only">
                     <c-n26.icon name="x" class="size-3" stroke_width="2" />
                 </span>

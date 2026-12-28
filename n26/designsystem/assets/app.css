@@ -221,28 +221,33 @@ dialog:modal {
         top: var(--n26-sticky-top, 0px);
     }
 
-    .n26-section-nav a {
+    .n26-section-nav :is(a, [role="tab"], label) {
         min-height: max(44px, 1.5rem);
-        @apply flex max-w-full flex-auto items-center justify-center border-b-2 border-box-border px-1 text-sm font-medium text-ink-600 no-underline transition-colors motion-reduce:transition-none dark:text-ink-300;
+        @apply flex max-w-full flex-auto cursor-pointer items-center justify-center border-b-2 border-box-border px-1 text-sm font-medium text-ink-600 no-underline transition-colors motion-reduce:transition-none dark:text-ink-300;
         overflow-wrap: anywhere;
     }
 
-    .n26-section-nav a:hover {
+    .n26-section-nav :is(a, [role="tab"], label):hover {
         @apply border-ink-400 text-ink-900 dark:text-ink-50;
     }
 
-    .n26-section-nav a[aria-current] {
+    .n26-section-nav
+        :is(
+            a[aria-current],
+            [role="tab"][aria-selected="true"],
+            input:checked + label
+        ) {
         @apply border-accent font-semibold text-ink-900 dark:text-ink-50;
     }
 
     @container sections (width < 21rem) {
-        .n26-section-nav a {
+        .n26-section-nav :is(a, [role="tab"], label) {
             @apply px-0.5 text-xs;
         }
     }
 
     @container sections (width >= 38rem) {
-        .n26-section-nav a {
+        .n26-section-nav :is(a, [role="tab"], label) {
             @apply flex-none px-3;
         }
         .n26-section-nav::after {
@@ -1575,6 +1580,7 @@ dialog:modal {
 .n26-section-page
     :is(
         section[id],
+        .n26-sheet-layout,
         [id][tabindex="-1"],
         #n26-campaign-state,
         [id^="model-"]
@@ -1637,6 +1643,45 @@ dialog:modal {
 
 .n26-skip-management {
     @apply hidden;
+}
+
+.n26-sheet-tabs {
+    @apply sticky z-10;
+    top: var(--n26-sticky-top, 0px);
+}
+
+.n26-sheet-tabs > .n26-section-nav {
+    position: static;
+}
+
+.n26-sheet-tabs input:focus-visible + label {
+    @apply outline-2 outline-offset-2 outline-accent;
+}
+
+/* Native radio controls keep the same panels available before React mounts. */
+@container sheet (width < 68rem) {
+    .n26-sheet-tabs:has(> [value="roster"]:checked) ~ .n26-sheet-layout > aside,
+    .n26-sheet-tabs:has(> :checked:not([value="roster"]))
+        ~ .n26-sheet-layout
+        > .n26-roster-grid,
+    .n26-sheet-tabs:has(> [value="info"]:checked)
+        ~ .n26-sheet-layout
+        > aside
+        > :not([id$="gang-details"]),
+    .n26-sheet-tabs:has(> [value="stash"]:checked)
+        ~ .n26-sheet-layout
+        > aside
+        > :not([id$="roster-stash"]),
+    .n26-sheet-tabs:has(> [value="actions"]:checked)
+        ~ .n26-sheet-layout
+        > aside
+        > :not([id$="roster-activities"]),
+    .n26-sheet-tabs:has(> [value="campaign"]:checked)
+        ~ .n26-sheet-layout
+        > aside
+        > :not(#n26-campaign-state) {
+        display: none;
+    }
 }
 
 /* Let the heading use the full card width before it shrinks to one
@@ -1718,8 +1763,7 @@ dialog:modal {
 @container sheet (width >= 44rem) {
     /* One card keeps the same tracks a second card of the chosen width would occupy. */
     .n26-roster-grid:has(> :nth-child(2)),
-    .n26-roster-grid:has(> .n26-model-card),
-    .n26-sheet-management {
+    .n26-roster-grid:has(> .n26-model-card) {
         @apply grid-cols-2;
     }
 
@@ -1820,10 +1864,9 @@ dialog:modal {
     }
 }
 
-/* Two 23rem cards, the management column and both gutters fit together.
-   Below that width keep the section links within reach. */
+/* Two 23rem cards, the management column and both gutters fit together. */
 @container sheet (width >= 68rem) {
-    .n26-roster-shortcuts {
+    .n26-sheet-tabs {
         @apply hidden;
     }
 
@@ -1837,10 +1880,6 @@ dialog:modal {
 
     .n26-sheet-layout {
         grid-template-columns: minmax(0, 1fr) max(19.5rem, 28%);
-    }
-
-    .n26-sheet-management {
-        @apply grid-cols-1;
     }
 }
 

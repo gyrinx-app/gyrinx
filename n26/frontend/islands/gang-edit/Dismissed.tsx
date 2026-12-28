@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fieldErrors } from "../../http/command";
 import {
-    Button,
+    ChoiceVisibilityButton,
     FieldErrorSummary,
     FieldErrors,
     FormSection,
@@ -194,20 +194,18 @@ function Restore({
             <input type="hidden" name="back" value={form.values.back} />
             <SplitRow>
                 <Text variant="body">{choice.label}</Text>
-                <Button
-                    variant="ghost"
+                <ChoiceVisibilityButton
+                    action={label}
+                    label={choice.label}
                     size="sm"
                     type={form.conflicted ? "button" : "submit"}
                     ref={button}
-                    aria-label={`${label} ${choice.label}`}
                     busy={form.pending}
                     disabled={pending}
                     onClick={
                         form.conflicted ? () => form.review(refresh) : undefined
                     }
-                >
-                    {label}
-                </Button>
+                />
             </SplitRow>
             {errors.length > 0 && (
                 <FieldErrorSummary

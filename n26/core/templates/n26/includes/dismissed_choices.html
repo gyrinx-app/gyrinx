@@ -10,22 +10,12 @@ choice or remove the last. Contents leaves no empty grid cell.
             <c-slot name="header">
                 <span class="font-semibold">Dismissed choices</span>
             </c-slot>
+            {% url 'n26-edit-fighter' miniature.pk as edit_url %}
             <ul class="space-y-1">
                 {% for choice in card.dismissed_choices %}
                     <li class="flex items-center justify-between gap-2">
                         <span class="text-sm">{{ choice.kind_label }}</span>
-                        <form method="post" action="{{ choice.restore_href }}" class="shrink-0">
-                            {% csrf_token %}
-                            <input type="hidden"
-                                   name="back"
-                                   value="{% url 'n26-edit-fighter' miniature.pk %}">
-                            <c-ui.button type="submit"
-                                         variant="ghost"
-                                         size="xs"
-                                         aria-label="Restore {{ choice.kind_label }}">
-                                Restore
-                            </c-ui.button>
-                        </form>
+                        <c-n26.choice-dismiss :choice="choice" back="{{ edit_url }}" />
                     </li>
                 {% endfor %}
             </ul>
