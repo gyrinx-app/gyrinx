@@ -4,6 +4,8 @@ The gallery at `/n26/design/` runs each TSX example or Cotton template
 and displays that file as source. Props and docs come from the TypeScript
 declarations in `n26/frontend/ui/` or the Cotton component's `<c-vars>`
 and leading comment. Read `demos.py`, then `introspect.py`.
+`python scripts/rule_checks.py n26-staff-views` requires
+`@staff_member_required` on each URL-wired gallery view.
 
 ## Gallery page structure
 

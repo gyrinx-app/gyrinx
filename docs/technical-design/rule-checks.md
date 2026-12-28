@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 54 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 55 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -55,6 +55,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `no-testcase` | AST of test modules under `gyrinx/`, `n23/`, and `n26/`; a collected Django `TestCase` subclass fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. N26 narrative heading classes stay allowed. A class nested in a function is not collected. The helper in `gyrinx/tests/test_pytest_database.py` uses that shape. A base imported from a helper module is outside the check. `.venv`, `node_modules`, and migrations are skipped. |
 | `scripts/rule_checks.py` `generated-css` | `git ls-files` of `n23/core/static/core/css/`; a tracked `*.css` or `*.css.map` fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. A local `npm run css` writes those files on disk; the check reads the git index. Self-test copies are not a git checkout, so that scan reads files on disk. |
 | `scripts/rule_checks.py` `no-render-html` | AST of the N26 display modules that assemble player-facing dataclasses; `format_html`, `mark_safe`, `django.utils.html`, `django.utils.safestring`, and a string that contains an HTML tag fail | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Views and template tags still build HTML. A stored lore or notes field may hold untrusted HTML; the check reads the Python source. `"<4"` and `"rank < 3"` stay allowed. Concatenating `"<"` with a tag name is outside the check. |
+| `scripts/rule_checks.py` `n26-staff-views` | AST of `path()` routes in `n26/urls.py` and `n26/designsystem/urls.py`; an `authoring/`, `preview/`, or gallery view without `@staff_member_required` fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `authoring_views.recipes` is the named exception: it permanently redirects to the staff-gated cookbook page. `authoring/pages/` is an include of the Pages editor and is not scanned. Helper functions that take `request` but are not wired in `urls.py` stay outside the check. An aliased `staff_member_required` import stays allowed. |
 | `scripts/rule_checks.py` `alert-icon` | `class` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a colour `alert-*` that omits `alert-icon` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `.alert-icon` is the screen-sheet flex layout. N26 `c-ui.alert` is not scanned. An `{% extends %}` of `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` is the CDN shell and is not scanned. `site_banner.html` keeps its `hstack` row. `alert-dismissible` is not a colour. `callout.html` writes the token unless `icon="none"`. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a double-quoted warning and stays unwired. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
@@ -759,7 +760,8 @@ loads of an N23 tag library, N26 fixtures imported from a
 platform or N23 conftest, N26 tests requesting an N23 fixture,
 collected Django `TestCase` subclasses,
 tracked generated CSS under `n23/core/static/core/css/`,
-and HTML construction in the N26 display modules.
+HTML construction in the N26 display modules,
+and staff gates on N26 authoring and gallery views.
 
 ```python
 # scripts/rule_checks/rules/raw_markup.py
@@ -853,7 +855,7 @@ pytest). Keep both so skipping the hook still fails CI.
 | Import and seam bans | `[tool.importlinter]` in `pyproject.toml` |
 | Scoped API ban | `n26/core/ruff.toml` extending the root Ruff config |
 | Structural Python | `scripts/rule_checks/ast-grep/<id>.yml` |
-| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports, hyphenated Bootstrap Icons classes, badge colour classes, the compact `small` class, the Bootstrap `text-muted` class, colour alerts without `alert-icon`, hardcoded inline colours, subscriber `with_packs()` archive flag, N26 reverses of N23 URLs, N26 loads of N23 tag libraries, N26 fixtures imported from a platform or N23 conftest, N26 tests requesting an N23 fixture, collected Django `TestCase` subclasses, tracked generated N23 CSS, HTML construction in N26 display modules | `scripts/rule_checks/rules/<id>.py` |
+| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports, hyphenated Bootstrap Icons classes, badge colour classes, the compact `small` class, the Bootstrap `text-muted` class, colour alerts without `alert-icon`, hardcoded inline colours, subscriber `with_packs()` archive flag, N26 reverses of N23 URLs, N26 loads of N23 tag libraries, N26 fixtures imported from a platform or N23 conftest, N26 tests requesting an N23 fixture, collected Django `TestCase` subclasses, tracked generated N23 CSS, HTML construction in N26 display modules, staff gates on N26 authoring and gallery views | `scripts/rule_checks/rules/<id>.py` |
 | Registry agreement | the app's `checks.py`, id kept (`n26.E001`) |
 | Request query budget | the pytest that already owns it |
 
@@ -881,6 +883,9 @@ The original wording stays in `n26/AGENTS.md`.
 `no-changelog-module-site-models` stays in `n26/core/AGENTS.md`.
 The original wording stays in `n26/AGENTS.md`.
 `no-n26-notify-import` stays in `n26/core/AGENTS.md`.
+The original wording stays in `n26/AGENTS.md`.
+`n26-staff-views` stays in `n26/library/AGENTS.md` and
+`n26/designsystem/AGENTS.md`.
 The original wording stays in `n26/AGENTS.md`.
 `no-modelobjects-manager-assignment` stays in `gyrinx/typed_manager.py`,
 `n26/core/models/AGENTS.md`, and `n26/library/models/AGENTS.md`.
@@ -1701,6 +1706,26 @@ scripts it deletes. Do not combine them.
     `n26/AGENTS.md` and `n26/notifications.py`, and draft PR #3306
     still edits `n26/core/views/changelog.py`, so those files keep
     the original wording and `n26/core/AGENTS.md` names the check.
+55. **Staff gates on N26 authoring and gallery views.** Done.
+    `n26-staff-views` (`scripts/rule_checks/rules/n26_staff_views.py`)
+    reads `path()` routes in `n26/urls.py` and
+    `n26/designsystem/urls.py`. An `authoring/` route must wire
+    `authoring_views` or `action_builder_views`, and that view must
+    carry `@staff_member_required`. `preview/` must wire
+    `views.preview_view`. Each gallery route must wire `views` and
+    that view must carry the same decorator. An aliased import of
+    `staff_member_required` stays allowed. `include()` routes are
+    skipped, including the Pages editor at `authoring/pages/`.
+    `authoring_views.recipes` is the named exception: it permanently
+    redirects to the staff-gated cookbook page. Helper functions that
+    take `request` but are not wired in `urls.py` stay outside the
+    check. `--self-test` uses
+    `scripts/rule_checks/examples/n26-staff-views/`. The same
+    `rule-checks` hook and ci-checks step run it. The hook's `files`
+    pattern already includes `n26/**/*.py`. Draft PR #3311 already
+    edits `n26/AGENTS.md`, so that file keeps the original wording
+    and `n26/library/AGENTS.md` plus `n26/designsystem/AGENTS.md`
+    name the check.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
