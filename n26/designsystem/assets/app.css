@@ -900,7 +900,8 @@ dialog:modal {
         align-items: center;
         vertical-align: calc(0.5cap - var(--n26-icon-size) / 2);
     }
-    .n26-icon-inline > svg {
+    .n26-icon-inline > svg,
+    .n26-icon-inline > img {
         width: var(--n26-icon-size);
         height: var(--n26-icon-size);
     }

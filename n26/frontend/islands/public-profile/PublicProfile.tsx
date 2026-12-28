@@ -367,15 +367,17 @@ export function PublicProfile(p: PublicProfileProps) {
                     <PageFrame
                         breadcrumb={null}
                         title={<span className="wrap-anywhere">{p.name}</span>}
-                        trailing={
+                        mark={
                             p.badge ? (
-                                <img
-                                    src={p.badge}
-                                    alt={p.badgeLabel}
+                                <span
+                                    className="n26-icon-inline [--n26-icon-size:1em]"
+                                    role="img"
+                                    aria-label={p.badgeLabel}
                                     title={p.badgeLabel}
-                                    className="size-6"
-                                />
-                            ) : null
+                                >
+                                    <img src={p.badge} alt="" />
+                                </span>
+                            ) : undefined
                         }
                         className="space-y-1"
                     >
