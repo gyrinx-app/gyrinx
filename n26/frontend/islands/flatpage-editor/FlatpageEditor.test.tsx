@@ -20,6 +20,14 @@ import {
 const page: EditorProps = {
     title: "Rules",
     version: "v1",
+    draftVersion: 0,
+    savedAt: null,
+    savedBy: null,
+    canPublish: true,
+    creating: false,
+    discarded: false,
+    needsReview: false,
+    liveTitle: "Rules",
     csrfToken: "token",
     url: "/rules/",
     endpoints: {
@@ -27,6 +35,10 @@ const page: EditorProps = {
         list: "/pages/",
         upload: "/upload/",
         save: "/save/",
+        history: "/history/",
+        discard: "/discard/",
+        review: "/review/",
+        publish: "/publish/",
         restore: "/restore/",
         preview: "/preview/",
     },
@@ -44,15 +56,34 @@ const page: EditorProps = {
             children: [{ text: "" }],
         },
     ],
-    history: [
-        {
-            number: 1,
-            created: "2026-04-01T12:00:00Z",
-            author: "L",
-            title: "Original",
-        },
-    ],
 };
+const versions = () =>
+    Response.json({
+        checkpoints: [],
+        published: [
+            {
+                number: 1,
+                created: "2026-04-01T12:00:00Z",
+                author: "L",
+                title: "Original",
+            },
+        ],
+    });
+const receipt = (draftVersion = 1) =>
+    Response.json({
+        draftVersion,
+        savedAt: "2026-04-01T12:00:00Z",
+        savedBy: "Editor",
+    });
+const navigate = vi.fn();
+function mockNavigation() {
+    vi.stubGlobal("location", {
+        href: location.href,
+        origin: location.origin,
+        search: location.search,
+        replace: navigate,
+    });
+}
 const button = (name: string) => screen.getByRole("button", { name });
 const post = vi.fn();
 beforeEach(() => {
@@ -75,6 +106,8 @@ afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
     post.mockReset();
+    navigate.mockReset();
+    history.replaceState(null, "", "/");
 });
 
 it("preserves existing lists and marks when another paragraph changes", () => {
@@ -114,12 +147,13 @@ it("sends the original body on a title edit and keeps it on conflict", async () 
     fireEvent.change(screen.getByLabelText("Page title"), {
         target: { value: "New rules" },
     });
-    fireEvent.click(button("Save"));
+    fireEvent.click(button("Save draft"));
     await screen.findByText(/This page has changed/);
     expect(post.mock.calls[0][0]).toBe("/save/");
     expect(post.mock.calls[0][1].headers["X-CSRFToken"]).toBe("token");
     expect(JSON.parse(post.mock.calls[0][1].body)).toEqual({
         version: "v1",
+        draftVersion: 0,
         blocks: page.blocks,
         title: "New rules",
     });
@@ -127,30 +161,36 @@ it("sends the original body on a title edit and keeps it on conflict", async () 
 });
 
 it("previews the requested revision in a sandbox before confirming restoration", async () => {
-    post.mockResolvedValueOnce(
-        Response.json({ html: "<p>Old</p>", body: "Old" }),
-    ).mockResolvedValueOnce(
-        Response.json({ ...page, title: "Original", version: "v2" }),
-    );
+    mockNavigation();
+    post.mockResolvedValueOnce(versions())
+        .mockResolvedValueOnce(
+            Response.json({ html: "<p>Old</p>", body: "Old" }),
+        )
+        .mockResolvedValueOnce(receipt());
     render(<FlatpageEditor {...page} />);
     fireEvent.click(button("Version history"));
-    fireEvent.click(button("Preview version 1"));
+    fireEvent.click(
+        await screen.findByRole("button", { name: "Preview version 1" }),
+    );
     const frame = await screen.findByTitle("Page preview");
     expect(frame.getAttribute("sandbox")).toBe("");
     expect(frame.getAttribute("srcdoc")).toBe("<p>Old</p>");
     fireEvent.click(button("Restore"));
-    expect(post).toHaveBeenCalledTimes(1);
-    fireEvent.click(button("Restore version"));
-    await screen.findByDisplayValue("Original");
-    expect(post.mock.calls[1][0]).toBe("/restore/");
-    expect(JSON.parse(post.mock.calls[1][1].body)).toEqual({
+    expect(post).toHaveBeenCalledTimes(2);
+    fireEvent.click(button("Restore draft"));
+    await waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith(page.endpoints.edit),
+    );
+    expect(post.mock.calls[2][0]).toBe("/restore/");
+    expect(JSON.parse(post.mock.calls[2][1].body)).toEqual({
         version: "v1",
+        draftVersion: 0,
         revision: 1,
     });
 });
 
 it("inserts a configured block and saves a structured document", async () => {
-    post.mockResolvedValueOnce(Response.json({ ...page, version: "v2" }));
+    post.mockResolvedValueOnce(receipt());
     render(<FlatpageEditor {...page} />);
     fireEvent.click(button("Insert"));
     Object.values(features).forEach((label) =>
@@ -164,8 +204,8 @@ it("inserts a configured block and saves a structured document", async () => {
     });
     fireEvent.click(button("Apply"));
     await screen.findByText("Caution");
-    fireEvent.click(button("Save"));
-    await screen.findByText("Saved");
+    fireEvent.click(button("Save draft"));
+    await screen.findByText("Draft saved");
     expect(post).toHaveBeenCalledTimes(1);
     expect(JSON.parse(post.mock.calls[0][1].body).blocks).toEqual([
         page.blocks[0],
@@ -188,20 +228,20 @@ it("never offers duplicate or delete for protected content", () => {
 });
 
 it("moves protected content without changing it or its reference", async () => {
-    post.mockResolvedValueOnce(Response.json({ ...page, version: "v2" }));
+    post.mockResolvedValueOnce(receipt());
     render(<FlatpageEditor {...page} />);
     fireEvent.click(button("Move or edit block 2"));
     fireEvent.click(button("Move up"));
-    await screen.findByText("Unsaved changes");
-    fireEvent.click(button("Save"));
-    await screen.findByText("Saved");
+    await screen.findByText("Save draft");
+    fireEvent.click(button("Save draft"));
+    await screen.findByText("Draft saved");
     expect(post).toHaveBeenCalledTimes(1);
     expect(JSON.parse(post.mock.calls[0][1].body).blocks).toEqual(
         [...page.blocks].reverse(),
     );
 });
 it("uses unique IDs on duplicates and supports undo and redo", async () => {
-    post.mockResolvedValueOnce(Response.json({ ...page, version: "v2" }));
+    post.mockResolvedValueOnce(receipt());
     render(<FlatpageEditor {...page} />);
     fireEvent.click(button("Move or edit block 1"));
     fireEvent.click(button("Duplicate"));
@@ -216,15 +256,15 @@ it("uses unique IDs on duplicates and supports undo and redo", async () => {
     await waitFor(() =>
         expect(screen.getAllByText("Read this")).toHaveLength(2),
     );
-    fireEvent.click(button("Save"));
-    await screen.findByText("Saved");
+    fireEvent.click(button("Save draft"));
+    await screen.findByText("Draft saved");
     expect(post).toHaveBeenCalledTimes(1);
     const blocks = JSON.parse(post.mock.calls[0][1].body).blocks;
     expect(blocks[1].id).toEqual(expect.any(String));
     expect(blocks[1].id).not.toBe(blocks[0].id);
 });
 it("reorders blocks by dragging a grip", async () => {
-    post.mockResolvedValueOnce(Response.json({ ...page, version: "v2" }));
+    post.mockResolvedValueOnce(receipt());
     render(<FlatpageEditor {...page} />);
     const grip = button("Move or edit block 1");
     grip.setPointerCapture = vi.fn();
@@ -232,9 +272,9 @@ it("reorders blocks by dragging a grip", async () => {
     fireEvent.pointerDown(grip, { pointerId: 1, clientY: 0 });
     fireEvent.pointerMove(grip, { pointerId: 1, clientY: 120 });
     fireEvent.pointerUp(grip, { pointerId: 1, clientY: 120 });
-    await screen.findByText("Unsaved changes");
-    fireEvent.click(button("Save"));
-    await screen.findByText("Saved");
+    await screen.findByText("Save draft");
+    fireEvent.click(button("Save draft"));
+    await screen.findByText("Draft saved");
     expect(JSON.parse(post.mock.calls[0][1].body).blocks).toEqual(
         [...page.blocks].reverse(),
     );
@@ -265,22 +305,40 @@ it.each(["backward", "forward"])(
     },
 );
 
-it("discards unsaved edits when restoring the current version", async () => {
-    post.mockResolvedValueOnce(
-        Response.json({ html: "<p>Read this</p>", body: "Read this" }),
-    ).mockResolvedValueOnce(Response.json(page));
+it("saves the current work before replacing it with a previous version", async () => {
+    mockNavigation();
+    post.mockResolvedValueOnce(versions())
+        .mockResolvedValueOnce(
+            Response.json({ html: "<p>Read this</p>", body: "Read this" }),
+        )
+        .mockResolvedValueOnce(receipt())
+        .mockResolvedValueOnce(receipt(2));
     render(<FlatpageEditor {...page} />);
     fireEvent.change(screen.getByLabelText("Page title"), {
-        target: { value: "Discard this" },
+        target: { value: "Recover me" },
     });
     fireEvent.click(button("Version history"));
-    fireEvent.click(button("Preview version 1"));
+    fireEvent.click(
+        await screen.findByRole("button", { name: "Preview version 1" }),
+    );
     await screen.findByTitle("Page preview");
     fireEvent.click(button("Restore"));
-    fireEvent.click(button("Restore version"));
-    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
-    await screen.findByDisplayValue("Rules");
-    expect(screen.queryByDisplayValue("Discard this")).toBeNull();
+    fireEvent.click(button("Restore draft"));
+    await waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith(page.endpoints.edit),
+    );
+    expect(post.mock.calls.map(([url]) => url)).toEqual([
+        "/history/",
+        "/preview/",
+        "/save/",
+        "/restore/",
+    ]);
+    expect(JSON.parse(post.mock.calls[2][1].body).title).toBe("Recover me");
+    expect(JSON.parse(post.mock.calls[3][1].body)).toEqual({
+        version: "v1",
+        draftVersion: 1,
+        revision: 1,
+    });
 });
 
 it("finds a page by its path in the editor switcher", async () => {
@@ -502,7 +560,7 @@ it("keeps an image-only paragraph when inserting a divider", async () => {
     );
     fireEvent.click(button("Insert"));
     fireEvent.click(screen.getByRole("option", { name: "Divider" }));
-    await screen.findByText("Unsaved changes");
+    await screen.findByText("Save draft");
     expect(screen.getByAltText("Diagram")).toBeTruthy();
 });
 
@@ -560,7 +618,7 @@ it("detects an existing link between plain text selection endpoints", () => {
 
 it("suggests a nested path and keeps a failed publish editable", async () => {
     history.replaceState(null, "", "/new/?parent=%2Fguide%2F");
-    post.mockResolvedValueOnce(
+    post.mockResolvedValueOnce(receipt()).mockResolvedValueOnce(
         Response.json({ error: "Path taken" }, { status: 400 }),
     );
     render(
@@ -583,7 +641,7 @@ it("suggests a nested path and keeps a failed publish editable", async () => {
     });
     fireEvent.click(button("Publish page"));
     await screen.findByText("Path taken");
-    expect(JSON.parse(post.mock.calls[0][1].body)).toMatchObject({
+    expect(JSON.parse(post.mock.calls[0][1].body).proposal).toMatchObject({
         path: "/guide/first-battle/",
         audience: "signed-in",
     });
@@ -592,8 +650,36 @@ it("suggests a nested path and keeps a failed publish editable", async () => {
     history.replaceState(null, "", "/");
 });
 
+it("retries the same publication after a lost response without resaving the proposal", async () => {
+    mockNavigation();
+    post.mockResolvedValueOnce(receipt())
+        .mockRejectedValueOnce(new TypeError("Lost response"))
+        .mockResolvedValueOnce(Response.json({ edit: "/pages/1/edit/" }));
+    render(<FlatpageEditor {...page} creating />);
+    fireEvent.change(screen.getByLabelText("Page title"), {
+        target: { value: "Market guide" },
+    });
+    fireEvent.click(button("Publish…"));
+    fireEvent.change(screen.getByLabelText("Who can read this page?"), {
+        target: { value: "public" },
+    });
+    fireEvent.click(button("Publish page"));
+    await screen.findByText(/Could not confirm publication/);
+    fireEvent.click(button("Publish page"));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
+    expect(post.mock.calls.map(([path]) => path)).toEqual([
+        "/save/",
+        "/publish/",
+        "/publish/",
+    ]);
+    expect(post.mock.calls[1][1].body).toBe(post.mock.calls[2][1].body);
+    await waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith("/pages/1/edit/"),
+    );
+});
+
 it("requires a group and warns when publishing outside the author's groups", async () => {
-    post.mockResolvedValueOnce(
+    post.mockResolvedValueOnce(receipt()).mockResolvedValueOnce(
         Response.json({ error: "Path taken" }, { status: 400 }),
     );
     render(
@@ -614,12 +700,12 @@ it("requires a group and warns when publishing outside the author's groups", asy
     fireEvent.change(audience, { target: { value: "groups" } });
     expect(button("Publish page").hasAttribute("disabled")).toBe(true);
     fireEvent.click(screen.getByRole("checkbox", { name: "Readers" }));
-    expect(screen.getByText(/You don’t belong/)).toBeTruthy();
+    expect(screen.getByText(/You do not belong/)).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "Editors" }));
-    expect(screen.queryByText(/You don’t belong/)).toBeNull();
+    expect(screen.queryByText(/You do not belong/)).toBeNull();
     fireEvent.click(button("Publish page"));
     await screen.findByText("Path taken");
-    expect(JSON.parse(post.mock.calls[0][1].body)).toMatchObject({
+    expect(JSON.parse(post.mock.calls[0][1].body).proposal).toMatchObject({
         audience: "groups",
         groups: [1, 2],
     });
@@ -643,4 +729,111 @@ it.each([
         target: { value: "Empty" },
     });
     expect(button("Publish…").hasAttribute("disabled")).toBe(true);
+});
+
+it("opens the live comparison separately to preserve draft edits", async () => {
+    render(<FlatpageEditor {...page} />);
+    fireEvent.change(screen.getByLabelText("Page title"), {
+        target: { value: "New title" },
+    });
+    fireEvent.click(button("Page actions"));
+    const live = await screen.findByRole("menuitem", {
+        name: "View live page",
+    });
+    expect(live.getAttribute("href")).toBe(page.url);
+    expect(live.getAttribute("target")).toBe("_blank");
+    expect(live.getAttribute("rel")).toBe("noopener");
+});
+
+it("lets a writer save an incomplete page without offering publication", async () => {
+    post.mockResolvedValueOnce(receipt());
+    render(
+        <FlatpageEditor
+            {...page}
+            creating
+            canPublish={false}
+            blocks={[{ type: "p", children: [{ text: "" }] }]}
+        />,
+    );
+    fireEvent.change(screen.getByLabelText("Page title"), {
+        target: { value: "" },
+    });
+    fireEvent.keyDown(window, { key: "s", metaKey: true });
+    await screen.findByText("Draft saved");
+    expect(location.pathname).toBe(page.endpoints.edit);
+    expect(screen.queryByRole("button", { name: "Publish…" })).toBeNull();
+    expect(post.mock.calls.map(([url]) => url)).toEqual(["/save/"]);
+    expect(JSON.parse(post.mock.calls[0][1].body).title).toBe("");
+});
+
+it("publishes only the version confirmed by the save after explicit consent", async () => {
+    mockNavigation();
+    post.mockResolvedValueOnce(receipt(6)).mockResolvedValueOnce(
+        Response.json({ edit: "/pages/28/edit/" }),
+    );
+    render(
+        <FlatpageEditor
+            {...page}
+            draftVersion={5}
+            pages={[
+                {
+                    label: page.title,
+                    href: page.endpoints.edit,
+                    access: "Signed in",
+                },
+            ]}
+        />,
+    );
+    fireEvent.change(screen.getByLabelText("Page title"), {
+        target: { value: "Battle rules" },
+    });
+    fireEvent.click(button("Publish…"));
+    expect(
+        screen.getByText("Only signed-in users can read this page."),
+    ).toBeTruthy();
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.click(button("Publish changes"));
+    await waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith("/pages/28/edit/"),
+    );
+    expect(post.mock.calls.map(([url]) => url)).toEqual([
+        "/save/",
+        "/publish/",
+    ]);
+    expect(JSON.parse(post.mock.calls[1][1].body)).toEqual({
+        version: "v1",
+        draftVersion: 6,
+    });
+});
+
+it("requires a publisher to acknowledge a change to the live copy before writing", async () => {
+    mockNavigation();
+    post.mockResolvedValueOnce(Response.json({ edit: "/pages/28/edit/" }));
+    render(
+        <FlatpageEditor
+            {...page}
+            needsReview
+            draftVersion={2}
+            savedAt="2026-04-01T12:00:00Z"
+            pages={[
+                {
+                    label: page.title,
+                    href: page.endpoints.edit,
+                    access: "Public",
+                },
+            ]}
+        />,
+    );
+    expect(screen.queryByRole("button", { name: "Publish…" })).toBeNull();
+    fireEvent.click(button("Review changes"));
+    expect(screen.getByText("Anyone can read this page.")).toBeTruthy();
+    fireEvent.click(button("Keep draft"));
+    await waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith("/pages/28/edit/"),
+    );
+    expect(post.mock.calls.map(([url]) => url)).toEqual(["/review/"]);
+    expect(JSON.parse(post.mock.calls[0][1].body)).toEqual({
+        version: "v1",
+        draftVersion: 2,
+    });
 });

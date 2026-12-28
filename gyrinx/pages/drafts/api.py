@@ -133,7 +133,10 @@ def publish(request, target, version, data):
 def discard(request, target, version, data):
     drafts.discard(target, user=request.user, version=version)
     messages.success(
-        request, "Draft discarded. You can recover it from version history for 30 days."
+        request,
+        "Draft discarded. You can recover it from version history for 30 days."
+        if target.page_id
+        else "Draft discarded. You can recover it from Discarded drafts for 30 days.",
     )
     return {
         "edit": reverse("flatpage-edit", args=[target.page_id])

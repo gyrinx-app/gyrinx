@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import pytest
 from django.contrib.auth.models import Group, Permission
 from django.contrib.flatpages.models import FlatPage
@@ -5,8 +7,9 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.urls import reverse
 
+from gyrinx.pages.drafts.models import FlatPageDraft
 from gyrinx.pages.models import FlatPageRevision, FlatPageVisibility
-from gyrinx.pages.revisions import load
+from gyrinx.pages.revisions import load, page_version
 
 pytestmark = pytest.mark.django_db
 
@@ -23,15 +26,47 @@ def page(site, settings):
 
 
 def url(page, action="edit"):
-    return reverse(f"flatpage-{action}", args=[page.pk])
+    if action == "edit":
+        return reverse("flatpage-edit", args=[page.pk])
+    return reverse(f"flatpage-draft-{action}", kwargs={"page_id": page.pk})
 
 
 def submit(client, page, action, **data):
+    data.setdefault("draftVersion", 0)
+    data.setdefault("version", page_version(page))
     return client.post(
         url(page, action),
         data,
         content_type="application/json",
         HTTP_ACCEPT="application/json",
+    )
+
+
+def publish_new(client, data):
+    editor = client.get(reverse("flatpage-new")).context["editor"]
+    endpoints = editor["endpoints"]
+    saved = client.post(
+        endpoints["save"],
+        {
+            "title": data["title"],
+            "blocks": data["blocks"],
+            "version": editor["version"],
+            "draftVersion": 0,
+            "proposal": {
+                key: data[key] for key in ("path", "audience", "groups") if key in data
+            },
+        },
+        content_type="application/json",
+    )
+    if saved.status_code != 200:
+        return saved
+    return client.post(
+        endpoints["publish"],
+        {
+            "version": editor["version"],
+            "draftVersion": saved.json()["draftVersion"],
+        },
+        content_type="application/json",
     )
 
 
@@ -58,7 +93,9 @@ def test_visibility_and_feature_flag(admin_client, page, settings):
     settings.FLATPAGE_EDITOR_ENABLED = True
     rule = FlatPageVisibility.objects.create(page=page)
     for action in ("save", "preview", "restore", "upload"):
-        assert submit(admin_client, page, action).status_code == 404
+        assert submit(admin_client, page, action).status_code == (
+            403 if action in ("save", "restore") else 404
+        )
     assert admin_client.get(url(page)).status_code == 404
     assert page.url not in admin_client.get(reverse("flatpage-list")).content.decode()
     rule.delete()
@@ -95,22 +132,25 @@ def test_open_preview_publish_and_restore(admin_client, page):
     assert page.title == "Original"
     assert not FlatPageRevision.objects.exists()
     saved = submit(admin_client, page, "save", **draft).json()
-    assert saved["blocks"] == draft["blocks"]
+    assert saved["draftVersion"] == 1
+    assert FlatPageDraft.objects.get().blocks == draft["blocks"]
+    assert "After" not in admin_client.get(page.url).content.decode()
+    assert submit(admin_client, page, "publish", draftVersion=1).status_code == 200
     conflict = submit(admin_client, page, "save", **draft)
     assert conflict.status_code == 409
-    assert (
-        conflict.json()["error"]
-        == "The page or its audience changed. Copy your edits before reloading."
-    )
+    assert "changed" in conflict.json()["error"]
     public = admin_client.get(page.url).content.decode()
     assert "After" in public and "flatpage-editor" not in public
-    old = dict(revision=1, version=saved["version"])
+    page.refresh_from_db()
+    old = dict(revision=1, version=page_version(page), draftVersion=2)
     assert (
         submit(admin_client, page, "preview", **old).json()["body"] == "<p>Before</p>"
     )
     restored = submit(admin_client, page, "restore", **old).json()
-    assert restored["title"] == "Original"
-    assert len(restored["history"]) == 3
+    assert restored["draftVersion"] == 3
+    assert FlatPageDraft.objects.get().title == "Original"
+    assert submit(admin_client, page, "publish", draftVersion=3).status_code == 200
+    assert FlatPageRevision.objects.count() == 3
     page.refresh_from_db()
     assert page.content == "<p>Before</p>"
 
@@ -140,7 +180,7 @@ def test_legacy_fallback_and_validation(admin_client, page):
     assert "Open in admin" in admin_client.get(url(page)).content.decode()
     page.template_name = "custom.html"
     page.save()
-    assert submit(admin_client, page, "preview").status_code == 404
+    assert submit(admin_client, page, "preview").status_code == 400
     assert not FlatPageRevision.objects.exists()
 
 
@@ -290,6 +330,12 @@ def test_download_upload_saves_pdf_without_publishing(
         blocks=[download],
     )
     assert saved.status_code == 200
+    assert (
+        submit(
+            admin_client, page, "publish", draftVersion=saved.json()["draftVersion"]
+        ).status_code
+        == 200
+    )
     page.refresh_from_db()
     assert f'href="{upload.file_url}"' in page.content
     assert load(page).blocks == [download]
@@ -345,31 +391,40 @@ def test_download_uses_upload_quota_and_other_uploads_stay_image_only(
 
 
 def test_new_page_preview_publish_and_reopen(page, admin_client, site):
-    new = reverse("flatpage-new")
-    draft = admin_client.get(new).context["editor"]
+    draft = admin_client.get(reverse("flatpage-new")).context["editor"]
+    endpoints = draft["endpoints"]
     data = dict(
         title="First game",
         version=draft["version"],
+        draftVersion=0,
         blocks=[{"id": "first", "type": "p", "children": [{"text": "Roll dice."}]}],
-        path="/guide/first-game/",
-        audience="signed-in",
     )
 
-    def post(action):
+    def post(action, payload):
         return admin_client.post(
-            reverse(f"flatpage-new-{action}"), data, content_type="application/json"
+            endpoints[action], payload, content_type="application/json"
         )
 
-    assert "Roll dice." in post("preview").json()["html"]
-    assert not FlatPage.objects.filter(url=data["path"]).exists()
-    saved = post("save")
-    created = FlatPage.objects.get(url=data["path"], sites=site)
+    assert "Roll dice." in post("preview", data).json()["html"]
+    assert not FlatPageDraft.objects.exists()
+    assert admin_client.get(endpoints["edit"]).status_code == 404
+    proposal = {"path": "/guide/first-game/", "audience": "signed-in"}
+    result = post("save", data | {"proposal": proposal}).json()
+    assert not FlatPage.objects.filter(url=proposal["path"]).exists()
+    resumed = admin_client.get(endpoints["edit"]).context["editor"]
+    assert resumed["proposal"] == proposal | {"groups": []}
+    assert resumed["title"] == "First game"
+    assert resumed["endpoints"] == endpoints
+    reviewed = {"version": draft["version"], "draftVersion": result["draftVersion"]}
+    saved = post("publish", reviewed)
+    created = FlatPage.objects.get(url=proposal["path"], sites=site)
     assert saved.json()["edit"] == url(created)
     assert created.registration_required
     assert created.content == "<p>Roll dice.</p>"
     assert load(created).blocks == data["blocks"]
     assert [row["number"] for row in load(created).history] == [1]
-    assert post("save").status_code == 400
+    assert post("publish", reviewed).json() == saved.json()
+    assert admin_client.get(endpoints["edit"]).url == url(created)
     assert admin_client.get(url(created)).status_code == 200
 
 
@@ -379,17 +434,11 @@ def test_new_page_preview_publish_and_reopen(page, admin_client, site):
 def test_new_page_rejects_taken_and_invalid_paths(page, admin_client, path):
     data = dict(
         title="New",
-        version="",
         path=path,
         audience="public",
         blocks=[{"id": "p", "type": "p", "children": [{"text": "New"}]}],
     )
-    assert (
-        admin_client.post(
-            reverse("flatpage-new-save"), data, content_type="application/json"
-        ).status_code
-        == 400
-    )
+    assert publish_new(admin_client, data).status_code == 400
     assert not FlatPage.objects.filter(title="New").exists()
 
 
@@ -407,41 +456,39 @@ def test_new_page_requires_add_permission(page, client, user):
     assert b"New page" not in directory.content
     assert client.get(reverse("flatpage-new")).status_code == 403
     for action in ("upload", "preview", "save"):
-        assert client.post(reverse(f"flatpage-new-{action}")).status_code == 403
+        route = reverse(f"flatpage-draft-{action}", kwargs={"draft_id": uuid4()})
+        assert (
+            client.post(
+                route,
+                {"version": "0" * 64, "draftVersion": 0},
+                content_type="application/json",
+            ).status_code
+            == 403
+        )
 
 
 def test_first_publish_requires_content_and_explicit_audience(page, admin_client):
     data = dict(
         title="New",
-        version="",
         path="/guide/",
         blocks=[{"id": "new", "type": "p", "children": [{"text": " "}]}],
     )
-    save = reverse("flatpage-new-save")
-    assert (
-        admin_client.post(save, data, content_type="application/json").status_code
-        == 400
-    )
+    assert publish_new(admin_client, data).status_code == 400
     data["audience"] = "public"
-    assert (
-        admin_client.post(save, data, content_type="application/json").status_code
-        == 400
-    )
+    assert publish_new(admin_client, data).status_code == 400
     assert not FlatPage.objects.filter(url="/guide/").exists()
 
 
 def publish_for_groups(client, group_ids, audience="groups"):
-    return client.post(
-        reverse("flatpage-new-save"),
+    return publish_new(
+        client,
         dict(
             title="Secret guide",
-            version="",
             path="/secret-guide/",
             audience=audience,
             groups=group_ids,
             blocks=[{"id": "p", "type": "p", "children": [{"text": "Guide"}]}],
         ),
-        content_type="application/json",
     )
 
 
@@ -506,13 +553,10 @@ def test_first_publish_rejects_blank_formatting(page, admin_client, kind, text):
     data = dict(
         title="Empty",
         path="/empty/",
-        version="",
         audience="public",
         blocks=[{"id": "blank", "type": kind, "children": [{"text": text}]}],
     )
-    response = admin_client.post(
-        reverse("flatpage-new-save"), data, content_type="application/json"
-    )
+    response = publish_new(admin_client, data)
     assert response.status_code == 400
     assert not FlatPage.objects.filter(url="/empty/").exists()
 
@@ -521,7 +565,6 @@ def test_first_publish_allows_an_image_without_text(page, admin_client):
     data = dict(
         title="Diagram",
         path="/diagram/",
-        version="",
         audience="public",
         blocks=[
             {
@@ -533,9 +576,7 @@ def test_first_publish_allows_an_image_without_text(page, admin_client):
             }
         ],
     )
-    response = admin_client.post(
-        reverse("flatpage-new-save"), data, content_type="application/json"
-    )
+    response = publish_new(admin_client, data)
     assert response.status_code == 200
     assert "<img" in FlatPage.objects.get(url="/diagram/").content
 
@@ -600,16 +641,13 @@ def test_editor_checks_ancestor_audience(page, admin_client, parent):
     path = "/staff-test/deeper/child/"
     data = dict(
         title="Child",
-        version="",
         path=path,
         audience="public",
         blocks=load(page).blocks,
     )
 
     def publish():
-        return admin_client.post(
-            reverse("flatpage-new-save"), data, content_type="application/json"
-        )
+        return publish_new(admin_client, data)
 
     response = publish()
     assert response.status_code == 400
@@ -625,18 +663,13 @@ def test_group_ancestor_limits_every_selected_group(page, admin_client, admin_us
     FlatPageVisibility.objects.create(page=page).groups.add(allowed)
     data = dict(
         title="Child",
-        version="",
         path="/staff-test/other/child/",
         audience="groups",
         blocks=load(page).blocks,
     )
 
     def publish(groups):
-        return admin_client.post(
-            reverse("flatpage-new-save"),
-            dict(data, groups=groups),
-            content_type="application/json",
-        )
+        return publish_new(admin_client, dict(data, groups=groups))
 
     assert publish([allowed.pk, extra.pk]).status_code == 400
     assert publish([allowed.pk]).status_code == 200
@@ -667,13 +700,36 @@ def test_staff_group_publication_and_recovery(
         created,
         "save",
         version=initial["version"],
+        draftVersion=initial["draftVersion"],
         title="Edited",
         blocks=initial["blocks"],
     ).json()
-    restored = submit(
-        client, created, "restore", version=edited["version"], revision=1
-    ).json()
+    assert (
+        submit(
+            client,
+            created,
+            "publish",
+            version=initial["version"],
+            draftVersion=edited["draftVersion"],
+        ).status_code
+        == 200
+    )
+    current = client.get(url(created)).context["editor"]
+    assert (
+        submit(
+            client,
+            created,
+            "restore",
+            version=current["version"],
+            draftVersion=current["draftVersion"],
+            revision=1,
+        ).status_code
+        == 200
+    )
+    restored = client.get(url(created)).context["editor"]
     assert restored["title"] == initial["title"]
+    assert restored["liveTitle"] == "Edited"
+    created.refresh_from_db()
     rule = FlatPageVisibility.objects.get(page=created)
     rule.groups.add(
         *Group.objects.bulk_create([Group(name=f"Readers {i}") for i in range(30)])
@@ -708,3 +764,131 @@ def test_visibility_admin_locks_page_before_rule_write(page, admin_client):
         'FROM "django_site"' in sql and "FOR UPDATE" in sql
         for sql in statements[:insert]
     )
+
+
+def test_pages_include_recoverable_drafts_only_for_the_right_staff(
+    page, site, admin_client, client, user
+):
+    user.is_staff = True
+    user.save()
+    user.user_permissions.add(
+        *Permission.objects.filter(content_type__app_label="page_drafts")
+    )
+    client.force_login(user)
+    directory = reverse("flatpage-list")
+    start = reverse("flatpage-new")
+    assert not client.get(url(page)).context["editor"]["canPublish"]
+    assert client.get(directory).context["directory"]["create"] == start
+    hidden = admin_client.get(start).context["editor"]
+    writer = client.get(start).context["editor"]
+    for session, draft, title in (
+        (admin_client, hidden, "Unshared"),
+        (client, writer, "My notes"),
+    ):
+        result = session.post(
+            draft["endpoints"]["save"],
+            {
+                "version": draft["version"],
+                "draftVersion": 0,
+                "title": title,
+                "blocks": draft["blocks"],
+            },
+            content_type="application/json",
+        )
+        assert result.status_code == 200
+    assert client.get(hidden["endpoints"]["edit"]).status_code == 404
+    assert b"Unshared" not in client.get(url(page)).content
+    rows = client.get(directory).context["directory"]["pages"]
+    assert {row["label"] for row in rows} == {"Original", "My notes"}
+    assert not any(row.get("settings") for row in rows)
+    new = next(row for row in rows if row.get("draft"))
+    assert new["savedBy"] == user.username and new["description"] == ""
+    assert admin_client.get(new["href"]).context["editor"]["title"] == "My notes"
+    client.post(
+        writer["endpoints"]["discard"],
+        {"version": writer["version"], "draftVersion": 1},
+        content_type="application/json",
+    )
+    rows = client.get(directory).context["directory"]["pages"]
+    assert rows[-1]["draft"] == "discarded"
+    assert client.get(new["href"]).context["editor"]["discarded"]
+    assert b"My notes" not in client.get(url(page)).content
+
+
+def test_pending_page_keeps_live_title_and_detects_admin_changes(
+    page, admin_client, admin_user
+):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    current = admin_client.get(url(page)).context["editor"]
+    result = submit(
+        admin_client,
+        page,
+        "save",
+        title="Working title",
+        blocks=current["blocks"],
+        version=current["version"],
+    )
+    assert result.status_code == 200
+    page.registration_required = True
+    page.save()
+    with CaptureQueriesContext(connection) as queries:
+        resumed = admin_client.get(url(page)).context["editor"]
+    assert sum('FROM "auth_user" WHERE' in query["sql"] for query in queries) <= 1
+    assert resumed["savedBy"] == admin_user.username
+    assert resumed["needsReview"]
+    assert resumed["title"] == "Working title"
+    assert resumed["liveTitle"] == "Original"
+    assert resumed["pages"][0]["draft"] == "changed"
+    assert resumed["pages"][0]["access"] == "Signed in"
+    assert b"Working title" not in admin_client.get(page.url).content
+
+
+def test_directory_lists_drafts_in_two_queries_without_loading_documents(
+    page, site, admin_user, django_assert_num_queries
+):
+    from django.test import RequestFactory
+
+    from gyrinx.pages.editor import _directory, _unpublished
+
+    request = RequestFactory().get(reverse("flatpage-list"))
+    request.user = admin_user
+    for n in range(20):
+        new = FlatPage.objects.create(title=f"Page {n}", url=f"/guide/{n}/")
+        new.sites.add(site)
+        FlatPageDraft.objects.create(
+            site=site,
+            page=new,
+            active=True,
+            version=1,
+            updated_by=admin_user,
+            title=f"Draft {n}",
+        )
+        FlatPageDraft.objects.create(
+            site=site, active=True, version=1, updated_by=admin_user, title=f"New {n}"
+        )
+    with django_assert_num_queries(2) as queries:
+        rows = _directory(request) + _unpublished(admin_user, include_discarded=True)
+    assert len(rows) == 41
+    assert sum(row.get("savedBy") == admin_user.username for row in rows) == 40
+    for query in queries:
+        for field in ('"blocks"', '"protected"', '"content"'):
+            assert field not in query["sql"]
+
+
+def test_retired_direct_write_urls_do_not_publish(page, admin_client):
+    base = reverse("flatpage-list")
+    for path in (f"{page.pk}/save/", f"{page.pk}/restore/", "new/publish/"):
+        response = admin_client.post(
+            base + path,
+            {
+                "version": page_version(page),
+                "title": "Old tab",
+                "blocks": load(page).blocks,
+            },
+            content_type="application/json",
+        )
+        assert response.status_code == 404
+    assert not FlatPageRevision.objects.exists()
+    assert not FlatPageDraft.objects.exists()

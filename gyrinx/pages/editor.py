@@ -1,240 +1,255 @@
-"""Staff editing of pages. The public reader never loads editor data."""
-
-import json
-from dataclasses import asdict
-from functools import wraps
+from uuid import uuid4
 
 from django.conf import settings
-from django.contrib import messages
 from django.contrib.auth.models import Group
 from django.contrib.flatpages.models import FlatPage
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Exists, Max, OuterRef
-from django.http import Http404, JsonResponse
+from django.http import Http404
 from django.middleware.csrf import get_token
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
-from django.views.decorators.csrf import csrf_protect
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET
 
 from gyrinx.pages import revisions
 from gyrinx.pages.access import accessible_flatpages
 from gyrinx.pages.drafts import api
+from gyrinx.pages.drafts import services as drafts
+from gyrinx.pages.drafts.models import DRAFT_RETENTION, FlatPageDraft
 from gyrinx.pages.models import FlatPageVisibility
 
 
-def _pages(request):
+def _check_access(request):
     if not settings.FLATPAGE_EDITOR_ENABLED:
         raise Http404
-    if not request.user.has_perm("flatpages.change_flatpage"):
+    if not drafts.can_edit(request.user):
         raise PermissionDenied
-    return accessible_flatpages(site_id=settings.SITE_ID, user=request.user)
-
-
-def _target(request, pk):
-    pages = _pages(request)
-    if pk is not None:
-        return get_object_or_404(pages, pk=pk)
-    if not request.user.has_perm("flatpages.add_flatpage"):
-        raise PermissionDenied
-    return FlatPage(url="/", title="", content="")
 
 
 def _directory(request):
-    pages = (
-        _pages(request)
+    publisher = drafts.can_publish(request.user, new=False)
+    pages = accessible_flatpages(site_id=settings.SITE_ID, user=request.user)
+    if not publisher:
+        pages = pages.filter(template_name="")
+    rows = (
+        pages.order_by("url")
+        .values(
+            "pk",
+            "url",
+            "title",
+            "registration_required",
+            "template_name",
+            "draft__site_id",
+            "draft__active",
+            "draft__title",
+            "draft__modified",
+            "draft__updated_by__username",
+        )
         .annotate(
             restricted=Exists(
                 FlatPageVisibility.objects.filter(page_id=OuterRef("pk"))
             ),
             edited=Max("document__revisions__created"),
         )
-        .order_by("url")
-        .values(
-            "pk",
-            "url",
-            "title",
-            "registration_required",
-            "restricted",
-            "edited",
-            "template_name",
-        )
     )
+    result = []
+    for row in rows:
+        custom = bool(row["template_name"])
+        editing = (
+            row["draft__active"]
+            and row["draft__site_id"] == settings.SITE_ID
+            and not custom
+        )
+        last_edit = row["draft__modified"] if editing else row["edited"]
+        result.append(
+            {
+                "label": row["title"],
+                "description": row["url"],
+                "href": reverse("flatpage-edit", args=[row["pk"]]),
+                "settings": reverse("admin:flatpages_flatpage_change", args=[row["pk"]])
+                if publisher
+                else None,
+                "access": "Groups"
+                if row["restricted"]
+                else "Signed in"
+                if row["registration_required"]
+                else "Public",
+                "edited": last_edit.isoformat() if last_edit else None,
+                "custom": custom,
+                **(
+                    {
+                        "draft": "changed",
+                        "draftTitle": row["draft__title"],
+                        "savedBy": row["draft__updated_by__username"],
+                    }
+                    if editing
+                    else {}
+                ),
+            }
+        )
+    return result
+
+
+def _unpublished(user, *, include_discarded=False):
+    rows = drafts.unpublished(user)
+    if include_discarded:
+        rows = rows.exclude(active=False, modified__lt=timezone.now() - DRAFT_RETENTION)
+    else:
+        rows = rows.filter(active=True)
     return [
         {
-            "label": row["title"],
-            "description": row["url"],
-            "href": reverse("flatpage-edit", args=[row["pk"]]),
-            "settings": reverse("admin:flatpages_flatpage_change", args=[row["pk"]]),
-            "access": "Groups"
-            if row["restricted"]
-            else "Signed in"
-            if row["registration_required"]
-            else "Public",
-            "edited": row["edited"].isoformat() if row["edited"] else None,
-            "custom": bool(row["template_name"]),
+            "label": row["title"].strip() or "Untitled page",
+            "description": row["path"],
+            "href": reverse("flatpage-draft-edit", args=[row["pk"]]),
+            "draft": "new" if row["active"] else "discarded",
+            "savedBy": row["updated_by__username"],
+            "edited": row["modified"].isoformat(),
         }
-        for row in pages
+        for row in rows.order_by("-modified").values(
+            "pk", "title", "path", "active", "modified", "updated_by__username"
+        )
     ]
 
 
 @never_cache
 @require_GET
 def index(request):
+    _check_access(request)
     return render(
         request,
         "flatpages/index.html",
         {
             "directory": {
-                "pages": _directory(request),
+                "pages": _directory(request)
+                + _unpublished(request.user, include_discarded=True),
                 "create": reverse("flatpage-new")
-                if request.user.has_perm("flatpages.add_flatpage")
+                if drafts.can_start(request.user)
                 else None,
             }
         },
     )
 
 
-@never_cache
-@require_GET
-def edit(request, pk=None):
-    page = _target(request, pk)
-    try:
-        document = revisions.load(page)
-    except (ValidationError, revisions.Conflict) as exc:
-        reason = exc.messages[0] if isinstance(exc, ValidationError) else str(exc)
-        return render(
-            request, "flatpages/unavailable.html", {"page": page, "reason": reason}
-        )
-    if pk is None:
-        endpoints = {
-            key: reverse(f"flatpage-new-{key}") for key in ("preview", "save", "upload")
-        }
-        endpoints["edit"] = reverse("flatpage-new")
+def _endpoints(target):
+    if target.page_id is not None:
+        edit = reverse("flatpage-edit", args=[target.page_id])
+        ids = {"page_id": target.page_id}
     else:
-        endpoints = {
-            key: reverse(f"flatpage-{key}", args=[pk])
-            for key in ("edit", "preview", "save", "restore", "upload")
-        }
-    endpoints["list"] = reverse("flatpage-list")
-    props = {
-        **asdict(document),
-        "url": page.get_absolute_url() if pk else "",
-        "creating": pk is None,
-        "pages": sorted(
-            _directory(request),
-            key=lambda row: (row["href"] == endpoints["edit"], row["edited"] or ""),
-            reverse=True,
+        edit = reverse("flatpage-draft-edit", args=[target.draft_id])
+        ids = {"draft_id": target.draft_id}
+    return {
+        "edit": edit,
+        "list": reverse("flatpage-list"),
+        **{
+            action: reverse(f"flatpage-draft-{action}", kwargs=ids)
+            for action in api.actions
+        },
+    }
+
+
+def _editor(request, target, page, draft):
+    current = drafts.working_copy(page, draft)
+    version = revisions.page_version(page, None if draft.active else current.number)
+    endpoints = _endpoints(target)
+    pages = [row for row in _directory(request) if not row["custom"]] + _unpublished(
+        request.user
+    )
+    pages.sort(
+        key=lambda row: (row["href"] == endpoints["edit"], row["edited"] or ""),
+        reverse=True,
+    )
+    saved_at = draft.modified.isoformat() if draft.active else None
+    saved_by = next(
+        (
+            row.get("savedBy")
+            for row in pages
+            if row["href"] == endpoints["edit"] and row["edited"] == saved_at
         ),
+        None,
+    )
+    props = {
+        "title": current.title,
+        "blocks": revisions.display_blocks(current),
+        "version": version,
+        "draftVersion": draft.version,
+        "savedAt": saved_at,
+        "savedBy": saved_by,
+        "needsReview": draft.active and draft.base_version != version,
+        "discarded": not page.pk and bool(draft.version) and not draft.active,
+        "canPublish": drafts.can_publish(request.user, new=not page.pk),
+        "url": page.get_absolute_url() if page.pk else "",
+        "liveTitle": page.title,
+        "creating": not page.pk,
+        "pages": [
+            {
+                key: row[key]
+                for key in (
+                    "href",
+                    "label",
+                    "description",
+                    "access",
+                    "draft",
+                    "draftTitle",
+                )
+                if key in row
+            }
+            for row in pages
+        ],
         "endpoints": endpoints,
         "csrfToken": get_token(request),
     }
-    if pk is None and request.user.has_perm("pages.add_flatpagevisibility"):
-        props["groups"] = list(
-            Group.objects.annotate(
-                member=Exists(request.user.groups.filter(pk=OuterRef("pk")))
+    if not page.pk:
+        can_select_groups = request.user.has_perm("pages.add_flatpagevisibility")
+        props["proposal"] = {
+            "path": draft.path,
+            "audience": draft.audience,
+            "groups": draft.group_ids if can_select_groups else [],
+        }
+        if can_select_groups:
+            props["groups"] = list(
+                Group.objects.annotate(
+                    member=Exists(request.user.groups.filter(pk=OuterRef("pk")))
+                )
+                .order_by("name")
+                .values("id", "name", "member")
             )
-            .order_by("name")
-            .values("id", "name", "member")
-        )
     return render(request, "flatpages/edit.html", {"editor": props})
 
 
-def _command(view):
-    @never_cache
-    @require_POST
-    @csrf_protect
-    @wraps(view)
-    def command(request, pk=None):
-        page = _target(request, pk)
-        if page.template_name:
-            raise Http404
-        try:
-            if request.content_type != "application/json":
-                raise ValidationError("Send the page as JSON.")
-            data = json.loads(request.body)
-            if not isinstance(data, dict) or not isinstance(data.get("version"), str):
-                raise ValidationError("Reload the page and try again.")
-            return JsonResponse(view(request, page, data))
-        except revisions.Conflict:
-            return JsonResponse(
-                {
-                    "error": "The page or its audience changed. Copy your edits before reloading."
-                },
-                status=409,
-            )
-        except ValidationError as exc:
-            return JsonResponse({"error": exc.messages[0]}, status=400)
-        except ValueError, RecursionError:
-            return JsonResponse({"error": "Check the page format."}, status=400)
-
-    return command
-
-
-@_command
-def preview(request, page, data):
-    if page.pk and "revision" in data:
-        draft = revisions.preview_revision(page, number=data["revision"])
-    else:
-        draft = revisions.preview(
-            page,
-            version=data["version"],
-            title=data.get("title"),
-            blocks=data.get("blocks"),
-        )
-    return api.render_preview(request, draft, dark=data.get("dark") is True)
-
-
-@_command
-def save(request, page, data):
-    if not page.pk:
-        created = revisions.create(
-            page,
-            user=request.user,
-            path=data.get("path"),
-            audience=data.get("audience"),
-            group_ids=data.get("groups", []),
-            title=data.get("title"),
-            blocks=data.get("blocks"),
-        )
-        if (
-            data.get("audience") == "groups"
-            and not _pages(request).filter(pk=created.pk).exists()
-        ):
-            messages.success(
-                request,
-                "Page published. Only members of the selected groups can open it.",
-            )
-            return {"edit": reverse("flatpage-list")}
-        return {"edit": reverse("flatpage-edit", args=[created.pk])}
-    return asdict(
-        revisions.save(
-            page,
-            version=data["version"],
-            title=data.get("title"),
-            blocks=data.get("blocks"),
-            user=request.user,
-        )
-    )
-
-
-@_command
-def restore(request, page, data):
-    return asdict(
-        revisions.restore(
-            page,
-            version=data["version"],
-            number=data.get("revision"),
-            user=request.user,
-        )
-    )
-
-
 @never_cache
-@require_POST
-@csrf_protect
-def upload(request, pk=None):
-    if _target(request, pk).template_name:
-        raise Http404
-    return api.save_media(request)
+@require_GET
+def edit(request, pk=None, draft_id=None):
+    _check_access(request)
+    start = pk is None and draft_id is None
+    target = drafts.Target(page_id=pk, draft_id=uuid4() if start else draft_id)
+    try:
+        page, draft = target.open(request.user, start=start)
+        return _editor(request, target, page, draft)
+    except FlatPageDraft.DoesNotExist:
+        page = (
+            accessible_flatpages(site_id=settings.SITE_ID, user=request.user)
+            .filter(draft__pk=draft_id, draft__site_id=settings.SITE_ID)
+            .first()
+        )
+        if page:
+            return redirect("flatpage-edit", pk=page.pk)
+        raise Http404 from None
+    except FlatPage.DoesNotExist:
+        raise Http404 from None
+    except (ValidationError, revisions.Conflict) as exc:
+        if not pk:
+            raise Http404 from exc
+        reason = exc.messages[0] if isinstance(exc, ValidationError) else str(exc)
+        return render(
+            request,
+            "flatpages/unavailable.html",
+            {
+                "page": accessible_flatpages(
+                    site_id=settings.SITE_ID, user=request.user
+                ).get(pk=pk),
+                "reason": reason,
+                "canUseAdmin": drafts.can_publish(request.user, new=False),
+            },
+        )

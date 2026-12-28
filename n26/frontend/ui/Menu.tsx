@@ -234,10 +234,12 @@ const itemClass = (tone: "default" | "danger") =>
 /** A link entry that closes the menu on activation. */
 export function MenuLink({
     href,
+    newTab = false,
     tone = "default",
     children,
 }: {
     href: string;
+    newTab?: boolean;
     tone?: "default" | "danger";
     children: ReactNode;
 }) {
@@ -247,6 +249,8 @@ export function MenuLink({
             role="menuitem"
             tabIndex={-1}
             href={href}
+            target={newTab ? "_blank" : undefined}
+            rel={newTab ? "noopener" : undefined}
             className={itemClass(tone)}
             onClick={close}
         >

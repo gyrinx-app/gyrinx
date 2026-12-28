@@ -6,6 +6,7 @@ every component and a tablet viewport. No production URL is accepted.
 
 import json
 import os
+import re
 import sys
 from collections import Counter
 from datetime import UTC, datetime
@@ -2112,3 +2113,147 @@ def test_catalogue_remembers_desktop_collapse_without_hiding_mobile_navigation(
         expand.click()
         expect(page.locator("#component-filter")).to_be_visible()
         browser.close()
+
+
+@pytest.mark.skipif(not CAPTURE, reason="requires the design browser and stylesheet")
+@pytest.mark.django_db(transaction=True)
+class TestPageDrafts:
+    @pytest.fixture
+    def editor(self, live_server, admin_user, client, settings, site):
+        settings.FLATPAGE_EDITOR_ENABLED = True
+        settings.ADMIN_REQUIRE_MFA = False
+        client.force_login(admin_user)
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page(
+                viewport={"width": 390, "height": 844}, reduced_motion="reduce"
+            )
+            page.route("**/*", lambda route: local_asset(route, live_server.url))
+            cookie = settings.SESSION_COOKIE_NAME
+            page.context.add_cookies(
+                [
+                    {
+                        "url": live_server.url,
+                        "name": cookie,
+                        "value": client.cookies[cookie].value,
+                    }
+                ]
+            )
+            yield page
+            browser.close()
+
+    def test_a_writer_can_resume_a_new_page_and_restore_work_without_changing_the_live_copy(
+        self, editor, live_server
+    ):
+        def click(name):
+            editor.get_by_role("button", name=name, exact=True).click()
+
+        editor.goto(live_server.url + reverse("flatpage-new"))
+        title = editor.get_by_label("Page title", exact=True)
+        title.fill("Outpost guide")
+        editor.locator(".fp-body").click()
+        editor.keyboard.type("Find the trading post.")
+        editor.keyboard.press("Control+s")
+        expect(editor.get_by_text("Draft saved", exact=True)).to_be_visible()
+        expect(editor).to_have_url(re.compile("/drafts/[^/]+/edit/$"))
+        draft_url = editor.url
+        editor.reload()
+        expect(title).to_have_value("Outpost guide")
+        expect(editor.locator(".fp-body")).to_contain_text("Find the trading post.")
+        live = live_server.url + "/outpost-guide/"
+        reader = editor.context.browser.new_page()
+        assert reader.request.get(live).status == 404
+        click("Publish…")
+        editor.get_by_label("Who can read this page?", exact=True).select_option(
+            "public"
+        )
+        click("Publish page")
+        expect(editor).to_have_url(re.compile("/pages/[0-9]+/edit/$"))
+        live_editor = editor.url
+        editor.goto(draft_url)
+        expect(editor).to_have_url(live_editor)
+        assert "Outpost guide" in reader.request.get(live).text()
+
+        title.fill("The market")
+        editor.keyboard.press("Control+s")
+        expect(editor.get_by_text("Draft saved", exact=True)).to_be_visible()
+        assert "The market" not in reader.request.get(live).text()
+        click("Publish…")
+        with editor.expect_navigation():
+            click("Publish changes")
+        assert "The market" in reader.request.get(live).text()
+
+        click("Page actions")
+        editor.get_by_role("menuitem", name="Version history").click()
+        click("Preview version 1")
+        expect(
+            editor.frame_locator(".fp-preview").get_by_text("Outpost guide", exact=True)
+        ).to_be_visible()
+        click("Restore")
+        with editor.expect_navigation():
+            click("Restore draft")
+        expect(title).to_have_value("Outpost guide")
+        assert "The market" in reader.request.get(live).text()
+        assert editor.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    def test_returning_from_preview_keeps_the_writing_position(
+        self, editor, live_server
+    ):
+        editor.goto(live_server.url + reverse("flatpage-new"))
+        editor.get_by_label("Page title", exact=True).fill("Market days")
+        editor.locator(".fp-body").click()
+        editor.keyboard.insert_text("The market opens on Friday. " * 120)
+        scroll = editor.evaluate(
+            "() => { window.scrollTo(0, 950); return window.scrollY; }"
+        )
+        assert scroll > 500
+        editor.get_by_role("button", name="Preview", exact=True).click()
+        expect(editor.locator(".fp-preview")).to_be_visible()
+        assert editor.evaluate("window.scrollY") == 0
+        editor.get_by_role("button", name="Write", exact=True).click()
+        expect(editor.locator(".fp-body")).to_be_visible()
+        assert abs(editor.evaluate("window.scrollY") - scroll) <= 1
+        editor.get_by_role("button", name="Preview", exact=True).click()
+        expect(editor.locator(".fp-preview")).to_be_visible()
+        expect(
+            editor.get_by_role("button", name="Mobile preview", exact=True)
+        ).to_be_hidden()
+        editor.set_viewport_size({"width": 1280, "height": 760})
+        editor.get_by_role("button", name="Mobile preview", exact=True).click()
+        assert editor.locator(".fp-preview").evaluate("node => node.offsetWidth") == 390
+
+    def test_retry_after_publication_loses_its_response(self, editor, live_server):
+        published = []
+
+        def lose_confirmation(route):
+            response = route.fetch()
+            assert response.status == 200
+            published.append(response.json()["edit"])
+            route.abort()
+
+        editor.goto(live_server.url + reverse("flatpage-new"))
+        editor.get_by_label("Page title", exact=True).fill("Market guide")
+        editor.locator(".fp-body").click()
+        editor.keyboard.type("Bring a roster.")
+        editor.get_by_role("button", name="Publish…", exact=True).click()
+        editor.get_by_label("Who can read this page?", exact=True).select_option(
+            "public"
+        )
+        publish = editor.get_by_role("button", name="Publish page", exact=True)
+        editor.route("**/drafts/*/publish/", lose_confirmation, times=1)
+        publish.click()
+        expect(
+            editor.get_by_text("Could not confirm publication.", exact=False)
+        ).to_be_visible()
+        reader = editor.context.browser.new_page()
+        assert (
+            "Bring a roster."
+            in reader.request.get(live_server.url + "/market-guide/").text()
+        )
+        publish.click()
+        expect(editor).to_have_url(live_server.url + published[0])
+        editor.get_by_role("button", name="Page actions").click()
+        editor.get_by_role("menuitem", name="Version history").click()
+        expect(
+            editor.get_by_role("button", name=re.compile(r"Preview version "))
+        ).to_have_count(1)
