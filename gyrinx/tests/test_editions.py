@@ -85,7 +85,6 @@ def test_the_root_stays_put_for_a_classic_reader(client, user):
 
 
 def test_a_reader_with_no_memory_is_sent_to_n26(client, user):
-    """Signup and login land on `/` with no edition cookie."""
     client.force_login(user)
     response = client.get("/")
     assert response.status_code == 302
