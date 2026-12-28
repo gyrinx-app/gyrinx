@@ -32,6 +32,11 @@ into N+1 territory silently in dev and shows up only under load.
 
 - Views are split by domain: `views/fighter/`, `views/campaign/`, `views/list/`, plus
   root-level views.
+- Views call handlers with domain objects. Pass `user`, the list, and the
+  fighter; keep the HTTP request in the view.
+  `npm run lint:ast` (`no-handler-request`) rejects the identifier
+  `request` under `n23/core/handlers`. `request_refund` is a different
+  name. A request stored on another name is outside the check.
 - The owner-or-arbitrator permission pattern (`Q(owner=user) | Q(campaign__owner=user)`) has
   a helper: `get_list_and_fighter()` in [views/fighter/permissions.py](views/fighter/permissions.py).
   Prefer it for new code. Older modules (`state.py`, `xp.py`) still inline the `Q()` and may
