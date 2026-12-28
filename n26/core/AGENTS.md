@@ -118,6 +118,11 @@ Model-specific wiring rules live there.
   `npm run lint:ast` (`no-operation-http`) rejects those names in
   `operations.py`. `render_rows` is a different name. A response stored
   on another name is outside the check.
+  Operations take domain inputs. Views own the HTTP request.
+  `npm run lint:ast` (`no-operation-request`) rejects the identifier
+  `request` in `operations.py`. `request_key` and
+  `current_request_correlation()` are different names. A request stored
+  on another name is outside the check.
   Ruff `TID251` in `n26/core/ruff.toml`
   bans `ModelForm` and the model-form factories under `n26/core`. A form
   outside this package, or one that calls `save()` without those APIs,

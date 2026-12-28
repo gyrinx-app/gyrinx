@@ -1,0 +1,26 @@
+id: no-operation-request
+language: Python
+severity: error
+message: >-
+  Pass domain objects into n26/core/operations.py. Views own the HTTP
+  request and call operations with gang, actor, and the other cleaned
+  values.
+note: >-
+  A name such as request_key is a different identifier.
+  current_request_correlation() is a different name. A request stored
+  on another name is outside this rule. The rule applies only to
+  n26/core/operations.py.
+# Views own HTTP. Operations stay callable from a view, a sandbox verb,
+# or a test without request machinery. request_key is the idempotency
+# key, not the HTTP request. current_request_correlation() reads the
+# ledger correlation id through the request-context seam.
+files:
+  - "**/n26/core/operations.py"
+rule:
+  any:
+    - kind: identifier
+      regex: ^request$
+    - kind: attribute
+      has:
+        field: attribute
+        regex: ^request$
