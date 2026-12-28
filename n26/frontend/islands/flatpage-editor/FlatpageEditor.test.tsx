@@ -650,6 +650,34 @@ it("suggests a nested path and keeps a failed publish editable", async () => {
     history.replaceState(null, "", "/");
 });
 
+it("retries the same publication after a lost response without resaving the proposal", async () => {
+    mockNavigation();
+    post.mockResolvedValueOnce(receipt())
+        .mockRejectedValueOnce(new TypeError("Lost response"))
+        .mockResolvedValueOnce(Response.json({ edit: "/pages/1/edit/" }));
+    render(<FlatpageEditor {...page} creating />);
+    fireEvent.change(screen.getByLabelText("Page title"), {
+        target: { value: "Market guide" },
+    });
+    fireEvent.click(button("Publish…"));
+    fireEvent.change(screen.getByLabelText("Who can read this page?"), {
+        target: { value: "public" },
+    });
+    fireEvent.click(button("Publish page"));
+    await screen.findByText(/Couldn’t confirm publication/);
+    fireEvent.click(button("Publish page"));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
+    expect(post.mock.calls.map(([path]) => path)).toEqual([
+        "/save/",
+        "/publish/",
+        "/publish/",
+    ]);
+    expect(post.mock.calls[1][1].body).toBe(post.mock.calls[2][1].body);
+    await waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith("/pages/1/edit/"),
+    );
+});
+
 it("requires a group and warns when publishing outside the author's groups", async () => {
     post.mockResolvedValueOnce(receipt()).mockResolvedValueOnce(
         Response.json({ error: "Path taken" }, { status: 400 }),

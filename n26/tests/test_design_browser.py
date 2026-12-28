@@ -2171,3 +2171,39 @@ class TestPageDrafts:
         editor.set_viewport_size({"width": 1280, "height": 760})
         editor.get_by_role("button", name="Mobile preview", exact=True).click()
         assert editor.locator(".fp-preview").evaluate("node => node.offsetWidth") == 390
+
+    def test_retry_after_publication_loses_its_response(self, editor, live_server):
+        published = []
+
+        def lose_confirmation(route):
+            response = route.fetch()
+            assert response.status == 200
+            published.append(response.json()["edit"])
+            route.abort()
+
+        editor.goto(live_server.url + reverse("flatpage-new"))
+        editor.get_by_label("Page title", exact=True).fill("Market guide")
+        editor.locator(".fp-body").click()
+        editor.keyboard.type("Bring a roster.")
+        editor.get_by_role("button", name="Publish…", exact=True).click()
+        editor.get_by_label("Who can read this page?", exact=True).select_option(
+            "public"
+        )
+        publish = editor.get_by_role("button", name="Publish page", exact=True)
+        editor.route("**/drafts/*/publish/", lose_confirmation, times=1)
+        publish.click()
+        expect(
+            editor.get_by_text("Couldn’t confirm publication.", exact=False)
+        ).to_be_visible()
+        reader = editor.context.browser.new_page()
+        assert (
+            "Bring a roster."
+            in reader.request.get(live_server.url + "/market-guide/").text()
+        )
+        publish.click()
+        expect(editor).to_have_url(live_server.url + published[0])
+        editor.get_by_role("button", name="Page actions").click()
+        editor.get_by_role("menuitem", name="Version history").click()
+        expect(
+            editor.get_by_role("button", name=re.compile(r"Preview version "))
+        ).to_have_count(1)

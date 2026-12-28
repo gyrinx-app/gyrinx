@@ -188,6 +188,15 @@ function PageDetails({ draft }: Props) {
         selected.some((id) => !groups.some((group) => group.id === id));
     const validSelection = !restricted || (selected.length > 0 && !unavailable);
     const proposal = { path, audience, groups: restricted ? selected : [] };
+    // A successful first publication closes the draft URL. After a lost
+    // response, retry publication itself with the last acknowledged version.
+    const unchanged =
+        saved.proposal?.path === path &&
+        saved.proposal.audience === audience &&
+        saved.proposal.groups.length === proposal.groups.length &&
+        saved.proposal.groups.every(
+            (id, index) => id === proposal.groups[index],
+        );
     return (
         <Dialog
             title={publishing ? "Publish page" : "Page details"}
@@ -197,7 +206,8 @@ function PageDetails({ draft }: Props) {
             onDismiss={() => open()}
             onSubmit={(event) => {
                 event.preventDefault();
-                if (publishing) void finish("publish", proposal);
+                if (publishing)
+                    void finish("publish", unchanged ? undefined : proposal);
                 else void draft.save(proposal);
             }}
             footer={
