@@ -87,7 +87,9 @@ def _saved(draft):
     return {
         "draftVersion": draft.version,
         "savedAt": draft.modified.isoformat(),
-        "savedBy": draft.updated_by.get_username(),
+        "savedBy": draft.updated_by.get_username()
+        if draft.updated_by_id
+        else "Deleted user",
     }
 
 

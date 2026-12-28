@@ -243,3 +243,13 @@ def test_invalid_input_does_not_create_a_draft(admin_client):
         assert post(admin_client, target, "save", data).status_code == 400
     assert admin_client.post(url(target, "save"), payload).status_code == 400
     assert not FlatPageDraft.objects.exists()
+
+
+def test_unchanged_draft_can_be_saved_after_its_last_writer_left(
+    page, writer, user, admin_client
+):
+    post(writer, page, "save", seen(page, 0) | BODY)
+    user.delete()
+    result = post(admin_client, page, "save", seen(page, 1) | BODY)
+    assert result.json()["savedBy"] == "Deleted user"
+    assert result.json()["draftVersion"] == 1
