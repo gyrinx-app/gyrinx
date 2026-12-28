@@ -20,6 +20,7 @@ from gyrinx.editions import (
     COOKIE_MAX_AGE,
     COOKIE_NAME,
     N23,
+    N26,
     PARAM,
     chosen_edition,
     edition_for_path,
@@ -288,7 +289,8 @@ class EditionMiddleware:
         remembered = remembered_edition(request) if signed_in else None
 
         request.path_edition = path_edition
-        request.edition = chosen or path_edition or remembered or N23
+        fallback = N26 if signed_in else N23
+        request.edition = chosen or path_edition or remembered or fallback
 
         # Remove the override so shared links do not change another user's preference.
         if chosen is not None and request.method in ("GET", "HEAD"):

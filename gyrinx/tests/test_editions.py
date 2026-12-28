@@ -154,7 +154,7 @@ def test_a_visitor_is_neither_remembered_nor_redirected(client):
 
 @pytest.mark.parametrize(
     ("cookie", "edition", "classic_override"),
-    [("n26", "n26", True), (None, "n23", False)],
+    [("n26", "n26", True), (None, "n26", True), ("n23", "n23", False)],
 )
 def test_a_shared_page_follows_the_remembered_edition(
     client, user, cookie, edition, classic_override
@@ -171,6 +171,8 @@ def test_a_shared_page_follows_the_remembered_edition(
     assert response.context["request"].edition == edition
     assert 'aria-label="Edition"' in body
     assert ('href="/?edition=n23"' in body) is classic_override
+    if edition == "n26":
+        assert 'href="/n26/"' in body
 
 
 TELEPORT = '<template x-teleport="body">'

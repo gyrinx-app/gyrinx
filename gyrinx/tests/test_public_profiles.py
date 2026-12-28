@@ -89,6 +89,12 @@ def test_anonymous_and_invalid_tab_requests_use_the_default_edition(client, user
     assert response.context["profile"]["listing"]["state"]["tab"] == "n23"
 
 
+def test_a_signed_in_profile_with_no_memory_defaults_to_n26(client, user):
+    client.force_login(user)
+    response = client.get(reverse("user-profile", args=[user.username]))
+    assert response.context["profile"]["listing"]["state"]["tab"] == "n26"
+
+
 @pytest.mark.parametrize("viewer", ["anonymous", "owner", "stranger"])
 def test_n23_visibility_covers_gangs_campaigns_packs_and_archives(
     client, user, make_user, make_list, make_campaign, viewer
@@ -160,16 +166,17 @@ def test_a_public_gang_does_not_disclose_its_private_campaign_to_unrelated_reade
     )
     reader = make_user(reader_role, "password")
     client.force_login(reader)
-    assert campaign.name not in client.get(url).content.decode()
+    n23_profile = url + "?tab=n23"
+    assert campaign.name not in client.get(n23_profile).content.decode()
     if reader_role == "participant":
         campaign.lists.add(make_list("Participant gang", owner=reader))
     else:
         campaign.admins.add(reader)
-    visible = client.get(url).content.decode()
+    visible = client.get(n23_profile).content.decode()
     assert campaign.name in visible
     assert reverse("core:campaign", args=[campaign.pk]) in visible
     client.force_login(user)
-    assert campaign.name in client.get(url).content.decode()
+    assert campaign.name in client.get(n23_profile).content.decode()
 
 
 @pytest.mark.parametrize(
