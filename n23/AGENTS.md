@@ -57,6 +57,8 @@ same rule is stated in [`n26/AGENTS.md`](../n26/AGENTS.md).
   relation, follow the prefetch rule in [`core/AGENTS.md`](core/AGENTS.md).
 - Use the existing fixtures in the root `conftest.py`; N23 tests are module-level
   pytest functions marked with `@pytest.mark.django_db`.
+  `python scripts/rule_checks.py no-testcase` rejects a collected Django
+  `TestCase` subclass.
 - Use the design-system and microcopy skills before editing rendered UI or
   user-facing strings.
 - Detailed cost-system references live in

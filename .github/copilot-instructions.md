@@ -88,6 +88,8 @@ history); content models inherit `Content`. `no-full-clean-in-save` rejects
 `save()` calls is outside the check. Tests are module-level pytest functions with `@pytest.mark.django_db` —
 no `TestCase` — and should use the fixtures in `gyrinx/conftest.py` rather than
 building users, houses, fighters or lists inline.
+`no-testcase` rejects a collected Django `TestCase` subclass. N26 narrative
+heading classes stay allowed. A class nested in a function is not collected.
 
 **Python 3.14.** `except ValueError, TypeError:` without parentheses is valid
 PEP 758. `ruff format` (target `py314`) emits that form. Do not flag it as

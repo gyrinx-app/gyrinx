@@ -52,6 +52,8 @@ Use the canonical fixtures in [conftest.py](../../conftest.py) — `user`, `make
 `campaign`, `list_with_campaign`. Read the conftest before writing fixture setup inline.
 
 Tests are module-level pytest functions with `@pytest.mark.django_db`; no `TestCase`.
+`python scripts/rule_checks.py no-testcase` rejects a collected Django
+`TestCase` subclass. A class nested in a function is not collected.
 
 ## Templates and static
 
