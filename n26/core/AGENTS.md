@@ -114,6 +114,14 @@ Model-specific wiring rules live there.
   outside this package, or one that calls `save()` without those APIs,
   still has to go through `operation(...)`.
 - Compute display logic in the view, not the template.
+- `n26/core/views/changelog.py` imports `ChangelogEntry` and
+  `ChangelogEntryTag` inside functions. `lint-imports` allows that
+  `gyrinx.site.models` edge and cannot see whether the import is
+  deferred. `npm run lint:ast` (`no-changelog-module-site-models`)
+  rejects a module-level `gyrinx` import in that file. Importing those
+  models inside a function stays allowed. A dynamic `import_module`
+  call is outside the check. The same rule is stated in
+  [`../AGENTS.md`](../AGENTS.md).
 - New interaction state belongs in React islands, not Alpine. Load
   `.agents/skills/n26-react/SKILL.md`. A root can own a complete workflow body.
   HTML and JSON adapters must share access, validation and command behaviour;

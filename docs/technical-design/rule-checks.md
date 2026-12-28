@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 33 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 34 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -160,6 +160,13 @@ imports stay with Reactor.
   allowed. The rule ignores test modules. A dynamic `import_module`
   call is outside the pattern. Stated in `n26/AGENTS.md` and
   `n26/library/AGENTS.md`.
+- Module-level imports of `gyrinx` in `n26/core/views/changelog.py`.
+  `no-changelog-module-site-models`. The queryset helpers import
+  `ChangelogEntry` and `ChangelogEntryTag` inside functions.
+  `lint-imports` allows that `gyrinx.site.models` edge and cannot see
+  whether the import is deferred. Importing those models inside a
+  function is allowed. A dynamic `import_module` call is outside the
+  pattern. Stated in `n26/AGENTS.md` and `n26/core/AGENTS.md`.
 
 ### Template and markup patterns
 
@@ -513,7 +520,11 @@ are the named exceptions. `no-library-module-select-browse` matches a
 module-level import of `n26.core.select` or `n26.core.browse` under
 `n26/library`. Importing those modules inside a function stays allowed.
 The rule ignores test modules. A dynamic `import_module` call is
-outside that pattern. Ruff `TID251` still fails a local
+outside that pattern. `no-changelog-module-site-models` matches a
+module-level import of `gyrinx` in `n26/core/views/changelog.py`.
+Importing `ChangelogEntry` or `ChangelogEntryTag` inside a function
+stays allowed. A dynamic `import_module` call is outside that pattern.
+Ruff `TID251` still fails a local
 `ModelForm` alias, because the import or the `forms.ModelForm` assignment
 is itself a banned reference. The queryset gap is the one this rule
 leaves, and it is not worth a custom walker.
@@ -658,6 +669,7 @@ Root `AGENTS.md` links this file beside `docs/developing-gyrinx/testing.md`:
 `inline-colour` stay there and in `docs/DESIGN-SYSTEM.md`.
 `pack-archive` stays in `n23/AGENTS.md`.
 `no-library-module-select-browse` stays in `n26/library/AGENTS.md`.
+`no-changelog-module-site-models` stays in `n26/core/AGENTS.md`.
 The original wording stays in `n26/AGENTS.md`.
 
 ## Migration
@@ -1136,6 +1148,17 @@ scripts it deletes. Do not combine them.
     a function stays allowed. The rule ignores test modules. A dynamic
     `import_module` call is outside the pattern. `npm run lint:ast`
     proves `scripts/rule_checks/examples/no-library-module-select-browse/`.
+34. **Changelog queryset helper imports.** Done.
+    `no-changelog-module-site-models` matches a module-level import of
+    `gyrinx` in `n26/core/views/changelog.py`, including
+    `from gyrinx.site.models import ChangelogEntry` and
+    `import gyrinx.site.models`. The queryset helpers import those
+    models inside functions. `lint-imports` allows the
+    `n26.core.views.changelog -> gyrinx.site.models` edge and cannot
+    see whether the import is deferred. Importing those models inside
+    a function stays allowed. A dynamic `import_module` call is
+    outside the pattern. `npm run lint:ast` proves
+    `scripts/rule_checks/examples/no-changelog-module-site-models/`.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.

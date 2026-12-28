@@ -1,0 +1,31 @@
+id: no-changelog-module-site-models
+language: Python
+severity: error
+message: >-
+  Import gyrinx.site.models inside a function in
+  n26/core/views/changelog.py. lint-imports allows that edge because the
+  queryset helpers defer it; a module-level import loads the platform
+  models when the view module is imported.
+note: >-
+  Importing those models inside a function is allowed. A dynamic
+  import_module call is outside this rule.
+# lint-imports cannot see whether the ignore_imports edge sits inside a
+# function. The rule applies only to the changelog view module.
+files:
+  - "**/n26/core/views/changelog.py"
+rule:
+  all:
+    - not:
+        inside:
+          kind: function_definition
+          stopBy: end
+    - any:
+        - kind: import_from_statement
+          has:
+            field: module_name
+            regex: ^gyrinx(\.|$)
+        - kind: import_statement
+          has:
+            stopBy: end
+            kind: dotted_name
+            regex: ^gyrinx(\.|$)
