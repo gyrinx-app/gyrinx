@@ -100,7 +100,7 @@ def settle_dismissed(gang, *holders, hide_only=()):
         hide_dismissed(keys, holder)
 
 
-def link_slots(gang, *holders, back="", dismiss_back=None):
+def link_slots(gang, *holders, back="", dismiss_back=None, back_by_slot=None):
     """Link all addressable questions to their picker and permitted dismissal actions.
 
     Use the supplied source-page back destination rather than an operation request
@@ -110,8 +110,7 @@ def link_slots(gang, *holders, back="", dismiss_back=None):
     from n26.core.owned import with_query
     from n26.core.status import Status
 
-    if dismiss_back is None:
-        dismiss_back = back
+    back_by_slot = back_by_slot or {}
     for holder in holders:
         # Dead models retain picker links but receive no dismissal or restoration controls.
         dead = getattr(holder, "status", None) == Status.DEAD
@@ -122,13 +121,14 @@ def link_slots(gang, *holders, back="", dismiss_back=None):
                 # Zero-capacity choices remain plain facts; resolved choices keep links for editing.
                 continue
             line.href = reverse("n26-choose", args=[gang.pk, line.key])
-            if back:
-                line.href = with_query(line.href, **{"return": back})
+            picker_back = back_by_slot.get(line.key, back)
+            if picker_back:
+                line.href = with_query(line.href, **{"return": picker_back})
             if dead:
                 continue
             # Add dismissal controls only to eligible unresolved, non-full owner questions.
             # Dismissed questions offer restoration instead.
-            line.back = dismiss_back
+            line.back = picker_back if dismiss_back is None else dismiss_back
             if not line.allow_dismissal:
                 continue
             if line.dismissed:

@@ -74,6 +74,8 @@ def test_native_dismissal_returns_to_the_selected_card(client, owner, gang, choi
     form = page.select_one(f'form[action^="{dismiss_url(gang, choice)}"]')
     back = form.select_one('input[name="back"]')["value"]
     assert back == (at if choice.miniature else at + "#info")
+    picker = page.select_one(f'a[href^="{choice.line.href}"]')
+    assert client.get(picker["href"]).context["back"] == back
     response = client.post(form["action"], {"back": back})
     assert response.url == back
 

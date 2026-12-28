@@ -428,16 +428,12 @@ def gang_sheet(request, pk, *, read=False):
                     else "Spend hire-time TP"
                 )
                 model.action_names += (label,)
-        link_slots(
-            gang,
-            sheet,
-            *sheet.models,
-            back=at,
-            dismiss_back=at,
-        )
-        # Native choice forms reload the sheet, so their return URL selects the card.
-        for choice in sheet.choices:
-            choice.back = f"{at}#info"
+        back_by_slot = {choice.key: f"{at}#info" for choice in sheet.choices}
+        if sheet.campaign:
+            back_by_slot.update(
+                {choice.key: f"{at}#campaign" for choice in sheet.campaign.choices}
+            )
+        link_slots(gang, sheet, *sheet.models, back=at, back_by_slot=back_by_slot)
         link_skills(*sheet.models)
         host = EquipHost.stash(gang, card, at=at)
         link_stash_actions(
@@ -446,7 +442,6 @@ def gang_sheet(request, pk, *, read=False):
         if sheet.campaign:
             link_counters(sheet.campaign, back=at, adjust=True)
             for choice in sheet.campaign.choices:
-                choice.back = f"{at}#campaign"
                 if choice.href and not choice.holding_name:
                     choice.href = with_query(choice.href, dialog="campaign")
     # Give departure confirmation priority so only one modal opens.

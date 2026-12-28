@@ -131,7 +131,6 @@ function Sections({
         const node = bar.current;
         if (!node || typeof ResizeObserver === "undefined") return;
         const page = node.closest<HTMLElement>(".n26-section-page");
-        // The sheet's container query decides when the sidebar fits.
         const measure = () => {
             setWide(getComputedStyle(node).display === "none");
             page?.style.setProperty(
@@ -151,8 +150,6 @@ function Sections({
     function switchSection(id: string) {
         if (id === selected.id) return;
         select(id);
-        // A short card can leave the footer in view after a long roster.
-        // Leave the header in place when the strip hasn't stuck yet.
         const strip = bar.current;
         const layout = strip?.parentElement?.querySelector(".n26-sheet-layout");
         if (
@@ -196,7 +193,8 @@ function Sections({
             label="Gang sections"
             variant="sections"
             tabs={tabs}
-            value={wide ? null : selected.id}
+            value={selected.id}
+            showAllPanels={wide}
             onChange={switchSection}
             wrapStrip={(strip) => (
                 <div className="n26-sheet-tabs" ref={bar}>

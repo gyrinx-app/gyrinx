@@ -18,7 +18,8 @@ function ExampleTabs({ wide = false }: { wide?: boolean }) {
                 { id: "second", label: "Second", content: "Second panel" },
                 { id: "third", label: "Third", content: "Third panel" },
             ]}
-            value={wide ? null : selected}
+            value={selected}
+            showAllPanels={wide}
             onChange={setSelected}
         />
     );

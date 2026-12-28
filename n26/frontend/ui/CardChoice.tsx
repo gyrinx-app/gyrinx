@@ -38,7 +38,6 @@ export type CardControls = {
 };
 export const CardControlsContext = createContext<CardControls | null>(null);
 
-/** The same control can submit a settings form or update an individual card. */
 export function ChoiceVisibilityButton({
     label,
     action,
@@ -76,17 +75,14 @@ export function ChoiceVisibilityButton({
 export type CardChoiceProps = {
     choice?: CardChoiceControl;
     value?: string | null;
-    /** Supply the card's own prompt for actions such as Add or Choose tier. */
     prompt?: string;
     dismissed?: boolean;
-    /** For a value edited with a separate pencil, supply its accessible name. */
     editLabel?: string;
     onClick?: MouseEventHandler<HTMLAnchorElement>;
     busy?: boolean;
     size?: "xs" | "md" | "lg";
 };
 
-/** A choice on a card. Only a choice with a picker URL can be edited. */
 export function CardChoice({
     choice,
     value,

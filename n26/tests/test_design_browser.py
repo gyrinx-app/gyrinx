@@ -1470,7 +1470,6 @@ def test_roster_precedes_management_and_keeps_models_comparable(
                 ratio=1
             )
 
-        # Back from the top of the sheet must keep the gang header in view.
         page.evaluate("scrollTo(0, 0)")
         state.click()
         roster.click()
@@ -1480,7 +1479,6 @@ def test_roster_precedes_management_and_keeps_models_comparable(
         page.go_forward()
         expect(roster).to_have_attribute("aria-selected", "true")
 
-        # Switching from the middle of a long roster reveals the new card's heading.
         page.set_viewport_size({"width": 375, "height": 480})
         page.evaluate("scrollTo(0, 750)")
         expect(actions).to_be_in_viewport(ratio=1)
@@ -1550,7 +1548,6 @@ def test_roster_precedes_management_and_keeps_models_comparable(
         page.locator("#roster-stash").evaluate("el => el.style.minHeight = '1200px'")
         assert models.nth(2).bounding_box() == row
 
-        # Before the island loads, the native controls reveal the same cards.
         fallback = browser.new_page(
             viewport={"width": 375, "height": 812}, java_script_enabled=False
         )

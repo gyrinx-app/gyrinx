@@ -190,7 +190,6 @@ async function readRoster(initial: Sheet, signal: AbortSignal) {
 
 function closeUrl(section?: string) {
     const url = new URL(location.href);
-    // A direct link to a confirmation can arrive without the section fragment.
     if (!url.hash && section && section !== "roster") url.hash = section;
     for (const key of [
         "status",
@@ -217,14 +216,18 @@ function actionAt(url: URL) {
     return null;
 }
 
-// Tab names differ from the card IDs so Back won't scroll to an anchor.
-// Existing links to cards and their dialogs still open the right section.
-function sectionAt(url: URL, sheet: Sheet) {
+function tabFromSheetUrl(url: URL, sheet: Sheet) {
     if (stashTarget(url)) return "stash";
     const action = actionAt(url);
     if (action === "clean" || action === "founding") return "actions";
     if (detailTarget(sheet, url)) return "campaign";
-    switch (url.hash) {
+    return tabFromCardAnchor(url.hash) ?? (url.hash.slice(1) || "roster");
+}
+
+type SheetTab = "roster" | "info" | "stash" | "actions" | "campaign";
+
+function tabFromCardAnchor(anchor: string): SheetTab | null {
+    switch (anchor) {
         case "#post-cycle":
         case "#n26-campaign-state":
             return "campaign";
@@ -235,14 +238,14 @@ function sectionAt(url: URL, sheet: Sheet) {
         case "#gang-details":
             return "info";
         default:
-            return url.hash.slice(1) || "roster";
+            return null;
     }
 }
 
 export function useSheet(initial: Sheet, onReload?: () => void) {
     const [sheet, setSheet] = useState(initial);
     const [section, setSection] = useState(() =>
-        sectionAt(new URL(location.href), initial),
+        tabFromSheetUrl(new URL(location.href), initial),
     );
     const recoveryKey = `n26:gang-sheet:${initial.viewer}:${initial.gangId}`;
     const [panel, setPanel] = useState<Panel | null>(() => {
@@ -572,7 +575,7 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
                 return;
             }
             const url = new URL(location.href);
-            setSection(sectionAt(url, sheet));
+            setSection(tabFromSheetUrl(url, sheet));
             if (
                 url.searchParams.has("status") ||
                 url.searchParams.has("ransom") ||

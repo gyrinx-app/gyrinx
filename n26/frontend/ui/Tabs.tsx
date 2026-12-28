@@ -23,6 +23,7 @@ export function Tabs({
     label,
     tabs,
     value,
+    showAllPanels = false,
     onChange,
     size = "md",
     variant = "default",
@@ -34,8 +35,8 @@ export function Tabs({
 }: {
     label: string;
     tabs: readonly PanelTab[];
-    /** Use null to display all the panels together without a tab strip. */
-    value: string | null;
+    value: string;
+    showAllPanels?: boolean;
     onChange: (value: string) => void;
     size?: keyof (typeof recipe.variants)["default"]["button"];
     variant?: keyof typeof recipe.variants | "catalogue" | "inset" | "sections";
@@ -43,7 +44,6 @@ export function Tabs({
     actions?: ReactNode;
     fill?: boolean;
     wrapStrip?: (strip: ReactNode) => ReactNode;
-    /** Keep the same panel layout across breakpoints to retain local state. */
     wrapPanels?: (panels: ReactNode[]) => ReactNode;
     mobile?: {
         visibleLimit: number;
@@ -62,16 +62,13 @@ export function Tabs({
     const id = useId();
     const buttons = useRef<Array<HTMLButtonElement | null>>([]);
     useLayoutEffect(() => {
-        // Arrow keys and browser history can both move the selection.
-        // Follow it only while focus is in this tab strip.
         const strip = buttons.current;
         if (strip.some((button) => button === document.activeElement))
             strip.find((button) => button?.tabIndex === 0)?.focus();
     }, [value]);
-    const selected =
-        value === null
-            ? null
-            : (tabs.find((tab) => tab.id === value) ?? tabs[0]);
+    const selected = showAllPanels
+        ? null
+        : (tabs.find((tab) => tab.id === value) ?? tabs[0]);
     const overflow = mobile && tabs.length > mobile.visibleLimit;
     const buttonStyle = counted
         ? catalogue.tab

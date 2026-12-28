@@ -272,8 +272,6 @@ class TestTheLedgerIsUnaffected:
 
 
 class TestTheSquareOnTheGangPage:
-    """The Actions card shows open activities and the controls to manage them."""
-
     @pytest.fixture(autouse=True)
     def signed_in(self, client, tester):
         client.force_login(tester)

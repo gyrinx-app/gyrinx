@@ -373,7 +373,9 @@ def test_campaign_state_has_its_own_management_card_and_every_label_has_a_pencil
     state, pencil = label_control(client, gang)
     assert state.find("h2").get_text(" ", strip=True) == "Campaign · Dust Falls"
     management = state.find_parent("aside", class_="n26-sheet-management")
-    assert state.parent == management
+    assert state.parent == management.find(
+        "div", attrs={"data-section": "campaign"}, recursive=False
+    )
     assert management.find_previous_sibling("section", id="roster")
     assert management.find(id="roster-stash")
     assert not state.find(id="n26-activities")
@@ -420,7 +422,7 @@ def test_campaign_label_dialog_saves_and_redraws_all_affected_gang_facts(
     )
     response = client.post(url, {**props["values"], "thing": choice})
     assert response.status_code == 302
-    assert response.url == reverse("n26-gang", args=[gang.pk])
+    assert response.url == reverse("n26-gang", args=[gang.pk]) + "#campaign"
     refreshed = client.get(response.url)
     soup = BeautifulSoup(refreshed.content, "html.parser")
     assert soup.find("html")

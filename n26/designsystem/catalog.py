@@ -1158,7 +1158,7 @@ def _by_slug() -> dict[str, Component]:
                     "Use the inset variant for short panels within a card. Pass "
                     "links and menus as actions to keep them beside the tabs and "
                     "outside the panel selection and arrow-key order. Use sections "
-                    "for up to five short page tabs. Set value to null to show all "
+                    "for up to five short page tabs. Set showAllPanels to show all "
                     "panels without the strip when there is space for columns."
                 ),
                 summary=(

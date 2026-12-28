@@ -1463,7 +1463,7 @@ it("edits a campaign label in its panel and keeps the selected fighter tab", asy
     const page = {
         title: "Allegiance",
         gangName: name,
-        back: here,
+        back: here + "#campaign",
         requestKey: "abc",
         csrfToken: "new",
         revision: "label",

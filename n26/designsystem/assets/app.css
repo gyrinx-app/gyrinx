@@ -1654,8 +1654,6 @@ dialog:modal {
     min-width: 0;
 }
 
-/* Before React mounts, a short section fragment or a target inside the
-   card selects it. Unrecognised fragments leave the roster visible. */
 @container sheet (width < 68rem) {
     nav.n26-sheet-tabs ~ .n26-sheet-layout {
         &:has(> aside :target) > .n26-roster-grid,
@@ -1876,7 +1874,6 @@ dialog:modal {
     }
 }
 
-/* Two 23rem cards, the management column and both gutters fit together. */
 @container sheet (width >= 68rem) {
     .n26-sheet-tabs {
         @apply hidden;
