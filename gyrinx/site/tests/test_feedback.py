@@ -39,6 +39,7 @@ def test_login_required(client):
 
 def test_footer_excludes_query_string(client, user):
     client.force_login(user)
+    client.cookies["edition"] = "n23"
     for path in ("/", "/n26/"):
         response = client.get(path + "?private=secret")
         assert response.status_code == 200

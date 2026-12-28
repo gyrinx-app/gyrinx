@@ -230,19 +230,21 @@ def test_categories_have_counts_and_only_seven_entries_are_rendered(
     assert len(listing["rows"]) == 7
     assert "Campaign 00" not in first.content.decode()
     assert [c["count"] for c in listing["groups"][0]["items"]] == [0, 20, 20, 0]
-    last = client.get(url, {"category": "lists", "page": 9999}).context["profile"][
-        "listing"
-    ]
+    last = client.get(url, {"tab": "n23", "category": "lists", "page": 9999}).context[
+        "profile"
+    ]["listing"]
     assert len(last["rows"]) == 6
     assert last["pages"]["label"] == "Page 3 of 3"
     assert (
-        client.get(url, {"category": "campaigns"}).context["profile"]["listing"][
-            "rows"
-        ][0]["name"]
+        client.get(url, {"tab": "n23", "category": "campaigns"}).context["profile"][
+            "listing"
+        ]["rows"][0]["name"]
         == "Campaign 00"
     )
     search = client.get(
-        url, {"category": "lists", "q": "pUbLic 19"}, HTTP_ACCEPT="application/json"
+        url,
+        {"tab": "n23", "category": "lists", "q": "pUbLic 19"},
+        HTTP_ACCEPT="application/json",
     ).json()
     assert search["matches"] == 1 and search["rows"][0]["name"] == "Public 19"
     assert search["total"] == 20
