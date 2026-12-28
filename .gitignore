@@ -14,6 +14,9 @@ venv/
 *.egg-info/
 *.sqlite3
 css/
+# generated-css self-test fixtures live under a css/ directory.
+!scripts/rule_checks/examples/generated-css/**/
+!scripts/rule_checks/examples/generated-css/**/css/**
 n23/core/static/core/css/styles.css
 n23/core/static/core/css/styles.css.map
 n26/designsystem/static/designsystem/app.css

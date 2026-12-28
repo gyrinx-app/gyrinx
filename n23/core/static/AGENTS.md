@@ -14,9 +14,11 @@ maps to tokens defined here.
 - Spec: [docs/DESIGN-SYSTEM.md](../../../docs/DESIGN-SYSTEM.md)
 
 **Don't commit generated CSS.** It is built from SCSS by `npm run css` (one-shot) or
-`npm run watch` (rebuild on change), and the build outputs (e.g. `core/css/styles.css`,
-`core/css/styles.css.map`) are listed in `.gitignore`. Committing CSS bypasses the build
-and causes drift between source and what's served.
+`npm run watch` (rebuild on change). Committing CSS bypasses the build and causes
+drift between source and what's served.
+`python scripts/rule_checks.py generated-css` fails a tracked `*.css` or
+`*.css.map` under `n23/core/static/core/css/`. A local build still writes those
+files; the check reads the git index.
 
 ## JavaScript
 
