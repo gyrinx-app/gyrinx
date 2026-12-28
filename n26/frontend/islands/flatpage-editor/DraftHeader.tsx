@@ -1,19 +1,31 @@
+import { useState } from "react";
 import {
+    ActionMenuIcon,
     Alert,
     Button,
     ButtonLink,
     Icon,
+    InlineGroup,
+    Stack,
     MenuAction,
     MenuButton,
     MenuLink,
     MenuSeparator,
     QuickSwitcher,
     StatusText,
+    Textarea,
 } from "../../ui";
+import { recoveryText } from "./draftRecovery";
 import type { PageDraft } from "./usePageDraft";
 
 function SaveStatus({ draft }: { draft: PageDraft }) {
     const { active, dirty, saved, props, save, pending, conflict } = draft;
+    if (draft.saving || (draft.interrupted && !conflict))
+        return (
+            <StatusText as="span">
+                {draft.saving ? "Saving…" : "Unsaved"}
+            </StatusText>
+        );
     if (dirty && !conflict)
         return (
             <Button
@@ -69,7 +81,6 @@ export function DraftHeader({ draft }: { draft: PageDraft }) {
         props,
         preview,
         source,
-        pending,
         active,
         dirty,
         view,
@@ -77,6 +88,7 @@ export function DraftHeader({ draft }: { draft: PageDraft }) {
         open,
         conflict,
     } = draft;
+    const pending = draft.pending || draft.saving || !!draft.interrupted;
     const { pages = [], endpoints, creating, canPublish, discarded } = props;
     const access = pages.find((row) => row.href === endpoints.edit)?.access;
     const hasHistory = !creating || draft.saved.draftVersion > 0;
@@ -190,7 +202,7 @@ export function DraftHeader({ draft }: { draft: PageDraft }) {
                     title="Page actions"
                     size="sm"
                     variant="ghost"
-                    trigger={<Icon name="ellipsis" />}
+                    trigger={<ActionMenuIcon />}
                     disabled={pending || !!dialog}
                 >
                     {!creating && (
@@ -259,7 +271,130 @@ export function DraftHeader({ draft }: { draft: PageDraft }) {
     );
 }
 
+function InterruptedSave({ draft }: { draft: PageDraft }) {
+    const [confirm, ask] = useState(false);
+    const [reviewing, review] = useState(draft.reopened);
+    const { pending, interrupted, retained, needsSession, error, conflict } =
+        draft;
+    if (!interrupted) return null;
+    const showText = reviewing || conflict;
+    const published = draft.recoverySource === "published";
+    const earlierTab = draft.recoverySource === "back";
+    return (
+        <Alert tone="warning" dismissible={false} title="Save interrupted">
+            <Stack spacing="compact">
+                <p>
+                    {error && (conflict || needsSession) && error + " "}
+                    {published
+                        ? "This page was published while you were editing. Copy any changes you need from the earlier draft."
+                        : earlierTab
+                          ? "This tab has a later recovery copy. Copy any text you need before returning to your earlier edits."
+                          : conflict
+                            ? "Copy any edits you want to keep before continuing."
+                            : "Keep this tab open. Retry the save to continue editing. This will not publish the page."}
+                    {!retained &&
+                        " Your browser could not store a recovery copy."}
+                </p>
+                {draft.reopened && !conflict && (
+                    <p>
+                        The editor below shows the server copy. Review the text
+                        from this tab before retrying.
+                    </p>
+                )}
+                {showText && (
+                    <Textarea
+                        readOnly
+                        rows={6}
+                        aria-label="Unsaved text"
+                        value={recoveryText(interrupted, draft.props.groups)}
+                        onFocus={(event) => event.currentTarget.select()}
+                    />
+                )}
+                {confirm ? (
+                    <>
+                        <p>
+                            Remove the recovery copy from this tab? Saved drafts
+                            will not change.
+                        </p>
+                        <Button size="sm" onClick={() => ask(false)}>
+                            Cancel
+                        </Button>{" "}
+                        <Button
+                            size="sm"
+                            variant="danger"
+                            onClick={draft.abandonRetry}
+                        >
+                            Remove recovery copy
+                        </Button>
+                    </>
+                ) : (
+                    <InlineGroup variant="stretch">
+                        {!conflict && (
+                            <Button
+                                size="sm"
+                                variant="primary"
+                                disabled={pending}
+                                busy={pending}
+                                onClick={() => void draft.retrySave()}
+                            >
+                                Retry save
+                            </Button>
+                        )}
+                        {!conflict && (
+                            <Button
+                                size="sm"
+                                onClick={() => review(!reviewing)}
+                                aria-expanded={reviewing}
+                            >
+                                {reviewing ? "Hide text" : "Review text"}
+                            </Button>
+                        )}
+                        {retained &&
+                            (needsSession || reviewing) &&
+                            !conflict && (
+                                <Button
+                                    size="sm"
+                                    disabled={pending}
+                                    onClick={draft.refreshSession}
+                                >
+                                    {needsSession
+                                        ? "Reload to sign in"
+                                        : "Reload"}
+                                </Button>
+                            )}
+                        {showText && (
+                            <>
+                                <ButtonLink
+                                    href={draft.latestUrl}
+                                    target="_blank"
+                                    rel="noopener"
+                                    size="sm"
+                                >
+                                    {draft.latestUrl ===
+                                    draft.props.endpoints.list
+                                        ? "Open Pages"
+                                        : "Open latest copy"}{" "}
+                                    <Icon name="external-link" />
+                                </ButtonLink>
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    disabled={pending}
+                                    onClick={() => ask(true)}
+                                >
+                                    Remove local copy…
+                                </Button>
+                            </>
+                        )}
+                    </InlineGroup>
+                )}
+            </Stack>
+        </Alert>
+    );
+}
+
 export function DraftNotice({ draft }: { draft: PageDraft }) {
+    if (draft.interrupted) return <InterruptedSave draft={draft} />;
     const { props, error, fail, conflict, open, dialog, pending } = draft;
     if (error && !dialog)
         return (
@@ -267,11 +402,7 @@ export function DraftNotice({ draft }: { draft: PageDraft }) {
                 {error}{" "}
                 {conflict ? (
                     <ButtonLink
-                        href={
-                            draft.saved.draftVersion || !props.creating
-                                ? props.endpoints.edit
-                                : props.endpoints.list
-                        }
+                        href={draft.latestUrl}
                         target="_blank"
                         rel="noopener"
                         size="sm"

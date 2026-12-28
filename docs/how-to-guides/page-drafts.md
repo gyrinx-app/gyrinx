@@ -7,8 +7,10 @@ navigation and search results until someone publishes it.
 ## Save work for later
 
 1. Enter a title or start writing. Type `/` in the editor to insert a block.
-2. Choose **Save draft** or press **Ctrl+S** on Windows and Linux or **⌘S**
-   on a Mac. You can save with an empty title or body.
+2. Keep writing while **Saving…** appears. The editor saves after a two-second
+   pause or after 30 seconds of continuous writing. You can save an empty
+   title or body. To save immediately, choose **Save draft** or press
+   **Ctrl+S** on Windows and Linux or **⌘S** on a Mac.
 3. Wait for **Draft saved**. For a new page, the editor address now includes
    a draft ID. Copy that address to share your work with a publisher.
 4. To propose a path and audience for a new page, open **Page actions**
@@ -53,6 +55,34 @@ If someone else changes the draft, follow **Open latest copy**. Keep the
 original tab open while you compare and copy any work you want to retain.
 When a live page changes outside this editor, a publisher must review
 the new live page and its audience before keeping the draft.
+
+## If a save is interrupted
+
+Keep the tab open. If a block form is open, finish your changes and choose
+**Apply** so the editor can recover those fields too. When you reconnect,
+choose **Retry save**. The editor checks the original save before sending
+anything you typed while waiting.
+Retrying a draft save never publishes it. If you need to sign in again,
+choose **Reload to sign in** when offered and use the same account.
+
+Choose **Review text** to see and copy your writing. If someone else saved
+first, **Open latest copy** opens their version separately so you can
+compare. If the page was published while you were writing, the new page
+editor shows any recovered draft text separately. Copy the changes you
+want to keep. The editor will not apply them to the published page.
+
+If **Back** brings up an earlier edit, you may also see a later recovery
+copy from this tab. Finish comparing the two before you choose **Remove
+local copy…**. This removes only the recovery copy after you confirm. It
+leaves the shared draft alone.
+
+The tab can keep an interrupted save through a reload for up to 24 hours
+when browser storage is available. Closing the tab can lose that copy.
+Wait for **Draft saved** before closing it or switching devices.
+
+If a publication confirmation goes missing, check **Pages** and the live
+address. Retrying the same publication with the same settings will not create
+a second page.
 
 ## Recover work
 

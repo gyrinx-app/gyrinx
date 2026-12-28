@@ -425,7 +425,9 @@ def test_new_page_preview_publish_and_reopen(page, admin_client, site):
     assert [row["number"] for row in load(created).history] == [1]
     assert post("publish", reviewed).json() == saved.json()
     assert admin_client.get(endpoints["edit"]).url == url(created)
-    assert admin_client.get(url(created)).status_code == 200
+    first_live_editor = admin_client.get(url(created)).context["editor"]
+    assert first_live_editor["previousRecoveryKey"] == draft["recoveryKey"]
+    assert first_live_editor["recoveryKey"] != draft["recoveryKey"]
 
 
 @pytest.mark.parametrize(
@@ -892,3 +894,50 @@ def test_retired_direct_write_urls_do_not_publish(page, admin_client):
         assert response.status_code == 404
     assert not FlatPageRevision.objects.exists()
     assert not FlatPageDraft.objects.exists()
+
+
+def test_interrupting_a_first_save_keeps_its_identity_only_for_the_writer(
+    page, admin_client, client, user
+):
+    user.is_staff = True
+    user.save()
+    user.user_permissions.add(
+        *Permission.objects.filter(content_type__app_label="page_drafts")
+    )
+    client.force_login(user)
+    start = reverse("flatpage-new")
+    original = client.get(start).context["editor"]
+    resume = original["resume"]
+    fresh = client.get(start).context["editor"]
+    assert fresh["recoveryKey"] != original["recoveryKey"]
+    retry = client.get(resume).context["editor"]
+    assert retry["recoveryKey"] == original["recoveryKey"]
+    assert retry["endpoints"] == original["endpoints"]
+    assert admin_client.get(resume).status_code == 404
+    assert client.get(resume + "x").status_code == 404
+    assert not FlatPageDraft.objects.exists()
+
+    response = client.post(
+        original["endpoints"]["save"],
+        {
+            "version": original["version"],
+            "draftVersion": 0,
+            "title": "Saved before losing the response",
+            "blocks": original["blocks"],
+        },
+        content_type="application/json",
+    )
+    assert response.status_code == 200
+    stable = original["endpoints"]["edit"]
+    assert client.get(resume).url == stable
+    assert (
+        client.get(resume + "&parent=%2Fguide%2F").url == stable + "?parent=%2Fguide%2F"
+    )
+    reopened = client.get(stable).context["editor"]
+    assert "resume" not in reopened
+    assert reopened["recoveryKey"] == original["recoveryKey"]
+    assert (
+        admin_client.get(stable).context["editor"]["recoveryKey"]
+        != original["recoveryKey"]
+    )
+    assert FlatPageDraft.objects.count() == 1

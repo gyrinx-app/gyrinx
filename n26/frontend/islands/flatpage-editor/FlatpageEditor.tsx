@@ -93,8 +93,20 @@ export function FlatpageEditor(props: EditorProps) {
     const [actions, open] = useState<number>();
     const [options, configure] = useState<Options>();
     const [mobile, resize] = useState(false);
-    const draft = usePageDraft(props, { title, value }, baseline);
+    const draft = usePageDraft(
+        props,
+        { title, value },
+        baseline,
+        !!options || !!picker || actions !== undefined,
+    );
     const { preview, source, pending, fail, locked } = draft;
+    // A native dialog restores focus when it closes. Reveal the warning
+    // afterwards so returning to a block far down the page cannot hide it.
+    const showWarning =
+        !options && (!!draft.interrupted || (!!draft.error && !draft.dialog));
+    useEffect(() => {
+        if (showWarning) window.scrollTo(0, 0);
+    }, [showWarning]);
     const [floating, float] = useState<{ top: number; left: number }>();
     const root = useRef<HTMLDivElement>(null);
     const outlineButton = useRef<HTMLButtonElement>(null);
@@ -146,7 +158,7 @@ export function FlatpageEditor(props: EditorProps) {
                 tf.insertNodes(node, { at: [at] });
             }),
         );
-        focus(at);
+        if (!locked) focus(at);
     }
     function openPicker(index: number, trigger?: HTMLElement) {
         const anchor = trigger ?? blockElement(index);
@@ -225,7 +237,7 @@ export function FlatpageEditor(props: EditorProps) {
                     children: [{ text: node.href || "" }],
                 });
             tf.collapse({ edge: "end" });
-            tf.focus();
+            if (!locked) tf.focus();
         } else if (options.path) {
             tf.setNodes({ ...node, type: "inlineImage" }, { at: options.path });
         } else insert(node, options.at, options.replace);
@@ -615,6 +627,7 @@ export function FlatpageEditor(props: EditorProps) {
                                         );
                                         return;
                                     }
+                                    draft.keepLaterBlockEdits(next);
                                     setValue(next);
                                     selection();
                                 }}
@@ -624,7 +637,9 @@ export function FlatpageEditor(props: EditorProps) {
                                     aria-label="Page content"
                                     readOnly={locked}
                                     placeholder={
-                                        creating
+                                        creating &&
+                                        value.length === 1 &&
+                                        value[0].type === "p"
                                             ? "Start writing or type / to insert a block"
                                             : undefined
                                     }
@@ -701,7 +716,7 @@ export function FlatpageEditor(props: EditorProps) {
                     upload={endpoints.upload}
                 />
             )}
-            {picker !== undefined && (
+            {picker !== undefined && !locked && (
                 <Picker
                     anchor={picker.anchor}
                     choose={choose}
@@ -713,7 +728,7 @@ export function FlatpageEditor(props: EditorProps) {
                     }
                 />
             )}
-            {actions !== undefined && (
+            {actions !== undefined && !locked && (
                 <Dialog
                     title={
                         blockLabels[value[actions].type] || "Protected section"
@@ -771,7 +786,7 @@ export function FlatpageEditor(props: EditorProps) {
                     </div>
                 </Dialog>
             )}
-            <DraftDialogs draft={draft} />
+            {!draft.interrupted && <DraftDialogs draft={draft} />}
         </div>
     );
 }

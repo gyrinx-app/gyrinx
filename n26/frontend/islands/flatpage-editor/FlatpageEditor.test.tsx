@@ -1,4 +1,5 @@
 import {
+    act,
     cleanup,
     fireEvent,
     render,
@@ -29,6 +30,7 @@ const page: EditorProps = {
     needsReview: false,
     liveTitle: "Rules",
     csrfToken: "token",
+    recoveryKey: "page-draft:1:1:28",
     url: "/rules/",
     endpoints: {
         edit: "/28/edit/",
@@ -104,6 +106,8 @@ beforeEach(() => {
 });
 afterEach(() => {
     cleanup();
+    vi.useRealTimers();
+    sessionStorage.clear();
     vi.unstubAllGlobals();
     post.mockReset();
     navigate.mockReset();
@@ -731,6 +735,22 @@ it.each([
     expect(button("Publish…").hasAttribute("disabled")).toBe(true);
 });
 
+it("offers the standard Page actions menu to writers without publication access", async () => {
+    render(<FlatpageEditor {...page} canPublish={false} />);
+    const actions = button("Page actions");
+    expect(actions.querySelectorAll("svg")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Publish…" })).toBeNull();
+
+    actions.focus();
+    fireEvent.keyDown(actions, { key: "ArrowDown" });
+    const live = await screen.findByRole("menuitem", {
+        name: "View live page",
+    });
+    expect(document.activeElement).toBe(live);
+    fireEvent.keyDown(live, { key: "Escape" });
+    expect(document.activeElement).toBe(actions);
+});
+
 it("opens the live comparison separately to preserve draft edits", async () => {
     render(<FlatpageEditor {...page} />);
     fireEvent.change(screen.getByLabelText("Page title"), {
@@ -836,4 +856,531 @@ it("requires a publisher to acknowledge a change to the live copy before writing
         version: "v1",
         draftVersion: 2,
     });
+});
+
+function changeTitle(value: string) {
+    fireEvent.change(screen.getByLabelText("Page title"), {
+        target: { value },
+    });
+}
+async function advance(ms: number) {
+    await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+    });
+}
+
+it("autosaves only after a pause and never publishes on its own", async () => {
+    vi.useFakeTimers();
+    post.mockResolvedValueOnce(receipt());
+    render(<FlatpageEditor {...page} />);
+    await advance(30_000);
+    expect(post).not.toHaveBeenCalled();
+    changeTitle("Start");
+    await advance(1500);
+    changeTitle("Complete");
+    await advance(1999);
+    expect(post).not.toHaveBeenCalled();
+    await advance(1);
+    expect(screen.getByText("Draft saved")).toBeTruthy();
+    expect(post.mock.calls.map(([url]) => url)).toEqual(["/save/"]);
+    expect(JSON.parse(post.mock.calls[0][1].body).title).toBe("Complete");
+    expect(sessionStorage.getItem(page.recoveryKey)).toBeNull();
+    await advance(60_000);
+    expect(post).toHaveBeenCalledTimes(1);
+});
+
+it("keeps accepting edits while a save is in flight and advances the counter once", async () => {
+    vi.useFakeTimers();
+    let resolve!: (response: Response) => void;
+    const slow = new Promise<Response>((done) => {
+        resolve = done;
+    });
+    post.mockReturnValueOnce(slow).mockResolvedValueOnce(receipt(2));
+    render(<FlatpageEditor {...page} />);
+    const title = screen.getByLabelText("Page title");
+    title.focus();
+    changeTitle("First edit");
+    await advance(2000);
+    expect(screen.getByText("Saving…")).toBeTruthy();
+    expect(title.closest("[inert]")).toBeNull();
+    expect(document.activeElement).toBe(title);
+    changeTitle("Second edit");
+    await advance(7500);
+    expect(post).toHaveBeenCalledTimes(1);
+    await act(async () => resolve(receipt()));
+    expect(screen.getByDisplayValue("Second edit")).toBeTruthy();
+    expect(screen.queryByText("Draft saved")).toBeNull();
+    await advance(2000);
+    expect(JSON.parse(post.mock.calls[1][1].body)).toMatchObject({
+        draftVersion: 1,
+        title: "Second edit",
+    });
+    expect(screen.getByText("Draft saved")).toBeTruthy();
+    expect(document.activeElement).toBe(title);
+});
+
+it("bounds the time between saves during continuous typing", async () => {
+    vi.useFakeTimers();
+    post.mockResolvedValueOnce(receipt());
+    render(<FlatpageEditor {...page} />);
+    for (let i = 0; i < 30; i++) {
+        changeTitle("Edit " + i);
+        await advance(1000);
+    }
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(post.mock.calls[0][1].body).title).toBe("Edit 29");
+});
+
+function leaveWarning() {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+}
+
+it("resolves an interrupted first save with fresh credentials and the original version", async () => {
+    post.mockRejectedValueOnce(new TypeError("Network")).mockResolvedValueOnce(
+        receipt(),
+    );
+    history.replaceState(null, "", "/new/?parent=%2Fguide%2F");
+    const first = render(
+        <FlatpageEditor
+            {...page}
+            creating
+            csrfToken="old-token"
+            resume="/new/?resume=original"
+        />,
+    );
+    expect(leaveWarning()).toBe(false);
+    changeTitle("First notes");
+    fireEvent.click(button("Save draft"));
+    await screen.findByText("Save interrupted");
+    expect(leaveWarning()).toBe(true);
+    expect(screen.getByLabelText("Page title").hasAttribute("readonly")).toBe(
+        true,
+    );
+    expect(sessionStorage.getItem(page.recoveryKey)).not.toContain("old-token");
+    expect(window.location.search).toBe("?resume=original&parent=%2Fguide%2F");
+    first.unmount();
+    mockNavigation();
+    render(
+        <FlatpageEditor
+            {...page}
+            creating
+            csrfToken="fresh-token"
+            draftVersion={1}
+        />,
+    );
+    expect(screen.getByText("Save interrupted")).toBeTruthy();
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(button("Hide text")).toBeTruthy();
+    const text = (screen.getByLabelText("Unsaved text") as HTMLTextAreaElement)
+        .value;
+    expect(text).toContain("First notes");
+    expect(text).toContain("Read this");
+    expect(text).not.toContain("draftVersion");
+    fireEvent.click(button("Retry save"));
+    await waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith(
+            page.endpoints.edit + "?parent=%2Fguide%2F",
+        ),
+    );
+    expect(post.mock.calls[0][1].body).toBe(post.mock.calls[1][1].body);
+    expect(post.mock.calls[1][1].headers["X-CSRFToken"]).toBe("fresh-token");
+    expect(sessionStorage.getItem(page.recoveryKey)).toBeNull();
+    expect(leaveWarning()).toBe(false);
+});
+
+it("resolves the original request before retrying text typed during an outage", async () => {
+    mockNavigation();
+    let reject!: (reason: Error) => void;
+    const slow = new Promise<Response>((_, fail) => {
+        reject = fail;
+    });
+    post.mockReturnValueOnce(slow)
+        .mockResolvedValueOnce(receipt())
+        .mockResolvedValueOnce(receipt(2));
+    render(<FlatpageEditor {...page} />);
+    changeTitle("First pass");
+    fireEvent.click(button("Save draft"));
+    expect(leaveWarning()).toBe(true);
+    changeTitle("Second pass");
+    window.dispatchEvent(new Event("pagehide"));
+    expect(
+        JSON.parse(sessionStorage.getItem(page.recoveryKey)!).later.title,
+    ).toBe("Second pass");
+    await act(async () => reject(new Error("Network")));
+    fireEvent.click(button("Retry save"));
+    await waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith(page.endpoints.edit),
+    );
+    expect(
+        post.mock.calls.map(([url, options]) => {
+            const { title, draftVersion } = JSON.parse(options.body);
+            return [url, title, draftVersion];
+        }),
+    ).toEqual([
+        ["/save/", "First pass", 0],
+        ["/save/", "First pass", 0],
+        ["/save/", "Second pass", 1],
+    ]);
+    expect(sessionStorage.getItem(page.recoveryKey)).toBeNull();
+});
+
+it("keeps uncertain work after a rejected retry and requires consent to remove it", async () => {
+    mockNavigation();
+    post.mockResolvedValueOnce(new Response("Server error", { status: 502 }))
+        .mockResolvedValueOnce(new Response(null, { status: 403 }))
+        .mockResolvedValueOnce(new Response(null, { status: 409 }));
+    render(<FlatpageEditor {...page} />);
+    changeTitle("Mine");
+    fireEvent.click(button("Publish…"));
+    fireEvent.click(button("Publish changes"));
+    await screen.findByText("Save interrupted");
+    const initial = sessionStorage.getItem(page.recoveryKey);
+    expect(initial).toContain("Mine");
+    fireEvent.click(button("Retry save"));
+    await screen.findByRole("button", { name: "Reload to sign in" });
+    expect(sessionStorage.getItem(page.recoveryKey)).toBe(initial);
+    fireEvent.click(button("Retry save"));
+    await screen.findByText(/This page has changed/);
+    expect(screen.queryByRole("button", { name: "Retry save" })).toBeNull();
+    expect(
+        screen
+            .getByRole("link", { name: "Open latest copy" })
+            .getAttribute("target"),
+    ).toBe("_blank");
+    const afterConflict = sessionStorage.getItem(page.recoveryKey);
+    expect(JSON.parse(afterConflict!)).toMatchObject({
+        request: JSON.parse(initial!).request,
+        compareOnly: true,
+    });
+    fireEvent.click(button("Remove local copy…"));
+    fireEvent.click(button("Cancel"));
+    expect(sessionStorage.getItem(page.recoveryKey)).toBe(afterConflict);
+    fireEvent.click(button("Remove local copy…"));
+    fireEvent.click(button("Remove recovery copy"));
+    expect(sessionStorage.getItem(page.recoveryKey)).toBeNull();
+    expect(leaveWarning()).toBe(false);
+    expect(post.mock.calls.map(([url]) => url)).toEqual([
+        "/save/",
+        "/save/",
+        "/save/",
+    ]);
+});
+
+it("keeps editing available after a validation error without repeating it on a timer", async () => {
+    vi.useFakeTimers();
+    post.mockResolvedValueOnce(
+        Response.json({ error: "Invalid link" }, { status: 400 }),
+    ).mockResolvedValueOnce(receipt());
+    render(<FlatpageEditor {...page} />);
+    changeTitle("Not ready");
+    await advance(2000);
+    expect(screen.getByText("Invalid link")).toBeTruthy();
+    expect(sessionStorage.getItem(page.recoveryKey)).toBeNull();
+    expect(screen.getByLabelText("Page title").hasAttribute("readonly")).toBe(
+        false,
+    );
+    await advance(60_000);
+    expect(post).toHaveBeenCalledTimes(1);
+    changeTitle("Corrected");
+    await advance(2000);
+    expect(screen.getByText("Draft saved")).toBeTruthy();
+    expect(leaveWarning()).toBe(false);
+});
+
+it("keeps an interrupted save in memory when this browser cannot store it", async () => {
+    mockNavigation();
+    const blocked = vi
+        .spyOn(Storage.prototype, "setItem")
+        .mockImplementation(() => {
+            throw new DOMException("Storage unavailable", "QuotaExceededError");
+        });
+    try {
+        post.mockRejectedValueOnce(
+            new TypeError("Network"),
+        ).mockResolvedValueOnce(receipt());
+        render(<FlatpageEditor {...page} />);
+        changeTitle("Still here");
+        fireEvent.click(button("Save draft"));
+        await screen.findByText(/Keep this tab open/);
+        expect(leaveWarning()).toBe(true);
+        fireEvent.click(button("Review text"));
+        expect(screen.queryByRole("button", { name: "Reload" })).toBeNull();
+        fireEvent.click(button("Retry save"));
+        await waitFor(() =>
+            expect(navigate).toHaveBeenCalledWith(page.endpoints.edit),
+        );
+        expect(post.mock.calls[0][1].body).toBe(post.mock.calls[1][1].body);
+    } finally {
+        blocked.mockRestore();
+    }
+});
+
+it("reloads a clean cached page but leaves unsaved work alone on Back", () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    render(<FlatpageEditor {...page} />);
+    const show = () =>
+        window.dispatchEvent(
+            new PageTransitionEvent("pageshow", { persisted: true }),
+        );
+    show();
+    expect(reload).toHaveBeenCalledTimes(1);
+    changeTitle("Still writing");
+    show();
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(screen.getByDisplayValue("Still writing")).toBeTruthy();
+});
+
+it("does not leave a scheduled autosave behind after publishing", async () => {
+    mockNavigation();
+    vi.useFakeTimers();
+    post.mockResolvedValueOnce(receipt()).mockResolvedValueOnce(
+        Response.json({ edit: "/pages/1/edit/" }),
+    );
+    render(<FlatpageEditor {...page} />);
+    changeTitle("Done");
+    await advance(1900);
+    fireEvent.click(button("Publish…"));
+    await advance(2200);
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.click(button("Publish changes"));
+    await advance(60_000);
+    expect(navigate).toHaveBeenCalledWith("/pages/1/edit/");
+    expect(post.mock.calls.map(([path]) => path)).toEqual([
+        "/save/",
+        "/publish/",
+    ]);
+    expect(leaveWarning()).toBe(false);
+});
+
+it("keeps autosaving after an unrelated preview error", async () => {
+    vi.useFakeTimers();
+    post.mockRejectedValueOnce(
+        new Error("Preview failed"),
+    ).mockResolvedValueOnce(receipt());
+    render(<FlatpageEditor {...page} />);
+    changeTitle("Working");
+    fireEvent.click(button("Preview"));
+    await advance(1);
+    expect(screen.getByText(/Preview unavailable/)).toBeTruthy();
+    changeTitle("After preview");
+    await advance(2000);
+    expect(post.mock.calls.map(([path]) => path)).toEqual([
+        "/preview/",
+        "/save/",
+    ]);
+    expect(screen.getByText("Draft saved")).toBeTruthy();
+});
+
+async function startSlowSave() {
+    vi.useFakeTimers();
+    let resolve!: (response: Response) => void;
+    let reject!: (reason: Error) => void;
+    post.mockReturnValueOnce(
+        new Promise<Response>((done, fail) => {
+            resolve = done;
+            reject = fail;
+        }),
+    );
+    render(
+        <FlatpageEditor
+            {...page}
+            blocks={[
+                {
+                    type: "faq",
+                    label: "Where?",
+                    id: "question",
+                    children: [{ text: "At the gate" }],
+                },
+            ]}
+        />,
+    );
+    changeTitle("While saving");
+    await advance(2000);
+    expect(screen.getByText("Saving…")).toBeTruthy();
+    return { resolve, reject };
+}
+
+it("opens settings immediately during autosave and keeps the same form on success", async () => {
+    const { resolve } = await startSlowSave();
+    post.mockResolvedValueOnce(receipt(2));
+    fireEvent.click(button("Edit Where?"));
+    const question = screen.getByRole("textbox", { name: "Question" });
+    fireEvent.change(question, { target: { value: "Where do we meet?" } });
+    await act(async () => resolve(receipt()));
+    expect(screen.getByRole("textbox", { name: "Question" })).toBe(question);
+    fireEvent.click(button("Apply"));
+    await advance(1);
+    await advance(2000);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(JSON.parse(post.mock.calls[1][1].body).blocks[0].label).toBe(
+        "Where do we meet?",
+    );
+});
+
+it("opens the block picker without waiting for autosave and respects dismissal on refusal", async () => {
+    const { resolve } = await startSlowSave();
+    fireEvent.click(button("Insert"));
+    const search = screen.getByLabelText("Find a block");
+    expect(document.activeElement).toBe(search);
+    fireEvent.keyDown(search, { key: "Escape" });
+    changeTitle("Carried on typing");
+    await act(async () =>
+        resolve(
+            Response.json({ error: "Review this block." }, { status: 400 }),
+        ),
+    );
+    expect(screen.queryByLabelText("Find a block")).toBeNull();
+    expect(screen.getByDisplayValue("Carried on typing")).toBeTruthy();
+});
+
+it("retains a form applied after the background save was interrupted", async () => {
+    mockNavigation();
+    const { reject } = await startSlowSave();
+    post.mockResolvedValueOnce(receipt()).mockResolvedValueOnce(receipt(2));
+    fireEvent.click(button("Edit Where?"));
+    const question = screen.getByRole("textbox", { name: "Question" });
+    fireEvent.change(question, { target: { value: "Where is the gate?" } });
+    await act(async () => reject(new TypeError("Offline")));
+    expect(screen.getByRole("textbox", { name: "Question" })).toBe(question);
+    fireEvent.click(button("Apply"));
+    await advance(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("Save interrupted")).toBeTruthy();
+    const work = JSON.parse(sessionStorage.getItem(page.recoveryKey)!);
+    expect(work.request.blocks[0].label).toBe("Where?");
+    expect(work.later.blocks[0].label).toBe("Where is the gate?");
+    fireEvent.click(button("Retry save"));
+    await advance(1);
+    expect(JSON.parse(post.mock.calls[2][1].body)).toMatchObject({
+        draftVersion: 1,
+        blocks: [{ label: "Where is the gate?" }],
+    });
+    expect(navigate).toHaveBeenCalledWith(page.endpoints.edit);
+});
+
+it("offers the local text for correction when a previously uncertain save is invalid", async () => {
+    post.mockRejectedValueOnce(new TypeError("Lost")).mockResolvedValueOnce(
+        Response.json({ error: "Check the URL." }, { status: 400 }),
+    );
+    render(<FlatpageEditor {...page} />);
+    changeTitle("Still needed");
+    fireEvent.click(button("Save draft"));
+    await screen.findByText("Save interrupted");
+    fireEvent.click(button("Retry save"));
+    await screen.findByText(/Check the URL/);
+    expect(screen.queryByRole("button", { name: "Retry save" })).toBeNull();
+    expect(
+        (screen.getByLabelText("Unsaved text") as HTMLTextAreaElement).value,
+    ).toContain("Still needed");
+    expect(sessionStorage.getItem(page.recoveryKey)).toContain("Still needed");
+});
+
+function leaveRecoveryCopy(key: string) {
+    sessionStorage.setItem(
+        key,
+        JSON.stringify({
+            time: Date.now(),
+            request: {
+                version: "v1",
+                draftVersion: 1,
+                title: "Original save",
+                blocks: [],
+            },
+            later: { title: "Later notes", blocks: [] },
+        }),
+    );
+}
+
+it("keeps page details and download URLs on the first rejected save", async () => {
+    post.mockResolvedValueOnce(new Response(null, { status: 409 }));
+    const props = {
+        ...page,
+        creating: true,
+        draftVersion: 1,
+        savedAt: "2026-04-01T12:00:00Z",
+        blocks: [
+            {
+                type: "download",
+                id: "map",
+                label: "Map",
+                href: "/media/map.pdf",
+                children: [{ text: "" }],
+            },
+        ],
+    };
+    const open = render(<FlatpageEditor {...props} />);
+    fireEvent.click(button("Page actions"));
+    fireEvent.click(
+        await screen.findByRole("menuitem", { name: "Page details" }),
+    );
+    fireEvent.change(screen.getByLabelText("Page path"), {
+        target: { value: "/guides/lost/" },
+    });
+    fireEvent.change(screen.getByLabelText("Who can read this page?"), {
+        target: { value: "signed-in" },
+    });
+    fireEvent.click(button("Save draft"));
+    await screen.findByText(/This page has changed/);
+    const local = () =>
+        (screen.getByLabelText("Unsaved text") as HTMLTextAreaElement).value;
+    expect(local()).toContain("/guides/lost/");
+    expect(local()).toContain("Signed-in users");
+    expect(local()).toContain("/media/map.pdf");
+    expect(screen.queryByRole("button", { name: "Retry save" })).toBeNull();
+    open.unmount();
+    render(<FlatpageEditor {...props} />);
+    expect(local()).toContain("/media/map.pdf");
+    expect(screen.queryByRole("button", { name: "Retry save" })).toBeNull();
+    expect(post).toHaveBeenCalledTimes(1);
+});
+
+it("shows a pre-publication recovery copy for comparison only", () => {
+    mockNavigation();
+    const previousRecoveryKey = "page-draft:1:1:new-uuid";
+    leaveRecoveryCopy(previousRecoveryKey);
+    sessionStorage.setItem("another-page", "untouched");
+    render(
+        <FlatpageEditor {...page} previousRecoveryKey={previousRecoveryKey} />,
+    );
+    expect(
+        (screen.getByLabelText("Unsaved text") as HTMLTextAreaElement).value,
+    ).toContain("Later notes");
+    expect(screen.getByDisplayValue("Rules")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry save" })).toBeNull();
+    fireEvent.click(button("Remove local copy…"));
+    fireEvent.click(button("Remove recovery copy"));
+    expect(post).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(previousRecoveryKey)).toBeNull();
+    expect(sessionStorage.getItem("another-page")).toBe("untouched");
+    expect(navigate).toHaveBeenCalledWith(page.endpoints.edit);
+});
+
+it("protects a later interrupted save when Back restores a dirty editor", async () => {
+    vi.useFakeTimers();
+    render(<FlatpageEditor {...page} />);
+    changeTitle("Earlier work");
+    leaveRecoveryCopy(page.recoveryKey);
+    const latest = sessionStorage.getItem(page.recoveryKey);
+    act(() => {
+        window.dispatchEvent(
+            new PageTransitionEvent("pageshow", { persisted: true }),
+        );
+    });
+    await advance(30_000);
+    expect(post).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(page.recoveryKey)).toBe(latest);
+    expect(screen.getByDisplayValue("Earlier work")).toBeTruthy();
+    expect(
+        (screen.getByLabelText("Unsaved text") as HTMLTextAreaElement).value,
+    ).toContain("Later notes");
+    expect(screen.queryByRole("button", { name: "Retry save" })).toBeNull();
+    fireEvent.click(button("Remove local copy…"));
+    fireEvent.click(button("Remove recovery copy"));
+    expect(screen.getByDisplayValue("Earlier work")).toBeTruthy();
+    expect(screen.getByLabelText("Page title").hasAttribute("readonly")).toBe(
+        false,
+    );
 });

@@ -13,7 +13,9 @@ export type Saved = {
     savedAt: string | null;
     savedBy: string | null;
 };
-export type DocumentBody = { title: string; blocks: Block[] };
+export type DocumentBody<B = Block> = { title: string; blocks: B[] };
+export type SavePayload = Version &
+    DocumentBody<unknown> & { proposal?: Proposal };
 export type Snapshot = {
     number: number;
     title: string;
@@ -42,6 +44,9 @@ export type EditorProps = DocumentBody &
         pages?: PageItem[];
         url: string;
         csrfToken: string;
+        recoveryKey: string;
+        previousRecoveryKey?: string;
+        resume?: string;
         endpoints: Record<
             Write | "preview" | "history" | "edit" | "upload" | "list",
             string
@@ -63,7 +68,8 @@ async function request(
     const response = await fetch(props.endpoints[action], {
         method: payload ? "POST" : "GET",
         credentials: "same-origin",
-        redirect: "error",
+        redirect: "manual",
+        signal: AbortSignal.timeout(30_000),
         headers: {
             Accept: "application/json",
             ...(payload && {
@@ -73,11 +79,15 @@ async function request(
         },
         body: payload && JSON.stringify(payload),
     });
-    if (response.status === 403 || response.status === 401)
+    if (
+        response.type === "opaqueredirect" ||
+        response.status === 403 ||
+        response.status === 401
+    )
         throw new CommandError(
             "Check your sign-in and page permissions. Your edits are still here.",
             "rejected",
-            response.status,
+            response.type === "opaqueredirect" ? 401 : response.status,
         );
     if (response.status === 404)
         throw new CommandError(
@@ -86,11 +96,7 @@ async function request(
             404,
         );
     if (response.status === 409)
-        throw new CommandError(
-            "This page has changed. Open the latest copy to compare it with your edits.",
-            "rejected",
-            409,
-        );
+        throw new CommandError("This page has changed.", "rejected", 409);
     if (
         response.status >= 500 ||
         !response.headers.get("Content-Type")?.includes("application/json")
@@ -112,7 +118,7 @@ async function request(
 
 export async function saveDraft(
     props: EditorProps,
-    payload: Version & DocumentBody & { proposal?: Proposal },
+    payload: SavePayload,
 ): Promise<Saved> {
     const { draftVersion, savedAt, savedBy } = await request(
         props,

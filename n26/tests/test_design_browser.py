@@ -2125,10 +2125,11 @@ class TestPageDrafts:
         client.force_login(admin_user)
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
-            page = browser.new_page(
+            context = browser.new_context(
                 viewport={"width": 390, "height": 844}, reduced_motion="reduce"
             )
-            page.route("**/*", lambda route: local_asset(route, live_server.url))
+            context.route("**/*", lambda route: local_asset(route, live_server.url))
+            page = context.new_page()
             cookie = settings.SESSION_COOKIE_NAME
             page.context.add_cookies(
                 [
@@ -2196,6 +2197,59 @@ class TestPageDrafts:
         assert "The market" in reader.request.get(live).text()
         assert editor.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
+    def test_two_tabs_cannot_confirm_different_audiences_for_the_same_text(
+        self, editor, live_server
+    ):
+        def details(tab, audience):
+            tab.get_by_role("button", name="Page actions").click()
+            tab.get_by_role("menuitem", name="Page details").click()
+            tab.get_by_label("Page path", exact=True).fill("/meeting/")
+            tab.get_by_label("Who can read this page?", exact=True).select_option(
+                audience
+            )
+            with tab.expect_response("**/drafts/*/save/") as saved:
+                tab.get_by_role("dialog").get_by_role(
+                    "button", name="Save draft"
+                ).click()
+            assert saved.value.status == 200
+            expect(tab.get_by_role("dialog")).to_have_count(0)
+
+        editor.on("dialog", lambda dialog: dialog.accept())
+        editor.goto(live_server.url + reverse("flatpage-new"))
+        title = editor.get_by_label("Page title", exact=True)
+        title.fill("Meeting")
+        editor.locator(".fp-body").click()
+        editor.keyboard.type("Meet at the gate.")
+        editor.keyboard.press("Control+s")
+        expect(editor.get_by_text("Draft saved", exact=True)).to_be_visible()
+        details(editor, "signed-in")
+        other = editor.context.new_page()
+        other.goto(editor.url)
+        other.get_by_label("Page title", exact=True).fill("Meeting time")
+        details(other, "public")
+
+        title.fill("Meeting time")
+        with editor.expect_response("**/drafts/*/save/") as stale:
+            editor.keyboard.press("Control+s")
+        assert stale.value.status == 409
+        expect(editor.get_by_role("button", name="Publish…")).to_be_disabled()
+        expect(editor.get_by_role("button", name="Retry save")).to_have_count(0)
+        local = editor.get_by_label("Unsaved text")
+        expect(local).to_have_value(re.compile("Meeting time"))
+        assert editor.request.get(live_server.url + "/meeting/").status == 404
+
+        other.get_by_role("button", name="Publish…").click()
+        other.get_by_role("button", name="Publish page").click()
+        expect(other).to_have_url(re.compile("/pages/[0-9]+/edit/$"))
+        editor.reload()
+        expect(editor).to_have_url(other.url)
+        expect(
+            editor.get_by_text("This page was published", exact=False)
+        ).to_be_visible()
+        expect(local).to_have_value(re.compile("Meet at the gate"))
+        expect(editor.get_by_role("button", name="Retry save")).to_have_count(0)
+        assert editor.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
     def test_returning_from_preview_keeps_the_writing_position(
         self, editor, live_server
     ):
@@ -2257,3 +2311,129 @@ class TestPageDrafts:
         expect(
             editor.get_by_role("button", name=re.compile(r"Preview version "))
         ).to_have_count(1)
+
+    def test_autosave_leaves_the_caret_alone_and_preserves_later_edits(
+        self, editor, live_server
+    ):
+        delayed = []
+        editor.route("**/drafts/*/save/", lambda route: delayed.append(route), times=1)
+        editor.goto(live_server.url + reverse("flatpage-new"))
+        title = editor.get_by_label("Page title", exact=True)
+        title.fill("Market guide")
+        body = editor.locator(".fp-body")
+        body.click()
+        editor.keyboard.type("Bring a roster")
+        expect(editor.get_by_text("Saving…", exact=True)).to_be_visible(timeout=8000)
+        expect(body).to_be_focused()
+        editor.keyboard.type(" and a pencil.")
+        expect(body).to_contain_text("Bring a roster and a pencil.")
+        delayed[0].continue_()
+        expect(editor.get_by_text("Draft saved", exact=True)).to_be_visible(
+            timeout=8000
+        )
+        expect(body).to_be_focused()
+        editor.reload()
+        expect(body).to_contain_text("Bring a roster and a pencil.")
+        reader = editor.context.browser.new_page()
+        assert reader.request.get(live_server.url + "/market-guide/").status == 404
+
+    @pytest.mark.parametrize("long_page", [False, True], ids=["empty", "long"])
+    def test_slash_menu_and_block_form_survive_an_interrupted_autosave(
+        self, editor, live_server, long_page
+    ):
+        delayed = []
+        editor.route("**/drafts/*/save/", lambda route: delayed.append(route), times=1)
+        editor.goto(live_server.url + reverse("flatpage-new"))
+        prompt = editor.get_by_text("Start writing or type / to insert a block")
+        expect(prompt).to_be_visible()
+        editor.get_by_label("Page title", exact=True).fill("Outpost directions")
+        expect(editor.get_by_text("Saving…", exact=True)).to_be_visible(timeout=8000)
+        editor.locator(".fp-body").click()
+        if long_page:
+            editor.keyboard.insert_text("Follow the road. " * 150)
+            editor.keyboard.press("Enter")
+        editor.keyboard.press("/")
+        picker = editor.get_by_role("combobox", name="Find a block")
+        expect(picker).to_be_focused()
+        picker.fill("Question")
+        picker.press("Enter")
+        field = editor.get_by_role("textbox", name="Question", exact=True)
+        field.fill("Where is the gate?")
+        delayed[0].abort()
+        expect(editor.get_by_text("Save interrupted", exact=True)).to_be_visible()
+        expect(field).to_be_focused()
+        expect(field).to_have_value("Where is the gate?")
+        editor.get_by_role("button", name="Apply", exact=True).click()
+        review = editor.get_by_role("button", name="Review text", exact=True)
+        expect(review).to_be_in_viewport()
+        review.click()
+        expect(editor.get_by_label("Unsaved text")).to_have_value(
+            re.compile("Where is the gate")
+        )
+        with editor.expect_navigation():
+            editor.get_by_role("button", name="Retry save", exact=True).click()
+        expect(editor.get_by_text("Draft saved", exact=True)).to_be_visible()
+        expect(
+            editor.get_by_role("button", name="Edit Where is the gate?")
+        ).to_be_visible()
+        expect(prompt).to_have_count(0)
+
+    @pytest.fixture
+    def new_session(self, admin_user, settings):
+        from django.test import Client
+
+        login = Client()
+        login.force_login(admin_user)
+        return login.cookies[settings.SESSION_COOKIE_NAME].value
+
+    def test_reauthentication_retries_the_same_save_after_losing_its_receipt(
+        self, new_session, editor, live_server, settings
+    ):
+        attempts = []
+
+        def lose_receipt(route):
+            attempts.append(route.request)
+            response = route.fetch()
+            assert response.status == 200
+            route.abort()
+
+        editor.on("dialog", lambda dialog: dialog.accept())
+        editor.route("**/drafts/*/save/", lose_receipt, times=1)
+        editor.goto(live_server.url + reverse("flatpage-new"))
+        title = editor.get_by_label("Page title", exact=True)
+        title.fill("Interrupted work")
+        expect(editor.get_by_text("Save interrupted", exact=True)).to_be_visible(
+            timeout=8000
+        )
+        expect(editor).to_have_url(re.compile(r"/new/\?resume="))
+        editor.context.clear_cookies()
+        editor.context.add_cookies(
+            [
+                {
+                    "name": settings.SESSION_COOKIE_NAME,
+                    "value": new_session,
+                    "url": live_server.url,
+                }
+            ]
+        )
+        editor.reload()
+        expect(editor).to_have_url(re.compile("/drafts/[^/]+/edit/$"))
+        expect(title).to_have_value("Interrupted work")
+        expect(editor.get_by_text("Save interrupted", exact=True)).to_be_visible()
+        with editor.expect_response("**/drafts/*/save/") as retried:
+            editor.get_by_role("button", name="Retry save").click()
+        response = retried.value
+        assert response.status == 200
+        assert response.request.url == attempts[0].url
+        assert response.request.post_data == attempts[0].post_data
+        assert (
+            response.request.headers["x-csrftoken"]
+            != attempts[0].headers["x-csrftoken"]
+        )
+        expect(editor.get_by_text("Draft saved", exact=True)).to_be_visible()
+        assert (
+            editor.evaluate(
+                "Object.keys(sessionStorage).filter(key=>key.startsWith('page-draft:'))"
+            )
+            == []
+        )

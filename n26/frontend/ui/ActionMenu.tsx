@@ -41,6 +41,19 @@ export type ActionMenuProps = {
     minWidth?: string;
 };
 
+export function ActionMenuIcon() {
+    return (
+        <span className="n26-icon-only gap-0.5">
+            <Glyph
+                name="ellipsis-vertical"
+                className="size-4"
+                strokeWidth={1.7}
+            />
+            <Glyph name="chevron-down" className="size-3" strokeWidth={2.5} />
+        </span>
+    );
+}
+
 type Edge = "first" | "last";
 
 /**
@@ -241,18 +254,7 @@ export function ActionMenu({
                         />
                     </span>
                 ) : (
-                    <span className="n26-icon-only gap-0.5">
-                        <Glyph
-                            name="ellipsis-vertical"
-                            className="size-4"
-                            strokeWidth={1.7}
-                        />
-                        <Glyph
-                            name="chevron-down"
-                            className="size-3"
-                            strokeWidth={2.5}
-                        />
-                    </span>
+                    <ActionMenuIcon />
                 )}
             </button>
             {open && (

@@ -1860,6 +1860,7 @@ export function TickListOption({
 
 export {
     ActionMenu,
+    ActionMenuIcon,
     type ActionMenuItem,
     type ActionMenuProps,
 } from "./ActionMenu";
