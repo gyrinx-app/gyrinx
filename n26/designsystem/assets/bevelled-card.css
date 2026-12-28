@@ -14,6 +14,16 @@
         padding-block: 0.625rem 0.375rem;
     }
 
+    /* The roster stretches the lower section to match the taller card.
+       Let its body fill that space beneath any available actions. */
+    .n26-model-card-below:has(> :last-child > .n26-texture) {
+        display: flex;
+        flex-direction: column;
+    }
+    .n26-model-card-below > :last-child:has(> .n26-texture) {
+        flex-grow: 1;
+    }
+
     @supports (corner-shape: bevel) {
         .n26-model-card {
             corner-shape: bevel;
@@ -37,7 +47,9 @@
             corner-shape: inherit;
         }
 
-        .n26-model-card > :last-child > .n26-texture:not([data-shaped]) {
+        :is(.n26-model-card, .n26-model-card-below)
+            > :last-child
+            > .n26-texture:not([data-shaped]) {
             bottom: calc(-1 * var(--n26-card-bottom-padding));
             corner-shape: bevel;
             border-bottom-right-radius: calc(var(--n26-card-cut-bottom) - 1px);
