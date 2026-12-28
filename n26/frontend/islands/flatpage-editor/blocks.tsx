@@ -4,6 +4,7 @@ import {
     type Descendant,
     type SlateEditor,
     ElementApi,
+    PathApi,
 } from "platejs";
 import { createPlatePlugin, type PlateElementProps } from "platejs/react";
 import {
@@ -11,7 +12,9 @@ import {
     HeadingPlugin,
     BlockquotePlugin,
 } from "@platejs/basic-nodes/react";
+import { type Answer, AnswerContent } from "./Answer";
 import { Button, Icon } from "../../ui";
+import { highlightColour, mobileClass } from "./appearance";
 
 export function emptyContent(node: Descendant): boolean {
     return ElementApi.isElement(node)
@@ -41,8 +44,8 @@ export type Block = TElement & {
     eyebrow?: string;
     colour?: string;
     icon?: string;
-    detail?: string;
-    items?: [string, string][];
+    detail?: Answer;
+    items?: [string, Answer][];
     recipient?: string;
     action?: string;
     href?: string;
@@ -53,6 +56,7 @@ export type Block = TElement & {
     captionBreak?: boolean;
     dir?: string;
     width?: string;
+    mobileWidth?: string;
     height?: string;
     reason?: string;
 };
@@ -170,17 +174,39 @@ function listChildren(children: Descendant[], write: boolean): Descendant[] {
         return { ...row, children: result };
     });
 }
-export function translateLists(blocks: Block[], write = false): Block[] {
-    return blocks.map((node) =>
-        node.type === "group"
-            ? {
-                  ...node,
-                  children: translateLists(node.children as Block[], write),
-              }
-            : list(node.type)
-              ? { ...node, children: listChildren(node.children, write) }
-              : node,
+export function hasParagraphs(node: Block) {
+    const first = node.children[0];
+    return (
+        ElementApi.isElement(first) && (first.type === "p" || list(first.type))
     );
+}
+
+export function translateLists(blocks: Block[], write = false): Block[] {
+    return blocks.map((node) => {
+        if (list(node.type))
+            return { ...node, children: listChildren(node.children, write) };
+        if (node.type === "group")
+            return {
+                ...node,
+                children: translateLists(node.children as Block[], write),
+            };
+        if (!Object.hasOwn(features, node.type)) return node;
+        if (!hasParagraphs(node))
+            return write
+                ? node
+                : {
+                      ...node,
+                      children: [{ type: "p", children: node.children }],
+                  };
+        const body = translateLists(node.children as Block[], write);
+        return {
+            ...node,
+            children:
+                write && body.length === 1 && body[0].type === "p"
+                    ? body[0].children
+                    : body,
+        };
+    });
 }
 
 export const EditBlock = createContext<(node: Block) => void>(() => {});
@@ -190,6 +216,7 @@ export const EditBlock = createContext<(node: Block) => void>(() => {});
 function Feature({ attributes, children, element }: PlateElementProps) {
     const edit = useContext(EditBlock);
     const node = element as Block;
+    const body = hasParagraphs(node) ? children : <p>{children}</p>;
     const control = (
         <span className="fp-feature-edit">
             <Button
@@ -213,7 +240,7 @@ function Feature({ attributes, children, element }: PlateElementProps) {
                     {node.label}
                     {control}
                 </summary>
-                <p>{children}</p>
+                {body}
             </details>
         );
     }
@@ -224,7 +251,7 @@ function Feature({ attributes, children, element }: PlateElementProps) {
                     {node.label}
                     {control}
                 </strong>
-                <p>{children}</p>
+                {body}
             </aside>
         );
     }
@@ -239,7 +266,12 @@ function Feature({ attributes, children, element }: PlateElementProps) {
                 <strong>{node.label}</strong>
                 {control}
             </header>
-            <p>{children}</p>
+            {hasParagraphs(node) &&
+            (node.children.length > 1 || node.children[0].type !== "p") ? (
+                <div>{body}</div>
+            ) : (
+                body
+            )}
             {(node.type === "expand" || node.type === "example") && (
                 <details contentEditable={false}>
                     <summary>
@@ -247,7 +279,7 @@ function Feature({ attributes, children, element }: PlateElementProps) {
                             ? "More information"
                             : "Show worked example"}
                     </summary>
-                    <p>{node.detail}</p>
+                    <AnswerContent value={node.detail ?? ""} />
                 </details>
             )}
             {node.type === "carousel" && (
@@ -255,7 +287,7 @@ function Feature({ attributes, children, element }: PlateElementProps) {
                     {node.items?.map(([title, value], i) => (
                         <li key={i}>
                             <strong>{title}</strong>
-                            <p>{value}</p>
+                            <AnswerContent value={value} />
                         </li>
                     ))}
                 </ol>
@@ -264,7 +296,15 @@ function Feature({ attributes, children, element }: PlateElementProps) {
                 <ul contentEditable={false}>
                     {node.items?.map(([title, value], i) => (
                         <li key={i}>
-                            <a title={value}>{title}</a>
+                            <a
+                                title={
+                                    typeof value === "string"
+                                        ? value
+                                        : undefined
+                                }
+                            >
+                                {title}
+                            </a>
                         </li>
                     ))}
                 </ul>
@@ -295,6 +335,7 @@ function Fixed({ attributes, children, element }: PlateElementProps) {
                             <img
                                 src={node.src}
                                 alt={node.alt || ""}
+                                className={mobileClass(node.mobileWidth)}
                                 width={node.width}
                                 height={node.height}
                             />
@@ -323,36 +364,82 @@ function Fixed({ attributes, children, element }: PlateElementProps) {
     );
 }
 
+export function currentListItem(editor: SlateEditor) {
+    return editor.api.above({
+        match: (node) => ElementApi.isElement(node) && node.type === "li",
+    });
+}
+
 // Slate merges the right block's text into its neighbour and discards the
 // other fields. Guard the transform itself, including mobile deletion.
 const blockBoundaries = createPlatePlugin({
     key: "flatpageBoundaries",
-}).overrideEditor(({ editor, tf: { deleteBackward, deleteForward } }) => {
-    function wouldMerge(direction: -1 | 1) {
-        const point = editor.selection?.anchor;
-        if (!point || editor.api.isExpanded()) return false;
-        const i = point.path[0];
-        const boundary =
-            direction === -1
-                ? editor.api.isStart(point, [i])
-                : editor.api.isEnd(point, [i]);
-        if (!boundary) return false;
-        return [editor.children[i], editor.children[i + direction]].some(
-            (node) =>
-                node && (editable(node.type) || node.type === "protected"),
-        );
-    }
-    return {
-        transforms: {
-            deleteBackward(unit) {
-                if (!wouldMerge(-1)) deleteBackward(unit);
+}).overrideEditor(
+    ({ editor, tf: { deleteBackward, deleteForward, insertBreak } }) => {
+        function wouldMerge(direction: -1 | 1) {
+            const point = editor.selection?.anchor;
+            if (!point || editor.api.isExpanded()) return false;
+            const i = point.path[0];
+            const boundary =
+                direction === -1
+                    ? editor.api.isStart(point, [i])
+                    : editor.api.isEnd(point, [i]);
+            if (!boundary) return false;
+            return [editor.children[i], editor.children[i + direction]].some(
+                (node) =>
+                    node && (editable(node.type) || node.type === "protected"),
+            );
+        }
+        return {
+            transforms: {
+                insertBreak() {
+                    const entry = currentListItem(editor);
+                    if (!entry) return insertBreak();
+                    const [item, path] = entry;
+                    if (!item.children.every(emptyContent)) {
+                        // Splitting just the paragraph would rejoin both runs on save.
+                        editor.tf.withNewBatch(() =>
+                            editor.tf.splitNodes({
+                                match: (node) =>
+                                    ElementApi.isElement(node) &&
+                                    node.type === "li",
+                                always: true,
+                            }),
+                        );
+                        return;
+                    }
+                    const listPath = PathApi.parent(path);
+                    const parent = editor.api.node(listPath)?.[0];
+                    if (!ElementApi.isElement(parent) || !list(parent.type))
+                        return insertBreak();
+                    const last = parent.children.length === 1;
+                    editor.tf.withNewBatch(() =>
+                        editor.tf.withoutNormalizing(() => {
+                            editor.tf.removeNodes({
+                                at: last ? listPath : path,
+                            });
+                            editor.tf.insertNodes(
+                                { type: "p", children: [{ text: "" }] },
+                                {
+                                    at: last
+                                        ? listPath
+                                        : PathApi.next(listPath),
+                                    select: true,
+                                },
+                            );
+                        }),
+                    );
+                },
+                deleteBackward(unit) {
+                    if (!wouldMerge(-1)) deleteBackward(unit);
+                },
+                deleteForward(unit) {
+                    if (!wouldMerge(1)) deleteForward(unit);
+                },
             },
-            deleteForward(unit) {
-                if (!wouldMerge(1)) deleteForward(unit);
-            },
-        },
-    };
-});
+        };
+    },
+);
 
 function InlineImage({ attributes, children, element }: PlateElementProps) {
     const edit = useContext(EditBlock);
@@ -363,6 +450,7 @@ function InlineImage({ attributes, children, element }: PlateElementProps) {
                 <img
                     src={node.src}
                     alt={node.alt || ""}
+                    className={mobileClass(node.mobileWidth)}
                     width={node.width}
                     height={node.height}
                 />
@@ -413,9 +501,21 @@ export const plugins = [
         key: "highlight",
         node: {
             isLeaf: true,
-            component: ({ attributes, children }) => (
-                <mark {...attributes}>{children}</mark>
-            ),
+            component: ({ attributes, children, leaf }) => {
+                const colour = highlightColour(leaf.highlight);
+                const tone =
+                    colour && colour !== "yellow" ? "highlight-" + colour : "";
+                return (
+                    <mark
+                        {...attributes}
+                        className={[attributes.className, tone]
+                            .filter(Boolean)
+                            .join(" ")}
+                    >
+                        {children}
+                    </mark>
+                );
+            },
         },
     }),
     createPlatePlugin({

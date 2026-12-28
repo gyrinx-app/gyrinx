@@ -19,15 +19,23 @@ import {
 } from "./draftClient";
 
 type DialogName =
-    "history" | "publish" | "details" | "review" | "discard" | "restore";
+    | "history"
+    | "publish"
+    | "cover"
+    | "details"
+    | "review"
+    | "discard"
+    | "restore";
 export type PageDraft = ReturnType<typeof usePageDraft>;
 
 export function usePageDraft(
     props: EditorProps,
-    copy: WorkingCopy,
+    content: WorkingCopy,
     baseline: Block[],
     configuring: boolean,
 ) {
+    const [cover, setCover] = useState(props.cover);
+    const copy = { ...content, cover };
     const {
         saved,
         dirty,
@@ -245,6 +253,8 @@ export function usePageDraft(
         props,
         saved,
         title: copy.title,
+        cover,
+        setCover,
         active,
         pending,
         saving,

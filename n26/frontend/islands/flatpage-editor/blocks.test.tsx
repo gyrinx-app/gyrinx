@@ -100,3 +100,93 @@ it("keeps the inline image editable alongside the paragraph text", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit image" }));
     expect(edit).toHaveBeenCalledWith(expect.objectContaining(image));
 });
+
+it("matches the reader's highlights and both kinds of responsive image", () => {
+    const image = {
+        type: "img",
+        id: "poster",
+        src: "/poster.png",
+        alt: "Map",
+        width: "66%",
+        mobileWidth: "100%",
+        children: [{ text: "" }],
+    };
+    const { container } = show([
+        image,
+        {
+            type: "p",
+            id: "directions",
+            children: [
+                { text: "Old", highlight: true },
+                { text: "New", highlight: "blue" },
+                {
+                    ...image,
+                    id: "inline",
+                    type: "inlineImage",
+                    mobileWidth: "50%",
+                },
+            ],
+        },
+    ]);
+    const [original, coloured] = container.querySelectorAll("mark");
+    expect(original.className).not.toContain("highlight-");
+    expect(coloured.classList.contains("highlight-blue")).toBe(true);
+    const [standalone, inline] = container.querySelectorAll("img");
+    expect(standalone.getAttribute("width")).toBe("66%");
+    expect(standalone.className).toBe("mobile-width-100");
+    expect(inline.className).toBe("mobile-width-50");
+});
+
+it("renders formatted carousel answers and worked examples without an editor for each row", () => {
+    const answer = [
+        {
+            type: "p",
+            children: [
+                { text: "Bring ", bold: true },
+                {
+                    type: "a",
+                    href: "/rules/",
+                    children: [{ text: "rules", italic: true }],
+                },
+            ],
+        },
+        {
+            type: "ol",
+            children: [{ type: "li", children: [{ text: "Roll" }] }],
+        },
+    ];
+    const { container } = show([
+        {
+            type: "example",
+            id: "example",
+            label: "Rules",
+            detail: answer,
+            children: [{ text: "Intro" }],
+        },
+        {
+            type: "carousel",
+            id: "carousel",
+            label: "FAQ",
+            items: [
+                ["What?", answer],
+                ["When?", "Later"],
+            ],
+            children: [{ text: "Intro" }],
+        },
+    ]);
+    for (const root of [".slides > li:first-child", "aside > details"]) {
+        expect(container.querySelector(root + " p strong")?.textContent).toBe(
+            "Bring ",
+        );
+        expect(
+            container.querySelector(root + " .fp-link em")?.textContent,
+        ).toBe("rules");
+        expect(container.querySelector(root + " ol li")?.textContent).toBe(
+            "Roll",
+        );
+    }
+    expect(
+        container.querySelector(".slides > li:last-child p")?.textContent,
+    ).toBe("Later");
+    expect(container.querySelectorAll("[data-slate-editor]")).toHaveLength(1);
+});

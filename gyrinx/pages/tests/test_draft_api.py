@@ -270,3 +270,215 @@ def test_unchanged_draft_can_be_saved_after_its_last_writer_left(
     result = post(admin_client, page, "save", seen(page, 1) | BODY)
     assert result.json()["savedBy"] == "Deleted user"
     assert result.json()["draftVersion"] == 1
+
+
+def test_cover_edits_are_versioned_independently_of_the_body(
+    page, writer, admin_client, settings
+):
+    settings.MEDIA_URL = "https://cdn.example.org/"
+    cover = {"src": f"{settings.MEDIA_URL}{uuid4()}.jpg", "alt": "The outpost"}
+    original = {
+        "title": page.title,
+        "blocks": [{"id": "block-1", "type": "p", "children": [{"text": "Live copy"}]}],
+    }
+    first = seen(page, 0) | original | {"cover": cover}
+    assert post(writer, page, "save", first).json()["draftVersion"] == 1
+    assert post(writer, page, "save", first).json()["draftVersion"] == 1
+    assert post(writer, page, "save", first | {"cover": None}).status_code == 409
+    assert post(writer, page, "save", seen(page, 0) | original).status_code == 409
+    assert not FlatPageRevision.objects.exists()
+    assert FlatPageDraft.objects.get().cover == cover
+
+    preview = post(
+        writer, page, "preview", seen(page, 1) | original | {"cover": cover}
+    ).json()
+    assert preview["cover"] == cover
+    assert cover["src"] not in preview["html"]
+    assert (
+        post(admin_client, page, "publish", seen(page, 1) | {"cover": None}).status_code
+        == 400
+    )
+    assert post(admin_client, page, "publish", seen(page, 1)).status_code == 200
+    page.refresh_from_db()
+    assert page.content == "<p>Live copy</p>"
+    assert FlatPageDraft.objects.get().cover is None
+    assert FlatPageRevision.objects.get(number=2).cover == cover
+
+    # A still-open editor from before cover support sends no cover key.
+    assert post(writer, page, "save", seen(page, 2) | BODY).status_code == 200
+    assert FlatPageDraft.objects.get().cover == cover
+    assert (
+        post(admin_client, page, "save", seen(page, 3) | BODY | {"cover": None}).json()[
+            "draftVersion"
+        ]
+        == 4
+    )
+    assert FlatPageDraft.objects.get().cover is None
+    assert (
+        post(writer, page, "preview", seen(page, 4) | {"snapshot": 3}).json()["cover"]
+        == cover
+    )
+    assert (
+        post(writer, page, "restore", seen(page, 4) | {"snapshot": 3}).status_code
+        == 200
+    )
+    assert FlatPageDraft.objects.get().cover == cover
+    assert (
+        post(writer, page, "restore", seen(page, 5) | {"revision": 1}).status_code
+        == 200
+    )
+    assert FlatPageDraft.objects.get().cover is None
+    assert post(admin_client, page, "publish", seen(page, 6)).status_code == 200
+    assert FlatPageRevision.objects.get(number=3).cover is None
+    assert (
+        post(writer, page, "preview", seen(page, 7) | {"revision": 2}).json()["cover"]
+        == cover
+    )
+    assert (
+        post(writer, page, "restore", seen(page, 7) | {"revision": 2}).status_code
+        == 200
+    )
+    assert FlatPageDraft.objects.get().cover == cover
+
+
+def test_a_new_page_can_publish_a_cover_without_inserting_an_image(
+    writer, admin_client, settings
+):
+    settings.MEDIA_URL = "/media/"
+    target = uuid4()
+    cover = {"src": f"/media/{uuid4()}.webp", "alt": "Trading post"}
+    new = (
+        seen(target, 0)
+        | BODY
+        | {"cover": cover, "proposal": {"path": "/trade/", "audience": "public"}}
+    )
+    assert post(writer, target, "save", new).status_code == 200
+    assert post(writer, target, "publish", seen(target, 1)).status_code == 403
+    assert post(admin_client, target, "publish", seen(target, 1)).status_code == 200
+    assert FlatPageRevision.objects.get().cover == cover
+    assert FlatPage.objects.get().content == "<p>New copy</p>"
+
+
+def test_cover_rejects_external_addresses_unknown_fields_and_missing_alt_text(
+    writer, page, settings
+):
+    settings.MEDIA_URL = "/media/"
+    src = f"/media/{uuid4()}.jpg"
+    for cover in [
+        [],
+        {},
+        "https://external.example/cover.jpg",
+        {"src": "https://external.example" + src, "alt": "Map"},
+        {"src": src + "?size=1200", "alt": "Map"},
+        {"src": "/media/../private.jpg", "alt": "Map"},
+        {"src": f"/media/{uuid4()}.pdf", "alt": "Map"},
+        {"src": src, "alt": "  "},
+        {"src": src, "alt": "Map", "hidden": True},
+    ]:
+        request = seen(page, 0) | BODY | {"cover": cover}
+        for action in ("preview", "save"):
+            assert post(writer, page, action, request).status_code == 400
+    assert not FlatPageDraft.objects.exists()
+
+
+def test_cover_upload_checks_preview_dimensions_and_format_before_storing(
+    writer, page, settings, tmp_path
+):
+    from io import BytesIO
+
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from PIL import Image
+
+    from n23.core.models import UploadedFile
+
+    settings.MEDIA_ROOT = tmp_path
+    settings.MEDIA_URL = "/media/"
+    settings.CDN_DOMAIN = ""
+    settings.STORAGES = {
+        **settings.STORAGES,
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    }
+
+    def upload(size, kind="PNG", filename=None, **options):
+        data = BytesIO()
+        Image.new("RGB", size).save(data, format=kind, **options)
+        file = SimpleUploadedFile(
+            filename or f"cover.{kind.lower()}",
+            data.getvalue(),
+            f"image/{kind.lower()}",
+        )
+        return writer.post(url(page, "upload"), {"kind": "cover", "file": file})
+
+    for size in [(600, 314), (599, 315), (640, 640), (700, 960)]:
+        assert upload(size).status_code == 400
+    assert upload((640, 420), "GIF").status_code == 400
+    assert (
+        upload(
+            (640, 420),
+            "WEBP",
+            save_all=True,
+            append_images=[Image.new("RGB", (640, 420), "green")],
+            duration=200,
+        ).status_code
+        == 400
+    )
+    rotated = Image.Exif()
+    rotated[274] = 6
+    assert upload((640, 420), "JPEG", exif=rotated).status_code == 400
+    assert upload((640, 420), filename="picture.gif").status_code == 400
+    assert not UploadedFile.objects.exists()
+    response = upload((600, 315))
+    assert response.status_code == 200
+    record = UploadedFile.objects.get()
+    assert response.json()["location"] == record.file_url
+    assert not FlatPageDraft.objects.exists()
+    payload = (
+        seen(page, 0)
+        | BODY
+        | {"cover": {"src": record.file_url, "alt": "Gang deployment"}}
+    )
+    assert post(writer, page, "save", payload).status_code == 200
+    assert FlatPageDraft.objects.get().cover == payload["cover"]
+
+
+def test_rich_revisions_use_the_new_schema_and_earlier_versions_remain_readable(
+    page, writer, admin_client
+):
+    rich = [
+        {
+            "id": "faq",
+            "type": "carousel",
+            "label": "The outpost",
+            "items": [
+                [
+                    "Where?",
+                    [{"type": "p", "children": [{"text": "Here", "bold": True}]}],
+                ]
+            ],
+            "children": [{"text": ""}],
+        }
+    ]
+    assert (
+        post(writer, page, "save", seen(page, 0) | BODY | {"blocks": rich}).status_code
+        == 200
+    )
+    assert FlatPageDraft.objects.get().schema_version == 2
+    assert post(admin_client, page, "publish", seen(page, 1)).status_code == 200
+    page.refresh_from_db()
+    assert list(
+        FlatPageRevision.objects.order_by("number").values_list(
+            "schema_version", flat=True
+        )
+    ) == [1, 2]
+    assert (
+        post(writer, page, "restore", seen(page, 2) | {"revision": 1}).status_code
+        == 200
+    )
+    assert FlatPageDraft.objects.get().content == "<p>Live copy</p>"
+    assert (
+        post(writer, page, "restore", seen(page, 3) | {"revision": 2}).status_code
+        == 200
+    )
+    assert FlatPageDraft.objects.get().blocks == rich
+    FlatPageDraft.objects.update(schema_version=3)
+    assert post(admin_client, page, "publish", seen(page, 4)).status_code == 400

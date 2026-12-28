@@ -9,9 +9,9 @@ cannot reserve a path.
 
 | Record | Purpose | Lifetime |
 | --- | --- | --- |
-| `FlatPageDraft` | One working copy with validated blocks, protected source, rendered HTML, title and proposed settings | Active until published or discarded |
-| `FlatPageDraftSnapshot` | Previous working copy, including proposed settings and the author and time of that save | Recoverable for 30 days after the checkpoint |
-| `FlatPageDocument` and `FlatPageRevision` | Numbered, published versions of a page | Kept for the life of the page |
+| `FlatPageDraft` | One working copy with validated blocks, protected source, rendered HTML, title, social cover and proposed settings | Active until published or discarded |
+| `FlatPageDraftSnapshot` | Previous working copy, including the cover, proposed settings and the author and time of that save | Recoverable for 30 days after the checkpoint |
+| `FlatPageDocument` and `FlatPageRevision` | Numbered, published versions of a page and its cover | Kept for the life of the page |
 | `FlatPage` | Live title, HTML, URL, sign-in setting and site membership | Changed only on publication or through existing admin tools |
 
 The separate `page_drafts` Django app keeps unfinished copies out of the
@@ -60,7 +60,7 @@ Later saves lock just the draft.
 
 After a lost response, a retry can acknowledge only the previous save by
 that editor from that exact version. The server compares a digest of the
-submitted title, blocks and page settings before filling in omitted fields.
+submitted title, blocks, cover and page settings before filling in omitted fields.
 This keeps a tab with an old audience from accepting a change made in another
 tab. Restoring, discarding, reviewing or publishing clears the receipt.
 
@@ -74,7 +74,7 @@ The React editor sends one save at a time. Each edit restarts a two-second
 timer. A second timer fires after 30 seconds of continuous editing. Opening
 a dialog pauses autosave. Previewing or publishing cannot start a second
 write during a save. Typing remains available during a background save.
-A receipt acknowledges only the submitted title and blocks. Later edits
+A receipt acknowledges the submitted copy, including its cover. Later edits
 stay dirty and use that receipt’s version for the next save. A block form
 opened during a save stays open if the request fails. Applying it adds the
 changed blocks to the work waiting for recovery.
@@ -134,7 +134,7 @@ audience compatible with its parent pages. Group membership rules and
 the page are written together. Existing pages retain their live settings.
 
 The first changed publication of a legacy page preserves its original HTML
-as revision 1. Editing a title alone preserves the body byte for byte.
+as revision 1. Editing just a title or cover preserves the body byte for byte.
 A new page starts at revision 1. Publication updates the reader's HTML,
 records the revision and closes the draft together. Image preparation
 starts after commit. A failed transaction leaves the draft available.
@@ -144,8 +144,32 @@ Apply the additive migrations before serving draft requests. No page needs
 conversion or backfill. Use separate URLs for draft commands so older
 servers cannot treat a save as publication. On rollback, disable the editor
 with `FLATPAGE_EDITOR_ENABLED` and retain the tables. Existing published
-pages continue to work. Restore a draft-aware editor before resuming work
-on unpublished changes.
+pages continue to work. The editor reads version 1 and 2 documents and
+writes version 2 for new edits. Earlier workers reject version 2 so they
+cannot drop a social cover or misread a formatted answer. Restore an editor
+that supports both versions before resuming work on unpublished changes.
+
+## Social covers and article images
+
+Each draft, checkpoint and published revision stores a nullable `cover`
+with an upload URL and alternative text. The reader and image worker select
+the latest published revision's cover as part of their page query. An empty
+cover on that revision restores automatic selection, even if an earlier
+version had a cover. The reader never queries drafts or checkpoints.
+
+Only discoverable public pages enter image preparation. The worker reads
+the cover from the configured media store and generates a 1200 × 630 JPEG
+using the same size limits as article images. It preserves the aspect ratio
+and pads the unused area with white. The reader batches the cover and body
+images in one lookup. An explicit cover takes precedence over any image
+inside the article. Until its preview is ready, the page omits the preview
+image. Uploading a file alone never changes published metadata.
+
+Old single-paragraph block bodies and plain answers remain valid. A formatted
+answer or a longer block body stores paragraphs and lists with the same
+inline formatting as the article. Pasting maps supported HTML into these
+nodes. Django validates them again and renders the HTML when saving. It
+never publishes clipboard HTML directly.
 
 ## Staff command contract
 
@@ -161,8 +185,8 @@ automatically retry a conflict with a newer counter.
 
 | Action | Additional input | Result |
 | --- | --- | --- |
-| `save` | Title, blocks and optionally a new page's proposed path, audience and group IDs in `proposal` | Acknowledged counter, author and time. Omitting the proposal preserves it. |
-| `preview` | Title and blocks, or a `revision` or `snapshot` number. Optional `dark` flag | Sanitised preview and body HTML without saving |
+| `save` | Title, blocks, optional `cover` and optionally a new page's proposed path, audience and group IDs in `proposal` | Acknowledged counter, author and time. Omitting the proposal preserves it. |
+| `preview` | Title, blocks and optional `cover`, or a `revision` or `snapshot` number. Optional `dark` flag | Sanitised preview, body HTML and separate cover without saving |
 | `restore` | One `revision` or `snapshot` number | Acknowledged working copy |
 | `review` | None | Keeps the draft against the live version reviewed by a publisher |
 | `discard` | None | Recovery checkpoint and return URL |
@@ -170,7 +194,11 @@ automatically retry a conflict with a newer counter.
 
 `history` uses GET and returns only version metadata. `upload` takes a multipart
 POST with the same CSRF and staff checks as other writes. It stores a media
-file independently of a save.
+file independently of a save. For `kind=cover` the upload must be a still
+landscape JPEG, PNG or WebP of at least 600 × 315 pixels, up to 10 MB and
+16 megapixels. A save can set `cover` to `{"src": "...", "alt": "..."}`
+or clear it with `null`. An omitted field preserves the working cover so
+an older tab can keep saving safely. Publish accepts only the saved version.
 
 A validation error (400) leaves the draft untouched. A conflict (409) means
 another change invalidated the editor's copy. Keep the local text available

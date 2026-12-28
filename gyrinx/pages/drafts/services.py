@@ -183,6 +183,7 @@ def _checkpoint(draft, now):
         blocks=draft.blocks,
         protected=draft.protected,
         content=draft.content,
+        cover=draft.cover,
         schema_version=draft.schema_version,
         path=draft.path,
         audience=draft.audience,
@@ -213,6 +214,7 @@ def _store(
     draft.blocks = candidate.blocks
     draft.protected = candidate.protected
     draft.content = candidate.content
+    draft.cover = candidate.cover
     draft.schema_version = candidate.schema_version
     draft.path = proposal.path
     draft.audience = proposal.audience
@@ -229,6 +231,7 @@ def _close_and_advance_version(draft, user):
     draft.title = "" if draft.page_id else draft.title
     draft.blocks = []
     draft.content = ""
+    draft.cover = None
     draft.protected = {}
     draft.path = ""
     draft.audience = ""
@@ -243,21 +246,27 @@ def working_copy(page, draft):
     return revisions.current_revision(page)
 
 
-def _save_digest(title, blocks, proposal):
+def _save_digest(title, blocks, proposal, cover):
     settings_sent = astuple(proposal) if proposal is not None else None
     try:
-        payload = json.dumps([title, blocks, settings_sent], sort_keys=True)
+        # Omission keeps the previous cover and the digest used by earlier editors.
+        fields = [title, blocks, settings_sent]
+        if cover is not revisions.KEEP_COVER:
+            fields.append(cover)
+        payload = json.dumps(fields, sort_keys=True)
     except TypeError, ValueError, RecursionError:
         raise ValidationError("Check the page format.") from None
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
 @transaction.atomic
-def save(target, *, user, version, title, blocks, proposal=None):
+def save(
+    target, *, user, version, title, blocks, proposal=None, cover=revisions.KEEP_COVER
+):
     page, draft = target.open(user, lock=True, start=version.draft == 0)
     if proposal is not None:
         proposal.validate(user, page)
-    digest = _save_digest(title, blocks, proposal)
+    digest = _save_digest(title, blocks, proposal, cover)
     if version.retries_last_save(draft, user, digest):
         Version(version.live, draft.version).check(page, draft)
         return draft
@@ -265,11 +274,12 @@ def save(target, *, user, version, title, blocks, proposal=None):
     if proposal is None:
         proposal = Proposal.from_draft(draft)
     candidate = revisions.edit_revision(
-        working_copy(page, draft), title, blocks, allow_untitled=True
+        working_copy(page, draft), title, blocks, allow_untitled=True, cover=cover
     )
     if draft.active and (
         candidate.title == draft.title
         and candidate.blocks == draft.blocks
+        and candidate.cover == draft.cover
         and proposal.path == draft.path
         and proposal.audience == draft.audience
         and list(proposal.groups) == draft.group_ids
@@ -377,6 +387,7 @@ def publish(target, *, user, version):
             group_ids=draft.group_ids,
             title=draft.title,
             blocks=draft.blocks,
+            cover=draft.cover,
         )
         draft.page = page
     draft.published_version = draft.version

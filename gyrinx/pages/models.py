@@ -99,6 +99,7 @@ class FlatPageRevision(Base):
     title = models.CharField(max_length=200)
     content = models.TextField()
     blocks = models.JSONField()
+    cover = models.JSONField(null=True, blank=True)
     protected = models.JSONField()
     author = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True)
 

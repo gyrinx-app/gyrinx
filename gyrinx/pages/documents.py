@@ -12,6 +12,7 @@ from django.core.validators import validate_email
 
 from gyrinx.colours import GANG_COLOURS
 from gyrinx.pages.compatibility import Element, _Importer
+from gyrinx.pages.images import MOBILE_WIDTHS
 from gyrinx.pages.presentation import sanitised_soup
 
 _MARKS = dict(
@@ -29,6 +30,7 @@ _TAGS = {v: k for k, v in _MARKS.items()} | {
     "i": "italic",
     "strike": "strikethrough",
 }
+_HIGHLIGHTS = {"blue", "green", "orange", "pink", "violet"}
 _SIZE_STYLES = {
     "large": "font-size: 24pt;",
     "largeTight": "font-size: 24pt; line-height: 107%;",
@@ -104,6 +106,21 @@ def _attrs(node, allowed):
     _check(isinstance(node.get("children"), list) and node["children"])
 
 
+def _marks(leaf):
+    _check(isinstance(leaf, dict))
+    marks = []
+    for key, value in leaf.items():
+        if key not in _MARKS:
+            continue
+        if not isinstance(value, bool):
+            _check(
+                key == "highlight" and isinstance(value, str) and value in _HIGHLIGHTS
+            )
+        if value:
+            marks.append((key, value))
+    return marks
+
+
 def _inline(children, *, links=True, inherited=()):
     # Plate stores formatting on text leaves. Keep a run open across a
     # link when its text still shares the surrounding formatting.
@@ -115,10 +132,16 @@ def _inline(children, *, links=True, inherited=()):
             k for k in marks if k not in active
         ]
         while active and active != marks[: len(active)]:
-            output.append(f"</{_MARKS[active.pop()]}>")
-        for key in marks[len(active) :]:
-            active.append(key)
-            output.append(f"<{_MARKS[key]}>")
+            key, _ = active.pop()
+            output.append(f"</{_MARKS[key]}>")
+        for key, value in marks[len(active) :]:
+            active.append((key, value))
+            colour = (
+                f' class="highlight-{value}"'
+                if key == "highlight" and value is not True
+                else ""
+            )
+            output.append(f"<{_MARKS[key]}{colour}>")
 
     for leaf in children:
         _check(isinstance(leaf, dict))
@@ -157,11 +180,11 @@ def _inline(children, *, links=True, inherited=()):
             _check(isinstance(outer, list) and len(outer) <= len(_MARKS))
             _check(all(isinstance(k, str) and k in _MARKS for k in outer))
             shared = [
-                k
-                for k in _MARKS
-                if k in outer
+                (key, value)
+                for key, value in _marks(leaf["children"][0])
+                if key in outer
                 and all(
-                    isinstance(child, dict) and child.get(k) is True
+                    isinstance(child, dict) and child.get(key) == value
                     for child in leaf["children"]
                 )
             ]
@@ -171,15 +194,13 @@ def _inline(children, *, links=True, inherited=()):
             continue
         _check(not (leaf.keys() - _MARKS.keys() - {"text", "size"}))
         body = _text(leaf.get("text")).replace("\n", "<br>")
-        _check(all(isinstance(leaf.get(k, False), bool) for k in _MARKS))
+        marks = _marks(leaf)
         if "size" in leaf:
             size = _string(leaf["size"])
             _check(size in _SIZE_STYLES)
             body = f'<span style="{_SIZE_STYLES[size]}">{body}</span>'
         if body:
-            transition(
-                [k for k in leaf if k in _MARKS and leaf[k] and k not in inherited]
-            )
+            transition([mark for mark in marks if mark not in inherited])
             output.append(body)
     transition([])
     return "".join(output)
@@ -252,6 +273,7 @@ def _image(node):
             "title",
             "className",
             "width",
+            "mobileWidth",
             "height",
             "wrapped",
             "imageMarks",
@@ -274,10 +296,15 @@ def _image(node):
                 or re.fullmatch("[1-9][0-9]{0,4}|(?:[1-9][0-9]?|100)%", str(node[key]))
             )
             attrs += f' {key}="{node[key]}"'
-    if "className" in node:
-        _check(node["className"] in ("", "link-preview", "no-preview"))
-        if node["className"]:
-            attrs += f' class="{node["className"]}"'
+    preview = node.get("className", "")
+    _check(preview in ("", "link-preview", "no-preview"))
+    mobile = _string(node.get("mobileWidth", ""))
+    _check(not mobile or mobile in MOBILE_WIDTHS.values())
+    classes = [preview] if preview else []
+    if mobile:
+        classes.append(f"mobile-width-{mobile[:-1]}")
+    if classes:
+        attrs += f' class="{" ".join(classes)}"'
     _check(isinstance(node.get("wrapped", False), bool))
     marks = node.get("imageMarks", [])
     _check(isinstance(marks, list) and len(marks) <= 16)
@@ -306,6 +333,32 @@ def _image(node):
     return f"<{wrapper}{metadata}>{image}</{wrapper}>" if wrapper else image
 
 
+def _paragraphs(blocks):
+    _check(isinstance(blocks, list) and blocks)
+    _check(
+        all(isinstance(b, dict) and b.get("type") in ("p", "ol", "ul") for b in blocks)
+    )
+    return "".join(_write(block, {}) for block in blocks)
+
+
+def _feature_body(children, *, card=False):
+    # Older blocks store one paragraph directly as inline leaves.
+    if isinstance(children[0], dict) and children[0].get("type") in ("p", "ol", "ul"):
+        body = _paragraphs(children)
+        # Direct lists on a card are reserved for related links and slides.
+        return f"<div>{body}</div>" if card else body
+    return f"<p>{_inline(children)}</p>"
+
+
+def _answer(value):
+    if isinstance(value, str):
+        text = _text(value, required=True).replace("\n", "<br>")
+        return f"<p>{text}</p>"
+    html = _paragraphs(value)
+    _check(re.sub(r"<[^>]*>", "", html).strip(), "Enter some text for the answer.")
+    return html
+
+
 def _feature(node, kind):
     _attrs(node, _FEATURES[kind] | _COMMON)
     label = _text(node.get("label"), 256, required=True)
@@ -318,12 +371,12 @@ def _feature(node, kind):
     # Earlier revisions stored these flags. Accept them without emitting decoration.
     _check(all(isinstance(node.get(k, False), bool) for k in ("stripe", "glow")))
     classes = f"feature hue-{colour} icon-{icon}"
-    body = _inline(node["children"])
+    body = _feature_body(node["children"], card=True)
     extra = ""
     if kind in {"expand", "example"}:
         summary = "More information" if kind == "expand" else "Show worked example"
-        detail = _text(node.get("detail"), required=True).replace("\n", "<br>")
-        extra = f"<details><summary>{summary}</summary><p>{detail}</p></details>"
+        detail = _answer(node.get("detail"))
+        extra = f"<details><summary>{summary}</summary>{detail}</details>"
     elif kind in {"links", "carousel"}:
         items = node.get("items")
         _check(isinstance(items, list) and 1 <= len(items) <= 100)
@@ -334,8 +387,7 @@ def _feature(node, kind):
             if kind == "links":
                 rows.append(f'<li><a href="{_url(item[1])}">{title}</a></li>')
             else:
-                answer = _text(item[1], required=True).replace("\n", "<br>")
-                rows.append(f"<li><strong>{title}</strong><p>{answer}</p></li>")
+                rows.append(f"<li><strong>{title}</strong>{_answer(item[1])}</li>")
         content = "".join(rows)
         extra = (
             f"<ul>{content}</ul>"
@@ -351,7 +403,7 @@ def _feature(node, kind):
             href = _url(node.get("href"))
         action = _text(node.get("action"), 256, required=True)
         extra = f'<a class="action" href="{href}">{action}</a>'
-    return f'<aside class="{classes}"><header>{eyebrow}<strong>{label}</strong></header><p>{body}</p>{extra}</aside>'
+    return f'<aside class="{classes}"><header>{eyebrow}<strong>{label}</strong></header>{body}{extra}</aside>'
 
 
 def _list(node, depth=0):
@@ -410,10 +462,10 @@ def _write(node, remaining, depth=0):
     if kind in {"dice", "faq"}:
         _attrs(node, {"label"})
         title = _text(node.get("label"), 256, required=True)
-        body = _inline(node["children"])
+        body = _feature_body(node["children"])
         if kind == "faq":
-            return f"<details><summary>{title}</summary><p>{body}</p></details>"
-        return f'<aside class="dice-roll"><strong>{title}</strong><p>{body}</p></aside>'
+            return f"<details><summary>{title}</summary>{body}</details>"
+        return f'<aside class="dice-roll"><strong>{title}</strong>{body}</aside>'
     if kind in {"img", "hr", "protected"}:
         _check(node.get("children") == _LEAF)
         if kind == "img":
@@ -544,7 +596,12 @@ def _leaves(children, marks=None):
         elif part.tag in _SIZE_STYLES:
             result.extend(_leaves(part.children, marks | {"size": part.tag}))
         elif part.tag in _TAGS:
-            result.extend(_leaves(part.children, marks | {_TAGS[part.tag]: True}))
+            value = True
+            if part.tag == "mark" and "class" in part.attrs:
+                value = part.attrs["class"].removeprefix("highlight-")
+                if value not in _HIGHLIGHTS:
+                    raise ValueError
+            result.extend(_leaves(part.children, marks | {_TAGS[part.tag]: value}))
         elif part.tag == "img" and not marks:
             result.append(_convert(part) | {"type": "inlineImage"})
         elif part.tag == "br":
@@ -668,6 +725,7 @@ def _prepare(root):
             attrs.clear()
     allowed = {
         "div": {"dir", "class"},
+        "mark": {"class"},
         "li": {"dir", "aria-level", "style", "class"},
         "a": {"href", "title", "target", "rel", "class"},
         "img": {"src", "alt", "width", "height", "class", "title"},
@@ -697,8 +755,13 @@ def _convert(root: Element):
         if root.attrs.keys() - {"src", "alt", "width", "height", "class", "title"}:
             raise ValueError
         attrs = root.attrs.copy()
-        if "class" in attrs:
-            attrs["className"] = attrs.pop("class")
+        for name in attrs.pop("class", "").split():
+            if name in MOBILE_WIDTHS:
+                attrs["mobileWidth"] = MOBILE_WIDTHS[name]
+            elif name in ("link-preview", "no-preview"):
+                attrs["className"] = name
+            else:
+                raise ValueError
         return {"type": "img", **attrs, "children": [{"text": ""}]}
     if tag == "div" and root.attrs.get("class") == "markdown-heading":
         if any(isinstance(c, str) and c.strip() for c in root.children):

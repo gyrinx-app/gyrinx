@@ -25,6 +25,43 @@ date in **Pages** or **Version history** before taking over someone else's work.
 before publication and on a restricted page. Discarding a draft does not
 remove its files.
 
+## Format the page
+
+Select text and use the formatting bar above the page. The arrow beside
+**Highlight** lets you choose a colour or remove the highlight. The **H**
+button reuses your last colour.
+
+Paste paragraphs, links, lists and styled text into the page or a block's
+body. The editor keeps supported formatting and drops the source document's
+fonts and layout. Use the image block to add a picture.
+
+In a **FAQ carousel**, choose **Edit answer** beside a question to format
+that answer. The toolbar also works in a worked example or the extra text
+in an **Expanding information** block. Headings on cards, questions, button
+labels and URLs stay plain.
+
+To make a diagram easier to read on a phone, choose **Edit image**, set
+**Desktop width** to `66%` and **Mobile width** to **Full width**. Choose
+**Apply**, then **Preview → Mobile preview**. Leave **Same as desktop**
+selected to use one width on every screen.
+
+## Choose a social cover
+
+1. Open **Page actions → Social cover**. Upload a still landscape JPEG,
+   PNG or WebP. A 1200 × 630 image fits the preview exactly. The minimum
+   size is 600 × 315 pixels. Keep the file under 10 MB and 16 megapixels.
+2. Describe the picture in **Alternative text**. Choose **Apply** and wait
+   for **Draft saved**. Anyone with the file URL can open the upload.
+3. In **Preview**, open **Page actions → Social cover** to check the card.
+   A separate cover stays out of the article. Publish the page to use the
+   cover when someone shares a public link. Image processing can take a
+   moment, and other sites may cache older previews.
+
+**Remove cover** returns the page to automatic image selection after you
+publish. An eligible image marked **Prefer this image** takes priority
+over other automatic choices. A restored draft uses the cover from that
+version, including an empty cover.
+
 ## Find a draft
 
 Search **Pages** by title, path or writer. A page with **Draft changes**

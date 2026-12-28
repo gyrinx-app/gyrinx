@@ -12,6 +12,7 @@ class DraftContent(Base):
     title = models.CharField(max_length=200, blank=True)
     schema_version = models.PositiveIntegerField(default=1)
     blocks = models.JSONField(default=list)
+    cover = models.JSONField(null=True, blank=True)
     protected = models.JSONField(default=dict)
     content = models.TextField(blank=True)
     path = models.CharField(max_length=100, blank=True)

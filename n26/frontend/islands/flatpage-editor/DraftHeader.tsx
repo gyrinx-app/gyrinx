@@ -212,6 +212,9 @@ export function DraftHeader({ draft }: { draft: PageDraft }) {
                             </span>
                         </MenuLink>
                     )}
+                    <MenuAction onClick={() => open("cover")}>
+                        Social cover
+                    </MenuAction>
                     {creating && !draft.locked && (
                         <MenuAction onClick={() => open("details")}>
                             Page details

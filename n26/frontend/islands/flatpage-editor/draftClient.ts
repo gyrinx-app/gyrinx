@@ -13,7 +13,22 @@ export type Saved = {
     savedAt: string | null;
     savedBy: string | null;
 };
-export type DocumentBody<B = Block> = { title: string; blocks: B[] };
+export type Cover = { src: string; alt: string };
+export function isCover(value: unknown): value is Cover {
+    return (
+        !!value &&
+        typeof value === "object" &&
+        "src" in value &&
+        typeof value.src === "string" &&
+        "alt" in value &&
+        typeof value.alt === "string"
+    );
+}
+export type DocumentBody<B = Block> = {
+    title: string;
+    blocks: B[];
+    cover?: Cover | null;
+};
 export type SavePayload = Version &
     DocumentBody<unknown> & { proposal?: Proposal };
 export type Snapshot = {
@@ -24,7 +39,12 @@ export type Snapshot = {
 };
 export type Revision = Snapshot & { kind: "revision" | "snapshot" };
 export type History = { published: Snapshot[]; checkpoints: Snapshot[] };
-export type Preview = { html: string; body: string; revision?: Revision };
+export type Preview = {
+    html: string;
+    body: string;
+    cover?: Cover | null;
+    revision?: Revision;
+};
 export type PageItem = QuickSwitcherProps["items"][number] & {
     access?: string;
     draft?: "new" | "changed";
@@ -143,6 +163,7 @@ export type DraftCommand =
 type SavedVersion = Version & {
     title?: never;
     blocks?: never;
+    cover?: never;
     proposal?: never;
 };
 
@@ -179,7 +200,7 @@ export async function readPreview(
     source: Revision | DocumentBody,
 ): Promise<Preview> {
     const revision = "kind" in source ? source : undefined;
-    const { html, body } = await request(props, "preview", {
+    const { html, body, cover } = await request(props, "preview", {
         ...version,
         ...(revision ? { [revision.kind]: revision.number } : source),
         ...(document.documentElement.classList.contains("dark") && {
@@ -187,7 +208,8 @@ export async function readPreview(
         }),
     });
     if (typeof html !== "string" || typeof body !== "string") invalidResponse();
-    return { html, body, revision };
+    if (cover != null && !isCover(cover)) invalidResponse();
+    return { html, body, cover, revision };
 }
 
 function snapshots(rows: unknown): rows is Snapshot[] {

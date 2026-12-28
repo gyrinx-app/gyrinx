@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { CoverPreview, SocialCover } from "./SocialCover";
 import {
     Alert,
     Button,
@@ -325,6 +326,9 @@ function PageDetails({ draft }: Props) {
                         )}
                 </>
             )}
+            {publishing && draft.cover && (
+                <CoverPreview cover={draft.cover} title={title} />
+            )}
             <Text variant="supporting">
                 {publishing
                     ? "Publishing makes this page available to the selected audience immediately."
@@ -371,6 +375,7 @@ function LivePage({ draft }: Props) {
 export function DraftDialogs({ draft }: Props) {
     const { dialog, props, pending, open, finish, preview, error } = draft;
     if (!dialog) return null;
+    if (dialog === "cover") return <SocialCover draft={draft} />;
     if (dialog === "history") return <VersionHistory draft={draft} />;
     if (dialog === "details" || (dialog === "publish" && props.creating))
         return <PageDetails draft={draft} />;
@@ -419,6 +424,9 @@ export function DraftDialogs({ draft }: Props) {
             {dialog === "publish" && (
                 <>
                     <LivePage draft={draft} />
+                    {draft.cover && (
+                        <CoverPreview cover={draft.cover} title={draft.title} />
+                    )}
                     <Text variant="body">
                         {props.liveTitle !== draft.title ? (
                             <>
@@ -451,6 +459,12 @@ export function DraftDialogs({ draft }: Props) {
                         ? "You can recover this page from Discarded drafts for 30 days."
                         : "The live page stays as it is. You can recover this draft from version history for 30 days."}
                 </Text>
+            )}
+            {dialog === "restore" && preview?.cover && (
+                <CoverPreview
+                    cover={preview.cover}
+                    title={preview.revision?.title ?? ""}
+                />
             )}
             {dialog === "restore" && (
                 <Text variant="body">

@@ -1384,3 +1384,132 @@ it("protects a later interrupted save when Back restores a dirty editor", async 
         false,
     );
 });
+
+async function openCover() {
+    fireEvent.click(button("Page actions"));
+    fireEvent.click(
+        await screen.findByRole("menuitem", { name: "Social cover" }),
+    );
+}
+
+it("lets writers upload, describe and save a cover without inserting an article image", async () => {
+    post.mockResolvedValueOnce(Response.json({ location: "/media/map.webp" }))
+        .mockResolvedValueOnce(receipt())
+        .mockResolvedValueOnce(receipt(2));
+    render(<FlatpageEditor {...page} canPublish={false} cover={null} />);
+    await openCover();
+    const file = screen.getByLabelText("Upload cover");
+    fireEvent.change(file, {
+        target: {
+            files: [new File(["data"], "map.webp", { type: "image/webp" })],
+        },
+    });
+    const alt = await screen.findByLabelText("Alternative text");
+    expect(post.mock.calls[0][1].body.get("kind")).toBe("cover");
+    fireEvent.change(alt, { target: { value: "  A map of the outpost  " } });
+    fireEvent.click(button("Apply"));
+    fireEvent.click(button("Save draft"));
+    await screen.findByText("Draft saved");
+    const body = JSON.parse(post.mock.calls[1][1].body);
+    expect(body.cover).toEqual({
+        src: "/media/map.webp",
+        alt: "A map of the outpost",
+    });
+    expect(body.blocks).toEqual(page.blocks);
+    expect(screen.queryByRole("button", { name: "Publish…" })).toBeNull();
+    await openCover();
+    fireEvent.click(button("Remove cover"));
+    fireEvent.click(button("Cancel"));
+    expect(screen.queryByRole("button", { name: "Save draft" })).toBeNull();
+    await openCover();
+    expect(screen.getByAltText("A map of the outpost")).toBeTruthy();
+    fireEvent.click(button("Remove cover"));
+    fireEvent.click(button("Apply"));
+    fireEvent.click(button("Save draft"));
+    await screen.findByText("Draft saved");
+    expect(JSON.parse(post.mock.calls[2][1].body).cover).toBeNull();
+});
+
+it("previews the historical cover without changing the working draft", async () => {
+    const cover = { src: "/media/map.webp", alt: "A map" };
+    post.mockResolvedValueOnce(versions()).mockResolvedValueOnce(
+        Response.json({
+            html: "<p>Old</p>",
+            body: "<p>Old</p>",
+            cover: { src: "/media/old.webp", alt: "Earlier map" },
+        }),
+    );
+    render(<FlatpageEditor {...page} cover={cover} />);
+    fireEvent.click(button("Version history"));
+    fireEvent.click(
+        await screen.findByRole("button", { name: "Preview version 1" }),
+    );
+    await screen.findByTitle("Page preview");
+    await openCover();
+    expect(screen.getByAltText("Earlier map")).toBeTruthy();
+    expect(screen.queryByText("Remove cover")).toBeNull();
+    fireEvent.click(button("Close"));
+    fireEvent.click(button("Write"));
+    await openCover();
+    expect(screen.getByAltText("A map")).toBeTruthy();
+    fireEvent.click(button("Cancel"));
+    expect(post.mock.calls.map(([path]) => path)).toEqual([
+        "/history/",
+        "/preview/",
+    ]);
+});
+
+it("keeps the original cover if a replacement fails to upload", async () => {
+    post.mockResolvedValueOnce(
+        Response.json({ error: "Choose a wider picture." }, { status: 400 }),
+    );
+    render(
+        <FlatpageEditor
+            {...page}
+            cover={{ src: "/media/before.webp", alt: "A map" }}
+        />,
+    );
+    await openCover();
+    const file = screen.getByLabelText("Replace cover");
+    fireEvent.change(file, {
+        target: {
+            files: [new File(["img"], "portrait.png", { type: "image/png" })],
+        },
+    });
+    await screen.findByText("Choose a wider picture.");
+    expect(screen.getByAltText("A map")).toBeTruthy();
+    fireEvent.click(button("Cancel"));
+    expect(screen.queryByRole("button", { name: "Save draft" })).toBeNull();
+});
+
+it("keeps the rich answer with the right question after a reorder or deletion", async () => {
+    post.mockResolvedValueOnce(receipt());
+    const answer = [{ type: "p", children: [{ text: "First", bold: true }] }];
+    const blocks: Block[] = [
+        {
+            id: "slide",
+            type: "carousel",
+            label: "Trade",
+            items: [
+                ["When?", answer],
+                ["Where?", "Market"],
+            ],
+            children: [{ text: "Go" }],
+        },
+    ];
+    render(<FlatpageEditor {...page} blocks={blocks} />);
+    fireEvent.click(button("Edit Trade"));
+    const active = () => document.querySelectorAll(".fp-answer-body");
+    expect(active()).toHaveLength(1);
+    expect(active()[0].textContent).toBe("First");
+    fireEvent.click(button("Move item 2 up"));
+    expect(active()).toHaveLength(1);
+    expect(active()[0].textContent).toBe("Market");
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove item" })[0]);
+    expect(active()[0].textContent).toBe("First");
+    fireEvent.click(button("Apply"));
+    fireEvent.click(await screen.findByRole("button", { name: "Save draft" }));
+    await screen.findByText("Draft saved");
+    const block = JSON.parse(post.mock.calls[0][1].body).blocks[0];
+    expect(block.items).toEqual([["When?", answer]]);
+});

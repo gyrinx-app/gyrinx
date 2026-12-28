@@ -17,9 +17,13 @@ from django.urls import resolve
 
 from gyrinx.pages.access import accessible_flatpages
 from gyrinx.pages.documents import import_body, render_body
+from gyrinx.pages.images import validated_cover
 from gyrinx.pages.models import FlatPageDocument, FlatPageRevision, FlatPageVisibility
 from gyrinx.pages.presentation import sanitised_soup
 from gyrinx.pages.tasks import prepare_flatpage_images
+
+SCHEMA_VERSION = 2
+KEEP_COVER = object()
 
 
 class Conflict(Exception):
@@ -62,7 +66,7 @@ def page_version(page, number=None):
 
 
 def check_schema(revision):
-    if revision.schema_version != 1:
+    if revision.schema_version not in (1, SCHEMA_VERSION):
         raise ValidationError("This editor cannot open that revision.")
 
 
@@ -168,7 +172,7 @@ def load(page) -> Document:
     return _document(page, current_revision(page))
 
 
-def edit_revision(current, title, blocks, *, allow_untitled=False):
+def edit_revision(current, title, blocks, *, allow_untitled=False, cover=KEEP_COVER):
     if (
         not isinstance(title, str)
         or (not allow_untitled and not title.strip())
@@ -189,6 +193,8 @@ def edit_revision(current, title, blocks, *, allow_untitled=False):
         title=title,
         blocks=blocks,
         protected=current.protected,
+        schema_version=SCHEMA_VERSION,
+        cover=current.cover if cover is KEEP_COVER else validated_cover(cover),
         content=current.content if blocks == current.blocks else content,
     )
 
@@ -218,10 +224,11 @@ def preview_revision(page, *, number):
 
 
 def publish_revision(page, current, candidate, user):
-    if (current.title, current.blocks, current.content) == (
+    if (current.title, current.blocks, current.content, current.cover) == (
         candidate.title,
         candidate.blocks,
         candidate.content,
+        candidate.cover,
     ):
         return current
     if not current.number:
@@ -237,6 +244,8 @@ def publish_revision(page, current, candidate, user):
         content=candidate.content,
         blocks=candidate.blocks,
         protected=candidate.protected,
+        schema_version=candidate.schema_version,
+        cover=candidate.cover,
     )
     apply_revision(page, published).save(update_fields=["title", "content"])
     transaction.on_commit(
@@ -296,7 +305,7 @@ def _check_ancestors(site, path, audience, groups):
 
 
 @transaction.atomic
-def create(page, *, user, path, audience, group_ids, title, blocks):
+def create(page, *, user, path, audience, group_ids, title, blocks, cover=None):
     if (
         not isinstance(path, str)
         or len(path) > 100
@@ -305,7 +314,7 @@ def create(page, *, user, path, audience, group_ids, title, blocks):
         raise ValidationError(
             "Use a path like /guides/first-game/ with lowercase letters, numbers, hyphens or underscores."
         )
-    candidate = edit_revision(current_revision(page), title, blocks)
+    candidate = edit_revision(current_revision(page), title, blocks, cover=cover)
     body = sanitised_soup(candidate.content)
     if not body.get_text(strip=True) and not body.find("img"):
         raise ValidationError("Add content before publishing.")
