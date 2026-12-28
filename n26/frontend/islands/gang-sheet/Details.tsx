@@ -6,7 +6,7 @@ import {
     Button,
     ButtonLink,
     Card,
-    ChoiceDismiss,
+    CardChoice,
     HelpPopover,
     Icon,
     IncomeTooltip,
@@ -45,45 +45,20 @@ function Choice({
     controls: DetailActions;
 }) {
     const choice = part.control;
-    const display = part.dismissed ? "Dismissed" : part.value || "—";
     const edit = `Edit ${choice.label}${part.holding ? " for " + part.holding : ""}`;
     return (
-        <span className="inline-flex min-w-0 max-w-full items-center align-baseline">
-            {gang && choice.href ? (
-                <ButtonLink
-                    href={choice.href}
-                    size="xs"
-                    variant="ghost"
-                    className="max-w-full whitespace-normal! text-left"
-                >
-                    {choice.resolved
-                        ? part.value
-                        : choice.followsStatus
-                          ? "Resolve →"
-                          : "Choose"}
-                </ButtonLink>
-            ) : (
-                <span className="min-w-0 break-words">{display}</span>
-            )}
-            <ChoiceDismiss choice={choice} />
-            {!gang && choice.href && (
-                <ButtonLink
-                    size="xs"
-                    variant="text"
-                    href={choice.href}
-                    aria-label={edit}
-                    className="n26-edit-link"
-                    busy={controls.busy === choice.href}
-                    onClick={
-                        part.holding
-                            ? undefined
-                            : (event) => controls.onEdit(event, "label")
-                    }
-                >
-                    <Icon name="pencil" className="" />
-                </ButtonLink>
-            )}
-        </span>
+        <CardChoice
+            choice={choice}
+            value={part.value}
+            dismissed={part.dismissed}
+            editLabel={gang ? undefined : edit}
+            busy={controls.busy === choice.href}
+            onClick={
+                gang || part.holding
+                    ? undefined
+                    : (event) => controls.onEdit(event, "label")
+            }
+        />
     );
 }
 

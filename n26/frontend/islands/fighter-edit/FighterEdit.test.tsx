@@ -1089,9 +1089,9 @@ test("restoring a choice keeps an unfinished note in the editor", async () => {
         name: "Notes",
     });
     await userEvent.type(note, "Watch the hatch.");
-    await userEvent.click(
-        screen.getByRole("button", { name: "Restore Skills" }),
-    );
+    const restore = screen.getByRole("button", { name: "Restore Skills" });
+    expect(restore.className).toContain("n26-button-subtle");
+    await userEvent.click(restore);
     await expectToast("Restored Skills.");
     await waitFor(() =>
         expect(

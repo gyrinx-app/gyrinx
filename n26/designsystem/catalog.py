@@ -354,7 +354,7 @@ FAMILIES = (
     Family(
         COMPOSITIONS,
         "Details and results",
-        ("detail-list", "choice-slots", "roll-result"),
+        ("detail-list", "card-choice", "choice-slots", "roll-result"),
         scope="Summaries",
     ),
     Family(
@@ -1157,7 +1157,9 @@ def _by_slug() -> dict[str, Component]:
                 react_note=(
                     "Use the inset variant for short panels within a card. Pass "
                     "links and menus as actions to keep them beside the tabs and "
-                    "outside the panel selection and arrow-key order."
+                    "outside the panel selection and arrow-key order. Use sections "
+                    "for up to five short page tabs. Set showAllPanels to show all "
+                    "panels without the strip when there is space for columns."
                 ),
                 summary=(
                     "In-page panels, with a tab bar generated from the panels "
@@ -2623,8 +2625,7 @@ def _by_slug() -> dict[str, Component]:
                     "starts a new one."
                 ),
                 notes=(
-                    "Draw it stacked with the stash in the gang sheet's first grid "
-                    "cell, for an owner with founding or campaigns access. Pass one "
+                    "Use it in the Actions tab or the management column. Pass one "
                     "square with only the controls the owner may use. Post-battle "
                     "uses the same next-step layout as ransom and Clean House. "
                     "History is a link in the header; the square does not list "
@@ -2756,6 +2757,31 @@ def _by_slug() -> dict[str, Component]:
                 ),
             ),
             Component(
+                slug="card-choice",
+                tag="c-n26.card-choice",
+                template="n26/card_choice.html",
+                react_adapters=("CardChoice", "ChoiceVisibilityButton"),
+                summary="A card value or prompt that opens its choice picker.",
+                needs=(ALPINE, KIT_JS, FOCUS),
+                notes=(
+                    "Use this for choices on gang, fighter and campaign cards. "
+                    "A picker URL makes the value a subtle button. Without a URL "
+                    "the value stays text. Supply a specific prompt for actions "
+                    "such as Add or Choose tier."
+                ),
+                react_note=(
+                    "Pass the control and value separately. CardControlsContext "
+                    "supplies the handler for dismissing or restoring choices."
+                ),
+                parts=(
+                    Part(
+                        "c-n26.choice-dismiss",
+                        "n26/choice_dismiss.html",
+                        "Dismisses an open choice or restores a dismissed one.",
+                    ),
+                ),
+            ),
+            Component(
                 slug="choice-slots",
                 tag="c-n26.choice-slots",
                 template="n26/choice_slots.html",
@@ -2765,15 +2791,9 @@ def _by_slug() -> dict[str, Component]:
                 ),
                 needs=(ALPINE, KIT_JS, FOCUS),
                 notes=(
-                    "It emits lines and no container, so it must sit inside a "
-                    "c-n26.detail-list, and class lands on every line. Settled "
-                    "and open slots use the same control and link to the same "
-                    "page, so the user changes a pick by clicking a settled slot. "
-                    "An open slot is never marked as missing. A line with no "
-                    "address, such as a card built "
-                    "from a profile's default equipment, draws as text with a "
-                    "dash rather than a button that goes nowhere. A dismissed "
-                    "line is marked as dismissed and offers Restore."
+                    "Place these rows in a c-n26.detail-list. Each choice uses "
+                    "c-n26.card-choice so repeated labels share a row and each "
+                    "value keeps its own picker and dismissal controls."
                 ),
             ),
             Component(
@@ -2785,8 +2805,7 @@ def _by_slug() -> dict[str, Component]:
                 ),
                 needs=(ALPINE, KIT_JS, FOCUS),
                 notes=(
-                    "It fills one roster card and appears before the gang "
-                    "activities. "
+                    "Show this card in the Campaign tab or the management column. "
                     "Each counter and label occupies a separate row. "
                     "An asset's line is labelled with the "
                     "campaign type's word for its asset type. A holding links to "
@@ -2928,7 +2947,6 @@ def _by_slug() -> dict[str, Component]:
                     "SheetMember",
                     "ModelCardTabs",
                     "ModelStatusLink",
-                    "ChoiceDismiss",
                 ),
                 react_note="ModelPreview renders a preview inside React. The Cotton card mounts its own controls and tabs.",
                 summary="A model's card: characteristics, weapons, skills, gear and XP.",
@@ -2989,15 +3007,6 @@ def _by_slug() -> dict[str, Component]:
                             "The plus and minus that post a change of one on a "
                             "counter line, drawn only where that line carries an "
                             "address. An optional Adjust link opens amount entry."
-                        ),
-                    ),
-                    Part(
-                        "c-n26.choice-dismiss",
-                        "n26/choice_dismiss.html",
-                        (
-                            "The control that dismisses an open offer, or restores "
-                            "a dismissed one, drawn only where that line carries an "
-                            "address."
                         ),
                     ),
                 ),
@@ -3375,14 +3384,13 @@ def _by_slug() -> dict[str, Component]:
                 summary="The gang screen: header, facts, stash and the model cards.",
                 needs=(ALPINE, KIT_JS, FOCUS),
                 react_note=(
-                    "GangSheet owns the live roster. It uses SectionNav for in-page "
-                    "links, GangFigures for balances and ModelCard for each member."
+                    "GangSheet uses Tabs for the roster and management cards, "
+                    "GangFigures for balances and ModelCard for each member."
                 ),
                 notes=(
-                    "The roster leads in reading order. The cards share a grid and the "
-                    "management column has its own height. On a phone or tablet, "
-                    "links above the roster lead to actions, stash, campaign and details "
-                    "when available. Keep urgent budget guidance above these links. "
+                    "Open on Roster. Show the available management cards as tabs "
+                    "until a separate column fits. Pass panels in the saved order "
+                    "and keep budget guidance above the tabs. "
                     "Use the actions slot for hiring. It moves into the roster before "
                     "the first hire. Pass activities_square only for the owner. Keep "
                     "the gang switcher in trailing so the heading reads as the gang name."

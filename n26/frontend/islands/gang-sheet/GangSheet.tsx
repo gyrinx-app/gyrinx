@@ -3,16 +3,16 @@ import { Roster } from "./Roster";
 import { panels as gangPanels, panelLabels } from "./cardLayout";
 import { CardManager } from "./CardManager";
 import { StashDialog } from "./StashDialog";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CampaignLabelPicker } from "../../ui/CampaignLabelPicker";
 import { CounterAdjustment } from "../../ui/CounterAdjustment";
 import { useDetails } from "./useDetails";
 import {
     Card,
     SectionHeading,
-    SectionNav,
+    Tabs,
+    type PanelTab,
     Text,
-    ActionLinks,
     ActionMenu,
     Link,
     Breadcrumbs,
@@ -30,15 +30,14 @@ import {
     QuickSwitcher,
     UserLink,
 } from "../../ui";
-import { FoundingMark } from "../../ui/ModelCard";
 import { Share } from "../../ui/Share";
 import { StatusDialog } from "../../ui/StatusDialog";
 import { Sidebar } from "./Sidebar";
 import { ConfirmAction } from "./Decision";
 import { Notices } from "./Notices";
-import { CampaignBlock, Details } from "./Details";
+import { CampaignBlock, Details, type DetailActions } from "./Details";
 import { ChoiceHost } from "../../choices/useChoicePicker";
-import { plainClick, useSheet } from "./useSheet";
+import { plainClick, useSheet, type Actions as SheetActions } from "./useSheet";
 import type { Sheet } from "./sheet";
 
 function Heading({ sheet, children }: { sheet: Sheet; children: ReactNode }) {
@@ -109,56 +108,122 @@ function preservePosition(layout: HTMLDivElement | null) {
     return () => cancelAnimationFrame(frame);
 }
 
-function OpenWork({ sheet }: { sheet: Sheet }) {
-    const { activities, campaign } = sheet;
-    if (!activities?.visit && !activities?.founding && !campaign?.sequence)
-        return null;
-    return (
-        <Text
-            as="div"
-            variant="small"
-            className={campaign?.sequence ? undefined : "n26-roster-shortcuts"}
-        >
-            <ActionLinks>
-                {activities?.founding && (
-                    <Link href="#roster-activities">
-                        <span className="inline-flex items-center gap-1">
-                            <FoundingMark />
-                            {activities.founding.title}
-                        </span>
-                    </Link>
-                )}
-                {activities?.visit && (
-                    <Link href={activities.visit.href}>
-                        Manage Trading Post visit
-                    </Link>
-                )}
-                {campaign?.sequence && (
-                    <Link href="#post-cycle">Post-cycle sequence</Link>
-                )}
-            </ActionLinks>
-        </Text>
-    );
-}
+function Sections({
+    sheet,
+    actions,
+    details,
+    width,
+    children,
+    section,
+    select,
+}: {
+    sheet: Sheet;
+    actions: SheetActions;
+    details: DetailActions;
+    width: string;
+    children: ReactNode;
+    section: string;
+    select: (id: string) => void;
+}) {
+    const bar = useRef<HTMLDivElement>(null);
+    const [wide, setWide] = useState(false);
+    useLayoutEffect(() => {
+        const node = bar.current;
+        if (!node || typeof ResizeObserver === "undefined") return;
+        const page = node.closest<HTMLElement>(".n26-section-page");
+        const measure = () => {
+            setWide(getComputedStyle(node).display === "none");
+            page?.style.setProperty(
+                "--n26-section-height",
+                node.offsetHeight + "px",
+            );
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(node);
+        return () => {
+            observer.disconnect();
+            page?.style.removeProperty("--n26-section-height");
+        };
+    }, []);
 
-function Sections({ sheet }: { sheet: Sheet }) {
-    const items = [{ id: "roster", label: "Roster" }];
-    if (sheet.details.length) items.push({ id: "gang-details", label: "Info" });
-    for (const key of gangPanels(sheet))
-        items.push({
-            id:
-                key === "campaign"
-                    ? "n26-campaign-state"
-                    : key === "actions"
-                      ? "roster-activities"
-                      : "roster-stash",
-            label: panelLabels[key],
+    function switchSection(id: string) {
+        if (id === selected.id) return;
+        select(id);
+        const strip = bar.current;
+        const layout = strip?.parentElement?.querySelector(".n26-sheet-layout");
+        if (
+            strip &&
+            layout &&
+            layout.getBoundingClientRect().top <
+                strip.getBoundingClientRect().bottom
+        )
+            layout.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+
+    const tabs: PanelTab[] = [
+        { id: "roster", label: "Roster", content: children },
+    ];
+    if (sheet.details.length)
+        tabs.push({
+            id: "info",
+            label: "Info",
+            content: <Details rows={sheet.details} controls={details} />,
         });
+    for (const key of gangPanels(sheet)) {
+        tabs.push({
+            id: key,
+            label: panelLabels[key],
+            content:
+                key === "campaign" ? (
+                    sheet.campaign && (
+                        <CampaignBlock
+                            campaign={sheet.campaign}
+                            controls={details}
+                        />
+                    )
+                ) : (
+                    <Sidebar panel={key} sheet={sheet} controls={actions} />
+                ),
+        });
+    }
+    const selected = tabs.find((tab) => tab.id === section) ?? tabs[0];
     return (
-        <SectionNav
+        <Tabs
             label="Gang sections"
-            items={items}
-            className="n26-roster-shortcuts"
+            variant="sections"
+            tabs={tabs}
+            value={selected.id}
+            showAllPanels={wide}
+            onChange={switchSection}
+            wrapStrip={(strip) => (
+                <div className="n26-sheet-tabs" ref={bar}>
+                    {strip}
+                </div>
+            )}
+            wrapPanels={([roster, ...management]) => (
+                <>
+                    <a className="n26-skip-management" href="#gang-management">
+                        Skip to gang management
+                    </a>
+                    <div
+                        className="n26-sheet-layout"
+                        data-card-width={width}
+                        ref={preservePosition}
+                    >
+                        {roster}
+                        <aside
+                            id="gang-management"
+                            tabIndex={-1}
+                            className="n26-sheet-management"
+                            aria-label="Gang management"
+                            hidden={!wide && selected.id === "roster"}
+                        >
+                            {management}
+                        </aside>
+                    </div>
+                </>
+            )}
         />
     );
 }
@@ -290,10 +355,11 @@ export function GangSheet({
         refresh,
         refreshing,
         choices,
+        section,
+        selectSection,
     } = useSheet(initial, onReload);
     const preferences = useRosterView(sheet);
     const details = useDetails(sheet, controls, actions);
-    const campaign = sheet.campaign;
     const blocked = refreshing || !!details.job;
     return (
         <>
@@ -316,7 +382,6 @@ export function GangSheet({
                 >
                     <Heading sheet={sheet}>
                         <Notices sheet={sheet} controls={actions} />
-                        <OpenWork sheet={sheet} />
                         <CardControlsContext.Provider
                             value={{
                                 csrfToken: sheet.csrfToken,
@@ -336,17 +401,13 @@ export function GangSheet({
                                     manage={() => actions.decide("cards")}
                                 />
                             </div>
-                            <Sections sheet={sheet} />
-                            <a
-                                className="n26-skip-management"
-                                href="#gang-management"
-                            >
-                                Skip to gang management
-                            </a>
-                            <div
-                                className="n26-sheet-layout"
-                                data-card-width={preferences.view.width}
-                                ref={preservePosition}
+                            <Sections
+                                sheet={sheet}
+                                actions={actions}
+                                details={details.controls}
+                                width={preferences.view.width}
+                                section={section}
+                                select={selectSection}
                             >
                                 <Roster
                                     view={preferences.view}
@@ -356,36 +417,7 @@ export function GangSheet({
                                     blocked={blocked}
                                     empty={<EmptyRoster sheet={sheet} />}
                                 />
-                                <aside
-                                    id="gang-management"
-                                    tabIndex={-1}
-                                    className="n26-sheet-management"
-                                    aria-label="Gang management"
-                                >
-                                    <Details
-                                        rows={sheet.details}
-                                        controls={details.controls}
-                                    />
-                                    {gangPanels(sheet).map((key) =>
-                                        key === "campaign" ? (
-                                            campaign && (
-                                                <CampaignBlock
-                                                    key={key}
-                                                    campaign={campaign}
-                                                    controls={details.controls}
-                                                />
-                                            )
-                                        ) : (
-                                            <Sidebar
-                                                key={key}
-                                                panel={key}
-                                                sheet={sheet}
-                                                controls={actions}
-                                            />
-                                        ),
-                                    )}
-                                </aside>
-                            </div>
+                            </Sections>
                         </CardControlsContext.Provider>
                     </Heading>
                 </div>

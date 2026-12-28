@@ -9,36 +9,13 @@
         {% endif %}
         {% badge_for gang.owner as owner_badge %}
         <c-n26.view.gang-sheet :sheet="sheet"
+                               :panels="gang_sheet.layout.panels"
                                trade_points_href="{{ trade_points_href }}"
                                credits_href="{{ credits_href }}"
                                owner="{{ gang.owner.username }}"
                                owner_href="{{ gang_sheet.owner.href }}"
                                owner_flair_label="{{ owner_badge.description }}"
                                gangs_href="{% url 'n26-dashboard' %}">
-            {% if gang_sheet.activities.founding or gang_sheet.activities.visit or gang_sheet.campaign.sequence %}
-                <c-slot name="current_work">
-                    <c-n26.action-links class="text-sm{% if not gang_sheet.campaign.sequence %} n26-roster-shortcuts{% endif %}">
-                        {% if gang_sheet.activities.founding %}
-                            <c-n26.action-link href="#roster-activities">
-                                <c-slot name="icon">
-                                    <c-n26.founding-mark />
-                                </c-slot>
-                                {{ gang_sheet.activities.founding.title }}
-                            </c-n26.action-link>
-                        {% endif %}
-                        {% if gang_sheet.activities.visit %}
-                            <c-n26.action-link href="{{ gang_sheet.activities.visit.href }}">
-                                Manage Trading Post visit
-                            </c-n26.action-link>
-                        {% endif %}
-                        {% if gang_sheet.campaign.sequence %}
-                            <c-n26.action-link href="#post-cycle">
-                                Post-cycle sequence
-                            </c-n26.action-link>
-                        {% endif %}
-                    </c-n26.action-links>
-                </c-slot>
-            {% endif %}
             {% if budget_notice or tactics_notice %}
                 <c-slot name="budget_notice">
                     {% if tactics_notice %}
@@ -116,9 +93,6 @@
             <c-slot name="type_flair">
                 <c-n26.flair.gang-type :icon="gang.gang_type.artwork" />
             </c-slot>
-            {% comment %}
-        Only link to gang details when there are facts to show.
-            {% endcomment %}
             {% if sheet.rules or sheet.choices or sheet.counters %}
                 <c-slot name="details">
                     <dl class="divide-y divide-box-border px-4 text-sm">

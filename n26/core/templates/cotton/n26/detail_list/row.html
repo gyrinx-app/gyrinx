@@ -1,7 +1,7 @@
 {% comment %}
 <c-n26.detail-list.row> — One labelled fact, as text or as a control that edits it.
 
-Pass editable as a boolean. The string False is truthy, so the control stays a button.
+Editable values use the subtle button style. Pass editable as a boolean. The string False is truthy, so the control stays a button.
 The default slot wins over value when it has any text.
 Test the default slot with strip. Newlines between named slots are truthy, so the plain test would render an empty button.
 A named label slot becomes the dt when the label needs markup.
@@ -21,7 +21,7 @@ The lg label wraps so a long choice name fits a phone screen.
     value=""
     :editable="True"
     href=""
-    variant="default"
+    variant="subtle"
     size="xs"
     :text_sizes="{'xs': 'text-xs', 'lg': 'text-base'}"
     trailing=""

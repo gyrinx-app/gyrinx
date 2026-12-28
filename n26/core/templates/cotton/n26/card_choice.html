@@ -1,0 +1,57 @@
+{% comment %}
+<c-n26.card-choice> — One choice on a gang, fighter or campaign card.
+
+Pass a ChoiceLine. An editable value opens its picker. An open choice offers Choose or Resolve.
+Set the default slot for a specific prompt such as Add or Choose tier.
+With no picker URL, a prompt is a hint and an unanswered fact shows a dash.
+Use edit_label for a pencil beside the value and dialog for a campaign label dialog.
+Set show_dismiss to False on the held value when a separate Add prompt owns dismissal.
+{% endcomment %}
+<c-vars :choice="None" size="xs" edit_label="" :dialog="False" :show_dismiss="True" class="" />
+
+{% if edit_label %}
+    <span class="inline-flex min-w-0 max-w-full items-center gap-1 align-baseline {{ class }}">
+        <span class="min-w-0 break-words text-right">{% if choice.dismissed %}Dismissed{% else %}{{ choice.chosen|default:"—" }}{% endif %}</span>
+        {% if show_dismiss %}<c-n26.choice-dismiss :choice="choice" />{% endif %}
+        {% if choice.href and not choice.dismissed %}
+            {% if dialog %}
+                <c-ui.button size="xs" variant="subtle" href="{{ choice.href }}" hx-get="{{ choice.href }}"
+                             hx-swap="none" aria-label="{{ edit_label }}" class="n26-edit-link">
+                    <c-n26.icon name="pencil" />
+                </c-ui.button>
+            {% else %}
+                <c-ui.button size="xs" variant="subtle" href="{{ choice.href }}"
+                             aria-label="{{ edit_label }}" class="n26-edit-link">
+                    <c-n26.icon name="pencil" />
+                </c-ui.button>
+            {% endif %}
+        {% endif %}
+    </span>
+{% elif choice.dismissed %}
+    Dismissed
+    {% if show_dismiss %}<c-n26.choice-dismiss :choice="choice" />{% endif %}
+{% elif choice.href %}
+    <span class="{% if slot.strip or not choice.is_resolved %}n26-choice-actions{% else %}min-w-0 max-w-full{% endif %} {{ class }}"
+          {% if slot.strip or not choice.is_resolved %}role="group"{% endif %}>
+        <c-ui.button href="{{ choice.href }}" size="{{ size }}" variant="subtle"
+                     class="{% if size == 'xs' %}n26-inline-choice{% else %}max-w-full whitespace-normal!{% endif %} text-left">
+            {% if slot.strip %}
+                {{ slot }}
+            {% elif choice.is_resolved %}
+                {{ choice.chosen }}
+            {% elif choice.follows_status %}
+                Resolve <c-n26.icon name="arrow-right" class="size-3.5 shrink-0" />
+            {% else %}
+                Choose
+            {% endif %}
+        </c-ui.button>
+        {% if show_dismiss %}<c-n26.choice-dismiss :choice="choice" />{% endif %}
+    </span>
+{% else %}
+    {% if slot.strip %}
+        <span class="text-xs text-muted {{ class }}">{{ slot }}</span>
+    {% else %}
+        <span class="min-w-0 wrap-anywhere {{ class }}">{{ choice.chosen|default:"—" }}</span>
+    {% endif %}
+    {% if show_dismiss %}<c-n26.choice-dismiss :choice="choice" />{% endif %}
+{% endif %}

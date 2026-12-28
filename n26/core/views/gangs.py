@@ -428,13 +428,12 @@ def gang_sheet(request, pk, *, read=False):
                     else "Spend hire-time TP"
                 )
                 model.action_names += (label,)
-        link_slots(
-            gang,
-            sheet,
-            *sheet.models,
-            back=at,
-            dismiss_back=at,
-        )
+        back_by_slot = {choice.key: f"{at}#info" for choice in sheet.choices}
+        if sheet.campaign:
+            back_by_slot.update(
+                {choice.key: f"{at}#campaign" for choice in sheet.campaign.choices}
+            )
+        link_slots(gang, sheet, *sheet.models, back=at, back_by_slot=back_by_slot)
         link_skills(*sheet.models)
         host = EquipHost.stash(gang, card, at=at)
         link_stash_actions(

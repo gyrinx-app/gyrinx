@@ -326,7 +326,7 @@ test("read-only cards have no steps and live steps never submit a native form", 
     }
 });
 
-test("an open choice and its dismiss share one tinted group", () => {
+test("an open choice and its dismiss share one subtle group", () => {
     render(
         <ModelCard
             card={card}
@@ -343,9 +343,9 @@ test("an open choice and its dismiss share one tinted group", () => {
     expect(choose.className).toContain("n26-inline-choice");
     expect(dismiss.className).toContain("n26-inline-choice");
     expect(dismiss.closest("[role=group]")).toBe(group);
-    expect(choose.className).toContain("bg-ink-100");
+    expect(choose.className).toContain("bg-current/8");
     expect(choose.className).not.toContain("bg-transparent");
-    expect(dismiss.className).toContain("n26-button-tint");
+    expect(dismiss.className).toContain("n26-button-subtle");
 });
 
 test("a held injury uses the same vertical padding as Add", () => {
@@ -387,7 +387,7 @@ test("a held injury uses the same vertical padding as Add", () => {
     );
     const injury = screen.getByRole("link", { name: "Head Injury" });
     const add = screen.getByRole("link", { name: "Add" });
-    expect(injury.className).toContain("bg-ink-100");
+    expect(injury.className).toContain("bg-current/8");
     expect(injury.className).toContain("n26-inline-choice");
     expect(add.className).toContain("n26-inline-choice");
     expect(injury.closest("dd")).toBe(add.closest("dd"));

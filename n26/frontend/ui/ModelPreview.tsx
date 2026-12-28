@@ -1,6 +1,5 @@
 import {
     Fragment,
-    createContext,
     useContext,
     useState,
     useRef,
@@ -11,6 +10,11 @@ import { Button, ButtonLink, Icon, Link, Spinner, Text } from "./index";
 import { ActionMenu } from "./ActionMenu";
 import cotton from "../generated/cotton.json";
 import { Tooltip } from "./Tooltip";
+import {
+    CardChoice,
+    CardControlsContext,
+    type CardChoiceControl,
+} from "./CardChoice";
 
 type Stat = {
     shortName: string;
@@ -19,18 +23,6 @@ type Stat = {
     highlighted: boolean;
     firstOfGroup: boolean;
     explanation: string;
-};
-export type CardChoiceControl = {
-    key: string;
-    label: string;
-    href: string;
-    dismissHref: string;
-    restoreHref: string;
-    back: string;
-    resolved: boolean;
-    full: boolean;
-    several: boolean;
-    followsStatus: boolean;
 };
 type CardAction = {
     label: string;
@@ -43,21 +35,6 @@ type ItemChoice = {
     values: string[];
     controls?: CardChoiceControl[];
 };
-export type CardControls = {
-    csrfToken: string;
-    frozen: boolean;
-    countersFrozen?: boolean;
-    pendingTally?: string;
-    pendingChoice?: string;
-    onTally?: (
-        assignment: string,
-        change: number,
-        name: string,
-        href: string,
-    ) => void;
-    onChoiceVisibility?: (choice: CardChoiceControl) => void;
-};
-export const CardControlsContext = createContext<CardControls | null>(null);
 type Line = {
     key?: string;
     sourceName?: string;
@@ -253,98 +230,19 @@ function Information({
     );
 }
 
-export function ChoiceDismiss({
-    choice,
-    variant = "ghost",
-}: {
-    choice: CardChoiceControl;
-    variant?: "ghost" | "tint";
-}) {
-    const controls = useContext(CardControlsContext);
-    const href = choice.restoreHref || choice.dismissHref;
-    if (!controls?.onChoiceVisibility || !href) return null;
-    return (
-        <Button
-            size="xs"
-            variant={variant}
-            type="button"
-            data-busy="off"
-            onClick={() => controls.onChoiceVisibility?.(choice)}
-            disabled={controls.frozen}
-            busy={controls.pendingChoice === href}
-            className={
-                variant === "tint"
-                    ? "n26-inline-choice shrink-0"
-                    : "shrink-0 pointer-coarse:min-h-9 pointer-coarse:min-w-9"
-            }
-            aria-label={`${choice.restoreHref ? "Restore" : "Dismiss"} ${choice.label}`}
-        >
-            {choice.restoreHref ? (
-                "Restore"
-            ) : (
-                <span className="n26-icon-only">
-                    <Icon name="x" className="size-3" />
-                </span>
-            )}
-        </Button>
-    );
-}
-function ChoicePrompt({
-    prompt,
-    control,
-}: {
-    prompt: string;
-    control?: CardChoiceControl;
-}) {
-    const dismiss = control ? (
-        <ChoiceDismiss
-            choice={control}
-            variant={control.href ? "tint" : "ghost"}
-        />
-    ) : null;
-    if (!control?.href) {
-        return (
-            <>
-                <span className={recipe.prompt}>{prompt}</span>
-                {dismiss}
-            </>
-        );
-    }
-    return (
-        // Not the joined button group: that overlaps its children, and this pair needs a gap.
-        <span className="n26-choice-actions" role="group">
-            <ButtonLink
-                href={control.href}
-                variant="tint"
-                size="xs"
-                className="n26-inline-choice"
-            >
-                {control.followsStatus && prompt === "Resolve" ? (
-                    <span className="inline-flex items-center gap-1">
-                        Resolve{" "}
-                        <Icon
-                            name="arrow-right"
-                            className="size-3.5 shrink-0"
-                        />
-                    </span>
-                ) : (
-                    prompt
-                )}
-            </ButtonLink>
-            {dismiss}
-        </span>
-    );
-}
 function TierControls({ choices }: { choices?: CardChoiceControl[] }) {
-    return choices?.map((choice, i) => (
-        <span className="inline-flex items-center" key={i}>
-            {choice.href && (
-                <ButtonLink href={choice.href} variant="ghost" size="xs">
-                    {choice.resolved ? "Change tier" : "Choose tier"}
-                </ButtonLink>
-            )}
-            <ChoiceDismiss choice={choice} />
-        </span>
+    return choices?.map((choice) => (
+        <CardChoice
+            key={choice.key}
+            choice={choice}
+            prompt={
+                choice.href
+                    ? choice.resolved
+                        ? "Change tier"
+                        : "Choose tier"
+                    : ""
+            }
+        />
     ));
 }
 function CardActions({
@@ -433,28 +331,29 @@ function ItemChoices({
                 {sourceName && `${sourceName} — `}
                 {choice.label}:
             </span>{" "}
-            {choice.values.map((value, i) => (
-                <Fragment key={i}>
-                    {i > 0 && ", "}
-                    <span className="inline-flex items-center gap-0">
-                        {value}
-                        {choice.controls?.[i]?.href && (
-                            <ButtonLink
-                                href={choice.controls[i].href}
-                                variant="ghost"
-                                size="xs"
-                            >
-                                {choice.controls[i].resolved
-                                    ? "Change"
-                                    : "Choose"}
-                            </ButtonLink>
-                        )}
-                        {choice.controls?.[i] && (
-                            <ChoiceDismiss choice={choice.controls[i]} />
-                        )}
-                    </span>
-                </Fragment>
-            ))}
+            {choice.values.map((value, i) => {
+                const control = choice.controls?.[i];
+                return (
+                    <Fragment key={i}>
+                        {i > 0 && ", "}
+                        <span className="inline-flex items-center gap-1">
+                            {value}
+                            {control && (
+                                <CardChoice
+                                    choice={control}
+                                    prompt={
+                                        control.href
+                                            ? control.resolved
+                                                ? "Change"
+                                                : "Choose"
+                                            : ""
+                                    }
+                                />
+                            )}
+                        </span>
+                    </Fragment>
+                );
+            })}
         </Tag>
     ));
 }
@@ -530,34 +429,11 @@ function DetailPart({ part }: { part: Part }) {
         );
     if (part.kind === "choice")
         return (
-            <span
-                className={
-                    part.chosen === null && part.prompt.startsWith("Choose ")
-                        ? "inline-flex items-center gap-0"
-                        : undefined
-                }
-            >
-                {part.chosen !== null &&
-                    (part.control?.href ? (
-                        <ButtonLink
-                            href={part.control.href}
-                            variant="tint"
-                            size="xs"
-                            className="n26-inline-choice text-left"
-                        >
-                            {part.chosen}
-                        </ButtonLink>
-                    ) : (
-                        <span>{part.chosen}</span>
-                    ))}
-                {part.chosen !== null && part.prompt && " "}
-                {part.prompt && (
-                    <ChoicePrompt prompt={part.prompt} control={part.control} />
-                )}
-                {!part.prompt && part.control && (
-                    <ChoiceDismiss choice={part.control} />
-                )}
-            </span>
+            <CardChoice
+                choice={part.control}
+                value={part.chosen}
+                prompt={part.prompt}
+            />
         );
     if (
         controls &&

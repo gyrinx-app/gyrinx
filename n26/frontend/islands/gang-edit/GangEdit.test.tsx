@@ -574,6 +574,7 @@ it("recovers a lost restore only for the same dismissal", async () => {
         );
     vi.stubGlobal("fetch", fetch);
     const original = render(<GangEdit {...dismissed} />);
+    expect(button("Restore Hideout").className).toContain("n26-button-subtle");
     fireEvent.click(button("Restore Hideout"));
     await screen.findByRole("button", { name: "Retry restore Hideout" });
     original.unmount();

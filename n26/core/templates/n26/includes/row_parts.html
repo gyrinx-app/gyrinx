@@ -40,11 +40,9 @@ aligns the label to that baseline, so wrapped text is drawn across the row above
                 {% endif %}
             {% elif part.kind == "choice" %}
                 {% if campaign_style %}
-                    <span class="inline-flex min-w-0 items-center gap-2">
-                        {% include "n26/includes/campaign_choice_value.html" with choice=part.value %}
-                    </span>
+                    {% include "n26/includes/campaign_choice_value.html" with choice=part.value %}
                 {% elif slot_style %}
-                    {% include "n26/includes/slot_value.html" with choice=part.value %}
+                    <c-n26.card-choice :choice="part.value" size="{{ size|default:'xs' }}" />
                 {% else %}
                     {% include "n26/includes/row_choice.html" with choice=part.value named_prompt=part.named_prompt %}
                 {% endif %}

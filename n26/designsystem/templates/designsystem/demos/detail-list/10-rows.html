@@ -1,12 +1,9 @@
 {# title: Facts you can change #}
-{# note: A label and a value that is also the way to edit it. The skill trees are one choice, so they are one control. Type is settled, so it gets no control at all. Territory opens a form in place; a row that leads to a page of its own passes href instead, which is what the gang's choice slots do — see c-n26.choice-slots. #}
+{# note: The skill trees share one button. Territory opens a dialog. Type and counters are read-only. Use c-n26.choice-slots for the gang’s choices. #}
 <c-n26.detail-list>
     <c-n26.detail-list.row label="Type" value="{{ gang.gang_type }}" :editable="False" />
-    <c-n26.detail-list.row label="Skill trees"
-                           value="Ferocity, Brawn, Cunning"
-                           href="#"
-                           variant="ghost" />
-    <c-n26.detail-list.row label="Territory" value="Choose" variant="ghost">
+    <c-n26.detail-list.row label="Skill trees" value="Ferocity, Brawn, Cunning" href="#" />
+    <c-n26.detail-list.row label="Territory" value="Choose">
         <c-slot name="dialog_header">
             <h2 class="text-base font-semibold">Territory</h2>
         </c-slot>
@@ -20,6 +17,8 @@
         </c-slot>
     </c-n26.detail-list.row>
     {% for counter in gang.counters %}
-        <c-n26.detail-list.row label="{{ counter.name }}" value="{{ counter.value }}" />
+        <c-n26.detail-list.row label="{{ counter.name }}"
+                               value="{{ counter.value }}"
+                               :editable="False" />
     {% endfor %}
 </c-n26.detail-list>

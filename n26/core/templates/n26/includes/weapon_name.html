@@ -6,18 +6,7 @@ Edit retains its tier control.
 {% endcomment %}
 <span class="inline-flex flex-wrap items-center gap-1">
     <span class="min-w-0">{{ weapon.name }}{{ weapon.slot_mark }}{{ weapon.tier_mark }}{{ weapon.brought_mark }}</span>
-    <c-n26.model-card.mode when="edit">
-        {% for choice in weapon.choices %}
-            {% if choice.is_tier_ladder %}
-                <span class="inline-flex items-center gap-0">
-                    {% if choice.href %}
-                        <c-ui.button href="{{ choice.href }}" variant="ghost" size="xs">{% if choice.is_resolved %}Change tier{% else %}Choose tier{% endif %}</c-ui.button>
-                    {% endif %}
-                    <c-n26.choice-dismiss :choice="choice" />
-                </span>
-            {% endif %}
-        {% endfor %}
-    </c-n26.model-card.mode>
+    {% include "n26/includes/tier_choices.html" with choices=weapon.choices %}
     {% if weapon.sell or weapon.more or weapon.accessorise %}
         <c-n26.owned-actions :sell="weapon.sell"
                              :more="weapon.more"

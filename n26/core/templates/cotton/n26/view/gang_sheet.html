@@ -6,8 +6,9 @@ The share slot fills the header's breadcrumb_actions.
 Owner, owner_href, and owner_flair build the breadcrumb here.
 The roster has its own grid. Give each member a card. The actions slot
 holds hiring controls and moves into the empty roster before the first hire.
-The management column follows the models in reading order. Use id_prefix
-to keep section links local when a page shows several example sheets.
+The management cards share a tab strip with the roster until the sidebar fits.
+Use id_prefix to keep the native controls separate on a page with several sheets.
+Pass panels in the gang's saved order.
 Declare the slots. An undeclared name resolves to the caller's variable of that name.
 Keep the header actions slot filled. Left empty, Cotton would draw this page's Hire controls beside the title.
 The switcher goes in trailing, not mark. The mark sits inside the h1 and is read as the page name.
@@ -31,7 +32,7 @@ The budget_notice slot holds campaign budget guidance below the header.
     type_flair=""
     details=""
     budget_notice=""
-    current_work=""
+    :panels="['stash', 'actions', 'campaign']"
     actions=""
     campaign_state=""
     activities_square=""
@@ -95,7 +96,6 @@ The budget_notice slot holds campaign budget guidance below the header.
 
     {% if budget_notice %}{{ budget_notice }}{% endif %}
 
-    {% if current_work.strip %}{{ current_work }}{% endif %}
     <div id="{{ id_prefix }}roster-controls" tabindex="-1"
          class="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <div class="n26-roster-actions">
@@ -107,13 +107,22 @@ The budget_notice slot holds campaign budget guidance below the header.
             {% endif %}
         </div>
     </div>
-    <c-n26.section-nav label="Gang sections" class="n26-roster-shortcuts">
-        <a class="focus-ring" href="#{{ id_prefix }}roster">Roster</a>
-        {% if details.strip %}<a class="focus-ring" href="#{{ id_prefix }}gang-details">Info</a>{% endif %}
-        <a class="focus-ring" href="#{{ id_prefix }}roster-stash">Stash</a>
-        {% if activities_square.strip %}<a class="focus-ring" href="#{{ id_prefix }}roster-activities">Actions</a>{% endif %}
-        {% if campaign_state.strip %}<a class="focus-ring" href="#n26-campaign-state">Campaign</a>{% endif %}
-    </c-n26.section-nav>
+    <span id="{{ id_prefix }}tab-roster" hidden></span>
+    <nav aria-label="Gang sections" class="n26-section-nav n26-sheet-tabs">
+        <a href="#{{ id_prefix }}tab-roster" data-section="roster">Roster</a>
+        {% if details.strip %}
+            <a href="#{{ id_prefix }}info" data-section="info">Info</a>
+        {% endif %}
+        {% for panel in panels %}
+            {% if panel == "stash" %}
+                <a href="#{{ id_prefix }}stash" data-section="stash">Stash</a>
+            {% elif panel == "actions" and activities_square.strip %}
+                <a href="#{{ id_prefix }}actions" data-section="actions">Actions</a>
+            {% elif panel == "campaign" and campaign_state.strip %}
+                <a href="#{{ id_prefix }}campaign" data-section="campaign">Campaign</a>
+            {% endif %}
+        {% endfor %}
+    </nav>
     <a class="n26-skip-management" href="#{{ id_prefix }}gang-management">Skip to gang management</a>
 
     <div class="n26-sheet-layout">
@@ -134,7 +143,8 @@ The budget_notice slot holds campaign budget guidance below the header.
         </section>
         <aside id="{{ id_prefix }}gang-management" tabindex="-1" class="n26-sheet-management" aria-label="Gang management">
             {% if details.strip %}
-                <section id="{{ id_prefix }}gang-details" tabindex="-1" aria-label="Gang info">
+                <section id="{{ id_prefix }}gang-details" tabindex="-1" aria-label="Gang info" data-section="info">
+                    <span id="{{ id_prefix }}info" hidden></span>
                     <c-ui.card padding="none">
                         <c-slot name="header">
                             <h2 class="n26-sheet-heading text-sm font-semibold">Gang info</h2>
@@ -143,18 +153,29 @@ The budget_notice slot holds campaign budget guidance below the header.
                     </c-ui.card>
                 </section>
             {% endif %}
-            <section id="{{ id_prefix }}roster-stash" tabindex="-1" aria-label="Stash">
-                <c-n26.stash :lines="sheet.stash" :total="sheet.stash_rating" :credits="sheet.credits" :credits_unlimited="sheet.credits_unlimited">
-                    {% if stash_actions %}<c-slot name="actions">{{ stash_actions }}</c-slot>{% endif %}
-                    {% if stash_controls %}<c-slot name="controls">{{ stash_controls }}</c-slot>{% endif %}
-                    {% if stash_empty %}<c-slot name="empty">{{ stash_empty }}</c-slot>{% endif %}
-                    {% if stash_notice %}<c-slot name="notice">{{ stash_notice }}</c-slot>{% endif %}
-                </c-n26.stash>
-            </section>
-            {% if activities_square.strip %}
-                <div id="{{ id_prefix }}roster-activities" tabindex="-1">{{ activities_square }}</div>
-            {% endif %}
-            {% if campaign_state.strip %}{{ campaign_state }}{% endif %}
+            {% for panel in panels %}
+                {% if panel == "stash" %}
+                    <section id="{{ id_prefix }}roster-stash" tabindex="-1" aria-label="Stash" data-section="stash">
+                        <span id="{{ id_prefix }}stash" hidden></span>
+                        <c-n26.stash :lines="sheet.stash" :total="sheet.stash_rating" :credits="sheet.credits" :credits_unlimited="sheet.credits_unlimited">
+                            {% if stash_actions %}<c-slot name="actions">{{ stash_actions }}</c-slot>{% endif %}
+                            {% if stash_controls %}<c-slot name="controls">{{ stash_controls }}</c-slot>{% endif %}
+                            {% if stash_empty %}<c-slot name="empty">{{ stash_empty }}</c-slot>{% endif %}
+                            {% if stash_notice %}<c-slot name="notice">{{ stash_notice }}</c-slot>{% endif %}
+                        </c-n26.stash>
+                    </section>
+                {% elif panel == "actions" and activities_square.strip %}
+                    <div id="{{ id_prefix }}roster-activities" tabindex="-1" data-section="actions">
+                        <span id="{{ id_prefix }}actions" hidden></span>
+                        {{ activities_square }}
+                    </div>
+                {% elif panel == "campaign" and campaign_state.strip %}
+                    <div data-section="campaign">
+                        <span id="{{ id_prefix }}campaign" hidden></span>
+                        {{ campaign_state }}
+                    </div>
+                {% endif %}
+            {% endfor %}
         </aside>
     </div>
 </div>

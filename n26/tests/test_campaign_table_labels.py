@@ -4,6 +4,7 @@ from urllib.parse import urlencode
 from uuid import uuid4
 
 import pytest
+from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
 from django.db import connection
@@ -323,6 +324,20 @@ def test_sheet_choice_is_returned_once_without_a_table(client, setup, endpoint_r
     stale["request_key"] = str(uuid4())
     assert client.post(page["commandHref"], stale, **JSON).status_code == 409
     assert choice()["value"] == "Loyal"
+
+
+def test_native_dismissal_returns_to_the_selected_card(client, setup):
+    _, owner, _, gang, _ = setup
+    client.force_login(owner)
+    at = reverse("n26-gang", args=[gang.pk])
+    page = BeautifulSoup(client.get(at).content, "html.parser")
+    form = page.select_one(
+        '#n26-campaign-state form:has(button[aria-label="Dismiss Allegiance"])'
+    )
+    back = form.select_one('input[name="back"]')["value"]
+    assert back == at + "#campaign"
+    response = client.post(form["action"], {"back": back})
+    assert response.url == back
 
 
 def test_sheet_dismissal_removes_only_the_selected_offer(

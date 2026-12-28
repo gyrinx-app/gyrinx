@@ -23,24 +23,28 @@ export function Tabs({
     label,
     tabs,
     value,
+    showAllPanels = false,
     onChange,
     size = "md",
     variant = "default",
     fill = false,
     mobile,
     wrapStrip,
+    wrapPanels,
     actions,
 }: {
     label: string;
     tabs: readonly PanelTab[];
     value: string;
+    showAllPanels?: boolean;
     onChange: (value: string) => void;
     size?: keyof (typeof recipe.variants)["default"]["button"];
-    variant?: keyof typeof recipe.variants | "catalogue" | "inset";
+    variant?: keyof typeof recipe.variants | "catalogue" | "inset" | "sections";
     /** Adjacent links and menus stay outside the tablist and its arrow-key cycle. */
     actions?: ReactNode;
     fill?: boolean;
     wrapStrip?: (strip: ReactNode) => ReactNode;
+    wrapPanels?: (panels: ReactNode[]) => ReactNode;
     mobile?: {
         visibleLimit: number;
         heading: string;
@@ -50,19 +54,21 @@ export function Tabs({
 }) {
     const counted = variant === "catalogue";
     const inset = variant === "inset";
-    const style = recipe.variants[counted || inset ? "default" : variant];
+    const sections = variant === "sections";
+    const style =
+        recipe.variants[counted || inset || sections ? "default" : variant];
     const active = counted ? catalogue.tabActive : style.active;
     const inactive = counted ? catalogue.tabInactive : style.inactive;
     const id = useId();
     const buttons = useRef<Array<HTMLButtonElement | null>>([]);
-    const requestedFocus = useRef<number | null>(null);
     useLayoutEffect(() => {
-        if (requestedFocus.current !== null) {
-            buttons.current[requestedFocus.current]?.focus();
-            requestedFocus.current = null;
-        }
+        const strip = buttons.current;
+        if (strip.some((button) => button === document.activeElement))
+            strip.find((button) => button?.tabIndex === 0)?.focus();
     }, [value]);
-    const selected = tabs.find((tab) => tab.id === value) ?? tabs[0];
+    const selected = showAllPanels
+        ? null
+        : (tabs.find((tab) => tab.id === value) ?? tabs[0]);
     const overflow = mobile && tabs.length > mobile.visibleLimit;
     const buttonStyle = counted
         ? catalogue.tab
@@ -96,18 +102,19 @@ export function Tabs({
             buttons.current[next]?.focus();
             return;
         }
-        requestedFocus.current = next;
         onChange(tabs[next].id);
     }
 
     const strip = selected ? (
         <div
             className={
-                inset
-                    ? "n26-inset-tabs"
-                    : counted
-                      ? `relative ${style.list}`
-                      : style.list
+                sections
+                    ? "n26-section-nav"
+                    : inset
+                      ? "n26-inset-tabs"
+                      : counted
+                        ? `relative ${style.list}`
+                        : style.list
             }
         >
             <div
@@ -128,9 +135,11 @@ export function Tabs({
                         aria-selected={tab === selected}
                         tabIndex={tab === selected ? 0 : -1}
                         className={
-                            inset
-                                ? "n26-inset-tab focus-ring"
-                                : `${buttonStyle} ${tab === selected ? active : inactive} ${fill ? "flex-1" : ""} ${overflow && tab !== selected ? "hidden! sm:inline-flex!" : ""}`
+                            sections
+                                ? "focus-ring"
+                                : inset
+                                  ? "n26-inset-tab focus-ring"
+                                  : `${buttonStyle} ${tab === selected ? active : inactive} ${fill ? "flex-1" : ""} ${overflow && tab !== selected ? "hidden! sm:inline-flex!" : ""}`
                         }
                         onClick={() => onChange(tab.id)}
                         onKeyDown={(event) => move(event, index)}
@@ -162,31 +171,34 @@ export function Tabs({
                     />
                 </span>
             )}
-            {!inset && variant !== "segmented" && (
+            {!inset && !sections && variant !== "segmented" && (
                 <span aria-hidden="true" className={recipe.end} />
             )}
             {actions && <div className="n26-tab-actions">{actions}</div>}
         </div>
     ) : null;
+    const panelClass =
+        counted || sections ? "focus-ring" : `${recipe.panel} focus-ring`;
+    const panels = tabs.map((tab, index) => (
+        <div
+            key={tab.id}
+            role={selected ? "tabpanel" : undefined}
+            id={selected ? `${id}-panel-${index}` : undefined}
+            aria-label={selected && counted ? tab.label : undefined}
+            aria-labelledby={
+                selected && !counted ? `${id}-tab-${index}` : undefined
+            }
+            className={selected ? panelClass : undefined}
+            tabIndex={selected ? 0 : undefined}
+            hidden={!!selected && tab !== selected}
+        >
+            {tab.content}
+        </div>
+    ));
     return (
         <>
             {wrapStrip ? wrapStrip(strip) : strip}
-            {tabs.map((tab, index) => (
-                <div
-                    key={tab.id}
-                    role="tabpanel"
-                    id={`${id}-panel-${index}`}
-                    aria-label={counted ? tab.label : undefined}
-                    aria-labelledby={counted ? undefined : `${id}-tab-${index}`}
-                    className={
-                        counted ? "focus-ring" : `${recipe.panel} focus-ring`
-                    }
-                    tabIndex={0}
-                    hidden={tab !== selected}
-                >
-                    {tab.content}
-                </div>
-            ))}
+            {wrapPanels ? wrapPanels(panels) : panels}
         </>
     );
 }

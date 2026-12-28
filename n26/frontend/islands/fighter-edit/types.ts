@@ -2,13 +2,13 @@ import type { OwnedPanel } from "../../equipment/types";
 import type { ComponentProps } from "react";
 import type {
     AlertTone,
+    CardChoiceControl,
     GangFiguresData,
     QuickSwitcherProps,
     RichTextNode,
     UserLink,
 } from "../../ui";
 import type { ActionMenuItem } from "../../ui/ActionMenu";
-import type { CardChoiceControl } from "../../ui/ModelPreview";
 import type { ModelCardData } from "../../ui/ModelCard";
 import type { ModelScreenTab } from "../../ui/ModelScreenTabs";
 import type { PickListProps } from "../../ui/PickList";

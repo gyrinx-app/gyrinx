@@ -88,7 +88,8 @@ export function validateDetail(
             localHref(data.commandHref) &&
             typeof data.title === "string" &&
             data.revision &&
-            data.back === sheet.href &&
+            (data.back === sheet.href ||
+                data.back === `${sheet.href}#campaign`) &&
             typeof data.offer?.takesSeveral === "boolean" &&
             Array.isArray(data.offer.groups) &&
             data.offer.groups.every(

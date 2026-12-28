@@ -1777,13 +1777,13 @@ class TestShowingDismissedOffers:
         data = {
             field["name"]: field.get("value", "") for field in form.find_all("input")
         }
-        assert data["back"] == sheet
+        assert data["back"] == sheet + "#info"
         response = client.post(
             form["action"],
             data,
             follow=True,
         )
-        assert response.redirect_chain == [(sheet, 302)]
+        assert response.redirect_chain == [(sheet + "#info", 302)]
         landed = response.content.decode()
         assert restore_url(gang, slots["Affiliation"]) not in landed
         assert restore_url(gang, slots["Favoured set"]) not in landed

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from bs4 import BeautifulSoup
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -64,6 +65,19 @@ def dismiss_url(gang, choice):
 
 def restore_url(gang, choice):
     return reverse("n26-restore-offer", args=[gang.pk, choice.line.key])
+
+
+def test_native_dismissal_returns_to_the_selected_card(client, owner, gang, choice):
+    client.force_login(owner)
+    at = reverse("n26-gang", args=[gang.pk])
+    page = BeautifulSoup(client.get(at).content, "html.parser")
+    form = page.select_one(f'form[action^="{dismiss_url(gang, choice)}"]')
+    back = form.select_one('input[name="back"]')["value"]
+    assert back == (at if choice.miniature else at + "#info")
+    picker = page.select_one(f'a[href^="{choice.line.href}"]')
+    assert client.get(picker["href"]).context["back"] == back
+    response = client.post(form["action"], {"back": back})
+    assert response.url == back
 
 
 class TestChoicesThatStayAvailable:

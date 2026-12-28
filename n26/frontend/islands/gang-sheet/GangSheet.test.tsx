@@ -26,6 +26,9 @@ const ransomUrl = here + "?ransom=vex";
 const name = "Ash Street";
 const button = (name: string) => screen.getByRole("button", { name });
 const link = (name: string) => screen.getByRole("link", { name });
+const gangTabs = () =>
+    within(screen.getByRole("tablist", { name: "Gang sections" }));
+const gangTab = (name: string) => gangTabs().getByRole("tab", { name });
 const dialogButton = (name: string) =>
     within(screen.getByRole("dialog")).getByRole("button", { name });
 const member = (name: string) =>
@@ -165,56 +168,57 @@ it("puts the gang colour after the title", () => {
     expect(mark?.parentElement?.className).toBe("ml-[0.4em] [&>span]:mr-0");
 });
 
-it("puts the roster first and links only to the sections available to this player", () => {
-    const initial = sheet();
+it("switches between available gang cards in the saved order and keeps fighter panels mounted", async () => {
+    const user = userEvent.setup();
+    const initial = withCampaign(counter(1));
+    initial.layout = {
+        ...oneCardGroup().layout!,
+        panels: ["campaign", "actions", "stash"],
+    };
     initial.details = [{ label: "Archetype", grouped: false, parts: [] }];
     const { rerender } = render(<GangSheet initial={initial} />);
-    const links = () =>
-        within(
-            screen.getByRole("navigation", { name: "Gang sections" }),
-        ).getAllByRole("link");
-    expect(links().map((el) => el.textContent)).toEqual([
+    const labels = () =>
+        gangTabs()
+            .getAllByRole("tab")
+            .map((el) => el.textContent);
+    expect(labels()).toEqual([
         "Roster",
         "Info",
-        "Stash",
+        "Campaign",
         "Actions",
+        "Stash",
     ]);
-    expect(links()[0].getAttribute("href")).toBe("#roster");
-    expect(
-        Array.from(
-            document.querySelectorAll("#gang-management > [id]"),
-            (el) => "#" + el.id,
-        ),
-    ).toEqual(
-        links()
-            .slice(1)
-            .map((link) => link.getAttribute("href")),
-    );
-    for (const link of links()) {
-        const id = link.getAttribute("href")!.slice(1);
-        expect(document.getElementById(id)?.tabIndex).toBe(-1);
-    }
-    const roster = screen.getByRole("region", { name: "Roster" });
-    expect(
-        roster.contains(screen.getByRole("region", { name: "Vex model card" })),
-    ).toBe(true);
-    expect(
-        roster.compareDocumentPosition(
-            screen.getByRole("region", { name: "Actions" }),
-        ) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(gangTab("Roster").getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByRole("region", { name: "Stash" })).toBeNull();
+    const lore = member("Vex").getByRole("tab", { name: "Lore" });
+    await user.click(lore);
+    await user.click(gangTab("Info"));
+    expect(location.hash).toBe("#info");
+    expect(screen.getByRole("region", { name: "Gang info" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Roster" })).toBeNull();
+    await user.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(gangTab("Campaign"));
+    expect(screen.getByRole("tabpanel", { name: "Campaign" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Gang info" })).toBeNull();
+    await user.keyboard("{Home}");
+    expect(member("Vex").getByRole("tab", { name: "Lore" })).toBe(lore);
+    expect(lore.getAttribute("aria-selected")).toBe("true");
+    expect(request).not.toHaveBeenCalled();
+    history.replaceState({}, "", here + "#roster-activities");
     rerender(
         <GangSheet
             key="reader"
             initial={{
                 ...initial,
                 activities: null,
+                campaign: null,
                 details: [],
                 links: { ...initial.links, hire: "", edit: "" },
             }}
         />,
     );
-    expect(links().map((el) => el.textContent)).toEqual(["Roster", "Stash"]);
+    expect(labels()).toEqual(["Roster", "Stash"]);
+    expect(gangTab("Roster").getAttribute("aria-selected")).toBe("true");
     expect(screen.queryByRole("link", { name: "Hire Fighters" })).toBeNull();
 });
 
@@ -238,14 +242,108 @@ it("keeps the first hire inside the empty roster and respects a reader’s permi
     expect(screen.queryByRole("link", { name: "Hire Fighters" })).toBeNull();
 });
 
-it("links straight to an open visit above the roster and in Actions", () => {
+it("keeps an open visit in Actions without repeating it above the roster", async () => {
     const initial = sheet();
     initial.activities!.visit = { trade_points_left: 3, href: "/visit/" };
     render(<GangSheet initial={initial} />);
-    expect(link("Manage Trading Post visit").getAttribute("href")).toBe(
-        "/visit/",
-    );
+    expect(screen.queryByText("Manage Trading Post visit")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Manage visit" })).toBeNull();
+    await userEvent.click(gangTab("Actions"));
     expect(link("Manage visit").getAttribute("href")).toBe("/visit/");
+});
+
+it("opens the addressed card on entry and follows history without losing the query", async () => {
+    history.replaceState({}, "", here + "?back=/edit/#post-cycle");
+    render(<GangSheet initial={withCampaign(counter(1))} />);
+    expect(gangTab("Campaign").getAttribute("aria-selected")).toBe("true");
+    await userEvent.click(gangTab("Stash"));
+    expect(new URL(location.href).searchParams.get("back")).toBe("/edit/");
+    expect(location.hash).toBe("#stash");
+    act(() => {
+        history.replaceState({}, "", here + "#roster-activities");
+        window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(screen.getByRole("region", { name: "Actions" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Stash" })).toBeNull();
+    expect(document.activeElement).toBe(gangTab("Actions"));
+    await userEvent.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(gangTab("Campaign"));
+});
+
+it("uses subtle choice buttons in Gang info and returns there after dismissal", async () => {
+    const user = userEvent.setup();
+    const open: SheetChoice = {
+        kind: "choice",
+        value: "",
+        holding: "",
+        dismissed: false,
+        control: {
+            key: "variant",
+            label: "Variant",
+            href: "/variant/",
+            dismissHref: "/dismiss/",
+            restoreHref: "",
+            back: here,
+            resolved: false,
+            full: false,
+            several: false,
+            followsStatus: false,
+        },
+    };
+    const held = {
+        ...open,
+        value: "Brawler",
+        control: {
+            ...open.control,
+            key: "archetype",
+            label: "Archetype",
+            href: "/archetype/",
+            dismissHref: "",
+            resolved: true,
+            full: true,
+        },
+    };
+    const readOnly = {
+        ...held,
+        value: "Guild",
+        control: {
+            ...held.control,
+            key: "side",
+            label: "Allegiance",
+            href: "",
+        },
+    };
+    function withDetails(...choices: SheetChoice[]): Sheet {
+        return {
+            ...sheet(),
+            details: choices.map((part) => ({
+                label: part.control.label,
+                parts: [part],
+                grouped: false,
+            })),
+        };
+    }
+    request
+        .mockImplementationOnce(saved)
+        .mockResolvedValueOnce(respond(withDetails(held, readOnly)));
+    render(<GangSheet initial={withDetails(open, held, readOnly)} />);
+    await user.click(gangTab("Info"));
+    const dismiss = button("Dismiss Variant");
+    for (const control of [link("Brawler"), link("Choose"), dismiss]) {
+        expect(control.classList.contains("bg-current/8")).toBe(true);
+        expect(control.classList.contains("n26-inline-choice")).toBe(true);
+    }
+    expect(screen.getByText("Guild").closest("a, button")).toBeNull();
+    expect(link("Choose").closest("[role=group]")?.contains(dismiss)).toBe(
+        true,
+    );
+    await user.click(dismiss);
+    await waitFor(() => expect(screen.queryByText("Variant")).toBeNull());
+    expect(request.mock.calls[0][0]).toBe("/dismiss/");
+    expect(payload(0).get("source")).toBe("sheet");
+    expect(gangTab("Info").getAttribute("aria-selected")).toBe("true");
+    expect(location.hash).toBe("#info");
+    expect(link("Brawler").getAttribute("href")).toBe("/archetype/");
 });
 
 function recovery() {
@@ -1181,12 +1279,15 @@ it("confirms the affected models and refreshes all their cards once", async () =
     );
     request.mockImplementationOnce(saved).mockResolvedValueOnce(respond(next));
     render(<GangSheet initial={recovery()} />);
+    await user.click(gangTab("Actions"));
     await user.click(button("Clean House"));
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByText("Vex")).toBeTruthy();
     expect(dialog.getByText("Ash")).toBeTruthy();
     const go = dialogButton("Clean House");
     await user.dblClick(go);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(gangTab("Roster"));
     await waitFor(() =>
         expect(screen.getAllByRole("link", { name: "Active" })).toHaveLength(2),
     );
@@ -1291,17 +1392,21 @@ it("reviews current allowances before starting and completing founding", async (
         .mockImplementationOnce(saved)
         .mockResolvedValueOnce(respond(done));
     render(<GangSheet initial={start} />);
+    await user.click(gangTab("Actions"));
     await user.click(button("Spend founding TP"));
     expect(await screen.findByText("Vex · 4 TP left")).toBeTruthy();
     await user.click(dialogButton("Start action"));
     await screen.findByRole("button", { name: "Complete" });
-    expect(link("Spend founding TP").getAttribute("href")).toBe(
-        "#roster-activities",
-    );
+    expect(
+        screen.queryByRole("link", { name: "Spend founding TP" }),
+    ).toBeNull();
+    expect(gangTab("Actions").getAttribute("aria-selected")).toBe("true");
+    await user.click(gangTab("Stash"));
     expect(
         (button("Set up Trading Post visit →") as HTMLButtonElement).disabled,
     ).toBe(true);
     expect(screen.queryByText("Use your Trade Points.")).toBeNull();
+    await user.click(gangTab("Actions"));
     const help = button("About Spend founding TP");
     await user.click(help);
     const panel = within(
@@ -1316,6 +1421,8 @@ it("reviews current allowances before starting and completing founding", async (
     await user.click(button("Complete"));
     await screen.findByRole("dialog");
     await user.click(dialogButton("Complete action"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(gangTab("Stash"));
     await screen.findByRole("link", { name: "Set up Trading Post visit →" });
     expect(Object.fromEntries(payload(1))).toMatchObject({
         act: "start",
@@ -1333,7 +1440,7 @@ it("reviews current allowances before starting and completing founding", async (
     );
 });
 
-it("edits a campaign label over the roster and keeps the selected tab", async () => {
+it("edits a campaign label in its panel and keeps the selected fighter tab", async () => {
     const user = userEvent.setup();
     const choice: SheetChoice = {
         kind: "choice",
@@ -1356,7 +1463,7 @@ it("edits a campaign label over the roster and keeps the selected tab", async ()
     const page = {
         title: "Allegiance",
         gangName: name,
-        back: here,
+        back: here + "#campaign",
         requestKey: "abc",
         csrfToken: "new",
         revision: "label",
@@ -1389,6 +1496,10 @@ it("edits a campaign label over the roster and keeps the selected tab", async ()
         );
     render(<GangSheet initial={withCampaign(choice)} />);
     await user.click(screen.getByRole("tab", { name: "Lore" }));
+    await user.click(gangTab("Campaign"));
+    expect(link("Edit Allegiance").classList.contains("bg-current/8")).toBe(
+        true,
+    );
     await user.click(link("Edit Allegiance"));
     await user.click(await screen.findByRole("radio", { name: "Guild" }));
     expect(location.search).toBe("?label=side");
@@ -1461,6 +1572,7 @@ it("adjusts the campaign counter from its current reading", async () => {
         )
         .mockResolvedValueOnce(respond(withCampaign(counter(5))));
     render(<GangSheet initial={withCampaign(counter(2))} />);
+    await user.click(gangTab("Campaign"));
     await user.click(link("Edit Reputation"));
     const dialog = await screen.findByRole("dialog");
     const input = dialog.querySelector<HTMLInputElement>("input[name=change]")!;
@@ -1503,6 +1615,7 @@ it("serialises rapid counter steps and reads the sheet once", async () => {
         });
     });
     render(<GangSheet initial={before} />);
+    await user.click(gangTab("Campaign"));
     await user.dblClick(button("Add one to Reputation"));
     await user.click(button("Take one off Reputation"));
     expect(request).toHaveBeenCalledTimes(1);
@@ -1581,6 +1694,7 @@ it("leaves the sheet usable when the bookmarked ransom has already been settled"
         />,
     );
     expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(gangTab("Actions"));
     await user.click(button("Clean House"));
     expect(
         await screen.findByRole("dialog", { name: "Clean House?" }),
@@ -1635,8 +1749,10 @@ it("does not reuse an unreadable interrupted confirmation for another command", 
     expect(screen.getByText(/could not be read/)).toBeTruthy();
     await user.click(dialogButton("Clear and review"));
     await waitFor(() => expect(sessionStorage.getItem(key)).toBeNull());
+    await user.click(gangTab("Actions"));
     await user.click(button("Clean House"));
     await user.click(dialogButton("Clean House"));
+    await user.click(gangTab("Roster"));
     await screen.findByRole("link", { name: "Active" });
     expect(payload(1).get("request_key")).not.toBe("broken");
     expect(request.mock.calls.map((call) => call[0])).toEqual([
@@ -1695,11 +1811,13 @@ it.each([
             .mockResolvedValueOnce(respond(broken))
             .mockResolvedValueOnce(respond(sheet()));
         render(<GangSheet initial={recovery()} />);
+        await user.click(gangTab("Actions"));
         await user.click(button("Clean House"));
         await user.click(dialogButton("Clean House"));
         await screen.findByRole("button", { name: "Retry loading" });
         expect(screen.getByText("Saved. Roster unavailable")).toBeTruthy();
         await user.click(dialogButton("Retry loading"));
+        await user.click(gangTab("Roster"));
         await screen.findByRole("link", { name: "Active" });
         expect(request.mock.calls.map(([url]) => url)).toEqual([
             "/clean/",
@@ -1750,6 +1868,7 @@ it("leaves a rejected command cancellable when the browser cannot retain its key
         throw new Error("Unavailable");
     });
     render(<GangSheet initial={recovery()} />);
+    await user.click(gangTab("Actions"));
     await user.click(button("Clean House"));
     await user.click(dialogButton("Clean House"));
     await screen.findByText(/could not keep this save/);
@@ -1841,6 +1960,7 @@ async function pickStashAction(
     user: ReturnType<typeof userEvent.setup>,
     kind: Stash["kind"],
 ) {
+    await user.click(gangTab("Stash"));
     await user.click(button("Actions for Boltgun"));
     await user.click(screen.getByRole("menuitem", { name: labels[kind] }));
     await screen.findByRole("dialog");
@@ -1870,6 +1990,7 @@ it("moves an item in place and keeps the selected model tab", async () => {
     await user.click(member("Vex").getByRole("tab", { name: "Lore" }));
     await pickStashAction(user, "reassign");
     expect(location.search).toBe("?reassign=boltgun");
+    expect(location.hash).toBe("#stash");
     const recipient = screen.getByRole("combobox", { name: "Model" });
     expect((recipient as HTMLSelectElement).value).toBe("");
     await user.click(dialogButton("Move"));
@@ -1903,6 +2024,8 @@ it("moves an item in place and keeps the selected model tab", async () => {
         csrfmiddlewaretoken: "confirm-token",
     });
     expect(document.activeElement).toBe(button("Actions for Stub gun"));
+    expect(gangTab("Stash").getAttribute("aria-selected")).toBe("true");
+    await user.click(gangTab("Roster"));
     expect(member("Vex").getByRole("tabpanel", { name: "Lore" })).toBeTruthy();
     expect(location.search).toBe("");
     expect(toast).toHaveBeenCalledTimes(1);
@@ -1935,6 +2058,7 @@ it("sells from the stash and keeps accessories without leaving the sheet", async
     });
     expect(request.mock.calls[1][0]).toBe(next.readHref);
     expect(location.search).toBe("");
+    expect(location.hash).toBe("#stash");
 });
 
 it("refunds a stashed weapon and refreshes the credits", async () => {
@@ -2117,6 +2241,7 @@ it("discards an earlier stash read when the owner opens a different item", async
             readStash(confirmation("refund", { assignment: "stub" })),
         );
     render(<GangSheet initial={stocked("Boltgun", "Stub")} />);
+    await user.click(gangTab("Stash"));
     await user.click(button("Actions for Boltgun"));
     await user.click(screen.getByRole("menuitem", { name: "Sell" }));
     expect(button("Actions for Boltgun").getAttribute("aria-busy")).toBe(
