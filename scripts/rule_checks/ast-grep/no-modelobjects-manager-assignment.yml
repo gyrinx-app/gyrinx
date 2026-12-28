@@ -1,0 +1,66 @@
+id: no-modelobjects-manager-assignment
+language: Python
+severity: error
+message: >-
+  Do not assign a typed_manager contract as a manager. Annotate objects;
+  Django ignores the annotation and keeps the real manager. An assigned
+  contract replaces that manager at runtime.
+note: >-
+  A bare annotation such as objects: ModelObjects[Self] is allowed.
+  Assigning a real manager stays allowed. An alias of the contract class
+  is outside this rule.
+# typed_manager contracts are type-checker stand-ins, not Django managers.
+# The rule matches assignment of the class, a subscript, a call, or a
+# subscript call, including module.Contract and a parenthesized value.
+# A bare annotation has no assigned value.
+rule:
+  kind: assignment
+  has:
+    field: right
+    any:
+      - kind: identifier
+        regex: ^(ModelObjects|HistoryAwareObjects|ContentObjects|PolymorphicContentObjects|NotificationObjects|ListActionObjects|ContentFighterObjects|ContentEquipmentUpgradeObjects|ContentWeaponProfileObjects|ContentWeaponAccessoryObjects|AssignmentObjects|QueuedTaskObjects|ManyRelatedObjects)$
+      - kind: attribute
+        has:
+          field: attribute
+          regex: ^(ModelObjects|HistoryAwareObjects|ContentObjects|PolymorphicContentObjects|NotificationObjects|ListActionObjects|ContentFighterObjects|ContentEquipmentUpgradeObjects|ContentWeaponProfileObjects|ContentWeaponAccessoryObjects|AssignmentObjects|QueuedTaskObjects|ManyRelatedObjects)$
+      - kind: subscript
+        has:
+          field: value
+          any:
+            - kind: identifier
+              regex: ^(ModelObjects|HistoryAwareObjects|ContentObjects|PolymorphicContentObjects|NotificationObjects|ListActionObjects|ContentFighterObjects|ContentEquipmentUpgradeObjects|ContentWeaponProfileObjects|ContentWeaponAccessoryObjects|AssignmentObjects|QueuedTaskObjects|ManyRelatedObjects)$
+            - kind: attribute
+              has:
+                field: attribute
+                regex: ^(ModelObjects|HistoryAwareObjects|ContentObjects|PolymorphicContentObjects|NotificationObjects|ListActionObjects|ContentFighterObjects|ContentEquipmentUpgradeObjects|ContentWeaponProfileObjects|ContentWeaponAccessoryObjects|AssignmentObjects|QueuedTaskObjects|ManyRelatedObjects)$
+      - kind: call
+        has:
+          field: function
+          any:
+            - kind: identifier
+              regex: ^(ModelObjects|HistoryAwareObjects|ContentObjects|PolymorphicContentObjects|NotificationObjects|ListActionObjects|ContentFighterObjects|ContentEquipmentUpgradeObjects|ContentWeaponProfileObjects|ContentWeaponAccessoryObjects|AssignmentObjects|QueuedTaskObjects|ManyRelatedObjects)$
+            - kind: attribute
+              has:
+                field: attribute
+                regex: ^(ModelObjects|HistoryAwareObjects|ContentObjects|PolymorphicContentObjects|NotificationObjects|ListActionObjects|ContentFighterObjects|ContentEquipmentUpgradeObjects|ContentWeaponProfileObjects|ContentWeaponAccessoryObjects|AssignmentObjects|QueuedTaskObjects|ManyRelatedObjects)$
+            - kind: subscript
+              has:
+                field: value
+                any:
+                  - kind: identifier
+                    regex: ^(ModelObjects|HistoryAwareObjects|ContentObjects|PolymorphicContentObjects|NotificationObjects|ListActionObjects|ContentFighterObjects|ContentEquipmentUpgradeObjects|ContentWeaponProfileObjects|ContentWeaponAccessoryObjects|AssignmentObjects|QueuedTaskObjects|ManyRelatedObjects)$
+                  - kind: attribute
+                    has:
+                      field: attribute
+                      regex: ^(ModelObjects|HistoryAwareObjects|ContentObjects|PolymorphicContentObjects|NotificationObjects|ListActionObjects|ContentFighterObjects|ContentEquipmentUpgradeObjects|ContentWeaponProfileObjects|ContentWeaponAccessoryObjects|AssignmentObjects|QueuedTaskObjects|ManyRelatedObjects)$
+      - kind: parenthesized_expression
+        has:
+          stopBy: end
+          any:
+            - kind: identifier
+              regex: ^(ModelObjects|HistoryAwareObjects|ContentObjects|PolymorphicContentObjects|NotificationObjects|ListActionObjects|ContentFighterObjects|ContentEquipmentUpgradeObjects|ContentWeaponProfileObjects|ContentWeaponAccessoryObjects|AssignmentObjects|QueuedTaskObjects|ManyRelatedObjects)$
+            - kind: attribute
+              has:
+                field: attribute
+                regex: ^(ModelObjects|HistoryAwareObjects|ContentObjects|PolymorphicContentObjects|NotificationObjects|ListActionObjects|ContentFighterObjects|ContentEquipmentUpgradeObjects|ContentWeaponProfileObjects|ContentWeaponAccessoryObjects|AssignmentObjects|QueuedTaskObjects|ManyRelatedObjects)$

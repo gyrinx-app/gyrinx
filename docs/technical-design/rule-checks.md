@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 34 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 35 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -167,6 +167,13 @@ imports stay with Reactor.
   whether the import is deferred. Importing those models inside a
   function is allowed. A dynamic `import_module` call is outside the
   pattern. Stated in `n26/AGENTS.md` and `n26/core/AGENTS.md`.
+- Assigning `ModelObjects` or another `typed_manager` contract as a
+  manager. `no-modelobjects-manager-assignment`. Django ignores a
+  bare annotation, so the real manager stays in place. An assignment
+  replaces that manager at runtime. A bare annotation stays allowed.
+  An alias of the contract class is outside the pattern. Stated in
+  `gyrinx/typed_manager.py`, `n26/core/models/AGENTS.md`, and
+  `n26/library/models/AGENTS.md`.
 
 ### Template and markup patterns
 
@@ -524,6 +531,11 @@ outside that pattern. `no-changelog-module-site-models` matches a
 module-level import of `gyrinx` in `n26/core/views/changelog.py`.
 Importing `ChangelogEntry` or `ChangelogEntryTag` inside a function
 stays allowed. A dynamic `import_module` call is outside that pattern.
+`no-modelobjects-manager-assignment` matches assignment of
+`ModelObjects` or another `typed_manager` contract, including a
+subscript, a call, a subscript call, and a parenthesized value.
+A bare annotation stays allowed. An alias of the contract class
+is outside that pattern.
 Ruff `TID251` still fails a local
 `ModelForm` alias, because the import or the `forms.ModelForm` assignment
 is itself a banned reference. The queryset gap is the one this rule
@@ -670,6 +682,9 @@ Root `AGENTS.md` links this file beside `docs/developing-gyrinx/testing.md`:
 `pack-archive` stays in `n23/AGENTS.md`.
 `no-library-module-select-browse` stays in `n26/library/AGENTS.md`.
 `no-changelog-module-site-models` stays in `n26/core/AGENTS.md`.
+The original wording stays in `n26/AGENTS.md`.
+`no-modelobjects-manager-assignment` stays in `gyrinx/typed_manager.py`,
+`n26/core/models/AGENTS.md`, and `n26/library/models/AGENTS.md`.
 The original wording stays in `n26/AGENTS.md`.
 
 ## Migration
@@ -1159,6 +1174,21 @@ scripts it deletes. Do not combine them.
     a function stays allowed. A dynamic `import_module` call is
     outside the pattern. `npm run lint:ast` proves
     `scripts/rule_checks/examples/no-changelog-module-site-models/`.
+35. **`typed_manager` contract assignment.** Done.
+    `no-modelobjects-manager-assignment` matches assignment of
+    `ModelObjects`, `HistoryAwareObjects`, `ContentObjects`,
+    `PolymorphicContentObjects`, `NotificationObjects`,
+    `ListActionObjects`, `ContentFighterObjects`,
+    `ContentEquipmentUpgradeObjects`, `ContentWeaponProfileObjects`,
+    `ContentWeaponAccessoryObjects`, `AssignmentObjects`,
+    `QueuedTaskObjects`, or `ManyRelatedObjects`, including a
+    subscript, a call, a subscript call, `module.Contract`, and a
+    parenthesized value. Django ignores a bare annotation, so the
+    real manager stays in place. An assignment replaces that manager
+    at runtime. A bare annotation stays allowed. An alias of the
+    contract class is outside the pattern.
+    `npm run lint:ast` proves
+    `scripts/rule_checks/examples/no-modelobjects-manager-assignment/`.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
