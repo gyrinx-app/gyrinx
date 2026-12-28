@@ -37,6 +37,12 @@ into N+1 territory silently in dev and shows up only under load.
   `npm run lint:ast` (`no-handler-request`) rejects the identifier
   `request` under `n23/core/handlers`. `request_refund` is a different
   name. A request stored on another name is outside the check.
+- Handlers return result dataclasses. Views own redirects and template
+  rendering.
+  `npm run lint:ast` (`no-handler-http`) rejects `HttpResponse`,
+  `redirect`, `render`, and the other Django response names under
+  `n23/core/handlers`. `render_rows` is a different name. A response
+  stored on another name is outside the check.
 - The owner-or-arbitrator permission pattern (`Q(owner=user) | Q(campaign__owner=user)`) has
   a helper: `get_list_and_fighter()` in [views/fighter/permissions.py](views/fighter/permissions.py).
   Prefer it for new code. Older modules (`state.py`, `xp.py`) still inline the `Q()` and may
