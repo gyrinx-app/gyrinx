@@ -98,6 +98,8 @@ parentheses unless the clause binds with `as`: `except (ValueError, TypeError)
 as exc`. See `.github/instructions/python.instructions.md`.
 
 **Don't commit generated CSS.** `n23/core/static/core/css/` is built from SCSS.
+`python scripts/rule_checks.py generated-css` rejects a tracked `*.css` or
+`*.css.map` there.
 
 ## Long-term projects
 

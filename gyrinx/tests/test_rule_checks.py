@@ -95,6 +95,8 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "n26-root-fixtures ok: passed" in self_test.stdout
     assert "no-testcase fail: passed" in self_test.stdout
     assert "no-testcase ok: passed" in self_test.stdout
+    assert "generated-css fail: passed" in self_test.stdout
+    assert "generated-css ok: passed" in self_test.stdout
     assert "cotton-comment fail: passed" in self_test.stdout
     assert "cotton-comment ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
@@ -121,6 +123,7 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "n26-n23-tags: ok" in repo.stdout
     assert "n26-root-fixtures: ok" in repo.stdout
     assert "no-testcase: ok" in repo.stdout
+    assert "generated-css: ok" in repo.stdout
     assert "cotton-comment: ok" in repo.stdout
 
 

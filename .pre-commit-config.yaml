@@ -115,15 +115,16 @@ repos:
       # The wrapper runs python scripts/rule_checks.py with the worktree
       # interpreter.
       # catalog.py, the N26 apps.py files, gyrinx Python, n26 Python,
-      # n23 Python, and the root conftest.py are included so an edit
-      # there runs the check without an HTML change. HTML edits cover
-      # the cotton directories gallery-template reads.
+      # n23 Python, the root conftest.py, and generated N23 CSS are
+      # included so an edit there runs the check without an HTML
+      # change. HTML edits cover the cotton directories
+      # gallery-template reads.
       - id: rule-checks
         name: rule-checks
         entry: ./scripts/rule_checks.sh
         language: script
         pass_filenames: false
-        files: (\.html$|^scripts/rule_checks|^n26/designsystem/catalog\.py$|^n26/frontend/islands/gallery-examples/.*\.tsx$|^gyrinx/.+\.py$|^n26/.+\.py$|^n23/.+\.py$|^conftest\.py$)
+        files: (\.html$|^scripts/rule_checks|^n26/designsystem/catalog\.py$|^n26/frontend/islands/gallery-examples/.*\.tsx$|^gyrinx/.+\.py$|^n26/.+\.py$|^n23/.+\.py$|^conftest\.py$|^n23/core/static/core/css/)
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
