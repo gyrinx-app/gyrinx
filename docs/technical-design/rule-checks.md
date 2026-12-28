@@ -610,8 +610,9 @@ under `n23/core/handlers`. `request_refund` is a different name. A
 request stored on another name is outside that pattern.
 `no-handler-http` matches the identifier or attribute of
 `HttpResponse` and its subclasses, `JsonResponse`,
-`StreamingHttpResponse`, `FileResponse`, `TemplateResponse`,
-`redirect`, `render`, and `safe_redirect` under `n23/core/handlers`.
+`StreamingHttpResponse`, `FileResponse`, `SimpleTemplateResponse`,
+`TemplateResponse`, `redirect`, `render`, and `safe_redirect` under
+`n23/core/handlers`.
 `render_rows` is a different name. A response stored on another name
 is outside that pattern.
 Ruff `TID251` still fails a local
@@ -1416,8 +1417,8 @@ scripts it deletes. Do not combine them.
 44. **N23 handler HTTP responses.** Done.
     `no-handler-http` matches the identifier or attribute of
     `HttpResponse` and its subclasses, `JsonResponse`,
-    `StreamingHttpResponse`, `FileResponse`, `TemplateResponse`,
-    `redirect`, `render`, and `safe_redirect` under
+    `StreamingHttpResponse`, `FileResponse`, `SimpleTemplateResponse`,
+    `TemplateResponse`, `redirect`, `render`, and `safe_redirect` under
     `n23/core/handlers`. Handlers return result dataclasses. Views
     own HTTP responses. `render_rows` is a different name. A response
     stored on another name is outside the pattern.

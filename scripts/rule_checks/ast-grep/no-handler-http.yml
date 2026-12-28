@@ -16,8 +16,8 @@ files:
 rule:
   any:
     - kind: identifier
-      regex: ^(HttpResponse.*|JsonResponse|StreamingHttpResponse|FileResponse|TemplateResponse|redirect|render|safe_redirect)$
+      regex: ^(HttpResponse.*|JsonResponse|StreamingHttpResponse|FileResponse|SimpleTemplateResponse|TemplateResponse|redirect|render|safe_redirect)$
     - kind: attribute
       has:
         field: attribute
-        regex: ^(HttpResponse.*|JsonResponse|StreamingHttpResponse|FileResponse|TemplateResponse|redirect|render|safe_redirect)$
+        regex: ^(HttpResponse.*|JsonResponse|StreamingHttpResponse|FileResponse|SimpleTemplateResponse|TemplateResponse|redirect|render|safe_redirect)$

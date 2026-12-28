@@ -2,7 +2,7 @@
 
 from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import redirect, render
-from django.template.response import TemplateResponse
+from django.template.response import SimpleTemplateResponse, TemplateResponse
 
 from gyrinx.http import safe_redirect
 
@@ -27,6 +27,10 @@ def handle_json():
     return JsonResponse({})
 
 
+def handle_simple_template():
+    return SimpleTemplateResponse("page.html")
+
+
 def handle_attr():
     from django import http, shortcuts
 
@@ -34,7 +38,7 @@ def handle_attr():
         http.HttpResponseRedirect("/"),
         shortcuts.redirect("/"),
         shortcuts.render(None, "page.html"),
-        safe_redirect("/"),
+        safe_redirect(None, "/"),
     )
 
 
