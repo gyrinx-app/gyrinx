@@ -30,6 +30,10 @@
     --lab-surface: var(--color-surface);
     --n26-texture-sheet: var(--lab-surface);
 }
+/* Show the black header in swatches. Other samples keep their own backgrounds. */
+[data-texture-surface="header"] :is(.n26-texture-thumb, .n26-texture-swatch) {
+    --lab-surface: black;
+}
 [data-texture-surface="paper"] {
     --lab-surface: #f4ead2;
 }

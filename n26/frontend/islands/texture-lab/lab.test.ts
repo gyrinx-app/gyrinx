@@ -81,6 +81,15 @@ it("shares adjustments independently for each use of a texture", () => {
     ).toBeUndefined();
 });
 
+it("keeps a saved texture when its name becomes an app preset", () => {
+    const name = "Gyrinx card header";
+    const old = assign(save(newLab, "texture", name), "body", "texture", name);
+    const restored = fromLink(toLink(old))!;
+    expect(restored.library.body.texture).toBe("Gyrinx card header 2");
+    expect(restored.drafts.texture.from).toBe(restored.library.body.texture);
+    expect(restored.presets.texture[0].value).toEqual(old.drafts.texture.value);
+});
+
 it("restores every supplied preset without calling it changed", () => {
     for (const kind of kinds)
         for (const name of Object.keys(supplied[kind])) {

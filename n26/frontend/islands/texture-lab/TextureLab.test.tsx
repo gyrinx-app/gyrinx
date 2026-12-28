@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { fromLink, newLab, toLink } from "./lab";
+import { unpackTexture } from "./settings";
 import { TextureLab } from "./TextureLab";
 
 beforeEach(() => {
@@ -162,4 +163,60 @@ it("opens with the agreed presets when there is no link", () => {
     expect(choice("Card header texture").value).toBe("Hazard 1 (Blue)");
     tab("Textures");
     screen.getByRole("button", { name: "Louis 2" });
+});
+
+it("loads the app card settings without changing other samples or saved work", () => {
+    window.history.replaceState(null, "", "/");
+    render(<TextureLab fighters={[]} />);
+    fireEvent.click(screen.getByLabelText("Adjust texture for card header"));
+    const strength = screen.getByRole("slider", {
+        name: "Card header strength",
+    });
+    fireEvent.change(strength, { target: { value: "1.5" } });
+    const before = link();
+    press("Use app card textures");
+    const after = fromLink(link())!;
+    const original = fromLink(before)!;
+    expect(after.library).toEqual({
+        ...original.library,
+        header: { texture: "gyrinx-card-header", edge: "none", frame: "none" },
+        body: {
+            texture: "gyrinx-card-body-and-footer",
+            edge: "none",
+            frame: "none",
+        },
+    });
+    expect(after.presets).toEqual(original.presets);
+    expect(after.drafts).toEqual(original.drafts);
+    press("Undo");
+    expect(link()).toBe(before);
+});
+
+it("lets a saved lab edit and share copies of the app textures", () => {
+    window.history.replaceState(null, "", "/");
+    localStorage.setItem("n26-texture-lab", toLink(newLab));
+    render(<TextureLab fighters={[]} />);
+    press("Gyrinx card menu");
+    expect(fromLink(link())!.drafts.texture.value.recipe).toMatchObject({
+        strength: 1.2,
+        chips: 0,
+        grain: 0,
+    });
+    press("Gyrinx card header");
+    // The saved “card header 2” recipe from the lab share link.
+    expect(fromLink(link())!.drafts.texture.value.recipe).toEqual(
+        unpackTexture("18c30t505805e2sf08g2il03m01"),
+    );
+    press("Gyrinx card body and footer");
+    const strength = screen.getByRole<HTMLInputElement>("slider", {
+        name: "Strength",
+    });
+    expect(strength.value).toBe("0.7");
+    fireEvent.change(strength, { target: { value: "0.5" } });
+    saveAs("Lighter");
+    expect(fromLink(link())!.presets.texture[0].value.recipe.strength).toBe(
+        0.5,
+    );
+    press("Gyrinx card body and footer");
+    expect(fromLink(link())!.drafts.texture.value.recipe.strength).toBe(0.7);
 });

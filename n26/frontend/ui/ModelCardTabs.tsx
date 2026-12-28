@@ -70,7 +70,6 @@ export function ModelCardTabs({
             <Tabs
                 label={`${card.name} card panels`}
                 variant="inset"
-                stripBackground={<FighterTexture part="tabs" />}
                 actions={actions}
                 value={selected}
                 onChange={(panel) => {

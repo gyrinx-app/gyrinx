@@ -10,7 +10,7 @@ import {
     type Side,
 } from "../../pixel-texture";
 
-export const surfaces = ["page", "paper", "steel", "accent"] as const;
+export const surfaces = ["page", "paper", "steel", "accent", "header"] as const;
 export type Surface = (typeof surfaces)[number];
 
 export const choices = {

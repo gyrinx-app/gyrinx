@@ -28,4 +28,9 @@ export {
     type RecipeName,
     type Side,
 } from "./recipes";
-export { FighterSeed, FighterTexture, FooterTexture } from "./FighterTexture";
+export {
+    fighterRecipes,
+    FighterSeed,
+    FighterTexture,
+    FooterTexture,
+} from "./FighterTexture";

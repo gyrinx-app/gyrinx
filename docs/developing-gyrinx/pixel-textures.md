@@ -6,6 +6,10 @@ Staff can try every setting in the Texture lab at `/n26/design/textures/`.
 
 - **Textures**, **Edges** and **Frames and motifs** each make one kind of
   preset. A frame preset keeps the texture in its opening.
+- **Textures** → **Used in Gyrinx** opens a copy of the current card header,
+  card body and footer, or card menu recipe. Save your changes under a new name.
+  In **UI library**, **Use app card textures** loads the current header and
+  body, clears their edges and adjustments, and leaves other samples alone.
 - **UI library** chooses a saved preset for buttons, card headers, card bodies
   and other parts of the app, and shows them together. Open **Adjust texture**
   below a texture to change its strength, contrast or fade length in that
@@ -27,11 +31,12 @@ the texture and its edges, so join the two copied recipes.
 Fighter cards and the site footer use the recipes in
 `n26/frontend/pixel-texture/FighterTexture.tsx`. The fighter ID seeds the
 pattern. Hire previews use the profile name or, when empty, the preview name.
-The body uses Louis 2 without chips, with strength 0.7 and contrast 0.6.
-The tabs, action menu and footer keep the heavier finish.
+The app uses Louis 2 without chips or grain. The card body and footer use
+strength 0.7 and contrast 0.6. The action menu keeps the heavier finish.
+The tab strip is plain.
 The footer has a fixed seed. Cotton mounts the `surface-texture` island behind
 its content. React cards draw the same layers directly. Both omit textures in
-print. The gallery compares plain and textured cards at
+print. The gallery compares plain and textured fighter cards at
 `/n26/design/c/model-card/#demo-textures` and footers at
 `/n26/design/c/site-footer/#demo-textures`.
 

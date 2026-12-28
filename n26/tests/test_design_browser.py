@@ -1437,6 +1437,14 @@ def test_roster_precedes_management_and_keeps_models_comparable(
         expect(models).to_have_count(3)
         page.evaluate("document.fonts.ready")
         first = models.first
+        # The body texture fills the space below the last stat, up to the border.
+        texture = first.locator(".n26-model-card-panel-tabs > .n26-texture")
+        expect(texture.locator("svg")).to_be_visible()
+        assert texture.evaluate("""layer => {
+            const card = layer.closest(".n26-model-card");
+            const border = parseFloat(getComputedStyle(card).borderBottomWidth);
+            return card.getBoundingClientRect().bottom - border - layer.getBoundingClientRect().bottom;
+        }""") == pytest.approx(0, abs=0.5)
         for width in (320, 375):
             page.set_viewport_size({"width": width, "height": 812})
             page.evaluate("scrollTo(0, 0)")

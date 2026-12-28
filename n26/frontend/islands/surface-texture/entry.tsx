@@ -12,15 +12,11 @@ function CardTextures({ card, seed }: { card: HTMLElement; seed: string }) {
     const body = card.querySelector(
         ".n26-model-card-body, .n26-card-tabs, .n26-model-card-fallback",
     );
-    const tabs = body?.querySelector(
-        ".n26-inset-tabs, .n26-card-tabs > div > div:first-of-type",
-    );
     const menu = body?.querySelector(".n26-tab-actions details > div");
     return (
         <FighterSeed.Provider value={seed}>
             {header && createPortal(<FighterTexture part="header" />, header)}
             {body && createPortal(<FighterTexture part="body" />, body)}
-            {tabs && createPortal(<FighterTexture part="tabs" />, tabs)}
             {menu && createPortal(<FighterTexture part="menu" />, menu)}
         </FighterSeed.Provider>
     );

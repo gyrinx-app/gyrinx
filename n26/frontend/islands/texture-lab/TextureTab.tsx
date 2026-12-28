@@ -72,6 +72,7 @@ const surfaceNames: Record<Surface, string> = {
     paper: "Paper",
     steel: "Steel",
     accent: "Accent colour",
+    header: "Black card header",
 };
 
 export function TextureTab({

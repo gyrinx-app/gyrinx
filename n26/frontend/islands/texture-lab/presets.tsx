@@ -11,6 +11,7 @@ import {
 } from "../../ui";
 import { Editor, Section, title } from "./controls";
 import {
+    appTextures,
     isChanged,
     isSaved,
     longestName,
@@ -236,6 +237,18 @@ export function PresetMaker<K extends Kind>({
                     </div>
                 )}
             </Section>
+            {kind === "texture" && (
+                <Section
+                    heading="Used in Gyrinx"
+                    lead="Choose a texture to edit a copy. Save it under a new name to try it in the UI library."
+                >
+                    <div className={gallery}>
+                        {Object.keys(appTextures).map((name) =>
+                            card(name, starts[name]),
+                        )}
+                    </div>
+                </Section>
+            )}
             <Section
                 heading={`Start a new ${kind}`}
                 lead="Start from scratch or from a copy of one of these."
@@ -246,9 +259,13 @@ export function PresetMaker<K extends Kind>({
                     </Button>
                 </InlineGroup>
                 <div className={gallery}>
-                    {Object.entries(starts).map(([name, value]) =>
-                        card(name, value),
-                    )}
+                    {Object.entries(starts)
+                        .filter(
+                            ([name]) =>
+                                kind !== "texture" ||
+                                !Object.hasOwn(appTextures, name),
+                        )
+                        .map(([name, value]) => card(name, value))}
                 </div>
                 {more?.(choose, from)}
             </Section>

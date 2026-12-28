@@ -1,4 +1,3 @@
-import { FighterTexture } from "../../pixel-texture";
 import { Fragment, useState, type MouseEvent, type ReactNode } from "react";
 import {
     Badge,
@@ -127,7 +126,6 @@ function SavedCard({ model }: { model: CrewModelCard }) {
                 <Tabs
                     label={`${card.name} card panels`}
                     variant="segmented"
-                    stripBackground={<FighterTexture part="tabs" />}
                     fill
                     size="sm"
                     value={panel}

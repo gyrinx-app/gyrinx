@@ -13,6 +13,7 @@ import { Editor, Slider } from "./controls";
 import { adjustmentKeys, ranges } from "./settings";
 import {
     adjust,
+    applyAppCardTextures,
     assign,
     elements,
     emptyLibrary,
@@ -243,6 +244,17 @@ export function LibraryTab({
                         </InlineGroup>
                     ))}
                     <InlineGroup>
+                        <Button
+                            size="xs"
+                            onClick={() =>
+                                change(
+                                    applyAppCardTextures,
+                                    "You applied the app textures to the card header and body.",
+                                )
+                            }
+                        >
+                            Use app card textures
+                        </Button>
                         <Button
                             size="xs"
                             onClick={() =>

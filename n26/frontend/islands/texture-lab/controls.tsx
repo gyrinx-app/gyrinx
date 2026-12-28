@@ -44,7 +44,7 @@ export function Slider({
             <Input
                 className="accent-accent border-0! p-0! bg-transparent!"
                 type="range"
-                aria-label={accessibleLabel}
+                aria-label={accessibleLabel ?? label}
                 min={least}
                 max={most}
                 step={step}

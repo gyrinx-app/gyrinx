@@ -6,6 +6,10 @@
 
 /* Shape the border and header paint without clipping menus or rating popovers. */
 @media screen {
+    .n26-model-card {
+        @apply shadow-sm dark:shadow-black/25;
+    }
+
     .n26-model-card > .n26-model-header {
         padding-block: 0.625rem 0.375rem;
     }
@@ -15,13 +19,28 @@
             corner-shape: bevel;
             border-top-right-radius: var(--n26-card-cut-top);
             border-bottom-right-radius: var(--n26-card-cut-bottom);
+        }
+
+        .n26-model-card {
             /* Keep the last weapon stat clear of the lower cut. */
-            padding-bottom: 0.75rem;
+            --n26-card-bottom-padding: 0.75rem;
+            padding-bottom: var(--n26-card-bottom-padding);
         }
 
         .n26-model-card > .n26-model-header {
             corner-shape: bevel;
             border-top-right-radius: calc(var(--n26-card-cut-top) - 1px);
+        }
+
+        /* Clip only the paint. Menus and popovers can extend past the card. */
+        .n26-model-card > .n26-model-header > .n26-texture {
+            corner-shape: inherit;
+        }
+
+        .n26-model-card > :last-child > .n26-texture:not([data-shaped]) {
+            bottom: calc(-1 * var(--n26-card-bottom-padding));
+            corner-shape: bevel;
+            border-bottom-right-radius: calc(var(--n26-card-cut-bottom) - 1px);
         }
     }
 }
