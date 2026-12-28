@@ -100,3 +100,33 @@ servers cannot treat a save as publication. On rollback, disable the editor
 with `FLATPAGE_EDITOR_ENABLED` and retain the tables. Existing published
 pages continue to work. Restore a draft-aware editor before resuming work
 on unpublished changes.
+
+## Staff command contract
+
+The staff editor uses `/n26/authoring/pages/<page_id>/draft/` for a live page
+and `/n26/authoring/pages/drafts/<draft_id>/` for a new one. Use Django's
+`flatpage-draft-<action>` URL names with the matching keyword argument.
+The staff and second-factor gate applies to both. Responses are uncached.
+
+JSON commands use POST with a CSRF token, `Accept: application/json`, the
+live `version` string and the numeric `draftVersion`. The initial counter is
+zero. Use the acknowledged counter from the last successful save. Never
+automatically retry a conflict with a newer counter.
+
+| Action | Additional input | Result |
+| --- | --- | --- |
+| `save` | Title, blocks and optionally a new page's proposed path, audience and group IDs in `proposal` | Acknowledged counter, author and time. Omitting the proposal preserves it. |
+| `preview` | Title and blocks, or a `revision` or `snapshot` number. Optional `dark` flag | Sanitised preview and body HTML without saving |
+| `restore` | One `revision` or `snapshot` number | Acknowledged working copy |
+| `review` | None | Keeps the draft against the live version reviewed by a publisher |
+| `discard` | None | Recovery checkpoint and return URL |
+| `publish` | None | URL of the live page's editor, or the directory if the publisher has no access |
+
+`history` uses GET and returns only version metadata. `upload` takes a multipart
+POST with the same CSRF and staff checks as other writes. It stores a media
+file independently of a save.
+
+A validation error (400) leaves the draft untouched. A conflict (409) means
+another change invalidated the editor's copy. Keep the local text available
+while the writer checks the latest version. A missing or inaccessible target
+or an expired session requires a fresh permission check before continuing.
