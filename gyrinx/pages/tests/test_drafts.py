@@ -116,7 +116,9 @@ def test_new_draft_is_private_and_needs_no_path_or_title(
     )
     assert first.draft == 0
     assert not FlatPage.objects.exists()
-    assert target.open(admin_user)[1].pk == target.open(author)[1].pk == draft.pk
+    _, publisher_copy = target.open(admin_user)
+    _, writer_copy = target.open(author)
+    assert publisher_copy.pk == writer_copy.pk == draft.pk
     other = make_user("other", "password")
     other.is_staff = True
     other.save()
@@ -385,6 +387,13 @@ def test_writer_can_continue_after_a_publisher_selects_groups(site, author, admi
     save(target, admin_user, proposal=Proposal("/members/", "groups", [group.pk]))
     edited = save(target, author, "Updated copy")
     assert edited.audience == "groups" and edited.group_ids == [group.pk]
+    drafts.discard(target, user=author, version=version(target, author))
+    recovered = drafts.restore(
+        target, user=author, version=version(target, author), snapshot=edited.version
+    )
+    assert recovered.audience == "groups" and recovered.group_ids == [group.pk]
+    with pytest.raises(PermissionDenied):
+        drafts.publish(target, user=author, version=version(target, author))
     published = drafts.publish(
         target, user=admin_user, version=version(target, admin_user)
     )

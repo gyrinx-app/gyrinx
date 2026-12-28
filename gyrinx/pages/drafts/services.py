@@ -291,10 +291,9 @@ def restore(target, *, user, version, revision=None, snapshot=None):
     page, draft = target.open(user, lock=True)
     version.check(page, draft)
     item = past(page, draft, revision=revision, snapshot=snapshot)
-    proposal = Proposal()
-    if not page.pk:
-        proposal = Proposal.from_draft(item)
-        proposal.validate(user, page)
+    # Recover the stored selection exactly. Only changing the selection or
+    # publishing it needs visibility permission. A live page keeps its own rules.
+    proposal = Proposal() if page.pk else Proposal.from_draft(item)
     return _store(
         draft,
         user=user,
