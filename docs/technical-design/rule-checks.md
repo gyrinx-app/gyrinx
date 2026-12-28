@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 53 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 54 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -193,12 +193,14 @@ imports stay with Reactor.
   whether the import is deferred. Importing those models inside a
   function is allowed. A dynamic `import_module` call is outside the
   pattern. Stated in `n26/AGENTS.md` and `n26/core/AGENTS.md`.
-- Importing `notify` from `gyrinx.site.models` in N26 non-test code
-  outside `n26/notifications.py`. `no-n26-notify-import`. That seam
-  is the only N26 writer. `lint-imports` already rejects the import
-  in ordinary N26 modules. The changelog view's
+- Importing `notify`, `notify_many`, `notify_list_owner`,
+  `notify_campaign_arbitrator`, or `notify_list_changed` from
+  `gyrinx.site.models` in N26 non-test code outside
+  `n26/notifications.py`. `no-n26-notify-import`. That seam
+  is the only N26 writer. `lint-imports` already rejects those
+  imports in ordinary N26 modules. The changelog view's
   `gyrinx.site.models` ignore edge still lets that file import
-  `notify`. Match the import, not the identifier `notify`: hire
+  them. Match the import, not the identifier `notify`: hire
   and owned views use `notify=` as a boolean, and creation binds a
   local flash helper to that name. A star import of that module
   fails. The rule ignores test modules. A dynamic `import_module`
@@ -668,12 +670,14 @@ module-level import of `gyrinx` in `n26/core/views/changelog.py`.
 Importing `ChangelogEntry` or `ChangelogEntryTag` inside a function
 stays allowed. A dynamic `import_module` call is outside that pattern.
 `no-n26-notify-import` matches `from gyrinx.site.models import notify`
-in N26 non-test code, including an aliased import and a star import
-of that module. `n26/notifications.py` is the named exception.
-Match the import, not the identifier `notify`. A `notify=` boolean
-and a local flash helper of that name stay allowed. The rule
-ignores test modules. A dynamic `import_module` call is outside
-that pattern.
+and the other platform notify helpers (`notify_many`,
+`notify_list_owner`, `notify_campaign_arbitrator`,
+`notify_list_changed`) in N26 non-test code, including an aliased
+import and a star import of that module. `n26/notifications.py` is
+the named exception. Match the import, not the identifier `notify`.
+A `notify=` boolean and a local flash helper of that name stay
+allowed. The rule ignores test modules. A dynamic `import_module`
+call is outside that pattern.
 `no-search-module-querysets` matches a module-level import of
 `gyrinx.querysets` under `n26/core/views`, including
 `from gyrinx.querysets import search_queryset`,
@@ -1686,6 +1690,17 @@ scripts it deletes. Do not combine them.
     and draft PR #3306 already edits `n26/core/views/changelog.py`,
     so those files keep the original wording and
     `n26/core/AGENTS.md` names the check.
+54. **Other platform notify helpers in N26.** Done.
+    `no-n26-notify-import` also matches `notify_many`,
+    `notify_list_owner`, `notify_campaign_arbitrator`, and
+    `notify_list_changed` from `gyrinx.site.models`. Those helpers
+    write the same inbox as `notify`. The changelog view's ignore
+    edge still lets that file import them. `n26/notifications.py`
+    remains the named exception. Current N26 non-test code does not
+    import those helpers. Draft PR #3311 still edits
+    `n26/AGENTS.md` and `n26/notifications.py`, and draft PR #3306
+    still edits `n26/core/views/changelog.py`, so those files keep
+    the original wording and `n26/core/AGENTS.md` names the check.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
