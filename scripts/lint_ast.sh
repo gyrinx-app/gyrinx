@@ -62,5 +62,7 @@ prove fail no-changelog-module-site-models "${EXAMPLES}/no-changelog-module-site
 prove pass no-changelog-module-site-models "${EXAMPLES}/no-changelog-module-site-models/ok" 0
 prove fail no-modelobjects-manager-assignment "${EXAMPLES}/no-modelobjects-manager-assignment/fail.py" 15
 prove pass no-modelobjects-manager-assignment "${EXAMPLES}/no-modelobjects-manager-assignment/ok.py" 0
+prove fail no-models-runtime-library-import "${EXAMPLES}/no-models-runtime-library-import/fail" 15
+prove pass no-models-runtime-library-import "${EXAMPLES}/no-models-runtime-library-import/ok" 0
 
 "$SG" scan --color=never --globs '!scripts/rule_checks/examples/**' .

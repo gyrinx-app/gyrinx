@@ -36,6 +36,14 @@ explanations.
   `npm run lint:ast` (`no-modelobjects-manager-assignment`) rejects that
   assignment. A bare annotation stays allowed. An alias of the contract
   class is outside the check.
+- Refer to library models by string labels. `settings.py` imports
+  `DefaultAssignmentSet` under `TYPE_CHECKING` because a runtime import
+  cycles through `n26.core.models`. `lint-imports` ignores that edge and
+  cannot see whether the import is annotation-only.
+  `npm run lint:ast` (`no-models-runtime-library-import`) rejects a
+  `n26.library` import in this package that is not inside
+  `if TYPE_CHECKING`. A dynamic `import_module` call is outside the
+  check.
 - Readers opt into `archived=False`; it is never a default manager filter.
 - An assignment with `removes=True` is never displayed as a line.
   `assemble()` keeps it in `Card.removals`, but direct database readers must
