@@ -18,6 +18,7 @@ from pathlib import Path
 from rule_checks_finding import Finding
 
 ID = "n26-root-fixtures"
+SKIP_PARTS = {"node_modules", ".venv", "venv", "staticfiles", "__pycache__", ".git"}
 
 MESSAGE = (
     "Keep N26 fixtures in n26/tests/fixtures.py. "
@@ -88,6 +89,10 @@ def run(root: Path) -> list[Finding]:
         # Self-test copies examples to a temp root, so those files are
         # not under this prefix. The checkout scan must skip them.
         if rel.startswith("scripts/rule_checks/examples/"):
+            continue
+        # CI installs .venv and node_modules before this check. A
+        # dependency conftest is not a platform fixture file.
+        if any(part in SKIP_PARTS for part in path.parts):
             continue
         findings.extend(_scan_file(path, rel))
     return findings
