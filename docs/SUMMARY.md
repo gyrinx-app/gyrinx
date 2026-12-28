@@ -84,6 +84,7 @@ Documentation for Necromunda 2023, the edition Gyrinx currently implements. Ever
 - [Integration Testing](integration_testing.md)
 - [Test Performance Improvements](test-performance-improvements.md)
 - [Changelog Management](developing-gyrinx/changelog-management.md)
+- [Page drafts and publication](explanation/page-drafts.md)
 - [Task Framework Architecture](explanation/task-framework.md)
 
 ## Operations

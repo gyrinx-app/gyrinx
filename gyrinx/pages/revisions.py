@@ -34,7 +34,16 @@ class Document:
     history: list[dict]
 
 
-def _version(page, number):
+def page_version(page, number=None):
+    if number is None:
+        number = (
+            FlatPageRevision.objects.filter(document__page=page)
+            .order_by("-number")
+            .values_list("number", flat=True)
+            .first()
+            if page.pk
+            else 0
+        ) or 0
     # Include the revision number so restoring an earlier body also invalidates tabs.
     data = [page.pk, page.url, page.title, page.content, page.template_name, number]
     if page.pk:
@@ -52,7 +61,7 @@ def _version(page, number):
     return hashlib.sha256(json.dumps(data, default=str).encode()).hexdigest()
 
 
-def _check_schema(revision):
+def check_schema(revision):
     if revision.schema_version != 1:
         raise ValidationError("This editor cannot open that revision.")
 
@@ -75,7 +84,7 @@ def _upgrade_protected(revision):
     return revision
 
 
-def _current(page):
+def current_revision(page):
     if page.template_name:
         raise ValidationError(
             "Use the original editor for pages with custom templates."
@@ -100,13 +109,13 @@ def _current(page):
         raise Conflict(
             "The published page differs from its latest revision. Check the page before editing."
         )
-    _check_schema(revision)
+    check_schema(revision)
     return _upgrade_protected(revision) if revision.number else revision
 
 
-def _checked(page, version):
-    revision = _current(page)
-    if version != _version(page, revision.number):
+def checked_revision(page, version):
+    revision = current_revision(page)
+    if version != page_version(page, revision.number):
         raise Conflict("Someone changed this page. Copy your edits before reloading.")
     return revision
 
@@ -121,6 +130,10 @@ def _with_excerpt(block, protected):
         if media:
             text = str(media.get("alt") or media.get("title") or "")
     return {**block, "reason": text[:160] or "Existing formatting"}
+
+
+def display_blocks(revision):
+    return [_with_excerpt(block, revision.protected) for block in revision.blocks]
 
 
 def _document(page, revision):
@@ -145,20 +158,20 @@ def _document(page, revision):
         ]
     return Document(
         revision.title,
-        [_with_excerpt(block, revision.protected) for block in revision.blocks],
-        _version(page, revision.number),
+        display_blocks(revision),
+        page_version(page, revision.number),
         history,
     )
 
 
 def load(page) -> Document:
-    return _document(page, _current(page))
+    return _document(page, current_revision(page))
 
 
-def _edited(current, title, blocks):
+def edit_revision(current, title, blocks, *, allow_untitled=False):
     if (
         not isinstance(title, str)
-        or not title.strip()
+        or (not allow_untitled and not title.strip())
         or len(title) > 200
         or "\x00" in title
         or any(0xD800 <= ord(c) <= 0xDFFF for c in title)
@@ -180,37 +193,37 @@ def _edited(current, title, blocks):
     )
 
 
-def _past(current, number):
+def past_revision(current, number):
     if type(number) is not int or not 1 <= number <= current.number:
         raise ValidationError("Choose a revision of this page.")
     revision = FlatPageRevision.objects.get(
         document_id=current.document_id, number=number
     )
-    _check_schema(revision)
+    check_schema(revision)
     return _upgrade_protected(revision)
 
 
-def _apply(page, revision):
+def apply_revision(page, revision):
     page.title, page.content = revision.title, revision.content
     return page
 
 
 def preview(page, *, version, title, blocks):
-    current = _checked(page, version)
-    return _apply(copy(page), _edited(current, title, blocks))
+    current = checked_revision(page, version)
+    return apply_revision(copy(page), edit_revision(current, title, blocks))
 
 
 def preview_revision(page, *, number):
-    return _apply(copy(page), _past(_current(page), number))
+    return apply_revision(copy(page), past_revision(current_revision(page), number))
 
 
-def _publish(page, current, candidate, user):
+def publish_revision(page, current, candidate, user):
     if (current.title, current.blocks, current.content) == (
         candidate.title,
         candidate.blocks,
         candidate.content,
     ):
-        return _document(page, current)
+        return current
     if not current.number:
         # Keep the exact pre-import HTML, including whitespace and protected sections.
         current.document = FlatPageDocument.objects.create(page=page)
@@ -225,11 +238,11 @@ def _publish(page, current, candidate, user):
         blocks=candidate.blocks,
         protected=candidate.protected,
     )
-    _apply(page, published).save(update_fields=["title", "content"])
+    apply_revision(page, published).save(update_fields=["title", "content"])
     transaction.on_commit(
         partial(prepare_flatpage_images.enqueue, page.pk), robust=True
     )
-    return _document(page, published)
+    return published
 
 
 def _publication_groups(user, audience, group_ids):
@@ -292,7 +305,7 @@ def create(page, *, user, path, audience, group_ids, title, blocks):
         raise ValidationError(
             "Use a path like /guides/first-game/ with lowercase letters, numbers, hyphens or underscores."
         )
-    candidate = _edited(_current(page), title, blocks)
+    candidate = edit_revision(current_revision(page), title, blocks)
     body = sanitised_soup(candidate.content)
     if not body.get_text(strip=True) and not body.find("img"):
         raise ValidationError("Add content before publishing.")
@@ -308,7 +321,7 @@ def create(page, *, user, path, audience, group_ids, title, blocks):
     _check_ancestors(site, path, audience, groups)
     page.url = path
     page.registration_required = audience != "public"
-    _apply(page, candidate).save(force_insert=True)
+    apply_revision(page, candidate).save(force_insert=True)
     page.sites.add(site)
     if groups:
         FlatPageVisibility.objects.create(page=page).groups.add(*groups)
@@ -324,25 +337,30 @@ def create(page, *, user, path, audience, group_ids, title, blocks):
 
 @transaction.atomic
 def save(page, *, version, title, blocks, user) -> Document:
-    page = _lock_page(page, user)
-    current = _checked(page, version)
-    return _publish(page, current, _edited(current, title, blocks), user)
+    page = lock_page(page.pk, user)
+    current = checked_revision(page, version)
+    return _document(
+        page,
+        publish_revision(page, current, edit_revision(current, title, blocks), user),
+    )
 
 
 @transaction.atomic
 def restore(page, *, version, number, user) -> Document:
-    page = _lock_page(page, user)
-    current = _checked(page, version)
-    return _publish(page, current, _past(current, number), user)
+    page = lock_page(page.pk, user)
+    current = checked_revision(page, version)
+    return _document(
+        page, publish_revision(page, current, past_revision(current, number), user)
+    )
 
 
-def _lock_page(page, user):
+def lock_page(page_id, user):
     if not settings.FLATPAGE_EDITOR_ENABLED:
         raise PermissionDenied
     # While waiting for the admin transaction, the page may have moved to a
     # different site or group. Recheck the published access rules under lock.
     try:
-        locked = FlatPage.objects.select_for_update().get(pk=page.pk)
+        locked = FlatPage.objects.select_for_update().get(pk=page_id)
     except FlatPage.DoesNotExist as exc:
         raise Conflict("This page has been deleted.") from exc
     if (

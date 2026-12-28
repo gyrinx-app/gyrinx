@@ -83,7 +83,7 @@ class FlatPageImage(Base):
 
 
 class FlatPageDocument(Base):
-    """A page moves from TinyMCE to Plate on its first changed save."""
+    """A page moves from TinyMCE to Plate on its first changed publication."""
 
     page = models.OneToOneField(
         FlatPage, on_delete=models.CASCADE, related_name="document"
