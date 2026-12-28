@@ -14,6 +14,20 @@ afterEach(() => {
 });
 
 describe("filter menu", () => {
+    it("uses the medium button size when asked", () => {
+        render(
+            <FilterMenu
+                label="Type"
+                options={options}
+                onApply={vi.fn()}
+                size="md"
+            />,
+        );
+        const trigger = screen.getByRole("button", { name: "Type" });
+        expect(trigger.className).toContain("py-2");
+        expect(trigger.className).toContain("px-4");
+    });
+
     it("supports keyboard opening, selection, dismissal, and focus return", async () => {
         const user = userEvent.setup();
         render(

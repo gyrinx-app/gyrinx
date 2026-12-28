@@ -30,3 +30,8 @@ def test_a_cotton_label_is_unescaped_once_and_the_width_is_pixels():
     assert props["width"] == 320
     assert props["size"] == "xs"
     assert props["align"] == "end"
+
+
+def test_a_medium_filter_menu_keeps_the_medium_button_size():
+    assert filter_menu_props(options=OPTIONS, size="md")["size"] == "md"
+    assert filter_menu_props(options=OPTIONS, size="lg")["size"] == "sm"

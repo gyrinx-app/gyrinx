@@ -8,7 +8,7 @@ export type FilterOption = {
     label: string;
 };
 
-export type FilterMenuSize = "sm" | "xs";
+export type FilterMenuSize = "md" | "sm" | "xs";
 
 function openingValues(
     options: FilterOption[],
@@ -174,7 +174,9 @@ export function FilterMenu({
                 className={
                     size === "xs"
                         ? cotton.filterMenu.triggerXs
-                        : cotton.filterMenu.trigger
+                        : size === "md"
+                          ? cotton.filterMenu.triggerMd
+                          : cotton.filterMenu.trigger
                 }
                 aria-expanded={open}
                 aria-controls={panelId}

@@ -7,7 +7,7 @@ from django.utils.safestring import SafeData
 
 register = template.Library()
 
-SIZES = ("xs", "sm")
+SIZES = ("xs", "sm", "md")
 ALIGNS = ("start", "end")
 
 
