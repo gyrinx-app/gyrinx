@@ -31,6 +31,7 @@
     python scripts/rule_checks.py generated-css
     python scripts/rule_checks.py no-render-html
     python scripts/rule_checks.py cotton-comment
+    python scripts/rule_checks.py n26-staff-views
     python scripts/rule_checks.py --self-test
     python scripts/rule_checks.py raw-markup --update
     python scripts/rule_checks.py alpine --update

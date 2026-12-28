@@ -103,6 +103,8 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "no-render-html ok: passed" in self_test.stdout
     assert "cotton-comment fail: passed" in self_test.stdout
     assert "cotton-comment ok: passed" in self_test.stdout
+    assert "n26-staff-views fail: passed" in self_test.stdout
+    assert "n26-staff-views ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
     assert "cotton: ok" in repo.stdout
     assert "alpine: ok" in repo.stdout
@@ -131,6 +133,7 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "generated-css: ok" in repo.stdout
     assert "no-render-html: ok" in repo.stdout
     assert "cotton-comment: ok" in repo.stdout
+    assert "n26-staff-views: ok" in repo.stdout
 
 
 def test_hash_comment_flags_cotton_directories_djlint_skips(
