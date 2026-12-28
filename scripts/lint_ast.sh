@@ -74,6 +74,8 @@ prove fail no-operation-request "${EXAMPLES}/no-operation-request/fail" 12
 prove pass no-operation-request "${EXAMPLES}/no-operation-request/ok" 0
 prove fail no-operation-messages "${EXAMPLES}/no-operation-messages/fail" 19
 prove pass no-operation-messages "${EXAMPLES}/no-operation-messages/ok" 0
+prove fail no-handler-messages "${EXAMPLES}/no-handler-messages/fail" 20
+prove pass no-handler-messages "${EXAMPLES}/no-handler-messages/ok" 0
 prove fail no-search-module-querysets "${EXAMPLES}/no-search-module-querysets/fail" 10
 prove pass no-search-module-querysets "${EXAMPLES}/no-search-module-querysets/ok" 0
 

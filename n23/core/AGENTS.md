@@ -43,6 +43,12 @@ into N+1 territory silently in dev and shows up only under load.
   `redirect`, `render`, and the other Django response names under
   `n23/core/handlers`. `render_rows` is a different name. A response
   stored on another name is outside the check.
+- Handlers raise `ValidationError`. Views catch that and queue flash
+  messages.
+  `npm run lint:ast` (`no-handler-messages`) rejects the identifier
+  `messages` and a `django.contrib.messages` import under
+  `n23/core/handlers`. `public_message` is a different name. Flash
+  messages stored on another name are outside the check.
 - The owner-or-arbitrator permission pattern (`Q(owner=user) | Q(campaign__owner=user)`) has
   a helper: `get_list_and_fighter()` in [views/fighter/permissions.py](views/fighter/permissions.py).
   Prefer it for new code. Older modules (`state.py`, `xp.py`) still inline the `Q()` and may

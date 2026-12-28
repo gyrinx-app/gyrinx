@@ -26,6 +26,12 @@ These are the canonical conventions for the Gyrinx project. All new code should 
   `redirect`, `render`, and the other Django response names under
   `n23/core/handlers`. `render_rows` is a different name. A response
   stored on another name is outside the check.
+- Handlers raise `ValidationError` for business-logic failures. Views
+  catch that and convert it to flash messages.
+  `npm run lint:ast` (`no-handler-messages`) rejects the identifier
+  `messages` and a `django.contrib.messages` import under
+  `n23/core/handlers`. `public_message` is a different name. Flash
+  messages stored on another name are outside the check.
 
 ## Model Conventions
 
@@ -54,7 +60,9 @@ These are the canonical conventions for the Gyrinx project. All new code should 
 - Keyword-only arguments (`*` in signature) to force clarity at call sites
 - Decorator stack: `@traced("operation_name")` then `@transaction.atomic`
 - Return dedicated `@dataclass` result objects (never bool/dict): contains modified objects, costs, description string, created actions
-- Raise `ValidationError` for business logic failures (views catch and convert to messages)
+- Raise `ValidationError` for business logic failures (views catch and convert to messages).
+  `npm run lint:ast` (`no-handler-messages`) rejects the identifier
+  `messages` under `n23/core/handlers`.
 - Return `None` for idempotent no-op cases
 - **Operation ordering**: Validate -> Capture before values -> Calculate deltas -> Spend/gain credits -> Create CampaignAction -> Propagate costs -> Create ListAction(s) -> Return result
 - Campaign mode awareness: check `lst.is_campaign_mode`, spend credits via `lst.spend_credits()`, create `CampaignAction` alongside `ListAction`
