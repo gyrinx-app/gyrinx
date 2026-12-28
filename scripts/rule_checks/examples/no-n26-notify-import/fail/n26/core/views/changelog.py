@@ -3,20 +3,39 @@
 from typing import TYPE_CHECKING
 
 from gyrinx.site.models import *  # noqa: F403
-from gyrinx.site.models import NotificationType, notify
+from gyrinx.site.models import (
+    NotificationType,
+    notify,
+    notify_campaign_arbitrator,
+    notify_list_changed,
+    notify_many,
+)
 from gyrinx.site.models import (
     notify as queued,
 )
 from gyrinx.site.models import notify as send
 from gyrinx.site.models import notify as tell
+from gyrinx.site.models import notify_list_owner as owner
 
-USED = (NotificationType, notify, send, tell, queued, TYPE_CHECKING)
+USED = (
+    NotificationType,
+    notify,
+    notify_many,
+    owner,
+    notify_campaign_arbitrator,
+    notify_list_changed,
+    send,
+    tell,
+    queued,
+    TYPE_CHECKING,
+)
 
 
 def helper():
     from gyrinx.site.models import notify as inner
+    from gyrinx.site.models import notify_many as many
 
-    return inner
+    return inner, many
 
 
 class Loader:

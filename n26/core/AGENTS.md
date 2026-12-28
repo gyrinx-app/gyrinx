@@ -146,16 +146,18 @@ Model-specific wiring rules live there.
   models inside a function stays allowed. A dynamic `import_module`
   call is outside the check. The same rule is stated in
   [`../AGENTS.md`](../AGENTS.md).
-- `n26/notifications.py` is the only N26 file that imports `notify`
-  from `gyrinx.site.models`. `lint-imports` already rejects that
-  import in ordinary N26 modules. The changelog view's
-  `gyrinx.site.models` ignore edge still lets that file import
-  `notify`. `npm run lint:ast` (`no-n26-notify-import`) rejects
-  that import in N26 non-test code outside `n26/notifications.py`.
-  Match the import, not the identifier `notify`: hire and owned
-  views use `notify=` as a boolean, and creation binds a local
-  flash helper to that name. Test modules may import the platform.
-  A dynamic `import_module` call is outside the check.
+- `n26/notifications.py` is the only N26 file that imports `notify`,
+  `notify_many`, `notify_list_owner`, `notify_campaign_arbitrator`,
+  or `notify_list_changed` from `gyrinx.site.models`. `lint-imports`
+  already rejects those imports in ordinary N26 modules. The
+  changelog view's `gyrinx.site.models` ignore edge still lets that
+  file import them. `npm run lint:ast` (`no-n26-notify-import`)
+  rejects those imports in N26 non-test code outside
+  `n26/notifications.py`. Match the import, not the identifier
+  `notify`: hire and owned views use `notify=` as a boolean, and
+  creation binds a local flash helper to that name. Test modules
+  may import the platform. A dynamic `import_module` call is
+  outside the check.
 - Gang and campaign search views import `search_queryset` from
   `gyrinx.querysets` inside functions. `lint-imports` allows those
   `gyrinx.querysets` edges and cannot see whether the import is
