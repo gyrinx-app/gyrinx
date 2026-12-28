@@ -6,9 +6,11 @@ a fixture by parameter name, so a copied N23 test still runs and
 builds the other edition's rows. ``lint-imports`` does not see that
 request: the test never imports ``n23``.
 
-The repository-root ``conftest.py`` is visible to every test. N26
-shared fixtures, a fixture defined in the same file or class, and a
-fixture imported or assigned in that file stay allowed. ``make_statline``
+The repository-root ``conftest.py`` is visible to every test. The
+scan includes ``n26/tests/fixtures.py``, which every N26 conftest
+star-imports. N26 shared fixtures, a fixture defined in the same
+file or class, and a fixture imported or assigned in that file stay
+allowed. ``make_statline``
 is defined in both editions; the nearer N26 fixture wins. Platform
 identity fixtures ``user``, ``make_user``, ``site``, and ``cc_user``
 are not N23 models. ``n23/core/tests/conftest.py`` is not visible to
@@ -60,6 +62,7 @@ def _is_scanned(path: Path) -> bool:
         or name.endswith("_tests.py")
         or name == "tests.py"
         or name in CONFTEST_NAMES
+        or name == "fixtures.py"
         or name.startswith("example_")
     )
 

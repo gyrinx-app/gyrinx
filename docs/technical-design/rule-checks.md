@@ -1439,9 +1439,11 @@ scripts it deletes. Do not combine them.
     `scripts/rule_checks/examples/no-handler-http/`.
 45. **N26 tests requesting N23 fixtures.** Done.
     `n26-n23-fixtures` (`scripts/rule_checks/rules/n26_n23_fixtures.py`)
-    reads N26 test modules, colocated tests, and N26 fixtures. A
-    parameter or `usefixtures` name fails when it is a fixture defined
-    in the repository-root `conftest.py` and N26 does not redefine it.
+    reads N26 test modules, colocated tests, N26 conftest files, and
+    `n26/tests/fixtures.py`. A parameter or `usefixtures` name fails
+    when it is a fixture defined in the repository-root `conftest.py`
+    and N26 does not redefine it. Every N26 conftest star-imports
+    that shared fixture module, so a request there still runs.
     Pytest injects a fixture by parameter name, so a copied N23 test
     still builds `content_fighter` or `make_list`. `lint-imports` does
     not see that request. `make_statline` stays allowed because
