@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 42 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 43 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -202,6 +202,12 @@ imports stay with Reactor.
   A relative `library` import is the same cycle. String labels stay
   allowed. A dynamic `import_module` call is outside the pattern.
   Stated in `n26/AGENTS.md` and `n26/core/models/AGENTS.md`.
+- The identifier `request` under `n23/core/handlers`.
+  `no-handler-request`. Views keep the HTTP request and pass domain
+  objects. `request_refund` is a different name. A request stored on
+  another name is outside the pattern. Stated in
+  `.agents/skills/gyrinx-conventions/SKILL.md` and
+  `n23/core/AGENTS.md`.
 - N26 reverses of an N23 URL. `n26-n23-routes`. Account and site
   destinations stay allowed: account home, notifications, dice,
   banners, impersonation, the landing page, and rich-text upload.
@@ -592,6 +598,9 @@ under `n26/core/models` that is not in the body of `if TYPE_CHECKING`.
 A relative `library` import is the same match. `if not TYPE_CHECKING`,
 `else`, and `elif` still fail. String labels stay allowed.
 A dynamic `import_module` call is outside that pattern.
+`no-handler-request` matches the identifier or attribute `request`
+under `n23/core/handlers`. `request_refund` is a different name. A
+request stored on another name is outside that pattern.
 Ruff `TID251` still fails a local
 `ModelForm` alias, because the import or the `forms.ModelForm` assignment
 is itself a banned reference. The queryset gap is the one this rule
@@ -757,6 +766,8 @@ The original wording stays in `n26/AGENTS.md`.
 The original wording stays in `n26/AGENTS.md`.
 `n26-root-fixtures` stays in `n26/tests/AGENTS.md`.
 The original wording stays in `n26/AGENTS.md`.
+`no-handler-request` stays in `n23/core/AGENTS.md`, `n23/AGENTS.md`,
+and `.agents/skills/gyrinx-conventions/SKILL.md`.
 `no-testcase` stays in `n23/core/AGENTS.md`, `n23/AGENTS.md`,
 `n26/tests/AGENTS.md`, and `.github/copilot-instructions.md`.
 `generated-css` stays in `n23/core/static/AGENTS.md` and
@@ -1381,6 +1392,13 @@ scripts it deletes. Do not combine them.
     #2997 already edits root `AGENTS.md`, so that file keeps the
     original wording and `n23/core/static/AGENTS.md` plus
     `.github/copilot-instructions.md` name the check.
+43. **N23 handler HTTP request.** Done.
+    `no-handler-request` matches the identifier or attribute `request`
+    under `n23/core/handlers`. Views call handlers with domain objects
+    and keep the HTTP request. `request_refund` is a different name.
+    A request stored on another name is outside the pattern.
+    `npm run lint:ast` proves
+    `scripts/rule_checks/examples/no-handler-request/`.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.

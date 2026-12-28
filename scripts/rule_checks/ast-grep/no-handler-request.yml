@@ -1,0 +1,24 @@
+id: no-handler-request
+language: Python
+severity: error
+message: >-
+  Pass domain objects into an N23 handler. Views keep the HTTP request
+  and call the handler with user, list, fighter, and the other cleaned
+  values.
+note: >-
+  A name such as request_refund is a different identifier. A request
+  stored on another name is outside this rule. The rule applies only
+  under n23/core/handlers.
+# Views own HTTP. Handlers stay callable from a view, a task, or a
+# management command without request machinery. request_refund is the
+# refund flag, not the HTTP request.
+files:
+  - "**/n23/core/handlers/**/*.py"
+rule:
+  any:
+    - kind: identifier
+      regex: ^request$
+    - kind: attribute
+      has:
+        field: attribute
+        regex: ^request$

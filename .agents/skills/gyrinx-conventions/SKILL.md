@@ -17,7 +17,10 @@ These are the canonical conventions for the Gyrinx project. All new code should 
 - **Handlers** handle business logic: validation, state changes, cost operations, action creation
 - **Models** encapsulate data and core logic
 - **Templates** receive simple, pre-computed context — no business logic
-- Views call handlers with clean domain objects, never pass `request` to handlers
+- Views call handlers with clean domain objects, never pass `request` to handlers.
+  `npm run lint:ast` (`no-handler-request`) rejects the identifier `request`
+  under `n23/core/handlers`. `request_refund` is a different name. A request
+  stored on another name is outside the check.
 - Handlers return result dataclasses, never HTTP responses
 
 ## Model Conventions
