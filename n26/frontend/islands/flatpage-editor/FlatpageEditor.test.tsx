@@ -735,6 +735,22 @@ it.each([
     expect(button("Publish…").hasAttribute("disabled")).toBe(true);
 });
 
+it("offers the standard Page actions menu to writers without publication access", async () => {
+    render(<FlatpageEditor {...page} canPublish={false} />);
+    const actions = button("Page actions");
+    expect(actions.querySelectorAll("svg")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Publish…" })).toBeNull();
+
+    actions.focus();
+    fireEvent.keyDown(actions, { key: "ArrowDown" });
+    const live = await screen.findByRole("menuitem", {
+        name: "View live page",
+    });
+    expect(document.activeElement).toBe(live);
+    fireEvent.keyDown(live, { key: "Escape" });
+    expect(document.activeElement).toBe(actions);
+});
+
 it("opens the live comparison separately to preserve draft edits", async () => {
     render(<FlatpageEditor {...page} />);
     fireEvent.change(screen.getByLabelText("Page title"), {

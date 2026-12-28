@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+    ActionMenuIcon,
     Alert,
     Button,
     ButtonLink,
@@ -201,7 +202,7 @@ export function DraftHeader({ draft }: { draft: PageDraft }) {
                     title="Page actions"
                     size="sm"
                     variant="ghost"
-                    trigger={<Icon name="ellipsis" />}
+                    trigger={<ActionMenuIcon />}
                     disabled={pending || !!dialog}
                 >
                     {!creating && (
