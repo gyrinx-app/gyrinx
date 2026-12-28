@@ -60,7 +60,7 @@ prove fail no-library-module-select-browse "${EXAMPLES}/no-library-module-select
 prove pass no-library-module-select-browse "${EXAMPLES}/no-library-module-select-browse/ok" 0
 prove fail no-changelog-module-site-models "${EXAMPLES}/no-changelog-module-site-models/fail" 10
 prove pass no-changelog-module-site-models "${EXAMPLES}/no-changelog-module-site-models/ok" 0
-prove fail no-modelobjects-manager-assignment "${EXAMPLES}/no-modelobjects-manager-assignment/fail.py" 10
+prove fail no-modelobjects-manager-assignment "${EXAMPLES}/no-modelobjects-manager-assignment/fail.py" 15
 prove pass no-modelobjects-manager-assignment "${EXAMPLES}/no-modelobjects-manager-assignment/ok.py" 0
 
 "$SG" scan --color=never --globs '!scripts/rule_checks/examples/**' .

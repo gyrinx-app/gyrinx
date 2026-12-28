@@ -532,9 +532,10 @@ module-level import of `gyrinx` in `n26/core/views/changelog.py`.
 Importing `ChangelogEntry` or `ChangelogEntryTag` inside a function
 stays allowed. A dynamic `import_module` call is outside that pattern.
 `no-modelobjects-manager-assignment` matches assignment of
-`ModelObjects` or another `typed_manager` contract, including a call
-or a subscript call. A bare annotation stays allowed. An alias of
-the contract class is outside that pattern.
+`ModelObjects` or another `typed_manager` contract, including a
+subscript, a call, a subscript call, and a parenthesized value.
+A bare annotation stays allowed. An alias of the contract class
+is outside that pattern.
 Ruff `TID251` still fails a local
 `ModelForm` alias, because the import or the `forms.ModelForm` assignment
 is itself a banned reference. The queryset gap is the one this rule
@@ -1180,11 +1181,12 @@ scripts it deletes. Do not combine them.
     `ListActionObjects`, `ContentFighterObjects`,
     `ContentEquipmentUpgradeObjects`, `ContentWeaponProfileObjects`,
     `ContentWeaponAccessoryObjects`, `AssignmentObjects`,
-    `QueuedTaskObjects`, or `ManyRelatedObjects`, including a call, a
-    subscript call, and `module.Contract`. Django ignores a bare
-    annotation, so the real manager stays in place. An assignment
-    replaces that manager at runtime. A bare annotation stays allowed.
-    An alias of the contract class is outside the pattern.
+    `QueuedTaskObjects`, or `ManyRelatedObjects`, including a
+    subscript, a call, a subscript call, `module.Contract`, and a
+    parenthesized value. Django ignores a bare annotation, so the
+    real manager stays in place. An assignment replaces that manager
+    at runtime. A bare annotation stays allowed. An alias of the
+    contract class is outside the pattern.
     `npm run lint:ast` proves
     `scripts/rule_checks/examples/no-modelobjects-manager-assignment/`.
 

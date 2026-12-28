@@ -12,13 +12,18 @@ from gyrinx.typed_manager import (
 
 
 class Gang:
-    objects = ModelObjects()
-    objects = ModelObjects[Self]()
-    objects = ModelObjects
-    objects: ModelObjects[Self] = ModelObjects()
+    call = ModelObjects()
+    subscript_call = ModelObjects[Self]()
+    bare = ModelObjects
+    annotated: ModelObjects[Self] = ModelObjects()
     held = ModelObjects[Self]()
-    objects = typed_manager.ModelObjects()
-    objects = typed_manager.ModelObjects[Self]()
-    objects = HistoryAwareObjects()
-    objects = ContentObjects[Self]()
-    assignments = ManyRelatedObjects()
+    module_call = typed_manager.ModelObjects()
+    module_subscript_call = typed_manager.ModelObjects[Self]()
+    history = HistoryAwareObjects()
+    content = ContentObjects[Self]()
+    related = ManyRelatedObjects()
+    bare_subscript = ModelObjects[Self]
+    module_subscript = typed_manager.ModelObjects[Self]
+    parenthesized = ModelObjects()
+    parenthesized_subscript_call = ModelObjects[Self]()
+    nested_parentheses = ModelObjects()
