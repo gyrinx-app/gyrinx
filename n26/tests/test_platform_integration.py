@@ -160,6 +160,35 @@ class TestTheChangelogPanel:
         body = client.get("/n26/").content.decode()
         assert body.count("Tagged twice over") == 1
 
+    def test_the_home_page_includes_more_than_five_updates_when_they_exist(
+        self, tester, client, default_pack
+    ):
+        """A long gang list leaves room beside Latest updates, so the preview is
+        not capped at the compact five-entry list.
+        """
+        for i in range(8):
+            changelog_entry(
+                f"Home update {i}",
+                CHANGELOG_TAG,
+                date=f"2026-08-{i + 1:02d}",
+            )
+        body = client.get("/n26/").content.decode()
+        assert "Home update 7" in body
+        assert "Home update 0" in body
+
+    def test_the_home_page_still_caps_the_update_preview(
+        self, tester, client, default_pack
+    ):
+        for i in range(16):
+            changelog_entry(
+                f"Capped update {i:02d}",
+                CHANGELOG_TAG,
+                date=f"2026-07-{i + 1:02d}",
+            )
+        body = client.get("/n26/").content.decode()
+        assert "Capped update 15" in body
+        assert "Capped update 00" not in body
+
     def test_it_says_there_is_nothing_rather_than_showing_a_bare_heading(
         self, tester, client, default_pack
     ):
@@ -197,12 +226,12 @@ class TestTheChangelogPanel:
         with CaptureQueriesContext(connection) as with_two:
             assert client.get("/n26/").status_code == 200
 
-        for i in range(2, 10):
+        for i in range(2, 18):
             changelog_entry(f"Entry {i}", CHANGELOG_TAG, owner=tester)
-        with CaptureQueriesContext(connection) as with_ten:
+        with CaptureQueriesContext(connection) as with_eighteen:
             assert client.get("/n26/").status_code == 200
 
-        assert len(with_ten.captured_queries) == len(with_two.captured_queries)
+        assert len(with_eighteen.captured_queries) == len(with_two.captured_queries)
 
 
 class TestTheChangelogLinks:

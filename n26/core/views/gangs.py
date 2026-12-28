@@ -50,6 +50,12 @@ GANGS_PER_PAGE = 25
 #: Allowlisted dashboard tabs; unknown values fall back to Gangs.
 DASHBOARD_TABS = ("Gangs", "Campaigns", "Content Packs")
 
+#: Compact Latest updates preview on stacked layouts and short gang lists.
+DASHBOARD_CHANGELOG_PREVIEW = 5
+
+#: Enough extra entries to fill the changelog column beside a long gang list.
+DASHBOARD_CHANGELOG_LIMIT = 15
+
 
 @dataclass
 class CampaignBudgetNotice:
@@ -143,7 +149,8 @@ def dashboard(request):
         "n26/dashboard.html",
         {
             **table,
-            "changelog": changelog_entries()[:5],
+            "changelog": changelog_entries()[:DASHBOARD_CHANGELOG_LIMIT],
+            "changelog_preview": DASHBOARD_CHANGELOG_PREVIEW,
             "changelog_tag": CHANGELOG_TAG,
             "campaigns": campaigns,
             "campaign_count": len(campaigns),

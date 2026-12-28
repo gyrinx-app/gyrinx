@@ -1,5 +1,5 @@
 {% extends "n26/layouts/base.html" %}
-{% load navigation react %}
+{% load navigation react static %}
 {% comment %}
 Dashboard using the same gang table as the full list. Local filtering narrows loaded
 gangs; submitting search opens the full gangs page.
@@ -106,15 +106,25 @@ gangs; submitting search opens the full gangs page.
 {% endreact_host %}
 </c-slot>
 <c-slot name="changelog">
-    <c-n26.changelog href="{% url 'changelog' %}?tag={{ changelog_tag|urlencode }}"
-                     empty="Nothing new yet.">
-        {% for entry in changelog %}
-            <c-n26.changelog.entry title="{{ entry.title }}"
-                                   date="{{ entry.date|date:'j M' }}"
-                                   href="{% url 'changelog-entry' entry.pk %}?tag={{ changelog_tag|urlencode }}"
-                                   :body="entry.body" />
-        {% endfor %}
-    </c-n26.changelog>
+    <div data-home-changelog
+         data-home-changelog-preview="{{ changelog_preview }}">
+        <c-n26.changelog href="{% url 'changelog' %}?tag={{ changelog_tag|urlencode }}"
+                         empty="Nothing new yet.">
+            {% for entry in changelog %}
+                <div data-home-changelog-entry
+                     {% if forloop.counter > changelog_preview %}hidden{% endif %}>
+                    <c-n26.changelog.entry title="{{ entry.title }}"
+                                           date="{{ entry.date|date:'j M' }}"
+                                           href="{% url 'changelog-entry' entry.pk %}?tag={{ changelog_tag|urlencode }}"
+                                           :body="entry.body" />
+                </div>
+            {% endfor %}
+        </c-n26.changelog>
+    </div>
 </c-slot>
 </c-n26.view.dashboard>
 {% endblock content %}
+{% block extra_script %}
+    {{ block.super }}
+    <script defer src="{% static 'n26/dashboard-changelog.js' %}"></script>
+{% endblock extra_script %}
