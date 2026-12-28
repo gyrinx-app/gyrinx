@@ -19,6 +19,9 @@ local step counter unless the interaction has a documented exception.
   Reordering `INSTALLED_APPS` so `django_cotton_ui` comes first silently
   reverts the overrides.
   `python scripts/rule_checks.py n26-apps` checks that order.
+- Reverse an N23 URL only for account or site concerns.
+  `python scripts/rule_checks.py n26-n23-routes` rejects any other
+  `core:` or `content:` name in these templates.
 
 ## Component contract
 

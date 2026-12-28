@@ -110,11 +110,11 @@ repos:
       # gallery-demos, gallery-extends, gallery-meta, gallery-template,
       # n26-apps, spec-within, setting-groups, hash-comment, icon-class,
       # badge-class, small-class, muted-class, alert-icon, inline-colour,
-      # and pack-archive.
+      # pack-archive, and n26-n23-routes.
       # The wrapper runs python scripts/rule_checks.py with the worktree
       # interpreter.
       # catalog.py, the N26 apps.py files, gyrinx/settings.py, the library
-      # spec and view modules, n26/core/models, and n23 Python are included
+      # spec and view modules, n26 Python, and n23 Python are included
       # so an edit there runs the check without an HTML change. HTML edits
       # cover the cotton directories gallery-template reads.
       - id: rule-checks
@@ -122,7 +122,7 @@ repos:
         entry: ./scripts/rule_checks.sh
         language: script
         pass_filenames: false
-        files: (\.html$|^scripts/rule_checks|^n26/designsystem/catalog\.py$|^n26/frontend/islands/gallery-examples/.*\.tsx$|^gyrinx/settings\.py$|^n26/(core|library|designsystem)/apps\.py$|^n26/library/(specs|views)\.py$|^n26/core/models/.+\.py$|^n23/.+\.py$)
+        files: (\.html$|^scripts/rule_checks|^n26/designsystem/catalog\.py$|^n26/frontend/islands/gallery-examples/.*\.tsx$|^gyrinx/settings\.py$|^n26/.+\.py$|^n23/.+\.py$)
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
