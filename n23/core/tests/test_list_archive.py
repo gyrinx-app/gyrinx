@@ -229,6 +229,7 @@ def test_archived_lists_hidden_from_home_page(client, user, content_house):
     archived_list.archive()
 
     client.force_login(user)
+    client.cookies["edition"] = "n23"
     url = reverse("core:index")
     response = client.get(url)
 

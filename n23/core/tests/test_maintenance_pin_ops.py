@@ -509,6 +509,7 @@ def test_maintenance_links_visible_only_to_superusers(client, superuser, make_us
     """The header nav and admin home link Maintenance for those who can use
     it (superusers); staff and regular users see nothing."""
     client.force_login(superuser)
+    client.cookies["edition"] = "n23"
     home = client.get(reverse("core:index"))
     assert b"Maintenance" in home.content
     admin_home = client.get(reverse("admin:index"))
@@ -518,6 +519,7 @@ def test_maintenance_links_visible_only_to_superusers(client, superuser, make_us
     staff.is_staff = True
     staff.save()
     client.force_login(staff)
+    client.cookies["edition"] = "n23"
     assert b"Maintenance" not in client.get(reverse("core:index")).content
     assert b"Maintenance operations" not in client.get(reverse("admin:index")).content
 

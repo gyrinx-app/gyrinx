@@ -42,11 +42,6 @@ def test_public_home_shows_three_latest_live_updates(client):
     assert "Release 5" not in html
 
 
-def test_the_root_is_remembered_as_the_classic_app(client, user):
-    client.force_login(user)
-    assert remembered(client.get("/")) == "n23"
-
-
 def test_a_classic_address_is_remembered(client, user):
     client.force_login(user)
     assert remembered(client.get("/n23/lists/")) == "n23"
@@ -89,16 +84,22 @@ def test_the_root_stays_put_for_a_classic_reader(client, user):
     assert client.get("/").status_code == 200
 
 
-def test_a_reader_with_no_memory_gets_the_classic_app(client, user):
+def test_a_reader_with_no_memory_is_sent_to_n26(client, user):
+    """Signup and login land on `/` with no edition cookie."""
     client.force_login(user)
-    assert client.get("/").status_code == 200
+    response = client.get("/")
+    assert response.status_code == 302
+    assert response["Location"] == "/n26/"
+    assert "Cookie" in response.get("Vary", "")
 
 
 def test_a_cookie_naming_no_edition_is_ignored(client, user):
     """Ignore unknown edition cookies when choosing the root destination."""
     client.force_login(user)
     client.cookies[COOKIE_NAME] = "n99"
-    assert client.get("/").status_code == 200
+    response = client.get("/")
+    assert response.status_code == 302
+    assert response["Location"] == "/n26/"
 
 
 def test_saying_so_explicitly_is_how_a_reader_leaves_n26(client, user):

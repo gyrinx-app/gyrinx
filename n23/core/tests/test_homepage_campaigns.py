@@ -9,6 +9,7 @@ from n23.core.models.list import List
 
 
 def _home(client, **params):
+    client.cookies["edition"] = "n23"
     response = client.get(reverse("core:index"), params)
     assert response.status_code == 200
     return response

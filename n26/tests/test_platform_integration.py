@@ -399,7 +399,7 @@ class TestTheChangelogIndex:
         changelog_entry("Vehicles came to the old edition", "N23")
 
         body = client.get("/changelog/").content.decode()
-        home = client.get("/").content.decode()
+        home = client.get("/", follow=True).content.decode()
         n26_home = client.get("/n26/").content.decode()
 
         assert "STATIC CHANGELOG SENTINEL" not in body
@@ -1342,13 +1342,14 @@ class TestTheEditionToggle:
         assert positions == sorted(positions)
 
     def test_the_classic_bar_offers_the_other_edition(self, tester, client):
-
+        client.cookies["edition"] = "n23"
         body = client.get("/").content.decode()
         assert 'aria-label="Edition"' in body
         assert 'title="Go to the N26 preview"' in body
 
     def test_the_classic_bar_offers_it_to_staff(self, client):
         client.force_login(User.objects.create_user("boss", is_staff=True))
+        client.cookies["edition"] = "n23"
         body = client.get("/").content.decode()
         assert 'aria-label="Edition"' in body
 

@@ -20,7 +20,6 @@ from gyrinx.editions import (
     COOKIE_MAX_AGE,
     COOKIE_NAME,
     N23,
-    N26,
     PARAM,
     chosen_edition,
     edition_for_path,
@@ -274,7 +273,7 @@ class EditionMiddleware:
 
     Run after AuthenticationMiddleware. Edition pages update the preference
     cookie; shared pages use it without updating it. GET and HEAD requests to
-    the site root redirect to N26 when that is the remembered edition. An
+    the site root redirect to N26 unless the reader is remembered as N23. An
     explicit edition parameter overrides the preference.
     """
 
@@ -299,7 +298,7 @@ class EditionMiddleware:
 
         if (
             signed_in
-            and remembered == N26
+            and remembered != N23
             and request.path == "/"
             and request.method in ("GET", "HEAD")
         ):

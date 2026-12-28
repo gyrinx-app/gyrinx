@@ -5,6 +5,7 @@ from django.urls import reverse
 
 
 def _home(client, **params):
+    client.cookies["edition"] = "n23"
     response = client.get(reverse("core:index"), params)
     assert response.status_code == 200
     return response

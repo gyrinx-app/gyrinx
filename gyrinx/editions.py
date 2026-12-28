@@ -2,7 +2,7 @@
 
 EditionMiddleware reads the URL prefix on edition pages and remembers it for
 signed-in users. Shared pages use that cookie for navigation. The site root
-redirects users who last visited N26 to its dashboard.
+redirects signed-in readers to the N26 dashboard unless they last visited N23.
 """
 
 N23 = "n23"

@@ -149,6 +149,7 @@ def test_list_visibility_in_views(client):
 
     # Check index page for logged in user
     client.login(username="testuser", password="password")
+    client.cookies["edition"] = "n23"
     response = client.get(reverse("core:index"))
     assert response.status_code == 200
     assert normal_list in response.context["lists"]
