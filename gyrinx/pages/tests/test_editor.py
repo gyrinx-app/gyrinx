@@ -425,7 +425,9 @@ def test_new_page_preview_publish_and_reopen(page, admin_client, site):
     assert [row["number"] for row in load(created).history] == [1]
     assert post("publish", reviewed).json() == saved.json()
     assert admin_client.get(endpoints["edit"]).url == url(created)
-    assert admin_client.get(url(created)).status_code == 200
+    first_live_editor = admin_client.get(url(created)).context["editor"]
+    assert first_live_editor["previousRecoveryKey"] == draft["recoveryKey"]
+    assert first_live_editor["recoveryKey"] != draft["recoveryKey"]
 
 
 @pytest.mark.parametrize(
@@ -835,7 +837,6 @@ def test_pending_page_keeps_live_title_and_detects_admin_changes(
     page.save()
     with CaptureQueriesContext(connection) as queries:
         resumed = admin_client.get(url(page)).context["editor"]
-    # The directory already provides the author. Only the request user needs a lookup.
     assert sum('FROM "auth_user" WHERE' in query["sql"] for query in queries) <= 1
     assert resumed["savedBy"] == admin_user.username
     assert resumed["needsReview"]

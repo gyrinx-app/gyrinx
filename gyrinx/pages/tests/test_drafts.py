@@ -1,5 +1,3 @@
-"""Exercise working copies independently of the staff UI and published reader."""
-
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from io import StringIO
@@ -161,6 +159,69 @@ def test_first_publication_checks_latest_path_and_groups_then_replays(
     assert published.content == "<p>Latest</p>"
     with pytest.raises(FlatPageDraft.DoesNotExist):
         target.open(author)
+
+
+def test_body_only_save_cannot_acknowledge_a_different_audience(site, admin_user):
+    target = Target(draft_id=uuid4())
+    group = Group.objects.create(name="Editors")
+    restricted = Proposal("/secret/", "groups", [group.pk])
+    save(target, admin_user, proposal=restricted)
+    before = version(target, admin_user)
+    public = Proposal("/guide/", "public")
+    latest = save(target, admin_user, "Updated", proposal=public, version=before)
+
+    with pytest.raises(revisions.Conflict):
+        save(target, admin_user, "Updated", version=before)
+    with pytest.raises(revisions.Conflict):
+        drafts.publish(target, user=admin_user, version=before)
+    retry = save(target, admin_user, "Updated", proposal=public, version=before)
+    assert retry.version == latest.version
+    assert not FlatPage.objects.exists()
+
+
+def test_restore_is_never_a_matching_autosave(site, admin_user):
+    target = Target(draft_id=uuid4())
+    first = save(target, admin_user, proposal=Proposal("/start/", "public"))
+    drafts.discard(target, user=admin_user, version=version(target, admin_user))
+    save(target, admin_user, "Revised", proposal=Proposal("/edit/", "signed-in"))
+    before = version(target, admin_user)
+    restored = drafts.restore(
+        target, user=admin_user, version=before, snapshot=first.version
+    )
+    assert restored.audience == "public"
+    with pytest.raises(revisions.Conflict):
+        save(target, admin_user, first.title, version=before)
+    assert not FlatPage.objects.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_identical_first_saves_share_one_receipt(site, admin_user, monkeypatch):
+    target = Target(draft_id=uuid4())
+    initial = version(target, admin_user)
+    barrier = Barrier(2)
+    original_lock = drafts.Site.objects.select_for_update
+
+    def wait_for_both_requests(*args, **kwargs):
+        barrier.wait(timeout=10)
+        return original_lock(*args, **kwargs)
+
+    monkeypatch.setattr(
+        drafts.Site.objects, "select_for_update", wait_for_both_requests
+    )
+
+    def submit(_):
+        try:
+            accepted = drafts.save(
+                target, user=admin_user, version=initial, title="Guide", blocks=EDIT
+            )
+            return accepted.version, accepted.modified
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(2) as pool:
+        first, retry = pool.map(submit, range(2))
+    assert first == retry
+    assert FlatPageDraft.objects.get().version == 1
 
 
 def test_stale_commands_and_exact_retries(page, admin_user, author):
@@ -413,8 +474,6 @@ def test_save_cost_does_not_grow_with_history(
         FlatPageDraft.objects.filter(pk=draft.pk).update(version=count + 1)
         assert drafts.history(draft).count() == count
         seen = version(target, admin_user)
-        # Transaction, locked page and access, locked draft, latest revision
-        # number, site and audience, one UPDATE. No body or history scan.
         with django_assert_num_queries(9):
             drafts.save(
                 target,

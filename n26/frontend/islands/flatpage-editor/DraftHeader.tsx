@@ -20,7 +20,7 @@ import type { PageDraft } from "./usePageDraft";
 
 function SaveStatus({ draft }: { draft: PageDraft }) {
     const { active, dirty, saved, props, save, pending, conflict } = draft;
-    if (draft.saving || draft.interrupted)
+    if (draft.saving || (draft.interrupted && !conflict))
         return (
             <StatusText as="span">
                 {draft.saving ? "Saving…" : "Unsaved"}
@@ -278,19 +278,24 @@ function InterruptedSave({ draft }: { draft: PageDraft }) {
         draft;
     if (!interrupted) return null;
     const showText = reviewing || conflict;
+    const published = draft.recoverySource === "published";
+    const earlierTab = draft.recoverySource === "back";
     return (
         <Alert tone="warning" dismissible={false} title="Save interrupted">
             <Stack spacing="compact">
                 <p>
-                    {conflict || needsSession ? error + " " : ""}
-                    Keep this tab open.{" "}
-                    {conflict
-                        ? "Copy your text before making corrections in the latest version."
-                        : "Retry the save to continue editing. This won’t publish the page."}
+                    {error && (conflict || needsSession) && error + " "}
+                    {published
+                        ? "This page was published while you were editing. Copy any changes you need from the earlier draft."
+                        : earlierTab
+                          ? "This tab has a later recovery copy. Copy any text you need before returning to your earlier edits."
+                          : conflict
+                            ? "Copy any edits you want to keep before continuing."
+                            : "Keep this tab open. Retry the save to continue editing. This will not publish the page."}
                     {!retained &&
-                        " Your browser couldn’t store a recovery copy."}
+                        " Your browser could not store a recovery copy."}
                 </p>
-                {draft.reopened && (
+                {draft.reopened && !conflict && (
                     <p>
                         The editor below shows the server copy. Review the text
                         from this tab before retrying.
@@ -309,7 +314,7 @@ function InterruptedSave({ draft }: { draft: PageDraft }) {
                     <>
                         <p>
                             Remove the recovery copy from this tab? Saved drafts
-                            won’t change.
+                            will not change.
                         </p>
                         <Button size="sm" onClick={() => ask(false)}>
                             Cancel

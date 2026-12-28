@@ -138,7 +138,7 @@ function VersionHistory({ draft }: Props) {
             )}
             {failed ? (
                 <Alert tone="error" dismissible={false}>
-                    Couldn’t load version history. Close this window and try
+                    Could not load version history. Close this window and try
                     again.
                 </Alert>
             ) : !history ? (
@@ -188,8 +188,6 @@ function PageDetails({ draft }: Props) {
         selected.some((id) => !groups.some((group) => group.id === id));
     const validSelection = !restricted || (selected.length > 0 && !unavailable);
     const proposal = { path, audience, groups: restricted ? selected : [] };
-    // A successful first publication closes the draft URL. After a lost
-    // response, retry publication itself with the last acknowledged version.
     const unchanged =
         saved.proposal?.path === path &&
         saved.proposal.audience === audience &&
@@ -207,7 +205,10 @@ function PageDetails({ draft }: Props) {
             onSubmit={(event) => {
                 event.preventDefault();
                 if (publishing)
-                    void finish("publish", unchanged ? undefined : proposal);
+                    void finish(
+                        { action: "publish" },
+                        unchanged ? undefined : proposal,
+                    );
                 else void draft.save(proposal);
             }}
             footer={
@@ -318,9 +319,8 @@ function PageDetails({ draft }: Props) {
                                 group.member && selected.includes(group.id),
                         ) && (
                             <Alert tone="warning" dismissible={false}>
-                                You don’t belong to any selected group. You
-                                won’t be able to open this page after
-                                publishing.
+                                You do not belong to any selected group. You
+                                will lose access when you publish.
                             </Alert>
                         )}
                 </>
@@ -328,7 +328,7 @@ function PageDetails({ draft }: Props) {
             <Text variant="supporting">
                 {publishing
                     ? "Publishing makes this page available to the selected audience immediately."
-                    : "A draft doesn’t reserve a path. Its audience applies when you publish."}
+                    : "The path and audience take effect when you publish."}
             </Text>
             {error && (
                 <Alert tone="error" dismissible={false}>
@@ -388,7 +388,13 @@ export function DraftDialogs({ draft }: Props) {
             onDismiss={() => open()}
             onSubmit={(event) => {
                 event.preventDefault();
-                void finish(dialog);
+                if (dialog === "restore") {
+                    if (preview?.revision)
+                        void finish({
+                            action: dialog,
+                            revision: preview.revision,
+                        });
+                } else void finish({ action: dialog });
             }}
             footer={
                 <div className="flex flex-wrap justify-end gap-2">
@@ -456,7 +462,7 @@ export function DraftDialogs({ draft }: Props) {
                     {draft.active || draft.dirty
                         ? "Your current work will be kept in version history. "
                         : ""}
-                    {!props.creating && "The live page won’t change."}
+                    {!props.creating && "The live page stays the same."}
                 </Text>
             )}
             {error && (

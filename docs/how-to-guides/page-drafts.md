@@ -67,15 +67,21 @@ choose **Reload to sign in** when offered and use the same account.
 
 Choose **Review text** to see and copy your writing. If someone else saved
 first, **Open latest copy** opens their version separately so you can
-compare. **Remove local copy…** forgets the retry in this tab after you
-confirm. It leaves the shared draft alone.
+compare. If the page was published while you were writing, the new page
+editor shows any recovered draft text separately. Copy the changes you
+want to keep. The editor will not apply them to the published page.
+
+If **Back** brings up an earlier edit, you may also see a later recovery
+copy from this tab. Finish comparing the two before you choose **Remove
+local copy…**. This removes only the recovery copy after you confirm. It
+leaves the shared draft alone.
 
 The tab can keep an interrupted save through a reload for up to 24 hours
 when browser storage is available. Closing the tab can lose that copy.
 Wait for **Draft saved** before closing it or switching devices.
 
 If a publication confirmation goes missing, check **Pages** and the live
-address. Retrying the same publication with the same settings won’t create
+address. Retrying the same publication with the same settings will not create
 a second page.
 
 ## Recover work

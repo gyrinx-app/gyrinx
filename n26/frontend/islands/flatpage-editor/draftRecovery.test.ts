@@ -71,10 +71,38 @@ it("ignores malformed or expired data without loading it into the editor", () =>
         { time: Date.now() - 86400001, ...pending },
         { time: Date.now(), ...pending, later: false },
         { time: Date.now(), request: { ...pending.request, blocks: {} } },
+        {
+            time: Date.now(),
+            request: { ...pending.request, proposal: { path: 0 } },
+        },
+        {
+            time: Date.now(),
+            request: {
+                ...pending.request,
+                proposal: { ...pending.request.proposal, groups: ["1"] },
+            },
+        },
         { time: Date.now(), request: { ...pending.request, draftVersion: -1 } },
     ]) {
         sessionStorage.setItem(key, JSON.stringify(record));
         expect(recover(key)).toBeUndefined();
         expect(sessionStorage.getItem(key)).toBeNull();
     }
+});
+
+it("parses just the save fields from the recovery copy", () => {
+    sessionStorage.setItem(
+        key,
+        JSON.stringify({
+            time: Date.now(),
+            request: {
+                ...pending.request,
+                extra: "ignore",
+                proposal: { ...pending.request.proposal, extra: "ignore" },
+            },
+            source: "back",
+            key: "other",
+        }),
+    );
+    expect(recover(key)?.request).toEqual(pending.request);
 });

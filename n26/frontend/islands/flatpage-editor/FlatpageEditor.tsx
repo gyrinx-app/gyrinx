@@ -627,7 +627,7 @@ export function FlatpageEditor(props: EditorProps) {
                                         );
                                         return;
                                     }
-                                    draft.keepInterruptedEdit(next);
+                                    draft.keepLaterBlockEdits(next);
                                     setValue(next);
                                     selection();
                                 }}
@@ -707,8 +707,6 @@ export function FlatpageEditor(props: EditorProps) {
                         data-mobile={mobile}
                     />
                 ))}
-            {/* Let an open form finish even if a background save fails. Its
-                applied changes join the recovery copy before the next retry. */}
             {options && (
                 <Settings
                     node={options.node}

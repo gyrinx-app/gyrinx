@@ -41,7 +41,6 @@ export type ActionMenuProps = {
     minWidth?: string;
 };
 
-/** The standard action trigger for both link menus and command menus. */
 export function ActionMenuIcon() {
     return (
         <span className="n26-icon-only gap-0.5">

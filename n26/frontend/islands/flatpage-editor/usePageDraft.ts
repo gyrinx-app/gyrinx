@@ -8,10 +8,10 @@ import {
 import { CommandError } from "../../http/command";
 import { hasPageContent, type Block } from "./blocks";
 import { useAutosave, useDraftSave, type WorkingCopy } from "./useDraftSave";
-import { retain } from "./draftRecovery";
 import {
     changePage,
     readPreview,
+    type DraftCommand,
     type EditorProps,
     type Preview,
     type Proposal,
@@ -39,7 +39,11 @@ export function usePageDraft(
         documentBody,
         version,
         saveChanges,
-        keepInterruptedEdit,
+        keepLaterBlockEdits,
+        protectLaterRecovery,
+        recoverySource,
+        removeRecovery,
+        compareOnly,
         retry,
     } = useDraftSave(props, copy, baseline);
     const [dialog, setDialog] = useState<DialogName | undefined>(
@@ -49,7 +53,8 @@ export function usePageDraft(
     const [source, code] = useState(false);
     const [pending, wait] = useState(false);
     const [error, fail] = useState("");
-    const [conflict, block] = useState(false);
+    const [blocked, block] = useState(false);
+    const conflict = blocked || compareOnly;
     const leaving = useRef(false);
     const busy = useRef(false);
     const [needsSession, requireSession] = useState(false);
@@ -76,18 +81,18 @@ export function usePageDraft(
         window.addEventListener("beforeunload", warn);
         return () => window.removeEventListener("beforeunload", warn);
     }, [dirty, pending, saving, interrupted]);
+    const restoreSession = useEffectEvent(() => {
+        if (leaving.current || (!dirty && !pending && !saving && !interrupted))
+            window.location.reload();
+        else if (!pending && !saving && !interrupted) protectLaterRecovery();
+    });
     useEffect(() => {
         function refresh(event: PageTransitionEvent) {
-            if (
-                event.persisted &&
-                (leaving.current ||
-                    (!dirty && !pending && !saving && !interrupted))
-            )
-                window.location.reload();
+            if (event.persisted) restoreSession();
         }
         window.addEventListener("pageshow", refresh);
         return () => window.removeEventListener("pageshow", refresh);
-    }, [dirty, pending, saving, interrupted]);
+    }, []);
 
     function open(next?: DialogName) {
         if (busy.current) return;
@@ -112,8 +117,6 @@ export function usePageDraft(
                 err instanceof CommandError &&
                     (err.status === 403 || err.status === 401),
             );
-            // A refusal on retry cannot disprove the earlier write. Keep its
-            // text for comparison and stop offering the same invalid request.
             if (
                 err instanceof CommandError &&
                 (err.status === 409 ||
@@ -139,7 +142,7 @@ export function usePageDraft(
             async () => {
                 await saveChanges(proposal);
             },
-            "Couldn’t confirm the save. Your edits are still here.",
+            "Could not confirm the save. Your edits are still here.",
             !proposal,
         );
     }
@@ -164,34 +167,24 @@ export function usePageDraft(
         return run(async () => {
             const path = await retry();
             if (path) navigate(path);
-        }, "Couldn’t confirm the save. Check your connection and try again.");
+        }, "Could not confirm the save. Check your connection and try again.");
     }
 
     function abandonRetry() {
-        retain(props.recoveryKey);
-        navigate(latestUrl);
+        removeRecovery();
+        if (recoverySource !== "back") navigate(latestUrl);
     }
 
-    function finish(
-        action: "restore" | "publish" | "discard" | "review",
-        proposal?: Proposal,
-    ) {
+    function finish(command: DraftCommand, proposal?: Proposal) {
         return run(
             async () => {
-                // Preserve unfinished work before a restore or discard. Never send
-                // replacement content to the publication endpoint.
                 const current = locked ? saved : await saveChanges(proposal);
-                const path = await changePage(
-                    props,
-                    action,
-                    version(current),
-                    action === "restore" ? preview?.revision : undefined,
-                );
+                const path = await changePage(props, command, version(current));
                 navigate(path);
             },
-            action === "publish"
-                ? "Couldn’t confirm publication. Check Pages before trying again."
-                : "Couldn’t confirm the change. Check Pages before trying again.",
+            command.action === "publish"
+                ? "Could not confirm publication. Check Pages before trying again."
+                : "Could not confirm the change. Check Pages before trying again.",
         );
     }
 
@@ -260,7 +253,8 @@ export function usePageDraft(
         retained,
         needsSession,
         latestUrl,
-        keepInterruptedEdit,
+        keepLaterBlockEdits,
+        recoverySource,
         retrySave,
         abandonRetry,
         refreshSession: () => navigate(location.href),

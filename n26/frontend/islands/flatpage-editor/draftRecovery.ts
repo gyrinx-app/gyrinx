@@ -1,12 +1,24 @@
-import type { DocumentBody, DraftSave, EditorProps } from "./draftClient";
+import type {
+    DocumentBody,
+    EditorProps,
+    Proposal,
+    SavePayload,
+} from "./draftClient";
 
-/** The retry must finish the original save before sending any later typing.
- * Recovery values only go back through the server's document validation.
- * Never treat browser storage as Plate input, HTML or a request URL. */
-export type Interrupted = { request: DraftSave; later?: DocumentBody };
+type RecoveredDocument = DocumentBody<unknown>;
+export type Interrupted = {
+    request: SavePayload;
+    later?: RecoveredDocument;
+    compareOnly?: boolean;
+};
+export type Recovery = {
+    key: string;
+    work: Interrupted;
+    source: "current" | "reload" | "published" | "back";
+};
 const lifetime = 24 * 60 * 60 * 1000;
 
-function documentShape(value: unknown): value is DocumentBody {
+function documentShape(value: unknown): value is RecoveredDocument {
     return (
         !!value &&
         typeof value === "object" &&
@@ -17,37 +29,74 @@ function documentShape(value: unknown): value is DocumentBody {
     );
 }
 
-function saveShape(value: unknown): value is DraftSave {
+function proposalShape(value: unknown): value is Proposal {
     return (
-        documentShape(value) &&
-        "version" in value &&
-        typeof value.version === "string" &&
-        "draftVersion" in value &&
-        typeof value.draftVersion === "number" &&
-        Number.isSafeInteger(value.draftVersion) &&
-        value.draftVersion >= 0
+        !!value &&
+        typeof value === "object" &&
+        "path" in value &&
+        typeof value.path === "string" &&
+        "audience" in value &&
+        typeof value.audience === "string" &&
+        "groups" in value &&
+        Array.isArray(value.groups) &&
+        value.groups.every(Number.isSafeInteger)
     );
+}
+
+function recoveredSave(value: unknown): SavePayload | undefined {
+    if (
+        !documentShape(value) ||
+        !("version" in value) ||
+        typeof value.version !== "string" ||
+        !("draftVersion" in value) ||
+        typeof value.draftVersion !== "number" ||
+        !Number.isSafeInteger(value.draftVersion) ||
+        value.draftVersion < 0
+    )
+        return;
+    const { version, draftVersion, title, blocks } = value;
+    const request = { version, draftVersion, title, blocks };
+    if (!("proposal" in value)) return request;
+    if (!proposalShape(value.proposal)) return;
+    const { path, audience, groups } = value.proposal;
+    return { ...request, proposal: { path, audience, groups } };
 }
 
 export function recover(key: string): Interrupted | undefined {
     try {
         const raw = sessionStorage.getItem(key);
         if (!raw) return;
-        const { time, request, later } = JSON.parse(raw);
+        const { time, request, later, compareOnly } = JSON.parse(raw);
+        const original = recoveredSave(request);
+        const age = Date.now() - time;
         if (
             Number.isFinite(time) &&
-            time <= Date.now() &&
-            Date.now() - time < lifetime &&
-            saveShape(request) &&
+            age >= 0 &&
+            age < lifetime &&
+            original &&
             (later === undefined || documentShape(later))
         )
-            return { request, later };
+            return {
+                request: original,
+                later,
+                ...(compareOnly && { compareOnly: true }),
+            };
         sessionStorage.removeItem(key);
     } catch {
-        // Drop malformed JSON if storage is available. A blocked storage
-        // area must not prevent writing to the server.
         retain(key);
     }
+}
+
+export function storedRecovery({
+    recoveryKey,
+    previousRecoveryKey,
+}: EditorProps): Recovery | undefined {
+    const current = recover(recoveryKey);
+    if (current) return { key: recoveryKey, work: current, source: "reload" };
+    if (!previousRecoveryKey) return;
+    const draft = recover(previousRecoveryKey);
+    if (draft)
+        return { key: previousRecoveryKey, work: draft, source: "published" };
 }
 
 export function retain(key: string, work?: Interrupted) {
@@ -64,8 +113,6 @@ export function retain(key: string, work?: Interrupted) {
     }
 }
 
-/** Plain text for copying into another tab, including custom block fields.
- * A retained document is untrusted. Only read string fields, never markup. */
 export function recoveryText(
     { request, later }: Interrupted,
     groups: EditorProps["groups"] = [],

@@ -54,10 +54,15 @@ increases on every change, including closing a draft.
 
 The service locks an existing page before checking access and locking its
 draft. This also serialises the first edit when the draft row is absent.
-For new pages the service locks the draft, or the site for the first save.
-A stale write fails instead of overwriting another editor's work. Retrying
-the same latest save from the same user can return its existing version
-after a lost response.
+For a new page, the first save locks the site before checking the draft
+UUID. Two concurrent copies of that request receive the same saved version.
+Later saves lock just the draft.
+
+After a lost response, a retry can acknowledge only the previous save by
+that editor from that exact version. The server compares a digest of the
+submitted title, blocks and page settings before filling in omitted fields.
+This keeps a tab with an old audience from accepting a change made in another
+tab. Restoring, discarding, reviewing or publishing clears the receipt.
 
 If the live page changes under a draft, a publisher must review it before
 keeping the draft against the new live version. A second change invalidates
@@ -97,6 +102,13 @@ text against the acknowledged counter. On conflict the editor leaves
 the local text available for comparison. A retry never resumes an
 interrupted publication automatically.
 
+A conflict keeps the submitted fields and any later typing for comparison.
+The numeric editor for a newly published page can also find a recovery
+copy under its original draft UUID for the same user and site. That copy
+cannot be retried against the live page. A dirty editor restored from
+the browser’s Back history checks for a later recovery copy before it
+resumes autosave.
+
 ## History and recovery
 
 Saves update the working copy in place. On the next changed save at least
@@ -128,7 +140,7 @@ records the revision and closes the draft together. Image preparation
 starts after commit. A failed transaction leaves the draft available.
 A retry of the same publication cannot allocate a second page or revision.
 
-Apply the additive migration before serving draft requests. No page needs
+Apply the additive migrations before serving draft requests. No page needs
 conversion or backfill. Use separate URLs for draft commands so older
 servers cannot treat a save as publication. On rollback, disable the editor
 with `FLATPAGE_EDITOR_ENABLED` and retain the tables. Existing published

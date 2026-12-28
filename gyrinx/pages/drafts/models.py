@@ -9,8 +9,6 @@ DRAFT_RETENTION = timedelta(days=30)
 
 
 class DraftContent(Base):
-    """Keep validated blocks and their exact source together, including legacy HTML."""
-
     title = models.CharField(max_length=200, blank=True)
     schema_version = models.PositiveIntegerField(default=1)
     blocks = models.JSONField(default=list)
@@ -18,7 +16,6 @@ class DraftContent(Base):
     content = models.TextField(blank=True)
     path = models.CharField(max_length=100, blank=True)
     audience = models.CharField(max_length=12, blank=True)
-    # A deleted group must invalidate the proposal, never silently change it.
     group_ids = models.JSONField(default=list)
 
     class Meta:
@@ -26,8 +23,6 @@ class DraftContent(Base):
 
 
 class FlatPageDraft(DraftContent):
-    """One shared working copy per page. A new page exists only here until publication."""
-
     site = models.ForeignKey("sites.Site", on_delete=models.DB_CASCADE)
     page = models.OneToOneField(
         FlatPage, on_delete=models.DB_CASCADE, null=True, related_name="draft"
@@ -42,6 +37,7 @@ class FlatPageDraft(DraftContent):
     version = models.PositiveBigIntegerField(default=0)
     active = models.BooleanField(default=False)
     published_version = models.PositiveBigIntegerField(null=True)
+    last_save_digest = models.CharField(max_length=64, null=True, editable=False)
     checkpoint_at = models.DateTimeField(null=True)
 
     class Meta:
@@ -49,8 +45,6 @@ class FlatPageDraft(DraftContent):
 
 
 class FlatPageDraftSnapshot(DraftContent):
-    """A recoverable saved draft. Published revisions have independent retention."""
-
     draft = models.ForeignKey(
         FlatPageDraft, on_delete=models.DB_CASCADE, related_name="snapshots"
     )

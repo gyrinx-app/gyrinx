@@ -13,7 +13,12 @@ import {
     type Proposal,
     type Saved,
 } from "./draftClient";
-import { recover, retain, type Interrupted } from "./draftRecovery";
+import {
+    storedRecovery,
+    retain,
+    type Interrupted,
+    type Recovery,
+} from "./draftRecovery";
 
 export type WorkingCopy = { title: string; value: Block[] };
 type SavedCopy = WorkingCopy & Saved & { proposal?: Proposal };
@@ -51,8 +56,15 @@ export function useDraftSave(
         savedBy: props.savedBy,
         proposal: props.proposal,
     });
-    const [interrupted, setInterrupted] = useState(() => recover(recoveryKey));
-    const [reopened] = useState(!!interrupted);
+    const [recovery, setRecovery] = useState<Recovery | undefined>(() =>
+        storedRecovery(props),
+    );
+    const interrupted = recovery?.work;
+    const reopened = recovery?.source === "reload";
+    const compareOnly =
+        !!interrupted?.compareOnly ||
+        recovery?.source === "published" ||
+        recovery?.source === "back";
     const [refused, setRefused] = useState<WorkingCopy>();
     const [retained, setRetained] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -101,17 +113,24 @@ export function useDraftSave(
 
     function keep(work: Interrupted) {
         setRetained(retain(recoveryKey, work));
-        setInterrupted(work);
+        setRecovery({ key: recoveryKey, work, source: "current" });
     }
 
-    function keepInterruptedEdit(value: Block[]) {
-        // A settings form can outlive the request. If the writer applies it
-        // afterwards, keep its edits separate from the original retry.
-        if (!interrupted || reopened) return;
-        keep({
-            request: interrupted.request,
-            later: documentBody({ title: copy.title, value }),
-        });
+    function keepLaterBlockEdits(value: Block[]) {
+        if (recovery?.source !== "current") return;
+        const later = documentBody({ title: copy.title, value });
+        keep({ ...recovery.work, later });
+    }
+
+    function protectLaterRecovery() {
+        const stored = storedRecovery(props);
+        if (stored) setRecovery({ ...stored, source: "back" });
+    }
+
+    function removeRecovery() {
+        if (!recovery) return;
+        retain(recovery.key);
+        setRecovery(undefined);
     }
 
     async function saveChanges(proposal?: Proposal) {
@@ -137,18 +156,16 @@ export function useDraftSave(
                 replaceAddress(props.endpoints.edit, !proposal?.path);
             return next;
         } catch (err) {
-            if (
-                err instanceof CommandError &&
-                err.outcome === "rejected" &&
-                err.status !== 403 &&
-                err.status !== 401
-            ) {
-                // Retry a validation refusal only after a change or a manual save.
+            if (err instanceof CommandError && err.status === 400) {
                 setRefused(copy);
                 retain(recoveryKey);
             } else {
                 const pending = unfinished();
-                if (pending) keep(pending);
+                const stale =
+                    err instanceof CommandError &&
+                    (err.status === 409 || err.status === 404);
+                if (pending)
+                    keep(stale ? { ...pending, compareOnly: true } : pending);
             }
             throw err;
         } finally {
@@ -158,18 +175,30 @@ export function useDraftSave(
     }
 
     async function retry() {
-        if (!interrupted) return;
+        if (!interrupted || compareOnly) return;
+        let pending = interrupted;
         const { request, later } = interrupted;
-        const receipt = await saveDraft(props, request);
-        if (later) {
-            const next = {
-                version: request.version,
-                draftVersion: receipt.draftVersion,
-                title: later.title,
-                blocks: later.blocks,
-            };
-            keep({ request: next });
-            await saveDraft(props, next);
+        try {
+            const receipt = await saveDraft(props, request);
+            if (later) {
+                pending = {
+                    request: {
+                        version: request.version,
+                        draftVersion: receipt.draftVersion,
+                        title: later.title,
+                        blocks: later.blocks,
+                    },
+                };
+                keep(pending);
+                await saveDraft(props, pending.request);
+            }
+        } catch (err) {
+            if (
+                err instanceof CommandError &&
+                [400, 404, 409].includes(err.status ?? 0)
+            )
+                keep({ ...pending, compareOnly: true });
+            throw err;
         }
         retain(recoveryKey);
         return editAddress(
@@ -187,15 +216,17 @@ export function useDraftSave(
         version,
         documentBody,
         saveChanges,
-        keepInterruptedEdit,
+        keepLaterBlockEdits,
+        protectLaterRecovery,
+        recoverySource: recovery?.source,
+        removeRecovery,
+        compareOnly,
         interrupted,
         retry,
         retained,
     };
 }
 
-/** The quiet timer follows edits. The second timer bounds the wait during
- * continuous writing and starts afresh after each acknowledged save. */
 export function useAutosave(
     copy: WorkingCopy,
     enabled: boolean,

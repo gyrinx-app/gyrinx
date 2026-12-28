@@ -2066,8 +2066,6 @@ def test_catalogue_remembers_desktop_collapse_without_hiding_mobile_navigation(
 @pytest.mark.skipif(not CAPTURE, reason="requires the design browser and stylesheet")
 @pytest.mark.django_db(transaction=True)
 class TestPageDrafts:
-    """The Pages staff workflow and the anonymous reader use different copies."""
-
     @pytest.fixture
     def editor(self, live_server, admin_user, client, settings, site):
         settings.FLATPAGE_EDITOR_ENABLED = True
@@ -2075,10 +2073,11 @@ class TestPageDrafts:
         client.force_login(admin_user)
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
-            page = browser.new_page(
+            context = browser.new_context(
                 viewport={"width": 390, "height": 844}, reduced_motion="reduce"
             )
-            page.route("**/*", lambda route: local_asset(route, live_server.url))
+            context.route("**/*", lambda route: local_asset(route, live_server.url))
+            page = context.new_page()
             cookie = settings.SESSION_COOKIE_NAME
             page.context.add_cookies(
                 [
@@ -2146,6 +2145,59 @@ class TestPageDrafts:
         assert "The market" in reader.request.get(live).text()
         assert editor.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
+    def test_two_tabs_cannot_confirm_different_audiences_for_the_same_text(
+        self, editor, live_server
+    ):
+        def details(tab, audience):
+            tab.get_by_role("button", name="Page actions").click()
+            tab.get_by_role("menuitem", name="Page details").click()
+            tab.get_by_label("Page path", exact=True).fill("/meeting/")
+            tab.get_by_label("Who can read this page?", exact=True).select_option(
+                audience
+            )
+            with tab.expect_response("**/drafts/*/save/") as saved:
+                tab.get_by_role("dialog").get_by_role(
+                    "button", name="Save draft"
+                ).click()
+            assert saved.value.status == 200
+            expect(tab.get_by_role("dialog")).to_have_count(0)
+
+        editor.on("dialog", lambda dialog: dialog.accept())
+        editor.goto(live_server.url + reverse("flatpage-new"))
+        title = editor.get_by_label("Page title", exact=True)
+        title.fill("Meeting")
+        editor.locator(".fp-body").click()
+        editor.keyboard.type("Meet at the gate.")
+        editor.keyboard.press("Control+s")
+        expect(editor.get_by_text("Draft saved", exact=True)).to_be_visible()
+        details(editor, "signed-in")
+        other = editor.context.new_page()
+        other.goto(editor.url)
+        other.get_by_label("Page title", exact=True).fill("Meeting time")
+        details(other, "public")
+
+        title.fill("Meeting time")
+        with editor.expect_response("**/drafts/*/save/") as stale:
+            editor.keyboard.press("Control+s")
+        assert stale.value.status == 409
+        expect(editor.get_by_role("button", name="Publish…")).to_be_disabled()
+        expect(editor.get_by_role("button", name="Retry save")).to_have_count(0)
+        local = editor.get_by_label("Unsaved text")
+        expect(local).to_have_value(re.compile("Meeting time"))
+        assert editor.request.get(live_server.url + "/meeting/").status == 404
+
+        other.get_by_role("button", name="Publish…").click()
+        other.get_by_role("button", name="Publish page").click()
+        expect(other).to_have_url(re.compile("/pages/[0-9]+/edit/$"))
+        editor.reload()
+        expect(editor).to_have_url(other.url)
+        expect(
+            editor.get_by_text("This page was published", exact=False)
+        ).to_be_visible()
+        expect(local).to_have_value(re.compile("Meet at the gate"))
+        expect(editor.get_by_role("button", name="Retry save")).to_have_count(0)
+        assert editor.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
     def test_returning_from_preview_keeps_the_writing_position(
         self, editor, live_server
     ):
@@ -2193,7 +2245,7 @@ class TestPageDrafts:
         editor.route("**/drafts/*/publish/", lose_confirmation, times=1)
         publish.click()
         expect(
-            editor.get_by_text("Couldn’t confirm publication.", exact=False)
+            editor.get_by_text("Could not confirm publication.", exact=False)
         ).to_be_visible()
         reader = editor.context.browser.new_page()
         assert (

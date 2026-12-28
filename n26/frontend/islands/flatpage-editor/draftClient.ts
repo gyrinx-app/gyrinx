@@ -13,8 +13,9 @@ export type Saved = {
     savedAt: string | null;
     savedBy: string | null;
 };
-export type DocumentBody = { title: string; blocks: Block[] };
-export type DraftSave = Version & DocumentBody & { proposal?: Proposal };
+export type DocumentBody<B = Block> = { title: string; blocks: B[] };
+export type SavePayload = Version &
+    DocumentBody<unknown> & { proposal?: Proposal };
 export type Snapshot = {
     number: number;
     title: string;
@@ -44,6 +45,7 @@ export type EditorProps = DocumentBody &
         url: string;
         csrfToken: string;
         recoveryKey: string;
+        previousRecoveryKey?: string;
         resume?: string;
         endpoints: Record<
             Write | "preview" | "history" | "edit" | "upload" | "list",
@@ -53,7 +55,7 @@ export type EditorProps = DocumentBody &
 
 function invalidResponse(): never {
     throw new CommandError(
-        "The server didn’t confirm the change. Check the latest copy before trying again.",
+        "The server did not confirm the change. Check the latest copy before trying again.",
         "unknown",
     );
 }
@@ -94,11 +96,7 @@ async function request(
             404,
         );
     if (response.status === 409)
-        throw new CommandError(
-            "This page has changed. Open the latest copy to compare it with your edits.",
-            "rejected",
-            409,
-        );
+        throw new CommandError("This page has changed.", "rejected", 409);
     if (
         response.status >= 500 ||
         !response.headers.get("Content-Type")?.includes("application/json")
@@ -120,7 +118,7 @@ async function request(
 
 export async function saveDraft(
     props: EditorProps,
-    payload: DraftSave,
+    payload: SavePayload,
 ): Promise<Saved> {
     const { draftVersion, savedAt, savedBy } = await request(
         props,
@@ -138,19 +136,31 @@ export async function saveDraft(
     return { draftVersion, savedBy, savedAt };
 }
 
+export type DraftCommand =
+    | { action: "publish" | "review" | "discard" }
+    | { action: "restore"; revision: Revision };
+
+type SavedVersion = Version & {
+    title?: never;
+    blocks?: never;
+    proposal?: never;
+};
+
 export async function changePage(
     props: EditorProps,
-    action: Exclude<Write, "save">,
-    version: Version,
-    revision?: Revision,
+    command: DraftCommand,
+    { version, draftVersion }: SavedVersion,
 ) {
+    const current = { version, draftVersion };
     const result = await request(
         props,
-        action,
-        revision ? { ...version, [revision.kind]: revision.number } : version,
+        command.action,
+        command.action === "restore"
+            ? { ...current, [command.revision.kind]: command.revision.number }
+            : current,
     );
-    if (action === "restore") {
-        if (result.draftVersion !== version.draftVersion + 1) invalidResponse();
+    if (command.action === "restore") {
+        if (result.draftVersion !== draftVersion + 1) invalidResponse();
         return props.endpoints.edit;
     }
     const path = result.edit;

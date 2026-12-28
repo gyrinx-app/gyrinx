@@ -1,6 +1,6 @@
-"""Shared working copies for Pages. Only publish() writes to the reader's tables."""
-
-from dataclasses import dataclass
+import hashlib
+import json
+from dataclasses import astuple, dataclass
 from datetime import timedelta
 from uuid import UUID
 
@@ -42,7 +42,6 @@ def can_start(user):
 
 
 def unpublished(user) -> QuerySet[FlatPageDraft]:
-    """Only the creator and staff who can publish new pages can see a new draft."""
     rows = FlatPageDraft.objects.filter(site_id=settings.SITE_ID, page=None)
     if not user.is_staff or not can_start(user):
         return rows.none()
@@ -53,8 +52,6 @@ def unpublished(user) -> QuerySet[FlatPageDraft]:
 
 @dataclass(frozen=True)
 class Target:
-    """Existing pages keep their numeric URL. Unpublished pages use the draft UUID."""
-
     page_id: int | None = None
     draft_id: UUID | None = None
 
@@ -77,7 +74,6 @@ class Target:
                 raise ValidationError(
                     "Use the original editor for pages with custom templates."
                 )
-            # The page lock serialises first edits as well as later updates.
             rows = FlatPageDraft.objects.filter(page=page)
             draft = (rows.select_for_update() if lock else rows).first()
             if draft and draft.site_id != site_id:
@@ -90,27 +86,24 @@ class Target:
             raise PermissionDenied
         if not self.draft_id:
             raise FlatPageDraft.DoesNotExist
+        if lock and start:
+            Site.objects.select_for_update().get(pk=site_id)
         rows = unpublished(user)
         if lock:
-            rows = rows.select_for_update()
+            # Publication locks the draft before the site. Avoid waiting in reverse order.
+            rows = rows.select_for_update(skip_locked=start)
         draft = rows.filter(pk=self.draft_id).first()
         if not draft:
             if not start:
                 raise FlatPageDraft.DoesNotExist
-            if lock:
-                # Serialise first saves of the same URL, including a retry sent
-                # while the first request is still in flight.
-                Site.objects.select_for_update().get(pk=site_id)
-                if FlatPageDraft.objects.filter(pk=self.draft_id).exists():
-                    raise revisions.Conflict
+            if lock and FlatPageDraft.objects.filter(pk=self.draft_id).exists():
+                raise revisions.Conflict
             draft = FlatPageDraft(pk=self.draft_id, site_id=site_id, created_by=user)
         return FlatPage(url="/", title="", content=""), draft
 
 
 @dataclass(frozen=True)
 class Version:
-    """Both values belong to the document the editor actually saw."""
-
     live: str
     draft: int
 
@@ -122,6 +115,14 @@ class Version:
             or not 0 <= self.draft < 2**63 - 1
         ):
             raise ValidationError("Reload the page before editing.")
+
+    def retries_last_save(self, draft, user, digest):
+        return (
+            draft.active
+            and draft.version == self.draft + 1
+            and draft.updated_by_id == user.pk
+            and draft.last_save_digest == digest
+        )
 
     def check(self, page, draft, *, review=False):
         if self.draft != draft.version or self.live != revisions.page_version(page):
@@ -190,7 +191,9 @@ def _checkpoint(draft, now):
     draft.checkpoint_at = now
 
 
-def _store(draft, *, user, base, candidate, proposal, replacing=False):
+def _store(
+    draft, *, user, base, candidate, proposal, save_digest=None, replacing=False
+):
     now = timezone.now()
     if not draft.active:
         draft.checkpoint_at = now
@@ -203,6 +206,7 @@ def _store(draft, *, user, base, candidate, proposal, replacing=False):
         _checkpoint(draft, now)
     draft.active = True
     draft.base_version = base
+    draft.last_save_digest = save_digest
     draft.version += 1
     draft.updated_by = user
     draft.title = candidate.title
@@ -217,12 +221,11 @@ def _store(draft, *, user, base, candidate, proposal, replacing=False):
     return draft
 
 
-def _close(draft, user):
-    # Keep the version even without an active draft. A stale tab must never
-    # recreate a discarded draft or publish twice after a lost response.
+def _close_and_advance_version(draft, user):
+    draft.version += 1
+    draft.last_save_digest = None
     draft.active = False
     draft.updated_by = user
-    draft.version += 1
     draft.title = "" if draft.page_id else draft.title
     draft.blocks = []
     draft.content = ""
@@ -240,23 +243,27 @@ def working_copy(page, draft):
     return revisions.current_revision(page)
 
 
+def _save_digest(title, blocks, proposal):
+    settings_sent = astuple(proposal) if proposal is not None else None
+    try:
+        payload = json.dumps([title, blocks, settings_sent], sort_keys=True)
+    except TypeError, ValueError, RecursionError:
+        raise ValidationError("Check the page format.") from None
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
 @transaction.atomic
 def save(target, *, user, version, title, blocks, proposal=None):
     page, draft = target.open(user, lock=True, start=version.draft == 0)
-    if proposal is None:
-        # A writer without visibility permissions can still edit the body
-        # after a publisher has selected groups. Keep the proposal verbatim.
-        proposal = Proposal.from_draft(draft)
-    else:
+    if proposal is not None:
         proposal.validate(user, page)
-    # An exact replay of a just-acknowledged autosave can resolve an uncertain
-    # response. Never advance a stale client to someone else's newer version.
-    replay = (
-        draft.active
-        and draft.version == version.draft + 1
-        and draft.updated_by_id == user.pk
-    )
-    Version(version.live, draft.version if replay else version.draft).check(page, draft)
+    digest = _save_digest(title, blocks, proposal)
+    if version.retries_last_save(draft, user, digest):
+        Version(version.live, draft.version).check(page, draft)
+        return draft
+    version.check(page, draft)
+    if proposal is None:
+        proposal = Proposal.from_draft(draft)
     candidate = revisions.edit_revision(
         working_copy(page, draft), title, blocks, allow_untitled=True
     )
@@ -268,10 +275,13 @@ def save(target, *, user, version, title, blocks, proposal=None):
         and list(proposal.groups) == draft.group_ids
     ):
         return draft
-    if replay:
-        raise revisions.Conflict
     return _store(
-        draft, user=user, base=version.live, candidate=candidate, proposal=proposal
+        draft,
+        user=user,
+        base=version.live,
+        candidate=candidate,
+        proposal=proposal,
+        save_digest=digest,
     )
 
 
@@ -291,8 +301,6 @@ def restore(target, *, user, version, revision=None, snapshot=None):
     page, draft = target.open(user, lock=True)
     version.check(page, draft)
     item = past(page, draft, revision=revision, snapshot=snapshot)
-    # Recover the stored selection exactly. Only changing the selection or
-    # publishing it needs visibility permission. A live page keeps its own rules.
     proposal = Proposal() if page.pk else Proposal.from_draft(item)
     return _store(
         draft,
@@ -311,12 +319,11 @@ def discard(target, *, user, version):
     if not draft.active:
         raise revisions.Conflict
     _checkpoint(draft, timezone.now())
-    _close(draft, user)
+    _close_and_advance_version(draft, user)
 
 
 @transaction.atomic
 def accept_live_change(target, *, user, version):
-    """A publisher reviewed the new live page and explicitly kept the draft."""
     if not target.page_id or not can_publish(user, new=False):
         raise PermissionDenied
     page, draft = target.open(user, lock=True)
@@ -325,7 +332,8 @@ def accept_live_change(target, *, user, version):
         raise revisions.Conflict
     draft.base_version = version.live
     draft.version += 1
-    draft.save(update_fields=["base_version", "version"])
+    draft.last_save_digest = None
+    draft.save(update_fields=["base_version", "version", "last_save_digest"])
 
 
 @transaction.atomic
@@ -335,8 +343,6 @@ def publish(target, *, user, version):
     try:
         page, draft = target.open(user, lock=True)
     except FlatPageDraft.DoesNotExist:
-        # A new page moves from its draft URL to its numeric URL on first
-        # publication. Recognise a lost response only for that publisher.
         return FlatPage.objects.get(
             draft__pk=target.draft_id,
             draft__site_id=settings.SITE_ID,
@@ -374,5 +380,5 @@ def publish(target, *, user, version):
         )
         draft.page = page
     draft.published_version = draft.version
-    _close(draft, user)
+    _close_and_advance_version(draft, user)
     return page

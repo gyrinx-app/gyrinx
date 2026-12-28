@@ -668,7 +668,7 @@ it("retries the same publication after a lost response without resaving the prop
         target: { value: "public" },
     });
     fireEvent.click(button("Publish page"));
-    await screen.findByText(/Couldn’t confirm publication/);
+    await screen.findByText(/Could not confirm publication/);
     fireEvent.click(button("Publish page"));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
     expect(post.mock.calls.map(([path]) => path)).toEqual([
@@ -704,9 +704,9 @@ it("requires a group and warns when publishing outside the author's groups", asy
     fireEvent.change(audience, { target: { value: "groups" } });
     expect(button("Publish page").hasAttribute("disabled")).toBe(true);
     fireEvent.click(screen.getByRole("checkbox", { name: "Readers" }));
-    expect(screen.getByText(/You don’t belong/)).toBeTruthy();
+    expect(screen.getByText(/You do not belong/)).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "Editors" }));
-    expect(screen.queryByText(/You don’t belong/)).toBeNull();
+    expect(screen.queryByText(/You do not belong/)).toBeNull();
     fireEvent.click(button("Publish page"));
     await screen.findByText("Path taken");
     expect(JSON.parse(post.mock.calls[0][1].body).proposal).toMatchObject({
@@ -1049,9 +1049,14 @@ it("keeps uncertain work after a rejected retry and requires consent to remove i
             .getByRole("link", { name: "Open latest copy" })
             .getAttribute("target"),
     ).toBe("_blank");
+    const afterConflict = sessionStorage.getItem(page.recoveryKey);
+    expect(JSON.parse(afterConflict!)).toMatchObject({
+        request: JSON.parse(initial!).request,
+        compareOnly: true,
+    });
     fireEvent.click(button("Remove local copy…"));
     fireEvent.click(button("Cancel"));
-    expect(sessionStorage.getItem(page.recoveryKey)).toBe(initial);
+    expect(sessionStorage.getItem(page.recoveryKey)).toBe(afterConflict);
     fireEvent.click(button("Remove local copy…"));
     fireEvent.click(button("Remove recovery copy"));
     expect(sessionStorage.getItem(page.recoveryKey)).toBeNull();
@@ -1271,4 +1276,111 @@ it("offers the local text for correction when a previously uncertain save is inv
         (screen.getByLabelText("Unsaved text") as HTMLTextAreaElement).value,
     ).toContain("Still needed");
     expect(sessionStorage.getItem(page.recoveryKey)).toContain("Still needed");
+});
+
+function leaveRecoveryCopy(key: string) {
+    sessionStorage.setItem(
+        key,
+        JSON.stringify({
+            time: Date.now(),
+            request: {
+                version: "v1",
+                draftVersion: 1,
+                title: "Original save",
+                blocks: [],
+            },
+            later: { title: "Later notes", blocks: [] },
+        }),
+    );
+}
+
+it("keeps page details and download URLs on the first rejected save", async () => {
+    post.mockResolvedValueOnce(new Response(null, { status: 409 }));
+    const props = {
+        ...page,
+        creating: true,
+        draftVersion: 1,
+        savedAt: "2026-04-01T12:00:00Z",
+        blocks: [
+            {
+                type: "download",
+                id: "map",
+                label: "Map",
+                href: "/media/map.pdf",
+                children: [{ text: "" }],
+            },
+        ],
+    };
+    const open = render(<FlatpageEditor {...props} />);
+    fireEvent.click(button("Page actions"));
+    fireEvent.click(
+        await screen.findByRole("menuitem", { name: "Page details" }),
+    );
+    fireEvent.change(screen.getByLabelText("Page path"), {
+        target: { value: "/guides/lost/" },
+    });
+    fireEvent.change(screen.getByLabelText("Who can read this page?"), {
+        target: { value: "signed-in" },
+    });
+    fireEvent.click(button("Save draft"));
+    await screen.findByText(/This page has changed/);
+    const local = () =>
+        (screen.getByLabelText("Unsaved text") as HTMLTextAreaElement).value;
+    expect(local()).toContain("/guides/lost/");
+    expect(local()).toContain("Signed-in users");
+    expect(local()).toContain("/media/map.pdf");
+    expect(screen.queryByRole("button", { name: "Retry save" })).toBeNull();
+    open.unmount();
+    render(<FlatpageEditor {...props} />);
+    expect(local()).toContain("/media/map.pdf");
+    expect(screen.queryByRole("button", { name: "Retry save" })).toBeNull();
+    expect(post).toHaveBeenCalledTimes(1);
+});
+
+it("shows a pre-publication recovery copy for comparison only", () => {
+    mockNavigation();
+    const previousRecoveryKey = "page-draft:1:1:new-uuid";
+    leaveRecoveryCopy(previousRecoveryKey);
+    sessionStorage.setItem("another-page", "untouched");
+    render(
+        <FlatpageEditor {...page} previousRecoveryKey={previousRecoveryKey} />,
+    );
+    expect(
+        (screen.getByLabelText("Unsaved text") as HTMLTextAreaElement).value,
+    ).toContain("Later notes");
+    expect(screen.getByDisplayValue("Rules")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry save" })).toBeNull();
+    fireEvent.click(button("Remove local copy…"));
+    fireEvent.click(button("Remove recovery copy"));
+    expect(post).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(previousRecoveryKey)).toBeNull();
+    expect(sessionStorage.getItem("another-page")).toBe("untouched");
+    expect(navigate).toHaveBeenCalledWith(page.endpoints.edit);
+});
+
+it("protects a later interrupted save when Back restores a dirty editor", async () => {
+    vi.useFakeTimers();
+    render(<FlatpageEditor {...page} />);
+    changeTitle("Earlier work");
+    leaveRecoveryCopy(page.recoveryKey);
+    const latest = sessionStorage.getItem(page.recoveryKey);
+    act(() => {
+        window.dispatchEvent(
+            new PageTransitionEvent("pageshow", { persisted: true }),
+        );
+    });
+    await advance(30_000);
+    expect(post).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(page.recoveryKey)).toBe(latest);
+    expect(screen.getByDisplayValue("Earlier work")).toBeTruthy();
+    expect(
+        (screen.getByLabelText("Unsaved text") as HTMLTextAreaElement).value,
+    ).toContain("Later notes");
+    expect(screen.queryByRole("button", { name: "Retry save" })).toBeNull();
+    fireEvent.click(button("Remove local copy…"));
+    fireEvent.click(button("Remove recovery copy"));
+    expect(screen.getByDisplayValue("Earlier work")).toBeTruthy();
+    expect(screen.getByLabelText("Page title").hasAttribute("readonly")).toBe(
+        false,
+    );
 });

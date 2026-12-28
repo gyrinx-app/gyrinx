@@ -1,5 +1,3 @@
-"""Staff reads for Pages. Draft commands live in drafts.api."""
-
 from uuid import UUID, uuid4
 
 from django.conf import settings
@@ -32,7 +30,6 @@ def _check_access(request):
 
 
 def _directory(request):
-    """Fetch only the metadata for every accessible page and its shared draft."""
     publisher = drafts.can_publish(request.user, new=False)
     pages = accessible_flatpages(site_id=settings.SITE_ID, user=request.user)
     if not publisher:
@@ -157,6 +154,17 @@ def _recovery_scope(user):
     return f"page-draft:{settings.SITE_ID}:{user.pk}"
 
 
+def _first_save_signer(user):
+    return signing.Signer(salt=_recovery_scope(user))
+
+
+def _original_draft_id(request) -> UUID:
+    try:
+        return UUID(_first_save_signer(request.user).unsign(request.GET["resume"]))
+    except signing.BadSignature, ValueError:
+        raise Http404 from None
+
+
 def _editor(request, target, page, draft):
     current = drafts.working_copy(page, draft)
     version = revisions.page_version(page, None if draft.active else current.number)
@@ -169,8 +177,6 @@ def _editor(request, target, page, draft):
         reverse=True,
     )
     saved_at = draft.modified.isoformat() if draft.active else None
-    # The directory already includes the author. Ignore a newer save made
-    # between reading the draft and loading the page switcher.
     saved_by = next(
         (
             row.get("savedBy")
@@ -211,9 +217,11 @@ def _editor(request, target, page, draft):
         "csrfToken": get_token(request),
         "recoveryKey": f"{_recovery_scope(request.user)}:{page.pk or draft.pk}",
     }
+    if page.pk and draft.published_version is not None:
+        props["previousRecoveryKey"] = f"{_recovery_scope(request.user)}:{draft.pk}"
     if not page.pk:
         if not draft.version:
-            signer = signing.Signer(salt=_recovery_scope(request.user))
+            signer = _first_save_signer(request.user)
             props["resume"] = reverse(
                 "flatpage-new", query={"resume": signer.sign(str(draft.pk))}
             )
@@ -239,33 +247,24 @@ def _editor(request, target, page, draft):
 def edit(request, pk=None, draft_id=None):
     _check_access(request)
     start = pk is None and draft_id is None
-    if start:
-        # Before the first save there is no record to reopen. An interrupted
-        # request must retry the original UUID, even if it committed already.
-        if "resume" in request.GET:
-            signer = signing.Signer(salt=_recovery_scope(request.user))
-            try:
-                draft_id = UUID(signer.unsign(request.GET["resume"]))
-            except signing.BadSignature, ValueError:
-                raise Http404 from None
-            if FlatPageDraft.objects.filter(pk=draft_id).exists():
-                parent = request.GET.get("parent")
-                return redirect(
-                    reverse(
-                        "flatpage-draft-edit",
-                        args=[draft_id],
-                        query={"parent": parent} if parent else None,
-                    )
+    if start and "resume" in request.GET:
+        draft_id = _original_draft_id(request)
+        if FlatPageDraft.objects.filter(pk=draft_id).exists():
+            parent = request.GET.get("parent")
+            return redirect(
+                reverse(
+                    "flatpage-draft-edit",
+                    args=[draft_id],
+                    query={"parent": parent} if parent else None,
                 )
-        else:
-            draft_id = uuid4()
+            )
+    elif start:
+        draft_id = uuid4()
     target = drafts.Target(page_id=pk, draft_id=draft_id)
     try:
         page, draft = target.open(request.user, start=start)
         return _editor(request, target, page, draft)
     except FlatPageDraft.DoesNotExist:
-        # A link shared for review can outlive the first publication. Only
-        # follow it to a page the viewer is still allowed to open.
         page = (
             accessible_flatpages(site_id=settings.SITE_ID, user=request.user)
             .filter(draft__pk=draft_id, draft__site_id=settings.SITE_ID)
