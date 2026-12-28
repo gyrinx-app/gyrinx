@@ -173,6 +173,7 @@ INSTALLED_APPS = [
     # AnalyticsAdminSite (see gyrinx/maintenance/admin.py).
     "gyrinx.maintenance",
     "gyrinx.pages",
+    "gyrinx.pages.drafts",
     "gyrinx.api",
     "gyrinx.tasks.apps.TasksConfig",
     "tinymce",
