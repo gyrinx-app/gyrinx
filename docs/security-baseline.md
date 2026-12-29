@@ -62,6 +62,7 @@ Bandit is configured in `pyproject.toml`:
 ### CSRF
 
 - Browser writes keep Django's CSRF token. `no-csrf-exempt` fails `csrf_exempt` outside the CSRF failure view, signed webhooks, and the Pub/Sub push handler. Do not disable CSRF to make `fetch` work.
+- TinyMCE upload requires a signed-in user and POST. `tinymce-upload-gate` fails `tinymce_upload` without `@login_required` or `@require_POST`.
 
 ### Authentication
 
