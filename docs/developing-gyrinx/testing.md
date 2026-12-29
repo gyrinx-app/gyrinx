@@ -477,6 +477,60 @@ container tail. An in-progress job's latest chunk can lag several minutes.
 Load the `ci-job-logs` skill. Do not use `gh run view --log-failed` to watch a
 run that has not finished.
 
+### Lintern Audit #72 findings
+
+Audit #72 on `main` at `c04fc24e1` looked for one unenforced agent-guidance
+rule that a small existing-tool check could cover. No remaining candidate
+was worth shipping. The catalogue of landed checks stays in
+[`docs/technical-design/rule-checks.md`](../technical-design/rule-checks.md).
+Open pull request #4149 already edits that catalogue, so this page records
+the skip reasons.
+
+Queued follow-ups stayed blocked:
+
+- Add `@staff_member_required` to `recipes` in `n26/library/views.py` and
+  drop the named exception from `n26-staff-views`. Open pull requests
+  #4061, #4068, #4075, #4079, and #4082 already edit that views file.
+- Name landed checks in `n26/AGENTS.md`. Draft #3311 still edits that file.
+- Restrict `n26/core/views/changelog.py` to `ChangelogEntry` and
+  `ChangelogEntryTag`. Draft #3306 still edits that view.
+- Name `debug-views-404` in `.agents/skills/dev-server/SKILL.md`. Open
+  pull requests #2983, #2991, #2997, and #3310 already edit that skill.
+- Record `n23-handler-atomic` and the three view-import contracts in
+  `docs/technical-design/rule-checks.md`. Pull request #4149 still edits
+  that file.
+
+The sweep then skipped these leading candidates:
+
+- Another "does not import views" contract. Guidance states that rule for
+  N23 handlers, N23 models, and N26 operations and models. Those three
+  contracts already landed. Library, forms, and template tags are not
+  named that way. `n26/library/staged.py` also imports
+  `n26.core.views.edit`.
+- N23 handlers importing forms. `n23/core/handlers/fighter/advancement.py`
+  imports `AdvancementTypeForm`.
+- Platform code importing N23 views. `gyrinx/pages/drafts/api.py` imports
+  `save_upload` from `n23.core.views.upload`.
+- Handlers returning a dataclass rather than a dict. `n23/core/handlers/crew.py`
+  still returns dicts.
+- Every N23 core model inheriting `AppBase`. Through-tables and
+  `CampaignContentPack` still subclass `models.Model`.
+- `linked-*` rather than `link-*`. Current templates still use `link-*`.
+- N23 URL-driven UI with no `change` handler that rewrites a form. Several
+  templates still attach those handlers.
+- `settings_prod.py` forcing `PubSubBackend`. Already rejected: that
+  settings file is rarely edited.
+- Decorative-icon `aria-hidden`. Already rejected: most N23 icon tags omit
+  it.
+- N23 `HistoricalRecords()` on every core model. Already rejected.
+- `@traced` on every N23 handler. Already rejected: `handle_fighter_deletion`
+  omits it, and the span is not a write invariant.
+- `n26/library` verb-to-Spec pairing. Still blocked on the four `create_*`
+  verbs.
+- Bare `&` in Cotton attributes. Still too noisy.
+- `.objects` in `n26/core/effects.py`. Still a weak proxy for the no-query
+  rule.
+
 ## Common Issues
 
 ### Static Files
