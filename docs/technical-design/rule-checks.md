@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 60 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 61 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -60,6 +60,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `debug-views-404` | AST of `path()` routes in `gyrinx/urls.py`; a `_debug/` view whose body does not raise `Http404` when `DEBUG` is false fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `/_debug/login/` creates a staff user and starts that session. N23 `_debug/` routes under `n23/core/urls/` are staff production support tools and are not scanned. A `DEBUG` test inside a helper the view calls is outside the check. An aliased view import stays allowed. |
 | `scripts/rule_checks.py` `pages-admin-gate` | AST of `path()` routes in `gyrinx/pages/editor_urls.py` and `gyrinx/pages/drafts/api.py`, and of the `/admin/doc/` mount in `gyrinx/urls.py`; a Pages editor, draft-API, or admindocs route that is not wrapped in `admin_gated_patterns` fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `n26-staff-views` skips the `authoring/pages/` include. An `include()` of the already-gated draft API stays outside the wrap, because `admin_gated_patterns` wraps `URLPattern` callbacks. The admindocs mount wraps the included patterns, because that helper does not walk nested includes. `path("admin/", admin.site.urls)` is the admin site itself and is not scanned. An aliased `admin_gated_patterns` import stays allowed. |
 | `scripts/rule_checks.py` `tinymce-upload-gate` | AST of the `tinymce/upload/` route in `n23/core/urls/misc.py` and of `tinymce_upload`; a view without `@login_required` or `@require_POST`, or with `@csrf_exempt`, fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. CSRF stays on Django middleware. `@csrf_protect` is the current decorator and is not required. An aliased decorator import stays allowed. Pages editor uploads use the editor gate and are not scanned. |
+| `scripts/rule_checks.py` `n23-handler-atomic` | AST of module-level `handle_*` functions under `n23/core/handlers`; a function that takes a positional argument or `*args`, or that lacks `@transaction.atomic`, fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Helper functions in that package stay outside the check. `@traced` stays guidance. `transaction.atomic` used only as a context manager inside the function is outside the check. An aliased `atomic` import stays allowed. Test modules are ignored. |
 | `scripts/rule_checks.py` `alert-icon` | `class` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a colour `alert-*` that omits `alert-icon` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `.alert-icon` is the screen-sheet flex layout. N26 `c-ui.alert` is not scanned. An `{% extends %}` of `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` is the CDN shell and is not scanned. `site_banner.html` keeps its `hstack` row. `alert-dismissible` is not a colour. `callout.html` writes the token unless `icon="none"`. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a double-quoted warning and stays unwired. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
@@ -111,7 +112,7 @@ exclusions are `scripts/rule_checks/allow/safe.json`. Django checks share
 
 ### Forbidden imports and seams
 
-Stated in `n26/AGENTS.md` and `n26/frontend/AGENTS.md`. The six Python
+Stated in `n26/AGENTS.md` and `n26/frontend/AGENTS.md`. The nine Python
 boundaries below are `lint-imports` contracts in `pyproject.toml`. Island
 imports stay with Reactor.
 
@@ -140,6 +141,19 @@ imports stay with Reactor.
   `n26.maintenance` is already blocked: the `gyrinx` seam contract has
   no `ignore_imports` edge for `gyrinx.maintenance.admin`. A dynamic
   `import_module` call is outside the check.
+- `n23.core.handlers` does not import `n23.core.views`. Views own HTTP
+  and call handlers with domain objects. Indirect chains through models
+  or tasks stay allowed. A dynamic `import_module` call is outside the
+  check.
+- `n23.core.models` and `n23.content.models` do not import
+  `n23.core.views` or `n23.content.views`. Views own HTTP. Models stay
+  usable without a request. Indirect chains through tasks stay allowed.
+  A dynamic `import_module` call is outside the check.
+- `n26.core.operations` and `n26.core.models` do not import
+  `n26.core.views`. Views own HTTP and call operations with domain
+  objects. Indirect chains through other `n26.core` modules that already
+  import views stay allowed. A dynamic `import_module` call is outside
+  the check.
 - Browser code does not import `n26/frontend/tooling`. An island does not
   import another island. Reactor owns adoption.
 
@@ -299,6 +313,16 @@ imports stay with Reactor.
   stored on another name are outside the pattern. Stated in
   `.agents/skills/gyrinx-conventions/SKILL.md` and
   `n23/core/AGENTS.md`.
+- Write handlers take keyword-only arguments and run under
+  `@transaction.atomic`. `n23-handler-atomic`. A module-level
+  `handle_*` function under `n23/core/handlers` that takes a
+  positional argument or `*args`, or that lacks that decorator,
+  fails. Helper functions in that package stay outside the check.
+  `@traced` stays guidance. `transaction.atomic` used only as a
+  context manager inside the function is outside the check. An
+  aliased `atomic` import stays allowed. Test modules are ignored.
+  Stated in `.agents/skills/gyrinx-conventions/SKILL.md`,
+  `n23/core/AGENTS.md`, and `n23/AGENTS.md`.
 - HTTP responses in `n26/core/operations.py`.
   `no-operation-http`. Operations return domain results. Views own
   `HttpResponse`, `redirect`, `render`, and the other Django response
@@ -659,6 +683,16 @@ Installed as a dev dependency. Contracts live in `pyproject.toml` under
 Use `forbidden` contracts, not `layers`. The seams are not a total order.
 `n26` → `gyrinx` sets `allow_indirect_imports = true`, because a view is
 supposed to import the seam module, and the seam module imports `gyrinx`.
+`n23.core.handlers` → `n23.core.views` sets `allow_indirect_imports = true`,
+because handlers already import models and tasks, and `n23.core.tasks`
+refreshes public pages through view classes.
+`n23.core.models` / `n23.content.models` → `n23.core.views` /
+`n23.content.views` sets `allow_indirect_imports = true`, because models
+already import tasks, and `n23.core.tasks` refreshes public pages through
+view classes.
+`n26.core.operations` / `n26.core.models` → `n26.core.views` sets
+`allow_indirect_imports = true`, because some `n26.core` modules already
+import views, and operations and models import those modules.
 `ignore_imports` lists each seam edge from the table in `n26/AGENTS.md`,
 plus `n26.tests.** -> gyrinx.**` and the test modules that sit beside the
 code. The default `unmatched_ignore_imports_alerting = error` fails a stale
@@ -801,7 +835,8 @@ tracked generated CSS under `n23/core/static/core/css/`,
 HTML construction in the N26 display modules,
 staff gates on N26 authoring and gallery views,
 implicit archived filters on N26 model managers,
-and login plus POST on the TinyMCE upload view.
+login plus POST on the TinyMCE upload view,
+and keyword-only atomic N23 write handlers.
 
 ```python
 # scripts/rule_checks/rules/raw_markup.py
@@ -895,7 +930,7 @@ pytest). Keep both so skipping the hook still fails CI.
 | Import and seam bans | `[tool.importlinter]` in `pyproject.toml` |
 | Scoped API ban | `n26/core/ruff.toml` extending the root Ruff config |
 | Structural Python | `scripts/rule_checks/ast-grep/<id>.yml` |
-| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports, hyphenated Bootstrap Icons classes, badge colour classes, the compact `small` class, the Bootstrap `text-muted` class, colour alerts without `alert-icon`, hardcoded inline colours, subscriber `with_packs()` archive flag, N26 reverses of N23 URLs, N26 loads of N23 tag libraries, N26 fixtures imported from a platform or N23 conftest, N26 tests requesting an N23 fixture, collected Django `TestCase` subclasses, tracked generated N23 CSS, HTML construction in N26 display modules, staff gates on N26 authoring and gallery views, implicit archived filters on N26 model managers, platform debug views that 404 when DEBUG is false, Pages editor and `/admin/doc/` admin MFA wraps, login plus POST on the TinyMCE upload view | `scripts/rule_checks/rules/<id>.py` |
+| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports, hyphenated Bootstrap Icons classes, badge colour classes, the compact `small` class, the Bootstrap `text-muted` class, colour alerts without `alert-icon`, hardcoded inline colours, subscriber `with_packs()` archive flag, N26 reverses of N23 URLs, N26 loads of N23 tag libraries, N26 fixtures imported from a platform or N23 conftest, N26 tests requesting an N23 fixture, collected Django `TestCase` subclasses, tracked generated N23 CSS, HTML construction in N26 display modules, staff gates on N26 authoring and gallery views, implicit archived filters on N26 model managers, platform debug views that 404 when DEBUG is false, Pages editor and `/admin/doc/` admin MFA wraps, login plus POST on the TinyMCE upload view, keyword-only arguments and `@transaction.atomic` on N23 write handlers | `scripts/rule_checks/rules/<id>.py` |
 | Registry agreement | the app's `checks.py`, id kept (`n26.E001`) |
 | Request query budget | the pytest that already owns it |
 
@@ -957,6 +992,7 @@ The original wording stays in `n26/AGENTS.md`.
 and `.agents/skills/gyrinx-conventions/SKILL.md`.
 `no-handler-http` stays in those same files.
 `no-handler-messages` stays in those same files.
+`n23-handler-atomic` stays in those same files.
 `no-operation-http` stays in `n26/core/AGENTS.md`.
 The original wording stays in `n26/AGENTS.md`.
 `no-operation-request` stays in `n26/core/AGENTS.md`.
@@ -1852,6 +1888,21 @@ scripts it deletes. Do not combine them.
     `docs/security/data-flows/media.md`,
     `docs/security/threats/t-03-active-upload.md`, and
     `docs/security-baseline.md`.
+61. **N23 write handlers take keyword-only arguments and run atomically.** Done.
+    `n23-handler-atomic`
+    (`scripts/rule_checks/rules/n23_handler_atomic.py`) reads
+    module-level `handle_*` functions under `n23/core/handlers`. A
+    function that takes a positional argument or `*args` fails. A
+    function that lacks `@transaction.atomic` fails. Helper functions
+    in that package stay outside the check. `@traced` stays guidance.
+    `transaction.atomic` used only as a context manager inside the
+    function is outside the check. An aliased `atomic` import stays
+    allowed. Test modules are ignored. `--self-test` uses
+    `scripts/rule_checks/examples/n23-handler-atomic/`. The same
+    `rule-checks` hook and ci-checks step run it. The hook's `files`
+    pattern already includes `n23/**/*.py`. Stated in
+    `.agents/skills/gyrinx-conventions/SKILL.md`,
+    `n23/core/AGENTS.md`, and `n23/AGENTS.md`.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
