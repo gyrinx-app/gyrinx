@@ -6,7 +6,7 @@ import {
     type KeyboardEvent,
 } from "react";
 import { Plate, PlateContent, usePlateEditor } from "platejs/react";
-import { ElementApi, type Path, type TRange } from "platejs";
+import type { Path, TRange } from "platejs";
 import {
     Alert,
     Button,
@@ -19,7 +19,7 @@ import {
 import {
     type Block,
     blockLabels,
-    crossesInline,
+    currentListItem,
     emptyContent,
     EditBlock,
     editable,
@@ -31,6 +31,8 @@ import {
 } from "./blocks";
 import { Picker, Settings } from "./Settings";
 import { Outline } from "./Outline";
+import { applyLink, Formatting, selectedLink } from "./Formatting";
+import { insertClipboard } from "./paste";
 import { Grips } from "./Grips";
 import type { EditorProps } from "./draftClient";
 import { DraftHeader, DraftNotice } from "./DraftHeader";
@@ -47,16 +49,6 @@ type Options = {
     path?: Path;
 };
 
-const marks: Record<string, [string, string]> = {
-    bold: ["Bold", "B"],
-    italic: ["Italic", "I"],
-    underline: ["Underline", "U"],
-    strikethrough: ["Strikethrough", "S"],
-    code: ["Code", "<>"],
-    highlight: ["Highlight", "H"],
-    subscript: ["Subscript", "x₂"],
-    superscript: ["Superscript", "x²"],
-};
 const blank = (): Block => ({ type: "p", children: [{ text: "" }] });
 const noLink = (node: Block) =>
     node.type === "protected" || node.type === "hr" || node.type === "img";
@@ -107,7 +99,6 @@ export function FlatpageEditor(props: EditorProps) {
     useEffect(() => {
         if (showWarning) window.scrollTo(0, 0);
     }, [showWarning]);
-    const [floating, float] = useState<{ top: number; left: number }>();
     const root = useRef<HTMLDivElement>(null);
     const outlineButton = useRef<HTMLButtonElement>(null);
     const sidebar = useRef<HTMLElement>(null);
@@ -176,6 +167,7 @@ export function FlatpageEditor(props: EditorProps) {
                 ? [{ type: "li", children: [blank()] }]
                 : [{ text: "" }],
         };
+        if (Object.hasOwn(features, type)) node.children = [blank()];
         if (["links", "carousel"].includes(type)) node.items = [["", ""]];
         if (editable(type)) configure({ node, at, replace });
         else insert(node, at, replace);
@@ -197,46 +189,23 @@ export function FlatpageEditor(props: EditorProps) {
         if (at !== -1) configure({ node, at, replace: true });
     }
     function link() {
-        const link = editor.selection;
-        if (
-            !link ||
-            noLink(current) ||
-            link.anchor.path.slice(0, -1).join() !==
-                link.focus.path.slice(0, -1).join()
-        ) {
-            fail("Select text within a single paragraph to create a link.");
-            return;
-        }
-        const entry = api.above({
-            match: (node) => ElementApi.isElement(node) && node.type === "a",
-        });
-        if (!entry && crossesInline(editor)) {
-            fail("Select text without links or images to create a link.");
-            return;
-        }
-        const node = entry?.[0] as Block | undefined;
-        configure({
-            node: node ?? { type: "a", children: [] },
-            at: selected,
-            replace: false,
-            link,
-            path: entry?.[1],
-        });
+        const target = selectedLink(editor);
+        if (typeof target === "string") return fail(target);
+        if (noLink(current))
+            return fail(
+                "Select text within a single paragraph to create a link.",
+            );
+        configure({ ...target, at: selected, replace: false });
     }
     function apply(node: Block) {
         if (!options) return;
         configure(undefined);
         if (options.link) {
-            tf.select(options.link);
-            if (options.path)
-                tf.setNodes({ href: node.href }, { at: options.path });
-            else if (api.isExpanded()) tf.wrapNodes(node, { split: true });
-            else
-                tf.insertNodes({
-                    ...node,
-                    children: [{ text: node.href || "" }],
-                });
-            tf.collapse({ edge: "end" });
+            applyLink(
+                editor,
+                { ...options, link: options.link },
+                node.href ?? "",
+            );
             if (!locked) tf.focus();
         } else if (options.path) {
             tf.setNodes({ ...node, type: "inlineImage" }, { at: options.path });
@@ -273,35 +242,19 @@ export function FlatpageEditor(props: EditorProps) {
             return true;
         }
         if (event.key !== "Enter" || api.isExpanded()) return;
-        if (
-            event.shiftKey ||
-            (row.type in features && !api.isEnd(point, [i]))
-        ) {
+        if (event.shiftKey) {
             event.preventDefault();
             tf.insertText("\n");
             return true;
         }
-        if (list(row.type)) {
+        if (currentListItem(editor)) {
             event.preventDefault();
-            const path = point.path.slice(0, -2);
-            if (
-                emptyContent(row.children[point.path[1]]) &&
-                point.path.length === 4
-            ) {
-                tf.withNewBatch(() => {
-                    if (row.children.length > 1) tf.removeNodes({ at: path });
-                    insert(
-                        blank(),
-                        row.children.length === 1 ? i : i + 1,
-                        row.children.length === 1,
-                    );
-                });
-            } else
-                tf.splitNodes({
-                    match: (node) =>
-                        ElementApi.isElement(node) && node.type === "li",
-                    always: true,
-                });
+            tf.insertBreak();
+            return true;
+        }
+        if (row.type in features && !api.isEnd(point, [i])) {
+            event.preventDefault();
+            tf.insertText("\n");
             return true;
         }
         if (
@@ -318,76 +271,6 @@ export function FlatpageEditor(props: EditorProps) {
     function selection() {
         select(editor.selection?.anchor.path[0] ?? 0);
         highlight(api.marks() || {});
-        const range = window.getSelection();
-        if (
-            api.isExpanded() &&
-            range?.rangeCount &&
-            !range.isCollapsed &&
-            root.current?.contains(range.anchorNode)
-        ) {
-            const rect = range.getRangeAt(0).getBoundingClientRect();
-            const bounds = root.current.getBoundingClientRect();
-            float({
-                top: rect.top - bounds.top - 44,
-                left: Math.max(
-                    0,
-                    Math.min(rect.left - bounds.left, bounds.width - 220),
-                ),
-            });
-        } else float(undefined);
-    }
-    function formatting(short = false) {
-        return (
-            <>
-                {Object.entries(marks)
-                    .slice(0, short ? 5 : 8)
-                    .map(([name, [label, glyph]]) => (
-                        <Button
-                            key={name}
-                            variant={active[name] ? "tint" : "ghost"}
-                            size="sm"
-                            compact
-                            aria-label={label}
-                            title={label}
-                            aria-pressed={!!active[name]}
-                            data-mark={name}
-                            onMouseDown={(event) => event.preventDefault()}
-                            onClick={() => {
-                                tf.toggleMark(name);
-                                highlight(api.marks() || {});
-                                tf.focus();
-                            }}
-                        >
-                            {glyph}
-                        </Button>
-                    ))}
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={link}
-                >
-                    Link
-                </Button>
-                {!short && (
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => {
-                            tf.unwrapNodes({
-                                match: (node) =>
-                                    ElementApi.isElement(node) &&
-                                    node.type === "a",
-                            });
-                            tf.focus();
-                        }}
-                    >
-                        Unlink
-                    </Button>
-                )}
-            </>
-        );
     }
 
     return (
@@ -472,7 +355,12 @@ export function FlatpageEditor(props: EditorProps) {
                                 ))}
                             </NativeSelect>
                         </div>
-                        {formatting()}
+                        <Formatting
+                            editor={editor}
+                            link={link}
+                            active={active}
+                            refresh={selection}
+                        />
                         <Button
                             variant="ghost"
                             size="sm"
@@ -647,10 +535,9 @@ export function FlatpageEditor(props: EditorProps) {
                                     onPaste={(event) => {
                                         if (locked) return;
                                         event.preventDefault();
-                                        tf.insertText(
-                                            event.clipboardData.getData(
-                                                "text/plain",
-                                            ),
+                                        insertClipboard(
+                                            editor,
+                                            event.clipboardData,
                                         );
                                         return true;
                                     }}
@@ -668,14 +555,6 @@ export function FlatpageEditor(props: EditorProps) {
                                 move={move}
                                 open={open}
                             />
-                        )}
-                        {floating && !locked && (
-                            <div
-                                className="fp-floating fp-row"
-                                style={floating}
-                            >
-                                {formatting(true)}
-                            </div>
                         )}
                     </div>
                     {!locked && (

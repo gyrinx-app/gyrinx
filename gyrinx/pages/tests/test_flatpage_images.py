@@ -501,3 +501,116 @@ def test_simultaneous_preparation_publishes_one_set_of_files(publish, tmp_path):
     assert sorted(
         item.name for item in tmp_path.rglob("*") if item.is_file()
     ) == sorted([src.removeprefix(CDN), "480.webp", "preview.jpg"])
+
+
+def test_mobile_image_width_can_exceed_a_fixed_desktop_size(client, publish):
+    src = upload((1400, 800))
+    page = publish(
+        f'<img src="{src}" width="160" height="92" alt="Map" class="no-preview mobile-width-100">'
+    )
+    prepare()
+    html = guide(client, page)
+    image = html.select_one("article img")
+    assert image["width"] == "160"
+    assert (
+        image["sizes"]
+        == "(width < 40rem) calc(100vw - 2rem), min(43rem, 100vw - 2rem, 160px)"
+    )
+    assert not html.select_one('[property="og:image"]')
+
+
+def test_only_a_published_public_cover_supplies_link_metadata(
+    client, publish, admin_user
+):
+    from gyrinx.pages import revisions
+
+    article, cover = upload(), upload()
+    page = publish(f'<img src="{article}" alt="Fighters" class="link-preview">')
+    current = revisions.current_revision(page)
+    proposal = {"src": cover, "alt": "The trading post"}
+    candidate = revisions.edit_revision(
+        current, page.title, current.blocks, cover=proposal
+    )
+    original = page.content
+    prepare()
+    assert not FlatPageImage.objects.filter(source=cover.removeprefix(CDN)).exists()
+    assert (
+        guide(client, page).select_one('[property="og:image:alt"]')["content"]
+        == "Fighters"
+    )
+
+    revisions.publish_revision(page, current, candidate, admin_user)
+    assert page.content == original
+    prepare()
+    html = guide(client, page)
+    assert not html.select(f'article img[src="{cover}"]')
+    assert html.select_one("article img").get("loading", "eager") == "eager"
+    assert html.select_one('[property="og:image:alt"]')["content"] == proposal["alt"]
+    assert (
+        cover.removeprefix(CDN) in html.select_one('[name="twitter:image"]')["content"]
+    )
+    latest = revisions.current_revision(page)
+    revisions.publish_revision(
+        page,
+        latest,
+        revisions.edit_revision(latest, page.title, latest.blocks, cover=None),
+        admin_user,
+    )
+    assert (
+        guide(client, page).select_one('[property="og:image:alt"]')["content"]
+        == "Fighters"
+    )
+
+
+def test_restricted_pages_never_queue_covers(client, publish, admin_user):
+    from gyrinx.pages import revisions
+
+    cover = upload()
+    page = publish("<p>Private guide</p>", registration_required=True)
+    current = revisions.current_revision(page)
+    candidate = revisions.edit_revision(
+        current, page.title, current.blocks, cover={"src": cover, "alt": "Map"}
+    )
+    revisions.publish_revision(page, current, candidate, admin_user)
+    prepare()
+    assert not FlatPageImage.objects.exists()
+    client.force_login(admin_user)
+    assert not guide(client, page).select_one('[property="og:image"]')
+
+
+def test_published_cover_uses_one_image_lookup_as_the_history_grows(
+    client, publish, admin_user
+):
+    from gyrinx.pages import revisions
+
+    src = upload()
+    cover = upload()
+    page = publish(f'<img src="{src}" alt="Map">' * 16)
+    prepare()
+    guide(client, page)
+
+    def read_guide():
+        with CaptureQueriesContext(connection) as sql:
+            result = guide(client, page)
+        assert sum("pages_flatpageimage" in q["sql"] for q in sql) == 1
+        assert not any("page_drafts_" in q["sql"] for q in sql)
+        return result, len(sql)
+
+    _, baseline = read_guide()
+    current = revisions.current_revision(page)
+    for i in range(12):
+        candidate = revisions.edit_revision(
+            current,
+            page.title,
+            current.blocks,
+            cover={"src": cover, "alt": f"Outpost {i + 1}"},
+        )
+        current = revisions.publish_revision(page, current, candidate, admin_user)
+    pending, count = read_guide()
+    assert count == baseline
+    assert not pending.select_one('[property="og:image"]')
+    prepare()
+    ready, count = read_guide()
+    assert count == baseline
+    assert ready.select_one('[property="og:image:alt"]')["content"] == "Outpost 12"
+    assert len(ready.select("article img")) == 16

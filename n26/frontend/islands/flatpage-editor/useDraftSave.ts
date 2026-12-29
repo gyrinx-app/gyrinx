@@ -9,6 +9,7 @@ import { CommandError } from "../../http/command";
 import { translateLists, type Block } from "./blocks";
 import {
     saveDraft,
+    type Cover,
     type EditorProps,
     type Proposal,
     type Saved,
@@ -20,11 +21,20 @@ import {
     type Recovery,
 } from "./draftRecovery";
 
-export type WorkingCopy = { title: string; value: Block[] };
+export type WorkingCopy = {
+    title: string;
+    value: Block[];
+    cover?: Cover | null;
+};
 type SavedCopy = WorkingCopy & Saved & { proposal?: Proposal };
 
 function differs(left: WorkingCopy, right: WorkingCopy) {
-    return left.title !== right.title || left.value !== right.value;
+    return (
+        left.title !== right.title ||
+        left.value !== right.value ||
+        left.cover?.src !== right.cover?.src ||
+        left.cover?.alt !== right.cover?.alt
+    );
 }
 
 function editAddress(path: string, keepParent: boolean) {
@@ -51,6 +61,7 @@ export function useDraftSave(
     const [saved, setSaved] = useState<SavedCopy>({
         title: props.title,
         value: baseline,
+        cover: props.cover,
         draftVersion: props.draftVersion,
         savedAt: props.savedAt,
         savedBy: props.savedBy,
@@ -84,6 +95,7 @@ export function useDraftSave(
                 source.value === baseline
                     ? props.blocks
                     : translateLists(source.value, true),
+            cover: source.cover,
         };
     }
     function version(snapshot: Saved = saved) {
@@ -118,7 +130,7 @@ export function useDraftSave(
 
     function keepLaterBlockEdits(value: Block[]) {
         if (recovery?.source !== "current") return;
-        const later = documentBody({ title: copy.title, value });
+        const later = documentBody({ ...copy, value });
         keep({ ...recovery.work, later });
     }
 
@@ -187,6 +199,7 @@ export function useDraftSave(
                         draftVersion: receipt.draftVersion,
                         title: later.title,
                         blocks: later.blocks,
+                        cover: later.cover,
                     },
                 };
                 keep(pending);
@@ -237,7 +250,7 @@ export function useAutosave(
         if (!enabled) return;
         const timer = window.setTimeout(() => write(), 2000);
         return () => window.clearTimeout(timer);
-    }, [enabled, copy.title, copy.value]);
+    }, [enabled, copy.title, copy.value, copy.cover]);
     useEffect(() => {
         if (!enabled) return;
         const timer = window.setTimeout(() => write(), 30_000);

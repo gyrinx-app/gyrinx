@@ -5,14 +5,17 @@ from dataclasses import dataclass
 
 from bs4 import Tag
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db.models import OuterRef, Subquery
 
 from gyrinx.artwork import storage_bases
-from gyrinx.pages.models import FlatPageImage
+from gyrinx.pages.models import FlatPageImage, FlatPageRevision
 
 # Guide uploads have immutable names at the root of the public media store.
 UPLOAD = re.compile(
     r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.(?:jpe?g|png|webp|gif)", re.I
 )
+MOBILE_WIDTHS = {f"mobile-width-{n}": f"{n}%" for n in (25, 33, 50, 66, 75, 100)}
 PREVIEW_SIZE = (1200, 630)
 PIXELS = re.compile(r"[1-9][0-9]{0,4}")
 
@@ -23,14 +26,48 @@ class Preview:
     alt: str
 
 
-def source_name(tag: Tag) -> str | None:
-    address = str(tag.get("src", ""))
+def upload_name(address: str) -> str | None:
     for base in storage_bases():
         if address.startswith(base):
             name = address[len(base) :]
             if UPLOAD.fullmatch(name):
                 return name
     return None
+
+
+def source_name(tag: Tag) -> str | None:
+    return upload_name(str(tag.get("src", "")))
+
+
+def fits_preview(width: int, height: int) -> bool:
+    return width >= 600 and height >= 315 and width > height
+
+
+def validated_cover(value):
+    if value is None:
+        return None
+    if not isinstance(value, dict) or value.keys() != {"src", "alt"}:
+        raise ValidationError("Choose a cover image and describe it.")
+    src, alt = value["src"], value["alt"]
+    if not isinstance(src, str) or not upload_name(src) or src.lower().endswith(".gif"):
+        raise ValidationError("Upload a JPEG, PNG or WebP cover image.")
+    if (
+        not isinstance(alt, str)
+        or not alt.strip()
+        or len(alt) > 512
+        or "\x00" in alt
+        or any(0xD800 <= ord(c) <= 0xDFFF for c in alt)
+    ):
+        raise ValidationError("Describe the cover image in up to 512 characters.")
+    return {"src": src, "alt": alt.strip()}
+
+
+def with_published_cover(pages):
+    # A null cover on the latest revision means the author removed the previous one.
+    latest = FlatPageRevision.objects.filter(document__page_id=OuterRef("pk")).order_by(
+        "-number"
+    )
+    return pages.annotate(published_cover=Subquery(latest.values("cover")[:1]))
 
 
 def rendition(source: str, filename: str) -> str:
@@ -57,14 +94,25 @@ def _dimensions(tag: Tag, image: FlatPageImage, *, use_auto: bool) -> str:
     sizes = "43rem, 100vw - 2rem"
     if PIXELS.fullmatch(width):
         sizes += f", {width}px"
-    return f"{'auto, ' if use_auto else ''}min({sizes})"
+    sizes = f"min({sizes})"
+    for name in tag.get("class") or ():
+        if name in MOBILE_WIDTHS:
+            percent = int(MOBILE_WIDTHS[name][:-1])
+            mobile = f"calc({percent}vw - {percent / 50:g}rem)"
+            sizes = f"(width < 40rem) {mobile}, {sizes}"
+            break
+    return f"{'auto, ' if use_auto else ''}{sizes}"
 
 
-def prepare_markup(images: list[Tag]) -> Preview | None:
+def prepare_markup(images: list[Tag], *, cover=None) -> Preview | None:
     """The introduction and body share one eager image and one preview."""
     sources = [source_name(tag) for tag in images]
+    names = {name for name in sources if name}
+    cover_name = upload_name(cover["src"]) if cover else None
+    if cover_name:
+        names.add(cover_name)
     ready = FlatPageImage.objects.filter(width__gt=0).in_bulk(
-        {name for name in sources if name}, field_name="source"
+        names, field_name="source"
     )
     preferred = automatic = None
     for index, (tag, name) in enumerate(zip(images, sources, strict=True)):
@@ -90,4 +138,9 @@ def prepare_markup(images: list[Tag]) -> Preview | None:
             preferred = preferred or candidate
         else:
             automatic = automatic or candidate
+    if cover and cover_name:
+        image = ready.get(cover_name)
+        if image and image.has_preview:
+            return Preview(_address(cover_name, "preview.jpg"), cover["alt"])
+        return None
     return preferred or automatic

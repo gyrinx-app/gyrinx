@@ -106,3 +106,67 @@ it("parses just the save fields from the recovery copy", () => {
     );
     expect(recover(key)?.request).toEqual(pending.request);
 });
+
+it("preserves a cover edit and a later removal, including rich answers in the recovery text", () => {
+    const cover = { src: "/media/guide.jpg", alt: "The outpost" };
+    const request = { ...pending.request, cover };
+    retain(key, { request });
+    const saved = recover(key)!;
+    expect(saved.request.cover).toEqual(cover);
+    expect(recoveryText(saved)).toContain(cover.src);
+    expect(recoveryText(saved)).toContain(cover.alt);
+    const body = [
+        {
+            type: "p",
+            children: [{ text: "Bring " }, { text: "water", bold: true }],
+        },
+    ];
+    const later = {
+        title: "Draft",
+        cover: null,
+        blocks: [
+            { type: "example", detail: body, children: [{ text: "Guide" }] },
+            {
+                type: "carousel",
+                items: [
+                    ["Where?", [{ type: "p", children: [{ text: "Here" }] }]],
+                ],
+            },
+        ],
+    };
+    retain(key, { request, later });
+    expect(recover(key)).toEqual({ request, later });
+    const text = recoveryText(recover(key)!);
+    expect(text).toContain("Bring water");
+    expect(text).toContain("Where?\nHere");
+    expect(text).not.toContain(cover.src);
+    retain(key, {
+        request: {
+            ...request,
+            cover: { ...cover, alt: 123 } as unknown as typeof cover,
+        },
+    });
+    expect(recover(key)).toBeUndefined();
+});
+
+it("separates paragraphs in a formatted card when recovering unsaved work", () => {
+    const blocks = [
+        {
+            type: "note",
+            label: "Tip",
+            children: [
+                {
+                    type: "p",
+                    children: [
+                        { text: "First " },
+                        { text: "thing", bold: true },
+                    ],
+                },
+                { type: "p", children: [{ text: "Second thing" }] },
+            ],
+        },
+    ];
+    expect(recoveryText({ request: { ...pending.request, blocks } })).toContain(
+        "Tip\nFirst thing\nSecond thing",
+    );
+});

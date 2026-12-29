@@ -263,7 +263,8 @@ def build_flatpage_presentation(
     introduction = sanitised_soup(options.introduction if options else "")
     content = sanitised_soup(page.content)
     preview = prepare_markup(
-        [*introduction.select("img[src]"), *content.select("img[src]")]
+        [*introduction.select("img[src]"), *content.select("img[src]")],
+        cover=getattr(page, "published_cover", None),
     )
     parsed = _with_heading_links(content)
     toc_headings = tuple(

@@ -334,3 +334,138 @@ def test_markdown_groups_and_heading_styles_survive_text_edits():
 def test_reject_untrusted_paste_metadata(node):
     with pytest.raises(ValidationError):
         render_body([node], {})
+
+
+def test_highlight_colours_survive_links_and_legacy_markup():
+    source = (
+        '<p><mark>Old</mark> <mark class="highlight-blue">New '
+        '<a href="/guide/">guide</a></mark><mark class="highlight-pink">!</mark></p>'
+    )
+    blocks, protected = import_body(source)
+    assert not protected
+    leaves = blocks[0]["children"]
+    assert leaves[0]["highlight"] is True
+    assert leaves[2]["highlight"] == "blue"
+    assert leaves[3]["children"][0]["highlight"] == "blue"
+    assert leaves[4]["highlight"] == "pink"
+    assert render_body(blocks, {}) == source
+
+
+def test_changing_a_highlight_splits_the_mark_without_repeating_the_bold_tag():
+    content = [
+        {"text": "North", "bold": True, "highlight": "green"},
+        {"text": " gate", "bold": True, "highlight": "violet"},
+    ]
+    assert render_body([block("faq", label="Where?", children=content)], {}) == (
+        "<details><summary>Where?</summary><p><strong>"
+        '<mark class="highlight-green">North</mark>'
+        '<mark class="highlight-violet"> gate</mark>'
+        "</strong></p></details>"
+    )
+
+
+@pytest.mark.parametrize("width", ["100%", "75%", "66%", "50%", "33%", "25%"])
+def test_mobile_image_width_round_trips_alongside_link_preview(width):
+    source = (
+        f'<p><strong><img src="/road.png" alt="The road" width="66%" '
+        f'class="link-preview mobile-width-{width[:-1]}"></strong></p>'
+    )
+    blocks, protected = import_body(source)
+    assert not protected
+    assert blocks[0]["width"] == "66%"
+    assert blocks[0]["mobileWidth"] == width
+    assert blocks[0]["className"] == "link-preview"
+    assert render_body(blocks, {}) == source
+    blocks[0]["mobileWidth"] = ""
+    assert render_body(blocks, {}) == source.replace(f" mobile-width-{width[:-1]}", "")
+
+
+def test_mobile_width_on_an_inline_image_is_optional():
+    html = '<p>See <img src="/map.png" class="mobile-width-100">.</p>'
+    blocks, protected = import_body(html)
+    assert not protected
+    assert blocks[0]["children"][1]["mobileWidth"] == "100%"
+    assert render_body(blocks, {}) == html
+
+
+@pytest.mark.parametrize(
+    "value", ["red other", "url(x)", "100% extra", 1, {}, ["green"]]
+)
+def test_highlight_names_and_widths_must_be_known_values(value):
+    with pytest.raises(ValidationError):
+        render_body([block("img", src="/map.png", mobileWidth=value)], {})
+    with pytest.raises(ValidationError):
+        render_body([block("p", children=[{"text": "x", "highlight": value}])], {})
+
+
+def test_rich_answers_and_bodies_share_page_formatting_and_lists():
+    answer = [
+        {
+            "type": "p",
+            "children": [
+                {"text": "Bring ", "bold": True},
+                {
+                    "type": "a",
+                    "href": "/equipment/",
+                    "children": [{"text": "gear", "italic": True}],
+                },
+            ],
+        },
+        {"type": "ul", "children": [{"type": "li", "children": [{"text": "Rope"}]}]},
+    ]
+    html = '<p><strong>Bring </strong><a href="/equipment/"><em>gear</em></a></p><ul><li>Rope</li></ul>'
+    carousel = block(
+        "carousel",
+        label="Trade",
+        items=[["What?", answer], ["When?", "Dawn"]],
+        children=answer,
+    )
+    rendered = render_body([carousel], {})
+    assert f"</header><div>{html}</div><ol" in rendered
+    assert f"<li><strong>What?</strong>{html}</li>" in rendered
+    assert "<li><strong>When?</strong><p>Dawn</p></li>" in rendered
+    example = block("example", label="Gear", detail=answer)
+    assert f"</summary>{html}</details>" in render_body([example], {})
+    question = block("faq", label="What?", children=answer)
+    assert (
+        render_body([question], {})
+        == f"<details><summary>What?</summary>{html}</details>"
+    )
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        [],
+        [{"type": "p", "children": [{"text": "  "}]}],
+        [{"type": "protected", "ref": "1", "children": [{"text": ""}]}],
+        [{"type": "html", "children": [{"text": "<span>raw</span>"}]}],
+        [
+            {
+                "type": "p",
+                "children": [
+                    {
+                        "type": "a",
+                        "href": "data:text/html,x",
+                        "children": [{"text": "See"}],
+                    }
+                ],
+            }
+        ],
+        [{"type": "faq", "label": "Nested?", "children": [{"text": "No"}]}],
+        {"type": "p", "children": [{"text": "Not a list"}]},
+    ],
+)
+def test_rich_answers_must_be_nonempty_prose_or_lists(answer):
+    with pytest.raises(ValidationError):
+        render_body([block("carousel", label="FAQ", items=[["How?", answer]])], {})
+    with pytest.raises(ValidationError):
+        render_body([block("expand", label="More", detail=answer)], {})
+
+
+def test_carousel_titles_and_link_destinations_remain_plain():
+    rich = [{"type": "p", "children": [{"text": "Title", "bold": True}]}]
+    with pytest.raises(ValidationError):
+        render_body([block("carousel", label="Tips", items=[[rich, "A"]])], {})
+    with pytest.raises(ValidationError):
+        render_body([block("links", label="More", items=[["Link", rich]])], {})

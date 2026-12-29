@@ -188,6 +188,7 @@ def _editor(request, target, page, draft):
     props = {
         "title": current.title,
         "blocks": revisions.display_blocks(current),
+        "cover": current.cover,
         "version": version,
         "draftVersion": draft.version,
         "savedAt": saved_at,

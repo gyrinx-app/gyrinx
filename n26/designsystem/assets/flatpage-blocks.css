@@ -1,6 +1,58 @@
 @layer components {
     :is(.flatpage-prose, .flatpage-introduction) {
+        @media (width < 40rem) {
+            & img.mobile-width-100 {
+                width: 100%;
+            }
+            & img.mobile-width-75 {
+                width: 75%;
+            }
+            & img.mobile-width-66 {
+                width: 66%;
+            }
+            & img.mobile-width-50 {
+                width: 50%;
+            }
+            & img.mobile-width-33 {
+                width: 33%;
+            }
+            & img.mobile-width-25 {
+                width: 25%;
+            }
+        }
+        --page-link: var(--color-accent-text);
+        & :is(p, li, blockquote) a,
+        & .fp-link {
+            color: var(--page-link);
+            text-decoration: underline;
+        }
+        & mark {
+            color: var(--color-ink-950);
+            background-color: var(--color-yellow-200);
+            &.highlight-orange {
+                background-color: var(--color-orange-200);
+            }
+            &.highlight-green {
+                background-color: var(--color-green-200);
+            }
+            &.highlight-blue {
+                background-color: var(--color-blue-200);
+            }
+            &.highlight-violet {
+                background-color: var(--color-violet-200);
+            }
+            &.highlight-pink {
+                background-color: var(--color-pink-200);
+            }
+            & :is(a, .fp-link, strong, b, em) {
+                color: inherit;
+            }
+        }
         & > :is(aside.feature, aside.dice-roll, details) {
+            --page-link: var(--color-amber-800);
+            .dark & {
+                --page-link: var(--color-accent-text);
+            }
             --hue: var(--color-ink-500);
             --tone: color-mix(in srgb, var(--hue) 52%, currentColor);
             --rule: color-mix(in srgb, currentColor 16%, transparent);
@@ -24,7 +76,8 @@
             & p {
                 margin-block: 0.5rem 0;
             }
-            & > p {
+            & > p,
+            & > div > :first-child {
                 margin-top: 0.875rem;
             }
             & summary {
@@ -169,10 +222,10 @@
                 margin: 0.75rem 0 0;
                 list-style: none;
             }
-            & li {
+            & > :is(ul, ol.slides) > li {
                 margin: 0;
             }
-            & li > a {
+            & > ul > li > a {
                 display: flex;
                 justify-content: space-between;
                 gap: 0.75rem;
@@ -181,7 +234,7 @@
                 color: inherit;
                 text-decoration: none;
             }
-            & li > a::after {
+            & > ul > li > a::after {
                 content: "→" / "";
                 color: var(--tone);
             }

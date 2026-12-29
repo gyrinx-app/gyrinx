@@ -1,3 +1,4 @@
+import { isCover } from "./draftClient";
 import type {
     DocumentBody,
     EditorProps,
@@ -25,7 +26,8 @@ function documentShape(value: unknown): value is RecoveredDocument {
         "title" in value &&
         typeof value.title === "string" &&
         "blocks" in value &&
-        Array.isArray(value.blocks)
+        Array.isArray(value.blocks) &&
+        (!("cover" in value) || value.cover === null || isCover(value.cover))
     );
 }
 
@@ -43,6 +45,20 @@ function proposalShape(value: unknown): value is Proposal {
     );
 }
 
+function savedDocument({
+    title,
+    blocks,
+    cover,
+}: RecoveredDocument): RecoveredDocument {
+    return {
+        title,
+        blocks,
+        ...(cover !== undefined && {
+            cover: cover && { src: cover.src, alt: cover.alt },
+        }),
+    };
+}
+
 function recoveredSave(value: unknown): SavePayload | undefined {
     if (
         !documentShape(value) ||
@@ -54,8 +70,8 @@ function recoveredSave(value: unknown): SavePayload | undefined {
         value.draftVersion < 0
     )
         return;
-    const { version, draftVersion, title, blocks } = value;
-    const request = { version, draftVersion, title, blocks };
+    const { version, draftVersion } = value;
+    const request = { version, draftVersion, ...savedDocument(value) };
     if (!("proposal" in value)) return request;
     if (!proposalShape(value.proposal)) return;
     const { path, audience, groups } = value.proposal;
@@ -78,7 +94,7 @@ export function recover(key: string): Interrupted | undefined {
         )
             return {
                 request: original,
-                later,
+                later: later && savedDocument(later),
                 ...(compareOnly && { compareOnly: true }),
             };
         sessionStorage.removeItem(key);
@@ -117,22 +133,35 @@ export function recoveryText(
     { request, later }: Interrupted,
     groups: EditorProps["groups"] = [],
 ) {
-    const { title, blocks } = later ?? request;
+    const { title, blocks, cover } = later ?? request;
     function text(value: unknown, depth = 0): string {
-        if (!value || typeof value !== "object" || depth > 24) return "";
+        if (depth > 24) return "";
+        if (typeof value === "string") return value;
+        if (!value || typeof value !== "object") return "";
+        if (Array.isArray(value))
+            return value
+                .map((child) => text(child, depth + 1))
+                .filter(Boolean)
+                .join("\n");
         const node = value as Record<string, unknown>;
         if (typeof node.text === "string") return node.text;
+        const nested =
+            Array.isArray(node.children) &&
+            node.children.some(
+                (child) =>
+                    child && ["p", "ol", "ul", "li"].includes(child.type),
+            );
         const body = Array.isArray(node.children)
             ? node.children
                   .map((child) => text(child, depth + 1))
-                  .join(node.type === "ol" || node.type === "ul" ? "\n" : "")
+                  .join(nested ? "\n" : "")
             : "";
         return [
             node.eyebrow,
             node.label,
             body,
-            node.detail,
-            ...(Array.isArray(node.items) ? node.items.flat() : []),
+            text(node.detail, depth + 1),
+            text(node.items, depth + 1),
             node.recipient,
             node.action,
             node.alt,
@@ -165,6 +194,8 @@ export function recoveryText(
         title,
         proposal?.path,
         audience,
+        cover?.alt,
+        cover?.src,
         ...blocks.map((block) => text(block)),
     ]
         .filter((v) => typeof v === "string" && v)

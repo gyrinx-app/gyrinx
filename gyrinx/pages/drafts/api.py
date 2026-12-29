@@ -12,16 +12,19 @@ from django.urls import path, reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_GET, require_POST
+from PIL import ExifTags, Image
 
 from gyrinx.admin_site import admin_gated_patterns
 from gyrinx.pages import revisions
 from gyrinx.pages.access import accessible_flatpages
 from gyrinx.pages.drafts import services as drafts
 from gyrinx.pages.drafts.models import FlatPageDraft
+from gyrinx.pages.images import fits_preview
 from gyrinx.pages.presentation import (
     build_flatpage_presentation,
     sanitise_flatpage_html,
 )
+from gyrinx.pages.tasks import MAX_PIXELS
 from n23.core.models.upload import UPLOAD_MAX_BYTES
 from n23.core.views.upload import save_upload
 
@@ -90,7 +93,7 @@ def _saved(draft):
     }
 
 
-@_command("title", "blocks", "proposal")
+@_command("title", "blocks", "cover", "proposal")
 def save(request, target, version, data):
     proposal = None
     if "proposal" in data:
@@ -108,6 +111,7 @@ def save(request, target, version, data):
         version=version,
         title=data.get("title"),
         blocks=data.get("blocks"),
+        cover=data.get("cover", revisions.KEEP_COVER),
         proposal=proposal,
     )
     return _saved(draft)
@@ -181,7 +185,7 @@ def history(request, target):
     )
 
 
-@_command("title", "blocks", "revision", "snapshot", "dark")
+@_command("title", "blocks", "cover", "revision", "snapshot", "dark")
 def preview(request, target, version, data):
     page, draft = target.open(request.user, start=version.draft == 0)
     version.check(page, draft, review=True)
@@ -195,9 +199,13 @@ def preview(request, target, version, data):
             data.get("title"),
             data.get("blocks"),
             allow_untitled=True,
+            cover=data.get("cover", revisions.KEEP_COVER),
         )
     revisions.apply_revision(page, candidate)
-    return render_preview(request, page, dark=data.get("dark") is True)
+    return {
+        **render_preview(request, page, dark=data.get("dark") is True),
+        "cover": candidate.cover,
+    }
 
 
 @require_POST
@@ -243,6 +251,23 @@ def render_preview(request, draft, *, dark):
     }
 
 
+def _supports_cover(file):
+    if not file.name.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+        return False
+    try:
+        with Image.open(file, formats=("JPEG", "PNG", "WEBP")) as image:
+            width, height = image.size
+            if width * height > MAX_PIXELS or getattr(image, "is_animated", False):
+                return False
+            if image.getexif().get(ExifTags.Base.Orientation) in (5, 6, 7, 8):
+                width, height = height, width
+            return fits_preview(width, height)
+    except OSError, SyntaxError, ValueError, Image.DecompressionBombError:
+        return False
+    finally:
+        file.seek(0)
+
+
 def save_media(request):
     file = request.FILES.get("file")
     if file and file.size > UPLOAD_MAX_BYTES:
@@ -262,5 +287,12 @@ def save_media(request):
     if image.image.format not in {"JPEG", "PNG", "GIF", "WEBP"}:
         return JsonResponse(
             {"error": "Choose a JPEG, PNG, GIF or WebP image."}, status=400
+        )
+    if request.POST.get("kind") == "cover" and not _supports_cover(image):
+        return JsonResponse(
+            {
+                "error": "Choose a still landscape JPEG, PNG or WebP of at least 600 × 315 pixels and up to 16 megapixels."
+            },
+            status=400,
         )
     return save_upload(request)

@@ -2197,6 +2197,135 @@ class TestPageDrafts:
         assert "The market" in reader.request.get(live).text()
         assert editor.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
+    def test_paste_and_format_a_carousel_answer_then_reopen_the_draft(
+        self, editor, live_server
+    ):
+        def paste(target, html):
+            target.click()
+            target.evaluate(
+                """(node, html) => {
+                    const clipboardData = new DataTransfer();
+                    clipboardData.setData("text/html", html);
+                    clipboardData.setData("text/plain", "Plain fallback");
+                    node.dispatchEvent(new ClipboardEvent("paste", {
+                        clipboardData, bubbles: true, cancelable: true,
+                    }));
+                }""",
+                html,
+            )
+
+        editor.goto(live_server.url + reverse("flatpage-new"))
+        editor.get_by_label("Page title", exact=True).fill("The market")
+        body = editor.get_by_label("Page content", exact=True)
+        paste(
+            body,
+            '<p>Visit the <a href="/help/">market</a>.</p><ol><li>Trade</li><li>Sell</li></ol>',
+        )
+        expect(body.locator("ol li")).to_have_count(2)
+        editor.keyboard.press("Control+s")
+        expect(editor.get_by_text("Draft saved", exact=True)).to_be_visible()
+        editor.get_by_role("button", name="Insert", exact=True).click()
+        editor.get_by_role("option", name="FAQ carousel").click()
+        dialog = editor.get_by_role("dialog")
+        dialog.get_by_label("Heading", exact=True).fill("Trading")
+        dialog.get_by_label("Question 1", exact=True).fill("What should I bring?")
+        answer = dialog.get_by_label("Answer 1", exact=True)
+        paste(
+            answer,
+            "<p>Bring <strong>credits</strong></p><ul><li>Cash</li><li>Gear</li></ul>",
+        )
+        expect(answer.locator("ul li")).to_have_count(2)
+        answer.get_by_text("Gear", exact=True).dblclick()
+        editor.keyboard.press("ArrowRight")
+        editor.keyboard.press("Enter")
+        editor.keyboard.type("Supplies")
+        expect(answer.locator("ul li")).to_have_text(["Cash", "Gear", "Supplies"])
+        answer.get_by_text("credits", exact=True).dblclick()
+        dialog.get_by_role("button", name="Link", exact=True).click()
+        link = dialog.get_by_label("Link URL")
+        link.fill("/credits/")
+        expect(dialog.get_by_role("button", name="Apply", exact=True)).to_be_disabled()
+        expect(dialog.get_by_role("button", name="Add question")).to_be_disabled()
+        link.press("Enter")
+        expect(answer.locator(".fp-link")).to_have_text("credits")
+        answer.get_by_text("credits", exact=True).dblclick()
+        dialog.get_by_role("button", name="Highlight colour").click()
+        dialog.get_by_text("Green", exact=True).click()
+        expect(answer.locator(".fp-link mark.highlight-green")).to_have_text("credits")
+        dialog.get_by_role("button", name="Apply", exact=True).click()
+        editor.keyboard.press("Control+s")
+        expect(editor.get_by_text("Draft saved", exact=True)).to_be_visible()
+        editor.reload()
+        expect(body.locator(".slides .fp-link mark")).to_have_text("credits")
+        editor.get_by_role("button", name="Preview", exact=True).click()
+        reader = editor.frame_locator(".fp-preview")
+        expect(reader.locator('a[href="/help/"]')).to_have_text("market")
+        expect(
+            reader.locator('.slides a[href="/credits/"] strong mark.highlight-green')
+        ).to_have_text("credits")
+        expect(reader.locator(".slides ul li")).to_have_text(
+            ["Cash", "Gear", "Supplies"]
+        )
+        assert editor.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    def test_mobile_preview_can_show_a_full_width_image_with_a_separate_cover(
+        self, editor, live_server, settings, tmp_path
+    ):
+        from io import BytesIO
+
+        from PIL import Image
+
+        settings.MEDIA_ROOT = tmp_path
+        settings.MEDIA_URL = "/media/"
+        settings.CDN_DOMAIN = ""
+        settings.STORAGES = {
+            **settings.STORAGES,
+            "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        }
+        editor.set_viewport_size({"width": 1120, "height": 840})
+        editor.goto(live_server.url + reverse("flatpage-new"))
+        editor.get_by_label("Page title", exact=True).fill("The outpost")
+        editor.get_by_role("button", name="Insert", exact=True).click()
+        editor.get_by_role("option", name="Image", exact=True).click()
+        dialog = editor.get_by_role("dialog")
+        dialog.get_by_label("Image URL", exact=True).fill(
+            "/static/n26/scenarios/deployment-1.png"
+        )
+        dialog.get_by_label("Alternative text", exact=True).fill("The gate")
+        dialog.get_by_label("Desktop width", exact=True).fill("66%")
+        dialog.get_by_label("Mobile width", exact=True).select_option(
+            label="Full width"
+        )
+        dialog.get_by_role("button", name="Apply").click()
+        editor.get_by_role("button", name="Page actions").click()
+        editor.get_by_role("menuitem", name="Social cover").click()
+        data = BytesIO()
+        Image.new("RGB", (1200, 630), "navy").save(data, format="PNG")
+        dialog.get_by_label("Upload cover").set_input_files(
+            {"name": "sky.png", "mimeType": "image/png", "buffer": data.getvalue()}
+        )
+        dialog.get_by_label("Alternative text", exact=True).fill("Night sky")
+        dialog.get_by_role("button", name="Apply").click()
+        editor.keyboard.press("Control+s")
+        expect(editor.get_by_text("Draft saved", exact=True)).to_be_visible()
+        editor.reload()
+        editor.get_by_role("button", name="Preview", exact=True).click()
+        frame = editor.frame_locator(".fp-preview")
+        image = frame.get_by_alt_text("The gate")
+        expect(image).to_have_attribute("width", "66%")
+        expect(frame.locator("img")).to_have_count(1)
+        ratio = "el => el.getBoundingClientRect().width / el.parentElement.getBoundingClientRect().width"
+        assert image.evaluate(ratio) == pytest.approx(0.66, abs=0.01)
+        editor.get_by_role("button", name="Mobile preview").click()
+        expect(editor.locator(".fp-preview")).to_have_attribute("data-mobile", "true")
+        assert image.evaluate(ratio) == pytest.approx(1, abs=0.01)
+        editor.get_by_role("button", name="Page actions").click()
+        editor.get_by_role("menuitem", name="Social cover").click()
+        expect(dialog.get_by_alt_text("Night sky")).to_have_attribute(
+            "src", re.compile("^/media/")
+        )
+        expect(dialog.locator("input[type=file]")).to_have_count(0)
+
     def test_two_tabs_cannot_confirm_different_audiences_for_the_same_text(
         self, editor, live_server
     ):

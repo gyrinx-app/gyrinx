@@ -9,11 +9,15 @@ import {
     NativeSelect,
     RadioCard,
     RadioCards,
-    Textarea,
+    InlineGroup,
+    Stack,
     StatusText,
     useAnchoredPlacement,
     useDismiss,
 } from "../../ui";
+import { type Answer, AnswerContent, answerText } from "./Answer";
+import { AnswerEditor } from "./AnswerEditor";
+import { mobileWidths } from "./appearance";
 import { postForm } from "../../http/command";
 import {
     BlockIcon,
@@ -36,6 +40,40 @@ type Props = {
 export function Settings({ node, close, apply, upload, csrfToken }: Props) {
     const [draft, set] = useState(node);
     const { type, items = [] } = draft;
+    const [{ index: editing, session }, edit] = useState({
+        index: 0,
+        session: 0,
+    });
+    const [answerError, prompt] = useState("");
+    const [editingLink, setEditingLink] = useState(false);
+    function chooseAnswer(index: number) {
+        edit((previous) => ({ index, session: previous.session + 1 }));
+        prompt("");
+    }
+    function checkAnswers() {
+        if (type === "carousel") {
+            const index = items.findIndex(
+                ([, answer]) => !answerText(answer).trim(),
+            );
+            if (index >= 0) {
+                chooseAnswer(index);
+                prompt("Enter an answer.");
+                return false;
+            }
+        }
+        if (
+            (type === "expand" || type === "example") &&
+            !answerText(draft.detail ?? "").trim()
+        ) {
+            prompt(
+                type === "example"
+                    ? "Enter a worked example."
+                    : "Enter more information.",
+            );
+            return false;
+        }
+        return true;
+    }
     const download = type === "download";
     const [source, chooseSource] = useState(node.href ? "url" : "upload");
     const [uploadedUrl, setUploadedUrl] = useState("");
@@ -43,6 +81,7 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
     function moveItem(index: number, to: number) {
         const next = items.slice();
         next.splice(to, 0, ...next.splice(index, 1));
+        chooseAnswer(to);
         set({ ...draft, items: next });
     }
     const [pending, wait] = useState(false);
@@ -83,10 +122,9 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
         }
     }
     function field(key: string, label: string, required = true) {
-        const Control = key === "detail" ? Textarea : Input;
         return (
             <Field label={label} htmlFor={"fp-" + key}>
-                <Control
+                <Input
                     id={"fp-" + key}
                     value={String(draft[key] ?? "")}
                     onChange={(event) =>
@@ -95,13 +133,11 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
                     disabled={pending && (key === "href" || key === "src")}
                     required={required}
                     maxLength={
-                        key === "detail"
-                            ? 100000
-                            : ["src", "href"].includes(key)
-                              ? 4096
-                              : key === "alt" || key === "caption"
-                                ? 2048
-                                : 256
+                        ["src", "href"].includes(key)
+                            ? 4096
+                            : key === "alt" || key === "caption"
+                              ? 2048
+                              : 256
                     }
                     type={key === "recipient" ? "email" : "text"}
                 />
@@ -135,7 +171,13 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
             pending={pending}
             onSubmit={(event) => {
                 event.preventDefault();
-                if (pending || (useUpload && !uploadedUrl)) return;
+                if (
+                    pending ||
+                    editingLink ||
+                    (useUpload && !uploadedUrl) ||
+                    !checkAnswers()
+                )
+                    return;
                 apply(useUpload ? { ...draft, href: uploadedUrl } : draft);
             }}
             footer={
@@ -145,7 +187,11 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
                     </Button>
                     <Button
                         variant="primary"
-                        disabled={pending || (useUpload && !uploadedUrl)}
+                        disabled={
+                            pending ||
+                            editingLink ||
+                            (useUpload && !uploadedUrl)
+                        }
                         type="submit"
                     >
                         Apply
@@ -210,25 +256,100 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
                     {field("src", "Image URL")}
                     {field("alt", "Alternative text", false)}
                     {node.heading && field("caption", "Caption", false)}
-                    <div className="flex gap-2">
-                        {field("width", "Width", false)}
-                        {field("height", "Height", false)}
+                    <div className="grid grid-cols-2 gap-2 @max-[24rem]/dialog:grid-cols-1">
+                        <Field
+                            label="Desktop width"
+                            htmlFor="fp-width"
+                            description="Pixels or %, e.g. 66%"
+                        >
+                            <Input
+                                id="fp-width"
+                                placeholder="Auto"
+                                pattern="[1-9][0-9]{0,4}|([1-9][0-9]?|100)%"
+                                value={draft.width ?? ""}
+                                onChange={(event) =>
+                                    set({ ...draft, width: event.target.value })
+                                }
+                            />
+                        </Field>
+                        <Field label="Mobile width" htmlFor="fp-mobile">
+                            <NativeSelect
+                                id="fp-mobile"
+                                value={draft.mobileWidth ?? ""}
+                                onChange={(event) =>
+                                    set({
+                                        ...draft,
+                                        mobileWidth: event.target.value,
+                                    })
+                                }
+                            >
+                                <option value="">Same as desktop</option>
+                                {mobileWidths.map((width) => (
+                                    <option value={width} key={width}>
+                                        {width === "100%"
+                                            ? "Full width"
+                                            : width}
+                                    </option>
+                                ))}
+                            </NativeSelect>
+                        </Field>
+                        <Field label="Height" htmlFor="fp-height">
+                            <Input
+                                id="fp-height"
+                                placeholder="Auto"
+                                pattern="[1-9][0-9]{0,4}|([1-9][0-9]?|100)%"
+                                value={draft.height ?? ""}
+                                onChange={(event) =>
+                                    set({
+                                        ...draft,
+                                        height: event.target.value,
+                                    })
+                                }
+                            />
+                        </Field>
+                        <Field label="Link preview" htmlFor="fp-className">
+                            <NativeSelect
+                                id="fp-className"
+                                value={String(draft.className ?? "")}
+                                onChange={(event) =>
+                                    set({
+                                        ...draft,
+                                        className: event.target.value,
+                                    })
+                                }
+                            >
+                                <option value="">Automatic</option>
+                                <option value="link-preview">
+                                    Prefer this image
+                                </option>
+                                <option value="no-preview">
+                                    Skip this image
+                                </option>
+                            </NativeSelect>
+                        </Field>
                     </div>
-                    {select("className", "Link preview", [
-                        "",
-                        "link-preview",
-                        "no-preview",
-                    ])}
                 </>
             )}
             {type === "a" && field("href", "Link URL")}
             {type in features &&
                 field("label", type === "faq" ? "Question" : "Heading")}
-            {(type === "expand" || type === "example") &&
-                field(
-                    "detail",
-                    type === "example" ? "Worked example" : "More information",
-                )}
+            {(type === "expand" || type === "example") && (
+                <AnswerEditor
+                    onLinkEdit={setEditingLink}
+                    id="fp-detail"
+                    label={
+                        type === "example"
+                            ? "Worked example"
+                            : "More information"
+                    }
+                    value={draft.detail ?? ""}
+                    error={answerError}
+                    onChange={(detail) => {
+                        prompt("");
+                        set({ ...draft, detail });
+                    }}
+                />
+            )}
             {action && (
                 <>
                     {type === "email" && field("recipient", "Email address")}
@@ -238,14 +359,13 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
             {(type === "links" || type === "carousel") && (
                 <>
                     {items.map(([title, value], index) => {
-                        const update = (row: [string, string]) =>
+                        const update = (row: [string, Answer]) =>
                             set({
                                 ...draft,
                                 items: items.map((item, i) =>
                                     i === index ? row : item,
                                 ),
                             });
-                        const Control = type === "links" ? Input : Textarea;
                         return (
                             <div key={index} className="grid gap-2">
                                 <Field
@@ -267,19 +387,60 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
                                         }
                                     />
                                 </Field>
-                                <Field
-                                    label={type === "links" ? "URL" : "Answer"}
-                                    htmlFor={"fp-value-" + index}
-                                >
-                                    <Control
-                                        required
+                                {type === "links" ? (
+                                    <Field
+                                        label="URL"
+                                        htmlFor={"fp-value-" + index}
+                                    >
+                                        <Input
+                                            required
+                                            maxLength={4096}
+                                            id={"fp-value-" + index}
+                                            value={
+                                                typeof value === "string"
+                                                    ? value
+                                                    : ""
+                                            }
+                                            onChange={(event) =>
+                                                update([
+                                                    title,
+                                                    event.target.value,
+                                                ])
+                                            }
+                                        />
+                                    </Field>
+                                ) : index === editing ? (
+                                    <AnswerEditor
+                                        onLinkEdit={setEditingLink}
+                                        key={session}
                                         id={"fp-value-" + index}
+                                        label={"Answer " + (index + 1)}
                                         value={value}
-                                        onChange={(event) =>
-                                            update([title, event.target.value])
-                                        }
+                                        error={answerError}
+                                        onChange={(answer) => {
+                                            prompt("");
+                                            update([title, answer]);
+                                        }}
                                     />
-                                </Field>
+                                ) : (
+                                    <Stack spacing="compact">
+                                        <div className="flatpage-prose rich-text fp-answer-copy">
+                                            <AnswerContent value={value} />
+                                        </div>
+                                        <InlineGroup>
+                                            <Button
+                                                size="sm"
+                                                disabled={editingLink}
+                                                onClick={() =>
+                                                    chooseAnswer(index)
+                                                }
+                                            >
+                                                <Icon name="pencil" /> Edit
+                                                answer {index + 1}
+                                            </Button>
+                                        </InlineGroup>
+                                    </Stack>
+                                )}
                                 {items.length > 1 && (
                                     <div className="flex items-center gap-2">
                                         <Button
@@ -289,7 +450,9 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
                                                 (index + 1) +
                                                 " up"
                                             }
-                                            disabled={index === 0}
+                                            disabled={
+                                                editingLink || index === 0
+                                            }
                                             onClick={() =>
                                                 moveItem(index, index - 1)
                                             }
@@ -304,6 +467,7 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
                                                 " down"
                                             }
                                             disabled={
+                                                editingLink ||
                                                 index === items.length - 1
                                             }
                                             onClick={() =>
@@ -314,15 +478,22 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
                                         </Button>
                                         <Button
                                             size="sm"
+                                            disabled={editingLink}
                                             variant="text-danger"
-                                            onClick={() =>
+                                            onClick={() => {
+                                                chooseAnswer(
+                                                    Math.min(
+                                                        index,
+                                                        items.length - 2,
+                                                    ),
+                                                );
                                                 set({
                                                     ...draft,
                                                     items: items.filter(
                                                         (_, i) => i !== index,
                                                     ),
-                                                })
-                                            }
+                                                });
+                                            }}
                                         >
                                             Remove item
                                         </Button>
@@ -333,10 +504,11 @@ export function Settings({ node, close, apply, upload, csrfToken }: Props) {
                     })}
                     <Button
                         size="sm"
-                        disabled={items.length >= 100}
-                        onClick={() =>
-                            set({ ...draft, items: [...items, ["", ""]] })
-                        }
+                        disabled={editingLink || items.length >= 100}
+                        onClick={() => {
+                            chooseAnswer(items.length);
+                            set({ ...draft, items: [...items, ["", ""]] });
+                        }}
                     >
                         <Icon name="plus" />
                         Add {type === "links" ? "link" : "question"}

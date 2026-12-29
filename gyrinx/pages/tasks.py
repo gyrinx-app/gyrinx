@@ -13,7 +13,14 @@ from PIL import Image, ImageOps
 
 from gyrinx.images import flattened
 from gyrinx.pages.discovery import discoverable_path, public_flatpages
-from gyrinx.pages.images import PREVIEW_SIZE, rendition, source_name
+from gyrinx.pages.images import (
+    PREVIEW_SIZE,
+    fits_preview,
+    rendition,
+    source_name,
+    upload_name,
+    with_published_cover,
+)
 from gyrinx.pages.models import FlatPageImage
 from gyrinx.pages.presentation import sanitised_soup
 from gyrinx.tasks import TaskRoute
@@ -80,7 +87,7 @@ def _render(source):
             rendition(source, f"{width}.webp"), small, "WEBP", smaller_than=len(raw)
         ):
             widths.append(width)
-    preview = image.width >= 600 and image.height >= 315 and image.width > image.height
+    preview = fits_preview(*image.size)
     if preview:
         card = ImageOps.pad(
             flattened(image),
@@ -114,13 +121,15 @@ def _prepare(source, retry_before):
 
 @task
 def prepare_flatpage_images(page_id: int | None = None):
-    pages = public_flatpages().select_related("options")
+    pages = with_published_cover(public_flatpages()).select_related("options")
     if page_id is not None:
         pages = pages.filter(pk=page_id)
     sources = set()
     for page in pages.iterator():
         if not discoverable_path(page.url):
             continue
+        if page.published_cover and (name := upload_name(page.published_cover["src"])):
+            sources.add(name)
         options = getattr(page, "options", None)
         for html in (options.introduction if options else "", page.content):
             if "<img" in html.lower():
