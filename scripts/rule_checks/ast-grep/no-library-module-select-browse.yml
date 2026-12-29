@@ -12,8 +12,6 @@ note: >-
   n26.core.fields, and n26.core.status stay allowed. Importing any
   other n26.core module inside a function is allowed. A dynamic
   import_module call is outside this rule.
-# Tests import core APIs at module level. The rule applies only under
-# n26/library, including fixtures whose path contains that package.
 files:
   - "**/n26/library/**/*.py"
 ignores:

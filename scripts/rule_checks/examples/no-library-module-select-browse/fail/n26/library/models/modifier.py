@@ -1,5 +1,3 @@
-"""Module-level core imports this rule owns."""
-
 from typing import TYPE_CHECKING
 
 import n26.core.browse
