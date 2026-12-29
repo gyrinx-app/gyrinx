@@ -113,6 +113,8 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "pages-admin-gate ok: passed" in self_test.stdout
     assert "tinymce-upload-gate fail: passed" in self_test.stdout
     assert "tinymce-upload-gate ok: passed" in self_test.stdout
+    assert "n23-handler-atomic fail: passed" in self_test.stdout
+    assert "n23-handler-atomic ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
     assert "cotton: ok" in repo.stdout
     assert "alpine: ok" in repo.stdout
@@ -146,6 +148,7 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "debug-views-404: ok" in repo.stdout
     assert "pages-admin-gate: ok" in repo.stdout
     assert "tinymce-upload-gate: ok" in repo.stdout
+    assert "n23-handler-atomic: ok" in repo.stdout
 
 
 def test_hash_comment_flags_cotton_directories_djlint_skips(
