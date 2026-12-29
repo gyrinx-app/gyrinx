@@ -44,6 +44,11 @@ explanations.
   `n26.library` import in this package that is not inside
   `if TYPE_CHECKING`. A dynamic `import_module` call is outside the
   check.
+- Models do not import views. Views own HTTP. Models own rows and stay
+  usable without a request. `lint-imports` rejects a direct
+  `n26.core.views` import under `n26.core.models`. Indirect imports
+  through other core modules stay allowed. A dynamic `import_module`
+  call is outside the check.
 - Readers opt into `archived=False`; it is never a default manager filter.
   `python scripts/rule_checks.py no-archived-default-manager` rejects a
   manager `get_queryset` that filters `archived` or `staged`, or that

@@ -128,6 +128,11 @@ Model-specific wiring rules live there.
   `messages` and a `django.contrib.messages` import in `operations.py`.
   `public_message` is a different name. Flash messages stored on
   another name are outside the check.
+  Operations and models do not import views. Views own HTTP and call
+  operations with domain objects. `lint-imports` rejects a direct
+  `n26.core.views` import under `n26.core.operations` or
+  `n26.core.models`. Indirect imports through other core modules stay
+  allowed. A dynamic `import_module` call is outside the check.
   Ruff `TID251` in `n26/core/ruff.toml`
   bans `ModelForm` and the model-form factories under `n26/core`. A form
   outside this package, or one that calls `save()` without those APIs,

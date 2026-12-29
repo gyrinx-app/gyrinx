@@ -381,6 +381,19 @@ allow_indirect_imports = true
 broken_contract_guidance = "Keep view helpers in the view. Pass model instances and domain values."
 
 [[tool.importlinter.contracts]]
+name = "n26 operations and models do not import n26 views"
+type = "forbidden"
+source_modules = ["n26.core.operations", "n26.core.models"]
+forbidden_modules = ["n26.core.views"]
+# Views own HTTP and call operations with domain objects. An operation
+# or model that imports a view pulls request handling into the write
+# path or the data layer.
+# Indirect chains stay allowed: some n26.core modules already import
+# views, and operations and models import those modules.
+allow_indirect_imports = true
+broken_contract_guidance = "Pass domain objects into the operation. Keep view helpers in the view."
+
+[[tool.importlinter.contracts]]
 name = "n26 imports gyrinx only through seams"
 type = "forbidden"
 source_modules = ["n26"]
