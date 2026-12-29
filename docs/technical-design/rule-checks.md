@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 59 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 60 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -59,6 +59,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `no-archived-default-manager` | AST of manager `get_queryset` methods under `n26/core/models/` and `n26/library/models/`; a default queryset that filters `archived` or `staged`, or that calls `unarchived()`, `live()`, `selectable()`, or a pack narrower, fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Discovery surfaces still call `selectable()` or filter `archived=False` themselves. A narrowing helper on the manager stays allowed. Admin `get_queryset` methods live outside the models packages and are not scanned. A filter stored on another name is outside the check. |
 | `scripts/rule_checks.py` `debug-views-404` | AST of `path()` routes in `gyrinx/urls.py`; a `_debug/` view whose body does not raise `Http404` when `DEBUG` is false fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `/_debug/login/` creates a staff user and starts that session. N23 `_debug/` routes under `n23/core/urls/` are staff production support tools and are not scanned. A `DEBUG` test inside a helper the view calls is outside the check. An aliased view import stays allowed. |
 | `scripts/rule_checks.py` `pages-admin-gate` | AST of `path()` routes in `gyrinx/pages/editor_urls.py` and `gyrinx/pages/drafts/api.py`, and of the `/admin/doc/` mount in `gyrinx/urls.py`; a Pages editor, draft-API, or admindocs route that is not wrapped in `admin_gated_patterns` fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `n26-staff-views` skips the `authoring/pages/` include. An `include()` of the already-gated draft API stays outside the wrap, because `admin_gated_patterns` wraps `URLPattern` callbacks. The admindocs mount wraps the included patterns, because that helper does not walk nested includes. `path("admin/", admin.site.urls)` is the admin site itself and is not scanned. An aliased `admin_gated_patterns` import stays allowed. |
+| `scripts/rule_checks.py` `tinymce-upload-gate` | AST of the `tinymce/upload/` route in `n23/core/urls/misc.py` and of `tinymce_upload`; a view without `@login_required` or `@require_POST`, or with `@csrf_exempt`, fails | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. CSRF stays on Django middleware. `@csrf_protect` is the current decorator and is not required. An aliased decorator import stays allowed. Pages editor uploads use the editor gate and are not scanned. |
 | `scripts/rule_checks.py` `alert-icon` | `class` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a colour `alert-*` that omits `alert-icon` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `.alert-icon` is the screen-sheet flex layout. N26 `c-ui.alert` is not scanned. An `{% extends %}` of `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` is the CDN shell and is not scanned. `site_banner.html` keeps its `hstack` row. `alert-dismissible` is not a colour. `callout.html` writes the token unless `icon="none"`. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a double-quoted warning and stays unwired. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
@@ -259,6 +260,13 @@ imports stay with Reactor.
   `_debug/` routes are staff production support tools and are not
   scanned. A `DEBUG` test inside a helper the view calls is outside
   the pattern. Stated in `.agents/skills/dev-server/SKILL.md`.
+- TinyMCE upload requires login and POST.
+  `tinymce-upload-gate`. The `tinymce/upload/` route must wire
+  `tinymce_upload`, and that view must carry `@login_required` and
+  `@require_POST`. `@csrf_exempt` on that view fails. CSRF stays on
+  Django middleware. `@csrf_protect` is not required. An aliased
+  decorator import stays allowed. Pages editor uploads are not
+  scanned. Stated in `docs/security/data-flows/media.md`.
 - Pages editor routes and `/admin/doc/` use the admin MFA gate.
   `pages-admin-gate`. A `path()` in `gyrinx/pages/editor_urls.py` or
   `gyrinx/pages/drafts/api.py` that is not wrapped in
@@ -792,7 +800,8 @@ collected Django `TestCase` subclasses,
 tracked generated CSS under `n23/core/static/core/css/`,
 HTML construction in the N26 display modules,
 staff gates on N26 authoring and gallery views,
-and implicit archived filters on N26 model managers.
+implicit archived filters on N26 model managers,
+and login plus POST on the TinyMCE upload view.
 
 ```python
 # scripts/rule_checks/rules/raw_markup.py
@@ -886,7 +895,7 @@ pytest). Keep both so skipping the hook still fails CI.
 | Import and seam bans | `[tool.importlinter]` in `pyproject.toml` |
 | Scoped API ban | `n26/core/ruff.toml` extending the root Ruff config |
 | Structural Python | `scripts/rule_checks/ast-grep/<id>.yml` |
-| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports, hyphenated Bootstrap Icons classes, badge colour classes, the compact `small` class, the Bootstrap `text-muted` class, colour alerts without `alert-icon`, hardcoded inline colours, subscriber `with_packs()` archive flag, N26 reverses of N23 URLs, N26 loads of N23 tag libraries, N26 fixtures imported from a platform or N23 conftest, N26 tests requesting an N23 fixture, collected Django `TestCase` subclasses, tracked generated N23 CSS, HTML construction in N26 display modules, staff gates on N26 authoring and gallery views, implicit archived filters on N26 model managers, platform debug views that 404 when DEBUG is false | `scripts/rule_checks/rules/<id>.py` |
+| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports, hyphenated Bootstrap Icons classes, badge colour classes, the compact `small` class, the Bootstrap `text-muted` class, colour alerts without `alert-icon`, hardcoded inline colours, subscriber `with_packs()` archive flag, N26 reverses of N23 URLs, N26 loads of N23 tag libraries, N26 fixtures imported from a platform or N23 conftest, N26 tests requesting an N23 fixture, collected Django `TestCase` subclasses, tracked generated N23 CSS, HTML construction in N26 display modules, staff gates on N26 authoring and gallery views, implicit archived filters on N26 model managers, platform debug views that 404 when DEBUG is false, Pages editor and `/admin/doc/` admin MFA wraps, login plus POST on the TinyMCE upload view | `scripts/rule_checks/rules/<id>.py` |
 | Registry agreement | the app's `checks.py`, id kept (`n26.E001`) |
 | Request query budget | the pytest that already owns it |
 
@@ -926,6 +935,9 @@ The original wording for `debug-views-404` stays in
 `docs/security/data-flows/staff-authoring.md`,
 `docs/security-baseline.md`, and
 `docs/security/data-flows/account-session.md`.
+`tinymce-upload-gate` stays in `docs/security/data-flows/media.md`,
+`docs/security/threats/t-03-active-upload.md`, and
+`docs/security-baseline.md`.
 `no-modelobjects-manager-assignment` stays in `gyrinx/typed_manager.py`,
 `n26/core/models/AGENTS.md`, and `n26/library/models/AGENTS.md`.
 The original wording stays in `n26/AGENTS.md`.
@@ -1824,6 +1836,22 @@ scripts it deletes. Do not combine them.
     `scripts/rule_checks/examples/pages-admin-gate/` trees. Stated
     in `docs/security-baseline.md` and
     `docs/security/data-flows/account-session.md`.
+60. **TinyMCE upload requires login and POST.** Done.
+    `tinymce-upload-gate`
+    (`scripts/rule_checks/rules/tinymce_upload_gate.py`) reads the
+    `tinymce/upload/` route in `n23/core/urls/misc.py` and
+    `tinymce_upload`. The route must wire that view. The view must
+    carry `@login_required` and `@require_POST`. `@csrf_exempt` on
+    that view fails. CSRF stays on Django middleware.
+    `@csrf_protect` is the current decorator and is not required.
+    An aliased decorator import stays allowed. Pages editor uploads
+    use the editor gate and are not scanned. `--self-test` uses
+    `scripts/rule_checks/examples/tinymce-upload-gate/`. The same
+    `rule-checks` hook and ci-checks step run it. The hook's `files`
+    pattern already includes `n23/**/*.py`. Stated in
+    `docs/security/data-flows/media.md`,
+    `docs/security/threats/t-03-active-upload.md`, and
+    `docs/security-baseline.md`.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
