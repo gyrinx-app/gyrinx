@@ -368,6 +368,19 @@ allow_indirect_imports = true
 broken_contract_guidance = "Pass domain objects into the handler. Keep view helpers in the view."
 
 [[tool.importlinter.contracts]]
+name = "n23 models do not import n23 views"
+type = "forbidden"
+source_modules = ["n23.core.models", "n23.content.models"]
+forbidden_modules = ["n23.core.views", "n23.content.views"]
+# Views own HTTP. Models own data invariants and stay usable without a
+# request. A model that imports a view pulls page handling into the data
+# layer.
+# Indirect chains stay allowed: models already import tasks, and
+# n23.core.tasks refreshes public pages through view classes.
+allow_indirect_imports = true
+broken_contract_guidance = "Keep view helpers in the view. Pass model instances and domain values."
+
+[[tool.importlinter.contracts]]
 name = "n26 imports gyrinx only through seams"
 type = "forbidden"
 source_modules = ["n26"]

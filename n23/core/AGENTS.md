@@ -15,6 +15,12 @@ machines.
 - For state-bearing models (campaigns, battles), use [gyrinx/state_machine.py](../../gyrinx/state_machine.py)
   rather than rolling status fields by hand. It lives in the platform package, not in
   core — the task framework uses it too.
+- Models do not import views. Views own HTTP. Models own data
+  invariants and stay usable without a request. `lint-imports`
+  rejects a direct `n23.core.views` or `n23.content.views` import
+  under `n23.core.models` or `n23.content.models`. Indirect imports
+  through tasks stay allowed. A dynamic `import_module` call is
+  outside the check.
 
 ### Prefetch invariant
 
