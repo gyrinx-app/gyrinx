@@ -7,9 +7,10 @@ media object. A missing ``@require_POST`` lets a GET write. CSRF stays
 on Django middleware; ``no-csrf-exempt`` already rejects
 ``csrf_exempt`` on this view. ``@csrf_protect`` is the current
 decorator and is not required: middleware already covers a POST.
-An aliased decorator import stays allowed. Pages editor uploads use
-the editor gate and are outside this check. This module does not
-import Django.
+An aliased decorator import stays allowed. A package re-export of
+``tinymce_upload`` must import that name from ``views.upload``.
+Pages editor uploads use the editor gate and are outside this check.
+This module does not import Django.
 """
 
 import ast
@@ -83,6 +84,7 @@ def _view_attr(view: ast.AST) -> str | None:
 
 
 def _reexport_module(tree: ast.AST, name: str) -> Path | None:
+    """Return the upload module when ``name`` is imported from it unchanged."""
     for node in tree.body:
         if not isinstance(node, ast.ImportFrom) or node.module is None:
             continue
@@ -90,10 +92,12 @@ def _reexport_module(tree: ast.AST, name: str) -> Path | None:
             local = alias.asname or alias.name
             if local != name:
                 continue
-            if node.level and node.module == "upload":
+            from_upload = (node.level and node.module == "upload") or (
+                node.module.endswith(".upload") or node.module == "upload"
+            )
+            if from_upload and alias.name == VIEW_NAME:
                 return UPLOAD_VIEW
-            if node.module.endswith(".upload") or node.module == "upload":
-                return UPLOAD_VIEW
+            return None
     return None
 
 
@@ -158,13 +162,20 @@ def run(root: Path) -> list[Finding]:
 
     module = UPLOAD_VIEW
     init_path = root / VIEWS_INIT
-    if init_path.is_file():
+    if isinstance(view, ast.Attribute) and init_path.is_file():
         init_tree = _parse(init_path)
         if isinstance(init_tree, Finding):
             return [_finding(str(VIEWS_INIT), init_tree.line, init_tree.message)]
         reexported = _reexport_module(init_tree, VIEW_NAME)
-        if reexported is not None:
-            module = reexported
+        if reexported is None:
+            return [
+                _finding(
+                    str(VIEWS_INIT),
+                    None,
+                    f"{VIEW_NAME} must be imported from n23.core.views.upload",
+                )
+            ]
+        module = reexported
 
     loaded = _load_view(root, module)
     if isinstance(loaded, Finding):
