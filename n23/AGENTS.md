@@ -76,6 +76,11 @@ check.
   `n23.core.views` import under `n23.core.handlers`. Indirect imports
   through models or tasks stay allowed. A dynamic `import_module`
   call is outside the check.
+  Models do not import views. `lint-imports` rejects a direct
+  `n23.core.views` or `n23.content.views` import under
+  `n23.core.models` or `n23.content.models`. Indirect imports
+  through tasks stay allowed. A dynamic `import_module` call is
+  outside the check.
   The same rules are stated in [`core/AGENTS.md`](core/AGENTS.md).
 - The fighter list is performance-sensitive. When `ListFighter` fetches a new
   relation, follow the prefetch rule in [`core/AGENTS.md`](core/AGENTS.md).
