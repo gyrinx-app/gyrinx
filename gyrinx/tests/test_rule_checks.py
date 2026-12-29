@@ -109,6 +109,8 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "no-archived-default-manager ok: passed" in self_test.stdout
     assert "debug-views-404 fail: passed" in self_test.stdout
     assert "debug-views-404 ok: passed" in self_test.stdout
+    assert "pages-admin-gate fail: passed" in self_test.stdout
+    assert "pages-admin-gate ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
     assert "cotton: ok" in repo.stdout
     assert "alpine: ok" in repo.stdout
@@ -140,6 +142,7 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "n26-staff-views: ok" in repo.stdout
     assert "no-archived-default-manager: ok" in repo.stdout
     assert "debug-views-404: ok" in repo.stdout
+    assert "pages-admin-gate: ok" in repo.stdout
 
 
 def test_hash_comment_flags_cotton_directories_djlint_skips(

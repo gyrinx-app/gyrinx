@@ -34,6 +34,7 @@
     python scripts/rule_checks.py n26-staff-views
     python scripts/rule_checks.py no-archived-default-manager
     python scripts/rule_checks.py debug-views-404
+    python scripts/rule_checks.py pages-admin-gate
     python scripts/rule_checks.py --self-test
     python scripts/rule_checks.py raw-markup --update
     python scripts/rule_checks.py alpine --update

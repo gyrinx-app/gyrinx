@@ -23,8 +23,12 @@ modifiers.
 Authoring pages require staff. `python scripts/rule_checks.py n26-staff-views`
 requires `@staff_member_required` on each URL-wired authoring view.
 `recipes` is the named exception: it permanently redirects to the
-staff-gated cookbook page. The same rule is stated in
-[`../AGENTS.md`](../AGENTS.md).
+staff-gated cookbook page. The Pages editor at `authoring/pages/` uses
+`admin_gated_patterns`, so current-session MFA applies.
+`python scripts/rule_checks.py pages-admin-gate` requires that wrap on
+each editor and draft-API route. An `include()` of the already-gated
+draft API stays outside the wrap. The staff-decorator rule is also
+stated in [`../AGENTS.md`](../AGENTS.md).
 
 ## Import boundaries
 
