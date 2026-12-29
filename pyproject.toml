@@ -355,6 +355,19 @@ forbidden_modules = ["gyrinx.maintenance.admin"]
 broken_contract_guidance = "Import gyrinx.maintenance.registry and gyrinx.maintenance.views."
 
 [[tool.importlinter.contracts]]
+name = "n23 handlers do not import n23 views"
+type = "forbidden"
+source_modules = ["n23.core.handlers"]
+forbidden_modules = ["n23.core.views"]
+# Views own HTTP and call handlers with domain objects. A handler that
+# imports a view pulls request handling back into business logic.
+# Handlers stay callable from a view, a task, or a management command.
+# Indirect chains stay allowed: handlers already import models and tasks,
+# and n23.core.tasks refreshes public pages through view classes.
+allow_indirect_imports = true
+broken_contract_guidance = "Pass domain objects into the handler. Keep view helpers in the view."
+
+[[tool.importlinter.contracts]]
 name = "n26 imports gyrinx only through seams"
 type = "forbidden"
 source_modules = ["n26"]

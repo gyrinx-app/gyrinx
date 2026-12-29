@@ -72,6 +72,10 @@ check.
   module-level `handle_*` function under `n23/core/handlers` that
   takes a positional argument or `*args`, or that lacks that
   decorator. Helper functions in that package stay outside the check.
+  Handlers do not import views. `lint-imports` rejects a direct
+  `n23.core.views` import under `n23.core.handlers`. Indirect imports
+  through models or tasks stay allowed. A dynamic `import_module`
+  call is outside the check.
   The same rules are stated in [`core/AGENTS.md`](core/AGENTS.md).
 - The fighter list is performance-sensitive. When `ListFighter` fetches a new
   relation, follow the prefetch rule in [`core/AGENTS.md`](core/AGENTS.md).

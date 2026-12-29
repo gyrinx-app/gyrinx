@@ -32,6 +32,11 @@ These are the canonical conventions for the Gyrinx project. All new code should 
   `messages` and a `django.contrib.messages` import under
   `n23/core/handlers`. `public_message` is a different name. Flash
   messages stored on another name are outside the check.
+- Handlers do not import views. Views own HTTP and call handlers with
+  domain objects. `lint-imports` rejects a direct `n23.core.views`
+  import under `n23.core.handlers`. Indirect imports through models
+  or tasks stay allowed. A dynamic `import_module` call is outside
+  the check.
 
 ## Model Conventions
 

@@ -56,6 +56,11 @@ into N+1 territory silently in dev and shows up only under load.
   takes a positional argument or `*args`, or that lacks that
   decorator. Helper functions in that package stay outside the check.
   `@traced` records a span and stays guidance.
+- Handlers do not import views. Views own HTTP and call handlers with
+  domain objects. `lint-imports` rejects a direct `n23.core.views`
+  import under `n23.core.handlers`. Indirect imports through models
+  or tasks stay allowed. A dynamic `import_module` call is outside
+  the check.
 - The owner-or-arbitrator permission pattern (`Q(owner=user) | Q(campaign__owner=user)`) has
   a helper: `get_list_and_fighter()` in [views/fighter/permissions.py](views/fighter/permissions.py).
   Prefer it for new code. Older modules (`state.py`, `xp.py`) still inline the `Q()` and may
