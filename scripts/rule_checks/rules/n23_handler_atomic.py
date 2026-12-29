@@ -11,8 +11,9 @@ This check reads module-level ``handle_*`` functions under
 the check. ``@traced`` stays guidance: it records a span and does not
 keep the write atomic. An aliased ``atomic`` import stays allowed.
 ``transaction.atomic`` used only as a context manager inside the
-function is outside the check. Test modules are ignored. This module
-does not import Django.
+function is outside the check. A ``*args`` parameter still accepts
+positional call-site arguments, so it fails the keyword-only check.
+Test modules are ignored. This module does not import Django.
 """
 
 import ast
@@ -84,7 +85,7 @@ def _has_atomic(node: ast.FunctionDef | ast.AsyncFunctionDef, names: set[str]) -
 
 
 def _has_positional(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
-    return bool(node.args.posonlyargs or node.args.args)
+    return bool(node.args.posonlyargs or node.args.args or node.args.vararg)
 
 
 def _scan_function(

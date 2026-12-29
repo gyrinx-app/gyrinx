@@ -70,9 +70,9 @@ check.
   run under `@transaction.atomic`.
   `python scripts/rule_checks.py n23-handler-atomic` rejects a
   module-level `handle_*` function under `n23/core/handlers` that
-  takes a positional argument or lacks that decorator. Helper
-  functions in that package stay outside the check. The same rules
-  are stated in [`core/AGENTS.md`](core/AGENTS.md).
+  takes a positional argument or `*args`, or that lacks that
+  decorator. Helper functions in that package stay outside the check.
+  The same rules are stated in [`core/AGENTS.md`](core/AGENTS.md).
 - The fighter list is performance-sensitive. When `ListFighter` fetches a new
   relation, follow the prefetch rule in [`core/AGENTS.md`](core/AGENTS.md).
 - Use the existing fixtures in the root `conftest.py`; N23 tests are module-level

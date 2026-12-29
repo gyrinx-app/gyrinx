@@ -14,3 +14,8 @@ def handle_fighter_deletion(*, user, lst, fighter):
 @transaction.atomic
 def handle_fighter_kill(user, *, lst, fighter):
     return user, lst, fighter
+
+
+@transaction.atomic
+def handle_fighter_resurrect(*args, **kwargs):
+    return args, kwargs

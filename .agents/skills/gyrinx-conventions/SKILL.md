@@ -60,8 +60,8 @@ These are the canonical conventions for the Gyrinx project. All new code should 
 - Keyword-only arguments (`*` in signature) to force clarity at call sites.
   `python scripts/rule_checks.py n23-handler-atomic` rejects a module-level
   `handle_*` function under `n23/core/handlers` that still takes a
-  positional argument. Helper functions in that package stay outside
-  the check.
+  positional argument or `*args`. Helper functions in that package stay
+  outside the check.
 - Decorator stack: `@traced("operation_name")` then `@transaction.atomic`.
   The same check requires `@transaction.atomic` on those `handle_*`
   functions. An aliased `atomic` import stays allowed. `@traced` records
