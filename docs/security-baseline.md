@@ -84,7 +84,8 @@ through allauth in every environment.
 
 Staff who do not meet the requirement are redirected into allauth to set up TOTP or
 to enter a code — they are never locked out. The requirement covers `/admin/doc/` as
-well as the admin proper.
+well as the admin proper. `python scripts/rule_checks.py pages-admin-gate` requires
+`admin_gated_patterns` on that mount, because admindocs checks only staff membership.
 
 Two consequences worth knowing:
 

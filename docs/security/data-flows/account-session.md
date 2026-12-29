@@ -38,7 +38,7 @@ sequenceDiagram
 | --- | --- | --- | --- |
 | TB-01 | Browser → app | Credentials, cookies, CSRF tokens, return URL | Session/auth/CSRF middleware; production secure session and CSRF cookies. Allauth handles login and mandatory email verification. Anonymous POST /accounts/check-username/ is the homepage sign-up preflight. It requires CSRF and reCAPTCHA v3, and applies a per-network burst limit stored in UsernameCheckBudget (accounts migration 0007). Sign-up checks the username again. |
 | TB-02 | App → database | Account, email verification, session and MFA state | Django authentication backends and allauth models. |
-| TB-06 | Staff session → admin | Privileged admin reads and writes | Admin login redirects to allauth; admin and admindocs require staff plus current-session MFA when ADMIN_REQUIRE_MFA is enabled (default in production). |
+| TB-06 | Staff session → admin | Privileged admin reads and writes | Admin login redirects to allauth; admin and admindocs require staff plus current-session MFA when ADMIN_REQUIRE_MFA is enabled (default in production). `python scripts/rule_checks.py pages-admin-gate` requires `admin_gated_patterns` on the `/admin/doc/` mount. |
 | TB-07 | App → SMTP | Verification and reset messages | Production SMTP settings are environment supplied; provider controls delivery. |
 
 ## Failure points
