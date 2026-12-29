@@ -57,8 +57,16 @@ These are the canonical conventions for the Gyrinx project. All new code should 
 
 ## Handler Conventions
 
-- Keyword-only arguments (`*` in signature) to force clarity at call sites
-- Decorator stack: `@traced("operation_name")` then `@transaction.atomic`
+- Keyword-only arguments (`*` in signature) to force clarity at call sites.
+  `python scripts/rule_checks.py n23-handler-atomic` rejects a module-level
+  `handle_*` function under `n23/core/handlers` that still takes a
+  positional argument or `*args`. Helper functions in that package stay
+  outside the check.
+- Decorator stack: `@traced("operation_name")` then `@transaction.atomic`.
+  The same check requires `@transaction.atomic` on those `handle_*`
+  functions. An aliased `atomic` import stays allowed. `@traced` records
+  a span and stays guidance. `transaction.atomic` used only as a context
+  manager inside the function is outside the check.
 - Return dedicated `@dataclass` result objects (never bool/dict): contains modified objects, costs, description string, created actions
 - Raise `ValidationError` for business logic failures (views catch and convert to messages).
   `npm run lint:ast` (`no-handler-messages`) rejects the identifier

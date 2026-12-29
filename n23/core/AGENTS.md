@@ -49,6 +49,13 @@ into N+1 territory silently in dev and shows up only under load.
   `messages` and a `django.contrib.messages` import under
   `n23/core/handlers`. `public_message` is a different name. Flash
   messages stored on another name are outside the check.
+- Write handlers take keyword-only arguments and run under
+  `@transaction.atomic`.
+  `python scripts/rule_checks.py n23-handler-atomic` rejects a
+  module-level `handle_*` function under `n23/core/handlers` that
+  takes a positional argument or `*args`, or that lacks that
+  decorator. Helper functions in that package stay outside the check.
+  `@traced` records a span and stays guidance.
 - The owner-or-arbitrator permission pattern (`Q(owner=user) | Q(campaign__owner=user)`) has
   a helper: `get_list_and_fighter()` in [views/fighter/permissions.py](views/fighter/permissions.py).
   Prefer it for new code. Older modules (`state.py`, `xp.py`) still inline the `Q()` and may
