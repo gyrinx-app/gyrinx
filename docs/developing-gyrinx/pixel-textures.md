@@ -28,16 +28,17 @@ Presets live in the browser and in links, not in the database. To use one in the
 app, choose **Copy recipe** and add it to the code. In code, a recipe holds both
 the texture and its edges, so join the two copied recipes.
 
-Fighter cards and the site footer use the recipes in
-`n26/frontend/pixel-texture/FighterTexture.tsx`. The fighter ID seeds the
-pattern. Hire previews use the profile name or, when empty, the preview name.
+Fighter cards, gang tactics cards and the site footer use the recipes in
+`n26/frontend/pixel-texture/FighterTexture.tsx`. The fighter or tactic ID
+seeds the pattern. Hire previews use the profile name or, when empty, the preview name.
 The app uses Louis 2 without chips or grain. The card body and footer use
 strength 0.7 and contrast 0.6. The action menu keeps the heavier finish.
 The tab strip is plain.
 The footer has a fixed seed. Cotton mounts the `surface-texture` island behind
 its content. React cards draw the same layers directly. Both omit textures in
 print. The gallery compares plain and textured fighter cards at
-`/n26/design/c/model-card/#demo-textures` and footers at
+`/n26/design/c/model-card/#demo-textures`, gang tactics cards at
+`/n26/design/react/tactic-card/` and footers at
 `/n26/design/c/site-footer/#demo-textures`.
 
 ## Add a texture to an element

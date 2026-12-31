@@ -1,11 +1,10 @@
 import { useState, type CSSProperties } from "react";
-import { Checkbox, Field, NativeSelect, Stack } from "../../ui";
+import { Checkbox, Field, NativeSelect, Stack, Text } from "../../ui";
 import { TacticCard, type Card } from "./TacticCard";
 
 export function CardDemo({ colours }: { colours: string[] }) {
     const [colour, setColour] = useState("purple");
     const [long, setLong] = useState(false);
-    const [selected, setSelected] = useState(false);
     const card: Card = {
         pk: "gallery",
         name: long
@@ -46,19 +45,32 @@ export function CardDemo({ colours }: { colours: string[] }) {
                 Long name example
             </label>
             <div
+                className="grid gap-5 sm:grid-cols-2"
                 style={
                     {
                         "--tactic-theme": `var(--color-${colour}-500)`,
                     } as CSSProperties
                 }
             >
-                <TacticCard
-                    card={card}
-                    selected={selected}
-                    printView={false}
-                    onToggle={() => setSelected(!selected)}
-                />
+                <Sample card={{ ...card, pk: "gallery-plain" }} plain />
+                <Sample card={card} />
             </div>
+        </Stack>
+    );
+}
+
+function Sample({ card, plain = false }: { card: Card; plain?: boolean }) {
+    const [selected, setSelected] = useState(false);
+    return (
+        <Stack spacing="compact">
+            <Text variant="small-emphasis">{plain ? "Plain" : "Textured"}</Text>
+            <TacticCard
+                card={card}
+                plain={plain}
+                selected={selected}
+                printView={false}
+                onToggle={() => setSelected(!selected)}
+            />
         </Stack>
     );
 }

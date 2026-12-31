@@ -26,7 +26,10 @@ beforeEach(() =>
         },
     ),
 );
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
 test("body text grows up to its maximum while reserving 20 percent", () => {
     expect(fitRules(200, 14, (size) => size * 10)).toBe(14);
     expect(fitRules(100, 14, (size) => size * 10)).toBeCloseTo(8, 1);
@@ -62,6 +65,7 @@ test("print cards have no selection interaction", () => {
     );
     fireEvent.click(container.querySelector("article")!);
     expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(container.querySelector(".n26-texture")).toBeNull();
     expect(toggle).not.toHaveBeenCalled();
 });
 
@@ -84,3 +88,35 @@ test.each([false, true])(
         );
     },
 );
+
+test("screen textures follow the tactic through selection and leave the rules alone", () => {
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(245);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(115);
+    const view = (pk: string, selected: boolean, plain = false) => (
+        <TacticCard
+            card={{ ...card, pk }}
+            selected={selected}
+            plain={plain}
+            printView={false}
+            onToggle={() => {}}
+        />
+    );
+    const { container, rerender } = render(view("one", false));
+    const layers = () =>
+        Array.from(
+            container.querySelectorAll(".n26-texture svg"),
+            (svg) => svg.outerHTML,
+        );
+    const original = layers();
+    expect(original).toHaveLength(2);
+    expect(container.querySelector("header > .n26-texture")).not.toBeNull();
+    expect(
+        container.querySelector(".n26-tactic-content .n26-texture"),
+    ).toBeNull();
+    rerender(view("one", true));
+    expect(layers()).toEqual(original);
+    rerender(view("two", true));
+    expect(layers()).not.toEqual(original);
+    rerender(view("two", false, true));
+    expect(layers()).toEqual([]);
+});

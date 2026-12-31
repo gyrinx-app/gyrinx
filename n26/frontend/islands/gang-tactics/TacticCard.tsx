@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { fighterRecipes, PixelTexture } from "../../pixel-texture";
 import { Icon, RichText, SectionHeading, type RichTextNode } from "../../ui";
 import { useFittedRules } from "./useFittedRules";
 
@@ -26,15 +27,18 @@ export function TacticCard({
     card,
     selected,
     printView,
+    plain = false,
     onToggle,
 }: {
     card: Card;
     selected: boolean;
     printView: boolean;
+    plain?: boolean;
     onToggle: () => void;
 }) {
     const content = useRef<HTMLDivElement>(null);
     useFittedRules(content, card.notes, printView);
+    const textured = !printView && !plain;
     return (
         <article
             className="n26-tactic-card"
@@ -56,7 +60,16 @@ export function TacticCard({
                       }
             }
         >
+            {textured && (
+                <PixelTexture seed={card.pk} recipe={fighterRecipes.body} />
+            )}
             <header className="n26-tactic-nameplate">
+                {textured && (
+                    <PixelTexture
+                        seed={card.pk + " header"}
+                        recipe={fighterRecipes.header}
+                    />
+                )}
                 <SectionHeading
                     level={3}
                     variant="card"

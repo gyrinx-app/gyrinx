@@ -97,6 +97,7 @@
 :is(
         .dark,
         .n26-model-header,
+        .n26-tactic-nameplate,
         [data-texture-surface="header"]
             :is(.n26-texture-thumb, .n26-texture-swatch)
     )
@@ -198,6 +199,7 @@
 
 @media print {
     .n26-model-card .n26-texture,
+    .n26-tactic-card .n26-texture,
     .n26-site-footer .n26-texture {
         display: none;
     }

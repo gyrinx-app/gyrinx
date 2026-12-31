@@ -49,7 +49,7 @@ PAGES = {
     "tactic_card_preview": GalleryPage(
         "Gang Tactics card",
         "Gang Tactics card",
-        "Preview gang colours and long names on a sample card.",
+        "Compare plain and textured cards. Change the gang colour or try a long name.",
     ),
     "reorder": GalleryPage(
         "Reordering",
