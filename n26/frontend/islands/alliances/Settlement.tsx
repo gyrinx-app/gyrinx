@@ -1,9 +1,5 @@
 import { useState } from "react";
-import {
-    decisionResult,
-    decisionUrls,
-    reloadAfterSignOut,
-} from "../../alliances/responses";
+import { decisionResult, decisionRequest } from "../../alliances/responses";
 import {
     Alert,
     Breadcrumbs,
@@ -46,7 +42,7 @@ export function Settlement(props: SettlementProps) {
             decision: "",
         },
         errors: {},
-        ...decisionUrls(props.href),
+        ...decisionRequest(props.href),
         csrfToken: props.csrfToken,
         recoveryKey: props.recoveryKey,
         onNavigate: props.onNavigate,
@@ -103,7 +99,7 @@ export function Settlement(props: SettlementProps) {
                     cancelUrl={form.frozen ? "" : props.gangHref}
                     cancelLabel="Decide later"
                     workflow={form}
-                    onRecover={reloadAfterSignOut(form)}
+                    onRecover={form.reloadSession}
                     submitLabel={
                         form.conflicted
                             ? "Review changes"

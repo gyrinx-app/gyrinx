@@ -52,8 +52,8 @@ export function useWorkflowForm<
     commandHref: string;
     retryHref?: string;
     csrfToken: string;
-    /** Read a fresh token only after checking the owner and target again. */
-    refreshSession?: () => Promise<string>;
+    /** Recheck the owner and target on reload or before returning a fresh token. */
+    refreshSession?: "reload" | (() => Promise<string>);
     recoveryKey: string;
     uncertainNotice?: string;
     optionalRecoveryFields?: ReadonlyArray<keyof V>;
@@ -189,7 +189,7 @@ export function useWorkflowForm<
             }
             const body = new URLSearchParams(submitted.current!);
             let token = options.csrfToken;
-            if (needsSession && options.refreshSession) {
+            if (needsSession && typeof options.refreshSession === "function") {
                 try {
                     token = await options.refreshSession();
                     if (!mounted.current) return;
@@ -267,7 +267,10 @@ export function useWorkflowForm<
                           "The save could not be confirmed. Retry this save before making another change.",
                           "unknown",
                       );
-            setNeedsSession(problem.status === 401 || problem.status === 403);
+            if (options.refreshSession)
+                setNeedsSession(
+                    problem.status === 401 || problem.status === 403,
+                );
             setNotice(
                 problem.outcome === "unknown"
                     ? (options.uncertainNotice ?? problem.message)
@@ -381,6 +384,10 @@ export function useWorkflowForm<
         pending,
         uncertain,
         needsSession,
+        reloadSession:
+            needsSession && options.refreshSession === "reload"
+                ? () => recoverAt(location.pathname + location.search)
+                : undefined,
         notice,
         save,
         submit,

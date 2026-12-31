@@ -1,19 +1,12 @@
 import { fieldErrors } from "../http/command";
-import type { useWorkflowForm, WorkflowResult } from "../ui";
+import type { WorkflowResult } from "../ui";
 
-export function decisionUrls(commandHref: string) {
-    return { commandHref, retryHref: commandHref + "?recover=1" };
-}
-
-export function reloadAfterSignOut(
-    form: Pick<
-        ReturnType<typeof useWorkflowForm>,
-        "needsSession" | "recoverAt"
-    >,
-) {
-    return form.needsSession
-        ? () => form.recoverAt(location.pathname + location.search)
-        : undefined;
+export function decisionRequest(commandHref: string) {
+    return {
+        commandHref,
+        retryHref: commandHref + "?recover=1",
+        refreshSession: "reload" as const,
+    };
 }
 
 /** Only a receipt for this exact submission can release an interrupted save. */

@@ -1,10 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { DiceFields } from "../../action-workflow/DiceEntry";
-import {
-    decisionResult,
-    decisionUrls,
-    reloadAfterSignOut,
-} from "../../alliances/responses";
+import { decisionResult, decisionRequest } from "../../alliances/responses";
 import { fieldErrors, postForm } from "../../http/command";
 import {
     Alert,
@@ -176,7 +172,7 @@ export function Injury(props: InjuryProps) {
         },
         errors: {},
         csrfToken: props.csrfToken,
-        ...decisionUrls(href),
+        ...decisionRequest(href),
         recoveryKey: props.recoveryKey,
         onNavigate: navigate,
         interpret(status, data): WorkflowResult | null {
@@ -308,7 +304,7 @@ export function Injury(props: InjuryProps) {
                     cancelLabel={correction ? "Cancel correction" : "Back"}
                     onCancel={frozen ? undefined : back}
                     workflow={form}
-                    onRecover={reloadAfterSignOut(form)}
+                    onRecover={form.reloadSession}
                     submitLabel={
                         form.conflicted
                             ? "Review changes"

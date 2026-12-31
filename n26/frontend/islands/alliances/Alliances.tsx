@@ -17,7 +17,6 @@ import {
     WorkflowPage,
 } from "../../ui";
 import { CommandActions } from "../../ui/CommandFormPage";
-import { reloadAfterSignOut } from "../../alliances/responses";
 import { FighterOptions, Profiles, Questions } from "./Choices";
 import {
     BreakAlliance,
@@ -87,7 +86,7 @@ function Recovery({ command, props }: { command: Command; props: Props }) {
                 <CommandActions
                     cancelUrl=""
                     workflow={form}
-                    onRecover={reloadAfterSignOut(form)}
+                    onRecover={form.reloadSession}
                     submitLabel={
                         form.conflicted ? "Review changes" : "Retry save"
                     }
@@ -422,10 +421,8 @@ function Flow({
                     {props.notice}
                 </Alert>
             )}
-            {form.needsSession && (
-                <ButtonLink href={location.pathname + location.search}>
-                    Reload form
-                </ButtonLink>
+            {form.reloadSession && (
+                <Button onClick={form.reloadSession}>Reload form</Button>
             )}
             {step !== "offer" && !affordable && (
                 <Alert tone="warning" dismissible={false}>
