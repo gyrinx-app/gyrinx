@@ -149,14 +149,20 @@ beforeEach(() => {
     reads.mockClear();
     navigate.mockClear();
     bodies.length = 0;
-    vi.stubGlobal("fetch", async (address: string, options: RequestInit) => {
-        if (options.method === "POST") {
-            expect(address).toBe(props.commandHref);
-            bodies.push(new URLSearchParams(String(options.body)));
-            return post();
-        }
-        return reads(new URL(address, location.href));
-    });
+    vi.stubGlobal(
+        "fetch",
+        vi.fn(async (address: string, options: RequestInit) => {
+            if (options.method === "POST") {
+                expect([
+                    props.commandHref,
+                    props.commandHref + "?recover=1",
+                ]).toContain(address);
+                bodies.push(new URLSearchParams(String(options.body)));
+                return post();
+            }
+            return reads(new URL(address, location.href));
+        }),
+    );
 });
 afterEach(() => {
     cleanup();
@@ -388,6 +394,56 @@ test("an expired preview links back to this step after signing in", async () => 
         location.pathname + location.search,
     );
     expect(screen.queryByText("Reset choices")).toBeNull();
+});
+
+test("a retry after sign-out can reload the saved submission", async () => {
+    post.mockRejectedValueOnce(new Error("lost")).mockResolvedValueOnce(
+        json({}, 401),
+    );
+    render(<Alliances {...props} onNavigate={navigate} />);
+    await review();
+    await click("Pay 250¢ and form alliance");
+    await click("Retry save");
+    await click("Reload form");
+    expect(navigate).toHaveBeenCalledWith(location.pathname + location.search);
+    expect(sessionStorage.getItem(props.recoveryKey)).toContain("original-key");
+});
+
+test("only a final refusal for the lost payment lets the player review changes", async () => {
+    const refusal = {
+        errors: { __all__: ["The terms have changed."] },
+        terminal: true,
+    };
+    post.mockRejectedValueOnce(new Error("lost response"))
+        .mockResolvedValueOnce(json({ ...refusal, requestKey: "another" }, 409))
+        .mockResolvedValueOnce(
+            json(
+                { ...refusal, terminal: false, requestKey: props.requestKey },
+                409,
+            ),
+        )
+        .mockResolvedValueOnce(
+            json({ ...refusal, requestKey: props.requestKey }, 409),
+        );
+    const first = render(<Alliances {...props} onNavigate={navigate} />);
+    await review();
+    await click("Pay 250¢ and form alliance");
+    first.unmount();
+    render(<Alliances {...props} requestKey="new-key" onNavigate={navigate} />);
+    for (let attempt = 0; attempt < 3; attempt++) {
+        await click("Retry save");
+        expect(bodies.at(-1)?.toString()).toBe(bodies[0].toString());
+        expect(sessionStorage.getItem(props.recoveryKey)).toContain(
+            "original-key",
+        );
+    }
+    expect(vi.mocked(fetch).mock.calls.at(-1)?.[0]).toBe(
+        props.commandHref + "?recover=1",
+    );
+    await click("Review changes");
+    expect(bodies).toHaveLength(4);
+    expect(navigate).toHaveBeenCalledWith(props.href);
+    expect(sessionStorage.getItem(props.recoveryKey)).toBeNull();
 });
 
 test("blocks both routes on a shortfall and cancels without saving", async () => {

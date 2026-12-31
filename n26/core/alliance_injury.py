@@ -3,7 +3,6 @@
 from uuid import UUID
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
 from django.db.models import F, Q
 
 from n26 import flags
@@ -18,7 +17,7 @@ from n26.core.models.alliance import (
     AlliancePermission,
 )
 from n26.core.models.post_battle import PostBattleRevision
-from n26.core.operations import HireRole, Refusal, operation, subtree
+from n26.core.operations import HireRole, Refusal, subtree
 from n26.core.status import INACTIVE, Status
 from n26.creation_counts import record_fighter
 from n26.library.models import DefaultAssignmentSet, Dice
@@ -359,9 +358,17 @@ def preview(gang, actor, member_id, *, correction=None):
     return _review(gang, actor, member_id, correction)[0]
 
 
-@transaction.atomic
 def apply(
-    gang, actor, member_id, *, request_key, revision, face, decision, correction=None
+    gang,
+    actor,
+    member_id,
+    *,
+    request_key,
+    revision,
+    face,
+    decision,
+    correction=None,
+    recover=False,
 ):
     if type(face) is not int or not 1 <= face <= 6:
         raise Refusal("Enter a D6 result from 1 to 6.")
@@ -373,15 +380,8 @@ def apply(
         "decision": decision,
         "correction": str(correction or ""),
     }
-    membership = alliances._membership(gang)
-    if membership:
-        Campaign.objects.select_for_update(no_key=True).get(pk=membership.campaign_id)
-    with operation(gang, actor=actor) as op:
-        gang.refresh_from_db()
-        if gang.owner_id != actor.pk or not actor.is_authenticated or gang.archived:
-            raise Refusal("Only the gang owner can record this injury.")
-        if past := alliances._replay(gang, actor, request_key, payload):
-            return past
+
+    def write(op, membership):
         facts, agreement, fighter, choice, table, undo = _review(
             gang, actor, member_id, correction
         )
@@ -435,6 +435,8 @@ def apply(
         }
         command.save(update_fields=["result", "modified"])
         return command
+
+    return alliances.decide(gang, actor, request_key, payload, write, recover=recover)
 
 
 def plan_injuries(report, payload, plan, previous, facts, miniatures):

@@ -1,13 +1,11 @@
 """One new alliance in the same campaign, at the arbitrator's discretion."""
 
-from django.db import transaction
-
 from n26 import flags
 from n26.core import alliances
 from n26.core.alliance_settlement import pending
 from n26.core.models import Campaign, LedgerEvent
 from n26.core.models.alliance import AllianceCommand, AlliancePermission
-from n26.core.operations import Refusal, operation
+from n26.core.operations import Refusal
 
 
 def may_grant(membership, actor):
@@ -59,24 +57,10 @@ def preview(gang, actor):
     }
 
 
-@transaction.atomic
-def grant(gang, actor, *, request_key, revision):
-    membership = alliances._membership(gang)
-    if not may_grant(membership, actor):
-        raise Refusal("Only the current campaign arbitrator can allow a new alliance.")
-    Campaign.objects.select_for_update(no_key=True).get(pk=membership.campaign_id)
-    with operation(gang, actor=actor) as op:
-        gang.refresh_from_db()
-        current = alliances._membership(gang)
-        if gang.archived or current != membership or not may_grant(current, actor):
-            raise alliances.StaleAlliance("Check the gang’s current campaign first.")
-        payload = {
-            "intent": "grant",
-            "campaign": str(current.campaign_id),
-            "revision": revision,
-        }
-        if receipt := alliances._replay(gang, actor, request_key, payload):
-            return receipt
+def grant(gang, actor, *, request_key, revision, recover=False):
+    payload = {"intent": "grant", "revision": revision}
+
+    def write(op, current):
         previous = alliances._barrier(current)
         if (
             not previous
@@ -105,3 +89,7 @@ def grant(gang, actor, *, request_key, revision):
             request_key=request_key,
             payload=payload,
         )
+
+    return alliances.decide(
+        gang, actor, request_key, payload, write, recover=recover, permission=True
+    )

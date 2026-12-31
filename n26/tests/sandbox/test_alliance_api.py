@@ -1,6 +1,7 @@
 """Go from the gang sheet to a paid alliance and back through the HTTP adapters."""
 
 import json
+from uuid import uuid4
 
 import pytest
 from django.contrib.auth.models import User
@@ -110,6 +111,12 @@ def test_forming_and_adding_a_delegation(client, watch, endpoint_result, now):
     events = LedgerEvent.objects.filter(gang=watch.gang)
     count = events.count()
     assert endpoint_result(client.post(page["commandHref"], data)) == saved
+    if now:
+        changed = [watch.members[0] | {"ordinal": True}, watch.members[1]]
+        retry = client.post(
+            page["commandHref"] + "?recover=1", data | {"members": json.dumps(changed)}
+        )
+        assert retry.status_code == 422 and "terminal" not in retry.json()
     assert events.count() == count
     page = _page(client, watch)
     assert page["mode"] == "active"
@@ -178,6 +185,72 @@ def test_forming_and_adding_a_delegation(client, watch, endpoint_result, now):
     assert page["credits"] == page["rating"] == 0
     watch.gang.refresh_from_db()
     assert_reconciled(watch.gang)
+
+
+def test_replaying_a_payment_keeps_an_open_delegation_review_valid(client, watch):
+    page = _page(client, watch)
+    inputs = _choices(page, watch.choices, [])
+    payment = {
+        **inputs,
+        "intent": "form",
+        "request_key": page["requestKey"],
+        "revision": _preview(client, page, inputs)["formationRevision"],
+    }
+    href = page["commandHref"]
+    saved = client.post(href, payment)
+    assert saved.status_code == 200
+    page = _page(client, watch)
+    inputs = _choices(page, {}, watch.members)
+    review = _preview(client, page, inputs)
+    gang = watch.gang
+    gang.refresh_from_db()
+    before = gang.modified, gang.stash.modified
+    assert client.post(href + "?recover=1", payment).json() == saved.json()
+    gang.refresh_from_db()
+    assert (gang.modified, gang.stash.modified) == before
+    assert _preview(client, page, inputs)["revision"] == review["revision"]
+    assert_reconciled(gang)
+
+
+def test_recovered_refusal_stops_a_late_payment_even_if_the_balance_returns(
+    client, watch
+):
+    gang = watch.gang
+    page = _page(client, watch)
+    href = page["commandHref"]
+    inputs = _choices(page, watch.choices, [])
+    payment = {
+        **inputs,
+        "intent": "form",
+        "request_key": page["requestKey"],
+        "revision": _preview(client, page, inputs)["formationRevision"],
+    }
+    with operation(gang, actor=gang.owner) as op:
+        op.receive_credits(100, "Income in another tab")
+    stale = client.post(href, payment)
+    assert stale.status_code == 409
+    gang.refresh_from_db()
+    before = gang.modified, gang.stash.modified
+    retry = client.post(href + "?recover=1", payment)
+    assert retry.status_code == 409
+    assert retry.json() == {
+        "errors": stale.json()["errors"],
+        "terminal": True,
+        "requestKey": payment["request_key"],
+    }
+    gang.refresh_from_db()
+    assert (gang.modified, gang.stash.modified) == before
+    with operation(gang, actor=gang.owner) as op:
+        op.receive_credits(-100, "Correction")
+    assert _preview(client, page, inputs)["formationRevision"] == payment["revision"]
+    late = client.post(href, payment)
+    assert late.status_code == 409 and late.json() == retry.json()
+    reused = client.post(href + "?recover=1", payment | {"revision": "different"})
+    assert reused.status_code == 422 and "terminal" not in reused.json()
+    gang.refresh_from_db()
+    assert gang.credits == page["credits"]
+    assert not AllianceCommand.objects.filter(gang=gang).exists()
+    assert_reconciled(gang)
 
 
 def test_legacy_picks_without_an_agreement_remain_on_the_gang_sheet(watch):
@@ -366,10 +439,16 @@ def test_recording_and_correcting_an_injury(client, watch, endpoint_result):
         "decision": "",
     }
     assert client.post(href, data).status_code == 422
+    incomplete = data | {"request_key": str(uuid4())}
+    confirmed = client.post(href + "?recover=1", incomplete)
+    assert confirmed.status_code == 409 and confirmed.json()["terminal"]
+    assert confirmed.json()["requestKey"] == incomplete["request_key"]
     data["decision"] = "accept"
     saved = endpoint_result(client.post(href, data))
     assert saved["requestKey"] == data["request_key"]
     assert endpoint_result(client.post(href, data)) == saved
+    mismatched = client.post(href + "?recover=1", data | {"decision": "decline"})
+    assert mismatched.status_code == 422 and "terminal" not in mismatched.json()
     member.refresh_from_db()
     assert member.status == Status.LEFT
     assert fighters.count() == 3

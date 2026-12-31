@@ -50,6 +50,7 @@ export function useWorkflowForm<
     errors: FormErrors;
     initialConflict?: boolean;
     commandHref: string;
+    retryHref?: string;
     csrfToken: string;
     /** Read a fresh token only after checking the owner and target again. */
     refreshSession?: () => Promise<string>;
@@ -202,7 +203,9 @@ export function useWorkflowForm<
             }
             body.set("csrfmiddlewaretoken", token);
             const { status, data } = await postForm(
-                options.commandHref,
+                uncertain && options.retryHref
+                    ? options.retryHref
+                    : options.commandHref,
                 body,
                 token,
             );
@@ -264,10 +267,7 @@ export function useWorkflowForm<
                           "The save could not be confirmed. Retry this save before making another change.",
                           "unknown",
                       );
-            if (options.refreshSession)
-                setNeedsSession(
-                    problem.status === 401 || problem.status === 403,
-                );
+            setNeedsSession(problem.status === 401 || problem.status === 403);
             setNotice(
                 problem.outcome === "unknown"
                     ? (options.uncertainNotice ?? problem.message)
@@ -313,22 +313,24 @@ export function useWorkflowForm<
                 destination,
             );
     }
-    function recoverAt(url: string, element: HTMLFormElement) {
+    function recoverAt(url: string, element?: HTMLFormElement) {
         if (inFlight.current) return;
         const retained =
             unknownOutcome.current && submitted.current
                 ? new URLSearchParams(submitted.current)
-                : new URLSearchParams(
-                      Array.from(new FormData(element), ([name, value]) => [
-                          name,
-                          String(value),
-                      ]),
-                  );
-        retained.delete("csrfmiddlewaretoken");
-        retained.delete(REJECTED_DRAFT);
+                : element
+                  ? new URLSearchParams(
+                        Array.from(new FormData(element), ([name, value]) => [
+                            name,
+                            String(value),
+                        ]),
+                    )
+                  : null;
+        retained?.delete("csrfmiddlewaretoken");
+        retained?.delete(REJECTED_DRAFT);
         if (unknownOutcome.current && submittedLabels.current?.size)
-            retained.set(RECOVERY_LABELS, submittedLabels.current.toString());
-        if (!unknownOutcome.current) {
+            retained?.set(RECOVERY_LABELS, submittedLabels.current.toString());
+        if (retained && !unknownOutcome.current) {
             retained.set(REJECTED_DRAFT, "1");
             if (options.rejectedDraftScope)
                 retained.set(REJECTED_SCOPE, options.rejectedDraftScope);
@@ -339,7 +341,11 @@ export function useWorkflowForm<
                 window.location.origin
             )
                 throw new Error();
-            sessionStorage.setItem(options.recoveryKey, retained.toString());
+            if (retained)
+                sessionStorage.setItem(
+                    options.recoveryKey,
+                    retained.toString(),
+                );
         } catch {
             setNotice(
                 "Your browser could not keep this draft for recovery. Allow this site to store data, then try again.",

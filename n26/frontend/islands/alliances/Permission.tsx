@@ -1,4 +1,8 @@
-import { decisionResult } from "../../alliances/responses";
+import {
+    decisionResult,
+    decisionUrls,
+    reloadAfterSignOut,
+} from "../../alliances/responses";
 import {
     Breadcrumbs,
     ButtonLink,
@@ -31,7 +35,7 @@ export function Permission(props: PermissionProps) {
     const form = useWorkflowForm({
         values: { request_key: props.requestKey, revision: props.revision },
         errors: {},
-        commandHref: props.href,
+        ...decisionUrls(props.href),
         csrfToken: props.csrfToken,
         recoveryKey: props.recoveryKey,
         onNavigate: props.onNavigate,
@@ -68,6 +72,7 @@ export function Permission(props: PermissionProps) {
                     <CommandActions
                         cancelUrl={form.frozen ? "" : props.gangHref}
                         workflow={form}
+                        onRecover={reloadAfterSignOut(form)}
                         submitLabel={
                             form.conflicted
                                 ? "Review changes"

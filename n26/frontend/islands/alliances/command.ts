@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { decisionResult } from "../../alliances/responses";
+import { decisionResult, decisionUrls } from "../../alliances/responses";
 import { useWorkflowForm, type WorkflowResult } from "../../ui";
 import type { AllianceProps, Ally, Draft, Intent } from "./types";
 import { fighterName, money, discardDrafts } from "./workflow";
@@ -56,7 +56,7 @@ export function useCommand(props: Props) {
             revision: "",
         },
         errors: {},
-        commandHref: props.commandHref,
+        ...decisionUrls(props.commandHref),
         csrfToken: props.csrfToken,
         recoveryKey: props.recoveryKey,
         onNavigate: navigate,

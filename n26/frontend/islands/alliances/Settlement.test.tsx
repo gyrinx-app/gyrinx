@@ -36,11 +36,14 @@ const button = (name: string) => screen.getByRole("button", { name });
 beforeEach(() => {
     submitted.length = 0;
     navigate.mockClear();
-    vi.stubGlobal("fetch", async (href: string, options: RequestInit) => {
-        expect(href).toBe(props.href);
-        submitted.push(new URLSearchParams(String(options.body)));
-        return save();
-    });
+    vi.stubGlobal(
+        "fetch",
+        vi.fn(async (href: string, options: RequestInit) => {
+            expect([props.href, props.href + "?recover=1"]).toContain(href);
+            submitted.push(new URLSearchParams(String(options.body)));
+            return save();
+        }),
+    );
 });
 afterEach(() => {
     cleanup();
@@ -93,6 +96,9 @@ test("retries the same payment after a lost response", async () => {
     original.unmount();
     render(<Settlement {...props} requestKey="other" />);
     await userEvent.click(button("Retry save"));
+    expect(vi.mocked(fetch).mock.calls.at(-1)?.[0]).toBe(
+        props.href + "?recover=1",
+    );
     expect(submitted[1].toString()).toBe(submitted[0].toString());
     expect(navigate).toHaveBeenCalledWith(props.gangHref);
 });

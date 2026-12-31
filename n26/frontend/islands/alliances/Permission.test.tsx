@@ -62,6 +62,23 @@ test("shows that the owner has yet to use the existing permission", () => {
     ).toBeNull();
 });
 
+test("a sign-in failure can reload without keeping a partial permission draft", async () => {
+    const navigate = vi.fn();
+    vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response(null, { status: 401 })),
+    );
+    render(<Permission {...props} onNavigate={navigate} />);
+    await userEvent.click(
+        screen.getByRole("button", { name: "Allow new alliance" }),
+    );
+    await userEvent.click(
+        await screen.findByRole("button", { name: "Reload form" }),
+    );
+    expect(navigate).toHaveBeenCalledWith(location.pathname + location.search);
+    expect(sessionStorage.getItem(props.recoveryKey)).toBeNull();
+});
+
 test("tells the arbitrator which decision the owner still needs to make", () => {
     render(<Permission {...props} awaitingSettlement revision="" />);
     expect(screen.getByText(/owner must settle the awakening/)).toBeTruthy();
