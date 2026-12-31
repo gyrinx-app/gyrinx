@@ -60,18 +60,19 @@ function emptyDraft(ally: Ally): Draft {
     };
 }
 
-function draftKey(props: AllianceProps, ally: Ally) {
-    return [
-        props.recoveryKey,
-        "draft",
-        props.active?.id ?? "offer",
-        ally.key,
-    ].join(":");
+function draftPrefix(
+    props: AllianceProps,
+    scope = props.active?.id ?? "offer",
+) {
+    return [props.recoveryKey, "draft", scope, ""].join(":");
 }
 
-export function discardDraft(props: AllianceProps, ally: Ally) {
+export function discardDrafts(props: AllianceProps, scope?: string) {
+    const prefix = draftPrefix(props, scope);
     try {
-        sessionStorage.removeItem(draftKey(props, ally));
+        for (const key of Object.keys(sessionStorage)) {
+            if (key.startsWith(prefix)) sessionStorage.removeItem(key);
+        }
     } catch {
         // An unavailable draft cannot prevent leaving this page.
     }
@@ -90,7 +91,7 @@ function object(value: unknown): value is Record<string, unknown> {
 function restore(props: AllianceProps, ally: Ally): Draft {
     try {
         const draft: unknown = JSON.parse(
-            sessionStorage.getItem(draftKey(props, ally)) ?? "null",
+            sessionStorage.getItem(draftPrefix(props) + ally.key) ?? "null",
         );
         if (
             object(draft) &&
@@ -119,19 +120,15 @@ function restore(props: AllianceProps, ally: Ally): Draft {
 }
 
 export function useDraft(props: AllianceProps, ally: Ally) {
-    const key = draftKey(props, ally);
+    const key = draftPrefix(props) + ally.key;
     const [drafts, setDrafts] = useState<Record<string, Draft>>({});
     const saved = useMemo(() => restore(props, ally), [props, ally]);
     const draft = drafts[key] ?? saved;
     function update(next: Draft | null) {
         setDrafts((all) => ({ ...all, [key]: next ?? emptyDraft(ally) }));
         try {
-            if (next)
-                sessionStorage.setItem(
-                    draftKey(props, ally),
-                    JSON.stringify(next),
-                );
-            else discardDraft(props, ally);
+            if (next) sessionStorage.setItem(key, JSON.stringify(next));
+            else sessionStorage.removeItem(key);
         } catch {
             // The save controller separately requires a durable copy before posting.
         }
@@ -179,6 +176,7 @@ type ResponseState = {
     attempt: number;
     review?: Review;
     error?: string;
+    signIn?: boolean;
 };
 
 export function useReview(
@@ -227,7 +225,13 @@ export function useReview(
                         ? Object.values(result.errors).flat().join(" ")
                         : result.error;
                     if (typeof error === "string" && error) {
-                        setRead({ ally: ally.key, address, attempt, error });
+                        setRead({
+                            ally: ally.key,
+                            address,
+                            attempt,
+                            error,
+                            signIn: response.status === 401,
+                        });
                         return;
                     }
                 }
@@ -249,6 +253,7 @@ export function useReview(
     return {
         loading: enabled && !current,
         error: current ? read.error : undefined,
+        signIn: current && read.signIn,
         // Keep the last preview visible. Only a matching revision may be submitted.
         review: read?.ally === ally.key ? read.review : undefined,
         retry: () => setAttempt((value) => value + 1),

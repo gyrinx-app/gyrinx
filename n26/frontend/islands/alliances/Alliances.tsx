@@ -30,11 +30,23 @@ import {
     Terms,
 } from "./Terms";
 import { type Props, useCommand } from "./command";
-import { address, stepsFor, useRoute, type Stage } from "./navigation";
-import { choiceNames, money, useDraft, useReview } from "./workflow";
+import { address, stepsFor, useRoute } from "./navigation";
+import {
+    choiceNames,
+    discardDrafts,
+    money,
+    useDraft,
+    useReview,
+} from "./workflow";
 
 type Command = ReturnType<typeof useCommand>;
 type Route = ReturnType<typeof useRoute>;
+
+function signInUrl(href: string) {
+    const url = new URL(href, location.href);
+    url.searchParams.set("next", location.pathname + location.search);
+    return url.pathname + url.search;
+}
 
 function Breadcrumb({
     props,
@@ -114,7 +126,6 @@ function Progress({
     frozen: boolean;
 }) {
     const { ally, step } = route;
-    // Keep the chooser steady while switching between delegations of different sizes.
     const links =
         step === "offer"
             ? [
@@ -140,6 +151,7 @@ function Progress({
                 steps={links}
                 layout="sidebar"
                 label="Alliance progress"
+                className="text-balance"
                 onNavigate={route.visit}
                 disabled={frozen}
             />
@@ -179,14 +191,14 @@ function Flow({
     setFilter: (value: string) => void;
 }) {
     const { active, credits, rating, canEdit } = props;
-    const { ally, step, headingRef } = route;
+    const { ally, step, headingRef, go } = route;
     const { form } = command;
     const { draft, update } = useDraft(props, ally);
     const forming = !active;
     const inFlow = step !== "manage" && step !== "break";
     const visible = matchingAllies(props.allies, filter);
     const selected = visible.includes(ally);
-    const { review, loading, retry, error } = useReview(
+    const { review, loading, retry, error, signIn } = useReview(
         props.href,
         ally,
         draft,
@@ -250,18 +262,16 @@ function Flow({
             recruiting={!forming && !leaving}
         />
     );
-    function go(step: Stage) {
-        form.clearFeedback();
-        route.go(step);
-    }
     function cancel() {
         if (form.frozen) return;
-        update(null);
+        discardDrafts(props);
         command.navigate(props.gangHref);
     }
     function save(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (form.frozen || !canEdit || !affordable) return;
+        if (form.frozen || !canEdit) return;
+        if (step === "offer" && selected) return go("form");
+        if (!affordable) return;
         if (leaving && active?.canBreak) {
             command.save(ally, "break", active.revision, draft, [
                 ...active.members,
@@ -307,11 +317,7 @@ function Flow({
                 Cancel
             </Button>
             {step === "offer" && selected && (
-                <Button
-                    variant="primary"
-                    onClick={() => go("form")}
-                    disabled={form.frozen}
-                >
+                <Button variant="primary" type="submit" disabled={form.frozen}>
                     Review alliance
                 </Button>
             )}
@@ -384,6 +390,19 @@ function Flow({
                             Pay {money(amount)} and break alliance
                         </Button>
                     </FormActions>
+                ) : step === "manage" ? (
+                    <FormActions>
+                        {canEdit && active?.canBreak && (
+                            <Button
+                                variant="danger-outlined"
+                                onClick={() => go("break")}
+                                disabled={form.frozen}
+                            >
+                                Break alliance ({money(ally.tithe)})
+                            </Button>
+                        )}
+                        <ButtonLink href={props.gangHref}>Done</ButtonLink>
+                    </FormActions>
                 ) : (
                     navigation
                 )
@@ -401,23 +420,40 @@ function Flow({
                     {props.notice}
                 </Alert>
             )}
+            {step !== "offer" && !affordable && (
+                <Alert tone="warning" dismissible={false}>
+                    You need {money(amount - credits)} more to{" "}
+                    {leaving ? "break" : "form"} this alliance.
+                </Alert>
+            )}
             {error && (
                 <Alert tone="warning" dismissible={false}>
                     <Stack spacing="compact">
                         <Text variant="body">{error}</Text>
                         <InlineGroup>
-                            <Button size="sm" onClick={retry}>
-                                Retry
-                            </Button>
-                            <Button
-                                size="sm"
-                                onClick={() => {
-                                    update(null);
-                                    retry();
-                                }}
-                            >
-                                Reset choices
-                            </Button>
+                            {signIn ? (
+                                <ButtonLink
+                                    size="sm"
+                                    href={signInUrl(props.signInHref)}
+                                >
+                                    Sign in again
+                                </ButtonLink>
+                            ) : (
+                                <>
+                                    <Button size="sm" onClick={retry}>
+                                        Retry
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        onClick={() => {
+                                            update(null);
+                                            retry();
+                                        }}
+                                    >
+                                        Reset choices
+                                    </Button>
+                                </>
+                            )}
                         </InlineGroup>
                     </Stack>
                 </Alert>
@@ -427,6 +463,7 @@ function Flow({
                     <>
                         <Offers
                             allies={visible}
+                            credits={credits}
                             searchable={props.allies.length > 3}
                             chosen={ally}
                             select={route.select}
@@ -449,7 +486,6 @@ function Flow({
                         <Manage
                             {...{ active, ally, canEdit }}
                             recruit={start}
-                            leave={() => go("break")}
                         />
                         <InjuryHistory items={props.history} />
                     </>
@@ -557,7 +593,11 @@ function Flow({
 
 export function Alliances(props: Props) {
     const command = useCommand(props);
-    const route = useRoute(props, command.form.frozen);
+    const route = useRoute(
+        props,
+        command.form.frozen,
+        command.form.clearFeedback,
+    );
     const [filter, setFilter] = useState("");
     if (command.form.uncertain) return <Recovery {...{ command, props }} />;
     if (props.mode === "closed" || !route.ally)

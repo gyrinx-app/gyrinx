@@ -52,10 +52,21 @@ function resolve(props: AllianceProps) {
     };
 }
 
-export function useRoute(props: AllianceProps, frozen: boolean) {
+export function useRoute(
+    props: AllianceProps,
+    frozen: boolean,
+    clearFeedback: () => void,
+) {
     const [route, setRoute] = useState(() => resolve(props));
     const headingRef = useRef<HTMLHeadingElement>(null);
     const previous = useRef(route.step);
+    useEffect(() => {
+        const original = history.scrollRestoration;
+        history.scrollRestoration = "manual";
+        return () => {
+            history.scrollRestoration = original;
+        };
+    }, []);
     useEffect(() => {
         if (route.step !== previous.current) {
             previous.current = route.step;
@@ -76,14 +87,16 @@ export function useRoute(props: AllianceProps, frozen: boolean) {
                 );
                 return;
             }
+            clearFeedback();
             setRoute(resolve(props));
         }
         window.addEventListener("popstate", restore);
         return () => window.removeEventListener("popstate", restore);
-    }, [props, frozen, route]);
+    }, [props, frozen, route, clearFeedback]);
 
     function visit(href: string, replace = false) {
         if (frozen) return;
+        clearFeedback();
         if (replace) history.replaceState(null, "", href);
         else history.pushState(null, "", href);
         setRoute(resolve(props));

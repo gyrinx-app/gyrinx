@@ -13,24 +13,23 @@ import {
     Tally,
     Text,
 } from "../../ui";
-import { Rules } from "../../alliances/Rules";
+import { AllianceRules, Rules } from "../../alliances/Rules";
 import type { Agreement, Ally, Draft, InjuryLink, Review } from "./types";
 import { Profiles } from "./Choices";
 import { money } from "./workflow";
 
+function AllyTitle({ ally }: { ally: Ally }) {
+    return (
+        <>
+            {ally.name}{" "}
+            {ally.strong && <Badge color="green">Strong alliance</Badge>}
+        </>
+    );
+}
+
 export function Terms({ ally }: { ally: Ally }) {
     return (
-        <FormSection
-            boxed
-            title={
-                <>
-                    {ally.name}{" "}
-                    {ally.strong && (
-                        <Badge color="green">Strong alliance</Badge>
-                    )}
-                </>
-            }
-        >
+        <FormSection boxed title={<AllyTitle ally={ally} />}>
             <div className="grid gap-5 @3xl:grid-cols-2">
                 <Rules title="Benefits" rules={ally.benefits} />
                 <Rules title="Drawbacks" rules={ally.drawbacks} />
@@ -43,17 +42,22 @@ export function Terms({ ally }: { ally: Ally }) {
     );
 }
 
+function searchText(value: string) {
+    return value.trim().toLowerCase().replace(/['’]/g, "");
+}
+
 export function matchingAllies(allies: Ally[], filter: string) {
-    const term = filter.trim().toLowerCase();
+    const term = searchText(filter);
     return allies.filter((ally) =>
         [ally.name, ...ally.fighters.map((fighter) => fighter.name)].some(
-            (name) => name.toLowerCase().includes(term),
+            (name) => searchText(name).includes(term),
         ),
     );
 }
 
 export function Offers({
     allies,
+    credits,
     chosen,
     select,
     filter,
@@ -61,6 +65,7 @@ export function Offers({
     searchable,
 }: {
     allies: Ally[];
+    credits: number | null;
     chosen: Ally;
     select: (ally: Ally) => void;
     filter: string;
@@ -94,7 +99,14 @@ export function Offers({
                                     <Badge color="green">Strong</Badge>
                                 ) : undefined
                             }
-                            description={money(ally.tithe)}
+                            description={
+                                credits !== null && credits < ally.tithe
+                                    ? money(ally.tithe) +
+                                      " · " +
+                                      money(ally.tithe - credits) +
+                                      " short"
+                                    : money(ally.tithe)
+                            }
                         />
                     ))}
                 </RadioCards>
@@ -171,6 +183,7 @@ export function Quote({
     leaving?: boolean;
     recruiting?: boolean;
 }) {
+    const changesTotals = amount > 0 && (credits === null || credits >= amount);
     const ratingAfter = rating + (leaving ? -amount : amount);
     return (
         <Stack>
@@ -192,28 +205,26 @@ export function Quote({
                         value:
                             credits === null
                                 ? "Unlimited"
-                                : money(credits) +
-                                  " → " +
-                                  money(credits - amount),
+                                : !changesTotals
+                                  ? money(credits)
+                                  : money(credits) +
+                                    " → " +
+                                    money(credits - amount),
                         sub: "",
                         ruled: true,
                         strong: false,
                     },
                     {
                         label: "Rating",
-                        value: money(rating) + " → " + money(ratingAfter),
+                        value: !changesTotals
+                            ? money(rating)
+                            : money(rating) + " → " + money(ratingAfter),
                         sub: "",
                         ruled: false,
                         strong: false,
                     },
                 ]}
             />
-            {credits !== null && credits < amount && (
-                <Alert tone="warning" dismissible={false}>
-                    You need {money(amount - credits)} more to{" "}
-                    {leaving ? "break" : "form"} this alliance.
-                </Alert>
-            )}
         </Stack>
     );
 }
@@ -294,25 +305,25 @@ export function Manage({
     ally,
     canEdit,
     recruit,
-    leave,
 }: {
     active: Agreement;
     ally: Ally;
     canEdit: boolean;
     recruit: () => void;
-    leave: () => void;
 }) {
     return (
         <Stack spacing="roomy">
-            {active.choices.length > 0 && (
-                <FormSection boxed title="Alliance choices">
-                    {active.choices.map((choice, i) => (
-                        <Text key={i} variant="body">
-                            {choice}
-                        </Text>
-                    ))}
-                </FormSection>
-            )}
+            <FormSection boxed title={<AllyTitle ally={ally} />}>
+                {active.choices.map((choice, i) => (
+                    <Text key={i} variant="body">
+                        {choice}
+                    </Text>
+                ))}
+                <AllianceRules
+                    benefits={ally.benefits}
+                    drawbacks={ally.drawbacks}
+                />
+            </FormSection>
             {(active.members.length > 0 || active.canRecruit) && (
                 <FormSection boxed title="Delegation">
                     {active.members.map((name, i) => (
@@ -334,12 +345,6 @@ export function Manage({
                         </Stack>
                     )}
                 </FormSection>
-            )}
-            <Terms ally={ally} />
-            {canEdit && active.canBreak && (
-                <Button variant="danger-outlined" onClick={leave}>
-                    Break alliance ({money(ally.tithe)})
-                </Button>
             )}
         </Stack>
     );

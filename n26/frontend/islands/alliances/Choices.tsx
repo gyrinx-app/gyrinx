@@ -181,7 +181,6 @@ export function Questions({
 }
 
 function FighterPreview(profile: ModelPreviewProps) {
-    // Before recruitment the player can only change the offered equipment.
     const details = profile.details.filter((row) =>
         row.parts.some(
             (part) => part.kind !== "choice" || part.chosen !== null,
@@ -215,9 +214,7 @@ export function FighterOptions({
                         const available = options.filter(
                             (option) => option.key,
                         );
-                        // A radio choice replaces its own group's selection. It cannot
-                        // repeat a granted pick still held in another group.
-                        const held = new Set(
+                        const retainedExclusivePicks = new Set(
                             picked
                                 .filter(
                                     (option) =>
@@ -234,7 +231,7 @@ export function FighterOptions({
                                     (option) =>
                                         !selected.includes(option.key) &&
                                         option.exclusivePickKeys?.some((key) =>
-                                            held.has(key),
+                                            retainedExclusivePicks.has(key),
                                         ),
                                 )
                                 .map((option) => option.key),

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { decisionResult } from "../../alliances/responses";
 import { useWorkflowForm, type WorkflowResult } from "../../ui";
 import type { AllianceProps, Ally, Draft, Intent } from "./types";
-import { fighterName, money, discardDraft } from "./workflow";
+import { fighterName, money, discardDrafts } from "./workflow";
 
 export type Props = AllianceProps & {
     onNavigate?: (href: string) => void;
@@ -69,7 +69,13 @@ export function useCommand(props: Props) {
                 form.uncertain,
             );
             if (result?.kind === "saved") {
-                for (const ally of props.allies) discardDraft(props, ally);
+                const prior = form.recoveredSubmission;
+                const scope =
+                    prior?.labels.get("draftScope") ??
+                    (prior?.body.get("intent")?.startsWith("form")
+                        ? "offer"
+                        : undefined);
+                discardDrafts(props, scope);
             }
             return result;
         },
@@ -84,6 +90,7 @@ export function useCommand(props: Props) {
     ) {
         if (form.frozen || !props.canEdit || !revision) return;
         const labels = commandSummary(ally, intent, draft, choices);
+        labels.set("draftScope", props.active?.id ?? "offer");
         const withGroup = intent === "form_and_hire" || intent === "hire";
         setSummary(labels);
         void form.submit(
