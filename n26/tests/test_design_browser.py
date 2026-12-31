@@ -479,9 +479,7 @@ def wait_for_gallery(page):
             // The campaign regions appear only after their tables mount.
             const tables = doc.querySelectorAll('[data-react-name="campaign-gangs"], [data-react-name="campaign-assets"]');
             if (![...tables].every(host => host.querySelector('[role="region"]'))) return false;
-            return frame.contentWindow.initialHosts?.every(([host, first]) =>
-                !host.isConnected || host.firstChild !== first
-            ) ?? tables.length > 0;
+            return frame.contentWindow.islandsReady?.() ?? tables.length > 0;
         })""",
         timeout=30000,
     )
@@ -708,9 +706,7 @@ def visit(page, url, theme):
     response = page.goto(url)
     assert response and response.status == 200 and page.url == url, (url, page.url)
     page.evaluate("document.fonts.ready")
-    page.wait_for_function(
-        "() => window.initialHosts.every(([host, first]) => !host.isConnected || host.firstChild !== first)"
-    )
+    page.wait_for_function("() => window.islandsReady()")
     if page.locator('[data-react-name="gallery"]').count():
         wait_for_gallery(page)
     expect(page.locator("[data-react-error-message]")).to_have_count(0)
@@ -1354,6 +1350,10 @@ def test_fighter_header_opens_edit_for_owners_only(
             expect(headers).to_have_count(2)
             for model in (fighter, dead):
                 header = headers.filter(has_text=model.name)
+                if javascript:
+                    expect(header.locator(".n26-texture > svg")).to_be_visible()
+                else:
+                    expect(header).not_to_have_css("background-image", "none")
                 expect(header).to_contain_text("¢")
                 assert header.evaluate("el => el.scrollWidth <= el.clientWidth")
                 link = header.get_by_role("link", name=f"Edit {model.name}", exact=True)
@@ -1897,8 +1897,16 @@ def test_n26_examples_and_player_workflows_render_in_both_themes(
                 context.add_init_script("""
                     document.addEventListener("readystatechange", () => {
                         if (document.readyState === "interactive") {
-                            window.initialHosts = [...document.querySelectorAll("[data-react-module]")]
+                            const hosts = [...document.querySelectorAll("[data-react-module]")]
                                 .map(host => [host, host.firstChild]);
+                            window.islandsReady = () => hosts.every(([host, first]) => {
+                                if (!host.isConnected) return true;
+                                // Cotton cards paint through portals into the header and body.
+                                if (host.dataset.reactName === "surface-texture" &&
+                                    host.parentElement.matches(".n26-model-header"))
+                                    return host.parentElement.querySelector(":scope > .n26-texture > svg");
+                                return host.firstChild !== first;
+                            });
                         }
                     });
                 """)
@@ -2032,6 +2040,7 @@ def test_card_lab_keeps_actions_inline_and_equipment_in_sync(live_server, client
         row = current.locator(".n26-inset-tabs")
         stripes = page.get_by_role("checkbox", name="Pixel stripes")
         header = current.locator(".n26-model-header")
+        pattern = header.locator(".n26-texture > svg")
         for dark in (False, True):
             page.evaluate(
                 "dark => document.documentElement.classList.toggle('dark', dark)", dark
@@ -2041,18 +2050,23 @@ def test_card_lab_keeps_actions_inline_and_equipment_in_sync(live_server, client
             expect(header.locator(".n26-model-profile")).to_have_css(
                 "color", "rgb(255, 255, 255)"
             )
+            expect(pattern).to_be_visible()
         page.emulate_media(media="print")
+        expect(pattern).to_be_hidden()
         expect(header).to_have_css("background-image", "none")
         expect(header).to_have_css("background-color", "rgba(0, 0, 0, 0)")
         page.emulate_media(media="screen")
         expect(stripes).to_be_checked()
-        expect(header).not_to_have_css("background-image", "none")
+        expect(pattern).to_be_visible()
+        expect(header).to_have_css("background-image", "none")
         stripes.uncheck()
+        expect(pattern).to_be_hidden()
         expect(header).to_have_css("background-color", "rgb(0, 0, 0)")
         expect(header).to_have_css("background-image", "none")
         page.get_by_role("button", name="Reset", exact=True).first.click()
         expect(stripes).to_be_checked()
-        expect(header).not_to_have_css("background-image", "none")
+        expect(pattern).to_be_visible()
+        expect(header).to_have_css("background-image", "none")
         for width in (260, 290, 322, 358):
             page.get_by_role("slider", name="Card width").fill(str(width))
             expect(row).to_have_css("width", f"{width - 2}px")
