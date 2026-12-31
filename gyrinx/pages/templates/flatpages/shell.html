@@ -112,14 +112,19 @@ The n26 application shell owns its gang queries and maintenance state separately
                 <c-slot name="user_label">
                     <c-n26.user-link :user="user" :linked="False" tone="current" underline="none" />
                 </c-slot>
+                <c-slot name="gangs">
+                    {% include "platform/includes/shared_nav_gangs.html" %}
+                </c-slot>
+                {% include "platform/includes/shared_nav.html" %}
+            {% else %}
+                <c-ui.navbar.item href="/">
+                    Gyrinx
+                </c-ui.navbar.item>
+                <c-ui.navbar.item href="{% url 'n26-dashboard' %}">N26</c-ui.navbar.item>
+                <c-ui.navbar.item href="/help/" :current="presentation.is_help">
+                    Help
+                </c-ui.navbar.item>
             {% endif %}
-            <c-ui.navbar.item href="/">
-                Gyrinx
-            </c-ui.navbar.item>
-            <c-ui.navbar.item href="{% url 'n26-dashboard' %}">N26</c-ui.navbar.item>
-            <c-ui.navbar.item href="/help/" :current="presentation.is_help">
-                Help
-            </c-ui.navbar.item>
             <c-slot name="actions">
                 <c-n26.share url="{{ flatpage.url }}" class="flatpage-share" />
                 {% include "flatpages/includes/edition_toggle.html" %}

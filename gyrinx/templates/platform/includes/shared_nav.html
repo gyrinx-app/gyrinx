@@ -1,0 +1,9 @@
+{% comment %}
+Signed-in shared pages follow the edition cookie. N26 reuses the application
+drawer; N23 reuses the classic homepage destinations.
+{% endcomment %}
+{% if request.edition == "n26" %}
+    {% include "n26/_nav.html" %}
+{% else %}
+    {% include "platform/includes/n23_nav.html" %}
+{% endif %}

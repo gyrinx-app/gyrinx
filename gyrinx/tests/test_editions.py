@@ -170,3 +170,41 @@ def test_a_shared_page_follows_the_remembered_edition(
     assert response.context["request"].edition == edition
     assert 'aria-label="Edition"' in body
     assert ('href="/?edition=n23"' in body) is classic_override
+
+
+TELEPORT = '<template x-teleport="body">'
+
+
+def nav_drawer(body):
+    """The site navigation drawer, excluding the noscript fallback links."""
+    header = body[body.index("<header") : body.index("</header>")]
+    start = header.index(TELEPORT)
+    return header[start : header.index("</template>", start)]
+
+
+@pytest.mark.parametrize(
+    ("edition", "expected", "unexpected"),
+    [
+        (
+            "n26",
+            ('href="/n26/gangs/"', "Scenario generator"),
+            ('href="/n23/lists/"', "Customisation"),
+        ),
+        (
+            "n23",
+            ('href="/n23/lists/"', 'href="/n23/campaigns/"', "Customisation"),
+            ("Scenario generator", 'href="/n26/gangs/"'),
+        ),
+    ],
+)
+def test_a_shared_page_drawer_matches_the_selected_edition_homepage(
+    client, user, edition, expected, unexpected
+):
+    """Notifications and other shared pages use the selected edition's home menu."""
+    client.force_login(user)
+    client.cookies[COOKIE_NAME] = edition
+    drawer = nav_drawer(client.get("/notifications/").content.decode())
+    for marker in expected:
+        assert marker in drawer
+    for marker in unexpected:
+        assert marker not in drawer

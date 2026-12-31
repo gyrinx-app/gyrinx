@@ -51,21 +51,26 @@
         </c-slot>
         {% if user.is_authenticated %}
             <c-slot name="gangs">
-                {% block site_nav_gangs %}{% endblock %}
+                {% block site_nav_gangs %}
+                    {% include "platform/includes/shared_nav_gangs.html" %}
+                {% endblock %}
             </c-slot>
             <c-slot name="user_label">
                 <c-n26.user-link :user="user" :linked="False" tone="current" underline="none" />
             </c-slot>
         {% endif %}
         {% block site_nav_items %}
-            <c-ui.navbar.item href="{{ edition_home_url }}">
-                Home
-            </c-ui.navbar.item>
-            <c-ui.navbar.item href="{% url 'core:dice' %}">Dice roller</c-ui.navbar.item>
-            <c-ui.navbar.item href="/help/">
-                Help
-            </c-ui.navbar.item>
-            {% if user.is_authenticated %}<c-ui.navbar.item href="{% url 'core:account_home' %}">Your account</c-ui.navbar.item>{% endif %}
+            {% if user.is_authenticated %}
+                {% include "platform/includes/shared_nav.html" %}
+            {% else %}
+                <c-ui.navbar.item href="{{ edition_home_url }}">
+                    Home
+                </c-ui.navbar.item>
+                <c-ui.navbar.item href="{% url 'core:dice' %}">Dice roller</c-ui.navbar.item>
+                <c-ui.navbar.item href="/help/">
+                    Help
+                </c-ui.navbar.item>
+            {% endif %}
         {% endblock %}
     </c-n26.site.nav>
 {% endblock site_nav %}

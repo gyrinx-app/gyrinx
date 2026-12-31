@@ -1,20 +1,7 @@
 {% extends "platform/layouts/base.html" %}
-{% load navigation react static %}
+{% load react static %}
 {% block head_title %}{{ person.username }}{% endblock %}
 {% block site_heading %}Profile{% endblock %}
-{% block site_nav_items %}
-    {% include "n26/_nav.html" %}
-{% endblock %}
-{% block site_nav_gangs %}
-    {% drawer_gangs as drawer_gangs_ %}
-    {% for gang in drawer_gangs_ %}
-        <c-n26.site.nav.gang href="{% url 'n26-gang' gang.pk %}"
-                             name="{{ gang.name }}"
-                             type="{{ gang.gang_type }}"
-                             :type_icon="gang.gang_type.artwork"
-                             colour="{{ gang.colour }}" />
-    {% endfor %}
-{% endblock %}
 {% block extra_head %}
     {{ block.super }}
     {% if profile_colour %}
