@@ -97,3 +97,6 @@
 .n26-lab-grid[data-pixel-stripes="false"] {
     --n26-model-texture: none;
 }
+.n26-lab-grid[data-pixel-stripes="false"] .n26-model-header > .n26-texture {
+    display: none;
+}

@@ -9,6 +9,7 @@ import {
 import { Button, ButtonLink, Icon, Link, Spinner, Text } from "./index";
 import { ActionMenu } from "./ActionMenu";
 import cotton from "../generated/cotton.json";
+import { FighterSeed, FighterTexture } from "../pixel-texture";
 import { Tooltip } from "./Tooltip";
 import {
     CardChoice,
@@ -745,7 +746,9 @@ export function ModelPreview(
     props: ModelPreviewProps & {
         children?: ReactNode;
         presentation?: {
-            id?: string;
+            fighterId: string;
+            plain: boolean;
+            toolsInTabs: boolean;
             label: string;
             editHref?: string;
             renameAction: ReactNode;
@@ -757,15 +760,20 @@ export function ModelPreview(
         };
     },
 ) {
-    return (
+    const fighterId = props.presentation?.fighterId;
+    const seed = props.presentation?.plain
+        ? null
+        : fighterId || props.profileName || props.name;
+    const preview = (
         <div
             className={`n26-model-card ${recipe.root} ${props.presentation?.dead ? "opacity-60" : ""}`}
-            id={props.presentation?.id}
-            tabIndex={props.presentation?.id ? -1 : undefined}
+            id={fighterId ? `model-${fighterId}` : undefined}
+            tabIndex={fighterId ? -1 : undefined}
             role="region"
             aria-label={props.presentation?.label || `${props.name} preview`}
         >
             <div className={recipe.header}>
+                <FighterTexture part="header" />
                 <div className={recipe.headerGrid}>
                     <div className={recipe.heading}>
                         <div className={recipe.name}>
@@ -810,9 +818,17 @@ export function ModelPreview(
                     {props.presentation?.actions}
                 </div>
             </div>
-            {props.children ?? <ModelCardBody {...props} />}
+            {props.presentation?.toolsInTabs && props.children ? (
+                props.children
+            ) : (
+                <div className="n26-model-card-body">
+                    <FighterTexture part="body" />
+                    {props.children ?? <ModelCardBody {...props} />}
+                </div>
+            )}
         </div>
     );
+    return <FighterSeed.Provider value={seed}>{preview}</FighterSeed.Provider>;
 }
 
 export function ModelCardBody(props: ModelPreviewProps) {

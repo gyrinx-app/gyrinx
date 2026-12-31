@@ -6,10 +6,18 @@ Staff can try every setting in the Texture lab at `/n26/design/textures/`.
 
 - **Textures**, **Edges** and **Frames and motifs** each make one kind of
   preset. A frame preset keeps the texture in its opening.
+- **Textures** → **Used in Gyrinx** opens a copy of the current card header,
+  card body and footer, or card menu recipe. Save your changes under a new name.
+  In **UI library**, **Use app card textures** loads the current header and
+  body, clears their edges and adjustments, and leaves other samples alone.
 - **UI library** chooses a saved preset for buttons, card headers, card bodies
-  and other parts of the app, and shows them together.
-- **Copy link** shares everything on the page, including your presets. Opening a
-  link adds its presets to yours.
+  and other parts of the app, and shows them together. Open **Adjust texture**
+  below a texture to change its strength, contrast or fade length in that
+  spot. Fade length appears on textures with a directional fade. **Reset to
+  preset** removes those adjustments. Choosing a different texture clears
+  them too. The saved preset stays the same.
+- **Copy link** shares the adjustments and the presets. Opening a link adds
+  its presets to yours.
 
 The lab opens with the presets in
 `n26/frontend/islands/texture-lab/starter.ts`. A link, or anything already saved
@@ -20,7 +28,17 @@ Presets live in the browser and in links, not in the database. To use one in the
 app, choose **Copy recipe** and add it to the code. In code, a recipe holds both
 the texture and its edges, so join the two copied recipes.
 
-No player page uses it yet.
+Fighter cards and the site footer use the recipes in
+`n26/frontend/pixel-texture/FighterTexture.tsx`. The fighter ID seeds the
+pattern. Hire previews use the profile name or, when empty, the preview name.
+The app uses Louis 2 without chips or grain. The card body and footer use
+strength 0.7 and contrast 0.6. The action menu keeps the heavier finish.
+The tab strip is plain.
+The footer has a fixed seed. Cotton mounts the `surface-texture` island behind
+its content. React cards draw the same layers directly. Both omit textures in
+print. The gallery compares plain and textured fighter cards at
+`/n26/design/c/model-card/#demo-textures` and footers at
+`/n26/design/c/site-footer/#demo-textures`.
 
 ## Add a texture to an element
 
@@ -42,6 +60,31 @@ technology ignores it, and forced colours mode hides it.
 To make a new recipe, adjust the lab and choose **Copy recipe**. Spread the
 result over `plain`. Define recipes outside the component, because a new object
 on each render generates the texture again.
+
+## Adjust a texture for one surface
+
+Pass `contrast`, `strength` or `fadeLength` to `PixelTexture`. Each value replaces
+the corresponding recipe setting for this element only. Omit a prop to use the
+recipe's value again.
+
+```tsx
+<PixelTexture
+    seed={fighter.id}
+    recipe={recipes["hazard-stripes"]}
+    contrast={2}
+    strength={1}
+    fadeLength={0.75}
+/>
+```
+
+- Adjust `contrast` first when a pattern looks faint. It scales the opacity of
+  the inks without regenerating the pattern. The same ink can have different
+  base opacities on light and dark surfaces.
+- `strength` changes which pixels get ink and which tone they use. Higher
+  values can produce more black pixels on a black surface.
+- `fadeLength` sets how far the texture reaches from the recipe's strongest
+  side. For a top fade, `0.75` leaves the bottom quarter clear of the pattern.
+  It has no effect when `fade` is `"none"`.
 
 ## Cut the edges
 

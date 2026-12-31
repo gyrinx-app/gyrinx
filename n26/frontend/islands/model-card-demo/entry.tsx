@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { mount as mountRoot } from "../../runtime/mount";
-import { ModelCard, type ModelCardData } from "../../ui";
+import {
+    ModelCard,
+    SheetMember,
+    type Member,
+    type ModelCardData,
+} from "../../ui";
 
 function Demo({ card: initial }: { card: ModelCardData }) {
     const [card, setCard] = useState(initial);
@@ -43,6 +48,26 @@ function Demo({ card: initial }: { card: ModelCardData }) {
     );
 }
 
-export function mount(element: HTMLElement, props: { card: ModelCardData }) {
-    return mountRoot(element, Demo, props);
+type SheetExample = { member: Member; plain: boolean };
+
+function SheetDemo(props: SheetExample) {
+    return (
+        <SheetMember
+            linkHeader
+            {...props}
+            csrfToken=""
+            pending=""
+            frozen={false}
+            openStatus={(event) => event.preventDefault()}
+        />
+    );
+}
+
+export function mount(
+    element: HTMLElement,
+    props: { card: ModelCardData } | SheetExample,
+) {
+    return "member" in props
+        ? mountRoot(element, SheetDemo, props)
+        : mountRoot(element, Demo, props);
 }

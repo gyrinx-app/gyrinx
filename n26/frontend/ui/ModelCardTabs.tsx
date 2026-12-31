@@ -1,3 +1,4 @@
+import { FighterTexture } from "../pixel-texture";
 import { useState, type ReactNode } from "react";
 import {
     ButtonLink,
@@ -107,6 +108,7 @@ export function ModelCardTabs({
                     },
                 ]}
             />
+            <FighterTexture part="body" />
         </div>
     );
 }

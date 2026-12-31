@@ -22,6 +22,7 @@ The roster grid shares the header row and the block below it. Keep the action ba
     mode="gang"
     :htmx="False"
     :tabs="True"
+    :plain="False"
     :sheet_panels="False"
     edit_href=""
     notes_href=""
@@ -131,6 +132,9 @@ The roster grid shares the header row and the block below it. Keep the action ba
                 </div>
             </div>
         </div>
+        {% if not plain %}
+            {% react_host "surface-texture" card.id|default:card.profile_name|default:card.name class="contents" %}{% endreact_host %}
+        {% endif %}
     </div>
 
     <div class="n26-model-card-below">
@@ -223,7 +227,9 @@ The roster grid shares the header row and the block below it. Keep the action ba
             </c-ui.tabs>
         </div>
     {% else %}
-        <c-n26.model-card.body :card="card" mode="{{ mode }}" :htmx="htmx" />
+        <div class="n26-model-card-body">
+            <c-n26.model-card.body :card="card" mode="{{ mode }}" :htmx="htmx" />
+        </div>
     {% endif %}
     </div>
 </c-ui.card>

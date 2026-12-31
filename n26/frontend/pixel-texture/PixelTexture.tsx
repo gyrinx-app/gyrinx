@@ -9,6 +9,12 @@ export type PixelTextureProps = {
     /** A stable value such as a fighter ID. It fixes the pattern for good. */
     seed: string;
     recipe: Recipe;
+    /** Override the amount of pattern for this surface. */
+    strength?: number;
+    /** Override ink opacity without moving any pixels. */
+    contrast?: number;
+    /** Fraction of the surface covered by the recipe's directional fade. */
+    fadeLength?: number;
     /**
      * Size to draw before the element has been measured, in CSS pixels. Pass it
      * when rendering on the server; the surplus is cropped.
@@ -29,6 +35,9 @@ export type PixelTextureProps = {
 export function PixelTexture({
     seed,
     recipe,
+    strength = recipe.strength,
+    contrast = recipe.contrast,
+    fadeLength = recipe.fadeLength,
     initialSize,
     contained = false,
 }: PixelTextureProps) {
@@ -36,9 +45,14 @@ export function PixelTexture({
     const texture = useMemo(
         () =>
             width && height
-                ? generateTexture({ width, height, seed, recipe })
+                ? generateTexture({
+                      width,
+                      height,
+                      seed,
+                      recipe: { ...recipe, strength, fadeLength },
+                  })
                 : null,
-        [width, height, seed, recipe],
+        [width, height, seed, recipe, strength, fadeLength],
     );
     const shaped = Boolean(texture?.paths.sheet);
     return (
@@ -50,7 +64,7 @@ export function PixelTexture({
             data-shaped={shaped || undefined}
             style={
                 {
-                    "--n26-texture-contrast": recipe.contrast,
+                    "--n26-texture-contrast": contrast,
                     ...(!contained &&
                         Object.fromEntries(
                             sides

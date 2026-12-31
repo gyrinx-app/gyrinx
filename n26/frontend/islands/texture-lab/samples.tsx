@@ -21,19 +21,33 @@ import {
     presetFor,
     type FrameValue,
     type Lab,
-    type Ref,
+    type SampleTexture,
     type TextureValue,
 } from "./lab";
-import { isShaped, seam, withEdge, type EdgeValue } from "./settings";
+import {
+    isShaped,
+    seam,
+    withEdge,
+    type Adjustments,
+    type EdgeValue,
+} from "./settings";
 
 /** What one element wears. An element without a texture can still have an edge. */
-export type Look = { texture?: TextureValue; edge?: EdgeValue };
+export type Look = {
+    texture?: TextureValue;
+    edge?: EdgeValue;
+    adjustments?: Adjustments;
+};
 /** A frame with the texture that fills its opening. */
 export type FrameLook = { recipe: FrameRecipe; texture?: TextureValue };
 
 /** Join a texture and an edge into the recipe that draws both. */
-export function useLook({ texture, edge }: Look): TextureValue | undefined {
-    return useMemo(
+export function useLook({
+    texture,
+    edge,
+    adjustments,
+}: Look): SampleTexture | undefined {
+    const drawn = useMemo(
         () =>
             texture || edge
                 ? {
@@ -43,14 +57,11 @@ export function useLook({ texture, edge }: Look): TextureValue | undefined {
                 : undefined,
         [texture, edge],
     );
+    return drawn && adjustments ? { ...drawn, adjustments } : drawn;
 }
 export const frameLook = (lab: Lab, value: FrameValue): FrameLook => ({
     recipe: value.recipe,
     texture: presetFor(lab, "texture", value.texture),
-});
-export const lookFor = (lab: Lab, texture: Ref, edge: Ref): Look => ({
-    texture: presetFor(lab, "texture", texture),
-    edge: presetFor(lab, "edge", edge),
 });
 
 /** Deep cuts would swallow an element this short. */
@@ -71,7 +82,8 @@ export function ButtonSample({
     children: string;
 }) {
     const drawn = useLook(look);
-    const recipe = useMemo(() => drawn && small(drawn.recipe), [drawn]);
+    const full = drawn?.recipe;
+    const recipe = useMemo(() => full && small(full), [full]);
     if (!recipe) return <Button variant={variant}>{children}</Button>;
     return (
         <Button
@@ -79,7 +91,11 @@ export function ButtonSample({
             className="n26-texture-host n26-texture-button"
             data-shaped-sample={isShaped(recipe) || undefined}
         >
-            <PixelTexture seed={seed + children} recipe={recipe} />
+            <PixelTexture
+                seed={seed + children}
+                recipe={recipe}
+                {...look.adjustments}
+            />
             {children}
         </Button>
     );
@@ -102,7 +118,13 @@ export function PanelSample({
             className={`n26-texture-host n26-texture-sample ${shaped ? "" : "border border-box-border"}`}
             data-shaped-sample={shaped || undefined}
         >
-            {drawn && <PixelTexture seed={seed} recipe={drawn.recipe} />}
+            {drawn && (
+                <PixelTexture
+                    seed={seed}
+                    recipe={drawn.recipe}
+                    {...look.adjustments}
+                />
+            )}
             {children}
         </div>
     );

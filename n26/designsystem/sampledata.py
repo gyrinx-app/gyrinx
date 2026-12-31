@@ -2056,6 +2056,55 @@ def model_card_as(variant, **changes):
     return replace(model_card(), id=f"vesna-krail-{variant}", **changes)
 
 
+def _preview_member(card):
+    """Use owner controls, with links that stay inside the design system."""
+    from django.urls import reverse
+
+    from n26.core.gang_sheet_display import member_props
+
+    member = member_props(card, yours=True, may_mark=True, sheet_url="")
+    member["card"]["stored"]["statusHref"] = "#"
+    member["editHref"] = reverse("designsystem:view_preview", args=["view-model-edit"])
+    member["equipHref"] = reverse("designsystem:shell_shop")
+    return member
+
+
+def _preview_actions():
+    return (
+        {"label": "Mark as…", "href": "#"},
+        {"label": "Clone model", "href": "#"},
+        {"label": "Refund", "href": "#"},
+        {"label": "Delete", "href": "#", "tone": "danger"},
+    )
+
+
+def card_texture_examples():
+    base = model_card()
+    examples = []
+    for label in ("Plain", "Textured"):
+        card = replace(
+            base,
+            id=f"vesna-krail-{slugify(label)}",
+            weapons=base.weapons[:2],
+            equipment=base.equipment[:2],
+            counters=[],
+            choices=[],
+            skill_choices=[],
+            notes=CARD_NOTES,
+            lore=CARD_LORE,
+            sheet_actions=_preview_actions(),
+        )
+        examples.append(
+            {
+                "label": label,
+                "plain": label == "Plain",
+                "card": replace(card, id=f"cotton-{card.id}"),
+                "props": {"member": _preview_member(card), "plain": label == "Plain"},
+            }
+        )
+    return examples
+
+
 def model_card_digital():
     return model_card_as("digital")
 
@@ -2277,6 +2326,81 @@ def model_card_equip_examples():
         )
     )
     return [standard, crowded]
+
+
+def gang_sheet_preview(request, samples):
+    """Build the live sheet and its Cotton fallback without player data or writes."""
+    from types import SimpleNamespace
+
+    from django.urls import reverse
+
+    from n26.core.gang_sheet_display import sheet_props
+    from n26.core.navigation import switcher_props
+    from n26.core.status import Status
+
+    sheet = samples["gang"]
+    roles = {group.profile: group.category for group in sheet.summary.groups}
+    cards = [
+        replace(
+            card,
+            sheet_actions=_preview_actions(),
+            notes=CARD_NOTES if i == 0 else "",
+            lore=CARD_LORE if i == 0 else "",
+            subtypes=_printed(roles[card.profile_name]),
+            status_label=Status.RECOVERY.label if i == 1 else "",
+            status=Status.RECOVERY if i == 1 else Status.ACTIVE,
+        )
+        for i, card in enumerate(samples["gang_members"])
+    ]
+    sheet = replace(
+        sheet,
+        models=cards,
+        rating=sheet.summary.rating,
+        wealth=sheet.summary.rating + sheet.stash_rating + sheet.credits,
+        stash=[replace(line, id=slugify(line.name)) for line in sheet.stash],
+    )
+    context = {
+        "gang": SimpleNamespace(
+            pk="design-preview",
+            owner=SampleUser(samples["gang_owner"]),
+            gang_type=SimpleNamespace(artwork=""),
+            card_layout={},
+        ),
+        "sheet": sheet,
+        "yours": False,
+        "post_cycle_links": [],
+        "more_actions": [
+            {"label": "Clone gang", "href": "#"},
+            {"label": "Delete gang", "href": "#", "tone": "danger"},
+        ],
+        "may_print": False,
+        "may_mark": False,
+        "trade_points_href": "",
+        "credits_href": "",
+        "tactics_notice": "",
+        "budget_notice": None,
+        "campaign_current_cycle": None,
+        "activities_square": samples["sample_square_both"],
+        "founding_blocks_visit": False,
+        "sheet_confirmation": None,
+        "stash_confirmation": None,
+    }
+    props = sheet_props(request, context)
+    props["href"] = reverse("designsystem:shell_gang")
+    props["readHref"] = ""
+    props["viewer"] = "gallery"
+    props["owner"]["href"] = reverse("designsystem:shell_home")
+    props["switcher"] = switcher_props(samples["sample_heading_switcher"], hotkey="r")
+    props["members"] = [_preview_member(card) for card in cards]
+    props["links"].update(
+        hire=reverse("designsystem:shell_hire"),
+        equip=reverse("designsystem:shell_shop"),
+        edit="#gang-details",
+        print=reverse("designsystem:shell_print"),
+        notes="#",
+        lore="#",
+    )
+    return {"gang": context["gang"], "sheet": sheet, "props": props}
 
 
 def gang_sheet_context():

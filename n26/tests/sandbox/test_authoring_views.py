@@ -2365,8 +2365,11 @@ def row_printing(body, words):
     return printing[0]
 
 
-# Exclude shared navigation islands when selecting the page-specific island.
-PAGE_ISLAND = "[data-react-module]:not([data-react-name='quick-switcher']):not([data-react-name='account-menu'])"
+# Exclude shared navigation and footer islands when selecting the page-specific island.
+PAGE_ISLAND = (
+    "[data-react-module]:not([data-react-name='quick-switcher']):not([data-react-name='account-menu'])"
+    ":not(.n26-site-footer > [data-react-name='surface-texture'])"
+)
 
 
 def form_switches(body):

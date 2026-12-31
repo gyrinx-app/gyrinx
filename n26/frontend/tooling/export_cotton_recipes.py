@@ -622,7 +622,7 @@ def model_preview_recipe():
             WeaponLine("Without stats", 0),
         ],
     )
-    elements = render('<c-n26.model-card :card="card" />', card=card)
+    elements = render('<c-n26.model-card :card="card" :plain="True" />', card=card)
 
     def find(tag, *tokens, without=()):
         found = {

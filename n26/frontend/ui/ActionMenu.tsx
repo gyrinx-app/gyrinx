@@ -4,6 +4,7 @@ import {
     useEffect,
     useRef,
     useState,
+    type ReactNode,
     type KeyboardEvent,
     type MouseEvent as LinkEvent,
 } from "react";
@@ -39,6 +40,7 @@ export type ActionMenuProps = {
     busy?: boolean;
     /** A CSS length. */
     minWidth?: string;
+    background?: ReactNode;
 };
 
 export function ActionMenuIcon() {
@@ -86,6 +88,7 @@ export function ActionMenu({
     variant = "default",
     align = "start",
     minWidth = "12rem",
+    background,
 }: ActionMenuProps) {
     const inline =
         trigger === "inline-ellipsis" || trigger === "inline-chevron";
@@ -268,6 +271,7 @@ export function ActionMenu({
                     style={placement}
                     onKeyDown={onPanelKeyDown}
                 >
+                    {background}
                     {items.map((item, index) => (
                         <Fragment key={index}>
                             {item.separatorBefore && (

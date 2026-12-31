@@ -10,7 +10,7 @@ import {
     type Side,
 } from "../../pixel-texture";
 
-export const surfaces = ["page", "paper", "steel", "accent"] as const;
+export const surfaces = ["page", "paper", "steel", "accent", "header"] as const;
 export type Surface = (typeof surfaces)[number];
 
 export const choices = {
@@ -186,14 +186,16 @@ function pack(fields: Field[], value: Flat, base: Flat): string {
     return fields
         .map((field, i) => {
             const now = value[field.key];
+            if (now === undefined) return "";
             const number =
                 "range" in field
                     ? Math.round(Number(now) * (field.range[2] < 1 ? 100 : 1))
                     : field.options.indexOf(now as string);
             const same =
-                "range" in field
+                field.key in base &&
+                ("range" in field
                     ? Math.abs(Number(now) - Number(base[field.key])) < 0.005
-                    : now === base[field.key];
+                    : now === base[field.key]);
             return same
                 ? ""
                 : i.toString(36) + number.toString(36).padStart(2, "0");
@@ -219,6 +221,16 @@ function unpack(fields: Field[], code: string, base: Flat): Flat {
     }
     return value;
 }
+
+export const adjustmentKeys = ["strength", "contrast", "fadeLength"] as const;
+export type Adjustments = Partial<
+    Pick<Recipe, (typeof adjustmentKeys)[number]>
+>;
+const adjustmentFields = numbers(ranges, [...adjustmentKeys]);
+export const packAdjustments = (values: Adjustments) =>
+    pack(adjustmentFields, values, {});
+export const unpackAdjustments = (part: string) =>
+    unpack(adjustmentFields, part, {}) as Adjustments;
 
 /** The part of a recipe that shapes the sides of an element. */
 export type EdgeValue = Pick<

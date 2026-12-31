@@ -6,10 +6,14 @@ Put columns in the slot. The stylesheet in app.css sets three columns from 48rem
 Use n26-site-container, the same measure as the nav and the announcement, so the logos line up.
 {% endcomment %}
 
-<c-vars class="" />
+{% load react %}
+<c-vars class="" :plain="False" />
 
 <footer {{ attrs }} class="n26-site-footer {{ class }}">
     <div class="n26-site-container">
         <div class="n26-site-footer-grid">{{ slot }}</div>
     </div>
+    {% if not plain %}
+        {% react_host "surface-texture" None class="contents" %}{% endreact_host %}
+    {% endif %}
 </footer>

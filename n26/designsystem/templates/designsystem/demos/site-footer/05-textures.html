@@ -1,0 +1,13 @@
+{# title: Footer texture #}
+{# note: The footer keeps the same pattern across pages. It stays hidden in print. #}
+{# layout: full #}
+<div class="grid gap-6 lg:grid-cols-2">
+    <div class="min-w-0">
+        <h3 class="font-semibold">Plain</h3>
+        {% include "designsystem/demos/site-footer/10-footer.html" with footer_plain=True %}
+    </div>
+    <div class="min-w-0">
+        <h3 class="font-semibold">Textured</h3>
+        {% include "designsystem/demos/site-footer/10-footer.html" with footer_plain=False %}
+    </div>
+</div>

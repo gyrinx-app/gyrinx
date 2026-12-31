@@ -9,8 +9,11 @@ import {
     type Member,
 } from "../../ui";
 import { PixelTexture } from "../../pixel-texture";
-import { Editor } from "./controls";
+import { Editor, Slider } from "./controls";
+import { adjustmentKeys, ranges } from "./settings";
 import {
+    adjust,
+    applyAppCardTextures,
     assign,
     elements,
     emptyLibrary,
@@ -33,7 +36,6 @@ import {
     FramedDivider,
     FramedPanel,
     frameLook,
-    lookFor,
     PanelSample,
     StashText,
 } from "./samples";
@@ -70,6 +72,107 @@ const tabFor: Record<Kind, Tab> = {
     frame: "frames",
 };
 
+const labels = {
+    strength: "Strength",
+    contrast: "Contrast",
+    fadeLength: "Fade length",
+};
+
+function TextureControls({
+    lab,
+    change,
+    element,
+    label,
+}: {
+    lab: Lab;
+    change: ChangeLab;
+    element: Element;
+    label: string;
+}) {
+    const { texture, frame, adjustments } = lab.library[element];
+    const preset = presetFor(lab, "texture", texture);
+    if (!preset || frame !== none) return null;
+    const { recipe } = preset;
+    const name = label.toLowerCase();
+    const summary = adjustmentKeys
+        .flatMap((key) => {
+            const value = adjustments?.[key];
+            return value === undefined ? [] : [`${labels[key]} ${value}`];
+        })
+        .join(" · ");
+
+    return (
+        <details className="group">
+            <Text
+                as="summary"
+                variant="small-emphasis"
+                className="cursor-pointer py-1 focus-ring"
+                aria-label={`Adjust texture for ${name}`}
+            >
+                Adjust texture
+                {summary && (
+                    <Text
+                        as="span"
+                        variant="caption"
+                        className="block group-open:hidden"
+                    >
+                        {summary}
+                    </Text>
+                )}
+            </Text>
+            <Stack spacing="compact">
+                {/* On narrow screens the main preview is above the controls. */}
+                <div
+                    className="n26-texture-members @min-[40rem]:hidden"
+                    aria-hidden="true"
+                >
+                    <div
+                        className={`n26-texture-host n26-texture-thumb ${element === "header" ? "n26-model-header" : ""} ${element === "primary" ? "bg-accent!" : ""}`}
+                        data-texture-surface={preset.surface}
+                    >
+                        <PixelTexture
+                            seed={lab.seed}
+                            recipe={recipe}
+                            {...adjustments}
+                        />
+                    </div>
+                </div>
+                {adjustmentKeys.map((key) =>
+                    key === "fadeLength" && recipe.fade === "none" ? null : (
+                        <Slider
+                            key={key}
+                            label={labels[key]}
+                            accessibleLabel={`${label} ${labels[key].toLowerCase()}`}
+                            range={ranges[key]}
+                            value={adjustments?.[key] ?? recipe[key]}
+                            onChange={(value) =>
+                                change((old) =>
+                                    adjust(old, element, {
+                                        ...old.library[element].adjustments,
+                                        [key]: value,
+                                    }),
+                                )
+                            }
+                        />
+                    ),
+                )}
+                <InlineGroup>
+                    <Button
+                        size="xs"
+                        disabled={!adjustments}
+                        aria-label={`Reset to preset for ${name}`}
+                        onClick={() =>
+                            change((old) => adjust(old, element, {}))
+                        }
+                    >
+                        Reset to preset
+                    </Button>
+                </InlineGroup>
+            </Stack>
+        </details>
+    );
+}
+
 /** Choose a preset for each part of the app and see them together. */
 export function LibraryTab({
     lab,
@@ -82,12 +185,14 @@ export function LibraryTab({
 }) {
     const { library, seed } = lab;
     const looks = useMemo(() => {
-        const look = (element: Element) =>
-            lookFor(
-                lab,
-                lab.library[element].texture,
-                lab.library[element].edge,
-            );
+        const look = (element: Element) => {
+            const { texture, edge, adjustments } = lab.library[element];
+            return {
+                texture: presetFor(lab, "texture", texture),
+                edge: presetFor(lab, "edge", edge),
+                adjustments,
+            };
+        };
         const frame = (element: Element) => {
             const value = presetFor(lab, "frame", lab.library[element].frame);
             return value && frameLook(lab, value);
@@ -116,7 +221,7 @@ export function LibraryTab({
     return (
         <Editor
             heading="UI library"
-            lead="Choose a preset for each part of the app and see them together. To change a preset itself, use the other tabs."
+            lead="Choose a texture for each part of the preview. Adjustments apply only to that part. Edit the preset itself on the Textures tab."
             actions={
                 <Stack>
                     {waiting.map((kind) => (
@@ -143,6 +248,17 @@ export function LibraryTab({
                             size="xs"
                             onClick={() =>
                                 change(
+                                    applyAppCardTextures,
+                                    "You applied the app textures to the card header and body.",
+                                )
+                            }
+                        >
+                            Use app card textures
+                        </Button>
+                        <Button
+                            size="xs"
+                            onClick={() =>
+                                change(
                                     (old) => ({
                                         ...old,
                                         library: emptyLibrary,
@@ -163,27 +279,33 @@ export function LibraryTab({
                     </SectionHeading>
                     {members.flatMap(([element, label]) =>
                         elements[element].map((kind) => (
-                            <PresetChoice
-                                key={element + kind}
-                                id={`library-${element}-${kind}`}
-                                label={
-                                    element === "page"
-                                        ? label
-                                        : `${label} ${kind}`
-                                }
-                                kind={kind}
-                                lab={lab}
-                                value={library[element][kind]}
-                                disabled={
-                                    kind !== "frame" &&
-                                    library[element].frame !== none
-                                }
-                                onChange={(ref) =>
-                                    change((old) =>
-                                        assign(old, element, kind, ref),
-                                    )
-                                }
-                            />
+                            <Stack spacing="tight" key={element + kind}>
+                                <PresetChoice
+                                    id={`library-${element}-${kind}`}
+                                    label={
+                                        element === "page"
+                                            ? label
+                                            : `${label} ${kind}`
+                                    }
+                                    kind={kind}
+                                    lab={lab}
+                                    value={library[element][kind]}
+                                    disabled={
+                                        kind !== "frame" &&
+                                        library[element].frame !== none
+                                    }
+                                    onChange={(ref) =>
+                                        change((old) =>
+                                            assign(old, element, kind, ref),
+                                        )
+                                    }
+                                />
+                                {kind === "texture" && (
+                                    <TextureControls
+                                        {...{ lab, change, element, label }}
+                                    />
+                                )}
+                            </Stack>
                         )),
                     )}
                     {library.panel.frame !== none && heading === "Panels" && (
@@ -204,6 +326,7 @@ export function LibraryTab({
                         <PixelTexture
                             seed={`${seed} page`}
                             recipe={looks.page.recipe}
+                            {...library.page.adjustments}
                         />
                     )}
                     <Stack spacing="generous">

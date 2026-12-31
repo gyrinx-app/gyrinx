@@ -24,11 +24,13 @@ export const title = (text: string) =>
 
 export function Slider({
     label,
+    accessibleLabel,
     range: [least, most, step],
     value,
     onChange,
 }: {
     label: string;
+    accessibleLabel?: string;
     range: [number, number, number];
     value: number;
     onChange: (value: number) => void;
@@ -42,6 +44,7 @@ export function Slider({
             <Input
                 className="accent-accent border-0! p-0! bg-transparent!"
                 type="range"
+                aria-label={accessibleLabel ?? label}
                 min={least}
                 max={most}
                 step={step}

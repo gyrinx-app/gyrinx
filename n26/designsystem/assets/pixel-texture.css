@@ -94,7 +94,13 @@
     }
 }
 /* A black header needs the dark theme's inks in both themes. */
-:is(.dark, .n26-model-header) .n26-texture {
+:is(
+        .dark,
+        .n26-model-header,
+        [data-texture-surface="header"]
+            :is(.n26-texture-thumb, .n26-texture-swatch)
+    )
+    .n26-texture {
     --shade: 220 226 236;
     --stain: 190 176 150;
     --shade-alpha: 0.07;
@@ -164,6 +170,35 @@
 }
 @media (forced-colors: active) {
     .n26-texture {
+        display: none;
+    }
+}
+
+/* Keep the existing header image until the generated stripes are painted. */
+.n26-model-header:has(> .n26-texture > svg) {
+    background-image: none;
+}
+
+/* Floating menus already have a position and stacking context. */
+.n26-model-card div:has(> .n26-texture):not([role="menu"], details > div),
+.n26-site-footer:has(> [data-react-name="surface-texture"]) {
+    position: relative;
+    isolation: isolate;
+}
+
+/* Keep open controls above the isolated backgrounds on adjacent cards. */
+.n26-model-card
+    div:has(> .n26-texture):has(
+        [aria-expanded="true"],
+        details[open],
+        [role="dialog"]
+    ) {
+    z-index: 50;
+}
+
+@media print {
+    .n26-model-card .n26-texture,
+    .n26-site-footer .n26-texture {
         display: none;
     }
 }

@@ -1,5 +1,6 @@
 import {
     every,
+    fighterRecipes,
     frames,
     inventFrame,
     plain,
@@ -9,17 +10,21 @@ import {
     type Recipe,
 } from "../../pixel-texture";
 import {
+    adjustmentKeys,
     edgeOf,
     frameNames,
     isShaped,
+    packAdjustments,
     packEdge,
     packFrame,
     packTexture,
     surfaces,
+    unpackAdjustments,
     unpackEdge,
     unpackFrame,
     unpackTexture,
     withEdge,
+    type Adjustments,
     type EdgeValue,
     type Surface,
 } from "./settings";
@@ -38,6 +43,7 @@ export const none = "none";
 export const scratch = "";
 
 export type TextureValue = { surface: Surface; recipe: Recipe };
+export type SampleTexture = TextureValue & { adjustments?: Adjustments };
 export type FrameValue = { texture: Ref; recipe: FrameRecipe };
 export type Values = {
     texture: TextureValue;
@@ -68,10 +74,15 @@ export const elements = {
     divider: ["frame"],
 } as const satisfies Record<string, readonly Kind[]>;
 export type Element = keyof typeof elements;
-export type Library = Record<Element, Record<Kind, Ref>>;
+export type Library = Record<
+    Element,
+    Record<Kind, Ref> & { adjustments?: Adjustments }
+>;
 const places = (Object.keys(elements) as Element[]).flatMap((element) =>
     elements[element].map((kind) => ({ element, kind })),
 );
+
+const texturePlaces = places.filter(({ kind }) => kind === "texture");
 
 /** Everything the lab holds. A link holds all of it. */
 export type Lab = {
@@ -91,6 +102,28 @@ const texture = (surface: Surface, recipe: Recipe): TextureValue => ({
 const edge = (recipe: Partial<Recipe>): EdgeValue =>
     edgeOf({ ...plain, ...recipe });
 
+export const appTextures = {
+    "gyrinx-card-header": texture("header", fighterRecipes.header),
+    "gyrinx-card-body-and-footer": texture("page", fighterRecipes.body),
+    "gyrinx-card-menu": texture("page", fighterRecipes.menu),
+};
+
+/** Reset only the card slots, including any edges and local adjustments. */
+export function applyAppCardTextures(lab: Lab): Lab {
+    return {
+        ...lab,
+        library: {
+            ...lab.library,
+            header: { texture: "gyrinx-card-header", edge: none, frame: none },
+            body: {
+                texture: "gyrinx-card-body-and-footer",
+                edge: none,
+                frame: none,
+            },
+        },
+    };
+}
+
 /**
  * Presets that come with the lab. Links hold their positions, so add new ones
  * at the end.
@@ -104,6 +137,7 @@ export const supplied: { [K in Kind]: Record<string, Values[K]> } = {
         paper: texture("paper", recipes.paper),
         "old-paper": texture("paper", recipes["old-paper"]),
         "burnt-parchment": texture("paper", recipes["burnt-parchment"]),
+        ...appTextures,
     },
     edge: {
         torn: edgeOf(recipes["torn-paper"]),
@@ -137,10 +171,33 @@ export const emptyLibrary = Object.fromEntries(
         { texture: none, edge: none, frame: none },
     ]),
 ) as Library;
-const put = (library: Library, element: Element, kind: Kind, ref: Ref) => ({
-    ...library,
-    [element]: { ...library[element], [kind]: ref },
-});
+function put(
+    library: Library,
+    element: Element,
+    kind: Kind,
+    ref: Ref,
+): Library {
+    const slot = { ...library[element], [kind]: ref };
+    if (kind === "texture" && library[element].texture !== ref)
+        delete slot.adjustments;
+    return { ...library, [element]: slot };
+}
+
+/** A setting left at its preset value follows later edits to the preset. */
+export function adjust(lab: Lab, element: Element, values: Adjustments): Lab {
+    const slot = { ...lab.library[element] };
+    const texture = presetFor(lab, "texture", slot.texture);
+    if (!texture) return lab;
+    const adjustments: Adjustments = {};
+    for (const key of adjustmentKeys) {
+        const value = values[key];
+        if (value !== undefined && value !== texture.recipe[key])
+            adjustments[key] = value;
+    }
+    if (Object.keys(adjustments).length) slot.adjustments = adjustments;
+    else delete slot.adjustments;
+    return { ...lab, library: { ...lab.library, [element]: slot } };
+}
 
 export const newLab: Lab = {
     tab: "textures",
@@ -272,7 +329,7 @@ function clean(lab: Lab): Lab {
                     kind,
                     known(kind, lab.library[element][kind]),
                 ),
-            emptyLibrary,
+            lab.library,
         ),
         presets: {
             ...lab.presets,
@@ -466,6 +523,11 @@ export function toLink(lab: Lab): string {
                 code(kind, value, inFrame),
             ]),
         ),
+        // Optional trailing parts keep the preset positions in existing links.
+        ...texturePlaces.flatMap(({ element }, i) => {
+            const values = lab.library[element].adjustments;
+            return values ? [i.toString(36) + packAdjustments(values)] : [];
+        }),
     ].join("-");
 }
 
@@ -489,6 +551,17 @@ export function fromLink(link: string): Lab | undefined {
             });
         return found;
     });
+    // Older labs could save these names. Rename before resolving references
+    // so the editor, library and frame fills all keep the user's texture.
+    const textures = pairs[kinds.indexOf("texture")];
+    for (const saved of textures) {
+        const key = saved.name.trim().toLowerCase().replaceAll(" ", "-");
+        if (!Object.hasOwn(appTextures, key)) continue;
+        let suffix = 2;
+        const taken = new Set(textures.map(({ name }) => name.toLowerCase()));
+        while (taken.has(saved.name.toLowerCase() + " " + suffix)) suffix++;
+        saved.name += " " + suffix;
+    }
     const read = (kind: Kind) => (part: string) => {
         const number = parseInt(part, 36);
         return (
@@ -542,7 +615,13 @@ export function fromLink(link: string): Lab | undefined {
         if (value !== unchanged)
             lab = edit(lab, kind, decode(kind, value, inFrame));
     });
-    return clean(lab);
+    lab = clean(lab);
+    for (const part of rest.slice(at)) {
+        const place = texturePlaces[parseInt(part[0], 36)];
+        if (place)
+            lab = adjust(lab, place.element, unpackAdjustments(part.slice(1)));
+    }
+    return lab;
 }
 
 /**
