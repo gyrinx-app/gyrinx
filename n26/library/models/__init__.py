@@ -119,6 +119,7 @@ from n26.library.models.profile import Profile, ProfileType
 from n26.library.models.scenario import ScenarioEntry, ScenarioTable
 from n26.library.models.slots import (
     Dice,
+    HirePolicy,
     Interstitial,
     InterstitialSlot,
     Pickable,
@@ -237,6 +238,7 @@ __all__ = [
     "OpAddsMiniature",
     "OpChangesCounter",
     "OpSetsStatus",
+    "HirePolicy",
     "Pickable",
     "Dice",
     "Picklist",

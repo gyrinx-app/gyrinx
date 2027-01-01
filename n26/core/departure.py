@@ -8,6 +8,8 @@ Separately bought kit on every departing model is included as well.
 from collections import defaultdict
 from dataclasses import dataclass
 
+from django.db.models import Exists, F, OuterRef
+
 from n26.core.models import Assignment, Miniature
 from n26.core.operations import Refusal
 
@@ -24,6 +26,29 @@ class Departure:
     stash_refund: tuple[int, int]
 
 
+def _protected_roles(gang):
+    """Only a role chosen on the membership's own slot restricts departure."""
+    return Assignment.objects.filter(
+        gang_root=gang,
+        archived=False,
+        pickable__hire_policy__prevent_departure=True,
+        chosen_for__archived=False,
+        # Profile defaults and equipment options can grant the same slot.
+        chosen_for__materialised_from__isnull=True,
+        chosen_for__materialised_for__isnull=True,
+        chosen_for__caused_by_id=F("miniature__membership_id"),
+        chosen_for__miniature_id=F("miniature_id"),
+        chosen_for__slot_id=F("chosen_for_slot_id"),
+        miniature__membership__archived=False,
+    )
+
+
+def protected_model_ids(gang):
+    return {
+        str(pk) for pk in _protected_roles(gang).values_list("miniature_id", flat=True)
+    }
+
+
 def _departure_graph(gang):
     """Load the roster and purchases once, including kit on generated models."""
     assignments = {
@@ -36,7 +61,11 @@ def _departure_graph(gang):
         model.membership_id: model
         for model in Miniature.objects.filter(
             membership__gang=gang, membership__archived=False
-        ).only("id", "name", "membership_id")
+        )
+        .annotate(
+            protected=Exists(_protected_roles(gang).filter(miniature_id=OuterRef("pk")))
+        )
+        .only("id", "name", "membership_id")
     }
     dependants = defaultdict(set)
     kit = defaultdict(set)
@@ -125,6 +154,8 @@ def _departure(gang, miniature, graph):
     assignments, members, walk, refund_of = graph
     anchor = _purchase_anchor(gang, miniature, assignments, members)
     covered = walk(anchor.pk, with_kit=True)
+    if any(members[pk].protected for pk in members.keys() & covered):
+        raise Refusal("You cannot delete or refund a model with this recruitment role.")
     roots = tuple(
         held
         for held in assignments.values()

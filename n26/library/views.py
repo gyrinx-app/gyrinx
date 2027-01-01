@@ -84,6 +84,7 @@ LEAF_KINDS = {
     "counter-change": "counter_change",
     "remove-picks": "remove_picks",
     "recruitment-allowance-rule": "recruitment_allowance_rule",
+    "hire-policy": "hire_policy",
     "rank-allowance-rule": "rank_allowance_rule",
     "battle-allowance-rule": "battle_allowance_rule",
     "hidden": "create_hidden",
@@ -1419,6 +1420,7 @@ STAGED_LISTING_HINTS = {"interstitial": _interstitial_staged_loading}
 
 #: Kinds whose describer — or whose own name — reads beyond the row.
 LEAF_LISTING_HINTS = {
+    "hire-policy": lambda rows: rows.select_related("role"),
     "medical-care": lambda rows: rows.select_related(
         "injury_slot__slot_type", "injury_slot__picklist"
     ),
@@ -1513,8 +1515,12 @@ def _listed_beneath(kind, model):
 def index(request):
     """The menu, grouped by family — the plumbing, the model's own
     qualities, the kit, the gang-scale picks."""
+    from n26.flags import HIRE_POLICIES, switched_on
+
     grouped = {family: [] for family in Family}
     for kind, verb_name in LEAF_KINDS.items():
+        if kind == "hire-policy" and not switched_on(HIRE_POLICIES):
+            continue
         if kind in RETIRED_KINDS or kind in NESTED_KINDS:
             continue
         model = _model_for(specs()[verb_name])
@@ -1880,6 +1886,11 @@ def _selected(rows, pks):
 @staff_member_required
 def create(request, kind):
     """The form that makes one more of a leaf kind, on its own page."""
+    if kind == "hire-policy":
+        from n26.flags import HIRE_POLICIES, switched_on
+
+        if not switched_on(HIRE_POLICIES):
+            raise Http404
     if kind == "scenario-table":
         from n26.library.scenario_views import new_table
 

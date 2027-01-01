@@ -198,7 +198,11 @@ export function ManageList({
     const canRemove =
         chosen.length > 0 &&
         layout.previewHref &&
-        chosen.every((id) => cards.get(id)?.stored.status !== "dead");
+        chosen.every(
+            (id) =>
+                cards.get(id)?.stored.status !== "dead" &&
+                !layout.protected?.includes(id),
+        );
     const affected = groups.filter((g) =>
         g.ids.some((id) => selected.includes(id)),
     );

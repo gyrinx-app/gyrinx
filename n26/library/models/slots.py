@@ -203,6 +203,29 @@ class Pickable(Content, Assignable):
         ]
 
 
+class HirePolicy(Content):
+    """Restrict models hired with a particular role."""
+
+    family = Family.FOUNDATION
+
+    role = models.OneToOneField(
+        Pickable,
+        on_delete=models.PROTECT,
+        related_name="hire_policy",
+        help_text="The option assigned to the model at recruitment.",
+    )
+    prevent_departure = models.BooleanField(
+        default=False,
+        help_text="Only remove the model through the purchase that recruited it.",
+    )
+
+    class Meta:
+        verbose_name_plural = "hire policies"
+
+    def __str__(self):
+        return str(self.role)
+
+
 class Dice(models.TextChoices):
     """The dice a roll table is rolled on. A closed set, so that every
     roll a die can produce is known and a table's bands can be checked

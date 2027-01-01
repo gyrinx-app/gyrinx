@@ -7,6 +7,7 @@ from gyrinx.site.flags import enabled, register_flags, requires_flag, switched_o
 __all__ = [
     "BUILT_IN_PROPAGATION",
     "CYCLE_TRACKING",
+    "HIRE_POLICIES",
     "GANG_TACTICS_TEXT",
     "TACTICS_NOTES",
     "POST_CYCLE_SEQUENCE",
@@ -28,12 +29,16 @@ STAGED_CONTENT = "staged-content"
 #: Gate campaign scheduling and cycle attribution independently of campaign access.
 CYCLE_TRACKING = "campaign-cycles"
 
+# Enable policy writes only once rollback revisions know the two protected relations.
+HIRE_POLICIES = "hire-policies"
+
 POST_CYCLE_SEQUENCE = "post-cycle-sequence"
 
 TACTICS_NOTES = "tactics-notes"
 GANG_TACTICS_TEXT = "gang-tactics-text"
 
 register_flags(
+    HIRE_POLICIES,
     BUILT_IN_PROPAGATION,
     STAGED_CONTENT,
     CYCLE_TRACKING,

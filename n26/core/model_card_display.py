@@ -142,7 +142,14 @@ def model_card_body_props(card, *, mode="edit"):
 
 
 def model_management_links(
-    model_id, gang_href, *, mark_href, ransom_href, may_clone, may_refund
+    model_id,
+    gang_href,
+    *,
+    mark_href,
+    ransom_href,
+    may_clone,
+    may_refund,
+    may_leave=True,
 ):
     """Owner links open the existing editor or confirmation before any change."""
     menu = []
@@ -157,6 +164,8 @@ def model_management_links(
                 "href": reverse("n26-clone-fighter", args=[model_id]),
             }
         )
+    if not may_leave:
+        return tuple(menu)
     if may_refund:
         menu.append({"label": "Refund", "href": f"{gang_href}?refund={model_id}"})
     menu.append(
