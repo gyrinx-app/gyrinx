@@ -208,7 +208,7 @@
             <c-slot name="members">
                 {% for member in roster_cards|default:sheet.models %}
                     {% if member.id == gang_sheet.layout.deadStart %}
-                        <c-n26.divider label="Dead/Destroyed" class="col-span-full py-2" />
+                        <c-n26.divider label="{{ gang_sheet.layout.deadLabel }}" class="col-span-full py-2" />
                     {% endif %}
                     {% if yours %}
                         {% url 'n26-edit-fighter' member.id as member_edit_href %}

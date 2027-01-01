@@ -3,6 +3,7 @@ import type { Layout, Member, Sheet } from "./sheet";
 
 export type Pin = "" | "top" | "bottom";
 export type Group = {
+    casualties?: true;
     ids: string[];
     name: string;
     colour: string;
@@ -38,7 +39,7 @@ export function panels(
 export function initialLayout(layout: Layout, reset = false): Arrangement {
     return {
         order: reset ? layout.default : layout.order,
-        groups: (!reset && layout.groups) || [],
+        groups: (reset ? layout.defaultGroups : layout.groups) ?? [],
         hidden: (!reset && layout.hidden) || [],
         pins: (!reset && layout.pins) || {},
         panels: (!reset && layout.panels) || defaultPanels,
@@ -86,7 +87,9 @@ export function ungroup(draft: Arrangement, selected: string[]): Arrangement {
         groups: draft.groups.flatMap((group) => {
             if (!group.ids.some((id) => chosen.has(id))) return [group];
             const ids = group.ids.filter((id) => !chosen.has(id));
-            return ids.length < 2 ? [] : [{ ...group, ids }];
+            return ids.length < (group.casualties ? 1 : 2)
+                ? []
+                : [{ ...group, ids }];
         }),
     };
 }
@@ -128,6 +131,7 @@ export function groupByProfile(
         const name = profileName(group.ids[0]);
         const additions = profiles.get(name);
         if (
+            !group.casualties &&
             additions &&
             group.name === name.slice(0, 60) &&
             group.ids.every((id) => profileName(id) === name)

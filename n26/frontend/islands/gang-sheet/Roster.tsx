@@ -32,16 +32,14 @@ export function runs(sheet: Sheet, showGroups = true) {
             attached.set(root, children);
         }
     }
-    let dead = false;
     const rows: { group?: Group; dead: boolean; members: Member[] }[] = [];
     for (const member of owners) {
         const { id } = member.card.stored;
         const group = showGroups ? groups.get(id) : undefined;
         const members = [member, ...(attached.get(id) ?? [])];
-        dead =
-            sheet.layout?.deadStart === undefined
-                ? member.card.stored.status === "dead"
-                : dead || id === sheet.layout.deadStart;
+        const dead =
+            sheet.layout?.deadStart === undefined &&
+            member.card.stored.status === "dead";
         const last = rows.at(-1);
         if (!last || group !== last.group || dead !== last.dead)
             rows.push({ group, dead, members });

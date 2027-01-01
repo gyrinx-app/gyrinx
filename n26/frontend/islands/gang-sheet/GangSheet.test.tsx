@@ -2406,3 +2406,39 @@ it("manages destroyed cards without offering departures", async () => {
     expect(screen.queryByRole("region", { name: "Ash model card" })).toBeNull();
     expect(screen.queryByText("Dead/Destroyed")).toBeNull();
 });
+
+it("previews the pinned casualty group on reset and saves it with visibility edits", async () => {
+    const user = userEvent.setup();
+    const initial = oneCardGroup();
+    initial.members[1] = people("dead", "Destroyed", "ash", "Ash");
+    const group = {
+        ...initial.layout!.groups![0],
+        casualties: true as const,
+        name: "Dead/Destroyed",
+        pin: "bottom" as const,
+    };
+    initial.layout!.defaultGroups = [group];
+    initial.layout!.deadStart = "";
+    const next = {
+        ...initial,
+        layout: {
+            ...initial.layout!,
+            groups: [{ ...group, hidden: true }],
+            masked: ["ash"],
+        },
+    };
+    request.mockImplementationOnce(saved).mockResolvedValueOnce(respond(next));
+    render(<GangSheet initial={initial} />);
+    await openManager(user);
+    await user.click(dialogButton("Reset layout"));
+    await user.click(dialogButton("Hide Dead/Destroyed"));
+    await user.click(dialogButton("Save"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(JSON.parse(payload(0).get("layout")!).groups).toEqual(
+        next.layout.groups,
+    );
+    expect(screen.queryByRole("region", { name: "Ash model card" })).toBeNull();
+    await openManager(user);
+    await user.click(dialogButton("Show Dead/Destroyed"));
+    expect(dialogButton("Hide Dead/Destroyed")).toBeTruthy();
+});

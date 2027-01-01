@@ -341,6 +341,12 @@ export function CardManager({
                 </Stack>
             ) : edit ? (
                 <Stack>
+                    {edit.casualties && (
+                        <Text variant="supporting">
+                            Fighters and vehicles join this group when they die
+                            or are destroyed.
+                        </Text>
+                    )}
                     <Field htmlFor="card-group-name" label="Group name">
                         <Input
                             id="card-group-name"
