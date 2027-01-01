@@ -25,6 +25,29 @@ class MemberChoice:
     options: tuple[str, ...]
 
 
+def group_option_prefetch(*, shown, path="profile__options"):
+    """Use the same available options for the chooser and implicit defaults."""
+    from django.db.models import Prefetch, Q
+
+    from n26.library.models import DefaultAssignmentSet, Option, OptionGroup
+
+    groups = OptionGroup.objects.selectable(include_staged=shown)
+    options = (
+        Option.objects.selectable(include_staged=shown)
+        .filter(
+            Q(group__isnull=True) | Q(group__in=groups),
+            default_set__in=DefaultAssignmentSet.objects.selectable(
+                include_staged=shown
+            ),
+        )
+        .select_related("group", "default_set")
+        # Tied positions must give the same default and signed preview
+        # when the list loads all groups and review loads just one.
+        .order_by("position", "pk")
+    )
+    return Prefetch(path, queryset=options)
+
+
 def members(lines):
     """Number copies from one within their line, independent of display order."""
     profiles = {}
@@ -47,6 +70,7 @@ def hire_group(
     role: HireRole | None = None,
     free=False,
     temporary=False,
+    review=None,
 ):
     """Hire within the caller's operation. Only choices come from the player.
 
@@ -78,20 +102,53 @@ def hire_group(
         )
         if op.actor is not None:
             record_fighter(op.actor, hires[key], profile)
+    # The gang lock does not cover edits to equipment made while the
+    # operation reads and issues defaults. Refuse the whole intake on a change.
+    if review is not None:
+        current = review_group(op.gang, op.actor, review.source, review.offer, choices)
+        if current.revision != review.revision:
+            raise UnavailableHire("The group has changed. Review the fighters again.")
     return hires
 
 
 def _exclusive_picks(set_ids):
-    """Read the non-repeatable starting picks for the entire group together."""
-    picks = {}
-    for set_id, pick_id in DefaultAssignment.objects.filter(
-        default_set_id__in=set_ids,
-        archived=False,
-        default_pickable__isnull=False,
-        slot__slot_type__allows_repeats=False,
-    ).values_list("default_set_id", "default_pickable_id"):
-        picks.setdefault(set_id, []).append(str(pick_id))
-    return picks
+    """Fetch each set once but count a pick for every item that grants it."""
+    from collections import defaultdict
+
+    from n26.library.models.defaults import DEFAULT_ASSIGNABLE_FIELDS
+
+    picks = defaultdict(list)
+    children = defaultdict(list)
+    pending = set(set_ids)
+    read = set()
+    while pending:
+        read.update(pending)
+        items = DefaultAssignment.objects.filter(
+            default_set_id__in=pending, archived=False
+        ).values_list(
+            "default_set_id",
+            "default_pickable_id",
+            "slot__slot_type__allows_repeats",
+            *(f"{field}__built_ins_id" for field in DEFAULT_ASSIGNABLE_FIELDS),
+        )
+        pending = set()
+        for parent, pick, repeatable, *built_ins in items:
+            if pick and not repeatable:
+                picks[parent].append(str(pick))
+            for child in built_ins:
+                if child:
+                    children[parent].append(child)
+                    if child not in read:
+                        pending.add(child)
+
+    def collect(key, path):
+        if key in path:
+            raise UnavailableHire("Check the starting equipment for this fighter.")
+        yield from picks[key]
+        for child in children[key]:
+            yield from collect(child, path | {key})
+
+    return {key: values for key in set_ids if (values := sorted(collect(key, set())))}
 
 
 def exclusive_options(lines):
@@ -150,6 +207,7 @@ class GroupOffer:
     role: HireRole | None = None
     free: bool = False
     temporary: bool = False
+    allow_staged: bool = True
 
 
 @dataclass(frozen=True)
@@ -158,6 +216,7 @@ class GroupReview:
     lines: tuple[GroupLine, ...]
     revision: str
     total: int
+    source: Assignment
 
 
 def _payload(source_key, choices, revision):
@@ -246,6 +305,8 @@ def _kit_revision(roots, *, shown):
         for profile in WeaponProfile.objects.filter(
             weapon_id__in=weapons, price=0
         ).order_by("pk"):
+            if profile.archived or (profile.staged and not shown):
+                raise UnavailableHire("Starting equipment is no longer available.")
             facts.append(
                 ["weapon_profile", profile.pk, profile.modified, profile.weapon_id]
             )
@@ -284,7 +345,7 @@ def review_group(gang, actor, source, offer, choices, *, lock=False):
     from n26.library.models import FighterGroupLine
     from n26.library.staged import sees_staged
 
-    shown = sees_staged(actor)
+    shown = offer.allow_staged and sees_staged(actor)
     groups = FighterGroup.objects.selectable(include_staged=shown)
     if lock:
         groups = groups.select_for_update(of=("self",))
@@ -296,7 +357,7 @@ def review_group(gang, actor, source, offer, choices, *, lock=False):
         .select_related(
             "profile__pack", "profile__profile_type", "profile__built_ins", "pack"
         )
-        .prefetch_related("profile__options__group", "profile__options__default_set")
+        .prefetch_related(group_option_prefetch(shown=shown))
     )
     if not rows or any(
         row.pack.archived
@@ -343,6 +404,7 @@ def review_group(gang, actor, source, offer, choices, *, lock=False):
         lines,
         Signer(salt="n26.group-hire").signature(dumps(signature, default=str)),
         total,
+        source,
     )
 
 
@@ -392,6 +454,7 @@ def recruit_group(
                 role=offer.role,
                 free=offer.free,
                 temporary=offer.temporary,
+                review=review,
             )
             return op.record_group_intake(source, offer, request_key, payload, hires)
     except _Replay as replay:

@@ -198,7 +198,7 @@ function Flow({
     const inFlow = step !== "manage" && step !== "break";
     const visible = matchingAllies(props.allies, filter);
     const selected = visible.includes(ally);
-    const { review, loading, retry, error, signIn } = useReview(
+    const { review, loading, retry, error, equipmentError, signIn } = useReview(
         props.href,
         ally,
         draft,
@@ -287,7 +287,11 @@ function Flow({
                     draft,
                     labels,
                 );
-            if (step === "review" && (forming || active?.canRecruit))
+            if (
+                step === "review" &&
+                !equipmentError &&
+                (forming || active?.canRecruit)
+            )
                 command.save(
                     ally,
                     forming ? "form_and_hire" : "hire",
@@ -350,7 +354,7 @@ function Flow({
                     type="submit"
                     variant="success"
                     busy={form.pending || loading}
-                    disabled={!ready || form.frozen}
+                    disabled={!ready || !!equipmentError || form.frozen}
                     className="whitespace-normal @max-sm:w-full"
                 >
                     {forming
@@ -437,6 +441,11 @@ function Flow({
                 <Alert tone="warning" dismissible={false}>
                     You need {money(amount - credits)} more to{" "}
                     {leaving ? "break" : "form"} this alliance.
+                </Alert>
+            )}
+            {equipmentError && (index !== undefined || step === "review") && (
+                <Alert tone="warning" dismissible={false}>
+                    {equipmentError}
                 </Alert>
             )}
             {error && (
@@ -537,9 +546,9 @@ function Flow({
                         </FormSection>
                     </>
                 )}
-                {(index !== undefined || step === "review") && review && (
+                {(index !== undefined || step === "review") && (
                     <>
-                        {!review.complete && forming && !loading && (
+                        {review && !review.complete && forming && !loading && (
                             <Alert tone="warning" dismissible={false}>
                                 <Stack spacing="compact">
                                     <Text variant="body">
@@ -569,17 +578,21 @@ function Flow({
                                 >
                                     {quote}
                                 </FormSection>
-                                <Profiles
-                                    fighters={ally.fighters}
-                                    {...{ review, draft }}
-                                    edit={(index) => go(`fighter-${index + 1}`)}
-                                />
+                                {review && (
+                                    <Profiles
+                                        fighters={ally.fighters}
+                                        {...{ review, draft }}
+                                        edit={(index) =>
+                                            go(`fighter-${index + 1}`)
+                                        }
+                                    />
+                                )}
                             </>
                         ) : (
                             index !== undefined && (
                                 <FighterOptions
                                     fighter={ally.fighters[index]}
-                                    profile={review.profiles[index]}
+                                    profile={review?.profiles[index]}
                                     selected={draft.members[index].options}
                                     change={(options) => {
                                         form.clearFeedback();

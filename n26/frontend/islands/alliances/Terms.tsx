@@ -79,6 +79,9 @@ export function Offers({
                     <Input
                         id="find-ally"
                         type="search"
+                        onKeyDown={(event) => {
+                            if (event.key === "Enter") event.preventDefault();
+                        }}
                         value={filter}
                         onChange={(event) => setFilter(event.target.value)}
                     />
@@ -143,7 +146,7 @@ export function Delegation({
         <FormSection boxed title="Delegation">
             <Stack spacing="tight">
                 <Text variant="body">{names.join(" · ")}</Text>
-                {(review || loading) && (
+                {review?.profiles.length || loading ? (
                     <details>
                         <summary className="cursor-pointer py-2">
                             <Text variant="strong" as="span">
@@ -164,7 +167,7 @@ export function Delegation({
                             </Text>
                         )}
                     </details>
-                )}
+                ) : null}
             </Stack>
         </FormSection>
     );

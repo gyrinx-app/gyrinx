@@ -98,6 +98,33 @@ def _unchanged(gang):
 class TestFixedChoices:
     """Offer only live members of the granted slot, in list order."""
 
+    def test_record_only_picks_cannot_fill_a_required_slot(self, gang, offer, relic):
+        question, first, _, _ = relic
+        a.revise(first, record_only=True)
+        with pytest.raises(Refusal, match="available options"):
+            review_formation(
+                gang, gang.owner, offer[1], [question], {"relic": [str(first.pk)]}
+            )
+        _unchanged(gang)
+
+    def test_only_repeatable_slots_can_select_one_option_twice(
+        self, gang, offer, relic
+    ):
+        question, first, _, _ = relic
+        slot = question.source
+        a.revise(slot.slot_type, allows_repeats=False)
+        a.revise(slot, min_picks=2, max_picks=2)
+        choices = {"relic": [str(first.pk)] * 2}
+        with pytest.raises(Refusal, match="available options"):
+            review_formation(gang, gang.owner, offer[1], [question], choices)
+        a.revise(slot.slot_type, allows_repeats=True)
+        result = review_formation(gang, gang.owner, offer[1], [question], choices)
+        assert result.complete
+        selected = _purchase(gang, offer, [question], choices, result.revision)
+        assert [row.pickable_id for row in selected["relic"]] == [first.pk, first.pk]
+        gang.refresh_from_db()
+        assert_reconciled(gang)
+
     def test_preview_and_cancellation_leave_the_journal_alone(self, gang, offer, relic):
         question, first, second, _ = relic
         before = LedgerEvent.objects.filter(gang=gang).count()
@@ -227,6 +254,24 @@ def power_offer(offer, gang_type, person_type):
 
 class TestLiveFighters:
     """Use current roster facts and bind each grant to the selected model."""
+
+    def test_recomposed_power_invalidates_the_accepted_review(
+        self, gang, offer, power_offer
+    ):
+        inputs, reader, _, _, _, pick = power_offer
+        fighter = hire(gang, reader, "Ash")
+        choice = {"who": [str(fighter.pk)], "power": [str(pick.pk)]}
+        review = review_formation(gang, gang.owner, offer[1], inputs, choice)
+        modifier = pick.modifiers.get()
+        a.recompose_modifier(
+            modifier,
+            modifier.name,
+            a.targets_model(),
+            a.ef_adds(a.create_power("Mirror")),
+        )
+        with pytest.raises(Refusal, match="changed"):
+            _purchase(gang, offer, inputs, choice, review.revision)
+        _unchanged(gang)
 
     def test_only_powers_in_a_fighters_placed_sets_are_available(
         self, gang, offer, power_offer

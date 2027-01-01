@@ -81,25 +81,35 @@ export function useRoute(
     const [route, setRoute] = useState(() => resolve(props));
     const headingRef = useRef<HTMLHeadingElement>(null);
     const previous = useRef(route.step);
+    const positions = useRef(new Map<number, { x: number; y: number }>());
+    const nextEntry = useRef<number>(history.state?.allianceEntry ?? 0);
+    const restoring = useRef<{ x: number; y: number } | null>(null);
+    function rememberPosition() {
+        positions.current.set(history.state?.allianceEntry ?? 0, {
+            x: window.scrollX,
+            y: window.scrollY,
+        });
+    }
+    useEffect(() => {
+        // Back and Forward leave the current step without calling visit().
+        window.addEventListener("scroll", rememberPosition, { passive: true });
+        return () => window.removeEventListener("scroll", rememberPosition);
+    }, []);
     useEffect(() => {
         if (route.redirect)
             history.replaceState(history.state, "", route.redirect);
     }, [route]);
     useEffect(() => {
-        const original = history.scrollRestoration;
-        history.scrollRestoration = "manual";
-        return () => {
-            history.scrollRestoration = original;
-        };
-    }, []);
-    useEffect(() => {
+        const position = restoring.current;
+        restoring.current = null;
         if (route.step !== previous.current) {
             previous.current = route.step;
             headingRef.current?.focus({ preventScroll: true });
             // The sticky site navigation sits above the workflow heading.
-            if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
+            if (position?.x || position?.y || window.scrollY || window.scrollX)
+                window.scrollTo(position?.x ?? 0, position?.y ?? 0);
         }
-    }, [route.step]);
+    }, [route]);
     useEffect(() => {
         function restore() {
             if (frozen) {
@@ -112,6 +122,9 @@ export function useRoute(
                 );
                 return;
             }
+            restoring.current = positions.current.get(
+                history.state?.allianceEntry ?? 0,
+            ) ?? { x: 0, y: 0 };
             clearFeedback();
             setRoute(resolve(props));
         }
@@ -122,8 +135,11 @@ export function useRoute(
     function visit(href: string, replace = false) {
         if (frozen) return;
         clearFeedback();
-        if (replace) history.replaceState(null, "", href);
-        else history.pushState(null, "", href);
+        if (replace) history.replaceState(history.state, "", href);
+        else {
+            rememberPosition();
+            history.pushState({ allianceEntry: ++nextEntry.current }, "", href);
+        }
         setRoute(resolve(props));
     }
     return {

@@ -266,10 +266,18 @@ def settle(request, pk):
                 "destination": destination,
             }
         )
-    try:
-        facts = alliance_settlement.preview(gang, request.user)
-    except Refusal:
-        return redirect(destination)
+    facts = None
+    if request.GET.get("recover") == "1":
+        try:
+            key = forms.UUIDField().clean(request.GET.get("request_key"))
+        except forms.ValidationError:
+            return redirect(destination)
+        facts = alliance_settlement.recovery(gang, request.user, key)
+    if not facts:
+        try:
+            facts = alliance_settlement.preview(gang, request.user)
+        except Refusal:
+            return redirect(destination)
     props = {
         **facts,
         "mode": "settle",
@@ -278,7 +286,7 @@ def settle(request, pk):
         "href": reverse("n26-alliance-settle", args=[gang.pk]),
         "csrfToken": get_token(request),
         "requestKey": str(uuid4()),
-        "recoveryKey": f"alliance-settle:{request.user.pk}:{gang.pk}",
+        "recoveryKey": f"alliance-settle:{request.user.pk}:{gang.pk}:{facts['agreementId']}",
     }
     return render(
         request, "n26/alliances.html", {"gang": gang, "alliance_props": props}

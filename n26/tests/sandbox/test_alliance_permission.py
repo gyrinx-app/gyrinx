@@ -122,6 +122,8 @@ def test_the_arbitrator_allows_one_new_alliance(client, watch, endpoint_result):
 
 
 def test_a_used_permission_can_be_deleted_with_both_agreements(watch):
+    from django.db.models.deletion import RestrictedError
+
     from n26.core.deletion import destroy_gang
     from n26.core.models import AllianceAgreement
 
@@ -132,6 +134,8 @@ def test_a_used_permission_can_be_deleted_with_both_agreements(watch):
     )
     current = _form(watch)
     assert AlliancePermission.objects.filter(used_by=current).exists()
+    with pytest.raises(RestrictedError):
+        current.delete()
     destroy_gang(gang)
     assert not AlliancePermission.objects.filter(used_by=current).exists()
     assert not AllianceAgreement.objects.filter(
@@ -175,6 +179,48 @@ def test_the_offer_and_permission_stay_with_their_campaign(watch, campaign_type)
     new = _form(watch)
     assert AlliancePermission.objects.get(previous=watch.previous).used_by == new
     gang.refresh_from_db()
+    assert_reconciled(gang)
+
+
+def test_outstanding_awakening_batches_inactive_recipients(
+    owner, gang_type, person_type, campaign_type, django_assert_num_queries
+):
+    from n26.core import alliance_settlement
+    from n26.tests.sandbox.actions import hire
+
+    judge = User.objects.create_user("judge")
+    watch = build_alliance(
+        owner, gang_type, person_type, campaign_type, budget=2000, arbitrator=judge
+    )
+    gang = watch.gang
+    first = build_awakening(watch)
+    question = next(
+        key for key, values in watch.choices.items() if values == [str(first.pk)]
+    )
+    for index in range(3):
+        if index:
+            review = alliance_permission.preview(gang, judge)
+            alliance_permission.grant(
+                gang, judge, request_key=uuid4(), revision=review["revision"]
+            )
+            recipient = hire(
+                gang,
+                first.membership.profile,
+                f"Agent {index}",
+                paid=0,
+                actor=owner,
+                rating=100,
+            )
+            watch.choices[question] = [str(recipient.pk)]
+        else:
+            recipient = first
+        gang.refresh_from_db()
+        _form(watch)
+        _break(watch)
+        with operation(gang, actor=owner) as op:
+            op.set_status(recipient, Status.DEAD)
+        with django_assert_num_queries(2):
+            assert alliance_settlement.pending(gang) is None
     assert_reconciled(gang)
 
 
@@ -246,6 +292,16 @@ def test_the_owner_settles_an_awakening(
     }
     assert endpoint_result(client.post(address, data)) == result
     assert client.get(address).status_code == 302
+    recover = {"recover": "1", "request_key": page["requestKey"]}
+    reloaded = island_props(client.get(address, recover).content, "alliances")
+    assert reloaded["recoveryOnly"]
+    assert reloaded["name"] == recipient.name
+    assert reloaded["recoveryKey"] == page["recoveryKey"]
+    assert str(deal.pk) in reloaded["recoveryKey"]
+    assert endpoint_result(client.post(address + "?recover=1", data)) == result
+    assert client.get(address, recover | {"request_key": "invalid"}).status_code == 302
+    client.force_login(actor)
+    assert client.get(address, recover).status_code == 404
     assert alliance_permission.preview(gang, actor)["revision"]
     recipient.refresh_from_db()
     gang.refresh_from_db()

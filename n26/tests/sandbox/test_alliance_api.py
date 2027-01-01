@@ -12,10 +12,11 @@ from django.urls import reverse
 from gyrinx.site.models import Availability, FeatureFlag
 from n26 import flags
 from n26.core import alliances
-from n26.core.models import AllianceCommand, LedgerEvent, Miniature
-from n26.core.operations import operation
+from n26.core.choice_workflow import find_slot
+from n26.core.models import AllianceCommand, Assignment, LedgerEvent, Miniature
+from n26.core.operations import Refusal, operation
 from n26.core.reconcile import assert_reconciled
-from n26.core.render import render_gang
+from n26.core.render import build_choice_offers, render_gang
 from n26.core.status import Status
 from n26.library import authoring as a
 from n26.tests.fixtures import island_props
@@ -290,6 +291,72 @@ def test_legacy_picks_without_an_agreement_remain_on_the_gang_sheet(watch):
     assert any(line.chosen == watch.pick.name for line in rendered.campaign.choices)
     assert any(str(watch.question.slot_id) in line.key for line in rendered.questions)
     assert not alliances.sheet(gang, gang.owner, offer_slots=rendered.alliance_slots)
+
+
+@pytest.fixture
+def staged_ally(watch):
+    # Foundations adds staged members to the existing live Territory list.
+    # The old free pick must stay available until the paid offer goes live.
+    a.stage(watch.offer)
+    a.stage(watch.terms)
+    ally = a.create_pickable("Draft ally", watch.slot.slot_type)
+    a.add_picklist_member(watch.slot.picklist, ally, staged=True)
+    a.create_alliance_terms(ally, 200)
+    ordinary = a.create_pickable("Ordinary preview", watch.slot.slot_type)
+    a.add_picklist_member(watch.slot.picklist, ordinary, staged=True)
+    FeatureFlag.objects.filter(slug=flags.ALLIANCES).update(
+        availability=Availability.OFF
+    )
+    return ally
+
+
+@pytest.mark.parametrize("staff", [False, True])
+def test_the_legacy_picker_does_not_offer_a_staged_ally_for_free(
+    client, owner, watch, staged_ally, staff
+):
+    if staff:
+        owner.is_staff = True
+        owner.save(update_fields=["is_staff"])
+    else:
+        FeatureFlag.objects.update_or_create(
+            slug=flags.STAGED_CONTENT, defaults={"availability": Availability.EVERYONE}
+        )
+    rendered = render_gang(watch.gang, for_owner=True)
+    key = next(
+        line.key for line in rendered.campaign.choices if str(watch.slot.pk) in line.key
+    )
+    picker = reverse("n26-choose", args=[watch.gang.pk, key])
+    page = island_props(client.get(picker).content, "choice-workflow")
+    choices = {
+        option["name"]
+        for group in page["offer"]["groups"]
+        for option in group["options"]
+    }
+    found = find_slot(watch.gang, key)
+    (batched,) = build_choice_offers([found.slot], found.computed, include_staged=True)
+    assert choices == {
+        option.name for group in batched.groups for option in group.options
+    }
+    assert watch.pick.name in choices
+    assert "Ordinary preview" in choices
+    assert staged_ally.name not in choices
+    response = client.post(
+        page["commandHref"],
+        {**page["values"], "thing": f"library.pickable:{staged_ally.pk}"},
+    )
+    assert response.status_code == 422
+    assert not Assignment.objects.filter(gang=watch.gang, pickable=staged_ally).exists()
+    assert_reconciled(watch.gang)
+
+
+def test_a_staged_alliance_member_needs_the_paid_route(watch, staged_ally, owner):
+    with (
+        pytest.raises(Refusal, match="alliance"),
+        operation(watch.gang, actor=owner) as op,
+    ):
+        op.choose(watch.anchor, staged_ally, slot=watch.slot)
+    assert not Assignment.objects.filter(gang=watch.gang, pickable=staged_ally).exists()
+    assert_reconciled(watch.gang)
 
 
 def test_the_sheet_reuses_campaign_slots_without_rebuilding_a_roster(watch):

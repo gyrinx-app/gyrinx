@@ -1,5 +1,3 @@
-"""A recovered refusal reserves the gang's request key without a ledger entry."""
-
 from dataclasses import dataclass
 from hashlib import sha256
 from uuid import UUID

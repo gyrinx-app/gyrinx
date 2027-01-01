@@ -60,6 +60,7 @@ export type Question = {
     prompt: string;
     minimum: number;
     maximum: number;
+    repeats?: boolean;
     target_key: string;
     options: { key: string; label: string; summary: string }[];
 };

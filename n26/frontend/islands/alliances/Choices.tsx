@@ -4,12 +4,14 @@ import {
     CheckboxCard,
     FieldErrors,
     FormSection,
+    InlineGroup,
     ModelPreview,
     RadioCard,
     RadioCards,
     SectionHeading,
     SplitRow,
     Stack,
+    StatusText,
     Text,
     type ModelPreviewProps,
 } from "../../ui";
@@ -77,6 +79,55 @@ function Selection({
                 {prompt}
             </Text>
             {options.map((option) => {
+                if (question.repeats) {
+                    const count = selected.filter(
+                        (value) => value === option.key,
+                    ).length;
+                    const last = selected.lastIndexOf(option.key);
+                    return (
+                        <SplitRow key={option.key}>
+                            <Stack spacing="tight">
+                                <Text variant="strong">{option.label}</Text>
+                                {option.summary && (
+                                    <Text variant="supporting">
+                                        {option.summary}
+                                    </Text>
+                                )}
+                            </Stack>
+                            <InlineGroup>
+                                <Button
+                                    size="sm"
+                                    outlined
+                                    aria-label={`Remove ${option.label}`}
+                                    disabled={!count}
+                                    onClick={() =>
+                                        onChange(
+                                            selected.filter(
+                                                (_, index) => index !== last,
+                                            ),
+                                        )
+                                    }
+                                >
+                                    Remove
+                                </Button>
+                                <StatusText variant="strong">
+                                    {count}
+                                </StatusText>
+                                <Button
+                                    size="sm"
+                                    outlined
+                                    aria-label={`Add ${option.label}`}
+                                    disabled={selected.length >= maximum}
+                                    onClick={() =>
+                                        onChange([...selected, option.key])
+                                    }
+                                >
+                                    Add
+                                </Button>
+                            </InlineGroup>
+                        </SplitRow>
+                    );
+                }
                 const checked = selected.includes(option.key);
                 return (
                     <CheckboxCard
@@ -181,11 +232,19 @@ export function Questions({
 }
 
 function FighterPreview(profile: ModelPreviewProps) {
-    const details = profile.details.filter((row) =>
-        row.parts.some(
-            (part) => part.kind !== "choice" || part.chosen !== null,
-        ),
-    );
+    const details = profile.details
+        .map((row) => ({
+            ...row,
+            parts: row.parts.filter(
+                (part) => part.kind !== "choice" || part.chosen !== null,
+            ),
+        }))
+        .filter(
+            (row) =>
+                row.parts.length ||
+                row.label === "Skills" ||
+                row.label === "Gear",
+        );
     return <ModelPreview {...profile} details={details} />;
 }
 
@@ -196,7 +255,7 @@ export function FighterOptions({
     change,
 }: {
     fighter: Fighter;
-    profile: ModelPreviewProps;
+    profile?: ModelPreviewProps;
     selected: string[];
     change: (selected: string[]) => void;
 }) {
@@ -277,7 +336,7 @@ export function FighterOptions({
                     })}
                 </FormSection>
             )}
-            <FighterPreview {...profile} />
+            {profile && <FighterPreview {...profile} />}
         </Stack>
     );
 }
@@ -324,7 +383,9 @@ export function Profiles({
                 {options.length > 0 && (
                     <Text variant="supporting">{options.join(" · ")}</Text>
                 )}
-                <FighterPreview {...review.profiles[index]} />
+                {review.profiles[index] && (
+                    <FighterPreview {...review.profiles[index]} />
+                )}
             </Stack>
         );
     });

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Alliances } from "./Alliances";
 import type { AllianceProps, MemberChoice, Question } from "./types";
-import { choose } from "./workflow";
+import { choose, choiceNames } from "./workflow";
 
 const guards = [1, 2].map((ordinal) => ({
     line: "guards",
@@ -109,6 +109,12 @@ function quote(
                     parts: [{ kind: "choice", chosen: null, prompt: "Add" }],
                 },
                 {
+                    label: "Gear",
+                    parts: [
+                        { kind: "choice", chosen: null, prompt: "Pick gear" },
+                    ],
+                },
+                {
                     label: "Skills",
                     parts: [{ kind: "choice", chosen: "Fearsome", prompt: "" }],
                 },
@@ -197,6 +203,8 @@ test("keeps one progress rail and puts navigation after the choices on each step
     expect(summary.closest("details")?.open).toBe(true);
     expect(await screen.findAllByText("Watch rifle")).toHaveLength(2);
     expect(screen.queryByText("Lasting Injuries")).toBeNull();
+    expect(screen.getAllByText("Gear")).toHaveLength(2);
+    expect(screen.queryByText("Pick gear")).toBeNull();
     expect(screen.getAllByText("Fearsome")).toHaveLength(2);
     await review();
     expect(progress()).toBe(rail);
@@ -361,11 +369,110 @@ test("search hides unrelated terms and keeps the filter when selecting another o
     await userEvent.click(docks);
     expect(document.activeElement).toBe(docks);
     expect(search().value).toBe("doc");
+    await userEvent.type(search(), "{Enter}");
+    expect(location.search).toContain("step=offer");
     expect(screen.getByText("Review alliance")).toBeTruthy();
     expect(screen.getByText("Add two guards.")).toBeTruthy();
     await userEvent.type(search(), "z");
     expect(screen.getByText(/No allies match/)).toBeTruthy();
     expect(screen.queryByText("Review alliance")).toBeNull();
+});
+
+test("invalid starting equipment never blocks formation or choosing different kit", async () => {
+    reads.mockImplementation((url) =>
+        url.searchParams.get("members")?.includes("rifle")
+            ? json({ errors: { __all__: ["Choose different kit."] } }, 422)
+            : quote(url),
+    );
+    try {
+        render(<Alliances {...props} />);
+        await review();
+        await click("Customise 2 fighters");
+        await userEvent.click(
+            await screen.findByRole("radio", { name: "Pistol" }),
+        );
+        await waitFor(() =>
+            expect(button("Next fighter").hasAttribute("disabled")).toBe(false),
+        );
+        await click("Next fighter");
+        await userEvent.click(
+            await screen.findByRole("radio", { name: "Pistol" }),
+        );
+        await waitFor(() =>
+            expect(button("Review fighters").hasAttribute("disabled")).toBe(
+                false,
+            ),
+        );
+        await click("Review fighters");
+        expect(screen.getAllByText("Watch pistol")).toHaveLength(2);
+    } finally {
+        reads.mockImplementation((url) => quote(url));
+    }
+});
+
+test("Back and Forward restore each fighter’s position without changing browser settings", async () => {
+    const move = vi.fn();
+    vi.stubGlobal("scrollTo", move);
+    const restoration = history.scrollRestoration;
+    render(<Alliances {...props} />);
+    await review();
+    await click("Customise 2 fighters");
+    vi.stubGlobal("scrollY", 345);
+    await click("Next fighter");
+    vi.stubGlobal("scrollY", 220);
+    window.dispatchEvent(new Event("scroll"));
+    vi.stubGlobal("scrollY", 0);
+    await act(async () => history.back());
+    await waitFor(() => expect(location.search).toContain("step=fighter-1"));
+    await waitFor(() => expect(move).toHaveBeenCalledWith(0, 345));
+    await act(async () => history.forward());
+    await waitFor(() => expect(move).toHaveBeenCalledWith(0, 220));
+    expect(history.scrollRestoration).toBe(restoration);
+});
+
+test("repeatable formation slots keep each copy on review and payment", async () => {
+    const repeated = { ...question, maximum: 2, minimum: 2, repeats: true };
+    reads.mockImplementation((url) => {
+        const choices = JSON.parse(url.searchParams.get("choices")!);
+        return json({
+            displayRevision: ally.displayRevision,
+            questions: [repeated],
+            complete: choices.relic?.length === 2,
+            revision: "with-group",
+            formationRevision: "terms",
+            profiles: [],
+        });
+    });
+    try {
+        render(
+            <Alliances
+                {...props}
+                allies={[{ ...ally, fighters: [] }]}
+                onNavigate={navigate}
+            />,
+        );
+        await click("Review alliance");
+        const add = await screen.findByRole("button", {
+            name: "Add Medallion",
+        });
+        await userEvent.click(add);
+        await userEvent.click(add);
+        expect(add.hasAttribute("disabled")).toBe(true);
+        await click("Remove Medallion");
+        expect(screen.getByText(/1 selected/)).toBeTruthy();
+        await userEvent.click(add);
+        await waitFor(() =>
+            expect(
+                button("Pay 250¢ and form alliance").hasAttribute("disabled"),
+            ).toBe(false),
+        );
+        await click("Pay 250¢ and form alliance");
+        const picks = JSON.parse(bodies[0].get("choices")!);
+        expect(picks.relic).toEqual(["medallion", "medallion"]);
+        expect(choiceNames([repeated], picks)).toEqual(["2 × Medallion"]);
+    } finally {
+        reads.mockImplementation((url) => quote(url));
+    }
 });
 
 test("collects formation choices before either route and can defer recruitment", async () => {
