@@ -274,6 +274,13 @@ def link_model_card(
     link_slots(gang, card, back=choice_back or back, dismiss_back=dismissal_at)
     link_skills(card, among=model_collections() if among is None else among)
     link_counters(card, back=back)
+    if any(line.is_xp and line.href for line in card.counters):
+        from n26.core.hire_policy import xp_restricted_ids
+
+        if str(miniature.pk) in xp_restricted_ids(gang):
+            for line in card.counters:
+                if line.is_xp:
+                    line.href = ""
     # Only pages with the amount-dialog host opt into counter pencil controls.
     if amount_dialog:
         for line in card.counters:

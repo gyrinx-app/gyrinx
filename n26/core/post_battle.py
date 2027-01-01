@@ -190,9 +190,11 @@ class ModelResult:
 
 # Why a model cannot take XP in this report, most general first.
 XP_TRACKING_OFF = "tracking_off"
+XP_ROLE = "recruitment_role"
 XP_NO_COUNTER = "no_counter"
 XP_SEVERAL_COUNTERS = "several_counters"
 _XP_BLOCKED_MESSAGES = {
+    XP_ROLE: "{name} cannot earn XP in this role.",
     XP_TRACKING_OFF: "XP cannot be recorded until counter history is switched on.",
     XP_NO_COUNTER: "{name} has no XP counter, so XP cannot be recorded here.",
     XP_SEVERAL_COUNTERS: (
@@ -820,7 +822,9 @@ class _ProjectedCounter:
     counter: Counter
 
 
-def _project_counters(card, index, plan, result, facts, manual=None):
+def _project_counters(
+    card, index, plan, result, facts, manual=None, *, restrict_xp=False
+):
     """Mirror the ordered stored tallies, without writing or hiding a clamp.
 
     ``manual`` is the change this report still has to make to each counter
@@ -873,6 +877,8 @@ def _project_counters(card, index, plan, result, facts, manual=None):
         if key in by_assignment:
             by_assignment[key].value += delta
             if by_assignment[key].counter.name.casefold() == XP_COUNTER.casefold():
+                if restrict_xp and delta > 0:
+                    result.errors.append(xp_blocked_message(XP_ROLE, result.name))
                 xp_delta += delta
     moved = {key for key, delta in reversed_deltas.items() if delta} | {
         key for key, delta in manual.items() if delta
@@ -929,6 +935,9 @@ def _project_counters(card, index, plan, result, facts, manual=None):
             ):
                 effect_deltas[held.assignment_id] += held.value - before
             elif held.counter.name.casefold() == XP_COUNTER.casefold():
+                # A correction can undo a loss. Only check new results here.
+                if restrict_xp and held.value > before:
+                    result.errors.append(xp_blocked_message(XP_ROLE, result.name))
                 xp_delta += held.value - before
     local_sources = {
         node.assignable.pk
@@ -1079,6 +1088,8 @@ PARTICIPATION_REQUIRED = "Confirm which models took part before applying these r
 
 
 def preview_report(report, *, actor, payload=None):
+    from n26.core.hire_policy import xp_restricted_ids
+
     _require_editor(report, actor)
     payload = normalise(_draft(report.draft if payload is None else payload))
     errors = []
@@ -1153,6 +1164,7 @@ def preview_report(report, *, actor, payload=None):
     if report.gang.credits_unlimited:
         plan.credits_before = plan.credits_after = None
     gang_card = build_gang_card(report.gang)
+    restricted_xp = xp_restricted_ids(report.gang)
     miniatures = {
         m.pk: m
         for m in Miniature.objects.filter(
@@ -1391,6 +1403,10 @@ def preview_report(report, *, actor, payload=None):
             and not n.suppressed
         ]
         xp_blocked = _xp_blocked(xp_nodes, active)
+        # Keep a prior award editable so a correction can reduce it.
+        restricted = model_id in restricted_xp
+        if restricted and not before.get("xp") and not xp_blocked:
+            xp_blocked = XP_ROLE
         xp_assignment = xp_nodes[0].assignment if len(xp_nodes) == 1 else None
         xp_readings = [
             r.value
@@ -1403,6 +1419,8 @@ def preview_report(report, *, actor, payload=None):
         xp_change = xp - before.get("xp", 0)
         if xp_change and xp_blocked:
             xp_errors.append(xp_blocked_message(xp_blocked, "This model"))
+        elif restricted and xp_change > 0:
+            xp_errors.append(xp_blocked_message(XP_ROLE, "This model"))
         xp_source = xp_sources.get(model_id)
         if before.get("xp", 0):
             if xp_change and (
@@ -1704,7 +1722,7 @@ def preview_report(report, *, actor, payload=None):
             for key, value in {**recorded, **entered}.items()
         }
         effect_deltas, created, projected, xp_delta = _project_counters(
-            card, index, plan, result, facts, manual
+            card, index, plan, result, facts, manual, restrict_xp=restricted
         )
         sources = projection_sources(card.all_nodes(), readings)
         totals = project_readings(sources, projected)

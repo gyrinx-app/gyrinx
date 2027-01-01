@@ -194,7 +194,6 @@ def _carry_the_tally(grant, owner, tally, goes_with):
     Keep the larger balance. Nested counters without a matching twin prevent
     the duplicate's deletion.
     """
-    from n26.core.models import CounterValue
     from n26.core.operations import operation
 
     if not tally:
@@ -202,13 +201,7 @@ def _carry_the_tally(grant, owner, tally, goes_with):
     if not _can_carry(grant, owner, goes_with):
         return False
     with operation(owner.gang_root) as op:
-        standing = (
-            CounterValue.objects.filter(assignment=owner)
-            .values_list("value", flat=True)
-            .first()
-        )
-        if standing is None or standing < tally:
-            op.tally(owner, tally - (standing or 0))
+        op.carry_duplicate_counter(owner, grant)
     return True
 
 
