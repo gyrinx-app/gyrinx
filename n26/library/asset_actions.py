@@ -6,14 +6,13 @@ from django.db.models import Q
 
 from n26.library import authoring
 from n26.library.action_builder import _choice
-from n26.library.alliance_slot import ALLIANCE, HOUSE, slot_and_house
+from n26.library.alliance_slot import ALLIANCE, house_for_progress, slot_and_house
 from n26.library.core_campaign import CAMPAIGN_TYPE
 from n26.library.models import (
     Action,
     AssetType,
     Modifier,
     Outcome,
-    Pickable,
     Profile,
     ProfileType,
     Subtype,
@@ -75,12 +74,12 @@ def check():
         .distinct()
     )
     keys = set(actions.values_list("foundation_key", flat=True))
-    house = _find(Pickable, HOUSE)
+    house = house_for_progress()
     jumper = _find(Profile, JUMPER)
     granted = 0
     if (
         TITHE in keys
-        and _available(house)
+        and house is not None
         and house.modifiers.selectable()
         .filter(adds_assignable__action__foundation_key=TITHE)
         .exists()

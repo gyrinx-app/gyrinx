@@ -1151,6 +1151,7 @@ def test_boon_grants_follow_the_alliance_and_resume_after_profile_import(
     from n26.core.operations import operation
     from n26.library import asset_actions as seed
     from n26.library import authoring
+    from n26.library.alliance_slot import HOUSE
     from n26.library.core_campaign import seed_core_campaign
     from n26.library.models import Action, Pickable, Slot
     from n26.tests.sandbox.actions import (
@@ -1183,7 +1184,7 @@ def test_boon_grants_follow_the_alliance_and_resume_after_profile_import(
     with operation(gang, actor=owner) as op:
         op.choose(
             Assignment.objects.get(gang=gang, campaign_type=campaign.campaign_type),
-            Pickable.objects.get(name=seed.HOUSE),
+            Pickable.objects.get(name=HOUSE),
             slot=Slot.objects.get(name=seed.ALLIANCE),
         )
     assert "Second harvest" in [o.action.name for o in actions_for(fighter)]

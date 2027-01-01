@@ -1,25 +1,43 @@
 """The shared Alliance choice used by Territory boons and paid agreements."""
 
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 
 from n26.library import authoring
 from n26.library.models import Pickable, Picklist, Slot, SlotType
 
 ALLIANCE = "Alliance"
 HOUSE = "Imperial House"
+LEGACY_HOUSE = "The Imperial House"
 
 
-def _one(model, name):
-    rows = list(model.objects.in_default_pack().filter(name__iexact=name)[:2])
+def _one(model, name, *aliases):
+    match = Q(name__iexact=name)
+    for alias in aliases:
+        match |= Q(name__iexact=alias)
+    rows = list(model.objects.in_default_pack().filter(match)[:2])
     if len(rows) > 1 or (rows and (rows[0].archived or rows[0].staged)):
         raise ValidationError(f"Review the existing {name} in the library.")
     return rows[0] if rows else None
 
 
+def _existing_house():
+    """Territory boons may grant Collect Tithe through either spelling."""
+    return _one(Pickable, HOUSE, LEGACY_HOUSE)
+
+
+def house_for_progress():
+    """Keep Foundations readable when setup needs staff to resolve a conflict."""
+    try:
+        return _existing_house()
+    except ValidationError:
+        return None
+
+
 def slot_and_house():
     """Call while holding the default pack lock. Never replace a live pick."""
     slot = _one(Slot, ALLIANCE)
-    house = _one(Pickable, HOUSE)
+    house = _existing_house()
     kind = _one(SlotType, ALLIANCE)
     choices = _one(Picklist, "Alliances")
     if slot or house or kind or choices:

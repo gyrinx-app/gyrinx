@@ -29,6 +29,7 @@ from n26.library.alliance_catalogue import (
     PSI,
     TY,
 )
+from n26.library.alliance_slot import HOUSE
 from n26.library.core_campaign import seed_core_campaign
 from n26.library.gang_action_content import definition
 from n26.library.models import (
@@ -42,7 +43,7 @@ from n26.library.models import (
     Slot,
 )
 from n26.tests.fixtures import library_setup
-from n26.tests.sandbox.actions import found_campaign, found_gang, join_campaign
+from n26.tests.sandbox.actions import choose, found_campaign, found_gang, join_campaign
 
 pytestmark = pytest.mark.django_db
 
@@ -105,11 +106,78 @@ def choose_members(ally):
     ]
 
 
+def test_foundations_reuse_the_imperial_house_and_its_free_selection(library, owner):
+    seed_core_campaign(apps)
+    asset_actions.create()
+    slot = Slot.objects.get(name=asset_actions.ALLIANCE)
+    house = Pickable.objects.get(name=HOUSE)
+    a.revise(house, name="The Imperial House")
+    campaign = found_campaign(
+        "Sunrise", asset_actions._territory().campaign_type, owner=owner
+    )
+    gang = found_gang(
+        "Watch",
+        GangType.objects.get(name=IMPERIAL.strong_with),
+        owner=owner,
+        budget=500,
+    )
+    membership = join_campaign(gang, campaign)
+    selection = choose(membership.type_carrier, house, slot=slot)
+    entry = selection.ledger_entry
+    equip(*ALLIES)
+    result = alliance_setup.install()
+    assert result.created == [ally.name for ally in ALLIES], result.review
+    assert alliance_setup.check() == (len(ALLIES), len(ALLIES))
+    assert asset_actions.check() == (3, 4)
+    asset_actions.create()
+    assert alliance_setup.install().preserved == result.created
+    house.refresh_from_db()
+    assert house.name == "The Imperial House"
+    assert not Pickable.objects.filter(name=HOUSE).exists()
+    assert (
+        AllianceTerms.objects.get(pick=house)
+        .rules.get(name="Imperial Appointment")
+        .action.foundation_key
+        == asset_actions.TITHE
+    )
+    selection.refresh_from_db()
+    assert selection.pickable == house
+    assert selection.ledger_entry == entry
+    assert selection.ledger_entry.paid == 0
+    assert not membership.agreements.exists()
+    assert_reconciled(gang)
+
+
+def test_foundations_do_not_guess_between_two_imperial_house_picks(library):
+    seed_core_campaign(apps)
+    asset_actions.create()
+    house = Pickable.objects.get(name=HOUSE)
+    a.create_pickable("The Imperial House", house.slot_type)
+    assert asset_actions.check() == (2, 4)
+    with pytest.raises(ValidationError, match="Imperial House"):
+        asset_actions.create()
+    with pytest.raises(ValidationError, match="Imperial House"):
+        alliance_setup.install()
+    assert not AllianceOffer.objects.exists()
+
+
+def test_foundations_exclude_ambiguous_house_terms_from_progress(library):
+    seed_core_campaign(apps)
+    asset_actions.create()
+    equip(IMPERIAL)
+    alliance_setup.install(allies=(IMPERIAL,))
+    assert alliance_setup.check() == (1, len(ALLIES))
+    original = terms(IMPERIAL)
+    duplicate = a.create_pickable("The Imperial House", original.pick.slot_type)
+    a.create_alliance_terms(duplicate, original.tithe, group=original.group)
+    assert alliance_setup.check() == (0, len(ALLIES))
+
+
 def test_all_drafts_reuse_boons_and_never_overwrite_staff_edits(library, owner):
     seed_core_campaign(apps)
     asset_actions.create()
     slot = Slot.objects.get(name=asset_actions.ALLIANCE)
-    house = Pickable.objects.get(name=asset_actions.HOUSE)
+    house = Pickable.objects.get(name=HOUSE)
     boon = Action.objects.get(foundation_key=asset_actions.TITHE)
     equip(*ALLIES)
     result = alliance_setup.install()
