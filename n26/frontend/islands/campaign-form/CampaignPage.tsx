@@ -205,7 +205,7 @@ function SettingsPage(props: Editor) {
     const container = document.getElementById("campaign-settings-switcher");
     return (
         <PageFrame
-            className="max-w-3xl space-y-6"
+            layout="edit"
             title={"Edit " + name}
             breadcrumb={
                 <Breadcrumbs

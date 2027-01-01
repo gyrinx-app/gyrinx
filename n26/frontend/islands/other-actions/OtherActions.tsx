@@ -30,7 +30,7 @@ export function OtherActions({
 }: OtherActionsProps) {
     return (
         <PageFrame
-            className="max-w-3xl space-y-6"
+            layout="edit"
             title="Other actions"
             breadcrumb={
                 <Breadcrumbs

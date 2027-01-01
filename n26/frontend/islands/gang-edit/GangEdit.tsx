@@ -219,7 +219,7 @@ export function GangEdit(props: GangEditProps) {
     return (
         <PageFrame
             title={"Edit " + name}
-            className="max-w-3xl space-y-6"
+            layout="edit"
             breadcrumb={
                 <Breadcrumbs
                     items={[
