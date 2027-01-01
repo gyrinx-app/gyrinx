@@ -1504,7 +1504,33 @@ LEAF_LISTING_HINTS = {
 }
 
 
-def _spec_for(kind):
+def _fighter_groups_available(request):
+    from n26.flags import FIGHTER_GROUPS, enabled
+
+    if not hasattr(request, "_fighter_group_authoring"):
+        request._fighter_group_authoring = enabled(FIGHTER_GROUPS, request.user)
+    return request._fighter_group_authoring
+
+
+def hidden_kinds(request):
+    hidden = set() if alliance_views.available(request) else ALLIANCE_KINDS.copy()
+    if not _fighter_groups_available(request):
+        hidden.add("fighter-group")
+    return hidden
+
+
+def _hidden_models(request):
+    from n26.library.models import FighterGroup, FighterGroupLine
+
+    hidden = alliance_views.hidden_models(request)
+    if not _fighter_groups_available(request):
+        hidden += (FighterGroup, FighterGroupLine)
+    return hidden
+
+
+def _spec_for(kind, *, request=None):
+    if request is not None and kind in hidden_kinds(request):
+        raise Http404
     verb_name = LEAF_KINDS.get(kind)
     if verb_name is None:
         raise Http404(f"No authoring page for {kind!r}")
@@ -1571,13 +1597,12 @@ def _listed_beneath(kind, model):
 def index(request):
     """The menu, grouped by family — the plumbing, the model's own
     qualities, the kit, the gang-scale picks."""
-    from n26.flags import FIGHTER_GROUPS, HIRE_POLICIES, switched_on
+    from n26.flags import HIRE_POLICIES, switched_on
 
     grouped = {family: [] for family in Family}
+    hidden = hidden_kinds(request)
     for kind, verb_name in LEAF_KINDS.items():
-        if kind in ALLIANCE_KINDS and not alliance_views.available(request):
-            continue
-        if kind == "fighter-group" and not switched_on(FIGHTER_GROUPS):
+        if kind in hidden:
             continue
         if kind == "hire-policy" and not switched_on(HIRE_POLICIES):
             continue
@@ -1607,7 +1632,7 @@ def index(request):
         "authoring/index.html",
         {
             "families": families,
-            "staged_count": staged_count(exclude=alliance_views.hidden_models(request)),
+            "staged_count": staged_count(exclude=_hidden_models(request)),
         },
     )
 
@@ -1745,11 +1770,9 @@ def _gang_actions_enabled():
 @staff_member_required
 def leaf(request, kind):
     """List one content kind with links to its creation and detail pages."""
-    if kind in ALLIANCE_KINDS and not alliance_views.available(request):
-        raise Http404
     if kind in NESTED_KINDS:
         raise Http404(f"{kind!r} is listed on its parent's page, not on its own")
-    spec = _spec_for(kind)
+    spec = _spec_for(kind, request=request)
     model = _model_for(spec)
     describe = LEAF_DESCRIBE.get(kind, _describe_row)
 
@@ -1823,7 +1846,7 @@ def attach_modifier(request, kind):
     from n26.library import authoring
     from n26.library.models import Modifier
 
-    spec = _spec_for(kind)
+    spec = _spec_for(kind, request=request)
     model = _model_for(spec)
     if not _carries_modifiers(kind):
         raise Http404(f"A {kind} cannot carry modifiers")
@@ -1958,13 +1981,6 @@ def _selected(rows, pks):
 @staff_member_required
 def create(request, kind):
     """The form that makes one more of a leaf kind, on its own page."""
-    if kind in ALLIANCE_KINDS and not alliance_views.available(request):
-        raise Http404
-    if kind == "fighter-group":
-        from n26.flags import FIGHTER_GROUPS, switched_on
-
-        if not switched_on(FIGHTER_GROUPS):
-            raise Http404
     if kind == "hire-policy":
         from n26.flags import HIRE_POLICIES, switched_on
 
@@ -1980,7 +1996,7 @@ def create(request, kind):
         return new_action(request)
     if kind in RETIRED_KINDS or kind in NESTED_KINDS:
         raise Http404(f"No authoring page for {kind!r}")
-    spec = _spec_for(kind)
+    spec = _spec_for(kind, request=request)
     model = _model_for(spec)
     form_class = generate_form(spec)
     suggestion_class = suggestion_form_for(model)
@@ -2344,12 +2360,7 @@ def detail(request, kind, pk):
     own_view = DETAIL_VIEWS.get(kind)
     if own_view is not None:
         return own_view(request, pk)
-    if kind == "fighter-group":
-        from n26.flags import FIGHTER_GROUPS, switched_on
-
-        if not switched_on(FIGHTER_GROUPS):
-            raise Http404
-    spec = _spec_for(kind)
+    spec = _spec_for(kind, request=request)
     model = _model_for(spec)
     thing = get_object_or_404(model, pk=pk)
     gang_action = kind == "action" and thing.subject == thing.Subject.GANG
@@ -2873,9 +2884,7 @@ def staged(request):
             model = apps.get_model("library", request.POST.get("model", ""))
         except LookupError:
             raise Http404("No such kind") from None
-        if not issubclass(model, Content) or model in alliance_views.hidden_models(
-            request
-        ):
+        if not issubclass(model, Content) or model in _hidden_models(request):
             raise Http404("No such kind")
         # Reject live content and malformed identifiers as stale or invalid staged-page links.
         try:
@@ -2900,7 +2909,7 @@ def _staged_page(request, *, errors=(), selected=(), status=200):
     slugs = _kind_slugs()
     groups = []
     total = 0
-    for model, rows in staged_rows(exclude=alliance_views.hidden_models(request)):
+    for model, rows in staged_rows(exclude=_hidden_models(request)):
         kind = slugs.get(model)
         describe = LEAF_DESCRIBE.get(kind, _describe_row)
         hint = STAGED_LISTING_HINTS.get(kind)
@@ -2968,9 +2977,7 @@ def staged_put_live(request):
     ):
         return _staged_page(request, errors=["Select content to put live."], status=400)
     try:
-        count = authoring.put_selected_live(
-            selection, exclude=alliance_views.hidden_models(request)
-        )
+        count = authoring.put_selected_live(selection, exclude=_hidden_models(request))
     except ValidationError as refused:
         return _staged_page(
             request, errors=refused.messages, selected=selection, status=400
@@ -3725,9 +3732,7 @@ def thing_delete(request, kind, pk):
     """
     from n26.library.deletion import plan_deletion
 
-    if kind in ALLIANCE_KINDS and not alliance_views.available(request):
-        raise Http404
-    spec = _spec_for(kind)
+    spec = _spec_for(kind, request=request)
     model = _model_for(spec)
     thing = get_object_or_404(model, pk=pk)
     back = reverse("authoring-detail", args=[kind, pk])
@@ -3871,6 +3876,46 @@ def thing_merge(request, kind, pk):
     )
 
 
+def _staged_deletion_targets(request):
+    """Leave the drafts used by content this author cannot manage in place."""
+    from n26.library.models import AllianceTerms, FighterGroupLine, PicklistMember
+
+    hidden = _hidden_models(request)
+    groups = dict(staged_rows(exclude=hidden))
+    protected = set()
+    sources = [model.objects.all() for model in hidden]
+    if AllianceTerms in hidden:
+        # A delegation's profiles and the staged picklist membership belong
+        # to the offer even when its group and picklist are otherwise visible.
+        sources.extend(
+            [
+                FighterGroupLine.objects.filter(
+                    group_id__in=AllianceTerms.objects.values("group_id")
+                ),
+                PicklistMember.objects.filter(
+                    pickable__alliance_terms__isnull=False,
+                    picklist__slots__alliance_offer__isnull=False,
+                ),
+            ]
+        )
+    for rows in sources:
+        fields = rows.model._meta
+        for field in (*fields.fields, *fields.many_to_many):
+            if field.related_model in groups:
+                ids = rows.values_list(field.name, flat=True)
+                protected.update((field.related_model, pk) for pk in ids)
+        if rows.model in groups:
+            protected.update(
+                (rows.model, pk) for pk in rows.values_list("pk", flat=True)
+            )
+    return [
+        row
+        for model, rows in groups.items()
+        for row in rows
+        if (model, row.pk) not in protected
+    ]
+
+
 @staff_member_required
 def staged_delete(request):
     """The question asked before everything staged is deleted at once.
@@ -3882,8 +3927,7 @@ def staged_delete(request):
     """
     from n26.library.deletion import plan_deletion
 
-    groups = staged_rows(exclude=alliance_views.hidden_models(request))
-    things = [row for _, rows in groups for row in rows]
+    things = _staged_deletion_targets(request)
     plan = plan_deletion(things)
     label = "everything staged"
 
@@ -4926,11 +4970,10 @@ def collection_page(request, pk):
 
 @staff_member_required
 def fighter_group_line_remove(request, pk):
-    from n26.flags import FIGHTER_GROUPS, switched_on
     from n26.library import authoring
     from n26.library.models import FighterGroupLine
 
-    if not switched_on(FIGHTER_GROUPS):
+    if not _fighter_groups_available(request):
         raise Http404
     line = get_object_or_404(
         FighterGroupLine.objects.select_related("group", "profile"),

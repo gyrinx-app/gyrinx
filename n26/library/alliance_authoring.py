@@ -182,6 +182,12 @@ def revise_alliance(content, fields):
         raise ValidationError("This entry has already been removed.")
     if fields.keys() & {"terms", "terms_id", "pick", "pick_id", "pack", "pack_id"}:
         raise ValidationError("Keep the same alliance and pack.")
+    if fields == {"staged": True} and isinstance(
+        content, (AllianceTerms, AllianceOffer)
+    ):
+        content.staged = True
+        content.save(update_fields=["staged", "modified"])
+        return content
     for name, value in fields.items():
         setattr(content, name, value)
     if isinstance(content, (AllianceTerms, AllianceOffer)):

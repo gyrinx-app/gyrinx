@@ -3,14 +3,36 @@
 from collections import Counter
 from dataclasses import dataclass
 
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.urls import reverse
 
 from n26 import flags
 from n26.core.models import Assignment, GroupIntake, GroupMember
 from n26.core.models.alliance import AllianceAgreement
 from n26.core.status import INACTIVE
-from n26.library.models import AllianceOffer, Dice, PicklistMember
+from n26.library.models import AllianceOffer, AllianceTerms, Dice, PicklistMember
+
+
+def managed_terms(picklist_id):
+    """Existing live choices stay free until their terms go live.
+
+    Staged additions to the same list must never be free previews of paid allies.
+    """
+    staged_member = Q(pick__listed_on__staged=True, pick__listed_on__archived=False)
+    if picklist_id is not None:
+        staged_member &= Q(pick__listed_on__picklist_id=picklist_id)
+    return AllianceTerms.objects.filter(
+        Q(staged=False) | Q(pick__staged=True) | staged_member, archived=False
+    )
+
+
+def ordinary_picklist_members(picklist_ids, *, include_staged=False):
+    terms = managed_terms(OuterRef("picklist_id")).filter(
+        pick_id=OuterRef("pickable_id")
+    )
+    return PicklistMember.available_for_choices(
+        picklist_ids, include_staged=include_staged
+    ).filter(~Exists(terms))
 
 
 def campaign_anchors(computed, membership):

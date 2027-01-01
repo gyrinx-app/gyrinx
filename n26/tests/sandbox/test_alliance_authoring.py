@@ -81,6 +81,8 @@ def test_alliance_authoring_respects_the_flag_group(author, owner, terms, enable
 def test_hidden_alliances_stay_out_of_shared_authoring_tools(
     author, terms, enabled, availability
 ):
+    from n26.core.navigation import source_url
+
     enabled.availability = availability
     enabled.group = Group.objects.create(name="Alliance authors")
     enabled.save()
@@ -88,6 +90,7 @@ def test_hidden_alliances_stay_out_of_shared_authoring_tools(
     delete = reverse("authoring-thing-delete", args=["alliance-terms", terms.pk])
     assert author.get(delete).status_code == 404
     assert author.post(delete).status_code == 404
+    assert author.get(source_url("siblings", kind="alliance-terms")).status_code == 404
     assert str(terms.pk) not in author.get(staged).content.decode()
     assert author.get(reverse("authoring-index")).context["staged_count"] == 0
     assert (
@@ -110,6 +113,41 @@ def test_hidden_alliances_stay_out_of_shared_authoring_tools(
     assert not type(visible).objects.filter(pk=visible.pk).exists()
     terms.refresh_from_db()
     assert terms.staged
+
+
+def test_deleting_staged_content_preserves_the_hidden_alliances_dependencies(
+    author, enabled, ally, make_profile
+):
+    from n26.flags import FIGHTER_GROUPS
+
+    FeatureFlag.objects.create(slug=FIGHTER_GROUPS, availability=Availability.EVERYONE)
+    escort = a.create_fighter_group("River escort")
+    guard = make_profile("Guard", price=70)
+    line = a.add_fighter_group_line(escort, guard)
+    house = a.create_gang_type("River traders", staged=True)
+    terms = a.create_alliance_terms(ally, 40, group=escort, strong_with=[house])
+    listed = a.create_picklist("River allies", ally.slot_type)
+    member = a.add_picklist_member(listed, ally, staged=True)
+    slot = a.create_slot(
+        "Choose an ally", ally.slot_type, listed, min_picks=0, assigned_to="gang"
+    )
+    roles = a.create_slot_type("Roles")
+    role = a.create_pickable("Delegate", roles)
+    choices = a.create_picklist("Recruit as", roles, members=[role])
+    role_slot = a.create_slot(
+        "Role", roles, choices, hidden=True, allow_dismissal=False
+    )
+    offer = a.create_alliance_offer(slot, role_slot, role)
+    a.stage(guard)
+    other = a.create_fighter_group("Unrelated escort")
+    enabled.availability = Availability.OFF
+    enabled.save()
+    path = reverse("authoring-staged-delete")
+    assert author.get(path).context["count"] == 1
+    assert author.post(path).status_code == 302
+    assert not type(other).objects.filter(pk=other.pk).exists()
+    for retained in (guard, line, escort, terms, house, member, offer):
+        retained.refresh_from_db()
 
 
 def test_non_staff_cannot_edit_terms(client, owner, terms):
@@ -238,6 +276,44 @@ def test_staff_release_offer_after_terms_and_hire_policy(author, terms):
     assert author.post(path, {"act": "put_live"}).status_code == 302
     offer.refresh_from_db()
     assert not offer.staged
+    action = a.create_action("Inspect", "post_cycle")
+    a.modifier(
+        "May inspect", a.targets_every_model(), a.ef_adds(action), attach_to=terms.pick
+    )
+    a.add_alliance_rule(terms, "benefit", "Inspect", "Check a crate.", action=action)
+    a.stage(offer)
+    a.stage(action)
+    with pytest.raises(ValidationError, match="unavailable"):
+        a.put_live(offer)
+
+
+def test_withdrawing_broken_terms_does_not_require_a_live_pick(terms):
+    a.put_live(terms)
+    a.revise(terms.pick, archived=True)
+    a.stage(terms)
+    terms.refresh_from_db()
+    assert terms.staged
+    with pytest.raises(ValidationError):
+        a.put_live(terms)
+
+
+def test_an_alliance_pick_cannot_grant_an_action_to_its_bearer(terms):
+    action = a.create_action("Inspect", "post_cycle")
+    a.modifier(
+        "May inspect", a.targets_model(), a.ef_adds(action), attach_to=terms.pick
+    )
+    with pytest.raises(ValidationError, match="Grant this Action"):
+        a.add_alliance_rule(
+            terms, "benefit", "Inspect", "Check a crate.", action=action
+        )
+
+
+def test_publication_rechecks_that_an_asset_is_still_transferable(terms, campaign_type):
+    asset = a.add_asset_type(campaign_type, "Holding", "pooled")
+    a.add_alliance_input(terms, "Which site?", "holding", asset_type=asset)
+    a.revise(asset, ownership="held-one-each")
+    with pytest.raises(ValidationError, match="transferable"):
+        a.put_live(terms)
 
 
 def test_submission_releases_only_this_ally_after_terms_are_live(author, terms):

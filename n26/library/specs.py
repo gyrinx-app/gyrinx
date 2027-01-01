@@ -1732,6 +1732,7 @@ def _build_registry():
                 "position": Int(source=(FighterGroupLine, "position")),
             },
             model=FighterGroupLine,
+            joins_carrier_pack=True,
         ),
         Spec(
             authoring.hire_policy,

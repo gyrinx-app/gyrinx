@@ -23,20 +23,19 @@ def kinds_switcher(context, here="", menu_label="Switch kind", named=False):
     from django.urls import reverse
 
     from n26.core.navigation import Switcher, SwitcherItem
-    from n26.library import alliance_views
     from n26.library.specs import specs
     from n26.library.views import (
-        ALLIANCE_KINDS,
         LEAF_KINDS,
         NESTED_KINDS,
         RETIRED_KINDS,
         _model_for,
+        hidden_kinds,
     )
 
     # A kind listed only on its parent's page has no listing to go to,
     # so the switcher never offers it — from one of its rows the leading
     # link is the library index, and the breadcrumb is the way up.
-    hidden = set() if alliance_views.available(context["request"]) else ALLIANCE_KINDS
+    hidden = hidden_kinds(context["request"])
     items = sorted(
         (
             SwitcherItem(
@@ -82,10 +81,10 @@ def _in_stable_order(rows):
     return rows.order_by(*order, "pk")
 
 
-def _sibling_rows(kind):
+def _sibling_rows(kind, *, request=None):
     from n26.library.views import _model_for, _rows, _spec_for
 
-    model = _model_for(_spec_for(kind))
+    model = _model_for(_spec_for(kind, request=request))
     return model, _in_stable_order(_rows(model, kind))
 
 
@@ -138,7 +137,7 @@ def sibling_source(request, params):
     """The rows of one kind, for the siblings switcher's further pages."""
     _staff_or_404(request)
     kind = params.get("kind", "")
-    model, rows = _sibling_rows(kind)
+    model, rows = _sibling_rows(kind, request=request)
     return rows, _sibling_item(kind), _label_search(model)
 
 

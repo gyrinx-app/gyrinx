@@ -2361,8 +2361,8 @@ def hide_dismissed_choices(keys, choices, *, reveal=False, removed=None):
 
 def build_choice_offers(slots, computed, *, include_staged=False):
     """Several choice lists with their picklist options loaded together."""
+    from n26.core.alliance_display import ordinary_picklist_members
     from n26.core.browse import Listed
-    from n26.library.models import PicklistMember
 
     slots = list(slots)
     picklists = {
@@ -2372,7 +2372,7 @@ def build_choice_offers(slots, computed, *, include_staged=False):
     }
     grouped = {pk: [] for pk in picklists}
     if picklists:
-        for member in PicklistMember.available_for_choices(
+        for member in ordinary_picklist_members(
             picklists, include_staged=include_staged
         ):
             grouped[member.picklist_id].append(

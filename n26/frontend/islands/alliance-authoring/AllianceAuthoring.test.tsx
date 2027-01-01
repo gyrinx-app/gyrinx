@@ -176,6 +176,39 @@ it("shows only the filters and purposes of the selected source", async () => {
     expect(data("Add choice").has("edit-power_picklist")).toBe(false);
 });
 
+it("discards an irrelevant slot error and keeps purpose and power controls in sync", async () => {
+    const user = userEvent.setup();
+    render(
+        <AllianceAuthoring
+            {...terms}
+            section="formation"
+            fields={[
+                {
+                    ...field("kind", "Source", ["slot", "fighter", "holding"]),
+                    value: "fighter",
+                },
+                { ...field("slot", "Slot", ["Old"]), errors: ["Unavailable"] },
+                {
+                    ...field("purpose", "Purpose", [
+                        "",
+                        "awakening",
+                        "appointment",
+                    ]),
+                    value: "awakening",
+                },
+                field("power_picklist", "Awakening powers", ["Powers"]),
+            ]}
+        />,
+    );
+    expect(data("Add choice").has("edit-slot")).toBe(false);
+    const source = screen.getByLabelText("Source");
+    await user.selectOptions(source, "holding");
+    await user.selectOptions(source, "fighter");
+    expect(data("Add choice").get("edit-purpose")).toBe("");
+    await user.selectOptions(screen.getByLabelText("Purpose"), "awakening");
+    expect(data("Add choice").get("edit-power_picklist")).toBe("Powers");
+});
+
 it("clears an optional timing and confirms removal separately", async () => {
     const user = userEvent.setup();
     render(

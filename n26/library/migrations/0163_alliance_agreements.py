@@ -270,7 +270,7 @@ class Migration(migrations.Migration):
                             ("battle", "Battle"),
                             ("wrap_up", "Wrap-up"),
                             ("rewards", "Rewards"),
-                            ("before_post_cycle_actions", "Before Post-cycle Actions"),
+                            ("before_post_cycle_actions", "Before post-cycle actions"),
                             ("post_cycle", "Post-cycle"),
                             ("exit", "End of alliance"),
                         ],
@@ -289,7 +289,7 @@ class Migration(migrations.Migration):
                         on_delete=django.db.models.deletion.PROTECT,
                         related_name="+",
                         to="library.action",
-                        verbose_name="Linked Action",
+                        verbose_name="Linked action",
                     ),
                 ),
                 (

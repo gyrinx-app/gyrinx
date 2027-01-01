@@ -457,7 +457,9 @@ def regrouped_by_placement(view, placements, fallback=None, name=None):
 
 
 def picklist_lines(picklist, *, include_staged=False):
-    return picklist.available_members(include_staged=include_staged)
+    from n26.core.alliance_display import ordinary_picklist_members
+
+    return ordinary_picklist_members([picklist.pk], include_staged=include_staged)
 
 
 def _offer_catalogue(cache, key, read):
