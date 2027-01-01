@@ -105,15 +105,19 @@ class TestTheMenuIsBackedBySpecs:
     def test_create_pages_render_plain_switch_and_fieldless_forms(
         self, kind, author, client, default_pack
     ):
+        from n26.tests.fixtures import authoring_form_fields
+
         response = client.get(f"/n26/authoring/{kind}/new/")
         assert response.status_code == 200
-        body = response.content.decode()
-        assert "switchInput" not in body
-        switches = form_switches(body)
+        fields = authoring_form_fields(response.content)
+        switches = [field for field in fields if field["kind"] == "checkbox"]
         if kind == "weapon":
-            assert form_switch(body, "is_exclusive")["checked"] is False
-        for props in switches:
-            assert props["checked"] is True or props["checked"] is False
+            exclusive = next(
+                field for field in fields if field["name"] == "is_exclusive"
+            )
+            assert exclusive["checked"] is False
+        for field in switches:
+            assert field["checked"] is True or field["checked"] is False
 
     def test_every_leaf_listing_renders_with_standard_content(
         self, author, client, seeded_catalogue
@@ -1138,9 +1142,11 @@ class TestHelpRendersOnTheForm:
     def test_the_textarea_and_the_guardrail_are_on_the_page(
         self, author, client, default_pack
     ):
-        body = client.get("/n26/authoring/subtype/new/").content.decode()
-        assert "<textarea" in body
-        assert "For content authors" in body
+        from n26.tests.fixtures import authoring_form_fields
+
+        body = client.get("/n26/authoring/subtype/new/").content
+        assert any(field["kind"] == "textarea" for field in authoring_form_fields(body))
+        assert "For content authors" in body.decode()
 
 
 class TestTheCarriers:
@@ -1208,13 +1214,11 @@ def affiliation(default_pack):
 
 class TestAuthoringSlotDismissal:
     def test_new_slots_allow_dismissal_by_default(self, author, client, default_pack):
-        from bs4 import BeautifulSoup
+        from n26.tests.fixtures import authoring_form_field
 
         response = client.get("/n26/authoring/slot/new/")
-        checkbox = BeautifulSoup(response.content, "html.parser").find(
-            "input", attrs={"name": "allow_dismissal"}
-        )
-        assert checkbox.has_attr("checked")
+        field = authoring_form_field(response.content, "allow_dismissal")
+        assert field["checked"] is True
         assert "Allow dismissal" in response.content.decode()
 
     @pytest.mark.parametrize("allowed", [True, False])
@@ -1275,8 +1279,10 @@ class TestASlotTypeIsSettledWhenAThingIsMade:
 
     def test_the_page_that_makes_one_still_asks(self, author, client, default_pack):
         for kind in self.KINDS:
-            body = client.get(f"/n26/authoring/{kind}/new/").content.decode()
-            assert 'name="slot_type"' in body, kind
+            from n26.tests.fixtures import authoring_form_field
+
+            body = client.get(f"/n26/authoring/{kind}/new/").content
+            assert authoring_form_field(body, "slot_type")["kind"] == "select", kind
 
     def test_pickable_help_explains_the_fields_without_lecturing_authors(
         self, author, client, default_pack
@@ -1744,19 +1750,23 @@ class TestAPicklistsOwnPage:
         assert "rolled on a D66" in listing
 
     def test_the_create_form_offers_the_dice(self, author, client, legacy):
-        body = client.get("/n26/authoring/picklist/new/").content.decode()
-        assert 'name="dice"' in body and 'name="roll_selects"' in body
-        assert 'value="d66"' in body
+        from n26.tests.fixtures import authoring_form_field
+
+        body = client.get("/n26/authoring/picklist/new/").content
+        dice = authoring_form_field(body, "dice")
+        assert authoring_form_field(body, "roll_selects")
+        assert any(choice["value"] == "d66" for choice in dice["choices"])
 
     def test_the_form_offers_no_dice_at_all(self, author, client, legacy):
         """Render a blank option so the browser does not select dice or a roll mode
         for an ordinary picklist.
         """
-        body = client.get("/n26/authoring/picklist/new/").content.decode()
+        from n26.tests.fixtures import authoring_form_field
+
+        body = client.get("/n26/authoring/picklist/new/").content
         for field in ("dice", "roll_selects"):
-            select = body[body.index(f'name="{field}"') :]
-            select = select[: select.index("</select>")]
-            assert 'value=""' in select, field
+            choices = authoring_form_field(body, field)["choices"]
+            assert any(choice["value"] == "" for choice in choices), field
 
     def test_a_list_made_with_no_dice_is_an_ordinary_list(self, author, client, legacy):
         from n26.library.models import Picklist
@@ -4082,10 +4092,11 @@ class TestTheCollectionPage:
         self, author, client, default_pack
     ):
         from n26.library.models import Collection
+        from n26.tests.fixtures import authoring_form_field
 
-        page = client.get("/n26/authoring/collection/new/").content.decode()
-        assert 'name="position"' in page
-        assert "The lowest number comes first, and Equip opens on it." in page
+        page = client.get("/n26/authoring/collection/new/").content
+        assert authoring_form_field(page, "position")
+        assert "The lowest number comes first, and Equip opens on it." in page.decode()
 
         response = client.post(
             "/n26/authoring/collection/new/",
@@ -6306,10 +6317,12 @@ class TestAGangTypeThatCannotBeFounded:
     def test_the_create_page_draws_the_switch_already_on(
         self, author, client, default_pack
     ):
-        body = client.get("/n26/authoring/gang-type/new/").content.decode()
+        from n26.tests.fixtures import authoring_form_field
 
-        assert 'name="foundable"' in body
-        assert form_switch(body, "foundable")["checked"] is True
+        body = client.get("/n26/authoring/gang-type/new/").content
+        field = authoring_form_field(body, "foundable")
+        assert field["kind"] == "checkbox"
+        assert field["checked"] is True
 
     def test_a_type_made_with_the_switch_off_cannot_be_founded(
         self, author, client, default_pack

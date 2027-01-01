@@ -4,10 +4,7 @@ Inline SVG rendering reads bytes on the server, so uploads and pasted
 addresses share the same storage boundary.
 """
 
-import json
-
 import pytest
-from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -249,17 +246,16 @@ class TestTheAuthoringPage:
 
     def test_the_create_page_offers_both_ways_in(self, client, author, default_pack):
         client.force_login(author)
-        body = client.get("/n26/authoring/gang-type/new/").content.decode()
-        soup = BeautifulSoup(body, "html.parser")
-        host = soup.select_one(
-            "[data-react-module]:not([data-react-name='quick-switcher']):not([data-react-name='account-menu'])"
-        )
-        file_input = json.loads(soup.find(id=host["data-react-props"]).string)
+        from n26.tests.fixtures import authoring_form_field, island_props
 
-        assert 'name="icon_url"' in body
-        assert file_input["htmlName"] == "icon_url_upload"
-        assert file_input["accept"] == ".svg,image/svg+xml"
-        assert 'enctype="multipart/form-data"' in body
+        body = client.get("/n26/authoring/gang-type/new/").content
+        props = island_props(body, "authoring-form")
+        upload = authoring_form_field(body, "icon_url_upload")
+
+        assert authoring_form_field(body, "icon_url")["kind"] == "text"
+        assert upload["kind"] == "file"
+        assert upload["accept"] == ".svg,image/svg+xml"
+        assert props["multipart"] is True
 
     def test_uploading_through_the_page_stores_the_drawing(
         self, client, author, own_storage, default_pack

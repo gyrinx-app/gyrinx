@@ -1,4 +1,5 @@
 {% extends "authoring/base.html" %}
+{% load react %}
 {% block head_title %}Clone {{ picklist }}{% endblock %}
 {% block content %}
     <c-n26.page-header title="Clone {{ picklist }}">
@@ -16,10 +17,5 @@
         <p>The copy keeps the results, order, labels and roll settings. You can edit its results independently.</p>
         <p>Result definitions and their modifiers stay shared. Editing a result definition changes every picklist that uses it.</p>
     </c-n26.prose>
-    <form method="post" class="mt-8 max-w-xl space-y-5">
-        {% csrf_token %}
-        {% include "authoring/_form.html" %}
-        <c-n26.form-actions submit_label="Clone"
-                            cancel_url="{% url 'authoring-detail' 'picklist' picklist.pk %}" />
-    </form>
+    {% react_island "authoring-form" authoring_form %}
 {% endblock %}

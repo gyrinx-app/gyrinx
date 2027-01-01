@@ -1,4 +1,5 @@
 {% extends "authoring/base.html" %}
+{% load react %}
 {% block head_title %}
     New {{ verbose_name }}
 {% endblock head_title %}
@@ -21,25 +22,5 @@
             {% for paragraph in kind_help %}<p>{{ paragraph }}</p>{% endfor %}
         </c-n26.prose>
     {% endif %}
-    {# Use multipart encoding when the form includes a file upload. #}
-    <form method="post"
-          {% if form.is_multipart %}enctype="multipart/form-data"{% endif %}
-          class="mt-6 max-w-xl space-y-5">
-        {% csrf_token %}
-        {% include "authoring/_form.html" %}
-        {% if staged_form %}
-            <c-n26.form-section title="Who can see it" :boxed="True">
-                {% include "authoring/_form.html" with form=staged_form %}
-            </c-n26.form-section>
-        {% endif %}
-        {% if suggestion_form %}
-            <c-n26.form-section title="Comes with"
-                                description="All optional — blank to skip."
-                                :boxed="True">
-                {% include "authoring/_form.html" with form=suggestion_form %}
-            </c-n26.form-section>
-        {% endif %}
-        <c-n26.form-actions submit_label="Create {{ verbose_name }}"
-                            cancel_url="{% url 'authoring-leaf' kind %}" />
-    </form>
+    {% react_island "authoring-form" authoring_form %}
 {% endblock content %}
