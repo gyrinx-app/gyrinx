@@ -8,7 +8,7 @@ from operator import attrgetter
 from django.middleware.csrf import get_token
 from django.urls import reverse
 
-from n26.core.card_layout import arrange_sheet
+from n26.core.card_layout import arrange_sheet, ordered_cards
 from n26.core.gang_sheet_changes import budget_revision, recovery_review
 from n26.core.hire_display import figures_data
 from n26.core.listing_display import artwork_node, swatch
@@ -230,9 +230,11 @@ def sheet_props(request, context):
         sequence = {**sequence, "visit_action": str(sequence["visit_action"])}
     menu = context["more_actions"]
     by_kind = attrgetter("kind")
+    layout = arrange_sheet(gang, sheet, yours)
+    context["roster_cards"] = ordered_cards(sheet, layout)
     return {
         "gangId": str(gang.pk),
-        "layout": arrange_sheet(gang, sheet, yours),
+        "layout": layout,
         "href": at,
         "readHref": reverse("n26-gang-sheet-data", args=[gang.pk]),
         "signInHref": reverse("account_login"),
@@ -289,7 +291,7 @@ def sheet_props(request, context):
             member_props(
                 member, yours=yours, may_mark=context["may_mark"], sheet_url=at
             )
-            for member in [*sheet.models, *sheet.dead]
+            for member in context["roster_cards"]
         ],
         "commands": {
             "clean": reverse("n26-clean-house", args=[gang.pk]),

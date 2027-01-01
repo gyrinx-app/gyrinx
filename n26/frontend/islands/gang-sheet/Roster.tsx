@@ -19,28 +19,29 @@ export function runs(sheet: Sheet, showGroups = true) {
             group.ids.map((id) => [id, group] as const),
         ),
     );
-    // Living attachments stay with their owner. A dead card stays in
-    // Dead/Destroyed even when its owner is hidden.
     const attached = new Map<string, Member[]>();
     const owners: Member[] = [];
     for (const member of sheet.members) {
         const id = member.card.stored.id;
-        const dead = member.card.stored.status === "dead";
-        if (hidden.has(id) && !dead) continue;
+        if (hidden.has(id)) continue;
         const root = sheet.layout?.roots[id] ?? id;
-        if (root === id || dead) owners.push(member);
+        if (root === id) owners.push(member);
         else {
             const children = attached.get(root) ?? [];
             children.push(member);
             attached.set(root, children);
         }
     }
+    let dead = false;
     const rows: { group?: Group; dead: boolean; members: Member[] }[] = [];
     for (const member of owners) {
-        const { id, status } = member.card.stored;
+        const { id } = member.card.stored;
         const group = showGroups ? groups.get(id) : undefined;
         const members = [member, ...(attached.get(id) ?? [])];
-        const dead = status === "dead";
+        dead =
+            sheet.layout?.deadStart === undefined
+                ? member.card.stored.status === "dead"
+                : dead || id === sheet.layout.deadStart;
         const last = rows.at(-1);
         if (!last || group !== last.group || dead !== last.dead)
             rows.push({ group, dead, members });
@@ -114,8 +115,8 @@ export function Roster({
     const single =
         view.layout === "row" ||
         (view.layout === "groups" && !rows.some((r) => r.group));
-    const living = rows.filter((r) => !r.dead);
-    const labels = living.flatMap((row) => row.members.map(() => row.group));
+    const main = rows.filter((r) => !r.dead);
+    const labels = main.flatMap((row) => row.members.map(() => row.group));
     const divider = (
         <Text
             as="div"
@@ -137,10 +138,10 @@ export function Roster({
             aria-label="Roster"
             className="n26-roster-grid"
         >
-            {single && living.length > 0 && (
+            {single && main.length > 0 && (
                 <CardRow
                     label="Active roster"
-                    cards={living.flatMap((row) => row.members.map(render))}
+                    cards={main.flatMap((row) => row.members.map(render))}
                     heading={(index) => label(labels[index])}
                 />
             )}

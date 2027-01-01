@@ -555,12 +555,13 @@ def gang_sheet(request, pk, *, read=False):
         ),
     }
     props = sheet_props(request, context)
+    layout = props["layout"]
     if yours:
-        layout = props["layout"]
+        dead = {card.id for card in sheet.dead}
         layout["refundable"] = [
             key
             for key in layout["order"]
-            if not gang.credits_unlimited or key in refundable
+            if key not in dead and (not gang.credits_unlimited or key in refundable)
         ]
     if read:
         return JsonResponse(props)
@@ -568,8 +569,11 @@ def gang_sheet(request, pk, *, read=False):
 
     # The manager needs all cards. Honour the shared visibility choices in
     # the server-rendered sheet while the React island loads.
-    masked = set(props["layout"]["masked"])
-    sheet.models = [card for card in sheet.models if card.id not in masked]
+    masked = set(layout["masked"])
+    cards = [card for card in context["roster_cards"] if card.id not in masked]
+    context["roster_cards"] = cards
+    sheet.models = [card for card in cards if card.status != Status.DEAD]
+    sheet.dead = [card for card in cards if card.status == Status.DEAD]
     context["gang_sheet"] = props
     context["native_key"] = uuid4()
     return TemplateResponse(request, "n26/gang_sheet.html", context)

@@ -757,7 +757,7 @@ it("updates available card actions for mixed selections and resets only the draf
 it("moves a dead pet under Dead/Destroyed", () => {
     const initial = oneCardGroup();
     initial.members.push(people("dead", "Dead", "pet", "Fang"));
-    initial.layout!.roots.pet = "ash";
+    initial.layout!.roots.pet = "pet";
     render(<GangSheet initial={initial} />);
     expect(
         screen
@@ -2374,4 +2374,35 @@ it("keeps roster tools beside the selected panel without adding extra tabs", asy
     ).toBe("?delete=vex");
     await user.keyboard("{Escape}");
     expect(roster.getByRole("tabpanel", { name: "Lore" })).toBeTruthy();
+});
+
+it("manages destroyed cards without offering departures", async () => {
+    const user = userEvent.setup();
+    const initial = oneCardGroup();
+    initial.members[1] = people("dead", "Destroyed", "ash", "Ash");
+    initial.layout!.groups = [];
+    initial.layout!.previewHref = "/preview/";
+    const next = {
+        ...initial,
+        layout: { ...initial.layout!, order: ["ash", "vex"], masked: ["ash"] },
+    };
+    request.mockImplementationOnce(saved).mockResolvedValueOnce(respond(next));
+    render(<GangSheet initial={initial} />);
+    await openManager(user);
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText(/Destroyed/)).toBeTruthy();
+    await user.click(dialog.getByRole("checkbox", { name: "Ash" }));
+    await user.click(dialogButton("More card actions"));
+    expect(screen.queryByText("Delete selected")).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.click(dialogButton("Move up"));
+    await user.click(dialogButton("Hide Ash"));
+    await user.click(dialogButton("Save"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(JSON.parse(payload(0).get("layout")!)).toMatchObject({
+        order: ["ash", "vex"],
+        hidden: ["ash"],
+    });
+    expect(screen.queryByRole("region", { name: "Ash model card" })).toBeNull();
+    expect(screen.queryByText("Dead/Destroyed")).toBeNull();
 });
