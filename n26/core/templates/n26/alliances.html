@@ -1,0 +1,19 @@
+{% extends "n26/layouts/base.html" %}
+{% load navigation react %}
+{% block head_title %}
+    {% if injury_props %}Delegation injury{% else %}Alliances{% endif %} — {{ gang.name }}
+{% endblock head_title %}
+{% block nav_switcher %}
+    {% gang_switcher gang as gang_switcher_ %}
+    <c-n26.quick-switcher.of :switcher="gang_switcher_" hotkey="f" />
+{% endblock nav_switcher %}
+{% block nav_items %}
+    {% include "n26/_nav.html" with here="gangs" %}
+{% endblock nav_items %}
+{% block content %}
+    {% if injury_props %}
+        {% react_island "alliance-injury" injury_props %}
+    {% else %}
+        {% react_island "alliances" alliance_props %}
+    {% endif %}
+{% endblock content %}

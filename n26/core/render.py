@@ -1018,6 +1018,8 @@ class ModelCard:
     skills_href: str = ""
     #: Owner-only equipment-card management. Empty on previews and prints.
     model_cards_href: str = ""
+    #: The owner records a delegate's injury and resolves a possible replacement together.
+    injury_href: str = ""
     #: Effective actions on the card, so a roster can check their prices.
     action_ids: tuple[str, ...] = ()
     #: Actions the roster flags: an earned use, an unfinished draft, or an
@@ -1566,6 +1568,8 @@ class GangSheet:
     #: What the campaign the gang is playing gave it, or None where it is
     #: playing none. Its counters are not repeated in ``counters``.
     campaign: CampaignBlock | None = None
+    #: Campaign slots already evaluated for the owner's alliance link.
+    alliance_slots: tuple = ()
     stash: list[StashLine] = field(default_factory=list)
     stash_rating: int = 0
     #: What an open Visit Trading Post action has left, or None where
@@ -2300,7 +2304,7 @@ def gear_home(slot, gear_by_key):
     )
 
 
-def choice_lines(computed, host=""):
+def choice_lines(computed, host="", *, managed=None):
     """Build display lines for computed choices under an explicit host.
 
     ``host`` is a model ID or ``GANG_SLOT_HOST``. Callers choose it because
@@ -2311,7 +2315,7 @@ def choice_lines(computed, host=""):
     return [
         _choice_line(slot, host)
         for slot in computed.choices
-        if not slot.is_history_only
+        if not slot.is_history_only and not (managed and managed.handles(slot))
     ]
 
 
@@ -2718,6 +2722,7 @@ def build_model_card(
     brought_in=None,
     rank_summaries=None,
     open_lasting_effects=False,
+    managed=None,
 ):
     """Build one model's display card from its assignments and optional computation.
 
@@ -2770,6 +2775,8 @@ def build_model_card(
         rendered.personal_tp_action = budget.action_label
     rendered.generated_member = cause is not None
     rendered.hire_time_state = hire_time_state
+    if managed:
+        managed.prepare_card(miniature, rendered, computed)
     if not open_lasting_effects:
         hide_open_lasting_effects(rendered)
     if computed is not None and miniature.status != Status.LEFT:
@@ -4027,6 +4034,7 @@ def render_gang(
     controls address individual assignments. Model cards group repeats in both
     cases because roster cards have no per-equipment actions.
     """
+    from n26.core.alliance_display import campaign_anchors, managed_choices
     from n26.core.card import build_gang_card, build_modifier_index, carriers
     from n26.core.effects import compute, compute_gang, counter_readings
     from n26.core.founding import budgets_by_model, grants_by_model, hire_time_states
@@ -4077,6 +4085,11 @@ def render_gang(
         .first()
     )
     campaign_keys = _campaign_keys(gang_card, membership)
+    managed = (
+        managed_choices(gang, gang_computed, for_owner=for_owner)
+        if membership and gang_computed
+        else None
+    )
     readings = list(
         gang_computed.counters if gang_computed else counter_readings(gang_card)
     )
@@ -4096,7 +4109,7 @@ def render_gang(
     origins = asset_origins(gang_card)
     choices = []
     for slot in gang_computed.choices if gang_computed else ():
-        if slot.is_history_only:
+        if slot.is_history_only or (managed and managed.handles(slot)):
             continue
         line = _asset_choice_line(slot, origins)
         if campaign is not None and (
@@ -4178,6 +4191,9 @@ def render_gang(
         # Omit hidden counters and those already displayed in the campaign block.
         counters=[reading for reading in readings if reading.thing.drawn],
         campaign=campaign,
+        alliance_slots=tuple(campaign_anchors(gang_computed, membership))
+        if for_owner
+        else (),
         stash=stash_lines(
             gang_card, collapse_repeats=collapse_repeats, brought_in=brought
         ),
@@ -4192,6 +4208,7 @@ def render_gang(
                 card=cards.get(model.pk),
                 computed=computed.get(model.pk),
                 budget=budgets.get(str(model.pk)),
+                managed=managed,
                 hire_time_state=hire_states.get(str(model.pk)),
                 brought_in=brought,
                 rank_summaries=ranks.get(model.pk, ()),

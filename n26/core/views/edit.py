@@ -250,6 +250,7 @@ def link_model_card(
     Reuse collection data through among and dismissal state through dismissal_at.
     """
     from n26.core.access import model_collections
+    from n26.core.alliance_display import managed_choices
     from n26.core.owned import with_query
     from n26.core.render import build_model_card
     from n26.core.views.choose import link_slots, settle_dismissed
@@ -264,6 +265,7 @@ def link_model_card(
         collapse_repeats=False,
         rank_summaries=rank_summaries,
         open_lasting_effects=True,
+        managed=managed_choices(gang, computed, for_owner=True, offers=False),
     )
     dismissal_at = back if dismissal_at is None else dismissal_at
     settle_dismissed(

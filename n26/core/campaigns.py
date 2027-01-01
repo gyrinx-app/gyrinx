@@ -138,6 +138,10 @@ class CampaignOperation:
 
         if status_changed(self, status):
             return campaign
+        if status == Campaign.Status.POST_CAMPAIGN:
+            from n26.core.alliances import expire
+
+            expire(campaign, self.actor)
         was = campaign.get_status_display()
         campaign.status = status
         campaign.save(update_fields=["status", "modified"])

@@ -789,6 +789,8 @@ def _tell(e, row, alive):
                     *_for(model, at, "to"),
                 ), category
             return (Span("added "), thing, *_for(model, at, "to")), category
+        case Kind.GRANTED if row is None and e.note:
+            return (Span(f"granted {e.note}"),), "gang"
         case Kind.GRANTED if row is not None and row.roll_id is not None:
             # A pick whose roll is not in the story — told further back
             # than the page reaches, or not told at all.

@@ -12,6 +12,7 @@ import { CatalogueFrame } from "./CatalogueFrame";
 
 export type HireOption = {
     key: string;
+    exclusivePickKeys?: string[];
     name: string;
     price: number;
     totalPrice: number;

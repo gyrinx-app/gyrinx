@@ -1040,3 +1040,121 @@ test("tabletop results preserve both faces and a ruling independently of an auth
     expect(bodyAt(fetch).get("action-other-2")).toBe("4");
     expect(bodyAt(fetch).get("action-other-note")).toBe("Take the highest.");
 });
+
+const delegation = {
+    first: "ash",
+    options: [{ value: "ash", label: "Ash" }],
+    decision: "",
+    replace:
+        "A fresh fighter joins with the same kit. The Alliance stays in place.",
+    decline: "The Alliance ends with no break payment.",
+    summary: "",
+    error: "",
+};
+
+test("a Strong replacement shows both consequences and saves the owner's choice", async () => {
+    const fetch = vi.fn().mockResolvedValue(response(saved(2)));
+    vi.stubGlobal("fetch", fetch);
+    render(<PostBattle {...page} delegation={delegation} />);
+    const panel = within(screen.getByRole("region", { name: "Delegation" }));
+    expect(panel.getByText(delegation.replace)).toBeTruthy();
+    expect(panel.getByText(delegation.decline)).toBeTruthy();
+    fireEvent.click(panel.getByRole("radio", { name: /Replace/ }));
+    await waitFor(() => expect(fetch).toHaveBeenCalled(), { timeout: 2500 });
+    expect(bodyAt(fetch).get("delegation-decision")).toBe("accept");
+    expect(bodyAt(fetch).get("delegation-first")).toBe("ash");
+});
+
+test("reordering simultaneous losses clears the former replacement choice", () => {
+    render(
+        <PostBattle
+            {...page}
+            delegation={{
+                ...delegation,
+                decision: "accept",
+                options: [
+                    ...delegation.options,
+                    { value: "ember", label: "Ember" },
+                ],
+            }}
+        />,
+    );
+    fireEvent.change(
+        screen.getByLabelText("Which delegate left the gang first?"),
+        { target: { value: "ember" } },
+    );
+    const draft = new URLSearchParams(
+        JSON.parse(sessionStorage.getItem(page.recoveryKey)!).draft,
+    );
+    expect(draft.get("delegation-first")).toBe("ember");
+    expect(draft.get("delegation-decision")).toBe("");
+});
+
+test("manual Wrap-up reminders belong to the selected battle agreement", () => {
+    render(
+        <PostBattle
+            {...page}
+            gangActions={{
+                ...gangActions,
+                items: [],
+                askResult: false,
+                fields: { ...gangActions.fields, agreement: "old" },
+                history: {
+                    name: "Guild",
+                    options: [
+                        { value: "old", label: "Guild · ended today" },
+                        { value: "none", label: "No Alliance" },
+                    ],
+                    members: [],
+                    wrapUp: [
+                        {
+                            title: "Dock inspection",
+                            summary: "Check whether any cargo was lost.",
+                        },
+                    ],
+                },
+            }}
+        />,
+    );
+    expect(screen.getByText("Dock inspection")).toBeTruthy();
+    expect(screen.getByText("Check whether any cargo was lost.")).toBeTruthy();
+    fireEvent.change(
+        screen.getByLabelText("Which Alliance was active at the battle?"),
+        { target: { value: "none" } },
+    );
+    expect(screen.queryByText("Dock inspection")).toBeNull();
+});
+
+test("same-day reports identify the original Alliance and former delegates who took part", async () => {
+    const fetch = vi.fn().mockResolvedValue(response(saved(2)));
+    vi.stubGlobal("fetch", fetch);
+    render(
+        <PostBattle
+            {...page}
+            gangActions={{
+                ...gangActions,
+                fields: {
+                    ...gangActions.fields,
+                    agreement: "",
+                    "member-echo": "",
+                },
+                history: {
+                    name: "Guild",
+                    options: [
+                        { value: "old", label: "Guild · ended today" },
+                        { value: "none", label: "No Alliance" },
+                    ],
+                    members: [{ label: "Echo", value: "echo" }],
+                },
+            }}
+        />,
+    );
+    fireEvent.change(
+        screen.getByLabelText("Which Alliance was active at the battle?"),
+        { target: { value: "old" } },
+    );
+    fireEvent.click(screen.getByLabelText("Echo took part"));
+    await waitFor(() => expect(fetch).toHaveBeenCalled(), { timeout: 2500 });
+    expect(bodyAt(fetch).get("action-agreement")).toBe("old");
+    expect(bodyAt(fetch).get("action-member-echo")).toBe("yes");
+});

@@ -39,7 +39,11 @@ def capture(gang, *, actor, battle, date):
             "miniature_id", "pickable_id"
         ):
             roles[str(pk)].append(str(role))
-    return {"items": items, "roles": dict(roles)}
+    from n26.core import alliance_reports
+
+    terms = {"items": items, "roles": dict(roles)}
+    alliance_reports.bind(gang, terms, battle=battle)
+    return terms
 
 
 def _battle_result(report):
@@ -336,10 +340,20 @@ def plan_actions(report, payload, plan, previous, facts, miniatures):
     fields = _fields(terms, payload)
     plan.inputs["gang_actions"] = fields
     models = {model.id: model for model in plan.models}
-    roles = terms["roles"]
-    participants = sorted(key for key, model in models.items() if model.participated)
+    from n26.core import alliance_reports
+
+    historical, agreement, roles, blocked, extra = alliance_reports.select(
+        report, plan, fields, payload
+    )
+    participants = sorted(
+        extra | {key for key, model in models.items() if model.participated}
+    )
     participating_roles = {role for key in participants for role in roles.get(key, ())}
-    conditions = {row["definition"]["condition"] for row in terms["items"]}
+    conditions = {
+        row["definition"]["condition"]
+        for row in terms["items"]
+        if row["source_id"] not in blocked
+    }
     linked = _battle_result(report)
     if linked:
         fields["result"] = linked
@@ -350,6 +364,7 @@ def plan_actions(report, payload, plan, previous, facts, miniatures):
         plan.errors.append("Record whether an enemy leader went Out of Action.")
     display: dict = {
         "fields": fields,
+        "history": historical or None,
         "askResult": bool(conditions & {"won", "lost"}),
         "resultLocked": bool(linked),
         "askEnemy": ask_enemy,
@@ -360,6 +375,7 @@ def plan_actions(report, payload, plan, previous, facts, miniatures):
     plan.gang_actions = display
     remaining = plan.credits_total
     receipt: dict = {
+        "agreement": agreement,
         "result": fields["result"],
         "enemy": fields["enemy"] if ask_enemy else "",
         "participants": participants,
@@ -387,9 +403,12 @@ def plan_actions(report, payload, plan, previous, facts, miniatures):
     reuse_pool = participants == original_participants and not plan._status_writes
     for row in terms["items"]:
         prior = old.get(row["id"], {})
+        hidden = row["source_id"] in blocked
+        if hidden and not prior:
+            continue
         previous_target = prior.get("target") if prior.get("status") else None
         definition = row["definition"]
-        active = gang_actions.applies(
+        active = not hidden and gang_actions.applies(
             definition,
             result=fields["result"],
             participant_roles=participating_roles,
@@ -415,7 +434,10 @@ def plan_actions(report, payload, plan, previous, facts, miniatures):
         )
         if item["error"]:
             plan.errors.append(f"{item['name']}: {item['error']}")
-        display["items"].append(item)
+        if hidden:
+            entry.update(summary="", hidden=True)
+        else:
+            display["items"].append(item)
         target = entry.get("target") if entry.get("status") else None
         if previous_target != target:
             reuse_pool = False
@@ -481,7 +503,24 @@ def summary(actions):
     if not actions:
         return []
     rows = []
-    if actions["results"]:
+    if agreement := actions.get("agreement"):
+        rows.append(
+            {
+                "id": "agreement",
+                "label": "Alliance at battle",
+                "value": agreement["name"] or "No Alliance",
+            }
+        )
+        for member in agreement["members"]:
+            if member["participated"]:
+                rows.append(
+                    {
+                        "id": f"delegate-{member['id']}",
+                        "label": "Delegate took part",
+                        "value": member["name"],
+                    }
+                )
+    if any(not row.get("hidden") for row in actions["results"]):
         rows.append(
             {
                 "id": "result",

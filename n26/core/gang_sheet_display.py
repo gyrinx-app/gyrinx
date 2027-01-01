@@ -244,6 +244,7 @@ def sheet_props(request, context):
         "viewer": str(request.user.pk) if request.user.is_authenticated else "",
         "csrfToken": get_token(request) if yours else "",
         "name": sheet.name,
+        "alliance": context["alliance"],
         "colour": swatch(sheet.colour),
         "gangType": sheet.gang_type,
         "artwork": artwork_node(gang.gang_type.artwork),

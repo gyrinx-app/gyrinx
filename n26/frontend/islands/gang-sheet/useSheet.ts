@@ -224,10 +224,13 @@ function tabFromSheetUrl(url: URL, sheet: Sheet) {
     return tabFromCardAnchor(url.hash) ?? (url.hash.slice(1) || "roster");
 }
 
-type SheetTab = "roster" | "info" | "stash" | "actions" | "campaign";
+type SheetTab =
+    "roster" | "info" | "stash" | "actions" | "campaign" | "alliance";
 
 function tabFromCardAnchor(anchor: string): SheetTab | null {
     switch (anchor) {
+        case "#roster-alliance":
+            return "alliance";
         case "#post-cycle":
         case "#n26-campaign-state":
             return "campaign";

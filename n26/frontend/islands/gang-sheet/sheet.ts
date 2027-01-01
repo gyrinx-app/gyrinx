@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import type { Rule } from "../../alliances/Rules";
 import type { StashConfirmation } from "./stash";
 import {
     isModelCard,
@@ -108,6 +109,15 @@ export type Confirmation = {
     csrfToken: string;
     cancelUrl: string;
 };
+export type AllianceSummary = {
+    title: string;
+    historyHref?: string;
+    description: string;
+    href: string;
+    action: string;
+    benefits: Rule[];
+    drawbacks: Rule[];
+};
 export type Layout = Partial<import("./cardLayout").Arrangement> & {
     masked?: string[];
     deadStart?: string;
@@ -152,6 +162,7 @@ export type Sheet = {
     >;
     menu: ActionMenuProps | null;
     details: Detail[];
+    alliance?: AllianceSummary | null;
     budget: Budget | null;
     tactics: string;
     campaign: Campaign | null;
@@ -298,6 +309,33 @@ function management(value: Record<string, unknown>, prior: Sheet) {
 }
 
 // Only a complete response for the same person and gang can replace the last good roster.
+function rules(values: unknown) {
+    return (
+        Array.isArray(values) &&
+        values.every(
+            (rule) =>
+                object(rule) &&
+                typeof rule.title === "string" &&
+                typeof rule.summary === "string" &&
+                typeof rule.timing === "string",
+        )
+    );
+}
+
+function alliance(value: unknown) {
+    return (
+        value == null ||
+        (object(value) &&
+            typeof value.title === "string" &&
+            typeof value.description === "string" &&
+            localHref(value.href) &&
+            (value.historyHref === undefined || localHref(value.historyHref)) &&
+            typeof value.action === "string" &&
+            rules(value.benefits) &&
+            rules(value.drawbacks))
+    );
+}
+
 export function isSheet(value: unknown, prior: Sheet): value is Sheet {
     if (
         !object(value) ||
@@ -315,6 +353,8 @@ export function isSheet(value: unknown, prior: Sheet): value is Sheet {
             layout.previewHref !== prior.layout.previewHref ||
             (layout.refundable !== undefined &&
                 !Array.isArray(layout.refundable)) ||
+            (layout.protected !== undefined &&
+                !Array.isArray(layout.protected)) ||
             typeof layout.revision !== "string" ||
             typeof layout.custom !== "boolean" ||
             !object(layout.roots) ||
@@ -366,6 +406,7 @@ export function isSheet(value: unknown, prior: Sheet): value is Sheet {
         Array.isArray(figures.roster.groups) &&
         Array.isArray(figures.roster.models) &&
         details(value.details) &&
+        alliance(value.alliance) &&
         campaign(value.campaign) &&
         Array.isArray(stash) &&
         stash.every(

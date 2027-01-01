@@ -19,6 +19,7 @@ import {
     SplitRow,
 } from "../../ui";
 import { ModelResults } from "./ModelResults";
+import { DelegationInjury } from "./DelegationInjury";
 import { MissionResults } from "./MissionResults";
 import { value, type PostBattleProps } from "./types";
 import { useReportDraft } from "./useReportDraft";
@@ -396,6 +397,12 @@ export function PostBattle(props: PostBattleProps) {
                                         )}
                                     </Stack>
                                 </Stack>
+                                {d.delegation && (
+                                    <DelegationInjury
+                                        form={form}
+                                        election={d.delegation}
+                                    />
+                                )}
                             </div>
                             <aside
                                 className="space-y-4 lg:sticky lg:top-20"

@@ -16,6 +16,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST, require_safe
 from django.views.decorators.vary import vary_on_headers
 
+from n26.core import alliances
 from n26.core import gang_sheet_changes as sheet_changes
 from n26.core.cycle_display import current_cycle_summary
 from n26.core.listing import DANGER, LINK, SECONDARY, Action
@@ -500,6 +501,9 @@ def gang_sheet(request, pk, *, read=False):
     context = {
         "gang": gang,
         "sheet": sheet,
+        "alliance": alliances.sheet(
+            gang, request.user, offer_slots=sheet.alliance_slots
+        ),
         "yours": yours,
         "trade_points_href": trade_points_href(gang, request.user),
         "credits_href": credits_href(gang, request.user),
