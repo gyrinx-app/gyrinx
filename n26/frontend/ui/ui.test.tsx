@@ -8,6 +8,8 @@ import {
     BusyControlScope,
     Callout,
     CheckboxCard,
+    DividedList,
+    DividedListItem,
     Field,
     FormActions,
     Input,
@@ -623,3 +625,54 @@ it.each(["default", "sm", "lg"] as const)(
         expect(changed).toHaveBeenCalled();
     },
 );
+
+describe("divided list", () => {
+    it("draws a rule between rows and keeps the first and last padding with the section", () => {
+        const { container } = render(
+            <DividedList aria-label="Campaign counters">
+                <DividedListItem>Reputation</DividedListItem>
+                <DividedListItem>Meat</DividedListItem>
+            </DividedList>,
+        );
+        const list = screen.getByRole("list", { name: "Campaign counters" });
+        expect(list.tagName).toBe("UL");
+        expect(list.getAttribute("role")).toBe("list");
+        expect(list.className).toBe("divide-y divide-box-border");
+        const items = screen.getAllByRole("listitem");
+        expect(items).toHaveLength(2);
+        expect(items[0].className).toBe("py-3 first:pt-0 last:pb-0");
+        expect(container.querySelectorAll("li")).toHaveLength(2);
+    });
+
+    it("keeps list semantics and busy state when the caller chooses the element", () => {
+        render(
+            <DividedList as="ol" aria-busy="true" aria-label="Rank history">
+                <DividedListItem>Promotion</DividedListItem>
+            </DividedList>,
+        );
+        const list = screen.getByRole("list", { name: "Rank history" });
+        expect(list.tagName).toBe("OL");
+        expect(list.getAttribute("role")).toBe("list");
+        expect(list.getAttribute("aria-busy")).toBe("true");
+        expect(screen.getByRole("listitem").textContent).toBe("Promotion");
+    });
+
+    it("leaves a div list neutral and keeps a caller role", () => {
+        const { rerender } = render(
+            <DividedList as="div" aria-label="Neutral rows">
+                <DividedListItem as="div">One</DividedListItem>
+            </DividedList>,
+        );
+        expect(
+            screen.getByLabelText("Neutral rows").getAttribute("role"),
+        ).toBeNull();
+        rerender(
+            <DividedList role="presentation" aria-label="Plain rows">
+                <DividedListItem>One</DividedListItem>
+            </DividedList>,
+        );
+        expect(screen.getByLabelText("Plain rows").getAttribute("role")).toBe(
+            "presentation",
+        );
+    });
+});

@@ -206,7 +206,11 @@ FAMILIES = (
         ("badge", "count-badge", "progress", "spinner", "divider"),
     ),
     Family(LAYOUT, "Page structure", ("layout", "flow-layout", "tab-strip", "section")),
-    Family(LAYOUT, "Form structure", ("form-section", "form-fieldset")),
+    Family(
+        LAYOUT,
+        "Form structure",
+        ("form-section", "form-fieldset", "divided-list"),
+    ),
     Family(
         COMPONENTS_LEVEL,
         "Actions",
@@ -2138,6 +2142,19 @@ def _by_slug() -> dict[str, Component]:
                     "Use it for controls users need to understand together, such as "
                     "start and end dates. Give each control a label. Pass a unique "
                     "id with description to associate the instructions with the set."
+                ),
+            ),
+            Component(
+                slug="divided-list",
+                react_only=("DividedList", "DividedListItem"),
+                summary="A stacked list whose rows share one horizontal rule.",
+                notes=(
+                    "Use DividedList inside a boxed FormSection or card when "
+                    "each row is a name with an optional action. Put every row "
+                    "in a DividedListItem so the first and last padding stay "
+                    "with the surrounding section. Keep the row content in the "
+                    "item. Campaign settings, campaign asset types and "
+                    "Dismissed choices already use this arrangement."
                 ),
             ),
             Component(

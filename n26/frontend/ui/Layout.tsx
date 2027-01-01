@@ -60,3 +60,36 @@ export function ActionLinks(props: LayoutProps) {
 export function SplitRow(props: LayoutProps) {
     return <div {...props} className={cotton.layout.split} />;
 }
+
+type DividedListElement = "ul" | "ol" | "div";
+type DividedListProps = {
+    [Element in DividedListElement]: { as?: Element } & Omit<
+        ComponentProps<Element>,
+        "className" | "style"
+    >;
+}[DividedListElement];
+
+type DividedListItemElement = "li" | "div" | "section";
+type DividedListItemProps = {
+    [Element in DividedListItemElement]: { as?: Element } & Omit<
+        ComponentProps<Element>,
+        "className" | "style"
+    >;
+}[DividedListItemElement];
+
+/** Separate stacked rows with a rule. Put each row in a DividedListItem. */
+export function DividedList({ as = "ul", role, ...props }: DividedListProps) {
+    return createElement(as, {
+        ...props,
+        role: role ?? (as === "div" ? undefined : "list"),
+        className: "divide-y divide-box-border",
+    });
+}
+
+/** One row in a DividedList. The list owns the divider and the row padding. */
+export function DividedListItem({ as = "li", ...props }: DividedListItemProps) {
+    return createElement(as, {
+        ...props,
+        className: "py-3 first:pt-0 last:pb-0",
+    });
+}
