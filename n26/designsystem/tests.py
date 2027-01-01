@@ -80,21 +80,6 @@ def test_the_states_demo_renders_a_disabled_button(reader):
     assert demo.select_one("button[disabled]") is not None
 
 
-def test_the_stored_picture_can_be_removed_and_replaced(reader):
-    page = BeautifulSoup(
-        reader.get("/n26/design/c/picture-box/").content, "html.parser"
-    )
-    empty = page.select_one("#demo-empty")
-    stored = page.select_one("#demo-with-picture")
-    assert empty is not None and stored is not None
-    assert empty.select_one("img[src]") is None
-    assert empty.select_one('input[name="remove_image"]') is None
-    assert empty.select_one('input[type="file"][name="image"]') is not None
-    assert stored.select_one("img[src]") is not None
-    assert stored.select_one('input[name="remove_image"][value="on"]') is not None
-    assert stored.select_one('input[type="file"][name="image"]') is not None
-
-
 def test_rich_text_demo_links_widget_to_help(reader):
     response = reader.get("/n26/design/c/rich-text/")
     assert response.status_code == 200
@@ -139,7 +124,6 @@ class TestTheReactMarks:
             "filter-select",
             "pick-list",
             "quick-switcher",
-            "filter-menu",
             "help-popover",
             "share",
             "switch",
@@ -192,7 +176,7 @@ class TestTheReactMarks:
         for slug, label in (
             ("pick-list", "Mounts React"),
             ("button", "React adapters"),
-            ("picture-input", "React alternative"),
+            ("rich-text", "React alternative"),
             ("progress", ""),
         ):
             page = BeautifulSoup(
@@ -518,25 +502,24 @@ class TestTheSidebar:
 
 
 class TestTheFilterMenuPage:
-    def test_the_demos_render_the_island_outside_the_listener(self, reader):
+    def test_the_demos_run_the_react_filter_menu(self, reader):
         import json
 
         soup = BeautifulSoup(
             reader.get("/n26/design/c/filter-menu/").content, "html.parser"
         )
-        hosts = soup.select("[data-react-name='filter-menu']")
+        hosts = soup.select("[data-react-name='gallery-examples']")
         assert len(hosts) >= 4
-        labels = set()
-        for host in hosts:
-            assert host.select("[x-data], [x-show], [x-model]") == []
-            props = json.loads(soup.find(id=host["data-react-props"]).string)
-            assert props["options"]
-            labels.add((props.get("cancelLabel"), props.get("applyLabel")))
-        assert (None, None) in labels
-        assert ("Discard", "Update") in labels
-        apply = soup.find(attrs={"@filter-apply": True})
-        assert apply is not None
-        assert apply.select_one("[data-react-name='filter-menu']") is not None
+        examples = [
+            json.loads(soup.find(id=host["data-react-props"]).string)["example"]
+            for host in hosts
+        ]
+        assert examples == [
+            "filter-menu/10-basic",
+            "filter-menu/20-only",
+            "filter-menu/30-apply",
+            "filter-menu/40-labels",
+        ]
 
 
 class TestTheActivitiesSquarePage:

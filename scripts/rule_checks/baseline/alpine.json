@@ -79,7 +79,6 @@
     "n26/designsystem/templates/designsystem/demos/dialog/10-basic.html": {"direct": 1, "kit": 0},
     "n26/designsystem/templates/designsystem/demos/drawer/10-sides.html": {"direct": 4, "kit": 0},
     "n26/designsystem/templates/designsystem/demos/drawer/20-footer.html": {"direct": 2, "kit": 0},
-    "n26/designsystem/templates/designsystem/demos/filter-menu/30-apply.html": {"direct": 3, "kit": 0},
     "n26/designsystem/templates/designsystem/demos/menu/30-events.html": {"direct": 3, "kit": 0},
     "n26/designsystem/templates/designsystem/demos/mode-toggle/20-headless.html": {"direct": 4, "kit": 0},
     "n26/designsystem/templates/designsystem/demos/quick-switcher/50-answering.html": {"direct": 3, "kit": 0},

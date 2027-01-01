@@ -40,8 +40,8 @@ numbered list in "htmx: partial updates" below.
 ## Cotton: writing and calling components
 
 A tag name maps to a file path: dashes in the tag become underscores in the
-filename, and dots are directories. `<c-n26.filter-menu>` is
-`cotton/n26/filter_menu.html`; a directory resolves to its `index.html`, so
+filename, and dots are directories. `<c-n26.filter-select>` is
+`cotton/n26/filter_select.html`; a directory resolves to its `index.html`, so
 `<c-n26.collection-picker>` is `cotton/n26/collection_picker/index.html` and
 `<c-n26.collection-picker.item>` is `item.html` beside it.
 

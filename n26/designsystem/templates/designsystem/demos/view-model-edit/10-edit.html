@@ -63,17 +63,6 @@
     <c-slot name="action_history">
         {% include "n26/includes/action_history.html" with action_history_panels=sample_action_panels %}
     </c-slot>
-    <c-slot name="picture">
-        <c-n26.picture-box action="#"
-                           id="demo-model-picture"
-                           crop="{{ sample_picture_shape }}"
-                           max="{{ sample_picture_max }}"
-                           alt="A picture of Vesna Krail"
-                           img_class="w-40">
-            Shown from the card's picture control and printed in the card's
-            corner. Picking a file opens the crop, and using it saves.
-        </c-n26.picture-box>
-    </c-slot>
     <c-slot name="notes">
         <form>
             <c-n26.rich-text :field="rich_text_form.notes" />
