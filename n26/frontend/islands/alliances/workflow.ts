@@ -64,7 +64,7 @@ function draftKey(props: AllianceProps, ally: Ally) {
     return [
         props.recoveryKey,
         "draft",
-        props.active?.revision ?? "offer",
+        props.active?.id ?? "offer",
         ally.key,
     ].join(":");
 }

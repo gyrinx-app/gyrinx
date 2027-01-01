@@ -19,6 +19,7 @@ export type Ally = {
 };
 export type InjuryLink = { name: string; href: string; recorded?: boolean };
 export type Agreement = {
+    id: string;
     ally: string;
     revision: string;
     canRecruit: boolean;

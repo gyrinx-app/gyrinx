@@ -109,6 +109,9 @@ def test_forming_and_adding_a_delegation(client, watch, endpoint_result, now):
     assert events.count() == count
     page = _page(client, watch)
     assert page["mode"] == "active"
+    assert page["active"]["id"] == str(
+        AllianceCommand.objects.get(gang=watch.gang).agreement_id
+    )
     assert page["active"]["canRecruit"] is not now
     assert page["active"]["choices"] == [watch.relic.name]
     assert page["active"]["consequences"] == [f"Your gang loses {watch.relic.name}."]

@@ -11,12 +11,14 @@ from dataclasses import asdict
 from uuid import uuid4
 
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 from django.utils import timezone
 
 from n26.core import gang_actions
 from n26.core.models import AllianceAgreement, AllianceInjury, Miniature
 from n26.core.models.crew import CrewMember
 from n26.core.operations import Refusal
+from n26.core.status import Status
 from n26.library.gang_action_content import definition, with_definitions
 from n26.library.models import Action, AllianceRule
 
@@ -54,6 +56,40 @@ def _moment(instant):
     return timezone.localtime(instant).isoformat() if instant else ""
 
 
+def _departure_history(agreement_ids):
+    # Reports record only losses here. Direct commands record every D6 result.
+    # Carry the date across a changed election, but start a new departure
+    # when a correction replaces a non-departing injury.
+    corrections = {}
+    departed = {}
+    undone = set()
+    corrected = set()
+    rows = (
+        AllianceInjury.objects.filter(agreement_id__in=agreement_ids)
+        .filter(Q(occurrence__isnull=False) | Q(command__payload__face=6))
+        .order_by("created", "pk")
+        .values_list(
+            "fighter_id",
+            "successor_id",
+            "created",
+            "batch",
+            "reversed_by",
+            "fighter__status",
+        )
+    )
+    for fighter, successor, created, batch, reversal, status in rows:
+        key = str(fighter)
+        when = corrections.pop((key, batch), _moment(created))
+        if reversal:
+            corrections[key, reversal] = when
+            corrected.add((key, _moment(created)))
+            if successor:
+                undone.add(str(successor))
+        elif status == Status.LEFT:
+            departed[key] = when
+    return departed, undone, corrected
+
+
 def bind(gang, terms, *, battle):
     """Swap current agreement grants for dated copies, even on late reports."""
     if terms is None:
@@ -82,18 +118,11 @@ def bind(gang, terms, *, battle):
             ).values_list("miniature_id", flat=True)
         )
     delegates = defaultdict(list)
-    departed = dict(
-        AllianceInjury.objects.filter(
-            agreement__in=agreements, reversed_by=None, fighter__status="left"
-        )
-        .order_by("created")
-        .values_list("fighter_id", "created")
-    )
+    departed, undone, _ = _departure_history([agreement.pk for agreement in agreements])
     members = (
         Miniature.objects.filter(
             membership__caused_by_id__in=list(by_source),
             membership__gang=gang,
-            replacement_for__reversed_by__isnull=True,
         )
         .select_related("membership")
         .order_by("created", "pk")
@@ -106,15 +135,15 @@ def bind(gang, terms, *, battle):
         # supplied a participant after a second formation.
         key = str(member.pk)
         terms["roles"].pop(key, None)
+        if key in undone:
+            continue
         delegates[source_id].append(
             {
                 "id": key,
                 "name": member.name,
                 "joined": _moment(member.created),
-                "left": _moment(
-                    # Closing the agreement can archive an already departed member.
-                    departed.get(member.pk) or member.membership.archived_at
-                ),
+                # Closing the agreement can archive an already departed member.
+                "left": departed.get(key) or _moment(member.membership.archived_at),
                 "starting": member.pk in starting,
             }
         )
@@ -264,26 +293,17 @@ def former_members(report, current_ids, payload, submitted, previous, errors):
 
 
 def _battle_members(source, current, day, instant):
-    # An open draft can still name a replacement whose recruitment was undone.
-    # Its original fighter also lost the departure recorded in that draft.
-    absent = {member["id"] for member in source["members"]} - current.keys()
-    undone = set()
-    restored = set()
-    if absent:
-        for successor, fighter, left in AllianceInjury.objects.filter(
-            agreement_id=source["id"],
-            successor_id__in=absent,
-            reversed_by__isnull=False,
-        ).values_list("successor_id", "fighter_id", "created"):
-            undone.add(str(successor))
-            restored.add((str(fighter), _moment(left)))
+    # Open drafts retain the battle-day roster. Recheck a departure when a
+    # fighter has left since the draft or a recorded loss may have been undone.
+    departed, undone, corrected = {}, set(), set()
+    if any(m["left"] or m["id"] not in current for m in source["members"]):
+        departed, undone, corrected = _departure_history([source["id"]])
     for member in source["members"]:
         key = member["id"]
         if key in undone:
             continue
-        left = member["left"]
-        if (key, left) in restored:
-            left = ""
+        recorded = member["left"]
+        left = departed.get(key, "" if (key, recorded) in corrected else recorded)
         if _candidate(member["joined"], left, day, instant):
             yield member
 

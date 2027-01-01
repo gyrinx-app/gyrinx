@@ -262,6 +262,62 @@ def test_an_undone_replacement_cannot_trigger_the_levy_on_a_same_day_report(
     check(gang, 1300, 250)
 
 
+@pytest.mark.parametrize("already_open", [False, True])
+def test_declining_a_replacement_in_a_correction_keeps_the_original_departure(
+    charter, owner, already_open
+):
+    gang = charter.gang
+    agreement = form(charter)
+    first, second = alliances.delegates(agreement)
+    loss = _injury(charter, first, "accept")
+    played = battle(charter)
+    if already_open:
+        report = report_for(gang, played, [loss.injury.successor])
+    _injury(charter, first, "decline", correction=loss.request_key)
+    if not already_open:
+        report = report_for(gang, played)
+    report = rolled(report, agreement.source, **{f"member-{first.pk}": "yes"})
+    plan = preview_report(report, actor=owner)
+    assert not plan.gang_actions["history"]["members"]
+    receipt = apply(report).receipt
+    assert receipt["credits_total"] == 50
+    members = receipt["gang_actions"]["agreement"]["members"]
+    assert [member["id"] for member in members] == [str(second.pk)]
+    check(gang, 1300, 250)
+
+
+@pytest.mark.parametrize("face,restored", [(2, False), (4, False), (4, True)])
+@pytest.mark.parametrize("already_open", [False, True])
+def test_a_correction_that_introduces_a_departure_keeps_earlier_attendance(
+    charter, owner, face, restored, already_open
+):
+    gang = charter.gang
+    agreement = form(charter)
+    first = alliances.delegates(agreement).first()
+    prior = _injury(charter, first, "accept").request_key if restored else None
+    original = _injury(charter, first, face=face, correction=prior)
+    played = battle(charter)
+    if already_open:
+        report = report_for(gang, played, [first])
+
+    loss = _injury(charter, first, "accept", correction=original.request_key)
+    later = battle(charter)
+    _injury(charter, first, "decline", correction=loss.request_key)
+    if not already_open:
+        report = report_for(gang, played)
+    attendance = {f"member-{first.pk}": "yes"}
+    report = rolled(report, agreement.source, **attendance)
+    history = preview_report(report, actor=owner).gang_actions["history"]
+    assert [member["value"] for member in history["members"]] == [str(first.pk)]
+    receipt = apply(report).receipt
+    assert receipt["credits_total"] == 35
+    assert receipt["gang_actions"]["participants"] == [str(first.pk)]
+
+    after = rolled(report_for(gang, later), agreement.source, **attendance)
+    assert apply(after).receipt["credits_total"] == 50
+    check(gang, 1335, 250)
+
+
 def test_a_same_day_unlinked_report_requires_confirmation_and_rejects_an_invented_agreement(
     charter, owner
 ):

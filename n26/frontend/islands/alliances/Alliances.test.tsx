@@ -55,6 +55,7 @@ const props: AllianceProps = {
     active: null,
 };
 const active = {
+    id: "first-agreement",
     ally: ally.key,
     revision: "active-revision",
     canRecruit: true,
@@ -347,6 +348,36 @@ test("deferred recruitment adds the whole group without a second tithe", async (
     expect(bodies[0].get("intent")).toBe("hire");
     expect(bodies[0].get("choices")).toBe("{}");
     expect(navigate).toHaveBeenCalledWith(props.gangHref);
+});
+
+test("a deferred kit survives a new balance but never crosses agreements", async () => {
+    const current = { ...props, mode: "active" as const, active };
+    const first = render(<Alliances {...current} onNavigate={navigate} />);
+    await click("Add delegation");
+    await screen.findByText("Watch rifle");
+    reads.mockImplementationOnce((url) => quote(url, true, "changed-balance"));
+    await userEvent.click(screen.getByRole("radio", { name: "Pistol" }));
+    await screen.findByRole("button", { name: "Review changes" });
+    await click("Review changes");
+    first.unmount();
+    const updated = {
+        ...current,
+        credits: 600,
+        active: { ...active, revision: "new-payment-revision" },
+        allies: [{ ...ally, displayRevision: "changed-balance" }],
+    };
+    reads.mockImplementationOnce((url) => quote(url, true, "changed-balance"));
+    const second = render(<Alliances {...updated} />);
+    expect(await screen.findByText("Watch pistol")).toBeTruthy();
+    second.unmount();
+    render(
+        <Alliances
+            {...current}
+            active={{ ...active, id: "second-agreement" }}
+        />,
+    );
+    expect(await screen.findByText("Watch rifle")).toBeTruthy();
+    expect(bodies).toHaveLength(0);
 });
 
 test("breaking requires a second confirmation on the agreed terms", async () => {
