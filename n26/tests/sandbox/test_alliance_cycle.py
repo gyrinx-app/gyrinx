@@ -25,7 +25,9 @@ template = clock.template
 post_cycle_flag = clock.post_cycle_flag
 
 
+@pytest.mark.parametrize("finish", [False, True])
 def test_original_recovery_terms_survive_a_library_edit(
+    finish,
     owner,
     gang_type,
     person_type,
@@ -71,7 +73,28 @@ def test_original_recovery_terms_survive_a_library_edit(
     fighter = hire(deal.gang, profile, "Echo", paid=60)
     with operation(deal.gang, actor=owner) as op:
         op.set_status(fighter, Status.RECOVERY)
-    clock.advance(campaign, owner, cycles.load(campaign))
+    before = cycles.load(campaign)
+    if finish:
+
+        def finish_campaign():
+            cycles.finish(
+                campaign,
+                actor=owner,
+                expected_current=before.current_cycle_id,
+                expected_revision=before.revision,
+                request_key=key,
+            )
+
+        key = uuid4()
+        finish_campaign()
+        finish_campaign()
+        deal.gang.refresh_from_db()
+        agreement.refresh_from_db()
+        assert agreement.ended == agreement.End.EXPIRED
+        assert deal.gang.rating == 60
+        assert_reconciled(deal.gang)
+    else:
+        clock.advance(campaign, owner, before)
     cycle = post_cycle.ended_cycle(post_cycle.endings(campaign).get())
     url = reverse("n26-post-cycle", args=[campaign.pk, deal.gang.pk, cycle.pk])
     client.force_login(owner)
@@ -94,6 +117,7 @@ def test_original_recovery_terms_survive_a_library_edit(
         mode="record",
         faces="[4]",
     )
+    assert client.post(url, body).status_code == 200
     assert client.post(url, body).status_code == 200
     assert not pending()
     assert (

@@ -12,7 +12,7 @@ from django.db.models import (
     prefetch_related_objects,
 )
 
-from n26.core import model_checks, rolled_results
+from n26.core import final_tithe, model_checks, rolled_results
 from n26.core.access import actions_for
 from n26.core.action_payments import Balance, Quote, QuotedLine, Resource
 from n26.core.fields import to_ulid
@@ -159,12 +159,12 @@ def _refuse_unless_owned(op, fighter):
         raise Refusal("That fighter is no longer in this gang.")
 
 
-def _has_access(fighter, action, *, computed=None):
+def _has_access(fighter, action, *, cycle_id=None, computed=None):
     card = computed.card if computed is not None else None
     return any(
         access.action.pk == action.pk
         for access in actions_for(fighter, card=card, computed=computed)
-    )
+    ) or final_tithe.permits(fighter, action, cycle_id)
 
 
 def _source_assignment(fighter, action):
@@ -866,7 +866,10 @@ def start_action(
         if outcome and isinstance(outcome.operation, ModelCheck):
             folds = model_checks.computed_roster(op.gang)
         if not _has_access(
-            fighter, action, computed=folds.get(fighter.pk) if folds else None
+            fighter,
+            action,
+            cycle_id=op.cycle_context.cycle_id if op.cycle_context else None,
+            computed=folds.get(fighter.pk) if folds else None,
         ):
             raise Refusal("That fighter can no longer use this action.")
 
@@ -976,7 +979,7 @@ def _validate_draft_definition(record):
             raise Refusal(
                 "That action now requires an earned allowance. Start it again."
             )
-        if not _has_access(record.fighter, record.action):
+        if not _has_access(record.fighter, record.action, cycle_id=record.cycle_id):
             raise Refusal("That fighter can no longer use this action.")
         return
     allowance = record.allowance

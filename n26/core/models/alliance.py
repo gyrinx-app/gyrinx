@@ -42,6 +42,16 @@ class AllianceAgreement(Base):
         ]
 
 
+class AllianceFinalCycle(Base):
+    """Entitlements earned at Finish outlive the active agreement."""
+
+    agreement = models.OneToOneField(
+        AllianceAgreement, on_delete=models.CASCADE, related_name="final_cycle"
+    )
+    cycle = models.ForeignKey("n26.CampaignCycle", on_delete=models.RESTRICT)
+    tithe_fighters = models.JSONField(default=list)
+
+
 class AlliancePermission(Base):
     """One permission survives leaving and rejoining the same campaign."""
 
