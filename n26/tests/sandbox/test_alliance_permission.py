@@ -121,6 +121,24 @@ def test_the_arbitrator_allows_one_new_alliance(client, watch, endpoint_result):
     assert_reconciled(gang)
 
 
+def test_a_used_permission_can_be_deleted_with_both_agreements(watch):
+    from n26.core.deletion import destroy_gang
+    from n26.core.models import AllianceAgreement
+
+    gang, actor = watch.gang, watch.campaign.owner
+    review = alliance_permission.preview(gang, actor)
+    alliance_permission.grant(
+        gang, actor, request_key=uuid4(), revision=review["revision"]
+    )
+    current = _form(watch)
+    assert AlliancePermission.objects.filter(used_by=current).exists()
+    destroy_gang(gang)
+    assert not AlliancePermission.objects.filter(used_by=current).exists()
+    assert not AllianceAgreement.objects.filter(
+        pk__in=[watch.previous.pk, current.pk]
+    ).exists()
+
+
 def test_the_offer_and_permission_stay_with_their_campaign(watch, campaign_type):
     gang, campaign = watch.gang, watch.campaign
     actor = campaign.owner

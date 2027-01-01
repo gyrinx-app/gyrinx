@@ -60,7 +60,7 @@ class AlliancePermission(Base):
     )
     granted_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True)
     used_by = models.OneToOneField(
-        AllianceAgreement, on_delete=models.PROTECT, null=True, related_name="+"
+        AllianceAgreement, on_delete=models.RESTRICT, null=True, related_name="+"
     )
 
 
