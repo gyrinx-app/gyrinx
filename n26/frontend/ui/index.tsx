@@ -2234,6 +2234,8 @@ export { Tabs, type PanelTab } from "./Tabs";
 export {
     ActionLinks,
     ButtonGroup,
+    DividedList,
+    DividedListItem,
     InlineGroup,
     SplitRow,
     Stack,
