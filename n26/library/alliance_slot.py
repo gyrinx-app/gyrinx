@@ -21,15 +21,23 @@ def _one(model, name, *aliases):
     return rows[0] if rows else None
 
 
-def existing_house():
-    """An earlier Territory boon may still own the pick under its original name."""
+def _existing_house():
+    """Territory boons may grant Collect Tithe through either spelling."""
     return _one(Pickable, HOUSE, LEGACY_HOUSE)
+
+
+def house_for_progress():
+    """Keep Foundations readable when setup needs staff to resolve a conflict."""
+    try:
+        return _existing_house()
+    except ValidationError:
+        return None
 
 
 def slot_and_house():
     """Call while holding the default pack lock. Never replace a live pick."""
     slot = _one(Slot, ALLIANCE)
-    house = existing_house()
+    house = _existing_house()
     kind = _one(SlotType, ALLIANCE)
     choices = _one(Picklist, "Alliances")
     if slot or house or kind or choices:

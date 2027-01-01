@@ -160,6 +160,18 @@ def test_foundations_do_not_guess_between_two_imperial_house_picks(library):
     assert not AllianceOffer.objects.exists()
 
 
+def test_foundations_exclude_ambiguous_house_terms_from_progress(library):
+    seed_core_campaign(apps)
+    asset_actions.create()
+    equip(IMPERIAL)
+    alliance_setup.install(allies=(IMPERIAL,))
+    assert alliance_setup.check() == (1, len(ALLIES))
+    original = terms(IMPERIAL)
+    duplicate = a.create_pickable("The Imperial House", original.pick.slot_type)
+    a.create_alliance_terms(duplicate, original.tithe, group=original.group)
+    assert alliance_setup.check() == (0, len(ALLIES))
+
+
 def test_all_drafts_reuse_boons_and_never_overwrite_staff_edits(library, owner):
     seed_core_campaign(apps)
     asset_actions.create()

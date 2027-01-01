@@ -18,7 +18,7 @@ from n26.library import asset_actions
 from n26.library import authoring as a
 from n26.library.action_builder import create_from_draft
 from n26.library.alliance_catalogue import ALLIES, CORE_POWERS
-from n26.library.alliance_slot import HOUSE, LEGACY_HOUSE, slot_and_house
+from n26.library.alliance_slot import HOUSE, house_for_progress, slot_and_house
 from n26.library.gang_action_content import builder_draft
 from n26.library.models import (
     Action,
@@ -621,17 +621,16 @@ def install(*, allies=ALLIES):
 
 
 def check():
+    catalogue = Q(pick__name__in=[ally.name for ally in ALLIES if ally.name != HOUSE])
+    if house := house_for_progress():
+        catalogue |= Q(pick=house)
     count = (
         AllianceTerms.objects.in_default_pack()
         .unarchived()
         .filter(
+            catalogue,
             pick__slot_type__name=asset_actions.ALLIANCE,
             group__lines__archived=False,
-        )
-        .filter(
-            Q(pick__name__in=[ally.name for ally in ALLIES if ally.name != HOUSE])
-            | Q(pick__name__iexact=HOUSE)
-            | Q(pick__name__iexact=LEGACY_HOUSE)
         )
         .distinct()
         .count()

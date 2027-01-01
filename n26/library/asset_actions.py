@@ -6,7 +6,7 @@ from django.db.models import Q
 
 from n26.library import authoring
 from n26.library.action_builder import _choice
-from n26.library.alliance_slot import ALLIANCE, existing_house, slot_and_house
+from n26.library.alliance_slot import ALLIANCE, house_for_progress, slot_and_house
 from n26.library.alliance_slot import HOUSE as HOUSE
 from n26.library.core_campaign import CAMPAIGN_TYPE
 from n26.library.models import (
@@ -75,11 +75,7 @@ def check():
         .distinct()
     )
     keys = set(actions.values_list("foundation_key", flat=True))
-    try:
-        house = existing_house()
-    except ValidationError:
-        # Keep Foundations readable. Setup reports the conflicting picks.
-        house = None
+    house = house_for_progress()
     jumper = _find(Profile, JUMPER)
     granted = 0
     if (
