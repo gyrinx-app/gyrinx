@@ -2046,13 +2046,18 @@ export function WorkflowLayout({ fullWidth, ...props }: WorkflowContentsProps) {
     );
 }
 
-/** Page-header chrome without the form page's width or section spacing. */
+/** Use layout="edit" for a single column of settings or related actions. */
 export function PageFrame({
+    layout,
     className = "flex flex-col gap-6",
     ...props
-}: Omit<WorkflowContentsProps, "footer"> & { className?: string }) {
+}: Omit<WorkflowContentsProps, "footer"> &
+    (
+        | { layout: "edit"; className?: never }
+        | { layout?: never; className?: string }
+    )) {
     return (
-        <div className={className}>
+        <div className={layout === "edit" ? "max-w-3xl space-y-6" : className}>
             <WorkflowContents {...props} footer={null} />
         </div>
     );
