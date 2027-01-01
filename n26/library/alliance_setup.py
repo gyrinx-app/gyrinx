@@ -18,7 +18,12 @@ from n26.library import asset_actions
 from n26.library import authoring as a
 from n26.library.action_builder import create_from_draft
 from n26.library.alliance_catalogue import ALLIES, CORE_POWERS
-from n26.library.alliance_slot import HOUSE, house_for_progress, slot_and_house
+from n26.library.alliance_slot import (
+    HOUSE,
+    house_for_progress,
+    lock_alliance_pick,
+    slot_and_house,
+)
 from n26.library.gang_action_content import builder_draft
 from n26.library.models import (
     Action,
@@ -540,6 +545,7 @@ def _action(offer, pick, key):
 
 def _placeholder_member(offer, pick):
     """Only an unused choice exclusive to this list can take new grants safely."""
+    lock_alliance_pick(pick)
     members = list(pick.listed_on.filter(archived=False)[:2])
     if (
         len(members) != 1

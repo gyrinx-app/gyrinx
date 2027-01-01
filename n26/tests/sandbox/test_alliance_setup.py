@@ -256,6 +256,80 @@ def test_existing_choices_in_use_or_with_effects_stay_untouched(library, owner):
     assert_reconciled(gang)
 
 
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("setup_first", [True, False])
+def test_free_choice_and_setup_cannot_both_claim_a_placeholder(
+    library, owner, setup_first
+):
+    from concurrent.futures import ThreadPoolExecutor
+    from queue import Queue
+    from time import monotonic, sleep
+
+    from django.db import close_old_connections, connection, transaction
+
+    from n26.core.operations import Refusal
+
+    seed_core_campaign(apps)
+    asset_actions.create()
+    equip(KOIRON)
+    slot = Slot.objects.get(name=asset_actions.ALLIANCE)
+    pick = a.create_pickable(KOIRON.name, slot.slot_type)
+    a.add_picklist_member(slot.picklist, pick)
+    campaign = found_campaign(
+        "Sunrise", asset_actions._territory().campaign_type, owner=owner
+    )
+    gang = found_gang(
+        "Watch", GangType.objects.get(name=KOIRON.strong_with), owner=owner, budget=500
+    )
+    anchor = join_campaign(gang, campaign).type_carrier
+    worker_pid = Queue()
+
+    def install():
+        return alliance_setup.install(allies=(KOIRON,))
+
+    def select_free():
+        return choose(anchor, pick, slot=slot)
+
+    def second():
+        close_old_connections()
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_backend_pid()")
+                worker_pid.put(cursor.fetchone()[0])
+            return select_free() if setup_first else install()
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with transaction.atomic():
+            if setup_first:
+                assert install().created == [KOIRON.name]
+            else:
+                select_free()
+            pending = pool.submit(second)
+            pid = worker_pid.get(timeout=10)
+            deadline = monotonic() + 10
+            while not pending.done() and monotonic() < deadline:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT pg_backend_pid() = ANY(pg_blocking_pids(%s))", [pid]
+                    )
+                    if cursor.fetchone()[0]:
+                        break
+                sleep(0.01)
+            else:
+                pytest.fail("The second writer did not wait for the first.")
+        if setup_first:
+            with pytest.raises(Refusal, match="alliance"):
+                pending.result(timeout=10)
+            assert not pick.assignments.exists()
+        else:
+            assert KOIRON.name in pending.result(timeout=10).review
+            assert not pick.modifiers.exists()
+            assert not AllianceTerms.objects.exists()
+    assert_reconciled(gang)
+
+
 def test_all_drafts_reuse_boons_and_never_overwrite_staff_edits(library, owner):
     seed_core_campaign(apps)
     asset_actions.create()

@@ -11,6 +11,16 @@ HOUSE = "Imperial House"
 LEGACY_HOUSE = "The Imperial House"
 
 
+def lock_alliance_pick(pick):
+    """Serialize free selection with Foundations adopting an unused pick.
+
+    Check assignments or terms in a separate query after acquiring the lock
+    so the waiting transaction sees the other writer's committed changes.
+    """
+    if pick.slot_type.name == ALLIANCE:
+        Pickable.objects.select_for_update(no_key=True).only("pk").get(pk=pick.pk)
+
+
 def _one(model, name, *aliases):
     match = Q(name__iexact=name)
     for alias in aliases:
