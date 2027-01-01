@@ -14,6 +14,7 @@ from n26.core.models import AllianceAgreement, GroupIntake, LedgerEvent
 from n26.core.reconcile import assert_reconciled
 from n26.library import asset_actions
 from n26.library import authoring as a
+from n26.library.alliance_slot import HOUSE
 from n26.library.core_campaign import seed_core_campaign
 from n26.library.models import Pickable, Slot
 from n26.tests.sandbox.actions import (
@@ -46,7 +47,7 @@ def test_free_imperial_picks_keep_their_ledger_and_ownership_evidence(gang_type,
     gang = found_gang("The Watch", gang_type, owner=owner, budget=500)
     membership = join_campaign(gang, campaign)
     slot = Slot.objects.get(name=asset_actions.ALLIANCE)
-    house = Pickable.objects.get(name=asset_actions.HOUSE)
+    house = Pickable.objects.get(name=HOUSE)
     pick = choose(membership.type_carrier, house, slot=slot)
     a.revise(house, name="Court")
     mine = a.create_asset("Mine", territory)

@@ -29,6 +29,7 @@ from n26.library.alliance_catalogue import (
     PSI,
     TY,
 )
+from n26.library.alliance_slot import HOUSE
 from n26.library.core_campaign import seed_core_campaign
 from n26.library.gang_action_content import definition
 from n26.library.models import (
@@ -109,7 +110,7 @@ def test_foundations_reuse_the_imperial_house_and_its_free_selection(library, ow
     seed_core_campaign(apps)
     asset_actions.create()
     slot = Slot.objects.get(name=asset_actions.ALLIANCE)
-    house = Pickable.objects.get(name=asset_actions.HOUSE)
+    house = Pickable.objects.get(name=HOUSE)
     a.revise(house, name="The Imperial House")
     campaign = found_campaign(
         "Sunrise", asset_actions._territory().campaign_type, owner=owner
@@ -132,7 +133,7 @@ def test_foundations_reuse_the_imperial_house_and_its_free_selection(library, ow
     assert alliance_setup.install().preserved == result.created
     house.refresh_from_db()
     assert house.name == "The Imperial House"
-    assert not Pickable.objects.filter(name=asset_actions.HOUSE).exists()
+    assert not Pickable.objects.filter(name=HOUSE).exists()
     assert (
         AllianceTerms.objects.get(pick=house)
         .rules.get(name="Imperial Appointment")
@@ -150,7 +151,7 @@ def test_foundations_reuse_the_imperial_house_and_its_free_selection(library, ow
 def test_foundations_do_not_guess_between_two_imperial_house_picks(library):
     seed_core_campaign(apps)
     asset_actions.create()
-    house = Pickable.objects.get(name=asset_actions.HOUSE)
+    house = Pickable.objects.get(name=HOUSE)
     a.create_pickable("The Imperial House", house.slot_type)
     assert asset_actions.check() == (2, 4)
     with pytest.raises(ValidationError, match="Imperial House"):
@@ -176,7 +177,7 @@ def test_all_drafts_reuse_boons_and_never_overwrite_staff_edits(library, owner):
     seed_core_campaign(apps)
     asset_actions.create()
     slot = Slot.objects.get(name=asset_actions.ALLIANCE)
-    house = Pickable.objects.get(name=asset_actions.HOUSE)
+    house = Pickable.objects.get(name=HOUSE)
     boon = Action.objects.get(foundation_key=asset_actions.TITHE)
     equip(*ALLIES)
     result = alliance_setup.install()

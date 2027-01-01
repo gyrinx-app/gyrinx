@@ -7,7 +7,6 @@ from django.db.models import Q
 from n26.library import authoring
 from n26.library.action_builder import _choice
 from n26.library.alliance_slot import ALLIANCE, house_for_progress, slot_and_house
-from n26.library.alliance_slot import HOUSE as HOUSE
 from n26.library.core_campaign import CAMPAIGN_TYPE
 from n26.library.models import (
     Action,
