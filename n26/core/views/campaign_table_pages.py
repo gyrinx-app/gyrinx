@@ -576,7 +576,7 @@ def _new_table_props(request, campaign, form, asset_types):
         submit_label="Create table",
         cancel_url=_tables_url(campaign),
     )
-    page["submitVariant"] = "success"
+    page.pop("cancelLabel")
     page["errors"] = form_errors(form)
     page["values"] = {
         "request_key": str(uuid4()),

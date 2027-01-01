@@ -9,9 +9,7 @@ const page: NewTableProps = {
     action: "/n26/campaigns/dust/tables/new/",
     csrfToken: "csrf",
     submitLabel: "Create table",
-    submitVariant: "success",
     cancelUrl: "/n26/campaigns/dust/tables/",
-    cancelLabel: "Cancel",
     recoveryKey: "n26-new-table:dust:1",
     breadcrumbs: [{ label: "Create a table" }],
     errors: {},
@@ -50,6 +48,29 @@ afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     sessionStorage.clear();
+});
+
+test("keeps Cancel beside Create table and submits with Enter", async () => {
+    const fetch = vi
+        .fn()
+        .mockResolvedValue(
+            json({ nextUrl: "/n26/campaigns/dust/tables/turf/" }),
+        );
+    vi.stubGlobal("fetch", fetch);
+    const navigate = vi.fn();
+    render(<NewTable {...page} onNavigate={navigate} />);
+    expect(
+        screen.getByRole("link", { name: "Cancel" }).getAttribute("href"),
+    ).toBe(page.cancelUrl);
+    expect(
+        screen.getByRole("link", { name: "Cancel" }).nextElementSibling,
+    ).toBe(screen.getByRole("button", { name: "Create table" }));
+    await userEvent.click(screen.getByRole("radio", { name: /Territory/ }));
+    await userEvent.type(
+        screen.getByRole("textbox", { name: "Name *" }),
+        "Dust Falls Turf{Enter}",
+    );
+    expect(navigate).toHaveBeenCalledWith("/n26/campaigns/dust/tables/turf/");
 });
 
 test("creates a table from the chosen type, name, die and request key", async () => {

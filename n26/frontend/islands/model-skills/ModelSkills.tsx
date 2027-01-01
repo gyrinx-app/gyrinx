@@ -234,19 +234,13 @@ export function ModelSkills(
                         </Button>
                     </FormActions>
                 ) : selectable || workflow.uncertain ? (
-                    <FormActions>
-                        <ButtonLink href={props.back} variant="ghost">
-                            Cancel
-                        </ButtonLink>
-                        <Button
-                            type="submit"
-                            variant="success"
-                            busy={workflow.pending}
-                            disabled={workflow.pending}
-                        >
-                            {workflow.uncertain ? "Retry save" : "Select"}
-                        </Button>
-                    </FormActions>
+                    <FormActions
+                        cancelUrl={props.back}
+                        submitLabel={
+                            workflow.uncertain ? "Retry save" : "Select"
+                        }
+                        pending={workflow.pending}
+                    />
                 ) : undefined
             }
         >

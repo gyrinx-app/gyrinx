@@ -1,8 +1,6 @@
 import { fieldErrors, type FormErrors } from "../../http/command";
 import {
     Breadcrumbs,
-    Button,
-    ButtonLink,
     Field,
     FieldErrorSummary,
     FormActions,
@@ -37,9 +35,7 @@ export type NewTableProps = {
     action: string;
     csrfToken: string;
     submitLabel: string;
-    submitVariant: "primary" | "success";
     cancelUrl: string;
-    cancelLabel: string;
     recoveryKey: string;
     breadcrumbs: Crumb[];
     errors: FormErrors;
@@ -113,19 +109,11 @@ export function NewTable({
                 />
             }
             footer={
-                <FormActions>
-                    <ButtonLink href={props.cancelUrl} variant="ghost">
-                        {props.cancelLabel}
-                    </ButtonLink>
-                    <Button
-                        type="submit"
-                        variant={props.submitVariant}
-                        busy={pending}
-                        disabled={pending}
-                    >
-                        {uncertain ? "Retry save" : props.submitLabel}
-                    </Button>
-                </FormActions>
+                <FormActions
+                    cancelUrl={props.cancelUrl}
+                    submitLabel={uncertain ? "Retry save" : props.submitLabel}
+                    pending={pending}
+                />
             }
         >
             <input
