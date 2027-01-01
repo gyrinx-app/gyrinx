@@ -11,13 +11,14 @@ from dataclasses import dataclass, field
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 
 from n26 import flags
 from n26.library import asset_actions
 from n26.library import authoring as a
 from n26.library.action_builder import create_from_draft
 from n26.library.alliance_catalogue import ALLIES, CORE_POWERS
-from n26.library.alliance_slot import slot_and_house
+from n26.library.alliance_slot import HOUSE, LEGACY_HOUSE, slot_and_house
 from n26.library.gang_action_content import builder_draft
 from n26.library.models import (
     Action,
@@ -73,10 +74,7 @@ def _required(model, name, **filters):
     return row
 
 
-def _offer():
-    # This also finds the slot, Imperial House pick and memberships created
-    # by older Territory boon installations. None can safely be re-keyed.
-    slot, _ = slot_and_house()
+def _offer(slot):
     if (
         slot.slot_type.name != asset_actions.ALLIANCE
         or slot.picklist.name != "Alliances"
@@ -540,8 +538,8 @@ def _action(offer, pick, key):
     return action
 
 
-def _stage(offer, ally, catalogue):
-    pick = _existing(Pickable, ally.name, qualifier="")
+def _stage(offer, ally, catalogue, house):
+    pick = house if ally.name == HOUSE else _existing(Pickable, ally.name, qualifier="")
     if pick:
         if (
             pick.slot_type_id != offer.slot.slot_type_id
@@ -555,7 +553,7 @@ def _stage(offer, ally, catalogue):
             if existing.archived:
                 raise ValidationError(f"The terms for {ally.name} are archived.")
             return False
-        if pick.name != asset_actions.HOUSE:
+        if pick != house:
             raise ValidationError(
                 f"Add terms to the existing {ally.name} pick in the editor."
             )
@@ -603,12 +601,13 @@ def install(*, allies=ALLIES):
     if not flags.switched_on(flags.ALLIANCES):
         raise ValidationError("Enable alliances before preparing alliance content.")
     result = Installation()
-    offer = _offer()
+    slot, house = slot_and_house()
+    offer = _offer(slot)
     catalogue = _equipment()
     for ally in allies:
         try:
             with transaction.atomic():
-                created = _stage(offer, ally, catalogue)
+                created = _stage(offer, ally, catalogue, house)
         except ValidationError as error:
             result.review[ally.name] = " ".join(error.messages)
         except IntegrityError:
@@ -627,8 +626,12 @@ def check():
         .unarchived()
         .filter(
             pick__slot_type__name=asset_actions.ALLIANCE,
-            pick__name__in=[a.name for a in ALLIES],
             group__lines__archived=False,
+        )
+        .filter(
+            Q(pick__name__in=[ally.name for ally in ALLIES if ally.name != HOUSE])
+            | Q(pick__name__iexact=HOUSE)
+            | Q(pick__name__iexact=LEGACY_HOUSE)
         )
         .distinct()
         .count()
