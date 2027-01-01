@@ -71,7 +71,8 @@ const props: PostBattleReceiptProps = {
 };
 
 test("shows the original figures and identifies earlier revisions", () => {
-    render(<PostBattleReceipt {...props} />);
+    const { container } = render(<PostBattleReceipt {...props} />);
+    expect(container.firstElementChild?.className).toBe("flex flex-col gap-6");
     expect(
         screen.getByRole("heading", { level: 1, name: "Recorded results" }),
     ).toBeTruthy();

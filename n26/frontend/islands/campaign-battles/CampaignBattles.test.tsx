@@ -91,7 +91,8 @@ const active: CampaignBattlesProps = {
 };
 
 it("lists a battle with its winner, stake and sort", () => {
-    render(<CampaignBattles {...active} />);
+    const { container } = render(<CampaignBattles {...active} />);
+    expect(container.firstElementChild?.className).toBe("flex flex-col gap-6");
     const form = document.querySelector("form");
     expect(form?.getAttribute("method")).toBe("get");
     expect(form?.getAttribute("action")).toBe(active.action);

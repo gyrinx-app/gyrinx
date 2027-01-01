@@ -167,7 +167,6 @@ export function PostBattleReceipt(
     }
     return (
         <PageFrame
-            className="flex w-full flex-col gap-6"
             title={props.title}
             headingRef={props.headingRef}
             lead={props.lead}
