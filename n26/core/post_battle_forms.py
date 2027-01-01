@@ -121,13 +121,17 @@ def posted_payload(data: _PostedValues) -> PostBattleDraft:
         key: data.get(f"gang-counter-{key}", "")
         for key in dict.fromkeys(data.getlist("gang_counter")[:MAX_COUNTERS])
     }
-    return {
+    result: PostBattleDraft = {
         "schema": 2,
         "credit_lines": lines,
         "gang_counters": gang_counters,
         "participation_confirmed": data.get("participation_confirmed") == "on",
         "models": models,
     }
+    keys = data.getlist("action_field")[:350]
+    if keys:
+        result["gang_actions"] = {key: data.get(f"action-{key}", "") for key in keys}
+    return result
 
 
 XP_STEPS = {"xp-step:+1": 1, "xp-step:-1": -1}
@@ -882,6 +886,8 @@ def report_breadcrumbs(report, current):
 
 
 def receipt_page(report, revision, *, stake, may_edit):
+    from n26.core import report_actions
+
     receipt = revision.receipt
     mission = receipt_mission(receipt, revision)
     gang_href = reverse("n26-gang", args=[report.gang_id])
@@ -921,6 +927,7 @@ def receipt_page(report, revision, *, stake, may_edit):
         ),
         "breadcrumbs": report_breadcrumbs(report, "Recorded results"),
         "mission": {
+            "actions": report_actions.summary(receipt.get("gang_actions")),
             "totalText": mission["total_text"],
             "changeText": mission["change_text"],
             "balanceText": "Untracked"
@@ -1034,12 +1041,15 @@ def xp_toolbar(models):
 
 def preview_display(plan, models):
     """JSON-safe preview from the same computed facts used to apply the report."""
+    from n26.core import report_actions
+
     rows = [
+        *report_actions.summary(plan.action_receipt),
         {
             "id": "credits-total",
             "label": "Credits from this battle",
             "value": plan.total_text,
-        }
+        },
     ]
     if plan.change_text:
         rows.append(

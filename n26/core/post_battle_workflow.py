@@ -6,6 +6,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 from django.core.exceptions import ValidationError
 
+from n26.core import report_actions
 from n26.core.models.post_battle import (
     PostBattleCommandInputs,
     PostBattleCommandReceipt,
@@ -143,6 +144,9 @@ def command(report, actor, data):
                 if intent.startswith("xp-step:")
                 else frozenset(),
             )
+            if intent.startswith(("report-roll:", "report-draw:")):
+                plan = preview_report(locked, actor=actor, payload=payload)
+                payload["gang_actions"] = report_actions.generate(locked, plan, intent)
             if intent == "autosave":
                 plan = preview_report(locked, actor=actor, payload=payload)
                 payload, _ = keep_recorded_xp(payload, plan)

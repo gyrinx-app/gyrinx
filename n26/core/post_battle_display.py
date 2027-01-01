@@ -166,7 +166,7 @@ def editor_display(
         "reportId": str(report.pk),
         "title": "Post-battle results",
         "lead": (f"{report.battle.title} · " if report.battle_id else "")
-        + date_format(report.date, "j M Y"),
+        + date_format(report.battle.date if report.battle_id else report.date, "j M Y"),
         "breadcrumbs": report_breadcrumbs(report, "Post-battle results"),
         "correcting": bool(report.latest_sequence),
         "receiptHref": reverse("n26-post-battle-receipt", args=[report.pk]),
@@ -182,6 +182,7 @@ def editor_display(
         "applied": report.state == report.State.APPLIED,
         "models": [_model(model) for model in models],
         "toolbar": toolbar_display(models),
+        "gangActions": plan.gang_actions or None,
         "mission": {
             "creditLines": [
                 {

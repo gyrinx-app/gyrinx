@@ -58,6 +58,7 @@ class PostBattleDraft(TypedDict):
     gang_counters: dict[str, str]
     participation_confirmed: bool
     models: list[PostBattleModelDraft]
+    gang_actions: NotRequired[dict]
     bulk_undo: NotRequired[object]
 
 
@@ -109,6 +110,9 @@ class PostBattleReport(Base):
     # Not PostBattleDraft: a correction copies gameplay inputs, which can
     # hold integers. The posted editor document is PostBattleDraft.
     draft = models.JSONField(default=dict, blank=True)
+    # The draft is editable. Its grants, roles and occurrence IDs are set
+    # by the server when the report opens and survive every correction.
+    gang_action_terms = models.JSONField(null=True, blank=True)
     generation = models.UUIDField(default=uuid4)
     draft_revision: int
     draft_revision = models.PositiveIntegerField(default=0)  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored int
