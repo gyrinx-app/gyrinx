@@ -31,6 +31,7 @@ from n26.core.post_battle_forms import (
     preview_display,
     receipt_page,
 )
+from n26.core.status import Status
 from n26.core.views.battles import battle_or_404
 from n26.core.views.htmx import is_htmx, redirect_page
 from n26.core.views.permissions import (
@@ -103,7 +104,9 @@ def _initial_payload(gang, battle=None) -> PostBattleDraft:
             }
             for model in Miniature.objects.filter(
                 membership__gang=gang, membership__archived=False
-            ).select_related("membership__caused_by")
+            )
+            .exclude(status=Status.LEFT)
+            .select_related("membership__caused_by")
         ],
     }
 

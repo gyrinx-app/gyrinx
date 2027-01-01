@@ -41,7 +41,7 @@ from n26.core.owned import thing_key
 from n26.core.progression import RankSummary, progression_summaries
 from n26.core.rating import RatingReceipt, build_rating_receipt
 from n26.core.rows import campaign_owned_rows, campaign_rows, choice_rows, holder_rows
-from n26.core.status import Status, status_colour
+from n26.core.status import INACTIVE, Status, status_colour
 from n26.core.status import label_for as status_label
 from n26.library.models import (
     EMPTY_VALUE,
@@ -1604,10 +1604,10 @@ class GangSheet:
     #: members the cards are built from, so a sheet's count and its cards
     #: cannot disagree and asking for it costs no query.
     summary: RosterSummary | None = None
-    #: The dead, kept apart from ``models``: they stay on the roster and
-    #: keep their cards, but they are drawn under their own heading at
-    #: the end and count nothing towards the rating or the tally.
+    #: Keep historical cards out of the roster tally and print selection.
+    #: The owner can still edit dead models. Departed models are read-only.
     dead: list[ModelCard] = field(default_factory=list)
+    departed: list[ModelCard] = field(default_factory=list)
 
     @property
     def questions(self):
@@ -2646,7 +2646,7 @@ def brought_in_by(members):
         names = brought.setdefault(str(membership.caused_by_id), [])
         profile = membership.profile
         unnamed = profile is not None and member.name == str(profile)
-        if not unnamed and member.status != Status.DEAD:
+        if not unnamed and member.status not in INACTIVE:
             names.append(member.name)
     return brought
 
@@ -2772,7 +2772,7 @@ def build_model_card(
     rendered.hire_time_state = hire_time_state
     if not open_lasting_effects:
         hide_open_lasting_effects(rendered)
-    if computed is not None:
+    if computed is not None and miniature.status != Status.LEFT:
         from n26.core.access import actions_for
 
         rendered.action_ids = tuple(
@@ -3213,9 +3213,8 @@ def card_to_model_card(
         notes=notes,
         lore=lore,
         image_url=image_url,
-        # A dead model's kit is still drawn, but the model is worth
-        # nothing to the gang now, and the figure says so.
-        rating=0 if status == Status.DEAD else card.rating,
+        # Historical cards retain their kit without contributing to the gang.
+        rating=0 if status in INACTIVE else card.rating,
         rating_receipt=build_rating_receipt(
             [
                 node.assignment
@@ -3227,7 +3226,7 @@ def card_to_model_card(
         rating_override=(
             {
                 "name": name,
-                "rating": 0 if status == Status.DEAD else card.rating,
+                "rating": 0 if status in INACTIVE else card.rating,
                 "baseRating": card.base_rating_override[0],
                 "defaultBaseRating": card.base_rating_override[1],
             }
@@ -3798,7 +3797,7 @@ def build_campaign_block(gang_card, *, index, computed):
     return block
 
 
-def roster(gang):
+def roster(gang, *, include_departed=False):
     """The gang's models, in the order a printed gang list reads.
 
     By the profile's home category — Leader, then Champions, and so on
@@ -3808,26 +3807,29 @@ def roster(gang):
     purchase brought in (a pet, a deployed platform) sorts directly
     after its owner, whatever its own rank: the book prints the beast
     with its keeper. One query, sorted here, because the owner half of a
-    key lives on another model in the same list.
+    key lives on another model in the same list. Only the gang sheet needs
+    the departed models that retain their membership for corrections.
     """
     from n26.core.models import Miniature
 
-    members = list(
-        Miniature.objects.filter(
-            membership__gang=gang,
-            membership__archived=False,
+    members = Miniature.objects.filter(
+        membership__gang=gang,
+        membership__archived=False,
+    )
+    if not include_departed:
+        members = members.exclude(status=Status.LEFT)
+    return roster_order(
+        members.select_related(
             # Ownership is derived by walking membership -> what caused it -> the
             # model that carried the purchase. Joined here so a roster of pets
             # costs no more queries than a roster without. The profile's home
             # category and Type ride along for the same reason: they are the
             # rank half of the sort key.
-        ).select_related(
             "membership__caused_by__miniature_root",
             "membership__profile__category",
             "membership__profile__profile_type",
         )
     )
-    return roster_order(members)
 
 
 def roster_order(members, recategorised=None):
@@ -4030,7 +4032,7 @@ def render_gang(
     from n26.core.founding import budgets_by_model, grants_by_model, hire_time_states
     from n26.core.models import CampaignMembership
 
-    models = roster(gang)
+    models = roster(gang, include_departed=True)
     gang_card = card or build_gang_card(gang)
     cards = gang_card.members
 
@@ -4113,14 +4115,20 @@ def render_gang(
         )
     # For owners, combine computed founding allowances with one roster-wide
     # spending aggregate. Omit these reads when no allowance applies.
+    current = [model for model in models if model.status not in INACTIVE]
+    current_cards = {m.pk: computed[m.pk] for m in current if m.pk in computed}
     grants = (
-        grants_by_model(computed, models=models) if with_effects and for_owner else {}
+        grants_by_model(current_cards, models=current)
+        if with_effects and for_owner
+        else {}
     )
     budgets = (
-        budgets_by_model(gang, computed, grants=grants, models=models) if grants else {}
+        budgets_by_model(gang, current_cards, grants=grants, models=current)
+        if grants
+        else {}
     )
     hire_states = (
-        hire_time_states(gang, models, computed, grants=grants) if grants else {}
+        hire_time_states(gang, current, current_cards, grants=grants) if grants else {}
     )
     founding_boundary = gang.founding_completed_at() if grants else None
     # One threshold read for the roster. Each model card receives its prepared
@@ -4132,6 +4140,20 @@ def render_gang(
         campaign_keys,
         _gang_lists_on(gang_card, gang_computed),
     )
+
+    def historical_cards(status):
+        return [
+            build_model_card(
+                model,
+                card=cards.get(model.pk),
+                computed=computed.get(model.pk),
+                brought_in=brought,
+                rank_summaries=ranks.get(model.pk, ()),
+            )
+            for model in models
+            if model.status == status
+        ]
+
     return GangSheet(
         name=gang.name,
         gang_type=gang.gang_type.name,
@@ -4145,7 +4167,7 @@ def render_gang(
                 founding_boundary is None
                 or model.membership.created <= founding_boundary
             )
-            for model in models
+            for model in current
         ),
         trade_points_left=gang.trade_points_left,
         visiting_trading_post=gang.visiting_trading_post,
@@ -4174,24 +4196,11 @@ def render_gang(
                 brought_in=brought,
                 rank_summaries=ranks.get(model.pk, ()),
             )
-            for model in models
-            if model.status != Status.DEAD
+            for model in current
         ],
-        dead=[
-            build_model_card(
-                model,
-                card=cards.get(model.pk),
-                computed=computed.get(model.pk),
-                brought_in=brought,
-                rank_summaries=ranks.get(model.pk, ()),
-            )
-            for model in models
-            if model.status == Status.DEAD
-        ],
-        summary=summarise_roster(
-            [model for model in models if model.status != Status.DEAD],
-            recategorised,
-        ),
+        dead=historical_cards(Status.DEAD),
+        departed=historical_cards(Status.LEFT),
+        summary=summarise_roster(current, recategorised),
     )
 
 

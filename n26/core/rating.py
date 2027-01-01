@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from n26.core.status import Status
+from n26.core.status import INACTIVE, Status
 
 
 @dataclass(frozen=True)
@@ -89,8 +89,12 @@ def build_rating_receipt(assignments, *, status=""):
         if grouped.get(label)
     ]
     total = default + override + sum(line.rating for line in contributions)
-    if status == Status.DEAD and total:
-        contributions.append(RatingContribution("Dead model", -total))
+    if status in INACTIVE and total:
+        contributions.append(
+            RatingContribution(
+                "Dead model" if status == Status.DEAD else "Left gang", -total
+            )
+        )
         total = 0
     return RatingReceipt(default, override, tuple(contributions), total)
 

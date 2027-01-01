@@ -49,6 +49,7 @@ def _destinations(gang, item, parts):
             )
             .exclude(pk__in=[row.pk for row in parts])
             .exclude(miniature_root_id__in=fixed_equipment(gang))
+            .exclude(miniature_root__status=Status.LEFT)
             .select_related(
                 "weapon", "miniature_root__membership__profile__profile_type"
             )
@@ -62,6 +63,7 @@ def _destinations(gang, item, parts):
         models = (
             Miniature.objects.filter(membership__gang=gang, membership__archived=False)
             .exclude(pk__in=fixed_equipment(gang))
+            .exclude(status=Status.LEFT)
             .select_related("membership__profile__profile_type")
             .order_by("name", "pk")
         )

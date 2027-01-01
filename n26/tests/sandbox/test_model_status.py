@@ -149,7 +149,54 @@ class TestTheSeedAttachesTheOutcomes:
     def test_the_delegation_table_sends_a_critical_injury_home(self, tables):
         table = Picklist.objects.get(name="Delegation Lasting Injury Table")
         critical = result_named(table, "Critical Injury")
-        assert [m.effect.status for m in critical.modifiers.all()] == [Status.DEAD]
+        assert [m.effect.status for m in critical.modifiers.all()] == [Status.LEFT]
+
+    def test_all_six_delegation_results_and_upgrade(self, tables):
+        from n26.library.authoring import modifier, op_sets_status, targets_model
+
+        table = Picklist.objects.get(name="Delegation Lasting Injury Table")
+        critical = result_named(table, "Critical Injury")
+        critical.modifiers.clear()
+        result_named(table, "Grievous Wound").modifiers.clear()
+        old = modifier(
+            f"{critical}: Dead",
+            targets_model(),
+            op_sets_status(Status.DEAD),
+            attach_to=critical,
+        )
+        present, total = STANDARD_CONTENT["lasting-effect-tables"].check()
+        assert present == total - 2
+        for _ in range(2):
+            STANDARD_CONTENT["lasting-effect-tables"].create()
+            assert STANDARD_CONTENT["lasting-effect-tables"].check() == (total, total)
+            for face, expected in enumerate(
+                [None, None, *([Status.RECOVERY] * 3), Status.LEFT], 1
+            ):
+                pick = table.members.get(
+                    roll_low__lte=face, roll_high__gte=face
+                ).pickable
+                assert list(
+                    pick.modifiers.values_list("op_sets_status__status", flat=True)
+                ) == ([expected] if expected else [])
+        assert Modifier.objects.filter(
+            pk=old.pk, op_sets_status__status=Status.DEAD
+        ).exists()
+
+    def test_edited_departure_result_needs_review(self, tables):
+        from n26.library.authoring import modifier, op_sets_status, targets_model
+
+        table = Picklist.objects.get(name="Delegation Lasting Injury Table")
+        critical = result_named(table, "Critical Injury")
+        critical.modifiers.clear()
+        custom = modifier(
+            "Local outcome",
+            targets_model(),
+            op_sets_status(Status.CAPTURED),
+            attach_to=critical,
+        )
+        with pytest.raises(RuntimeError, match="Review"):
+            STANDARD_CONTENT["lasting-effect-tables"].create()
+        assert list(critical.modifiers.all()) == [custom]
 
 
 class TestAResultSetsTheStatus:
@@ -363,7 +410,9 @@ class TestThePage:
         assert opened["action"] == (
             reverse("n26-mark-fighter", args=[krago.pk]) + "?back=edit"
         )
-        assert {choice["value"] for choice in opened["statuses"]} == set(Status.values)
+        assert {choice["value"] for choice in opened["statuses"]} == set(
+            Status.values
+        ) - {Status.LEFT}
 
     def test_edit_ransom_checks_the_model_id_and_current_status(
         self, client, owner, gang, krago, nix

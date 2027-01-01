@@ -370,6 +370,35 @@ class TestADelegationIsHurt:
         add_built_in(profile, marker)
         return hire(gang, profile, "The Bailiff", paid=60)
 
+    @pytest.mark.parametrize("face", range(1, 7))
+    def test_direct_delegation_result(self, gang, bailiff, yolanda, tables, face):
+        from gyrinx.site.models import Availability, FeatureFlag
+        from n26.core.operations import Refusal
+        from n26.core.status import Status
+        from n26.flags import DEPARTURES
+
+        table = tables["Delegation Lasting Injury"]["table"]
+        result = table.members.get(roll_low__lte=face, roll_high__gte=face).pickable
+        if face == 6:
+            with pytest.raises(Refusal, match="leaving the gang"):
+                pick(bailiff, "Delegation Lasting Injuries", result)
+        FeatureFlag.objects.create(slug=DEPARTURES, availability=Availability.EVERYONE)
+        gang.refresh_from_db()
+        rating = gang.rating
+        pick(bailiff, "Delegation Lasting Injuries", result)
+        bailiff.refresh_from_db()
+        yolanda.refresh_from_db()
+        gang.refresh_from_db()
+        assert (
+            bailiff.status
+            == [Status.ACTIVE, Status.ACTIVE, *([Status.RECOVERY] * 3), Status.LEFT][
+                face - 1
+            ]
+        )
+        assert gang.rating == rating - (60 if face == 6 else 0)
+        assert yolanda.status == Status.ACTIVE
+        assert_reconciled(gang)
+
     def test_the_delegation_uses_only_its_table_and_records_a_grievous_wound(
         self, gang, bailiff, yolanda, tables
     ):

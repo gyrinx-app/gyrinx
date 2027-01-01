@@ -32,17 +32,23 @@ export function runs(sheet: Sheet, showGroups = true) {
             attached.set(root, children);
         }
     }
-    const rows: { group?: Group; dead: boolean; members: Member[] }[] = [];
+    const rows: {
+        group?: Group;
+        section: "dead" | "left" | undefined;
+        members: Member[];
+    }[] = [];
     for (const member of owners) {
-        const { id } = member.card.stored;
+        const { id, status } = member.card.stored;
         const group = showGroups ? groups.get(id) : undefined;
         const members = [member, ...(attached.get(id) ?? [])];
-        const dead =
-            sheet.layout?.deadStart === undefined &&
-            member.card.stored.status === "dead";
+        const section =
+            status === "left" ||
+            (status === "dead" && sheet.layout?.deadStart === undefined)
+                ? status
+                : undefined;
         const last = rows.at(-1);
-        if (!last || group !== last.group || dead !== last.dead)
-            rows.push({ group, dead, members });
+        if (!last || group !== last.group || section !== last.section)
+            rows.push({ group, section, members });
         else last.members.push(...members);
     }
     return rows;
@@ -113,18 +119,18 @@ export function Roster({
     const single =
         view.layout === "row" ||
         (view.layout === "groups" && !rows.some((r) => r.group));
-    const main = rows.filter((r) => !r.dead);
+    const main = rows.filter((r) => !r.section);
     const labels = main.flatMap((row) => row.members.map(() => row.group));
-    const divider = (
+    const divider = (section: "dead" | "left") => (
         <Text
             as="div"
             variant="caption"
-            key="dead"
+            key={section}
             className="col-span-full flex items-center gap-3 py-2"
         >
             <span className="h-px flex-1 bg-box-border" aria-hidden="true" />
             <SectionHeading level={2} variant="strong">
-                Dead/Destroyed
+                {section === "dead" ? "Dead/Destroyed" : "Left gang"}
             </SectionHeading>
             <span className="h-px flex-1 bg-box-border" aria-hidden="true" />
         </Text>
@@ -143,16 +149,20 @@ export function Roster({
                     heading={(index) => label(labels[index])}
                 />
             )}
-            {rows.flatMap(({ group, dead, members }) => {
+            {rows.flatMap(({ group, section, members }) => {
                 const cards = members.map(render);
-                if (dead)
+                if (section)
                     return view.layout === "grid"
-                        ? [divider, ...cards]
+                        ? [divider(section), ...cards]
                         : [
-                              divider,
+                              divider(section),
                               <CardRow
-                                  key="dead-cards"
-                                  label="Dead or destroyed"
+                                  key={section + "-cards"}
+                                  label={
+                                      section === "dead"
+                                          ? "Dead or destroyed"
+                                          : "Left gang"
+                                  }
                                   cards={cards}
                               />,
                           ];

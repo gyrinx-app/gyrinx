@@ -311,10 +311,13 @@ def _own_assignment_or_404(request, pk):
     under the gang lock because concurrent submissions can both pass this guard.
     """
     from n26.core.models import Assignment
+    from n26.core.status import Status
 
     try:
         return get_object_or_404(
-            Assignment.objects.select_related(
+            Assignment.objects.exclude(
+                miniature_root__status=Status.LEFT
+            ).select_related(
                 "ledger_entry",
                 "gang_root__owner",
                 "gang_root__stash",
@@ -340,10 +343,12 @@ def _own_miniature_or_404(request, pk):
     from n26.core.hire_policy import fixed_equipment
     from n26.core.models import Miniature
     from n26.core.models.gang import open_visit_points
+    from n26.core.status import Status
 
     try:
         miniature = get_object_or_404(
-            Miniature.objects.select_related(
+            Miniature.objects.exclude(status=Status.LEFT)
+            .select_related(
                 "membership__gang__gang_type",
                 "membership__profile_role",
                 "membership__gang__owner",
@@ -352,7 +357,8 @@ def _own_miniature_or_404(request, pk):
                 "membership__profile__category",
                 # Load the model whose acquisition caused this pet for its owner display.
                 "membership__caused_by__miniature_root",
-            ).annotate(
+            )
+            .annotate(
                 open_visit_points=open_visit_points("membership__gang"),
                 equipment_fixed=Exists(
                     fixed_equipment(OuterRef("membership__gang_id")).filter(

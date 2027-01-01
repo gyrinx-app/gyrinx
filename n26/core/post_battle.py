@@ -41,7 +41,7 @@ from n26.core.models.post_battle import PostBattleReport, PostBattleRevision
 from n26.core.operations import Refusal, operation, subtree
 from n26.core.owned import is_possession
 from n26.core.render import build_choice_offer
-from n26.core.status import Status, label_for
+from n26.core.status import MANUAL_STATUSES, Status, label_for
 from n26.library.models import Counter, Pickable, Slot
 from n26.library.models.modifier import OpChangesCounter, OpSetsStatus
 from n26.library.standard_content import XP_COUNTER
@@ -1170,6 +1170,7 @@ def preview_report(report, *, actor, payload=None):
         for m in Miniature.objects.filter(
             membership__gang=report.gang, membership__archived=False
         ).select_related("membership__caused_by__miniature_root")
+        if m.status != Status.LEFT or str(m.pk) in old_models
     }
     gang_card.members = {
         pk: card for pk, card in gang_card.members.items() if pk in miniatures
@@ -1593,7 +1594,7 @@ def preview_report(report, *, actor, payload=None):
             if effect.statuses:
                 implied_follow_ups.append(effect.status_from_follow_up)
         explicit = str(raw.get("status", ""))
-        if explicit and explicit not in Status.values:
+        if explicit and explicit not in MANUAL_STATUSES:
             result.add_field_error("status", "Choose a valid final status.")
             explicit = ""
         removing_status = model_id in status_removals
@@ -1613,6 +1614,24 @@ def preview_report(report, *, actor, payload=None):
                 followed = plan._status_restores[model_id]
             elif not keeps_a_result:
                 followed = started.get(model_id)
+        if Status.LEFT in implied:
+            # A departure is terminal even when a second wound also implies Recovery.
+            if explicit:
+                result.add_field_error(
+                    "status",
+                    "Remove the departure result before setting a different status.",
+                )
+            implied = [Status.LEFT]
+            followed = Status.LEFT
+        elif (
+            miniature.status == Status.LEFT
+            and not removing_status
+            and (explicit or implied)
+        ):
+            result.add_field_error(
+                "status",
+                "Correct the departure result before changing this model’s status.",
+            )
         current_label = label_for(miniature.status, vehicle)
         if not explicit:
             if len(set(implied)) > 1:
@@ -1634,6 +1653,7 @@ def preview_report(report, *, actor, payload=None):
             elif (
                 not removing_status
                 and miniature.status != Status.ACTIVE
+                and Status.LEFT not in implied
                 and implied
                 and implied[-1] != miniature.status
                 and not all(implied_follow_ups)
@@ -1913,6 +1933,7 @@ def apply_report(report, *, actor, generation, revision, submission_key, review)
                     Miniature.objects.get(pk=model_id),
                     status,
                     note="Post-battle correction",
+                    restore_departure=True,
                 )
             for (
                 occurrence,

@@ -28,7 +28,7 @@ from n26.core.roster_status import (
     reviewed_kit,
     status_revision,
 )
-from n26.core.status import Status
+from n26.core.status import INACTIVE, MANUAL_STATUSES, Status
 from n26.core.status import explains as status_explains
 from n26.core.views.changelog import CHANGELOG_TAG, changelog_entries
 from n26.core.views.creation import attempt, complete, creation_page, render_creation
@@ -199,7 +199,7 @@ def _record_table_context(request, everyone=False, per_page=None):
         Miniature.objects.filter(
             membership__gang=OuterRef("pk"), membership__archived=False
         )
-        .exclude(status=Status.DEAD)
+        .exclude(status__in=INACTIVE)
         .order_by()
         .values("membership__gang")
         .annotate(count=Count("pk"))
@@ -393,7 +393,7 @@ def gang_sheet(request, pk, *, read=False):
     # Hide dismissed choices with one shared read; restoration controls belong on Edit pages.
     settle_dismissed(
         gang,
-        hide_only=(sheet, *sheet.models, *sheet.dead),
+        hide_only=(sheet, *sheet.models, *sheet.dead, *sheet.departed),
     )
     if yours:
         from n26.core.action_flow import available_action_names
@@ -657,7 +657,7 @@ def _marking_for(miniature):
                 status_explains(value, vehicle),
                 value == miniature.status,
             )
-            for value in Status.values
+            for value in MANUAL_STATUSES
         ),
         kit=reviewed_kit(miniature),
         kit_lost_by_default=lost,
@@ -751,7 +751,7 @@ def link_owners(sheet):
 
     Preserve names without anchors when the owner's card is absent.
     """
-    cards = [*sheet.models, *sheet.dead]
+    cards = [*sheet.models, *sheet.dead, *sheet.departed]
     drawn = {card.id for card in cards}
     for card in cards:
         if card.owned_by_id in drawn:
@@ -768,8 +768,10 @@ def _fighter_named(request, gang, param):
     if not named:
         return None
     try:
-        return Miniature.objects.select_related("membership").get(
-            pk=named, membership__gang=gang, membership__archived=False
+        return (
+            Miniature.objects.exclude(status=Status.LEFT)
+            .select_related("membership")
+            .get(pk=named, membership__gang=gang, membership__archived=False)
         )
     except Miniature.DoesNotExist, ValidationError:
         return None
@@ -918,6 +920,8 @@ def mark_fighter(request, pk):
         return redirect(f"{sheet_url}?status={miniature.pk}")
     try:
         status = Status(request.POST.get("status", ""))
+        if status not in MANUAL_STATUSES:
+            raise ValueError
     except ValueError:
         return _confirmation_error(
             request,
