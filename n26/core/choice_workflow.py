@@ -152,6 +152,10 @@ def _arrival_keys(gang, op, actor):
 
 def destination(gang, actor, op, slot_key, found, offer, *, here, back):
     from n26.core.arrivals import toward
+    from n26.core.status import Status
+
+    if found.miniature and found.miniature.status == Status.LEFT:
+        return reverse("n26-gang", args=[gang.pk]) + f"#model-{found.miniature.pk}"
 
     keys = _arrival_keys(gang, op, actor)
     if (

@@ -1117,14 +1117,6 @@ def edit_fighter(request, pk):
     # Load the gang's shared figures and roster summary for the header.
     members = roster(gang)
     may_mark = may_mark_status(gang, request.user)
-    # The card already has every slot. Check live policies only when the
-    # membership supplied a slot that could hold a recruitment role.
-    has_role_slot = any(
-        node.assignment is not None
-        and node.assignment.slot_id is not None
-        and node.assignment.caused_by_id == miniature.membership_id
-        for node in own.all_nodes()
-    )
     may_refund = not gang.credits_unlimited
     if not may_refund:
         try:
@@ -1165,8 +1157,7 @@ def edit_fighter(request, pk):
         "may_clone": miniature.membership.caused_by_id is None,
         # Unlimited-credit gangs refund only founding trade points, including a generated model's originating purchase.
         "may_refund": may_refund,
-        "may_leave": not has_role_slot
-        or str(miniature.pk) not in protected_model_ids(gang),
+        "may_leave": str(miniature.pk) not in protected_model_ids(gang),
         # Use the profile category's bare name for the displayed rank.
         "role": profile.category.name if profile and profile.category else "",
         "form": FighterNotesForm(initial={"notes": miniature.notes}),

@@ -21,6 +21,7 @@ from n26.core.hire_workflow import (
     resolve_sets,
 )
 from n26.core.operations import Refusal, operation
+from n26.core.status import Status
 
 SALT = "n26.model-options"
 
@@ -273,7 +274,12 @@ def change(gang, actor, model_key, data):
                 ).get(pk=model_key, membership__gang=gang)
             except Miniature.DoesNotExist, ValidationError:
                 miniature = None
-            if miniature is None or miniature.membership.archived:  # ty: ignore[missing-union-attribute]  # the query filters membership__gang, so the membership is present
+            if (
+                miniature is None
+                or miniature.status == Status.LEFT
+                or miniature.membership is None
+                or miniature.membership.archived
+            ):
                 from n26.core.model_choice_recovery import target_for
 
                 target = target_for(model_key, actor, action="options")
@@ -310,7 +316,7 @@ def change(gang, actor, model_key, data):
                 raise Refusal(
                     "This form belongs to another model or account. Reload the page."
                 )
-            profile = miniature.membership.profile  # ty: ignore[missing-union-attribute]  # the query filters membership__gang, so the membership is present
+            profile = miniature.membership.profile
 
             def conflict():
                 result.conflict = True
@@ -367,7 +373,7 @@ def change(gang, actor, model_key, data):
                 }
             if indexed_reordered or (not same and snapshot != compared):
                 return conflict()
-            op.rechoose(miniature.membership, option=selected)  # ty: ignore[invalid-argument-type]  # the query filters membership__gang, so the membership is present
+            op.rechoose(miniature.membership, option=selected)
             # Include refunds for paid accessories removed with a weapon.
             # This operation's batch records the entire change for the gang.
             result.delta = LedgerEvent.objects.filter(

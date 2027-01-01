@@ -152,13 +152,10 @@ export function Command({
         }
     }, [destination, values.to, frozen]);
     currentValues.current = values;
-    const hasReceipt =
-        (!!page.model && !!draft?.dialog?.review) ||
-        !!form.recoveredSubmission?.body.has("equipment_review");
     useLayoutEffect(() => {
-        if (hasReceipt) setReceiptKey(frozen ? values.request_key : null);
+        if (page.model) setReceiptKey(frozen ? values.request_key : null);
         onFrozen(frozen);
-    }, [frozen, hasReceipt, values.request_key, onFrozen]);
+    }, [frozen, page.model, values.request_key, onFrozen]);
     useEffect(() => {
         if (values.action === "tally" && (uncertain || form.hasErrors))
             onQueueBlocked();
@@ -519,11 +516,20 @@ export function Command({
                         size="sm"
                         disabled={pending}
                         onClick={() => {
-                            if (element.current)
-                                form.recoverAt(
-                                    page.signInHref,
-                                    element.current,
+                            if (!element.current) return;
+                            const login = new URL(
+                                page.signInHref,
+                                location.href,
+                            );
+                            if (page.model && uncertain)
+                                login.searchParams.set(
+                                    "next",
+                                    location.pathname + location.search,
                                 );
+                            form.recoverAt(
+                                login.pathname + login.search,
+                                element.current,
+                            );
                         }}
                     >
                         Sign in

@@ -1100,7 +1100,7 @@ def action_start(command, fighter, action_id):
     }:
         raise Http404("No such action")
     if role_blocks_action(fighter, action):
-        return _held_page(command, fighter, action, POST_CYCLE_HOLD)
+        return _role_hold(command, fighter, action)
     if not counter_tracking_is_active():
         form = EmptyActionForm({})
         form.add_error(
@@ -1364,7 +1364,7 @@ def action_by_hand(command, fighter, action_id):
             .first()
         )
     if allowance and role_blocks_action(fighter, action):
-        return _held_page(command, fighter, action, POST_CYCLE_HOLD)
+        return _role_hold(command, fighter, action)
     return _by_hand_page(command, fighter, action, form, allowance=allowance)
 
 
@@ -1433,9 +1433,7 @@ def action_flow(command, fighter, record_id, step):
         and step != "cancel"
         and role_blocks_action(fighter, record.action)
     ):
-        return _held_page(
-            command, fighter, record.action, POST_CYCLE_HOLD, record=record
-        )
+        return _role_hold(command, fighter, record.action, record=record)
     if (
         record.state == ActionRecord.State.STARTED
         and record.allowance_id
@@ -2523,6 +2521,12 @@ def _undo(command, fighter, record):
         submit_variant="danger",
         **facts,
     )
+
+
+def _role_hold(command, fighter, action, *, record=None):
+    if command.submitted:
+        raise Refusal(POST_CYCLE_HOLD)
+    return _held_page(command, fighter, action, POST_CYCLE_HOLD, record=record)
 
 
 def _held_page(command, fighter, action, reason, *, record=None):

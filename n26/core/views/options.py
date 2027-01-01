@@ -173,11 +173,16 @@ def _feedback(request, result, *, inline=False):
 
 
 def _destination(gang, model_key):
+    from n26.core.hire_policy import fixed_equipment
     from n26.core.models import Miniature
+    from n26.core.status import Status
 
-    live = Miniature.objects.filter(
-        pk=model_key, membership__gang=gang, membership__archived=False
-    ).exists()
+    live = (
+        Miniature.objects.exclude(status=Status.LEFT)
+        .filter(pk=model_key, membership__gang=gang, membership__archived=False)
+        .exclude(pk__in=fixed_equipment(gang).values("miniature_id"))
+        .exists()
+    )
     return (
         reverse("n26-fighter-options", args=[model_key])
         if live
@@ -185,11 +190,15 @@ def _destination(gang, model_key):
     )
 
 
-def _recovery_display(request, pk, result=None):
-    from n26.core.model_choice_recovery import target_for
+def _recovery_display(request, pk, result=None, *, fixed=None):
+    from n26.core.model_choice_recovery import RecoveryTarget, target_for
     from n26.core.people import person_link
 
-    target = target_for(pk, request.user, action="options")
+    target = (
+        RecoveryTarget(fixed.gang, fixed.name)
+        if fixed
+        else target_for(pk, request.user, action="options")
+    )
     if target is None:
         raise Http404("No such model")
     gang = target.gang
@@ -209,6 +218,7 @@ def _recovery_display(request, pk, result=None):
         values.update({name: str(result.form.data.get(name, "")) for name in values})
     props = {
         "recoveryOnly": True,
+        "equipmentFixed": fixed is not None,
         "navigationKey": model_navigation_key(request.user, gang),
         "removed": bool(result and result.removed),
         "name": target.name,
@@ -268,8 +278,15 @@ def fighter_options(request, pk):
         return render(
             request, "n26/fighter_options.html", context, status=409 if result else 200
         )
-    if miniature.equipment_fixed and request.method != "POST":
-        raise Http404
+    if miniature.equipment_fixed:
+        if request.GET.get("recover") != "1" and not result:
+            raise Http404
+        context = _recovery_display(request, pk, result, fixed=miniature)
+        if _read(request):
+            return JsonResponse(context["options_props"])
+        return render(
+            request, "n26/fighter_options.html", context, status=409 if result else 200
+        )
     form, groups = options_workflow.initial(miniature, request.user)
     if result is not None:
         form = result.form

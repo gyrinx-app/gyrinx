@@ -506,6 +506,18 @@ class Operation:
             self._miniatures[miniature.pk] = miniature
 
     @cached_property
+    def _departed_memberships(self):
+        return set(
+            Miniature.objects.filter(
+                membership__gang=self.gang,
+                membership__archived=False,
+                status=Status.LEFT,
+            )
+            .exclude(pk__in=self._retired_members)
+            .values_list("membership_id", flat=True)
+        )
+
+    @cached_property
     def _xp_restricted(self):
         from n26.core.hire_policy import xp_restricted_ids
 
@@ -567,6 +579,7 @@ class Operation:
         kind: str | None = None,
         roll: LedgerEvent | None = None,
         action_record: ActionRecord | None = None,
+        _defer_stored_effects: bool = False,
     ) -> Assignment:
         """Create an assignment, ledger entry and opening event together.
 
@@ -655,7 +668,8 @@ class Operation:
             self.__dict__.pop("_xp_restricted", None)
         # Removal assignments must not trigger acquisition effects.
         if not removes:
-            self._run_stored_effects(assignment, assignable)
+            if not _defer_stored_effects:
+                self._run_stored_effects(assignment, assignable)
             self._default_asset_income(assignment, assignable)
         return assignment
 
@@ -1167,6 +1181,8 @@ class Operation:
                     "Recording a model leaving the gang is not available yet."
                 )
             self._departures.add(miniature.pk)
+        if Status.LEFT in (was, status):
+            self.__dict__.pop("_departed_memberships", None)
         if Status.DEAD in (was, status):
             self._card_status_changes.append((str(miniature.pk), status == Status.DEAD))
         miniature.status = status
@@ -1853,6 +1869,7 @@ class Operation:
                 membership__gang=self.gang,
             ).values_list("pk", flat=True)
         )
+        self.__dict__.pop("_departed_memberships", None)
         # Involuntary loss leaves the original cards addressable for corrections.
         # Only the agreement and its own benefits go away.
         leaving = set()
@@ -1885,6 +1902,7 @@ class Operation:
             for key, value in event_fields.items()
             if key not in {"before_pick", "after_pick"}
         }
+        preserve = self._departed_memberships.union(preserve)
         for target in [assignment, *subtree(assignment, preserve=preserve)]:
             if target.archived:
                 continue
@@ -2509,8 +2527,12 @@ class Operation:
             # Keep the role on this hire even if the same profile is also
             # available for ordinary recruitment.
             anchor = self.assign(role.slot, miniature=miniature, caused_by=membership)
-            self.choose(anchor, role.pick, slot=role.slot, rating=0)
+            chosen = self.choose(
+                anchor, role.pick, slot=role.slot, rating=0, _defer_stored_effects=True
+            )
         self.reconcile_defaults(membership)
+        if role is not None:
+            self._run_stored_effects(chosen, role.pick)
         from n26.core.allowances import grant_recruitment_allowances
 
         grant_recruitment_allowances(self, miniature)
@@ -3156,7 +3178,11 @@ class Operation:
         """
         from n26.library.models import Pickable, Slot
 
-        if slot.mode == Slot.Mode.TIER_LADDER and kwargs.get("action_record") is None:
+        if (
+            slot.mode == Slot.Mode.TIER_LADDER
+            and isinstance(anchor, Assignment)
+            and kwargs.get("action_record") is None
+        ):
             self.require_equipment_change(anchor.miniature_root_id)
         if roll is not None:
             if roll.kind != LedgerEvent.Kind.ROLLED or roll.slot_id != slot.pk:

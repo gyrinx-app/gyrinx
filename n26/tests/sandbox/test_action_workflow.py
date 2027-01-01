@@ -294,6 +294,55 @@ def test_terminal_refusal_stays_consumed_when_the_model_returns(client, hunt):
     assert record.state == ActionRecord.State.STARTED
 
 
+@pytest.mark.parametrize("step", ["start", "choose"])
+def test_an_interrupted_action_cannot_run_after_a_departure_is_corrected(
+    client, hunt, step
+):
+    from gyrinx.site.models import Availability, FeatureFlag
+    from n26.core.operations import operation
+    from n26.core.reconcile import assert_reconciled
+    from n26.core.status import Status
+    from n26.flags import DEPARTURES
+
+    FeatureFlag.objects.create(slug=DEPARTURES, availability=Availability.EVERYONE)
+    if step == "start":
+        client.force_login(hunt.owner)
+        props, body = issued(
+            client, reverse("n26-action-start", args=[hunt.fighter.pk, hunt.action.pk])
+        )
+        body["outcome"] = str(hunt.upgrade.pk)
+    else:
+        record, started, submitted, saved = start(client, hunt)
+        props, body = issued(
+            client, reverse("n26-action-flow", args=[hunt.fighter.pk, record.pk, step])
+        )
+        body["selection"] = props["facts"]["items"][0]["key"]
+
+    with operation(hunt.gang, actor=hunt.owner) as op:
+        op.set_status(hunt.fighter, Status.LEFT)
+    before = counts()
+    retry = client.post(props["commandHref"], body)
+    assert retry.status_code == 409
+    assert retry.json()["terminal"] and retry.json()["code"] == "unavailable"
+    assert retry.json()["reviewUrl"] == reverse("n26-gang", args=[hunt.gang.pk])
+    recovery = client.get(props["recoveryHref"])
+    assert recovery.context["action_props"]["facts"]["recovery_only"] is True
+    if step == "choose":
+        replay = client.post(started["commandHref"], submitted).json()
+        assert replay["replayed"] and replay["facts"] == saved["facts"]
+        assert replay["reviewUrl"] == retry.json()["reviewUrl"]
+    assert counts()[:-1] == before[:-1]
+    assert counts()[-1] == before[-1] + 1
+
+    with operation(hunt.gang, actor=hunt.owner) as op:
+        op.set_status(hunt.fighter, Status.ACTIVE, restore_departure=True)
+    before = counts()
+    delayed = client.post(props["commandHref"], body)
+    assert delayed.status_code == 409 and delayed.json() == retry.json()
+    assert counts() == before
+    assert_reconciled(hunt.gang)
+
+
 def test_missing_record_refusal_stays_consumed_if_its_identity_returns(client, hunt):
     record, _, _, _ = start(client, hunt)
     props, body = issued(

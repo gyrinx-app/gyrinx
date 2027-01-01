@@ -27,6 +27,26 @@ def watch(default_pack, owner, gang_type, make_profile):
     return gang, keeper, visitor, rifle
 
 
+def test_removing_a_temporary_source_keeps_its_departed_member_and_kit(watch):
+    from n26.library.authoring import create_rule
+
+    gang, keeper, _, _ = watch
+    with operation(gang, actor=gang.owner) as op:
+        source = op.assign(create_rule("Escort"), gang=gang)
+        visitor = op.hire(keeper.membership.profile, "Ash", paid=0, caused_by=source)
+        kit = op.buy(visitor, thing=create_weapon("Ash’s pistol"), paid=5)
+        op.set_status(visitor, Status.LEFT)
+    with operation(gang, actor=gang.owner) as op:
+        op.remove(source)
+    source.refresh_from_db()
+    visitor.membership.refresh_from_db()
+    kit.refresh_from_db()
+    assert source.archived
+    assert not visitor.membership.archived and not kit.archived
+    gang.refresh_from_db()
+    assert_reconciled(gang)
+
+
 @pytest.mark.parametrize("owner_view", [True, False])
 def test_the_departed_card_is_read_only_and_separate_from_the_dead(
     client, watch, owner_view

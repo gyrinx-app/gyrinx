@@ -406,13 +406,21 @@ def cycle_tracking_switch(db):
 
 
 @pytest.fixture
-def gang_actions_enabled(db):
+def enable_feature(db):
+    """Open an edition feature for a test without importing the site in core."""
     from gyrinx.site.models import Availability, FeatureFlag
+
+    def enable(slug):
+        return FeatureFlag.objects.create(slug=slug, availability=Availability.EVERYONE)
+
+    return enable
+
+
+@pytest.fixture
+def gang_actions_enabled(enable_feature):
     from n26.flags import GANG_ACTIONS
 
-    return FeatureFlag.objects.create(
-        slug=GANG_ACTIONS, availability=Availability.EVERYONE
-    )
+    return enable_feature(GANG_ACTIONS)
 
 
 @pytest.fixture

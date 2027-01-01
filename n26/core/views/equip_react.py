@@ -399,7 +399,7 @@ def fighter_display(request, pk):
             {"error": "Sign in again to view this equipment."}, status=401
         )
     miniature = _own_miniature_or_404(request, pk)
-    if miniature.equipment_fixed and request.method != "POST":
+    if miniature.equipment_fixed and not request.GET.get("recover"):
         raise Http404
     return JsonResponse({"page": equipment_read(request, miniature.gang, miniature)})
 
@@ -416,7 +416,7 @@ def fighter_command(request, pk):
     try:
         miniature = _own_miniature_or_404(request, pk)
     except Http404:
-        if data.get("equipment_review"):
+        if data.get("equipment_review") or data.get("action") in {"buy", "tally"}:
             from n26.core.fighter_edit_commands import recall_card_command
 
             return recall_card_command(request, pk, data.get("action"), equip=True)

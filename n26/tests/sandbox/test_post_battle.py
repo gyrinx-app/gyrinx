@@ -428,6 +428,75 @@ class TestApplication:
 
 @pytest.mark.usefixtures("counter_tracking")
 class TestCorrections:
+    def test_a_direct_departure_returns_to_the_gang(
+        self, owner, model, content, gang, client
+    ):
+        from django.urls import reverse
+
+        from gyrinx.site.models import Availability, FeatureFlag
+        from n26.core.card import build_card, build_modifier_index, carriers
+        from n26.core.effects import compute
+        from n26.core.render import slot_key
+        from n26.flags import DEPARTURES
+        from n26.tests.fixtures import island_props
+
+        FeatureFlag.objects.create(slug=DEPARTURES, availability=Availability.EVERYONE)
+        exile = create_pickable("Claimed by Sanguis", content["kind"])
+        modifier(
+            "Left with kit",
+            targets_model(),
+            op_sets_status(Status.LEFT),
+            carried_by=exile,
+        )
+        add_picklist_member(content["table"], exile)
+        card = build_card(model)
+        computed = compute(card, build_modifier_index(carriers(card)))
+        question = next(q for q in computed.choices if q.slot == content["slot"])
+        key = slot_key(question, str(model.pk))
+        client.force_login(owner)
+        picker = reverse("n26-choose", args=[gang.pk, key])
+        page = island_props(client.get(picker).content, "choice-workflow")
+        response = client.post(
+            picker, {**page["values"], "thing": f"library.pickable:{exile.pk}"}
+        )
+        assert response.status_code == 302
+        model.refresh_from_db()
+        assert model.status == Status.LEFT
+        assert (
+            response.url == reverse("n26-gang", args=[gang.pk]) + f"#model-{model.pk}"
+        )
+        sheet = client.get(response.url)
+        assert sheet.status_code == 200
+        assert f'id="model-{model.pk}"' in sheet.content.decode()
+
+    def test_removing_an_earlier_wound_cannot_reverse_a_retained_departure(
+        self, report, owner, model, content, gang
+    ):
+        from gyrinx.site.models import Availability, FeatureFlag
+        from n26.flags import DEPARTURES
+
+        FeatureFlag.objects.create(slug=DEPARTURES, availability=Availability.EVERYONE)
+        exile = create_pickable("Claimed by Sanguis", content["kind"])
+        modifier(
+            "Left with kit",
+            targets_model(),
+            op_sets_status(Status.LEFT),
+            carried_by=exile,
+        )
+        add_picklist_member(content["table"], exile)
+        wound = effect_for(report, owner, content["wound"])
+        departure = effect_for(report, owner, exile)
+        report = save(report, owner, payload_for(model, effects=[wound, departure]))
+        apply(report, owner)
+        correction = start_correction(report, actor=owner)
+        correction = save(correction, owner, payload_for(model, effects=[departure]))
+        plan = preview_report(correction, actor=owner)
+        assert not plan.valid and any("departure" in message for message in plan.errors)
+        model.refresh_from_db()
+        gang.refresh_from_db()
+        assert model.status == Status.LEFT and gang.rating == 0
+        assert_reconciled(gang)
+
     def test_departure_preserves_gear_and_can_be_corrected(
         self, report, owner, model, content, gang
     ):

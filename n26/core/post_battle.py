@@ -1349,20 +1349,31 @@ def preview_report(report, *, actor, payload=None):
     recorded_models = {
         m["id"]: m for m in (previous.receipt if previous else {}).get("models", [])
     }
-    legacy_status_models = {
+    # Older receipts need the last report. A departure can only be reversed
+    # when its own status event is among the removed results.
+    check_last_status = {
         model_id
         for model_id in status_removals
         if model_id in started
-        and recorded_models.get(model_id, {}).get("status_revision_after") is None
+        and (
+            recorded_models.get(model_id, {}).get("status_revision_after") is None
+            or recorded_models.get(model_id, {}).get("status_after") == Status.LEFT
+        )
     }
-    latest_status_reports = {
-        str(model_id): report_id
-        for model_id, report_id in LedgerEvent.objects.filter(
-            miniature_id__in=legacy_status_models, kind=LedgerEvent.Kind.STATUS_SET
+    last_status = {
+        str(model_id): (report_id, event_id)
+        for model_id, report_id, event_id in LedgerEvent.objects.filter(
+            miniature_id__in=check_last_status, kind=LedgerEvent.Kind.STATUS_SET
         )
         .order_by("miniature_id", "-created", "-pk")
         .distinct("miniature_id")
-        .values_list("miniature_id", "post_battle_revision__report_id")
+        .values_list("miniature_id", "post_battle_revision__report_id", "pk")
+    }
+    removed_status_events = {
+        event.pk
+        for _, _, events in plan._removals
+        for event in events
+        if event.kind == LedgerEvent.Kind.STATUS_SET
     }
     from n26.core.access import actions_for
     from n26.core.allowances import preview_battle_allowances
@@ -1393,16 +1404,24 @@ def preview_report(report, *, actor, payload=None):
         if model_id in status_removals and model_id in started:
             recorded = recorded_models.get(model_id, {})
             expected_revision = recorded.get("status_revision_after")
+            last_report, last_event = last_status.get(model_id, (None, None))
             # Legacy receipts have no revision; their latest status transition
             # must still belong to this report.
             changed_since = (
                 miniature.status_revision != expected_revision
                 if expected_revision is not None
-                else latest_status_reports.get(model_id) != report.pk
+                else last_report != report.pk
             )
             if miniature.status != recorded.get("status_after") or changed_since:
                 model_errors.append(
                     "This model's status has changed since these results. Keep its recorded status results when correcting this report."
+                )
+            elif (
+                miniature.status == Status.LEFT
+                and last_event not in removed_status_events
+            ):
+                model_errors.append(
+                    "Correct the departure result before changing this model’s earlier injuries."
                 )
             else:
                 # Restore the status before the earliest removed result.
