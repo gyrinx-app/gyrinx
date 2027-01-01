@@ -10,8 +10,6 @@ from django.http import Http404
 from django.template.defaultfilters import capfirst
 from django.urls import reverse
 
-from n26.core.navigation import authoring_links, switcher_props
-from n26.core.templatetags.richtext import rich_text_nodes
 from n26.library.templatetags.authoring_nav import kinds_switcher
 
 #: Cotton authoring links use icons the React Icon set does not yet carry.
@@ -28,6 +26,8 @@ _REACT_ICONS = {
 
 def index_props(request):
     """Quick links, content-type families and the kinds switcher."""
+    from n26.core.navigation import authoring_links, switcher_props
+    from n26.core.templatetags.richtext import rich_text_nodes
     from n26.library import alliance_views
     from n26.library.models.assignable import Family
     from n26.library.specs import specs
@@ -120,6 +120,7 @@ def docs_props():
 
 def doc_props(slug):
     """One documentation page: heading, contents and sanitised body."""
+    from n26.core.templatetags.richtext import rich_text_nodes
     from n26.library.views import DOCS, _recipe_page
 
     if slug not in DOCS:
