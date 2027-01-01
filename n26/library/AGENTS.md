@@ -34,11 +34,15 @@ stated in [`../AGENTS.md`](../AGENTS.md).
 
 Library code imports `n26.core.select` and `n26.core.browse` inside
 functions. `browse` reads library models at import time, and `select`
-reads `WeaponProfile` when a lookup runs. `npm run lint:ast`
-(`no-library-module-select-browse`) rejects a module-level import of
-those modules. Importing them inside a function is allowed. The rule
-ignores test modules. A dynamic `import_module` call is outside the
-check. The same rule is stated in [`../AGENTS.md`](../AGENTS.md).
+reads `WeaponProfile` when a lookup runs. Module-level imports may
+name only `n26.core.models`, `n26.core.constraints`, `n26.core.fields`,
+and `n26.core.status`. `Status` stays at module level because library
+models store it on content rows. `npm run lint:ast`
+(`no-library-module-select-browse`) rejects any other module-level
+`n26.core` import. Importing those modules inside a function is
+allowed. The rule ignores test modules. A dynamic `import_module`
+call is outside the check. [`../AGENTS.md`](../AGENTS.md) still
+states the original select and browse rule.
 
 ## Library models and modifiers
 

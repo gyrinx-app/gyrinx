@@ -2,15 +2,16 @@ id: no-library-module-select-browse
 language: Python
 severity: error
 message: >-
-  Import n26.core.select and n26.core.browse inside a function in
-  n26/library. browse reads library models at import time, and select
-  reads WeaponProfile when a lookup runs.
+  Import n26.core modules inside a function in n26/library, except
+  core model bases, constraints, fields, and Status. browse reads
+  library models at import time, and select reads WeaponProfile when a
+  lookup runs. Other core modules pull player-data code into the
+  content package at import time.
 note: >-
-  Importing those modules inside a function is allowed. A dynamic
+  Module-level imports of n26.core.models, n26.core.constraints,
+  n26.core.fields, and n26.core.status stay allowed. Importing any
+  other n26.core module inside a function is allowed. A dynamic
   import_module call is outside this rule.
-# Tests import the selector and browse APIs at module level. The rule
-# applies only under n26/library, including fixtures whose path contains
-# that package.
 files:
   - "**/n26/library/**/*.py"
 ignores:
@@ -26,26 +27,89 @@ rule:
           stopBy: end
     - any:
         - kind: import_from_statement
-          has:
-            field: module_name
-            regex: ^n26\.core\.(select|browse)(\.|$)
+          all:
+            - has:
+                field: module_name
+                regex: ^n26\.core(\.|$)
+            - not:
+                has:
+                  field: module_name
+                  regex: ^n26\.core\.(models|constraints|fields|status)(\.|$)
+            - not:
+                all:
+                  - has:
+                      field: module_name
+                      regex: ^n26\.core$
+                  - not:
+                      has:
+                        field: name
+                        stopBy: end
+                        any:
+                          - kind: dotted_name
+                            not:
+                              regex: ^(models|constraints|fields|status)$
+                          - kind: aliased_import
+                            has:
+                              field: name
+                              not:
+                                regex: ^(models|constraints|fields|status)$
         - kind: import_from_statement
           all:
             - has:
                 field: module_name
                 regex: ^n26\.core$
             - has:
-                field: name
-                stopBy: end
-                any:
-                  - kind: dotted_name
-                    regex: ^(select|browse)$
-                  - kind: aliased_import
-                    has:
-                      field: name
-                      regex: ^(select|browse)$
-        - kind: import_statement
-          has:
+                kind: wildcard_import
+        - kind: import_from_statement
+          all:
+            - has:
+                field: module_name
+                kind: relative_import
+                has:
+                  kind: dotted_name
+                  regex: ^core(\.|$)
+            - not:
+                has:
+                  field: module_name
+                  kind: relative_import
+                  has:
+                    kind: dotted_name
+                    regex: ^core\.(models|constraints|fields|status)(\.|$)
+            - not:
+                all:
+                  - has:
+                      field: module_name
+                      kind: relative_import
+                      has:
+                        kind: dotted_name
+                        regex: ^core$
+                  - not:
+                      has:
+                        field: name
+                        stopBy: end
+                        any:
+                          - kind: dotted_name
+                            not:
+                              regex: ^(models|constraints|fields|status)$
+                          - kind: aliased_import
+                            has:
+                              field: name
+                              not:
+                                regex: ^(models|constraints|fields|status)$
+        - kind: import_from_statement
+          all:
+            - has:
+                field: module_name
+                kind: relative_import
+                has:
+                  kind: dotted_name
+                  regex: ^core$
+            - has:
+                kind: wildcard_import
+        - kind: dotted_name
+          regex: ^n26\.core(\.|$)
+          not:
+            regex: ^n26\.core\.(models|constraints|fields|status)(\.|$)
+          inside:
+            kind: import_statement
             stopBy: end
-            kind: dotted_name
-            regex: ^n26\.core\.(select|browse)(\.|$)

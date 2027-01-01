@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 61 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 62 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -198,13 +198,17 @@ imports stay with Reactor.
   writes keep Django's CSRF token. The rule ignores test modules,
   `gyrinx/views_csrf.py`, `gyrinx/tasks/views.py`, and
   `gyrinx/api/views.py`.
-- Module-level imports of `n26.core.select` and `n26.core.browse` under
-  `n26/library`. `no-library-module-select-browse`. `browse` reads
+- Module-level imports of `n26.core` under `n26/library`, except
+  `n26.core.models`, `n26.core.constraints`, `n26.core.fields`, and
+  `n26.core.status`. `no-library-module-select-browse`. `browse` reads
   library models at import time, and `select` reads `WeaponProfile`
-  when a lookup runs. Importing those modules inside a function is
-  allowed. The rule ignores test modules. A dynamic `import_module`
-  call is outside the pattern. Stated in `n26/AGENTS.md` and
-  `n26/library/AGENTS.md`.
+  when a lookup runs. Other core modules pull player-data code into
+  the content package at import time. `Status` stays allowed because
+  library models store it on content rows. Importing those modules
+  inside a function is allowed. The rule ignores test modules. A
+  dynamic `import_module` call is outside the pattern. The widened
+  check is stated in `n26/library/AGENTS.md`. `n26/AGENTS.md` still
+  states the original select and browse rule.
 - Module-level imports of `gyrinx` in `n26/core/views/changelog.py`.
   `no-changelog-module-site-models`. The queryset helpers import
   `ChangelogEntry` and `ChangelogEntryTag` inside functions.
@@ -735,10 +739,11 @@ queryset `delete`, and `LedgerEntry` or `LedgerEvent` queryset `update`,
 pattern. `no-csrf-exempt` matches the name or attribute `csrf_exempt`.
 The CSRF failure view, signed webhooks, and the Pub/Sub push handler
 are the named exceptions. `no-library-module-select-browse` matches a
-module-level import of `n26.core.select` or `n26.core.browse` under
-`n26/library`. Importing those modules inside a function stays allowed.
-The rule ignores test modules. A dynamic `import_module` call is
-outside that pattern. `no-changelog-module-site-models` matches a
+module-level import of `n26.core` under `n26/library`, except
+`n26.core.models`, `n26.core.constraints`, `n26.core.fields`, and
+`n26.core.status`. Importing those modules inside a function stays
+allowed. The rule ignores test modules. A dynamic `import_module`
+call is outside that pattern. `no-changelog-module-site-models` matches a
 module-level import of `gyrinx` in `n26/core/views/changelog.py`.
 Importing `ChangelogEntry` or `ChangelogEntryTag` inside a function
 stays allowed. A dynamic `import_module` call is outside that pattern.
@@ -1485,6 +1490,7 @@ scripts it deletes. Do not combine them.
     a function stays allowed. The rule ignores test modules. A dynamic
     `import_module` call is outside the pattern. `npm run lint:ast`
     proves `scripts/rule_checks/examples/no-library-module-select-browse/`.
+    Step 62 widens the same rule to the rest of `n26.core`.
 34. **Changelog queryset helper imports.** Done.
     `no-changelog-module-site-models` matches a module-level import of
     `gyrinx` in `n26/core/views/changelog.py`, including
@@ -1903,6 +1909,22 @@ scripts it deletes. Do not combine them.
     pattern already includes `n23/**/*.py`. Stated in
     `.agents/skills/gyrinx-conventions/SKILL.md`,
     `n23/core/AGENTS.md`, and `n23/AGENTS.md`.
+62. **Library module-level `n26.core` imports.** Done.
+    `no-library-module-select-browse` now matches any module-level
+    `n26.core` import under `n26/library`, except
+    `n26.core.models`, `n26.core.constraints`, `n26.core.fields`,
+    and `n26.core.status`. `from n26.core import models` stays
+    allowed. `Status` stays allowed because library models store it
+    on content rows. `browse` still reads library models at import
+    time, and `select` still reads `WeaponProfile` when a lookup
+    runs. Other core modules pull player-data code into the content
+    package at import time. Importing those modules inside a
+    function stays allowed. The rule ignores test modules. A dynamic
+    `import_module` call is outside the pattern. `npm run lint:ast`
+    proves `scripts/rule_checks/examples/no-library-module-select-browse/`.
+    Draft PR #3311 already edits `n26/AGENTS.md`, so that file keeps
+    the original wording and `n26/library/AGENTS.md` names the
+    widened check.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.

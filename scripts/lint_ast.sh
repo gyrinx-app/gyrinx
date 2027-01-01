@@ -56,7 +56,7 @@ prove fail no-unsafe-redirect "${EXAMPLES}/no-unsafe-redirect/fail.py" 10
 prove pass no-unsafe-redirect "${EXAMPLES}/no-unsafe-redirect/ok.py" 0
 prove fail no-csrf-exempt "${EXAMPLES}/no-csrf-exempt/fail.py" 7
 prove pass no-csrf-exempt "${EXAMPLES}/no-csrf-exempt/ok.py" 0
-prove fail no-library-module-select-browse "${EXAMPLES}/no-library-module-select-browse/fail" 10
+prove fail no-library-module-select-browse "${EXAMPLES}/no-library-module-select-browse/fail" 15
 prove pass no-library-module-select-browse "${EXAMPLES}/no-library-module-select-browse/ok" 0
 prove fail no-changelog-module-site-models "${EXAMPLES}/no-changelog-module-site-models/fail" 10
 prove pass no-changelog-module-site-models "${EXAMPLES}/no-changelog-module-site-models/ok" 0
