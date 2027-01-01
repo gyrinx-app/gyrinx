@@ -50,6 +50,7 @@ def test_context_processor_scoped_to_user(user, make_user):
 @pytest.mark.django_db
 def test_inbox_links_show_the_unread_count(client, user):
     client.force_login(user)
+    client.cookies["edition"] = "n23"
     clear = [link.get_text(" ", strip=True) for link in inbox_links(client)]
     assert clear
     assert [text for text in clear if any(char.isdigit() for char in text)] == []

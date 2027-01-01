@@ -58,6 +58,7 @@ def test_homepage_shows_only_listed_active_featured_packs(client, user, make_use
     )
 
     client.force_login(user)
+    client.cookies["edition"] = "n23"
     response = client.get(reverse("core:index"))
 
     assert response.status_code == 200
@@ -84,6 +85,7 @@ def test_homepage_caps_featured_packs_at_three(client, make_user):
         )
 
     client.force_login(owner)
+    client.cookies["edition"] = "n23"
     response = client.get(reverse("core:index"))
 
     assert response.status_code == 200

@@ -41,6 +41,7 @@ def pack(group_user):
 def test_customisation_link_visible_for_authenticated_users(client, user):
     """Test that the Customisation link is visible for authenticated users."""
     client.force_login(user)
+    client.cookies["edition"] = "n23"
     response = client.get("/")
 
     assert response.status_code == 200

@@ -108,6 +108,7 @@ def test_dashboard_house_dropdown_includes_pack_houses(
     lst.packs.add(pack)
 
     client.force_login(user)
+    client.cookies["edition"] = "n23"
     response = client.get(reverse("core:index"))
 
     houses = list(response.context["houses"])

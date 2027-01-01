@@ -23,7 +23,7 @@ def test_own_profile_includes_public_and_unlisted_lists(client, user, content_ho
 
     client.force_login(user)
     url = reverse("core:user", args=[user.username])
-    response = client.get(url)
+    response = client.get(url, {"tab": "n23"})
     content = response.content.decode()
 
     assert response.status_code == 200
@@ -45,7 +45,7 @@ def test_own_profile_no_unlisted_section_when_none(client, user, content_house):
 
     client.force_login(user)
     url = reverse("core:user", args=[user.username])
-    response = client.get(url)
+    response = client.get(url, {"tab": "n23"})
     content = response.content.decode()
 
     assert response.status_code == 200
@@ -73,7 +73,7 @@ def test_other_user_cannot_see_unlisted_lists(client, user, make_user, content_h
     other_user = make_user("otheruser", "password")
     client.force_login(other_user)
     url = reverse("core:user", args=[user.username])
-    response = client.get(url)
+    response = client.get(url, {"tab": "n23"})
     content = response.content.decode()
 
     assert response.status_code == 200

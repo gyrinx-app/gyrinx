@@ -274,7 +274,7 @@ class EditionMiddleware:
 
     Run after AuthenticationMiddleware. Edition pages update the preference
     cookie; shared pages use it without updating it. GET and HEAD requests to
-    the site root redirect to N26 when that is the remembered edition. An
+    the site root redirect to N26 unless the reader is remembered as N23. An
     explicit edition parameter overrides the preference.
     """
 
@@ -289,7 +289,8 @@ class EditionMiddleware:
         remembered = remembered_edition(request) if signed_in else None
 
         request.path_edition = path_edition
-        request.edition = chosen or path_edition or remembered or N23
+        fallback = N26 if signed_in else N23
+        request.edition = chosen or path_edition or remembered or fallback
 
         # Remove the override so shared links do not change another user's preference.
         if chosen is not None and request.method in ("GET", "HEAD"):
@@ -299,7 +300,7 @@ class EditionMiddleware:
 
         if (
             signed_in
-            and remembered == N26
+            and remembered != N23
             and request.path == "/"
             and request.method in ("GET", "HEAD")
         ):

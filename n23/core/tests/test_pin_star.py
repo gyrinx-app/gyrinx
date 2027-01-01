@@ -277,6 +277,7 @@ def test_home_shows_pinned_list_and_excludes_from_recent(client, user, make_list
     make_list("Plain List", status=List.LIST_BUILDING)
     pinned.pinned_by.add(user)
     client.force_login(user)
+    client.cookies["edition"] = "n23"
 
     resp = client.get(reverse("core:index"))
     assert resp.status_code == 200
@@ -292,6 +293,7 @@ def test_home_shows_pinned_campaign(client, user, make_campaign):
     camp = make_campaign("Pinned Campaign")
     camp.pinned_by.add(user)
     client.force_login(user)
+    client.cookies["edition"] = "n23"
 
     resp = client.get(reverse("core:index"))
     pinned_ids = {c.id for c in resp.context["pinned_campaigns"]}
@@ -306,6 +308,7 @@ def test_home_pinned_gang_appears_in_gang_column(
     gang = make_list("My Gang", status=List.CAMPAIGN_MODE, campaign=campaign)
     gang.pinned_by.add(user)
     client.force_login(user)
+    client.cookies["edition"] = "n23"
 
     resp = client.get(reverse("core:index"))
     pinned_gang_ids = {lst.id for lst in resp.context["pinned_gangs"]}
@@ -322,6 +325,7 @@ def test_home_pinned_only_gang_hides_empty_message(
     gang = make_list("My Gang", status=List.CAMPAIGN_MODE, campaign=campaign)
     gang.pinned_by.add(user)
     client.force_login(user)
+    client.cookies["edition"] = "n23"
 
     resp = client.get(reverse("core:index"))
     content = resp.content.decode()

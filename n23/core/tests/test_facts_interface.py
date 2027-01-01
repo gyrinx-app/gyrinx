@@ -1248,6 +1248,7 @@ def test_index_pages_render_last_good_wealth_for_dirty_list(client, user, make_l
     lst.save()
 
     client.force_login(user)
+    client.cookies["edition"] = "n23"
 
     home = client.get(reverse("core:index")).content.decode()
     assert "150¢" in home  # 123 + 7 + 20, from the persisted fields

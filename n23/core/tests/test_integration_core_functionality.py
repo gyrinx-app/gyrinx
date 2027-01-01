@@ -698,6 +698,7 @@ def test_non_public_lists_visibility(client, user, make_user):
 
     # Test logged-in user sees only their own lists
     client.force_login(user)
+    client.cookies["edition"] = "n23"
     response = client.get(reverse("core:index"))
     assert response.status_code == 200
     # User should see their own lists
