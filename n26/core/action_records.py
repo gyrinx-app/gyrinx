@@ -28,6 +28,7 @@ from n26.core.models import (
 from n26.core.models.action_record import RESERVING_STATES, SETTLED_STATES
 from n26.core.operations import LibraryError, Refusal
 from n26.library.models import (
+    Action,
     ApplyChange,
     ChangeFittings,
     GenerateGangTactic,
@@ -770,6 +771,10 @@ def start_action(
         return resume(existing)
     if role_blocks_action(fighter, action):
         raise Refusal(POST_CYCLE_HOLD)
+    if action.timing == Action.Timing.POST_CYCLE and op.cycle_context:
+        from n26.core.cycle_decisions import require_complete
+
+        require_complete(op.gang, op.cycle_context.resolve(), op.actor)
     if not op.counter_tracking_active:
         raise Refusal(
             "Fighter actions are unavailable until counter tracking is active."
@@ -943,6 +948,14 @@ def _locked(op, record, *, historical=False):
     if locked is None:
         raise Refusal("That action use does not belong to this gang.")
     check_record_cycle(op.actor, op.gang, locked, historical=historical)
+    if (
+        not historical
+        and locked.cycle_id
+        and locked.action.timing == Action.Timing.POST_CYCLE
+    ):
+        from n26.core.cycle_decisions import require_complete
+
+        require_complete(op.gang, locked.cycle, op.actor)
     return locked
 
 

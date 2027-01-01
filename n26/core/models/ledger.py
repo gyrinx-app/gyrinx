@@ -271,6 +271,7 @@ class LedgerEvent(Base):
         # add credits and positive deltas spend them.
         CREDITS_ADJUSTED = "credits_adjusted", "Credits adjusted"
         POST_BATTLE = "post_battle", "Post-battle results"
+        CYCLE_CHECK = "cycle_check", "Post-cycle check"
 
     assignment = models.ForeignKey(
         "n26.Assignment",
