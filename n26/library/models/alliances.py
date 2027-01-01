@@ -10,6 +10,7 @@ from django.db.models import F
 from gyrinx.typed_manager import ModelObjects
 from n26.library.models.assignable import Family
 from n26.library.models.base import Content
+from n26.library.models.modifier import Modifier
 from n26.library.models.slots import HirePolicy, PicklistMember, Slot
 
 
@@ -264,6 +265,8 @@ class AllianceTerms(Content):
                 live=True,
             )
             entry.check_grant(slots)
+            if entry.purpose == AllianceInput.Purpose.AWAKENING:
+                entry.awakening_powers()
             if entry.slot_id:
                 _check_slot(self, entry.slot, live=True)
                 if available[entry.slot.picklist_id] < entry.slot.min_picks:
@@ -277,6 +280,7 @@ class AllianceTerms(Content):
             "subtype",
             "profile_type",
             "asset_type",
+            "power_picklist__slot_type",
         )
 
     def formation_inputs(self):
@@ -448,6 +452,15 @@ class AllianceInput(Content):
         default="",
         help_text="Leave blank to record the selection without taking further action.",
     )
+    power_picklist = models.ForeignKey(
+        "library.Picklist",
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        verbose_name="Awakening powers",
+        help_text="Put six choices in D6 order. Each must grant a different power to its bearer.",
+    )
 
     class Meta:
         ordering = ["position", "pk"]
@@ -497,6 +510,65 @@ class AllianceInput(Content):
     def __str__(self):
         return self.prompt
 
+    def awakening_powers(self):
+        """Resolve the authored die order without relying on any power names."""
+        if (
+            self.purpose != self.Purpose.AWAKENING
+            or not self.subtype_id
+            or not self.exclude
+        ):
+            raise ValidationError(
+                {
+                    "subtype": "Select the subtype to grant and exclude fighters who already have it."
+                }
+            )
+        choices = self.power_picklist
+        if not choices or choices.dice:
+            raise ValidationError(
+                {"power_picklist": "Choose a standard picklist of six powers."}
+            )
+        _available(self, choices, choices.slot_type, self.subtype, live=True)
+        members = list(
+            choices.available_members()
+            .filter(pickable__slot_type_id=choices.slot_type_id)
+            .prefetch_related(
+                models.Prefetch(
+                    "pickable__modifiers",
+                    queryset=Modifier.objects.unarchived()
+                    .live()
+                    .select_related("targets_miniature", "adds_assignable__power"),
+                    to_attr="grants",
+                )
+            )
+        )
+        if len(members) != 6 or len({member.position for member in members}) != 6:
+            raise ValidationError(
+                {
+                    "power_picklist": "Give the six powers different positions in the list."
+                }
+            )
+        powers = []
+        for member in members:
+            _available(self, member, member.pickable, live=True)
+            grants = member.pickable.grants
+            if (
+                len(grants) != 1
+                or not grants[0].targets_miniature_id
+                or grants[0].targets_miniature.reach != "bearer"
+                or not grants[0].adds_assignable_id
+                or not grants[0].adds_assignable.power_id
+                or grants[0].adds_assignable.power in powers
+            ):
+                raise ValidationError(
+                    {
+                        "power_picklist": "Each choice must grant one different power to its bearer."
+                    }
+                )
+            power = grants[0].adds_assignable.power
+            _available(self, grants[0], power, live=True)
+            powers.append(power)
+        return tuple(powers)
+
     def check_grant(self, slots):
         if self.target_id and (
             self.target.terms_id != self.terms_id
@@ -540,6 +612,12 @@ class AllianceInput(Content):
             _check_slot(self, self.slot)
         if self.exclude and not self.subtype_id:
             raise ValidationError({"subtype": "Choose a subtype to exclude."})
+        if self.purpose == self.Purpose.AWAKENING:
+            self.awakening_powers()
+        elif self.power_picklist_id:
+            raise ValidationError(
+                {"power_picklist": "Only an awakening can use these powers."}
+            )
         if self.asset_type_id and not self.asset_type.is_holding:
             raise ValidationError({"asset_type": "Choose a transferable asset type."})
         if self.slot_id:

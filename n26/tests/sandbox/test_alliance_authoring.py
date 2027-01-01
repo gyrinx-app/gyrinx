@@ -107,6 +107,39 @@ def test_staff_set_tithe_and_multiple_strong_matches(author, enabled, ally):
     assert not terms.strong_markers.exists()
 
 
+def test_staff_can_replace_unavailable_strong_matches_on_live_terms(author, terms):
+    old_house = a.create_gang_type("Harbour")
+    house = a.create_gang_type("Docks")
+    old_marker = a.create_pickable("Blue", terms.pick.slot_type)
+    marker = a.create_pickable("Red", terms.pick.slot_type)
+    a.set_alliance_strength(terms, strong_with=[old_house], strong_markers=[old_marker])
+    a.put_live(terms)
+    a.revise(old_house, archived=True)
+    a.stage(old_marker)
+
+    data = {
+        "act": "save",
+        "edit-tithe": 65,
+        "edit-strong_with": str(house.pk),
+        "edit-strong_markers": str(marker.pk),
+    }
+    refused = author.post(
+        detail(terms), data | {"edit-strong_markers": str(old_marker.pk)}
+    )
+    assert refused.status_code == 200
+    assert refused.context["editor"]["errors"]
+    terms.refresh_from_db()
+    assert terms.tithe == 40 and terms.strong_with.get() == old_house
+    assert terms.strong_markers.get() == old_marker
+
+    assert author.post(detail(terms), data).status_code == 302
+    terms.refresh_from_db()
+    assert terms.tithe == 65 and not terms.staged
+    assert terms.strong_with.get() == house
+    assert terms.strong_markers.get() == marker
+    terms.check_complete()
+
+
 def test_staff_release_offer_after_terms_and_hire_policy(author, terms):
     FeatureFlag.objects.create(slug=HIRE_POLICIES, availability=Availability.EVERYONE)
     kind = terms.pick.slot_type
@@ -342,6 +375,18 @@ def test_staff_bind_fighter_slot_and_holding_choices(author, terms):
     power = a.create_pickable("Whisper", kind)
     choices = a.create_picklist("Powers", kind, members=[power])
     slot = a.create_slot("Power", kind, choices)
+    subtype = a.create_subtype("Awakened")
+    powers = [a.create_power(f"Power {n}") for n in range(6)]
+    pool = a.create_picklist(
+        "Awakening",
+        kind,
+        members=[
+            a.create_pickable(
+                item.name, kind, effects=[(a.targets_model(), a.ef_adds(item))]
+            )
+            for item in powers
+        ],
+    )
     path = detail(terms) + "?section=formation"
     assert (
         author.post(
@@ -353,12 +398,17 @@ def test_staff_bind_fighter_slot_and_holding_choices(author, terms):
                 "required": "on",
                 "position": 1,
                 "purpose": "awakening",
+                "subtype": str(subtype.pk),
+                "exclude": "on",
+                "power_picklist": str(pool.pk),
             },
         ).status_code
         == 302
     )
     fighter = terms.inputs.get()
     assert fighter.required and fighter.purpose == "awakening"
+    assert fighter.awakening_powers() == tuple(powers)
+    assert str(pool) in author.get(path).content.decode()
     with pytest.raises(ValidationError, match="Grant this slot"):
         a.add_alliance_input(
             terms, "Which power?", "slot", position=2, target=fighter, slot=slot

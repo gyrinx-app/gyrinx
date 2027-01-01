@@ -34,8 +34,11 @@ fighters, weapons and their profiles, wargear, weapon accessories,
 skills, powers, subtypes, special rules, pickables, and campaign assets.
 
 New **Alliance offers** and **Alliance terms** always start staged. Put
-the pickables, delegation and linked Actions live before the terms. Players can
-only form an alliance when its terms, list entry and offer are live.
+the pickables, delegation and linked Actions live before the terms. The
+Alliances foundation also stages new members of the alliance picklist.
+Put each reviewed member live on the staged-content page, then put the
+offer live. Players can only form an alliance when the terms, membership
+and offer are live.
 
 The lines of a list count too. An equipment list is made of entries — a
 weapon at a price — and a picklist of member lines. A new line on a live

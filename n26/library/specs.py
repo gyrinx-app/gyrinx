@@ -1708,6 +1708,11 @@ def _build_registry():
                     filters={"kind": "fighter", "required": True},
                 ),
                 "purpose": Choice(source=(AllianceInput, "purpose")),
+                "power_picklist": One(
+                    model=Picklist,
+                    source=(AllianceInput, "power_picklist"),
+                    optional=True,
+                ),
             },
             model=AllianceInput,
             identity="prompt",

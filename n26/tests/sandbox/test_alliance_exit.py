@@ -4,8 +4,8 @@ from uuid import uuid4
 
 import pytest
 
-from n26.core import alliance_injury, alliances
-from n26.core.models import AllianceAgreement, Assignment
+from n26.core import alliance_injury, alliance_settlement, alliances
+from n26.core.models import AllianceAgreement, Assignment, LedgerEvent
 from n26.core.operations import Refusal, operation
 from n26.core.status import Status
 from n26.library import authoring as a
@@ -15,7 +15,12 @@ from n26.tests.sandbox.actions import (
     remove_asset,
     unassign_asset,
 )
-from n26.tests.sandbox.test_alliance_agreement import build_alliance, check, request_for
+from n26.tests.sandbox.test_alliance_agreement import (
+    build_alliance,
+    build_awakening,
+    check,
+    request_for,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -158,3 +163,105 @@ def test_decline_consumes_the_only_election_and_last_departure_can_be_corrected(
         chosen_for=agreement.source, archived=False, pickable=offer.relic
     ).exists()
     assert not alliance_injury.preview(gang, gang.owner, last.pk)["available"]
+
+
+@pytest.mark.parametrize("decision", ["pay", "release"])
+def test_awakening_survives_until_the_owner_pays_or_releases(offer, decision):
+    fighter = build_awakening(offer)
+    gang = offer.gang
+    agreement = _submit(offer, "form").agreement
+    gift = agreement.snapshot["awakening"]
+    assert len(gift["pool"]) == 6 and gift["draw"] == gift["pool"][gift["face"] - 1]
+    check(gang, 350, 350)
+    _submit(offer, "break")
+    check(gang, 100, 100)
+    assert Assignment.objects.filter(pk__in=gift["grants"], archived=False).count() == 2
+    quote = alliance_settlement.preview(gang, gang.owner)
+    assert quote["value"] == 100
+    inputs = dict(request_key=uuid4(), revision=quote["revision"], decision=decision)
+    with pytest.raises(Refusal):
+        alliance_settlement.settle(gang, gang.owner, **(inputs | {"revision": "bad"}))
+    receipt = alliance_settlement.settle(gang, gang.owner, **inputs)
+    events = LedgerEvent.objects.filter(gang=gang).count()
+    assert alliance_settlement.settle(gang, gang.owner, **inputs) == receipt
+    assert events == LedgerEvent.objects.filter(gang=gang).count()
+    fighter.refresh_from_db()
+    assert fighter.status == (Status.ACTIVE if decision == "pay" else Status.LEFT)
+    assert not alliance_settlement.pending(gang)
+    check(gang, 0 if decision == "pay" else 100, 100 if decision == "pay" else 0)
+
+
+def test_leaving_the_campaign_still_requires_settling_an_awakening(offer):
+    from n26.core.campaigns import campaign_operation
+
+    fighter = build_awakening(offer)
+    gang = offer.gang
+    agreement = _submit(offer, "form").agreement
+    with campaign_operation(offer.campaign, gang.owner) as op:
+        op.remove_gang(offer.membership)
+    check(gang, 350, 100)
+    agreement.refresh_from_db()
+    assert agreement.ended == AllianceAgreement.End.LEFT
+    assert alliance_settlement.pending(gang) == agreement
+    assert alliances.sheet(gang, gang.owner)["action"] == "Settle awakening"
+    facts = alliance_settlement.preview(gang, gang.owner)
+    assert facts["name"] == fighter.name
+    alliance_settlement.settle(
+        gang,
+        gang.owner,
+        request_key=uuid4(),
+        revision=facts["revision"],
+        decision="pay",
+    )
+    assert not alliance_settlement.pending(gang)
+    check(gang, 250, 100)
+
+
+@pytest.mark.parametrize("stage", ["allied", "awaiting_payment", "paid"])
+def test_only_paid_awakening_grants_travel_with_clones(offer, stage):
+    from django.db.models import Q
+
+    from n26.core.operations import clone_gang
+    from n26.core.reconcile import assert_reconciled
+
+    fighter = build_awakening(offer)
+    gang = offer.gang
+    agreement = _submit(offer, "form").agreement
+    if stage != "allied":
+        _submit(offer, "break")
+        gang.refresh_from_db()
+    if stage == "paid":
+        facts = alliance_settlement.preview(gang, gang.owner)
+        alliance_settlement.settle(
+            gang,
+            gang.owner,
+            request_key=uuid4(),
+            revision=facts["revision"],
+            decision="pay",
+        )
+    role, power = agreement.snapshot["awakening"]["grants"]
+    grants = Q(subtype_id=Assignment.objects.get(pk=role).subtype_id) | Q(
+        power_id=Assignment.objects.get(pk=power).power_id
+    )
+    expected = 2 if stage == "paid" else 0
+    gang.refresh_from_db()
+    copied = clone_gang(gang, name="Second watch", owner=gang.owner, actor=gang.owner)
+    assert (
+        Assignment.objects.filter(grants, gang_root=copied, archived=False).count()
+        == expected
+    )
+    with operation(gang, actor=gang.owner) as op:
+        copy = op.clone_miniature(fighter, name="Second agent")
+    assert (
+        Assignment.objects.filter(grants, miniature_root=copy, archived=False).count()
+        == expected
+    )
+    assert (
+        Assignment.objects.filter(
+            grants, miniature_root=fighter, archived=False
+        ).count()
+        == 2
+    )
+    gang.refresh_from_db()
+    assert_reconciled(gang)
+    assert_reconciled(copied)

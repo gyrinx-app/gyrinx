@@ -17,6 +17,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from n26.core import (
     alliance_injury,
     alliance_permission,
+    alliance_settlement,
     alliances,
 )
 from n26.core.alliance_display import injury_name
@@ -38,6 +39,10 @@ _SAVED = {
 class _Permission(forms.Form):
     request_key = forms.UUIDField()
     revision = forms.CharField()
+
+
+class _Settlement(_Permission):
+    decision = forms.ChoiceField(choices=[("pay", "Pay"), ("release", "Release")])
 
 
 class _Review(forms.Form):
@@ -207,6 +212,52 @@ def permission(request, pk):
         "csrfToken": get_token(request),
         "requestKey": str(uuid4()),
         "recoveryKey": f"alliance-permission:{request.user.pk}:{gang.pk}",
+    }
+    return render(
+        request, "n26/alliances.html", {"gang": gang, "alliance_props": props}
+    )
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def settle(request, pk):
+    if not request.user.is_authenticated:
+        if request.method == "POST":
+            return _unauthorised()
+        return redirect_to_login(request.get_full_path())
+    gang = _own_gang_or_404(request, pk)
+    destination = reverse("n26-gang", args=[gang.pk])
+    if request.method == "POST":
+        form = _Settlement(request.POST)
+        if not form.is_valid():
+            return JsonResponse({"errors": dict(form.errors)}, status=422)
+        try:
+            receipt = alliance_settlement.settle(
+                gang, request.user, **form.cleaned_data
+            )
+        except Refusal as exc:
+            return _refused(exc)
+        _feedback(request, "Awakening settled.", receipt.request_key)
+        return JsonResponse(
+            {
+                "outcome": "saved",
+                "requestKey": str(receipt.request_key),
+                "destination": destination,
+            }
+        )
+    try:
+        facts = alliance_settlement.preview(gang, request.user)
+    except Refusal:
+        return redirect(destination)
+    props = {
+        **facts,
+        "mode": "settle",
+        "gangName": gang.name,
+        "gangHref": destination,
+        "href": reverse("n26-alliance-settle", args=[gang.pk]),
+        "csrfToken": get_token(request),
+        "requestKey": str(uuid4()),
+        "recoveryKey": f"alliance-settle:{request.user.pk}:{gang.pk}",
     }
     return render(
         request, "n26/alliances.html", {"gang": gang, "alliance_props": props}

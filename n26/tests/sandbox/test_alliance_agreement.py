@@ -162,6 +162,44 @@ def build_alliance(
     )
 
 
+@library_setup
+def build_awakening(deal, *, prefix="Harbour"):
+    from n26.tests.sandbox.actions import hire
+
+    profile = a.create_profile(
+        f"{prefix} agent", deal.profile.profile_type, deal.gang.gang_type, price=100
+    )
+    member = hire(deal.gang, profile, "Anya", paid=0, actor=deal.gang.owner, rating=100)
+    subtype = a.create_subtype(f"{prefix} Awakened")
+    kind = a.create_slot_type(f"{prefix} discipline")
+    picks = [
+        a.create_pickable(
+            f"{prefix} {name}",
+            kind,
+            effects=[
+                (a.targets_model(), a.ef_adds(a.create_power(f"{prefix} {name}")))
+            ],
+        )
+        for name in ("Lumen", "Sparks", "Echo", "Ghost", "Pulse", "Sonar")
+    ]
+    pool = a.create_picklist(f"{prefix} powers", kind, members=picks)
+    question = a.add_alliance_input(
+        deal.terms,
+        "Awaken a fighter?",
+        "fighter",
+        position=1,
+        required=False,
+        subtype=subtype,
+        exclude=True,
+        purpose="awakening",
+        power_picklist=pool,
+    )
+    deal.choices[str(question.pk)] = [str(member.pk)]
+    deal.gang.refresh_from_db()
+    member.refresh_from_db()
+    return member
+
+
 @pytest.fixture
 def deal(owner, gang_type, person_type, campaign_type):
     return build_alliance(owner, gang_type, person_type, campaign_type)
@@ -238,6 +276,23 @@ def test_hire_later_requires_a_live_restricted_role(deal, owner):
     with pytest.raises(Refusal, match="role"):
         request_for(deal, "hire")
     check(deal.gang, 250, 250)
+
+
+def test_archiving_the_offer_and_terms_returns_the_slot_to_ordinary_use(deal, owner):
+    a.revise(deal.offer, archived=True)
+    with (
+        pytest.raises(Refusal, match="alliance"),
+        operation(deal.gang, actor=owner) as op,
+    ):
+        op.choose(deal.anchor, deal.pick, slot=deal.slot)
+    a.revise(deal.terms, archived=True)
+    with operation(deal.gang, actor=owner) as op:
+        op.choose(deal.anchor, deal.pick, slot=deal.slot)
+    assert Assignment.objects.filter(
+        chosen_for=deal.anchor, pickable=deal.pick
+    ).exists()
+    assert not AllianceAgreement.objects.exists()
+    check(deal.gang, 500, 0)
 
 
 def test_rejects_stale_and_generic_choices(deal, owner):

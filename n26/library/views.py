@@ -5439,9 +5439,12 @@ def foundations(request):
         prepare_fighter_progression,
         progression_plan,
     )
-    from n26.library.standard_content import STANDARD_CONTENT
+    from n26.library.standard_content import ALLIANCE_CONTENT, STANDARD_CONTENT
     from n26.maintenance import territory_boon_setup_links
 
+    catalogue = dict(STANDARD_CONTENT)
+    if alliance_views.available(request):
+        catalogue[ALLIANCE_CONTENT.key] = ALLIANCE_CONTENT
     rollout_plan = progression_plan()
     plan_ids = [
         (
@@ -5499,20 +5502,28 @@ def foundations(request):
         return redirect("authoring-foundations")
 
     if request.method == "POST":
-        item = STANDARD_CONTENT.get(request.POST.get("create", ""))
+        item = catalogue.get(request.POST.get("create", ""))
         if item is None:
             raise Http404("No such standard content")
         try:
             with transaction.atomic():
-                item.create()
+                result = item.create()
         except ValidationError as error:
             messages.error(request, " ".join(error.messages))
         else:
-            messages.success(request, f"Created {item.name}.")
+            if item is ALLIANCE_CONTENT:
+                messages.success(
+                    request,
+                    f"Staged {len(result.created)} alliance{'s' if len(result.created) != 1 else ''}. Existing terms are unchanged.",
+                )
+                for ally, reason in result.review.items():
+                    messages.warning(request, f"{ally} — {reason}")
+            else:
+                messages.success(request, f"Created {item.name}.")
         return redirect("authoring-foundations")
 
     entries = []
-    for item in STANDARD_CONTENT.values():
+    for item in catalogue.values():
         present, total = item.check()
         entries.append(
             {
