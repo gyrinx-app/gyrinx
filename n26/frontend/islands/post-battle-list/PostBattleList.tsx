@@ -379,7 +379,13 @@ export function PostBattleList(props: PostBattleListProps) {
                     ))}
                 </ul>
             </ReportSection>
-            <form data-busy="off" onSubmit={onSubmit} aria-busy={form.pending}>
+            <Stack
+                as="form"
+                spacing="page"
+                data-busy="off"
+                onSubmit={onSubmit}
+                aria-busy={form.pending}
+            >
                 <input
                     type="hidden"
                     name="csrfmiddlewaretoken"
@@ -440,22 +446,24 @@ export function PostBattleList(props: PostBattleListProps) {
                         />
                     </Field>
                 </FormSection>
-                <FormActions
-                    issueCount={
-                        (form.errors.date?.length ?? 0) +
-                        (form.errors.reference?.length ?? 0)
-                    }
-                >
-                    <Button
-                        type="submit"
-                        variant="success"
-                        busy={form.pending}
-                        disabled={form.pending || Boolean(starting)}
+                <div className="border-t border-box-border pt-6">
+                    <FormActions
+                        issueCount={
+                            (form.errors.date?.length ?? 0) +
+                            (form.errors.reference?.length ?? 0)
+                        }
                     >
-                        Start draft
-                    </Button>
-                </FormActions>
-            </form>
+                        <Button
+                            type="submit"
+                            variant="success"
+                            busy={form.pending}
+                            disabled={form.pending || Boolean(starting)}
+                        >
+                            Start draft
+                        </Button>
+                    </FormActions>
+                </div>
+            </Stack>
         </PageFrame>
     );
 }
