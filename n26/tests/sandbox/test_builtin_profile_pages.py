@@ -52,16 +52,20 @@ class TestTheGunMembersOwnPage:
     def test_it_lists_the_priced_lines_and_not_the_free_ones(
         self, client, author, gunner
     ):
+        from n26.tests.test_react_helpers import island_props
+
         page = client.get(
             reverse("authoring-built-in-profiles", args=[gun_member_of(gunner).pk])
         )
-        text = page.content.decode()
-        assert "Smoke" in text
-        assert "Choke" in text
+        props = island_props(page, "authoring-built-in-profiles")
+        labels = [row["label"] for row in props["rows"]]
+        assert "Smoke" in labels
+        assert "Choke" in labels
         # Free profiles are granted automatically with the weapon, so only priced
         # additions are offered.
-        assert "Frag" not in text
-        assert "Free profiles are not listed" in text
+        assert "Frag" not in labels
+        assert props["weaponLabel"] == "Launcher"
+        assert props["picker"] is None
 
     def test_choosing_a_line_writes_it_anchored_to_the_gun(
         self, client, author, gunner, launcher
@@ -152,10 +156,12 @@ class TestTheSetsOwnDoor:
         return rounds
 
     def test_without_a_weapon_it_asks_for_one(self, client, author, smoke_rounds):
+        from n26.tests.test_react_helpers import island_props
+
         page = client.get(reverse("authoring-set-profiles", args=[smoke_rounds.pk]))
-        text = page.content.decode()
-        assert "Whose lines?" in text
-        assert "Launcher" in text
+        props = island_props(page, "authoring-built-in-profiles")
+        assert props["picker"]
+        assert any(gun["label"] == "Launcher" for gun in props["picker"])
 
     def test_with_a_weapon_it_says_where_the_line_lands(
         self, client, author, smoke_rounds, launcher
@@ -164,9 +170,11 @@ class TestTheSetsOwnDoor:
             reverse("authoring-set-profiles", args=[smoke_rounds.pk]),
             {"weapon": str(launcher.pk)},
         )
-        text = page.content.decode()
-        assert "does not bring" in text
-        assert "already holds" in text
+        from n26.tests.test_react_helpers import island_props
+
+        props = island_props(page, "authoring-built-in-profiles")
+        assert "does not bring" in props["landingSaid"]
+        assert "already holds" in props["landingSaid"]
 
     def test_choosing_a_line_writes_it_unanchored(
         self, client, author, smoke_rounds, launcher

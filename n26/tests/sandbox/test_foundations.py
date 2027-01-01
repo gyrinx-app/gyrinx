@@ -3,7 +3,6 @@ content; share stat definitions; and produce content usable by authoring and ren
 """
 
 import pytest
-from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 
 from n26.library.models import ProfileType, Stat, StatlineType, Subtype
@@ -480,9 +479,13 @@ class TestThePage:
         )
         assert entry["status"] == "complete"
         assert entry["present"] == entry["total"] > 0
-        document = BeautifulSoup(after.content, "html.parser")
-        row = document.find("span", string="Model characteristics").find_parent("tr")
-        assert "complete" in row.get_text(" ", strip=True).split()
+        from n26.tests.test_react_helpers import island_props
+
+        props = island_props(after, "authoring-foundations")
+        row = next(
+            item for item in props["entries"] if item["name"] == "Model characteristics"
+        )
+        assert row["status"] == "complete"
         assert ProfileType.objects.filter(name="Fighter").exists()
 
     def test_creating_needs_a_real_seed(self, author, client, default_pack):
@@ -495,16 +498,29 @@ class TestThePage:
 
     def test_it_shows_the_types_it_created(self, author, client, default_pack):
         """Foundations lists the two seeded profile types."""
+        from n26.tests.test_react_helpers import island_props
+
         STANDARD_CONTENT["model-characteristics"].create()
-        body = client.get("/n26/authoring/foundations/").content.decode()
-        assert "Fighter" in body and "Vehicle" in body
+        props = island_props(
+            client.get("/n26/authoring/foundations/"), "authoring-foundations"
+        )
+        names = {row["name"] for row in props["profileTypes"]}
+        assert "Fighter" in names and "Vehicle" in names
         for profile_type in ProfileType.objects.in_default_pack():
-            assert f'href="/n26/authoring/profile-type/{profile_type.pk}/"' in body
+            assert any(
+                row["url"] == f"/n26/authoring/profile-type/{profile_type.pk}/"
+                for row in props["profileTypes"]
+            )
 
     def test_it_links_to_each_kinds_own_page(self, author, client, default_pack):
-        body = client.get("/n26/authoring/foundations/").content.decode()
+        from n26.tests.test_react_helpers import island_props
+
+        props = island_props(
+            client.get("/n26/authoring/foundations/"), "authoring-foundations"
+        )
+        urls = {kind["url"] for kind in props["kinds"]}
         for kind in ("stat", "statline-type"):
-            assert f'href="/n26/authoring/{kind}/"' in body
+            assert f"/n26/authoring/{kind}/" in urls
 
 
 class TestTheFoundationPages:
