@@ -12,6 +12,7 @@ import {
 } from "../../ui";
 
 type Choice = { value: string; label: string };
+type RoleField = "participantRole" | "targetRole";
 type Draft = {
     subject: "gang";
     name: string;
@@ -31,7 +32,7 @@ export type GangActionProps = {
     subject: "gang";
     draft: Partial<Draft>;
     version: string;
-    roles: Choice[];
+    roles: (Choice & { onlyFor?: RoleField })[];
     conditions: Choice[];
     timings: Choice[];
     targets: Choice[];
@@ -91,6 +92,8 @@ function monetary(change: string) {
 
 export function GangActionFields(props: GangActionProps) {
     const [draft, setDraft] = useState<Draft>({ ...initial, ...props.draft });
+    const rolesFor = (field: RoleField) =>
+        props.roles.filter((role) => !role.onlyFor || role.onlyFor === field);
     const cycle = draft.timing === "before_post_cycle_actions";
     const roll = props.rolls.find((row) => row.value === draft.dice);
     const update = (value: Partial<Draft>) =>
@@ -174,7 +177,7 @@ export function GangActionFields(props: GangActionProps) {
                                     value={draft.participantRole}
                                     options={[
                                         { value: "", label: "No requirement" },
-                                        ...props.roles,
+                                        ...rolesFor("participantRole"),
                                     ]}
                                     onChange={(participantRole) =>
                                         update({ participantRole })
@@ -208,7 +211,7 @@ export function GangActionFields(props: GangActionProps) {
                                 value={draft.targetRole}
                                 options={[
                                     { value: "", label: "Any role" },
-                                    ...props.roles,
+                                    ...rolesFor("targetRole"),
                                 ]}
                                 onChange={(targetRole) =>
                                     update({ targetRole })

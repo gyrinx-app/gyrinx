@@ -137,6 +137,112 @@ def test_grants_match_the_action_subject_and_fighters_keep_the_default(default_p
         Action.objects.filter(pk=action.pk).update(timing="post_cycle")
 
 
+def test_recomposing_a_fighter_grant_cannot_give_the_model_a_gang_action(default_pack):
+    fighter = a.create_action("Repair", "post_cycle")
+    modifier = a.modifier("Permit", a.targets_model(), a.ef_adds(fighter))
+    gang = create_from_draft(draft())
+    with pytest.raises(ValidationError, match="cannot apply"):
+        a.recompose_modifier(modifier, "New permit", a.targets_model(), a.ef_adds(gang))
+    modifier.refresh_from_db()
+    assert modifier.name == "Permit"
+    assert modifier.effect.action == fighter
+
+
+@pytest.mark.parametrize("part", ["outcome", "table", "result", "change"])
+def test_a_newer_linked_result_survives_a_stale_builder(
+    admin_client, default_pack, part
+):
+    action = create_from_draft(draft())
+    edit = reverse("authoring-detail", args=["action", action.pk]) + "?edit=builder"
+    builder = admin_client.get(edit).context["builder"]
+    outcome = action.outcomes.get().outcome
+    table = outcome.roll_for_result
+    result = table.results.get()
+    if part == "outcome":
+        a.revise(outcome, name="Updated outcome")
+    elif part == "table":
+        a.revise(table, dice="d6")
+    elif part == "result":
+        a.revise(result, name="Updated payment")
+    else:
+        a.revise(result.effects.changes.get().gang_change, amount=9)
+    response = admin_client.post(
+        edit,
+        {"act": "gang-action", "draft": draft(amount=4), "version": builder["version"]},
+    )
+    assert response.status_code == 200
+    assert "Another author" in response.context["error"]
+    outcome.refresh_from_db()
+    assert outcome.roll_for_result_id == table.pk
+    assert GangActionOptions.objects.count() == 1
+
+
+@pytest.mark.parametrize("withdrawn", ["pick", "slot", "picklist"])
+def test_the_builder_keeps_an_existing_role_but_refuses_new_uses(
+    admin_client, default_pack, withdrawn
+):
+    kind = a.create_slot_type("Role")
+    role = a.create_pickable("Escort", kind)
+    listed = a.create_picklist("Escort roles", kind, members=[role])
+    slot = a.create_slot("Duty", kind, listed, hidden=True, allow_dismissal=False)
+    action = create_from_draft(draft(participantRole=str(role.pk)))
+    a.revise({"pick": role, "slot": slot, "picklist": listed}[withdrawn], archived=True)
+    edit = reverse("authoring-detail", args=["action", action.pk]) + "?edit=builder"
+    builder = admin_client.get(edit).context["builder"]
+    assert {
+        "value": str(role.pk),
+        "label": "Escort",
+        "onlyFor": "participantRole",
+    } in builder["roles"]
+    saved = admin_client.post(
+        edit,
+        {
+            "act": "gang-action",
+            "draft": draft(participantRole=str(role.pk), amount=3),
+            "version": builder["version"],
+        },
+    )
+    assert saved.status_code == 302
+    action.refresh_from_db()
+    assert action.gang_options.participant_role_id == role.pk
+    with pytest.raises(ValidationError, match="recruitment role"):
+        create_from_draft(draft(name="New toll", participantRole=str(role.pk)))
+
+
+def test_replacing_the_options_releases_the_previous_role(admin_client, default_pack):
+    kind = a.create_slot_type("Role")
+    role = a.create_pickable("Escort", kind)
+    listed = a.create_picklist("Escort roles", kind, members=[role])
+    a.create_slot("Duty", kind, listed, hidden=True, allow_dismissal=False)
+    action = create_from_draft(draft(participantRole=str(role.pk)))
+    edit = reverse("authoring-detail", args=["action", action.pk]) + "?edit=builder"
+    version = admin_client.get(edit).context["builder"]["version"]
+    response = admin_client.post(
+        edit, {"act": "gang-action", "draft": draft(), "version": version}
+    )
+    assert response.status_code == 302
+    assert not GangActionOptions.objects.filter(participant_role=role).exists()
+    assert GangActionOptions.objects.count() == 1
+
+
+def test_a_concurrent_role_edit_cannot_use_the_replaced_options(
+    admin_client, default_pack
+):
+    kind = a.create_slot_type("Role")
+    role = a.create_pickable("Escort", kind)
+    listed = a.create_picklist("Escort roles", kind, members=[role])
+    a.create_slot("Duty", kind, listed, hidden=True, allow_dismissal=False)
+    action = create_from_draft(draft(participantRole=str(role.pk)))
+    edit = reverse("authoring-detail", args=["action", action.pk]) + "?edit=builder"
+    version = admin_client.get(edit).context["builder"]["version"]
+    competing = Action.objects.get(pk=action.pk)
+    create_from_draft(draft(), editing=action, version=version)
+    with pytest.raises(ValidationError, match="Another author"):
+        create_from_draft(
+            draft(participantRole=str(role.pk)), editing=competing, version=version
+        )
+
+
 def test_a_fighter_outcome_cannot_be_attached_to_a_gang_action(default_pack):
     options = a.gang_action_options("always", "gang")
     outcome = a.create_outcome("Note", a.record_action())

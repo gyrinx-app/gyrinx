@@ -16,7 +16,7 @@ from n26.core.reconcile import assert_reconciled
 from n26.core.status import Status
 from n26.library import authoring as a
 from n26.library.action_builder import create_from_draft
-from n26.library.gang_action_content import builder_draft, definition
+from n26.library.gang_action_content import builder_draft, builder_version, definition
 from n26.library.models import Action
 from n26.tests.fixtures import library_setup
 from n26.tests.sandbox.actions import assign, found_gang, hire, remove
@@ -132,6 +132,79 @@ def test_grant_queries_do_not_scale_with_the_number_of_actions(gang):
     assert measure() == before
 
 
+def test_shared_nested_grants_keep_each_gang_source_without_repeating_ordinary_effects(
+    gang,
+):
+    from n26.core.card import build_gang_card
+
+    levy = action()
+    permit = a.create_hidden("Permit")
+    office = a.create_rule("Harbour office")
+    badge = a.create_rule("Badge")
+    for source, target in ((permit, office), (office, levy), (office, badge)):
+        a.modifier(
+            f"Grant {target}",
+            a.targets_gang(),
+            a.ef_adds(target),
+            attach_to=source,
+        )
+    first = grant(gang, permit, "Dockmaster")
+    second = grant(gang, permit, "Assistant")
+    card = build_gang_card(gang, with_statlines=False)
+    issued = gang_actions.grants(gang, card=card)
+    assert [item.source_id for item in issued] == sorted(
+        [str(first.pk), str(second.pk)]
+    )
+    assert sum(item.thing == badge for item in card.acquired) == 1
+    remove(first)
+    assert [item.source_id for item in gang_actions.grants(gang)] == [str(second.pk)]
+    assert_reconciled(gang)
+
+
+def test_two_grants_of_one_slot_do_not_share_their_selected_roles(gang):
+    kind = a.create_slot_type("Office")
+    dock = a.create_pickable("Dockmaster", kind)
+    assistant = a.create_pickable("Assistant", kind)
+    offices = a.create_picklist("Offices", kind, members=[dock, assistant])
+    slot = a.create_slot("Duty", kind, offices, assigned_to="gang", hidden=True)
+    a.modifier("Issue levy", a.targets_gang(), a.ef_adds(action()), attach_to=dock)
+
+    def appoint(pick):
+        carrier = a.create_rule(f"Appoint {pick}")
+        a.modifier(
+            f"Grant {pick}",
+            a.targets_gang(),
+            a.ef_adds(slot, with_pick=pick),
+            attach_to=carrier,
+        )
+        return assign(carrier, gang=gang)
+
+    master = appoint(dock)
+    appoint(assistant)
+    assert [item.source_id for item in gang_actions.grants(gang)] == [str(master.pk)]
+
+
+def test_a_shared_gang_action_only_applies_its_fighter_modifier_once(
+    gang, make_profile
+):
+    from n26.core.card import build_card, build_modifier_index, carriers
+    from n26.core.effects import compute
+
+    fighter = hire(gang, make_profile("Sentry"), "Red")
+    levy = action()
+    bonus = a.modifier(
+        "Permit holder",
+        a.targets_every_model(),
+        a.ef_adds(a.create_rule("Licensed")),
+        attach_to=levy,
+    )
+    grant(gang, levy, "Dock permit")
+    grant(gang, levy, "City permit")
+    card = build_card(fighter, with_statlines=False)
+    computed = compute(card, build_modifier_index(carriers(card)))
+    assert sum(step.modifier == bonus for step in computed.plan) == 1
+
+
 def test_a_role_and_win_must_both_be_confirmed_and_only_the_remaining_earnings_are_paid(
     role,
 ):
@@ -161,14 +234,13 @@ def test_a_result_uses_the_accepted_terms_after_an_author_changes_the_rate(
     terms = json.loads(json.dumps(definition(levy)))
     draft = builder_draft(levy)
     draft["amount"] = 2
-    current = create_from_draft(
-        json.dumps(draft), editing=levy, version=str(levy.modified)
-    )
+    version = builder_version(levy)
+    current = create_from_draft(json.dumps(draft), editing=levy, version=version)
     assert current.pk == levy.pk
     assert gang_actions.resolve(terms, faces=[3], gross=8).credits == -8
     assert gang_actions.resolve(definition(current), faces=[3], gross=8).credits == -6
     with pytest.raises(ValidationError, match="Another author"):
-        create_from_draft(json.dumps(draft), editing=levy, version=str(levy.modified))
+        create_from_draft(json.dumps(draft), editing=levy, version=version)
 
 
 def test_an_optional_recovery_check_and_a_second_role_specific_reward(role):

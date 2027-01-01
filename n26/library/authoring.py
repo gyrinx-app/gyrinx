@@ -1246,6 +1246,7 @@ def gang_change(kind, amount=0, **kwargs):
 @transaction.atomic
 def replace_gang_action(action, *, version, name, timing, options, operation):
     """Keep grants pointing at this action. Accepted reports use their own snapshot."""
+    from n26.library.gang_action_content import builder_version
     from n26.library.models import Action, ActionOutcome, ApplyChanges, RollForResult
 
     current = (
@@ -1259,7 +1260,7 @@ def replace_gang_action(action, *, version, name, timing, options, operation):
         or current.pack.archived
     ):
         raise ValidationError("Choose an available gang action.")
-    if str(current.modified) != version:
+    if builder_version(current, lock=True) != version:
         raise ValidationError(
             "Another author changed this action. Reload before editing it."
         )
@@ -1275,7 +1276,11 @@ def replace_gang_action(action, *, version, name, timing, options, operation):
         apply_changes=operation if isinstance(operation, ApplyChanges) else None,
         roll_for_result=operation if isinstance(operation, RollForResult) else None,
     )
-    return revise(current, name=name, timing=timing, gang_options=options)
+    previous = current.gang_options
+    revise(current, name=name, timing=timing, gang_options=options)
+    if previous and previous.pk != options.pk:
+        previous.delete()
+    return current
 
 
 @guarded_write
@@ -3723,6 +3728,8 @@ def recompose_modifier(row, name, scope, effect):
             f"{row.name} is {', '.join(sorted(was))} and cannot be recomposed "
             f"as {', '.join(sorted(parts))} — delete it and compose the other."
         )
+    if getattr(effect, "action_id", None) is not None:
+        type(row)(name=name, pack_id=row.pack_id, **parts).clean()
     revise(row, name=name, **parts)
     # The conditions go with the scope, which the database does.
     old_scope.delete()
