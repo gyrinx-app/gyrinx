@@ -1,4 +1,5 @@
 import json
+from copy import deepcopy
 from functools import wraps
 from pathlib import Path
 
@@ -20,6 +21,39 @@ from n26.library.models import (
 )
 from n26.library.standard_content import MODEL_CHARACTERISTICS, MODEL_STATLINE
 from n26.write_pause import write_guard
+
+
+@pytest.fixture(params=[True, False], ids=["response-lost", "never-sent"])
+def interrupted_save(client, request):
+    """Return the lost response body (or None for no delivery) and a retry."""
+    retried = False
+
+    def interrupt(url, body):
+        submitted = deepcopy(body)
+
+        def submit():
+            return client.post(url, submitted, HTTP_ACCEPT="application/json")
+
+        original = None
+        if request.param:
+            response = submit()
+            assert response.status_code == 200
+            original = response.json()
+
+        def retry():
+            nonlocal retried
+            retried = True
+            response = submit()
+            assert response.status_code == (200 if original is not None else 409)
+            result = response.json()
+            if original is None:
+                assert result["terminal"]
+            return result
+
+        return original, retry
+
+    yield interrupt
+    assert retried, "Retry the interrupted command after its target becomes unavailable"
 
 
 @pytest.fixture

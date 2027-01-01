@@ -295,8 +295,8 @@ def test_terminal_refusal_stays_consumed_when_the_model_returns(client, hunt):
 
 
 @pytest.mark.parametrize("step", ["start", "choose"])
-def test_an_interrupted_action_cannot_run_after_a_departure_is_corrected(
-    client, hunt, step
+def test_an_interrupted_action_keeps_its_outcome_after_departure_and_restoration(
+    client, hunt, step, interrupted_save
 ):
     from gyrinx.site.models import Availability, FeatureFlag
     from n26.core.operations import operation
@@ -318,27 +318,33 @@ def test_an_interrupted_action_cannot_run_after_a_departure_is_corrected(
         )
         body["selection"] = props["facts"]["items"][0]["key"]
 
+    original, retry = interrupted_save(props["commandHref"], body)
     with operation(hunt.gang, actor=hunt.owner) as op:
         op.set_status(hunt.fighter, Status.LEFT)
     before = counts()
-    retry = client.post(props["commandHref"], body)
-    assert retry.status_code == 409
-    assert retry.json()["terminal"] and retry.json()["code"] == "unavailable"
-    assert retry.json()["reviewUrl"] == reverse("n26-gang", args=[hunt.gang.pk])
+    result = retry()
+    if original is None:
+        assert result["code"] == "unavailable"
+    else:
+        assert result["replayed"] and result["facts"] == original["facts"]
+    assert result["reviewUrl"] == reverse("n26-gang", args=[hunt.gang.pk])
     recovery = client.get(props["recoveryHref"])
     assert recovery.context["action_props"]["facts"]["recovery_only"] is True
     if step == "choose":
         replay = client.post(started["commandHref"], submitted).json()
         assert replay["replayed"] and replay["facts"] == saved["facts"]
-        assert replay["reviewUrl"] == retry.json()["reviewUrl"]
+        assert replay["reviewUrl"] == result["reviewUrl"]
     assert counts()[:-1] == before[:-1]
-    assert counts()[-1] == before[-1] + 1
+    assert counts()[-1] == before[-1] + (1 if original is None else 0)
 
     with operation(hunt.gang, actor=hunt.owner) as op:
         op.set_status(hunt.fighter, Status.ACTIVE, restore_departure=True)
     before = counts()
-    delayed = client.post(props["commandHref"], body)
-    assert delayed.status_code == 409 and delayed.json() == retry.json()
+    delayed = retry()
+    if original is None:
+        assert delayed == result
+    else:
+        assert delayed["replayed"] and delayed["facts"] == original["facts"]
     assert counts() == before
     assert_reconciled(hunt.gang)
 
