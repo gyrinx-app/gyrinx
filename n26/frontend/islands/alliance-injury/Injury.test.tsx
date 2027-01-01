@@ -59,13 +59,16 @@ beforeEach(() => {
                   destination: props.href,
               }),
     );
-    vi.stubGlobal("fetch", async (address: string, options: RequestInit) => {
-        expect(address).toBe(props.href);
-        expect(options.method).toBe("POST");
-        const data = new URLSearchParams(String(options.body));
-        requests.push(data);
-        return post(data);
-    });
+    vi.stubGlobal(
+        "fetch",
+        vi.fn(async (address: string, options: RequestInit) => {
+            expect([props.href, props.href + "?recover=1"]).toContain(address);
+            expect(options.method).toBe("POST");
+            const data = new URLSearchParams(String(options.body));
+            requests.push(data);
+            return post(data);
+        }),
+    );
 });
 afterEach(() => {
     cleanup();
@@ -181,6 +184,9 @@ test("a retry sends the original roll and request key after the page changes", a
         />,
     );
     await click("Retry save");
+    expect(vi.mocked(fetch).mock.calls.at(-1)?.[0]).toBe(
+        props.href + "?recover=1",
+    );
     expect(requests[0].toString()).toBe(requests[1].toString());
     expect(navigate).toHaveBeenCalledWith(props.href);
 });

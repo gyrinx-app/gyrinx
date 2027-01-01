@@ -1,11 +1,11 @@
 """Campaign agreement commands. The paid slot pick is the live source."""
 
 from dataclasses import asdict, dataclass
+from hashlib import sha256
 from json import dumps
 
 from django.core.exceptions import ValidationError
 from django.core.signing import Signer
-from django.db import transaction
 from django.db.models import Q
 from django.urls import reverse
 
@@ -33,6 +33,7 @@ from n26.core.models import (
     GroupIntake,
     LedgerEvent,
     Miniature,
+    ModelChoiceReceipt,
 )
 from n26.core.models.alliance import (
     AllianceAgreement,
@@ -47,6 +48,14 @@ from n26.library.models import AllianceOffer, AllianceTerms, FighterGroupLine
 
 class StaleAlliance(Refusal):
     """The agreement or its terms changed since review."""
+
+
+class RejectedAlliance(StaleAlliance):
+    """This exact save was refused and cannot arrive again later."""
+
+    def __init__(self, key, message):
+        self.request_key = key
+        super().__init__(message)
 
 
 def _signature(*values):
@@ -777,15 +786,73 @@ def expire(campaign, actor, *, final_cycle_id=None):
             end(op, agreement, AllianceAgreement.End.EXPIRED)
 
 
-def _replay(gang, actor, key, payload):
-    receipt = AllianceCommand.objects.filter(gang=gang, request_key=key).first()
-    if receipt and (receipt.actor_id != actor.pk or receipt.payload != payload):
-        raise Refusal("This request was already used for a different decision.")
-    return receipt
+def decide(gang, actor, key, payload, write, *, recover, permission=False):
+    """Check receipts under the gang lock before starting a ledger operation.
+
+    Settling an empty operation changes the gang and stash revisions. A replay
+    must leave other open reviews valid. On recovery, keep a refused key under
+    the same lock so a delayed payment cannot succeed if the balance returns.
+    """
+    from n26.core.alliance_permission import may_grant
+
+    with operation(None, actor=actor):
+        membership = _membership(gang)
+        if membership:
+            Campaign.objects.select_for_update(no_key=True).get(
+                pk=membership.campaign_id
+            )
+        gang.refresh_from_db(from_queryset=type(gang).objects.select_for_update())
+        current = _membership(gang)
+        if permission:
+            if gang.archived or current != membership or not may_grant(current, actor):
+                raise Refusal(
+                    "Only the current campaign arbitrator can allow a new alliance."
+                )
+            payload["campaign"] = str(current.campaign_id)
+        elif gang.archived or not actor.is_authenticated or gang.owner_id != actor.pk:
+            raise Refusal("Only the owner can manage this alliance.")
+
+        # Python considers True and 1 equal, but a fighter ordinal must be an integer.
+        encoded = dumps(payload, sort_keys=True)
+        receipt = AllianceCommand.objects.filter(gang=gang, request_key=key).first()
+        if receipt:
+            if (
+                receipt.actor_id != actor.pk
+                or dumps(receipt.payload, sort_keys=True) != encoded
+            ):
+                raise Refusal("This request was already used for a different decision.")
+            return receipt
+        refusal = ModelChoiceReceipt.objects.filter(gang=gang, request_key=key).first()
+        identity = {
+            "action": "alliance",
+            "digest": sha256(encoded.encode()).hexdigest(),
+        }
+        if refusal:
+            if refusal.actor_id != actor.pk or refusal.payload != identity:
+                raise Refusal("This request was already used for a different decision.")
+            raise RejectedAlliance(key, refusal.result["message"])
+        if current != membership:
+            raise StaleAlliance("This gang’s campaign has changed.")
+        try:
+            with operation(gang, actor=actor) as op:
+                return write(op, current)
+        except Refusal as exc:
+            if not recover:
+                raise
+            # A failed formation has no agreement to attach an AllianceCommand to.
+            refusal = ModelChoiceReceipt.objects.create(
+                gang=gang,
+                request_key=key,
+                actor=actor,
+                payload=identity,
+                result={"outcome": "unavailable", "message": exc.public_message},
+            )
+    raise RejectedAlliance(key, refusal.result["message"])
 
 
-@transaction.atomic
-def submit(gang, actor, *, request_key, intent, ally, choices, members, revision):
+def submit(
+    gang, actor, *, request_key, intent, ally, choices, members, revision, recover=False
+):
     payload = {
         "intent": intent,
         "ally": ally,
@@ -793,24 +860,9 @@ def submit(gang, actor, *, request_key, intent, ally, choices, members, revision
         "members": members,
         "revision": revision,
     }
-    if (
-        not actor.is_authenticated
-        or not type(gang)
-        .objects.filter(pk=gang.pk, owner=actor, archived=False)
-        .exists()
-    ):
-        raise Refusal("Only the owner can manage this alliance.")
-    membership = _membership(gang)
-    if membership:
-        Campaign.objects.select_for_update(no_key=True).get(pk=membership.campaign_id)
-    with operation(gang, actor=actor) as op:
-        gang.refresh_from_db()
-        if gang.archived or gang.owner_id != actor.pk:
-            raise Refusal("Only the owner can manage this alliance.")
-        if previous := _replay(gang, actor, request_key, payload):
-            return previous
-        current = _membership(gang)
-        if current is None or current != membership:
+
+    def write(op, current):
+        if current is None:
             raise Refusal("This gang’s campaign has changed.")
         active = _active(gang)
         if intent == "break":
@@ -853,6 +905,8 @@ def submit(gang, actor, *, request_key, intent, ally, choices, members, revision
             payload=payload,
             batch=op.batch,
         )
+
+    return decide(gang, actor, request_key, payload, write, recover=recover)
 
 
 def release_appointment(op, holding):

@@ -2,13 +2,11 @@
 
 import secrets
 
-from django.db import transaction
-
 from n26.core import alliances
-from n26.core.models import Campaign, Miniature
+from n26.core.models import Miniature
 from n26.core.models.alliance import AllianceAgreement, AllianceCommand
 from n26.core.models.ledger import Reason
-from n26.core.operations import Refusal, operation
+from n26.core.operations import Refusal
 from n26.core.status import INACTIVE, Status
 
 
@@ -159,22 +157,14 @@ def preview(gang, actor):
     return _review(gang, actor)[0]
 
 
-@transaction.atomic
-def settle(gang, actor, *, request_key, revision, decision):
+def settle(gang, actor, *, request_key, revision, decision, recover=False):
     if decision not in ("pay", "release"):
         raise Refusal("Choose whether to pay or give up the fighter.")
     payload = {"intent": "settlement", "decision": decision, "revision": revision}
-    membership = alliances._membership(gang)
-    if membership:
-        Campaign.objects.select_for_update(no_key=True).get(pk=membership.campaign_id)
-    with operation(gang, actor=actor) as op:
-        gang.refresh_from_db()
-        if not actor.is_authenticated or actor.pk != gang.owner_id or gang.archived:
-            raise Refusal("Only the gang owner can settle this alliance.")
-        if existing := alliances._replay(gang, actor, request_key, payload):
-            return existing
+
+    def write(op, _membership):
         facts, agreement, recipient = _review(gang, actor)
-        if revision != facts["revision"] or alliances._membership(gang) != membership:
+        if revision != facts["revision"]:
             raise alliances.StaleAlliance(
                 "Review the fighter’s current value before deciding."
             )
@@ -196,3 +186,5 @@ def settle(gang, actor, *, request_key, revision, decision):
                 None, facts["value"], about=recipient, note="Keep the awakened fighter"
             )
         return receipt
+
+    return alliances.decide(gang, actor, request_key, payload, write, recover=recover)

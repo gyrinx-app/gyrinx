@@ -1201,6 +1201,25 @@ test("a persisted arrival instance reloads updated nested drafts without saving 
     expect(sessionStorage.getItem(original.recoveryKey)).toBeNull();
 });
 
+test("a standalone choice with an expired session has one way to resume", async () => {
+    const page = arrivalFixture(["A", "B"]);
+    vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(new Response("", { status: 403 })),
+    );
+    const navigate = vi.fn();
+    render(<ChoiceWorkflow {...page} onNavigate={navigate} />);
+    for (const name of ["A for Vex", "B for Vex"])
+        await userEvent.click(
+            within(screen.getByRole("group", { name })).getByRole("radio"),
+        );
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    const signIn = await screen.findByRole("button", { name: "Sign in again" });
+    expect(screen.queryByRole("link", { name: "Sign in again" })).toBeNull();
+    await userEvent.click(signIn);
+    expect(navigate).toHaveBeenCalledWith(page.signInHref);
+});
+
 test("persisted arrival refresh preserves the exact unknown command and requests one reload", async () => {
     const original = arrivalFixture(["A", "B"]);
     const fetch = vi.fn().mockRejectedValue(new Error("lost"));

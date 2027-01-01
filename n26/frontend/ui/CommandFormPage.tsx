@@ -32,6 +32,7 @@ type Props = Pick<
         | "errors"
         | "notice"
         | "pending"
+        | "reloadSession"
         | "frozen"
         | "summary"
         | "clearFieldError"
@@ -65,6 +66,7 @@ export function CommandActions({
     onDismiss?: () => void;
     onCancel?: () => void;
 }) {
+    const recover = workflow.reloadSession ?? onRecover;
     const issueCount = inlineFields.reduce(
         (total, field) => total + (workflow.errors[field]?.length ?? 0),
         0,
@@ -104,17 +106,17 @@ export function CommandActions({
                         {cancelLabel}
                     </ButtonLink>
                 ) : null}
-                {onRecover && (
+                {recover && (
                     <Button
                         type="button"
-                        variant="ghost"
+                        variant={workflow.reloadSession ? "primary" : "ghost"}
                         disabled={workflow.pending}
-                        onClick={onRecover}
+                        onClick={recover}
                     >
                         Reload form
                     </Button>
                 )}
-                {submitLabel && (
+                {submitLabel && !workflow.reloadSession && (
                     <Button
                         type={onReview ? "button" : "submit"}
                         onClick={onReview}

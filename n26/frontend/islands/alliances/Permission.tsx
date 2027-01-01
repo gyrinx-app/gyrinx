@@ -1,4 +1,4 @@
-import { decisionResult } from "../../alliances/responses";
+import { decisionResult, decisionRequest } from "../../alliances/responses";
 import {
     Breadcrumbs,
     ButtonLink,
@@ -31,7 +31,7 @@ export function Permission(props: PermissionProps) {
     const form = useWorkflowForm({
         values: { request_key: props.requestKey, revision: props.revision },
         errors: {},
-        commandHref: props.href,
+        ...decisionRequest(props.href),
         csrfToken: props.csrfToken,
         recoveryKey: props.recoveryKey,
         onNavigate: props.onNavigate,

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { DiceFields } from "../../action-workflow/DiceEntry";
-import { decisionResult } from "../../alliances/responses";
+import { decisionResult, decisionRequest } from "../../alliances/responses";
 import { fieldErrors, postForm } from "../../http/command";
 import {
     Alert,
@@ -172,7 +172,7 @@ export function Injury(props: InjuryProps) {
         },
         errors: {},
         csrfToken: props.csrfToken,
-        commandHref: href,
+        ...decisionRequest(href),
         recoveryKey: props.recoveryKey,
         onNavigate: navigate,
         interpret(status, data): WorkflowResult | null {

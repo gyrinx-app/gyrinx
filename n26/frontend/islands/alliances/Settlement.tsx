@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { decisionResult } from "../../alliances/responses";
+import { decisionResult, decisionRequest } from "../../alliances/responses";
 import {
     Alert,
     Breadcrumbs,
@@ -42,7 +42,7 @@ export function Settlement(props: SettlementProps) {
             decision: "",
         },
         errors: {},
-        commandHref: props.href,
+        ...decisionRequest(props.href),
         csrfToken: props.csrfToken,
         recoveryKey: props.recoveryKey,
         onNavigate: props.onNavigate,

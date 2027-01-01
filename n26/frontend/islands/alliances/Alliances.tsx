@@ -372,7 +372,14 @@ function Flow({
             onSubmit={save}
             aria-busy={form.pending || loading}
             footer={
-                leaving ? (
+                form.reloadSession ? (
+                    <CommandActions
+                        workflow={form}
+                        onCancel={cancel}
+                        cancelUrl=""
+                        submitLabel=""
+                    />
+                ) : leaving ? (
                     <FormActions>
                         <Button
                             variant="ghost"
@@ -408,7 +415,7 @@ function Flow({
                 )
             }
         >
-            {(form.notice || errors.length > 0) && (
+            {!form.reloadSession && (form.notice || errors.length > 0) && (
                 <FieldErrorSummary
                     ref={form.summary}
                     aria-label="Save errors"

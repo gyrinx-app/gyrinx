@@ -83,8 +83,11 @@ class _Injury(_Roll):
 
 def _refused(exc):
     field = exc.field if isinstance(exc, FieldRefusal) else "__all__"
+    response = {"errors": {field: [exc.public_message]}}
+    if isinstance(exc, alliances.RejectedAlliance):
+        response.update(terminal=True, requestKey=str(exc.request_key))
     return JsonResponse(
-        {"errors": {field: [exc.public_message]}},
+        response,
         status=409 if isinstance(exc, alliances.StaleAlliance) else 422,
     )
 
@@ -95,6 +98,10 @@ def _unauthorised():
 
 def _alliance_tab(gang):
     return reverse("n26-gang", args=[gang.pk]) + "#alliance"
+
+
+def _save_data(request, form):
+    return {**form.cleaned_data, "recover": request.GET.get("recover") == "1"}
 
 
 @never_cache
@@ -157,7 +164,7 @@ def command(request, pk):
     if not form.is_valid():
         return JsonResponse({"errors": dict(form.errors)}, status=422)
     try:
-        receipt = alliances.submit(gang, request.user, **form.cleaned_data)
+        receipt = alliances.submit(gang, request.user, **_save_data(request, form))
     except Refusal as exc:
         return _refused(exc)
     intent = form.cleaned_data["intent"]
@@ -195,7 +202,9 @@ def permission(request, pk):
         if not form.is_valid():
             return JsonResponse({"errors": dict(form.errors)}, status=422)
         try:
-            receipt = alliance_permission.grant(gang, request.user, **form.cleaned_data)
+            receipt = alliance_permission.grant(
+                gang, request.user, **_save_data(request, form)
+            )
         except Refusal as exc:
             return _refused(exc)
         _feedback(
@@ -238,7 +247,7 @@ def settle(request, pk):
             return JsonResponse({"errors": dict(form.errors)}, status=422)
         try:
             receipt = alliance_settlement.settle(
-                gang, request.user, **form.cleaned_data
+                gang, request.user, **_save_data(request, form)
             )
         except Refusal as exc:
             return _refused(exc)
@@ -306,7 +315,7 @@ def injury(request, pk, member_id):
                     )
                 return JsonResponse({"outcome": "rolled", "face": Dice.roll(Dice.D6)})
             receipt = alliance_injury.apply(
-                gang, request.user, member_id, **form.cleaned_data
+                gang, request.user, member_id, **_save_data(request, form)
             )
         except Refusal as exc:
             return _refused(exc)

@@ -50,9 +50,10 @@ export function useWorkflowForm<
     errors: FormErrors;
     initialConflict?: boolean;
     commandHref: string;
+    retryHref?: string;
     csrfToken: string;
-    /** Read a fresh token only after checking the owner and target again. */
-    refreshSession?: () => Promise<string>;
+    /** Recheck the owner and target on reload or before returning a fresh token. */
+    refreshSession?: "reload" | (() => Promise<string>);
     recoveryKey: string;
     uncertainNotice?: string;
     optionalRecoveryFields?: ReadonlyArray<keyof V>;
@@ -159,8 +160,12 @@ export function useWorkflowForm<
     }, [uncertain, pending]);
 
     const submittedLabels = useRef(recovery?.labels);
+    const reloadSession =
+        needsSession && options.refreshSession === "reload"
+            ? () => recoverAt(location.pathname + location.search)
+            : undefined;
     async function submit(body: URLSearchParams, labels?: URLSearchParams) {
-        if (inFlight.current || conflicted) return;
+        if (inFlight.current || conflicted || reloadSession) return;
         inFlight.current = true;
         options.onPending?.(true);
         unknownOutcome.current = true;
@@ -188,7 +193,7 @@ export function useWorkflowForm<
             }
             const body = new URLSearchParams(submitted.current!);
             let token = options.csrfToken;
-            if (needsSession && options.refreshSession) {
+            if (needsSession && typeof options.refreshSession === "function") {
                 try {
                     token = await options.refreshSession();
                     if (!mounted.current) return;
@@ -202,7 +207,9 @@ export function useWorkflowForm<
             }
             body.set("csrfmiddlewaretoken", token);
             const { status, data } = await postForm(
-                options.commandHref,
+                uncertain && options.retryHref
+                    ? options.retryHref
+                    : options.commandHref,
                 body,
                 token,
             );
@@ -313,22 +320,24 @@ export function useWorkflowForm<
                 destination,
             );
     }
-    function recoverAt(url: string, element: HTMLFormElement) {
+    function recoverAt(url: string, element?: HTMLFormElement) {
         if (inFlight.current) return;
         const retained =
             unknownOutcome.current && submitted.current
                 ? new URLSearchParams(submitted.current)
-                : new URLSearchParams(
-                      Array.from(new FormData(element), ([name, value]) => [
-                          name,
-                          String(value),
-                      ]),
-                  );
-        retained.delete("csrfmiddlewaretoken");
-        retained.delete(REJECTED_DRAFT);
+                : element
+                  ? new URLSearchParams(
+                        Array.from(new FormData(element), ([name, value]) => [
+                            name,
+                            String(value),
+                        ]),
+                    )
+                  : null;
+        retained?.delete("csrfmiddlewaretoken");
+        retained?.delete(REJECTED_DRAFT);
         if (unknownOutcome.current && submittedLabels.current?.size)
-            retained.set(RECOVERY_LABELS, submittedLabels.current.toString());
-        if (!unknownOutcome.current) {
+            retained?.set(RECOVERY_LABELS, submittedLabels.current.toString());
+        if (retained && !unknownOutcome.current) {
             retained.set(REJECTED_DRAFT, "1");
             if (options.rejectedDraftScope)
                 retained.set(REJECTED_SCOPE, options.rejectedDraftScope);
@@ -339,7 +348,11 @@ export function useWorkflowForm<
                 window.location.origin
             )
                 throw new Error();
-            sessionStorage.setItem(options.recoveryKey, retained.toString());
+            if (retained)
+                sessionStorage.setItem(
+                    options.recoveryKey,
+                    retained.toString(),
+                );
         } catch {
             setNotice(
                 "Your browser could not keep this draft for recovery. Allow this site to store data, then try again.",
@@ -375,6 +388,7 @@ export function useWorkflowForm<
         pending,
         uncertain,
         needsSession,
+        reloadSession,
         notice,
         save,
         submit,
