@@ -2133,6 +2133,7 @@ def test_post_cycle_handoff(
     )
     post_cycle = gang_html.select_one("#n26-campaign-state #post-cycle")
     assert post_cycle is not None
+    assert gang_html.select_one('a[href="#post-cycle"]') is None
     assert [label.get_text(strip=True) for label in post_cycle.select("dt")] == [
         "Cycle income",
         "Fighter actions",

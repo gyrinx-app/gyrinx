@@ -36,10 +36,6 @@ const ally = {
 const props: AllianceProps = {
     gangName: "Watch",
     gangHref: "/gang/",
-    figures: {
-        items: [],
-        roster: { count: 0, rating: 0, models: [], groups: [] },
-    },
     credits: 500,
     rating: 900,
     href: "/gang/alliances/",
@@ -107,7 +103,16 @@ function quote(
             xpTarget: "–",
             statGroups: [],
             typeSpan: 1,
-            details: [],
+            details: [
+                {
+                    label: "Lasting Injuries",
+                    parts: [{ kind: "choice", chosen: null, prompt: "Add" }],
+                },
+                {
+                    label: "Skills",
+                    parts: [{ kind: "choice", chosen: "Fearsome", prompt: "" }],
+                },
+            ],
             weaponColumns: [],
             weapons: options.map((name) => ({
                 name: "Watch " + name,
@@ -158,6 +163,79 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
+test("keeps one progress rail and puts navigation after the choices on each step", async () => {
+    render(<Alliances {...props} />);
+    const progress = () =>
+        screen.getByRole("navigation", { name: "Alliance progress" });
+    const stage = () =>
+        progress().querySelector('[aria-current="step"]')?.textContent;
+    const inFooter = (label: string) => {
+        const controls = button(label)
+            .closest("form")!
+            .querySelector("fieldset");
+        expect(
+            controls!.compareDocumentPosition(button(label)) &
+                Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        expect(controls!.contains(button(label))).toBe(false);
+    };
+    expect(stage()).toBe("Choose alliance");
+    expect(screen.queryByRole("link", { name: "Gang sheet" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    inFooter("Review alliance");
+    const rail = progress();
+    const summary = (await screen.findByText("Fighter profiles")).closest(
+        "summary",
+    )!;
+    await userEvent.click(summary);
+    expect(summary.closest("details")?.open).toBe(true);
+    expect(await screen.findAllByText("Watch rifle")).toHaveLength(2);
+    expect(screen.queryByText("Lasting Injuries")).toBeNull();
+    expect(screen.getAllByText("Fearsome")).toHaveLength(2);
+    await review();
+    expect(progress()).toBe(rail);
+    expect(stage()).toBe("Alliance terms");
+    expect(screen.queryByText("All allies")).toBeNull();
+    for (const label of [
+        "Back",
+        "Cancel",
+        "Choose fighters now",
+        "Pay 250¢ and form alliance",
+    ])
+        inFooter(label);
+    await click("Choose fighters now");
+    expect(stage()).toBe("Guard 1");
+    expect(screen.queryByText("Add")).toBeNull();
+    expect(
+        screen
+            .getByRole("radio", { name: "Rifle" })
+            .compareDocumentPosition(screen.getByText("Watch rifle")) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    for (const label of ["Back", "Cancel", "Next fighter"]) inFooter(label);
+    await click("Next fighter");
+    await click("Review fighters");
+    expect(stage()).toBe("Review fighters");
+    inFooter("Pay 250¢ and add fighters");
+    await userEvent.click(
+        screen.getByRole("link", { name: /Choose alliance/ }),
+    );
+    expect(stage()).toBe("Choose alliance");
+    expect(bodies).toHaveLength(0);
+});
+
+test("review offers edits only for fighters with equipment choices", async () => {
+    const fighters = [{ ...guards[0], groups: [] }, guards[1]];
+    render(<Alliances {...props} allies={[{ ...ally, fighters }]} />);
+    await review();
+    await click("Choose fighters now");
+    await click("Next fighter");
+    await click("Review fighters");
+    expect(screen.queryByRole("button", { name: "Edit Guard 1" })).toBeNull();
+    await click("Edit Guard 2");
+    expect(location.search).toContain("step=fighter-2");
+});
+
 test("search hides unrelated terms and keeps the filter when selecting another offer", async () => {
     const allies = ["Harbour", "Wharf", "Docks", "Depot"].map((name) => ({
         ...ally,
@@ -169,7 +247,10 @@ test("search hides unrelated terms and keeps the filter when selecting another o
     await userEvent.type(search(), "doc");
     expect(screen.queryByText("Review alliance")).toBeNull();
     expect(screen.queryByText("Add two guards.")).toBeNull();
-    await userEvent.click(screen.getByRole("radio", { name: /Docks/ }));
+    expect(screen.queryByRole("link", { name: "Alliance terms" })).toBeNull();
+    const docks = screen.getByRole("radio", { name: /Docks/ });
+    await userEvent.click(docks);
+    expect(document.activeElement).toBe(docks);
     expect(search().value).toBe("doc");
     expect(screen.getByText("Review alliance")).toBeTruthy();
     expect(screen.getByText("Add two guards.")).toBeTruthy();
@@ -213,7 +294,7 @@ test("shows each preview, retains independent kit through Back and reload, and p
     expect(
         screen.getByRole("navigation", { name: "Alliance progress" }),
     ).toBeTruthy();
-    expect(screen.getByRole("combobox", { name: "Go to step" })).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Go to step" })).toBeNull();
     expect(await screen.findByText("Watch rifle")).toBeTruthy();
     await userEvent.click(screen.getByRole("radio", { name: "Pistol" }));
     expect(await screen.findByText("Watch pistol")).toBeTruthy();
@@ -246,8 +327,72 @@ test("shows each preview, retains independent kit through Back and reload, and p
     ]);
 });
 
+test("search matches apostrophes in ally and fighter names", async () => {
+    const allies = ["Harbour", "House Ko’iron", "Docks", "Depot"].map(
+        (name, i) => ({
+            ...ally,
+            name,
+            key: String(i),
+            fighters: [{ ...guards[0], name: "King's guard" }],
+        }),
+    );
+    render(<Alliances {...props} allies={allies} />);
+    const search = screen.getByRole("searchbox");
+    for (const filter of ["ko'iron", "koiron", "kings guard"]) {
+        await userEvent.clear(search);
+        await userEvent.type(search, filter);
+        expect(screen.getByRole("radio", { name: /Ko’iron/ })).toBeTruthy();
+    }
+});
+
+test("leaving a rejected offer clears its errors and Cancel discards all the drafts", async () => {
+    const allies = [ally, { ...ally, key: "docks", name: "Docks" }];
+    post.mockResolvedValueOnce(
+        json({ errors: { __all__: ["Choose again."] } }, 422),
+    );
+    render(<Alliances {...props} allies={allies} onNavigate={navigate} />);
+    await review();
+    await click("Pay 250¢ and form alliance");
+    await screen.findByText("Choose again.");
+    await userEvent.click(
+        screen.getByRole("link", { name: /Choose alliance/ }),
+    );
+    await userEvent.click(screen.getByRole("radio", { name: /Docks/ }));
+    expect(screen.queryByText("Choose again.")).toBeNull();
+    expect(sessionStorage.length).toBe(1);
+    await click("Cancel");
+    expect(sessionStorage.length).toBe(0);
+});
+
+test("a bookmarked fighter step explains an unaffordable tithe", async () => {
+    history.replaceState(null, "", props.href + "?ally=harbour&step=fighter-1");
+    render(<Alliances {...props} credits={80} />);
+    await screen.findByText("Watch rifle");
+    expect(
+        screen.getByText("You need 170¢ more to form this alliance."),
+    ).toBeTruthy();
+    expect(button("Next fighter").hasAttribute("disabled")).toBe(true);
+});
+
+test("an expired preview links back to this step after signing in", async () => {
+    history.replaceState(null, "", props.href + "?ally=harbour&step=form");
+    reads.mockImplementationOnce(() =>
+        json({ error: "Session expired." }, 401),
+    );
+    render(<Alliances {...props} />);
+    await screen.findByText("Session expired.");
+    const link = screen.getByRole("link", {
+        name: "Sign in again",
+    }) as HTMLAnchorElement;
+    expect(new URL(link.href).searchParams.get("next")).toBe(
+        location.pathname + location.search,
+    );
+    expect(screen.queryByText("Reset choices")).toBeNull();
+});
+
 test("blocks both routes on a shortfall and cancels without saving", async () => {
     render(<Alliances {...props} credits={249} onNavigate={navigate} />);
+    expect(screen.getByText("250¢ · 1¢ short")).toBeTruthy();
     await click("Review alliance");
     await userEvent.click(
         await screen.findByRole("radio", { name: "Medallion" }),
@@ -255,6 +400,7 @@ test("blocks both routes on a shortfall and cancels without saving", async () =>
     expect(
         screen.getByText("You need 1¢ more to form this alliance."),
     ).toBeTruthy();
+    expect(screen.queryByText(/249¢ →/)).toBeNull();
     expect(button("Pay 250¢ and form alliance").hasAttribute("disabled")).toBe(
         true,
     );
@@ -293,7 +439,7 @@ test("an interrupted formation retains its original identity and labels after re
         csrfmiddlewaretoken: "renewed",
     });
     expect(navigate).toHaveBeenCalledWith(props.gangHref);
-    expect(sessionStorage.getItem(props.recoveryKey)).toBeNull();
+    expect(sessionStorage.length).toBe(0);
 });
 
 test("changing choices cannot authorise a tithe that was never displayed", async () => {
@@ -338,6 +484,12 @@ test("deferred recruitment adds the whole group without a second tithe", async (
             onNavigate={navigate}
         />,
     );
+    const rules = screen.getByText("Alliance rules").closest("details");
+    expect(rules?.open).toBe(false);
+    expect(screen.getByText("Medallion").closest("details")).toBeNull();
+    expect(
+        screen.getByRole("link", { name: "Done" }).getAttribute("href"),
+    ).toBe(props.gangHref);
     await click("Add delegation");
     await waitFor(() =>
         expect(button("Next fighter").hasAttribute("disabled")).toBe(false),

@@ -49,6 +49,7 @@ export function CommandActions({
     submitDisabled = false,
     variant = "success",
     onDismiss,
+    onCancel = onDismiss,
 }: Pick<
     Props,
     | "cancelUrl"
@@ -62,6 +63,7 @@ export function CommandActions({
     submitDisabled?: boolean;
     variant?: ComponentProps<typeof Button>["variant"];
     onDismiss?: () => void;
+    onCancel?: () => void;
 }) {
     const issueCount = inlineFields.reduce(
         (total, field) => total + (workflow.errors[field]?.length ?? 0),
@@ -88,12 +90,12 @@ export function CommandActions({
                 </FieldErrorSummary>
             )}
             <InlineGroup>
-                {onDismiss ? (
+                {onCancel ? (
                     <Button
                         type="button"
                         variant="ghost"
                         disabled={workflow.pending}
-                        onClick={onDismiss}
+                        onClick={onCancel}
                     >
                         {cancelLabel}
                     </Button>

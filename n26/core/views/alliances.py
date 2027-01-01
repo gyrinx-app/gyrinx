@@ -22,9 +22,7 @@ from n26.core import (
 )
 from n26.core.alliance_display import injury_name
 from n26.core.fields import to_ulid
-from n26.core.hire_display import figures_data
 from n26.core.operations import FieldRefusal, Refusal
-from n26.core.render import roster, summarise_roster
 from n26.core.views.permissions import _any_gang_or_404, _own_gang_or_404
 from n26.library.models import Dice
 
@@ -95,6 +93,10 @@ def _unauthorised():
     return JsonResponse({"error": "Sign in again to manage this alliance."}, status=401)
 
 
+def _alliance_tab(gang):
+    return reverse("n26-gang", args=[gang.pk]) + "#alliance"
+
+
 @never_cache
 @require_GET
 def page(request, pk):
@@ -118,8 +120,7 @@ def page(request, pk):
     props = {
         **alliances.page(gang, request.user),
         "gangName": gang.name,
-        "gangHref": reverse("n26-gang", args=[gang.pk]),
-        "figures": figures_data(gang, summarise_roster(roster(gang))),
+        "gangHref": _alliance_tab(gang),
         "credits": None if gang.credits_unlimited else gang.credits,
         "rating": gang.rating,
         "href": reverse("n26-alliances", args=[gang.pk]),
@@ -161,13 +162,17 @@ def command(request, pk):
         return _refused(exc)
     intent = form.cleaned_data["intent"]
     _feedback(request, _SAVED[intent], receipt.request_key)
+    if intent == "form":
+        destination = reverse("n26-alliances", args=[gang.pk])
+    elif intent == "break":
+        destination = _alliance_tab(gang)
+    else:
+        destination = reverse("n26-gang", args=[gang.pk])
     return JsonResponse(
         {
             "outcome": "saved",
             "requestKey": str(receipt.request_key),
-            "destination": reverse(
-                "n26-alliances" if intent == "form" else "n26-gang", args=[gang.pk]
-            ),
+            "destination": destination,
         }
     )
 
@@ -207,7 +212,7 @@ def permission(request, pk):
         **facts,
         "mode": "permission",
         "gangName": gang.name,
-        "gangHref": destination,
+        "gangHref": _alliance_tab(gang),
         "href": reverse("n26-alliance-permission", args=[gang.pk]),
         "csrfToken": get_token(request),
         "requestKey": str(uuid4()),
@@ -226,7 +231,7 @@ def settle(request, pk):
             return _unauthorised()
         return redirect_to_login(request.get_full_path())
     gang = _own_gang_or_404(request, pk)
-    destination = reverse("n26-gang", args=[gang.pk])
+    destination = _alliance_tab(gang)
     if request.method == "POST":
         form = _Settlement(request.POST)
         if not form.is_valid():
@@ -328,7 +333,7 @@ def injury(request, pk, member_id):
     props = {
         **facts,
         "gangName": gang.name,
-        "gangHref": reverse("n26-gang", args=[gang.pk]),
+        "gangHref": _alliance_tab(gang),
         "name": injury_name(gang, member_id, facts["name"]),
         "allianceHref": reverse("n26-alliances", args=[gang.pk]),
         "href": href,

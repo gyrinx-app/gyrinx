@@ -59,8 +59,12 @@ def test_forming_and_adding_a_delegation(client, watch, endpoint_result, now):
     entry = sheet["alliance"]
     assert str(watch.slot.pk) not in json.dumps(sheet["campaign"])
     page = _page(client, watch)
+    roster = reverse("n26-gang", args=[watch.gang.pk])
+    assert page["gangHref"] == roster + "#alliance"
+    assert entry["title"] == "Alliance"
     assert entry["href"] == page["href"]
     assert page["mode"] == "offer"
+    assert "figures" not in page
     assert page["credits"] == 500
     (ally,) = page["allies"]
     assert ally["strong"]
@@ -101,7 +105,7 @@ def test_forming_and_adding_a_delegation(client, watch, endpoint_result, now):
     assert saved == {
         "outcome": "saved",
         "requestKey": data["request_key"],
-        "destination": page["gangHref"] if now else page["href"],
+        "destination": roster if now else page["href"],
     }
     events = LedgerEvent.objects.filter(gang=watch.gang)
     count = events.count()
@@ -130,7 +134,7 @@ def test_forming_and_adding_a_delegation(client, watch, endpoint_result, now):
                 },
             )
         )
-        assert result["destination"] == page["gangHref"]
+        assert result["destination"] == roster
         page = _page(client, watch)
     assert page["credits"] == page["rating"] == 250
     assert len(page["active"]["members"]) == 2
@@ -341,6 +345,7 @@ def test_recording_and_correcting_an_injury(client, watch, endpoint_result):
     href = link["href"]
     member = fighters.get(pk=href.split("/")[-3])
     injury = island_props(client.get(href).content, "alliance-injury")
+    assert injury["gangHref"] == page["gangHref"]
     assert injury["name"] == link["name"]
     assert "Harbour guard 1" in injury["name"] and "rifle" in injury["name"]
     assert injury["available"] and not injury["last"]

@@ -308,7 +308,6 @@ function management(value: Record<string, unknown>, prior: Sheet) {
     );
 }
 
-// Only a complete response for the same person and gang can replace the last good roster.
 function rules(values: unknown) {
     return (
         Array.isArray(values) &&
@@ -336,6 +335,7 @@ function alliance(value: unknown) {
     );
 }
 
+// Only a complete response for the same person and gang can replace the last good roster.
 export function isSheet(value: unknown, prior: Sheet): value is Sheet {
     if (
         !object(value) ||

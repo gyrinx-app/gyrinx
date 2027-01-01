@@ -462,7 +462,7 @@ def sheet(gang, actor, *, offer_slots=None):
         available = candidates.exists()
     if available:
         return {
-            "title": "Alliances",
+            "title": "Alliance",
             "description": "Choose an ally and review its terms.",
             "href": reverse("n26-alliances", args=[gang.pk]),
             "action": "Form an alliance",

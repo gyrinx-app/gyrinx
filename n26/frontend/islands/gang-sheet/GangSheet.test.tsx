@@ -242,6 +242,31 @@ it("keeps the first hire inside the empty roster and respects a reader’s permi
     expect(screen.queryByRole("link", { name: "Hire Fighters" })).toBeNull();
 });
 
+it("keeps the post-cycle sequence in Campaign without a header shortcut", async () => {
+    const initial = withCampaign(counter(2));
+    initial.campaign!.sequence = {
+        name: "Embers",
+        href: "/cycle/",
+        cycle: "Cycle 2",
+        visit_action: null,
+        collected: false,
+        unlimited: false,
+        started: null,
+        started_count: 0,
+        available_count: 1,
+        award: null,
+        receipt: null,
+        receipt_href: "",
+        pending: false,
+    };
+    render(<GangSheet initial={initial} />);
+    expect(
+        screen.queryByRole("link", { name: "Post-cycle sequence" }),
+    ).toBeNull();
+    await userEvent.click(gangTab("Campaign"));
+    expect(link("View sequence").getAttribute("href")).toBe("/cycle/");
+});
+
 it("keeps an open visit in Actions without repeating it above the roster", async () => {
     const initial = sheet();
     initial.activities!.visit = { trade_points_left: 3, href: "/visit/" };
@@ -1216,7 +1241,7 @@ it("copies the gang link without carrying over the selected model or closing its
 it("links the gang owner to the alliance workflow from its tab", async () => {
     const initial = sheet();
     initial.alliance = {
-        title: "Alliances",
+        title: "Alliance",
         description: "Choose an ally and review its terms.",
         action: "Form an alliance",
         href: here + "alliances/",
@@ -1229,7 +1254,7 @@ it("links the gang owner to the alliance workflow from its tab", async () => {
     expect(link("Form an alliance").getAttribute("href")).toBe(
         here + "alliances/",
     );
-    expect(screen.queryByRole("button", { name: "Show rules" })).toBeNull();
+    expect(screen.queryByText("Alliance rules")).toBeNull();
 });
 
 it("keeps the alliance terms visible to visitors without management controls", async () => {
@@ -1248,7 +1273,9 @@ it("keeps the alliance terms visible to visitors without management controls", a
     await userEvent.click(gangTab("Alliance"));
     const panel = within(screen.getByRole("region", { name: "Alliance" }));
     expect(panel.queryByRole("link")).toBeNull();
-    await userEvent.click(panel.getByRole("button", { name: "Show rules" }));
+    const toggle = panel.getByText("Alliance rules").closest("summary")!;
+    await userEvent.click(toggle);
+    expect(toggle.closest("details")?.open).toBe(true);
     expect(panel.getByText("Add two guards.")).toBeTruthy();
     expect(panel.getByText("Post-battle")).toBeTruthy();
     expect(panel.getByText("Pay the levy.")).toBeTruthy();

@@ -3,6 +3,7 @@ import {
     Button,
     CheckboxCard,
     FieldErrors,
+    FormSection,
     ModelPreview,
     RadioCard,
     RadioCards,
@@ -138,7 +139,7 @@ export function Questions({
                     dismissible={false}
                 >
                     {minimum
-                        ? "No eligible choices for this gang. Return to all allies to choose another alliance."
+                        ? "No eligible choices for this gang. Go back to choose another alliance."
                         : "No eligible choices for this gang. You can skip this choice."}
                 </Alert>
             );
@@ -179,6 +180,15 @@ export function Questions({
     });
 }
 
+function FighterPreview(profile: ModelPreviewProps) {
+    const details = profile.details.filter((row) =>
+        row.parts.some(
+            (part) => part.kind !== "choice" || part.chosen !== null,
+        ),
+    );
+    return <ModelPreview {...profile} details={details} />;
+}
+
 export function FighterOptions({
     fighter,
     profile,
@@ -196,72 +206,83 @@ export function FighterOptions({
         .filter((option) => selected.includes(option.key));
     return (
         <Stack spacing="roomy">
-            <ModelPreview {...profile} />
+            {choices.length > 0 && (
+                <FormSection boxed>
+                    {choices.map(({ choose, options }, index) => {
+                        const included = (key: string) =>
+                            options.some((o) => o.key === key);
+                        const available = options.filter(
+                            (option) => option.key,
+                        );
+                        const retainedExclusivePicks = new Set(
+                            picked
+                                .filter(
+                                    (option) =>
+                                        choose === "any" ||
+                                        !included(option.key),
+                                )
+                                .flatMap(
+                                    (option) => option.exclusivePickKeys ?? [],
+                                ),
+                        );
+                        const unavailable = new Set(
+                            available
+                                .filter(
+                                    (option) =>
+                                        !selected.includes(option.key) &&
+                                        option.exclusivePickKeys?.some((key) =>
+                                            retainedExclusivePicks.has(key),
+                                        ),
+                                )
+                                .map((option) => option.key),
+                        );
+                        const prompt =
+                            choose === "any" ? "Choose any" : "Choose one";
+                        return (
+                            <Selection
+                                key={index}
+                                unavailable={unavailable}
+                                selected={selected.filter(included)}
+                                onChange={(next) =>
+                                    change([
+                                        ...selected.filter(
+                                            (key) => !included(key),
+                                        ),
+                                        ...next,
+                                    ])
+                                }
+                                question={{
+                                    key: "options-" + index,
+                                    prompt:
+                                        choices.length > 1
+                                            ? prompt +
+                                              " (" +
+                                              (index + 1) +
+                                              " of " +
+                                              choices.length +
+                                              ")"
+                                            : prompt,
+                                    minimum: choose === "one" ? 1 : 0,
+                                    maximum:
+                                        choose === "any" ? available.length : 1,
+                                    target_key: "",
+                                    options: available.map(({ key, name }) => ({
+                                        key,
+                                        label: name,
+                                        summary: "",
+                                    })),
+                                }}
+                            />
+                        );
+                    })}
+                </FormSection>
+            )}
+            <FighterPreview {...profile} />
             {!choices.length && (
                 <Text variant="supporting">
-                    This fighter comes with the equipment shown above.
+                    This fighter comes with the equipment shown.
                 </Text>
             )}
-            {choices.map(({ choose, options }, index) => {
-                const included = (key: string) =>
-                    options.some((o) => o.key === key);
-                const available = options.filter((option) => option.key);
-                // A radio choice replaces its own group's selection. It cannot
-                // repeat a granted pick still held in another group.
-                const held = new Set(
-                    picked
-                        .filter(
-                            (option) =>
-                                choose === "any" || !included(option.key),
-                        )
-                        .flatMap((option) => option.exclusivePickKeys ?? []),
-                );
-                const unavailable = new Set(
-                    available
-                        .filter(
-                            (option) =>
-                                !selected.includes(option.key) &&
-                                option.exclusivePickKeys?.some((key) =>
-                                    held.has(key),
-                                ),
-                        )
-                        .map((option) => option.key),
-                );
-                const prompt = choose === "any" ? "Choose any" : "Choose one";
-                return (
-                    <Selection
-                        key={index}
-                        unavailable={unavailable}
-                        selected={selected.filter(included)}
-                        onChange={(next) =>
-                            change([
-                                ...selected.filter((key) => !included(key)),
-                                ...next,
-                            ])
-                        }
-                        question={{
-                            key: "options-" + index,
-                            prompt:
-                                choices.length > 1
-                                    ? prompt +
-                                      " (" +
-                                      (index + 1) +
-                                      " of " +
-                                      choices.length +
-                                      ")"
-                                    : prompt,
-                            minimum: choose === "one" ? 1 : 0,
-                            maximum: choose === "any" ? available.length : 1,
-                            target_key: "",
-                            options: available.map(({ key, name }) => ({
-                                key,
-                                label: name,
-                                summary: "",
-                            })),
-                        }}
-                    />
-                );
-            })}
         </Stack>
     );
 }
@@ -294,21 +315,22 @@ export function Profiles({
                     <SectionHeading level={3} variant="strong">
                         {name}
                     </SectionHeading>
-                    {edit && (
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`Edit ${name}`}
-                            onClick={() => edit(index)}
-                        >
-                            Edit
-                        </Button>
-                    )}
+                    {edit &&
+                        fighter.groups.some((group) => group.offersChoice) && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                aria-label={`Edit ${name}`}
+                                onClick={() => edit(index)}
+                            >
+                                Edit
+                            </Button>
+                        )}
                 </SplitRow>
                 {options.length > 0 && (
                     <Text variant="supporting">{options.join(" · ")}</Text>
                 )}
-                <ModelPreview {...review.profiles[index]} />
+                <FighterPreview {...review.profiles[index]} />
             </Stack>
         );
     });

@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { AllianceRules } from "../../alliances/Rules";
 import {
     HelpPopover,
     InlineGroup,
@@ -12,8 +14,70 @@ import {
     Tooltip,
 } from "../../ui";
 import { FoundingMark } from "../../ui/ModelCard";
-import type { Activities, Sheet } from "./sheet";
+import type { Activities, AllianceSummary, Sheet } from "./sheet";
 import type { Actions } from "./useSheet";
+
+function ActivityCard({
+    title,
+    history,
+    children,
+}: {
+    title: string;
+    history?: ReactNode;
+    children: ReactNode;
+}) {
+    return (
+        <Card
+            flush
+            header={
+                <Text as="div" variant="small" className="n26-sheet-heading">
+                    <ActionLinks>
+                        <SectionHeading level={2} variant="card">
+                            {title}
+                        </SectionHeading>
+                        {history}
+                    </ActionLinks>
+                </Text>
+            }
+        >
+            <div className="mx-4 divide-y divide-box-border">{children}</div>
+        </Card>
+    );
+}
+
+const activityRow = "n26-activity-row py-3";
+
+export function AlliancePanel({ alliance }: { alliance: AllianceSummary }) {
+    const {
+        title,
+        description,
+        action,
+        href,
+        historyHref,
+        benefits,
+        drawbacks,
+    } = alliance;
+    return (
+        <section id="roster-alliance" tabIndex={-1} aria-label="Alliance">
+            <ActivityCard
+                title={title}
+                history={
+                    historyHref && <Link href={historyHref}>View injuries</Link>
+                }
+            >
+                <Text as="div" variant="fine" className={activityRow}>
+                    <span>{description}</span>
+                    {href && action && (
+                        <ButtonLink size="xs" href={href}>
+                            {action}
+                        </ButtonLink>
+                    )}
+                </Text>
+                <AllianceRules benefits={benefits} drawbacks={drawbacks} />
+            </ActivityCard>
+        </section>
+    );
+}
 
 function RosterActions({
     square,
@@ -23,129 +87,111 @@ function RosterActions({
     controls: Actions;
 }) {
     const { founding, visit, steps, startFounding } = square;
-    const row = "n26-activity-row py-3";
     return (
         <section id="roster-activities" tabIndex={-1} aria-label="Actions">
-            <Card
-                flush
-                header={
+            <ActivityCard
+                title="Actions"
+                history={<Link href={square.historyHref}>History</Link>}
+            >
+                {founding && (
+                    <div className="n26-founding-row py-3">
+                        <div className="flex min-w-0 items-center">
+                            <SectionHeading
+                                level={3}
+                                variant="compact"
+                                className="flex items-center gap-1"
+                            >
+                                <FoundingMark />
+                                {founding.title}
+                            </SectionHeading>
+                            <HelpPopover
+                                label={`About ${founding.title}`}
+                                clampHeight
+                            >
+                                <p>{founding.about}</p>
+                                <p>{founding.help}</p>
+                            </HelpPopover>
+                        </div>
+                        <Button
+                            size="xs"
+                            variant="success"
+                            busy={controls.pending === "founding"}
+                            onClick={() => controls.decide("founding")}
+                        >
+                            {founding.button_label}
+                        </Button>
+                    </div>
+                )}
+                {visit && (
+                    <Text as="div" variant="fine" className={activityRow}>
+                        <span>
+                            Trading Post visit open — {visit.trade_points_left}{" "}
+                            TP left
+                        </span>
+                        <ButtonLink
+                            href={visit.href}
+                            size="xs"
+                            variant="default"
+                        >
+                            Manage visit
+                        </ButtonLink>
+                    </Text>
+                )}
+                {!founding && !visit && !steps.length && (
+                    <Text as="p" variant="caption" className="py-3">
+                        No action is open.
+                    </Text>
+                )}
+                {steps.map((step) => (
                     <Text
                         as="div"
-                        variant="small"
-                        className="n26-sheet-heading"
+                        variant="fine"
+                        key={step.post || step.href}
+                        className={activityRow}
                     >
-                        <ActionLinks>
-                            <SectionHeading level={2} variant="card">
-                                Actions
-                            </SectionHeading>
-                            <Link href={square.historyHref}>History</Link>
-                        </ActionLinks>
-                    </Text>
-                }
-            >
-                <div className="mx-4 divide-y divide-box-border">
-                    {founding && (
-                        <div className="n26-founding-row py-3">
-                            <div className="flex min-w-0 items-center">
-                                <SectionHeading
-                                    level={3}
-                                    variant="compact"
-                                    className="flex items-center gap-1"
-                                >
-                                    <FoundingMark />
-                                    {founding.title}
-                                </SectionHeading>
-                                <HelpPopover
-                                    label={`About ${founding.title}`}
-                                    clampHeight
-                                >
-                                    <p>{founding.about}</p>
-                                    <p>{founding.help}</p>
-                                </HelpPopover>
-                            </div>
+                        <span>{step.told}</span>
+                        {step.post ? (
                             <Button
                                 size="xs"
-                                variant="success"
-                                busy={controls.pending === "founding"}
-                                onClick={() => controls.decide("founding")}
+                                variant="default"
+                                busy={controls.pending === "clean"}
+                                onClick={() => controls.decide("clean")}
                             >
-                                {founding.button_label}
+                                {step.verb}
                             </Button>
-                        </div>
-                    )}
-                    {visit && (
-                        <Text as="div" variant="fine" className={row}>
-                            <span>
-                                Trading Post visit open —{" "}
-                                {visit.trade_points_left} TP left
-                            </span>
+                        ) : (
                             <ButtonLink
-                                href={visit.href}
                                 size="xs"
                                 variant="default"
+                                href={step.href}
+                                busy={controls.pending === step.href}
+                                onClick={
+                                    step.href.includes("?ransom=")
+                                        ? controls.openStatus
+                                        : undefined
+                                }
                             >
-                                Manage visit
+                                {step.verb}
                             </ButtonLink>
-                        </Text>
-                    )}
-                    {!founding && !visit && !steps.length && (
-                        <Text as="p" variant="caption" className="py-3">
-                            No action is open.
-                        </Text>
-                    )}
-                    {steps.map((step) => (
-                        <Text
-                            as="div"
-                            variant="fine"
-                            key={step.post || step.href}
-                            className={row}
+                        )}
+                    </Text>
+                ))}
+                {startFounding && (
+                    <Text as="div" variant="fine" className={activityRow}>
+                        <span>Equip the gang using founding Trade Points.</span>
+                        <Button
+                            size="xs"
+                            variant="default"
+                            onClick={() => controls.decide("founding")}
+                            busy={controls.pending === "founding"}
                         >
-                            <span>{step.told}</span>
-                            {step.post ? (
-                                <Button
-                                    size="xs"
-                                    variant="default"
-                                    busy={controls.pending === "clean"}
-                                    onClick={() => controls.decide("clean")}
-                                >
-                                    {step.verb}
-                                </Button>
-                            ) : (
-                                <ButtonLink
-                                    size="xs"
-                                    variant="default"
-                                    href={step.href}
-                                    busy={controls.pending === step.href}
-                                    onClick={
-                                        step.href.includes("?ransom=")
-                                            ? controls.openStatus
-                                            : undefined
-                                    }
-                                >
-                                    {step.verb}
-                                </ButtonLink>
-                            )}
-                        </Text>
-                    ))}
-                    {startFounding && (
-                        <Text as="div" variant="fine" className={row}>
-                            <span>
-                                Equip the gang using founding Trade Points.
+                            <span className="inline-flex items-center gap-1.5">
+                                <FoundingMark /> Spend founding TP
                             </span>
-                            <Button
-                                size="xs"
-                                variant="default"
-                                onClick={() => controls.decide("founding")}
-                                busy={controls.pending === "founding"}
-                            >
-                                <span className="inline-flex items-center gap-1.5">
-                                    <FoundingMark /> Spend founding TP
-                                </span>
-                            </Button>
-                        </Text>
-                    )}
-                </div>
-            </Card>
+                        </Button>
+                    </Text>
+                )}
+            </ActivityCard>
         </section>
     );
 }

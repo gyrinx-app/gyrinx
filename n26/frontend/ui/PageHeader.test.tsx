@@ -37,6 +37,26 @@ it("keeps a trailing control outside the heading", () => {
     expect(heading.className).toContain("min-w-0");
 });
 
+it("only widens the progress layout for forms that opt in", () => {
+    const page = (fullWidth?: boolean) => (
+        <WorkflowPage
+            fullWidth={fullWidth}
+            title="Equipment"
+            breadcrumb={null}
+            progress={<nav aria-label="Steps" />}
+            footer={null}
+        >
+            Options
+        </WorkflowPage>
+    );
+    const { rerender } = render(page());
+    const progress = screen.getByRole("navigation", { name: "Steps" });
+    expect(progress.closest(".max-w-5xl")).toBeTruthy();
+    rerender(page(true));
+    expect(progress.closest(".max-w-5xl")).toBeNull();
+    expect(progress.closest("form")?.className).not.toContain("max-w-3xl");
+});
+
 it("lets a workflow page draw the mark after the title", () => {
     render(
         <WorkflowPage

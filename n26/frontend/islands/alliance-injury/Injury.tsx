@@ -9,7 +9,6 @@ import {
     Button,
     ButtonLink,
     Card,
-    FormActions,
     FormSection,
     InlineGroup,
     RadioCard,
@@ -257,6 +256,16 @@ export function Injury(props: InjuryProps) {
             }),
         );
     }
+    function back() {
+        discard();
+        navigate(
+            correction
+                ? href
+                : receipt?.ended
+                  ? props.gangHref
+                  : props.allianceHref,
+        );
+    }
     const saved = form.recoveredSubmission?.labels;
     const savedFace = Number(saved?.get("face")) || face;
     const savedDecision = saved?.get("decision") ?? decision;
@@ -288,53 +297,29 @@ export function Injury(props: InjuryProps) {
                     ]}
                 />
             }
-            actions={
-                !frozen && (
-                    <FormActions>
-                        <Button
-                            variant="ghost"
-                            onClick={() => {
-                                discard();
-                                navigate(
-                                    correction
-                                        ? href
-                                        : receipt?.ended
-                                          ? props.gangHref
-                                          : props.allianceHref,
-                                );
-                            }}
-                        >
-                            {correction ? "Cancel correction" : "Back"}
-                        </Button>
-                        <ButtonLink href={props.gangHref}>
-                            Gang sheet
-                        </ButtonLink>
-                    </FormActions>
-                )
-            }
             onSubmit={save}
             footer={
-                (saving || canRecord) && (
-                    <CommandActions
-                        cancelUrl=""
-                        workflow={form}
-                        submitLabel={
-                            form.conflicted
-                                ? "Review changes"
-                                : saving
-                                  ? "Retry save"
-                                  : correction
-                                    ? "Save correction"
-                                    : "Record injury"
-                        }
-                        submitDisabled={!saving && (!ready || frozen)}
-                        onReview={
-                            form.conflicted
-                                ? () => form.review(href)
-                                : undefined
-                        }
-                    />
-                )
+                <CommandActions
+                    cancelUrl=""
+                    cancelLabel={correction ? "Cancel correction" : "Back"}
+                    onCancel={frozen ? undefined : back}
+                    workflow={form}
+                    submitLabel={
+                        form.conflicted
+                            ? "Review changes"
+                            : saving
+                              ? "Retry save"
+                              : correction
+                                ? "Save correction"
+                                : canRecord
+                                  ? "Record injury"
+                                  : ""
+                    }
+                    submitDisabled={!saving && (!ready || frozen)}
+                    onReview={
+                        form.conflicted ? () => form.review(href) : undefined
+                    }
+                />
             }
         >
             <InlineGroup>
@@ -378,6 +363,7 @@ export function Injury(props: InjuryProps) {
                                 </Alert>
                             )}
                             <FormSection
+                                boxed
                                 title="Injury roll"
                                 description="On 1–2 the fighter is Out Cold. On 3–5 they go into Recovery. On 6 they leave the gang."
                             >
@@ -437,37 +423,39 @@ export function Injury(props: InjuryProps) {
                                 </Alert>
                             )}
                             {offer && (
-                                <RadioCards
-                                    legend="Take a replacement?"
-                                    description="Your Strong alliance gives you one chance to replace a departing fighter. Declining uses that chance."
-                                >
-                                    <RadioCard
-                                        name="replacement"
-                                        value="accept"
-                                        checked={decision === "accept"}
-                                        label="Accept replacement"
-                                        description="Add a new fighter with the same starting equipment for free."
-                                        onChange={() =>
-                                            update({
-                                                ...roll,
-                                                decision: "accept",
-                                            })
-                                        }
-                                    />
-                                    <RadioCard
-                                        name="replacement"
-                                        value="decline"
-                                        checked={decision === "decline"}
-                                        label="Decline replacement"
-                                        description="No new fighter joins the gang."
-                                        onChange={() =>
-                                            update({
-                                                ...roll,
-                                                decision: "decline",
-                                            })
-                                        }
-                                    />
-                                </RadioCards>
+                                <FormSection boxed>
+                                    <RadioCards
+                                        legend="Take a replacement?"
+                                        description="Your Strong alliance gives you one chance to replace a departing fighter. Declining uses that chance."
+                                    >
+                                        <RadioCard
+                                            name="replacement"
+                                            value="accept"
+                                            checked={decision === "accept"}
+                                            label="Accept replacement"
+                                            description="Add a new fighter with the same starting equipment for free."
+                                            onChange={() =>
+                                                update({
+                                                    ...roll,
+                                                    decision: "accept",
+                                                })
+                                            }
+                                        />
+                                        <RadioCard
+                                            name="replacement"
+                                            value="decline"
+                                            checked={decision === "decline"}
+                                            label="Decline replacement"
+                                            description="No new fighter joins the gang."
+                                            onChange={() =>
+                                                update({
+                                                    ...roll,
+                                                    decision: "decline",
+                                                })
+                                            }
+                                        />
+                                    </RadioCards>
+                                </FormSection>
                             )}
                             {face === 6 && last && (
                                 <Alert tone="warning" dismissible={false}>
