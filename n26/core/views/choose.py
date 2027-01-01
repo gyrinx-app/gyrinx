@@ -117,6 +117,8 @@ def link_slots(gang, *holders, back="", dismiss_back=None, back_by_slot=None):
         for line in [*holder.questions, *getattr(holder, "dismissed_choices", ())]:
             if not line.key:
                 continue
+            if line.is_tier_ladder and getattr(holder, "equipment_fixed", False):
+                continue
             if line.is_full and not line.is_resolved:
                 # Zero-capacity choices remain plain facts; resolved choices keep links for editing.
                 continue

@@ -1609,6 +1609,9 @@ def _build_registry():
                 "role": One(model=Pickable, source=(HirePolicy, "role"), fixed=True),
                 "prevent_departure": Bool(source=(HirePolicy, "prevent_departure")),
                 "prevent_xp": Bool(source=(HirePolicy, "prevent_xp")),
+                "prevent_equipment_changes": Bool(
+                    source=(HirePolicy, "prevent_equipment_changes")
+                ),
                 "prevent_post_cycle_actions": Bool(
                     source=(HirePolicy, "prevent_post_cycle_actions")
                 ),

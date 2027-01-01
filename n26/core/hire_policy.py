@@ -24,6 +24,22 @@ def recruitment_roles(gang):
     )
 
 
+def fixed_equipment(gang):
+    return (
+        recruitment_roles(gang)
+        .filter(pickable__hire_policy__prevent_equipment_changes=True)
+        .values_list("miniature_id", flat=True)
+    )
+
+
+def equipment_is_fixed(fighter):
+    """Read a page annotation, falling back for cards refreshed by another command."""
+    value = getattr(fighter, "equipment_fixed", None)
+    if value is None:
+        return fixed_equipment(fighter.gang).filter(miniature_id=fighter.pk).exists()
+    return value
+
+
 def xp_restricted_ids(gang):
     roles = recruitment_roles(gang).filter(pickable__hire_policy__prevent_xp=True)
     return {str(pk) for pk in roles.values_list("miniature_id", flat=True)}

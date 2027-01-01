@@ -438,6 +438,8 @@ def equip(request, pk):
             return recall_card_receipt(request, pk, equip=True)
         raise
     gang = miniature.gang
+    if miniature.equipment_fixed and request.method != "POST":
+        raise Http404
     if request.method != "POST":
         if is_htmx(request):
             response = HttpResponse()

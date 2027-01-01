@@ -335,6 +335,9 @@ def _own_miniature_or_404(request, pk):
     Load header and pet-owner relations and open-visit points; return 404 for
     invalid identifiers.
     """
+    from django.db.models import Exists, OuterRef
+
+    from n26.core.hire_policy import fixed_equipment
     from n26.core.models import Miniature
     from n26.core.models.gang import open_visit_points
 
@@ -349,7 +352,14 @@ def _own_miniature_or_404(request, pk):
                 "membership__profile__category",
                 # Load the model whose acquisition caused this pet for its owner display.
                 "membership__caused_by__miniature_root",
-            ).annotate(open_visit_points=open_visit_points("membership__gang")),
+            ).annotate(
+                open_visit_points=open_visit_points("membership__gang"),
+                equipment_fixed=Exists(
+                    fixed_equipment(OuterRef("membership__gang_id")).filter(
+                        miniature_id=OuterRef("pk")
+                    )
+                ),
+            ),
             pk=pk,
             membership__gang__owner=request.user,
             membership__gang__archived=False,

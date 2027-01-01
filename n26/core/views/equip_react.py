@@ -93,12 +93,15 @@ def equipment_read(request, gang, miniature=None, *, default_scope="", sheet=Fal
         path + "?" + urlencode({key: value for key, value in params.items() if value})
     )
     host = screen.host(back)
-    held = possessions(host)
+    # A retry can arrive after the model has lost access to equipment.
+    # Return its receipt and card without offering new purchases.
+    fixed = getattr(miniature, "equipment_fixed", False)
+    held = {} if fixed else possessions(host)
     if miniature is None and scope == STASH_SCOPE:
         catalogue = build_stash_catalogue(
             held, STASH_LABEL, refunds=not gang.credits_unlimited, expanded_key=expanded
         )
-    elif screen.view is not None:
+    elif screen.view is not None and not fixed:
         catalogue = build_catalogue(
             screen.view, held, refunds=not gang.credits_unlimited, expanded_key=expanded
         )
@@ -109,7 +112,7 @@ def equipment_read(request, gang, miniature=None, *, default_scope="", sheet=Fal
         ((kind, request.GET[kind]) for kind in DIALOGS if request.GET.get(kind)),
         ("", ""),
     )
-    panel = selected_dialog(request, host)
+    panel = None if fixed else selected_dialog(request, host)
     choices = None
     if panel is not None and named_kind == "rechoose":
         from n26.core.views.owned import _held
@@ -153,12 +156,14 @@ def equipment_read(request, gang, miniature=None, *, default_scope="", sheet=Fal
         if scope == ALL_SCOPE
         else str(screen.chosen or "equipment"),
         "scopeTabs": [
-            {**tab, "key": tab["href"].partition("list=")[2]} for tab in tabs
+            {**tab, "key": tab["href"].partition("list=")[2]}
+            for tab in tabs
+            if not fixed
         ],
         "section": section,
         "owned": expanded,
         "listingHref": back,
-        "sections": catalogue_data(catalogue, screen.view),
+        "sections": [] if fixed else catalogue_data(catalogue, screen.view),
         "categories": picker["categories"],
         "categoryOptions": [option["label"] for option in picker["category_options"]],
         "priceFloor": picker["price_floor"],
@@ -394,6 +399,8 @@ def fighter_display(request, pk):
             {"error": "Sign in again to view this equipment."}, status=401
         )
     miniature = _own_miniature_or_404(request, pk)
+    if miniature.equipment_fixed and request.method != "POST":
+        raise Http404
     return JsonResponse({"page": equipment_read(request, miniature.gang, miniature)})
 
 

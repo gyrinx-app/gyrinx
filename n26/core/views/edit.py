@@ -271,6 +271,9 @@ def link_model_card(
         *_dismissal_holders(miniature, card),
         hide_only=_dismissal_hidden(miniature, card),
     )
+    from n26.core.hire_policy import equipment_is_fixed
+
+    card.equipment_fixed = equipment_is_fixed(miniature)
     link_slots(gang, card, back=choice_back or back, dismiss_back=dismissal_at)
     link_skills(card, among=model_collections() if among is None else among)
     link_counters(card, back=back)
@@ -286,7 +289,8 @@ def link_model_card(
         for line in card.counters:
             if line.href:
                 line.adjust_href = with_query(line.href, back=back)
-    link_possession_actions(card, host, refunds=not gang.credits_unlimited)
+    if not card.equipment_fixed:
+        link_possession_actions(card, host, refunds=not gang.credits_unlimited)
     # Preserve dismissal state on Options even when other controls return to Edit.
     if dismissal_at.split("?")[0] == reverse("n26-edit-fighter", args=[miniature.pk]):
         addresses = edit_dialog_addresses(miniature, dismissal_at)
