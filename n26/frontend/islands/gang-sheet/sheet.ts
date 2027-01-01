@@ -110,6 +110,7 @@ export type Confirmation = {
 };
 export type Layout = Partial<import("./cardLayout").Arrangement> & {
     masked?: string[];
+    deadStart?: string;
     groupVersion?: number;
     previewHref?: string;
     refundable?: string[];

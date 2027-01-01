@@ -113,7 +113,7 @@ it("groups a selection by profile and releases unselected members", () => {
 
 it("moves a dead pet into the dead section instead of leaving it beside its owner", () => {
     const sheet = {
-        layout: { roots: { pet: "owner", owner: "owner", other: "other" } },
+        layout: { roots: { pet: "pet", owner: "owner", other: "other" } },
         members: ["owner", "other", "pet"].map((id) => ({
             card: {
                 stored: { id, status: id === "pet" ? "dead" : "active" },
@@ -148,8 +148,8 @@ it("keeps a living pet beside its dead owner", () => {
 it("keeps a dead pet in the dead section when its owner is hidden", () => {
     const sheet = {
         layout: {
-            roots: { pet: "owner", owner: "owner", other: "other" },
-            masked: ["owner", "pet"],
+            roots: { pet: "pet", owner: "owner", other: "other" },
+            masked: ["owner"],
         },
         members: ["owner", "other", "pet"].map((id) => ({
             card: {
@@ -178,4 +178,26 @@ it("keeps attached cards inside a group and skips hidden groups", () => {
     expect(runs(sheet).map((row) => row.members.length)).toEqual([1, 3, 1]);
     sheet.layout!.masked = ["b", "c", "pet"];
     expect(runs(sheet).map((row) => row.members.length)).toEqual([2]);
+});
+
+it("keeps a moved dead card with its group and only divides trailing casualties", () => {
+    const sheet = {
+        layout: {
+            order: ["b", "a", "c"],
+            deadStart: "c",
+            roots: { a: "a", b: "b", c: "c" },
+            groups: [newGroup(["b", "a"], "Crew")],
+        },
+        members: ["b", "a", "c"].map((id) => ({
+            card: { stored: { id, status: id === "a" ? "active" : "dead" } },
+        })),
+    } as unknown as Sheet;
+    for (const show of [true, false]) {
+        const rows = runs(sheet, show);
+        expect(
+            rows.map((row) => row.members.map((m) => m.card.stored.id)),
+        ).toEqual([["b", "a"], ["c"]]);
+        expect(rows[0].group?.name).toBe(show ? "Crew" : undefined);
+        expect(rows.map((row) => row.dead)).toEqual([false, true]);
+    }
 });

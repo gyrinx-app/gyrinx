@@ -30,16 +30,14 @@ def anchors(owners):
     return roots
 
 
-def managed_roots(roots, dead):
-    """Only living owners can be moved. Resolve ownership before excluding the dead."""
-    return {
-        key: root for key, root in roots.items() if key not in dead and root not in dead
-    }
+def card_roots(owners, dead):
+    """Dead pets have their own cards. Living pets still follow their owner."""
+    return anchors({key: "" if key in dead else owner for key, owner in owners.items()})
 
 
-def revision(gang, roots):
+def revision(gang, roots, dead):
     return review_signature(
-        gang, "cards", gang.card_layout.get("key"), sorted(roots.items())
+        gang, "cards", gang.card_layout.get("key"), sorted(roots.items()), sorted(dead)
     )
 
 
@@ -82,34 +80,47 @@ def group_settings(groups):
 
 
 def arrange_sheet(gang, sheet, yours):
-    roots = anchors(
-        {card.id: card.owned_by_id for card in [*sheet.models, *sheet.dead]}
+    dead = {card.id for card in sheet.dead}
+    roots = card_roots(
+        {card.id: card.owned_by_id for card in [*sheet.models, *sheet.dead]}, dead
     )
-    managed = managed_roots(roots, {card.id for card in sheet.dead})
-    default = [key for key, root in managed.items() if key == root]
+    default = [key for key, root in roots.items() if key == root]
     layout = current_layout(gang.card_layout, default)
-    position = {key: index for index, key in enumerate(layout["order"])}
-    sheet.models.sort(
-        key=lambda card: (
-            position.get(roots[card.id], len(position)),
-            card.id != roots[card.id],
-        )
-    )
     masked = set(layout["hidden"])
     for group in layout["groups"]:
         if group["hidden"]:
             masked.update(group["ids"])
+    grouped = {key for group in layout["groups"] for key in group["ids"]}
+    # Only trailing, ungrouped casualties belong under the default divider.
+    dead_start = ""
+    for key in reversed(layout["order"]):
+        if key in masked:
+            continue
+        if key not in dead or key in grouped:
+            break
+        dead_start = key
     return {
         **layout,
+        "deadStart": dead_start,
         "groupVersion": gang.card_layout.get("group_version", 0),
         "href": reverse("n26-arrange-cards", args=[gang.pk]) if yours else "",
-        "revision": revision(gang, managed) if yours else "",
+        "revision": revision(gang, roots, dead) if yours else "",
         "previewHref": reverse("n26-card-departures", args=[gang.pk]) if yours else "",
         "custom": bool(gang.card_layout.get("order")),
         "roots": roots,
         "default": default,
         "masked": sorted(key for key, root in roots.items() if root in masked),
     }
+
+
+def ordered_cards(sheet, layout):
+    """Use the same display order for the initial HTML and the interactive roster."""
+    roots = layout["roots"]
+    position = {key: index for index, key in enumerate(layout["order"])}
+    return sorted(
+        [*sheet.models, *sheet.dead],
+        key=lambda card: (position[roots[card.id]], card.id != roots[card.id]),
+    )
 
 
 def checked_layout(data, roots):
@@ -207,17 +218,17 @@ def save_layout(gang, actor, data):
                     "This request has already been used for a different change."
                 )
             members = roster(gang)
-            roots = anchors(
+            dead = {
+                str(member.pk) for member in members if member.status == Status.DEAD
+            }
+            roots = card_roots(
                 {
                     str(member.pk): str(member.owned_by.pk) if member.owned_by else ""
                     for member in members
-                }
+                },
+                dead,
             )
-            roots = managed_roots(
-                roots,
-                {str(member.pk) for member in members if member.status == Status.DEAD},
-            )
-            if review.revision != revision(gang, roots):
+            if review.revision != revision(gang, roots, dead):
                 raise SheetChanged(
                     "The roster has changed. Reload it before arranging cards."
                 )

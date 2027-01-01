@@ -81,8 +81,11 @@ def test_exact_membership_and_new_arrivals(client, cards, make_profile):
     with operation(gang, actor=gang.owner) as op:
         op.set_status(two, Status.DEAD)
     sheet = read(client, gang)
-    assert sheet["layout"]["order"] == [a, str(other.pk)]
-    assert sheet["members"][-1]["card"]["stored"]["id"] == b
+    assert sheet["layout"]["order"] == [b, a, str(other.pk)]
+    assert sheet["members"][0]["card"]["stored"]["id"] == b
+    page = client.get(reverse("n26-gang", args=[gang.pk]))
+    assert [card.id for card in page.context["roster_cards"]] == [b, a, str(other.pk)]
+    assert not sheet["layout"]["deadStart"]
 
 
 def test_layout_reuses_rendered_cards(cards, make_profile, django_assert_num_queries):
@@ -191,9 +194,7 @@ def test_group_follows_visibility_and_pins(client, cards, make_profile):
     assert read(client, gang)["layout"]["order"] == [str(other.pk), a, b]
 
 
-def test_pet_follows_reordered_owner_and_is_not_managed_separately(
-    client, cards, make_profile
-):
+def test_living_pet_follows_reordered_owner(client, cards, make_profile):
     from n26.tests.sandbox.actions import (
         assign,
         create_wargear,
@@ -231,18 +232,27 @@ def test_pet_follows_reordered_owner_and_is_not_managed_separately(
     )
     assert set(read(client, gang)["layout"]["masked"]) == {a, c}
     with operation(gang, actor=gang.owner) as op:
+        op.set_status(pet, Status.DEAD)
+    detached = read(client, gang)["layout"]
+    assert detached["roots"][c] == c
+    assert detached["masked"] == [a]
+    assert detached["order"] == [b, a, c]
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(pet, Status.ACTIVE)
+    with operation(gang, actor=gang.owner) as op:
         op.set_status(owner, Status.DEAD)
     layout = read(client, gang)["layout"]
-    assert layout["order"] == [b]
+    assert layout["order"] == [b, a]
+    assert set(layout["masked"]) == {a, c}
     assert layout["roots"][c] == a
     assert "error" in client.get(layout["previewHref"], {"refund": c}).json()
     assert (
         client.post(
-            layout["href"], {**command(layout, order=[b]), "delete": c}
+            layout["href"], {**command(layout, order=[b, a]), "delete": c}
         ).status_code
         == 422
     )
-    assert client.post(layout["href"], command(layout, order=[b])).status_code == 200
+    assert client.post(layout["href"], command(layout, order=[b, a])).status_code == 200
 
 
 def test_dependants_move_as_one():
@@ -359,3 +369,30 @@ def test_batch_review_reads_the_purchase_graph_once(
         with django_assert_num_queries(4):
             preview, _ = review_selection(gang, roster(gang), choices)
         assert len(preview["rows"]) == len(batch)
+
+
+def test_manage_dead_card_and_restore_status(client, cards):
+    gang, one, two = cards
+    a, b = str(one.pk), str(two.pk)
+    before = read(client, gang)["layout"]
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(one, Status.DEAD)
+    layout = read(client, gang)["layout"]
+    assert layout["order"] == layout["default"] == [b, a]
+    assert layout["deadStart"] == a
+    assert a not in layout["refundable"]
+    url = layout["href"]
+    assert client.post(url, command(before, order=[a, b])).status_code == 409
+    for action in ("delete", "refund"):
+        assert "error" in client.get(layout["previewHref"], {action: a}).json()
+    assert (
+        client.post(url, command(layout, order=[a, b], hidden=[a])).status_code == 200
+    )
+    saved = read(client, gang)["layout"]
+    assert saved["masked"] == [a]
+    assert not client.get(reverse("n26-gang", args=[gang.pk])).context["sheet"].dead
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(one, Status.ACTIVE)
+    restored = read(client, gang)["layout"]
+    assert restored["order"] == [a, b]
+    assert restored["hidden"] == [a]
