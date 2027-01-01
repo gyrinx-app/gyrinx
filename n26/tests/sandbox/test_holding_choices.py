@@ -203,6 +203,16 @@ def choose_for(holding, pick, slot, *, gang=None, previous=None, roll=None):
             return op.choose(holding, pick, slot=slot, roll=roll)
 
 
+def test_a_holding_can_grant_a_tier_without_a_fighter(gang, holding, content):
+    slot = content["slot"]
+    for level, member in enumerate(slot.picklist.members.all(), 1):
+        revise(member, level=level)
+    revise(slot, mode="tier_ladder")
+    chosen = choose_for(holding, content["income_pick"], slot)
+    assert chosen.chosen_for_holding_id == holding.pk
+    assert_reconciled(gang)
+
+
 def values(gang):
     return {reading.name: reading.value for reading in computed(gang).counters}
 

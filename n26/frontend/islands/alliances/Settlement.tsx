@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useRef } from "react";
 import { decisionResult, decisionRequest } from "../../alliances/responses";
 import {
     Alert,
     Breadcrumbs,
+    ButtonLink,
     FormSection,
     RadioCard,
     RadioCards,
@@ -28,13 +29,14 @@ export type SettlementProps = {
     csrfToken: string;
     requestKey: string;
     recoveryKey: string;
+    recoveryOnly?: boolean;
     revision: string;
     onNavigate?: (href: string) => void;
 };
 
 export function Settlement(props: SettlementProps) {
     const { name, ally, power, value, credits, canPay } = props;
-    const [choice, setChoice] = useState<"pay" | "release" | "">("");
+    const element = useRef<HTMLFormElement>(null);
     const form = useWorkflowForm({
         values: {
             request_key: props.requestKey,
@@ -50,21 +52,37 @@ export function Settlement(props: SettlementProps) {
             return decisionResult(
                 status,
                 data,
-                form.values.request_key,
+                form.recoveredSubmission?.body.get("request_key") ??
+                    props.requestKey,
                 form.uncertain,
             );
         },
     });
+    const choice = form.values.decision;
+    const recoveryHref =
+        props.href +
+        "?recover=1&request_key=" +
+        encodeURIComponent(
+            form.recoveredSubmission?.body.get("request_key") ??
+                props.requestKey,
+        );
+    function reload() {
+        form.recoverAt(
+            form.uncertain ? recoveryHref : props.href,
+            element.current ?? undefined,
+        );
+    }
     const label =
         choice === "pay"
             ? "Pay " + money(value) + " to keep " + name
             : "Release " + name;
     function select(next: "pay" | "release") {
         form.clearFeedback();
-        setChoice(next);
+        form.setValues({ ...form.values, decision: next });
     }
     return (
         <WorkflowPage
+            ref={element}
             title="Settle the awakening"
             breadcrumb={
                 <Breadcrumbs
@@ -81,13 +99,20 @@ export function Settlement(props: SettlementProps) {
                 event.preventDefault();
                 if (form.uncertain) void form.submit(new URLSearchParams());
                 else if (
+                    !props.recoveryOnly &&
                     choice &&
                     !form.frozen &&
                     (choice !== "pay" || canPay)
                 ) {
+                    window.history.replaceState(
+                        history.state,
+                        "",
+                        recoveryHref,
+                    );
                     void form.submit(
                         new URLSearchParams({
-                            ...form.values,
+                            request_key: props.requestKey,
+                            revision: props.revision,
                             decision: choice,
                         }),
                         new URLSearchParams({ label }),
@@ -95,35 +120,52 @@ export function Settlement(props: SettlementProps) {
                 }
             }}
             footer={
-                <CommandActions
-                    cancelUrl={form.frozen ? "" : props.gangHref}
-                    cancelLabel="Decide later"
-                    workflow={form}
-                    submitLabel={
-                        form.conflicted
-                            ? "Review changes"
-                            : form.uncertain
-                              ? "Retry save"
-                              : choice === "pay"
-                                ? "Pay " + money(value)
-                                : choice === "release"
-                                  ? "Release fighter"
-                                  : "Confirm choice"
-                    }
-                    submitDisabled={!form.uncertain && !choice}
-                    variant={choice === "release" ? "danger" : "success"}
-                    onReview={
-                        form.conflicted
-                            ? () => form.review(props.href)
-                            : undefined
-                    }
-                />
+                props.recoveryOnly && !form.uncertain ? (
+                    <ButtonLink href={props.gangHref}>Gang sheet</ButtonLink>
+                ) : (
+                    <CommandActions
+                        cancelUrl={form.frozen ? "" : props.gangHref}
+                        cancelLabel="Decide later"
+                        workflow={{
+                            ...form,
+                            reloadSession: form.reloadSession && reload,
+                        }}
+                        submitLabel={
+                            form.conflicted
+                                ? "Review changes"
+                                : form.uncertain
+                                  ? "Retry save"
+                                  : choice === "pay"
+                                    ? "Pay " + money(value)
+                                    : choice === "release"
+                                      ? "Release fighter"
+                                      : "Confirm choice"
+                        }
+                        submitDisabled={!form.uncertain && !choice}
+                        variant={choice === "release" ? "danger" : "success"}
+                        onReview={
+                            form.conflicted
+                                ? () => form.review(props.href)
+                                : undefined
+                        }
+                    />
+                )
             }
         >
             <FormSection title={name} description={ally + " · " + power}>
+                <input
+                    type="hidden"
+                    name="request_key"
+                    value={props.requestKey}
+                />
+                <input type="hidden" name="revision" value={props.revision} />
                 {form.uncertain ? (
                     <Text variant="body">
                         {form.recoveredSubmission?.labels.get("label") ?? label}
+                    </Text>
+                ) : props.recoveryOnly ? (
+                    <Text variant="body">
+                        This awakening has already been settled.
                     </Text>
                 ) : (
                     <>
@@ -147,7 +189,7 @@ export function Settlement(props: SettlementProps) {
                             legend={"Keep " + name + " or release them?"}
                         >
                             <RadioCard
-                                name="settlement"
+                                name="decision"
                                 value="pay"
                                 label={"Keep " + name + " for " + money(value)}
                                 description={
@@ -160,7 +202,7 @@ export function Settlement(props: SettlementProps) {
                                 onChange={() => select("pay")}
                             />
                             <RadioCard
-                                name="settlement"
+                                name="decision"
                                 value="release"
                                 label={"Release " + name}
                                 description="The fighter leaves the gang. You pay nothing."

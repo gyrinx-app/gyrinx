@@ -29,9 +29,13 @@ export function fighterName(fighter: Fighter, group: Fighter[]) {
 
 export function choiceNames(questions: Question[], choices: Choices) {
     return questions.flatMap((question) =>
-        question.options
-            .filter((option) => choices[question.key]?.includes(option.key))
-            .map((option) => option.label),
+        question.options.flatMap((option) => {
+            const count = choices[question.key]?.filter(
+                (key) => key === option.key,
+            ).length;
+            if (!count) return [];
+            return [count > 1 ? `${count} × ${option.label}` : option.label];
+        }),
     );
 }
 
@@ -147,6 +151,7 @@ function isQuestion(item: unknown): item is Question {
         typeof item.prompt === "string" &&
         Number.isInteger(item.minimum) &&
         Number.isInteger(item.maximum) &&
+        (item.repeats === undefined || typeof item.repeats === "boolean") &&
         typeof item.target_key === "string" &&
         Array.isArray(item.options) &&
         item.options.every(
@@ -179,6 +184,7 @@ type ResponseState = {
     address: string;
     attempt: number;
     review?: Review;
+    equipmentError?: string;
     error?: string;
     signIn?: boolean;
 };
@@ -203,9 +209,12 @@ export function useReview(
         if (!address) return;
         const controller = new AbortController();
         const { signal } = controller;
-        async function load() {
+        async function load(
+            endpoint = address,
+            equipmentError?: string,
+        ): Promise<void> {
             try {
-                const response = await fetch(address, {
+                const response = await fetch(endpoint, {
                     method: "GET",
                     signal,
                     credentials: "same-origin",
@@ -215,12 +224,16 @@ export function useReview(
                 });
                 const result: unknown = await response.json();
                 if (signal.aborted) return;
-                if (response.ok && isReview(result, count)) {
+                if (
+                    response.ok &&
+                    isReview(result, equipmentError ? 0 : count)
+                ) {
                     setRead({
                         ally: ally.key,
                         address,
                         attempt,
                         review: result,
+                        equipmentError,
                     });
                     return;
                 }
@@ -229,6 +242,15 @@ export function useReview(
                         ? Object.values(result.errors).flat().join(" ")
                         : result.error;
                     if (typeof error === "string" && error) {
+                        if (
+                            response.status === 422 &&
+                            count &&
+                            !equipmentError
+                        ) {
+                            const terms = new URL(address, location.href);
+                            terms.searchParams.set("members", "[]");
+                            return load(terms.pathname + terms.search, error);
+                        }
                         setRead({
                             ally: ally.key,
                             address,
@@ -257,6 +279,7 @@ export function useReview(
     return {
         loading: enabled && !current,
         error: current ? read.error : undefined,
+        equipmentError: current ? read.equipmentError : undefined,
         signIn: current && read.signIn,
         // Keep the last preview visible. Only a matching revision may be submitted.
         review: read?.ally === ally.key ? read.review : undefined,

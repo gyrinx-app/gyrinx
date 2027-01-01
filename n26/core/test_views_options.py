@@ -627,21 +627,32 @@ def test_explicit_recovery_get_survives_removed_model_without_editable_choices(
     assert_reconciled(gang)
 
 
+@pytest.mark.parametrize("departed", [False, True])
 def test_a_terminal_removed_command_cannot_write_if_delayed_until_after_restore(
-    client, tester, gang, ganger, armament, vex
+    client, tester, gang, ganger, armament, vex, departed, enable_feature
 ):
+    from n26 import flags
     from n26.core.models import ModelChoiceReceipt
+    from n26.core.status import Status
 
     client.force_login(tester)
     values = submission(client, vex, [option_key(ganger, armament[1])])
     with operation(gang, actor=tester) as op:
-        op.remove(vex.membership)
+        if departed:
+            enable_feature(flags.DEPARTURES)
+            op.set_status(vex, Status.LEFT)
+        else:
+            op.remove(vex.membership)
+    assert read_options(client, vex, recover="1").status_code == 200
     response = client.post(command_url(vex), values)
     assert response.status_code == 409
     assert response.json()["code"] == "model_removed"
     assert ModelChoiceReceipt.objects.get().result["outcome"] == "removed"
     with operation(gang, actor=tester) as op:
-        op.restore(vex.membership)
+        if departed:
+            op.set_status(vex, Status.ACTIVE, restore_departure=True)
+        else:
+            op.restore(vex.membership)
     gang.refresh_from_db()
     before = gang.credits
     assert client.post(command_url(vex), values).status_code == 409
@@ -864,15 +875,31 @@ def test_switch_read_is_owner_only_and_keeps_document_messages(
     ]
 
 
+@pytest.mark.parametrize("departed", [False, True])
 def test_confirmed_retry_of_a_removed_model_returns_to_the_original_gang(
-    client, tester, gang, ganger, armament, vex, endpoint_result
+    client,
+    tester,
+    gang,
+    ganger,
+    armament,
+    vex,
+    endpoint_result,
+    departed,
+    enable_feature,
 ):
+    from n26 import flags
+    from n26.core.status import Status
+
     client.force_login(tester)
     body = submission(client, vex, [option_key(ganger, armament[1])])
     url = command_url(vex) + "?inline=1"
     endpoint_result(client.post(url, body))
     with operation(gang, actor=tester) as op:
-        op.remove(vex.membership)
+        if departed:
+            enable_feature(flags.DEPARTURES)
+            op.set_status(vex, Status.LEFT)
+        else:
+            op.remove(vex.membership)
     assert read_options(client, vex).status_code == 404
     recovery = read_options(client, vex, recover="1").json()
     assert recovery["recoveryOnly"] and recovery["card"] is None

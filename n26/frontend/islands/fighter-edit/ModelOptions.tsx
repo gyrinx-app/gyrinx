@@ -67,6 +67,7 @@ export type ModelOptionsProps = {
     action: string;
     recoveryHref?: string;
     recoveryOnly?: boolean;
+    equipmentFixed?: boolean;
     removed?: boolean;
     back: string;
     commandHref: string;
@@ -394,7 +395,11 @@ export function ModelOptions(
                         {message.text}
                     </Alert>
                 ))}
-                <p>This model was removed from the gang.</p>
+                <p>
+                    {props.equipmentFixed
+                        ? "This model’s equipment is fixed."
+                        : "This model was removed from the gang."}
+                </p>
                 {workflow.uncertain ? (
                     <p>
                         Submitted options:{" "}

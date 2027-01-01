@@ -255,9 +255,7 @@ def _without_holding_choices(assignments, miniature_by_membership):
     """
     from n26.core.alliance_settlement import unpaid_grants
 
-    # Awakening belongs to the recipient's own membership. Until the gang
-    # pays, exclude its grants and their descendants just like the agreement.
-    unpaid = unpaid_grants(
+    unpaid_awakening_grant_ids = unpaid_grants(
         row.agreement for row in assignments if hasattr(row, "agreement")
     )
     excluded = {
@@ -265,7 +263,7 @@ def _without_holding_choices(assignments, miniature_by_membership):
         for assignment in assignments
         if assignment.chosen_for_holding_revision is not None
         or hasattr(assignment, "agreement")
-        or str(assignment.pk) in unpaid
+        or str(assignment.pk) in unpaid_awakening_grant_ids
     }
     changed = True
     while changed:

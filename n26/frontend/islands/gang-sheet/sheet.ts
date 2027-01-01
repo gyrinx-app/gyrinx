@@ -335,8 +335,10 @@ function alliance(value: unknown) {
     );
 }
 
-// Only a complete response for the same person and gang can replace the last good roster.
-export function isSheet(value: unknown, prior: Sheet): value is Sheet {
+export function isSheetForSameGangAndViewer(
+    value: unknown,
+    prior: Sheet,
+): value is Sheet {
     if (
         !object(value) ||
         value.gangId !== prior.gangId ||

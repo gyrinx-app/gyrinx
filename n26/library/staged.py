@@ -106,24 +106,26 @@ def stageable(model) -> bool:
     return model in stageable_kinds()
 
 
-def staged_counts():
+def staged_counts(*, exclude=()):
     """How many rows are staged, kind by kind. One count per kind, and only
     the kinds with something staged."""
     found = []
     for model in content_kinds():
+        if model in exclude:
+            continue
         count = model.objects.outside_campaign_packs().filter(staged=True).count()
         if count:
             found.append((model, count))
     return found
 
 
-def staged_count():
+def staged_count(*, exclude=()):
     """How many rows are staged across the library — the figure the index
     shows beside its link."""
-    return sum(count for _model, count in staged_counts())
+    return sum(count for _model, count in staged_counts(exclude=exclude))
 
 
-def staged_rows():
+def staged_rows(*, exclude=()):
     """List staged authoring content by kind, excluding campaign packs.
 
     Include all Content kinds so records staged outside normal workflows remain
@@ -133,6 +135,8 @@ def staged_rows():
 
     found = []
     for model in content_kinds():
+        if model in exclude:
+            continue
         # Load relations used by staged entry labels together to avoid per-entry queries.
         rows = list(
             model.objects.outside_campaign_packs()

@@ -180,15 +180,24 @@ def test_transfer_and_unassign_require_review_after_an_appointment(
     assert agreement.ended == AllianceAgreement.End.ASSET
 
 
-def test_break_reviews_both_slot_and_offer_choices_that_will_be_removed(offer):
+@pytest.mark.parametrize("nested", [False, True])
+def test_break_reviews_both_slot_and_offer_choices_that_will_be_removed(offer, nested):
     gang = offer.gang
     creed = a.create_affiliation("Ash creed")
     choice = a.ef_offers_choice(type(creed), label="Creed", will_be_assigned_to="gang")
-    a.modifier("Choose the creed", a.targets_gang(), choice, attach_to=offer.pick)
+    a.modifier(
+        "Choose the creed",
+        a.targets_gang(),
+        choice,
+        attach_to=offer.relic if nested else offer.pick,
+    )
     agreement = _submit(offer, "form").agreement
     before = request_for(offer, "break")
+    anchor = agreement.source
+    if nested:
+        anchor = Assignment.objects.get(chosen_for=anchor, pickable=offer.relic)
     with operation(gang, actor=gang.owner) as op:
-        selected = op.choose(agreement.source, creed, offer=choice)
+        selected = op.choose(anchor, creed, offer=choice)
     active = alliances.page(gang, gang.owner)["active"]
     assert active["consequences"] == [
         f"Your gang loses {offer.relic.name}.",

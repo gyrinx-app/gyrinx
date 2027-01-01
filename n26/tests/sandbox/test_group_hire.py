@@ -388,6 +388,158 @@ def test_a_review_cannot_silently_issue_different_kit(gang, escort, weapons, cha
     assert not Miniature.objects.filter(membership__gang=gang).exists()
 
 
+def test_a_change_while_issuing_kit_rolls_back_the_whole_group(
+    gang, escort, weapons, monkeypatch
+):
+    from n26.core.models import GroupIntake
+    from n26.core.operations import Operation, Refusal
+
+    extra = a.create_wargear("Spare filter")
+    original = Operation.reconcile_defaults
+    changed = False
+
+    def issue(op, carrier, *args, **kwargs):
+        nonlocal changed
+        if not changed:
+            changed = True
+            a.add_default_member(weapons[1].default_set, extra)
+        return original(op, carrier, *args, **kwargs)
+
+    monkeypatch.setattr(Operation, "reconcile_defaults", issue)
+    with pytest.raises((UnavailableHire, Refusal)):
+        recruit(gang, escort)
+    assert changed
+    assert not GroupIntake.objects.filter(gang=gang).exists()
+    assert not Miniature.objects.filter(membership__gang=gang).exists()
+    gang.refresh_from_db()
+    assert_reconciled(gang)
+
+
+def test_two_starting_items_cannot_grant_the_same_nested_pick(gang, guard):
+    from n26.core.group_hire import exclusive_options
+
+    kind = a.create_slot_type("Badge", allows_repeats=False)
+    badge = a.create_pickable("Red", kind)
+    listed = a.create_picklist("Badges", kind, members=[badge])
+    slot = a.create_slot("Badge colour", kind, listed, hidden=True)
+    clasp = a.create_wargear("Clasp")
+    a.add_built_in(clasp, slot, default_pickable=badge)
+    options = []
+    for name in ("Coat", "Hat"):
+        item = a.create_wargear(name)
+        a.add_built_in(item, clasp)
+        group = a.create_option_group(guard, name)
+        options.append(a.offer_option(guard, name, group=group, thing=item))
+    lines = [GroupLine("guards", guard, 1)]
+    assert exclusive_options(lines) == {
+        str(option.pk): [str(badge.pk)] for option in options
+    }
+    with operation(gang, actor=gang.owner) as op:
+        with pytest.raises(UnavailableHire, match="different"):
+            hire_group(op, lines, [MemberChoice("guards", 1, ())])
+    assert not Miniature.objects.filter(membership__gang=gang).exists()
+    assert_reconciled(gang)
+
+
+@pytest.mark.parametrize("withdrawal", ["archived", "staged"])
+def test_only_available_free_weapon_profiles_can_be_issued(
+    gang, escort, weapons, withdrawal
+):
+    from n26.core.group_hire import review_group
+
+    profile = weapons[0].default_set.members.get().weapon.profiles.get(price=0)
+    a.revise(profile, **{withdrawal: True})
+
+    def review():
+        return review_group(
+            gang, gang.owner, escort.source, escort.offer, escort.choices
+        )
+
+    with pytest.raises(UnavailableHire):
+        review()
+    gang.owner.is_staff = True
+    if withdrawal == "staged":
+        assert review().revision
+    else:
+        with pytest.raises(UnavailableHire):
+            review()
+
+
+@pytest.mark.parametrize("implicit", [False, True])
+@pytest.mark.parametrize("target", ["option", "group"])
+@pytest.mark.parametrize("withdrawal", ["archived", "staged"])
+def test_withdrawn_choices_invalidate_the_review(
+    gang, escort, guard, weapons, implicit, target, withdrawal
+):
+    from n26.core.group_hire import review_group
+    from n26.core.operations import Refusal
+
+    group = a.create_option_group(guard, "Starting weapon")
+    for option in weapons:
+        a.revise(option, group=group)
+    if implicit:
+        escort.choices = tuple(
+            MemberChoice(choice.line, choice.ordinal, ()) for choice in escort.choices
+        )
+    escort.revision = review_group(
+        gang, gang.owner, escort.source, escort.offer, escort.choices
+    ).revision
+    a.revise(group if target == "group" else weapons[0], **{withdrawal: True})
+    with pytest.raises((UnavailableHire, Refusal)):
+        recruit(gang, escort)
+    assert not Miniature.objects.filter(membership__gang=gang).exists()
+    assert_reconciled(gang)
+
+
+def test_a_live_only_offer_uses_the_same_default_for_staff_and_players(
+    gang, escort, weapons
+):
+    from dataclasses import replace
+
+    from n26.core.group_hire import review_group
+
+    rifle, pistol = weapons
+    a.stage(rifle)
+    gang.owner.is_staff = True
+    escort.offer = replace(escort.offer, allow_staged=False)
+    escort.choices = tuple(
+        MemberChoice(choice.line, choice.ordinal, ()) for choice in escort.choices
+    )
+    escort.revision = review_group(
+        gang, gang.owner, escort.source, escort.offer, escort.choices
+    ).revision
+    receipt = recruit(gang, escort)
+    for member in receipt.members.all():
+        assert member.starting_kit["sets"][0]["id"] == str(pistol.default_set_id)
+    assert_reconciled(gang)
+
+
+def test_tied_options_keep_the_same_default_in_the_list_and_review(
+    gang, escort, weapons, monkeypatch
+):
+    from n26.core.alliances import _delegations
+    from n26.core.group_hire import review_group
+    from n26.library.models import Option
+
+    first, second = sorted(weapons, key=lambda option: option.pk)
+    a.revise(second, position=first.position)
+    # Two query plans may return tied positions in either order. Simulate
+    # both without depending on PostgreSQL's choice of index.
+    results = []
+    choices = tuple(
+        MemberChoice(choice.line, choice.ordinal, ()) for choice in escort.choices
+    )
+    for tie in ("pk", "-pk"):
+        monkeypatch.setattr(Option._meta, "ordering", ["position", tie])
+        fighters = _delegations(gang, [escort.group.pk])[escort.group.pk]
+        review = review_group(gang, gang.owner, escort.source, escort.offer, choices)
+        results.append((fighters, review.revision))
+    assert results[0] == results[1]
+    fighters, _ = results[0]
+    options = fighters[0]["groups"][0]["options"]
+    assert [row["key"] for row in options if row["default"]] == [str(first.pk)]
+
+
 def test_review_cost_does_not_scale_with_copies(gang, escort):
     from django.db import connection
     from django.test.utils import CaptureQueriesContext

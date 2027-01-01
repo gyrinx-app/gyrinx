@@ -6,13 +6,20 @@ The normal model pages retain their live-membership requirement.
 """
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
+from django.db.models import Q
+
+from n26.core.status import Status
+
+if TYPE_CHECKING:
+    from n26.core.models import Gang
 
 
 @dataclass(frozen=True)
 class RecoveryTarget:
-    gang: object
+    gang: Gang
     name: str
 
 
@@ -25,10 +32,10 @@ def target_for(model_key, actor, *, action):
         miniature = (
             Miniature.objects.select_related("membership__gang__owner")
             .filter(
+                Q(membership__archived=True) | Q(status=Status.LEFT),
                 pk=model_key,
                 membership__gang__owner=actor,
                 membership__gang__archived=False,
-                membership__archived=True,
             )
             .first()
         )

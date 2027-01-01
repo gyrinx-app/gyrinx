@@ -21,6 +21,7 @@ from n26.core.action_stages import (
 from n26.core.effect_removal import EffectSelectionChanged
 from n26.core.models import ActionRecord, Gang, Miniature, ModelChoiceReceipt
 from n26.core.operations import Refusal, operation
+from n26.core.status import Status
 from n26.core.tactics import TacticTableUnavailable
 from n26.core.trading import ConflictingVisit
 from n26.write_pause import guarded_write
@@ -169,7 +170,11 @@ def read(actor, pk, target, *, recover=False, gang_id=""):
                 "recovery_only": True,
             }
         )
-    if recover and (fighter.membership.archived or fighter.gang.archived):
+    if recover and (
+        fighter.membership.archived
+        or fighter.gang.archived
+        or fighter.status == Status.LEFT
+    ):
         from n26.core.action_forms import EmptyActionForm
 
         return StagePage(
@@ -298,9 +303,13 @@ def _saved_facts(record, *, skill_attempt):
 def _current_review_url(gang, pk, saved):
     if gang.archived:
         return reverse("n26-gangs")
-    current_model = Miniature.objects.filter(
-        pk=pk, membership__gang=gang, membership__archived=False
-    ).exists()
+    current_model = (
+        Miniature.objects.filter(
+            pk=pk, membership__gang=gang, membership__archived=False
+        )
+        .exclude(status=Status.LEFT)
+        .exists()
+    )
     facts = saved.get("facts", {})
     record = facts.get("record") or saved.get("resume_record")
     if current_model and record:
@@ -495,11 +504,25 @@ def change(actor, pk, target, data):
                 record = ActionRecord.objects.filter(
                     pk=target.key, fighter=fighter, gang=gang
                 ).first()
-                terminal = terminal or record is None
+                # Departure retains the membership and history. An unpaid
+                # draft can still be cancelled, but cannot advance on retry.
+                terminal = (
+                    terminal
+                    or record is None
+                    or (
+                        fighter.status == Status.LEFT
+                        and record.state == ActionRecord.State.STARTED
+                        and target.step != "cancel"
+                    )
+                )
             elif target.kind in {"start", "by-hand"}:
                 from n26.library.models import Action
 
-                terminal = terminal or not Action.objects.filter(pk=target.key).exists()
+                terminal = (
+                    terminal
+                    or fighter.status == Status.LEFT
+                    or not Action.objects.filter(pk=target.key).exists()
+                )
             else:
                 raise Http404("No such action flow")
             if terminal:

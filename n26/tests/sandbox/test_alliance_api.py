@@ -4,16 +4,19 @@ import json
 from uuid import uuid4
 
 import pytest
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from gyrinx.site.models import Availability, FeatureFlag
+from n26 import flags
 from n26.core import alliances
-from n26.core.models import AllianceCommand, LedgerEvent, Miniature
-from n26.core.operations import operation
+from n26.core.choice_workflow import find_slot
+from n26.core.models import AllianceCommand, Assignment, LedgerEvent, Miniature
+from n26.core.operations import Refusal, operation
 from n26.core.reconcile import assert_reconciled
-from n26.core.render import render_gang
+from n26.core.render import build_choice_offers, render_gang
 from n26.core.status import Status
 from n26.library import authoring as a
 from n26.tests.fixtures import island_props
@@ -212,6 +215,27 @@ def test_replaying_a_payment_keeps_an_open_delegation_review_valid(client, watch
     assert_reconciled(gang)
 
 
+def test_a_key_used_for_another_gang_command_cannot_pay_for_an_alliance(client, watch):
+    gang = watch.gang
+    key = uuid4()
+    with operation(gang, actor=gang.owner) as op:
+        op.record_model_choice_receipt(key, {"action": "options"}, {"outcome": "saved"})
+    page = _page(client, watch)
+    inputs = _choices(page, watch.choices, [])
+    payment = {
+        **inputs,
+        "intent": "form",
+        "request_key": str(key),
+        "revision": _preview(client, page, inputs)["formationRevision"],
+    }
+    response = client.post(page["commandHref"] + "?recover=1", payment)
+    assert response.status_code == 422 and "terminal" not in response.json()
+    gang.refresh_from_db()
+    assert gang.credits == page["credits"]
+    assert not AllianceCommand.objects.filter(gang=gang).exists()
+    assert_reconciled(gang)
+
+
 def test_recovered_refusal_stops_a_late_payment_even_if_the_balance_returns(
     client, watch
 ):
@@ -269,6 +293,72 @@ def test_legacy_picks_without_an_agreement_remain_on_the_gang_sheet(watch):
     assert not alliances.sheet(gang, gang.owner, offer_slots=rendered.alliance_slots)
 
 
+@pytest.fixture
+def staged_ally(watch):
+    # Foundations adds staged members to the existing live Territory list.
+    # The old free pick must stay available until the paid offer goes live.
+    a.stage(watch.offer)
+    a.stage(watch.terms)
+    ally = a.create_pickable("Draft ally", watch.slot.slot_type)
+    a.add_picklist_member(watch.slot.picklist, ally, staged=True)
+    a.create_alliance_terms(ally, 200)
+    ordinary = a.create_pickable("Ordinary preview", watch.slot.slot_type)
+    a.add_picklist_member(watch.slot.picklist, ordinary, staged=True)
+    FeatureFlag.objects.filter(slug=flags.ALLIANCES).update(
+        availability=Availability.OFF
+    )
+    return ally
+
+
+@pytest.mark.parametrize("staff", [False, True])
+def test_the_legacy_picker_does_not_offer_a_staged_ally_for_free(
+    client, owner, watch, staged_ally, staff
+):
+    if staff:
+        owner.is_staff = True
+        owner.save(update_fields=["is_staff"])
+    else:
+        FeatureFlag.objects.update_or_create(
+            slug=flags.STAGED_CONTENT, defaults={"availability": Availability.EVERYONE}
+        )
+    rendered = render_gang(watch.gang, for_owner=True)
+    key = next(
+        line.key for line in rendered.campaign.choices if str(watch.slot.pk) in line.key
+    )
+    picker = reverse("n26-choose", args=[watch.gang.pk, key])
+    page = island_props(client.get(picker).content, "choice-workflow")
+    choices = {
+        option["name"]
+        for group in page["offer"]["groups"]
+        for option in group["options"]
+    }
+    found = find_slot(watch.gang, key)
+    (batched,) = build_choice_offers([found.slot], found.computed, include_staged=True)
+    assert choices == {
+        option.name for group in batched.groups for option in group.options
+    }
+    assert watch.pick.name in choices
+    assert "Ordinary preview" in choices
+    assert staged_ally.name not in choices
+    response = client.post(
+        page["commandHref"],
+        {**page["values"], "thing": f"library.pickable:{staged_ally.pk}"},
+    )
+    assert response.status_code == 422
+    assert not Assignment.objects.filter(gang=watch.gang, pickable=staged_ally).exists()
+    assert_reconciled(watch.gang)
+
+
+def test_a_staged_alliance_member_needs_the_paid_route(watch, staged_ally, owner):
+    with (
+        pytest.raises(Refusal, match="alliance"),
+        operation(watch.gang, actor=owner) as op,
+    ):
+        op.choose(watch.anchor, staged_ally, slot=watch.slot)
+    assert not Assignment.objects.filter(gang=watch.gang, pickable=staged_ally).exists()
+    assert_reconciled(watch.gang)
+
+
 def test_the_sheet_reuses_campaign_slots_without_rebuilding_a_roster(watch):
     gang = watch.gang
     rendered = render_gang(gang, for_owner=True)
@@ -282,6 +372,60 @@ def test_the_sheet_reuses_campaign_slots_without_rebuilding_a_roster(watch):
     with CaptureQueriesContext(connection) as empty:
         assert not alliances.sheet(gang, gang.owner, offer_slots=())
     assert len(empty) < len(link)
+
+
+@pytest.mark.parametrize("active", [False, True])
+def test_the_alliances_flag_closes_links_and_open_forms(client, watch, active):
+    gang = watch.gang
+    page = _page(client, watch)
+    inputs = _choices(page, watch.choices, watch.members)
+    command = {
+        **inputs,
+        "request_key": page["requestKey"],
+        "intent": "form_and_hire",
+        "revision": _preview(client, page, inputs)["revision"],
+    }
+    if active:
+        assert client.post(page["commandHref"], command).status_code == 200
+        page = _page(client, watch)
+        command = {
+            **_choices(page, {}, []),
+            "request_key": page["requestKey"],
+            "intent": "break",
+            "revision": page["active"]["revision"],
+        }
+    assert _sheet(client, watch)["alliance"]["href"] == page["href"]
+    flag = FeatureFlag.objects.get(slug=flags.ALLIANCES)
+    flag.availability = Availability.OFF
+    flag.save()
+    assert _sheet(client, watch)["alliance"] is None
+    assert client.get(page["href"]).status_code == 404
+    assert client.get(page["href"], {"review": "1", **inputs}).status_code == 404
+    assert client.post(page["commandHref"], command).status_code == 404
+    if active:
+        injury = page["active"]["injuries"][0]["href"]
+        assert client.get(injury).status_code == 404
+        assert client.post(injury, {"intent": "roll"}).status_code == 404
+        assert injury not in json.dumps(_sheet(client, watch))
+    assert not AllianceCommand.objects.filter(
+        request_key=command["request_key"]
+    ).exists()
+    gang.refresh_from_db()
+    assert gang.credits == page["credits"]
+    assert_reconciled(gang)
+
+    group = Group.objects.create(name="Alliance testers")
+    flag.availability = Availability.ALLOWLIST
+    flag.group = group
+    flag.save()
+    assert _sheet(client, watch)["alliance"] is None
+    assert client.get(page["href"]).status_code == 404
+    group.user_set.add(gang.owner)
+    assert _sheet(client, watch)["alliance"]["href"] == page["href"]
+    assert _page(client, watch)["mode"] == page["mode"]
+    if active:
+        client.force_login(User.objects.create_user("outside"))
+        assert _sheet(client, watch)["alliance"] is None
 
 
 def test_only_the_owner_can_see_choices_and_write(client, watch):

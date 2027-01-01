@@ -48,7 +48,7 @@ def _grants(pick, *, live=False):
         "targets_gang_id",
         "targets_miniature__reach",
     ):
-        if action:
+        if action and (gang or reach == "every_model"):
             actions.add(action)
         if slot and (gang or reach == "every_model"):
             slots.add((slot, "gang" if gang else "fighter"))
@@ -124,7 +124,7 @@ class AllianceOffer(Content):
                 {"delegate_role": "Choose a role from the slot’s picklist."}
             )
 
-    def check_complete(self):
+    def check_role(self):
         self.clean()
         if self.archived:
             raise ValidationError("This offer is archived.")
@@ -149,14 +149,22 @@ class AllianceOffer(Content):
             raise ValidationError(
                 "Set all four restrictions on the delegate role’s hire policy."
             )
+
+    def check_complete(self):
+        self.check_role()
         available = self.slot.picklist.available_members().filter(
             pickable__alliance_terms__staged=False,
             pickable__alliance_terms__archived=False,
             pickable__slot_type=self.slot.slot_type,
             pickable__pack_id=self.pack_id,
         )
-        if not available.exists():
+        terms = AllianceTerms.objects.filter(
+            pick_id__in=available.values("pickable_id")
+        ).select_related("pick", "group", "pack")
+        if not terms:
             raise ValidationError("Add a live alliance with terms to this picklist.")
+        for agreement in terms:
+            agreement.check_complete()
 
 
 class AllianceTerms(Content):
@@ -251,6 +259,7 @@ class AllianceTerms(Content):
             .filter(
                 pack_id=self.pack_id,
                 pickable__pack_id=self.pack_id,
+                pickable__record_only=False,
                 pickable__slot_type_id=F("picklist__slot_type_id"),
             )
             .values_list("picklist_id", flat=True)
@@ -265,11 +274,18 @@ class AllianceTerms(Content):
                 live=True,
             )
             entry.check_grant(slots)
+            if entry.asset_type_id and not entry.asset_type.is_holding:
+                raise ValidationError("Choose a transferable asset type.")
             if entry.purpose == AllianceInput.Purpose.AWAKENING:
                 entry.awakening_powers()
             if entry.slot_id:
                 _check_slot(self, entry.slot, live=True)
-                if available[entry.slot.picklist_id] < entry.slot.min_picks:
+                minimum = (
+                    min(1, entry.slot.min_picks)
+                    if entry.slot.slot_type.allows_repeats
+                    else entry.slot.min_picks
+                )
+                if available[entry.slot.picklist_id] < minimum:
                     raise ValidationError(f"Add live options for {entry.prompt}.")
 
     def active_inputs(self):
@@ -326,7 +342,7 @@ class AllianceRule(Content):
         BATTLE = "battle", "Battle"
         WRAP_UP = "wrap_up", "Wrap-up"
         REWARDS = "rewards", "Rewards"
-        BEFORE_ACTIONS = "before_post_cycle_actions", "Before Post-cycle Actions"
+        BEFORE_ACTIONS = "before_post_cycle_actions", "Before post-cycle actions"
         POST_CYCLE = "post_cycle", "Post-cycle"
         EXIT = "exit", "End of alliance"
 
@@ -353,7 +369,7 @@ class AllianceRule(Content):
         related_name="+",
         blank=True,
         null=True,
-        verbose_name="Linked Action",
+        verbose_name="Linked action",
         help_text="Choose an Action granted by the alliance pick. Leave blank for a manual rule.",
     )
 

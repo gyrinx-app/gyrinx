@@ -14,6 +14,7 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from n26 import flags
 from n26.core import (
     alliance_injury,
     alliance_permission,
@@ -96,6 +97,12 @@ def _unauthorised():
     return JsonResponse({"error": "Sign in again to manage this alliance."}, status=401)
 
 
+def _owned_alliance_gang(request, pk):
+    if not flags.enabled(flags.ALLIANCES, request.user):
+        raise Http404
+    return _own_gang_or_404(request, pk)
+
+
 def _alliance_tab(gang):
     return reverse("n26-gang", args=[gang.pk]) + "#alliance"
 
@@ -112,7 +119,7 @@ def page(request, pk):
         return (
             _unauthorised() if reviewing else redirect_to_login(request.get_full_path())
         )
-    gang = _own_gang_or_404(request, pk)
+    gang = _owned_alliance_gang(request, pk)
     if reviewing:
         form = _Review(request.GET)
         if not form.is_valid():
@@ -159,7 +166,7 @@ def _feedback(request, message, request_key):
 def command(request, pk):
     if not request.user.is_authenticated:
         return _unauthorised()
-    gang = _own_gang_or_404(request, pk)
+    gang = _owned_alliance_gang(request, pk)
     form = _Decision(request.POST)
     if not form.is_valid():
         return JsonResponse({"errors": dict(form.errors)}, status=422)
@@ -239,7 +246,7 @@ def settle(request, pk):
         if request.method == "POST":
             return _unauthorised()
         return redirect_to_login(request.get_full_path())
-    gang = _own_gang_or_404(request, pk)
+    gang = _owned_alliance_gang(request, pk)
     destination = _alliance_tab(gang)
     if request.method == "POST":
         form = _Settlement(request.POST)
@@ -259,10 +266,18 @@ def settle(request, pk):
                 "destination": destination,
             }
         )
-    try:
-        facts = alliance_settlement.preview(gang, request.user)
-    except Refusal:
-        return redirect(destination)
+    facts = None
+    if request.GET.get("recover") == "1":
+        try:
+            key = forms.UUIDField().clean(request.GET.get("request_key"))
+        except forms.ValidationError:
+            return redirect(destination)
+        facts = alliance_settlement.recovery(gang, request.user, key)
+    if not facts:
+        try:
+            facts = alliance_settlement.preview(gang, request.user)
+        except Refusal:
+            return redirect(destination)
     props = {
         **facts,
         "mode": "settle",
@@ -271,7 +286,7 @@ def settle(request, pk):
         "href": reverse("n26-alliance-settle", args=[gang.pk]),
         "csrfToken": get_token(request),
         "requestKey": str(uuid4()),
-        "recoveryKey": f"alliance-settle:{request.user.pk}:{gang.pk}",
+        "recoveryKey": f"alliance-settle:{request.user.pk}:{gang.pk}:{facts['agreementId']}",
     }
     return render(
         request, "n26/alliances.html", {"gang": gang, "alliance_props": props}
@@ -285,7 +300,7 @@ def injury(request, pk, member_id):
         if request.method == "POST":
             return _unauthorised()
         return redirect_to_login(request.get_full_path())
-    gang = _own_gang_or_404(request, pk)
+    gang = _owned_alliance_gang(request, pk)
     try:
         member_id = to_ulid(member_id)
     except ValueError:

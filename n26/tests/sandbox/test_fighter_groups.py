@@ -33,6 +33,37 @@ def test_group_writes_wait_for_rollout(author, default_pack):
         a.create_fighter_group("Escort")
 
 
+def test_withdrawing_groups_closes_shared_authoring_routes(
+    author, groups, default_pack
+):
+    group = a.create_fighter_group("Escort")
+    listing = reverse("authoring-leaf", args=["fighter-group"])
+    delete = reverse("authoring-thing-delete", args=["fighter-group", group.pk])
+    groups.availability = Availability.OFF
+    groups.save()
+    assert author.get(listing).status_code == 404
+    assert author.get(delete).status_code == 404
+    assert author.post(delete).status_code == 404
+    assert listing not in author.get(reverse("authoring-index")).content.decode()
+    assert str(group.pk) not in author.get(reverse("authoring-staged")).content.decode()
+    assert author.post(reverse("authoring-staged-delete")).status_code == 302
+    group.refresh_from_db()
+    assert group.staged
+
+
+def test_a_line_is_validated_in_the_group_owners_pack(
+    author, owner, groups, person_type, gang_type
+):
+    pack = a.create_pack("House rules", owner=owner)
+    group = a.create_fighter_group("Escort", pack=pack)
+    profile = a.create_profile("Guard", person_type, gang_type, pack=pack)
+    path = reverse("authoring-detail", args=["fighter-group", group.pk])
+    data = {"profile": str(profile.pk), "quantity": "2", "position": "1"}
+    assert author.post(path, data).status_code == 302
+    line = group.lines.get()
+    assert (line.pack, line.profile, line.quantity) == (pack, profile, 2)
+
+
 def test_staff_can_compose_and_revise_an_escort(author, groups, make_profile):
     profile = make_profile("Guard", price=100)
     for name in ["Rifle", "Pistol"]:

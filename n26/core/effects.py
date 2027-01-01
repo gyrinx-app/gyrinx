@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from copy import copy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from n26.core.models import CampaignAsset
 from n26.library.models.category import Category
@@ -484,6 +484,9 @@ class _Placed:
     """
 
     source_key: object
+    #: A starting pick retracts with its slot, but belongs to the carrier
+    #: that selected it. Another grant of that slot may select a different pick.
+    grantor_key: object
     thing_key: object
     contribution: Contribution
     #: Where the entry went: the ComputedCard, one ComputedWeapon, or the
@@ -891,12 +894,14 @@ def compute(card, index, *, proposed_profile=None, proposed_changes=()):
     # modifiers run once however many ways it reaches the card.
     # A grant kept on the gang alone does not echo, except an asset:
     # its own boon scopes decide which fighters it reaches.
-    echoed = [
-        contribution
-        for contribution in from_the_gang
-        if contribution.echoes
-        and frontier_key(contribution.thing, contribution.holding) not in seen
-    ]
+    echoed = []
+    for contribution in from_the_gang:
+        key = frontier_key(contribution.thing, contribution.holding)
+        if contribution.echoes and key not in seen:
+            # A gang can resolve an action once per granting assignment.
+            # Its modifiers still reach each member just once.
+            seen.add(key)
+            echoed.append(contribution)
     # Gang-held picks are facts about every member, including grants whose
     # modifiers are not echoed. Match them alongside broadcast stored picks.
     guest_picks = tuple(
@@ -905,7 +910,6 @@ def compute(card, index, *, proposed_profile=None, proposed_changes=()):
         if isinstance(contribution.thing, Pickable)
     )
     for contribution in echoed:
-        seen.add(frontier_key(contribution.thing, contribution.holding))
         # Computed gang grants retain their stored root as a choice anchor.
         # That root is available on the member card as a broadcast node.
         pending.extend(
@@ -1040,7 +1044,7 @@ def compute(card, index, *, proposed_profile=None, proposed_changes=()):
                                     root_key=step.root_key,
                                     holding=step.holding,
                                 ),
-                                step.node,
+                                step,
                                 source_key,
                             )
                         )
@@ -1080,7 +1084,7 @@ def compute(card, index, *, proposed_profile=None, proposed_changes=()):
                                         root_key=step.root_key,
                                         holding=step.holding,
                                     ),
-                                    step.node,
+                                    step,
                                     thing_key,
                                 )
                             )
@@ -1273,13 +1277,14 @@ def compute(card, index, *, proposed_profile=None, proposed_changes=()):
                 computed.plan.append(step)
 
         # Settle the round: additions first, then removals (agreed order).
-        for target, contribution, carrier, source_key in adds:
-            holder, where, payload = _place(computed, target, contribution, carrier)
+        for target, contribution, step, source_key in adds:
+            holder, where, payload = _place(computed, target, contribution, step.node)
             # Logged whatever came of it — a grant that drew no line still
             # put the thing on the card, and the thing may be doing plenty.
             log.placed.append(
                 _Placed(
                     source_key=source_key,
+                    grantor_key=ModifierIndex.key(step.source),
                     thing_key=ModifierIndex.key(contribution.thing),
                     contribution=contribution,
                     holder=holder,
@@ -1298,7 +1303,7 @@ def compute(card, index, *, proposed_profile=None, proposed_changes=()):
     dead = _retract(computed, log)
     _settle_counter_origins(computed, log, dead)
     _scale_counter_contributions(computed)
-    computed.acquired = _acquisitions(log, dead)
+    computed.acquired = _acquisitions(card, log, dead)
     # A guest this card's own removals cancelled is not held here either.
     computed.echoed = [
         contribution
@@ -1339,7 +1344,38 @@ def _from_the_gang(card, index):
     return gang_card.acquired
 
 
-def _acquisitions(log, dead):
+def _gang_action_origins(card, log, dead):
+    """Trace surviving assignments through grants without replaying modifiers.
+
+    A shared carrier runs once even when several assignments supplied it.
+    Visiting each (carrier, assignment) once also handles circular grants.
+    Holdings have their own frontier and never share these origins.
+    """
+    edges = {}
+    for placed in log.placed:
+        if (
+            _stands(placed, dead)
+            and placed.contribution.holding is None
+            and placed.grantor_key not in dead
+        ):
+            edges.setdefault(placed.grantor_key, []).append(placed.thing_key)
+    pending = [
+        (ModifierIndex.key(node.assignable), node.key)
+        for node in card.all_nodes()
+        if not node.computed and not node.suppressed and not is_orphan_pick(node)
+    ]
+    origins = {}
+    while pending:
+        key, root = pending.pop()
+        known = origins.setdefault(key, {})
+        if root in known:
+            continue
+        known[root] = None
+        pending.extend((target, root) for target in edges.get(key, ()))
+    return origins
+
+
+def _acquisitions(card, log, dead):
     """Return surviving granted content from the recorded granting edges.
 
     Include hidden carriers even though they draw no lines. Ordinary grants
@@ -1348,10 +1384,20 @@ def _acquisitions(log, dead):
     from n26.library.models import Action
 
     held = {}
+    origins = None
+
+    def remember(key, contribution):
+        standing = held.get(key)
+        # A grant reaching members takes precedence over one that stays
+        # with the gang, regardless of the ordering of their modifiers.
+        if standing is None or (contribution.echoes and not standing.echoes):
+            held[key] = contribution
+
     for placed in log.placed:
         if not _stands(placed, dead):
             continue
-        holding = placed.contribution.holding
+        contribution = placed.contribution
+        holding = contribution.holding
         key = (
             (placed.thing_key, holding.pk, holding.ownership_revision)
             if holding is not None
@@ -1359,16 +1405,19 @@ def _acquisitions(log, dead):
         )
         # A report tracks a gang action for each granting assignment. Two
         # grants on the same assignment still describe one occurrence.
-        thing = placed.contribution.thing
-        if isinstance(thing, Action) and thing.subject == Action.Subject.GANG:
-            key = (key, placed.contribution.root_key)
-        standing = held.get(key)
-        # First giver still standing names it — except that a giver whose
-        # grant echoes beats one keeping it the gang's alone, whatever
-        # order the batch happened to sort them in: reaching the members
-        # must not turn on a modifier's name.
-        if standing is None or (placed.contribution.echoes and not standing.echoes):
-            held[key] = placed.contribution
+        thing = contribution.thing
+        if (
+            holding is None
+            and isinstance(thing, Action)
+            and thing.subject == Action.Subject.GANG
+            and getattr(card, "host_kind", MODEL) == GANG
+        ):
+            if origins is None:
+                origins = _gang_action_origins(card, log, dead)
+            for root in origins.get(placed.grantor_key, ()):
+                remember((key, root), replace(contribution, root_key=root))
+        else:
+            remember(key, contribution)
     return list(held.values())
 
 

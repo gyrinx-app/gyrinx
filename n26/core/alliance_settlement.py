@@ -58,31 +58,32 @@ def awaken(op, entry, fighter, expected):
     }
 
 
-def _fighter(agreement):
-    return (
-        Miniature.objects.filter(
-            pk=agreement.snapshot["awakening"]["fighter"],
-            membership__gang_id=agreement.membership.gang_id,
-            membership__archived=False,
-        )
-        .exclude(status__in=INACTIVE)
-        .first()
-    )
-
-
-def pending(gang):
-    for agreement in (
+def _outstanding(gang):
+    agreements = list(
         AllianceAgreement.objects.filter(
             membership__gang=gang,
             snapshot__awakening__isnull=False,
         )
         .exclude(ended="")
         .exclude(alliancecommand__payload__intent="settlement")
-        .select_related("membership")
-    ):
-        if _fighter(agreement):
-            return agreement
-    return None
+        .order_by("created", "pk")
+    )
+    recipients = {
+        str(fighter.pk): fighter
+        for fighter in Miniature.objects.filter(
+            pk__in=[row.snapshot["awakening"]["fighter"] for row in agreements],
+            membership__gang=gang,
+            membership__archived=False,
+        ).exclude(status__in=INACTIVE)
+    }
+    for row in agreements:
+        if fighter := recipients.get(row.snapshot["awakening"]["fighter"]):
+            return row, fighter
+    return None, None
+
+
+def pending(gang):
+    return _outstanding(gang)[0]
 
 
 def confirms_release(op, fighter):
@@ -124,10 +125,9 @@ def unpaid_grants(agreements):
 def _review(gang, actor):
     if not actor.is_authenticated or actor.pk != gang.owner_id or gang.archived:
         raise Refusal("Only the gang owner can settle this alliance.")
-    agreement = pending(gang)
-    if not agreement:
+    agreement, recipient = _outstanding(gang)
+    if not agreement or not recipient:
         raise Refusal("There is no outstanding payment for this gang.")
-    recipient = _fighter(agreement)
     value = recipient.rating
     credits = None if gang.credits_unlimited else gang.credits
     return (
@@ -154,7 +154,26 @@ def _review(gang, actor):
 
 
 def preview(gang, actor):
-    return _review(gang, actor)[0]
+    facts, agreement, _ = _review(gang, actor)
+    return {**facts, "agreementId": str(agreement.pk)}
+
+
+def recovery(gang, actor, request_key):
+    receipt = AllianceCommand.objects.filter(
+        gang=gang,
+        gang__owner=actor,
+        gang__archived=False,
+        actor=actor,
+        request_key=request_key,
+        payload__intent="settlement",
+    ).first()
+    if receipt:
+        return {
+            **receipt.result,
+            "agreementId": str(receipt.agreement_id),
+            "recoveryOnly": True,
+        }
+    return None
 
 
 def settle(gang, actor, *, request_key, revision, decision, recover=False):
@@ -187,4 +206,6 @@ def settle(gang, actor, *, request_key, revision, decision, recover=False):
             )
         return receipt
 
-    return alliances.decide(gang, actor, request_key, payload, write, recover=recover)
+    return alliances.replay_or_execute_once(
+        gang, actor, request_key, payload, write, recover=recover
+    )

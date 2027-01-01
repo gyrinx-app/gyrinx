@@ -24,9 +24,10 @@ from n26.library.models import Action, GangActionOptions
 
 def capture(gang, *, actor, battle, date):
     # The first editor may be the arbitrator. Rollout follows the gang.
-    if not flags.enabled(flags.GANG_ACTIONS, gang.owner):
+    enabled = flags.enabled(flags.GANG_ACTIONS, gang.owner)
+    if not enabled and not flags.enabled(flags.ALLIANCES, gang.owner):
         return None
-    grants = gang_actions.grants(gang)
+    grants = gang_actions.grants(gang) if enabled else ()
     items = [
         {"id": str(uuid4()), **asdict(grant)}
         for timing in (Action.Timing.REWARDS, Action.Timing.WRAP_UP)
@@ -42,7 +43,11 @@ def capture(gang, *, actor, battle, date):
     from n26.core import alliance_reports
 
     terms = {"items": items, "roles": dict(roles)}
+    if not enabled:
+        terms["attendanceOnly"] = True
     alliance_reports.bind(gang, terms, battle=battle)
+    if not enabled and not terms.get("history"):
+        return None
     return terms
 
 
@@ -101,7 +106,7 @@ def generate(report, plan, intent):
     """Generate under the same keyed command and lock as other draft changes."""
     command, _, key = intent.partition(":")
     fields = plan.gang_actions.get("fields", {}).copy()
-    if not fields:
+    if not fields or plan.gang_actions.get("attendanceOnly"):
         raise Refusal("This report does not support rolls.")
     if key == "other" and command == "report-roll":
         count, sides = _dice(fields)
@@ -326,7 +331,19 @@ def _plan_status_changes(plan, models, old, prior_models, miniatures):
                 }
         if target:
             model = models[target]
-            if previous_target == target and target not in plan._status_writes:
+            if (
+                previous_target != target
+                and target in prior_models
+                and (
+                    revisions[target]
+                    != prior_models[target].get("status_revision_after")
+                    or model.status != prior_models[target]["status_after"]
+                )
+            ):
+                plan.errors.append(
+                    f"{entry['name']}: This fighter’s status has changed since the report."
+                )
+            elif previous_target == target and target not in plan._status_writes:
                 # A later battle may have changed the same fighter's status.
                 model.final_status = model.status
             elif target in plan._status_writes or model.status != entry["status"]:
@@ -384,6 +401,10 @@ def plan_actions(report, payload, plan, previous, facts, miniatures):
         "results": [],
     }
     plan.action_receipt = receipt
+    if terms.get("attendanceOnly"):
+        display["attendanceOnly"] = True
+        facts.append(["alliance-attendance", fields, receipt])
+        return
     recorded = previous.receipt if previous else {}
     old = {
         row["id"]: row for row in recorded.get("gang_actions", {}).get("results", [])

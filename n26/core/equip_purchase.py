@@ -307,6 +307,7 @@ class PurchaseResult:
     facts: dict | None = None
     replayed: bool = False
     conflict: bool = False
+    terminal: bool = False
 
 
 def purchase(
@@ -352,6 +353,12 @@ def purchase(
                         return PurchaseResult(
                             refused="This form was already used for a different equipment change. Reload the page.",
                             conflict=True,
+                        )
+                    if previous.result.get("outcome") == "unavailable":
+                        return PurchaseResult(
+                            refused=previous.result["message"],
+                            replayed=True,
+                            terminal=True,
                         )
                     return recall_purchase(previous.result, action=action, back=back)
             current = catalogue()

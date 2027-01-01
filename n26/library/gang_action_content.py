@@ -86,6 +86,27 @@ def _validate_change(change, timing, target):
         raise ValidationError("Enter a positive credit amount up to 178956970.")
 
 
+def saved_roles(action):
+    """Keep a saved restriction even if the role is no longer offered.
+
+    Another builder may have replaced the options since this action was
+    loaded. Only a still-linked row can supply a saved role.
+    """
+    if not action:
+        return {}
+    options = (
+        GangActionOptions.objects.filter(pk=action.gang_options_id, action=action)
+        .select_related("participant_role", "target_role")
+        .first()
+    )
+    if not options:
+        return {}
+    return {
+        "participantRole": options.participant_role,
+        "targetRole": options.target_role,
+    }
+
+
 def compile_action(draft, *, name, choice, integer, editing=None, version=None):
     """Build the same Outcome and RollResult records used by fighter actions."""
     from n26.flags import GANG_ACTIONS, switched_on
@@ -115,9 +136,14 @@ def compile_action(draft, *, name, choice, integer, editing=None, version=None):
     if not isinstance(optional, bool):
         raise ValidationError("Choose whether the gang may skip the result.")
 
+    current_roles = saved_roles(editing)
+
     def role(key):
         if not draft.get(key):
             return None
+        saved = current_roles.get(key)
+        if saved and str(saved.pk) == draft[key]:
+            return saved
         pick = choice(Pickable, draft[key], "recruitment role")
         if not role_picks().filter(pickable=pick).exists():
             raise ValidationError("Choose a recruitment role.")
@@ -329,6 +355,48 @@ def definition(action):
         "dice": dice,
         "results": results,
     }
+
+
+def builder_version(action, *, lock=False):
+    """Bind a draft to every record the builder will replace or detach.
+
+    Editors of an outcome or a roll table can save without touching the Action.
+    During replacement, take their row locks before reading each set of links.
+    """
+    import json
+    from hashlib import sha256
+
+    from n26.library.models import ApplyChanges, Outcome, RollForResult
+
+    parts = [
+        action.pk,
+        action.modified,
+        action.name,
+        action.timing,
+        action.gang_options_id,
+    ]
+
+    def read(rows):
+        if lock:
+            rows = rows.select_for_update()
+        values = list(rows.order_by("pk").values())
+        parts.append(values)
+        return values
+
+    read(GangActionOptions.objects.filter(pk=action.gang_options_id))
+    links = read(ActionOutcome.objects.filter(action=action))
+    outcomes = read(Outcome.objects.filter(pk__in=[row["outcome_id"] for row in links]))
+    tables = [
+        row["roll_for_result_id"] for row in outcomes if row["roll_for_result_id"]
+    ]
+    read(RollForResult.objects.filter(pk__in=tables))
+    results = read(RollResult.objects.filter(table_id__in=tables))
+    effects = [row["apply_changes_id"] for row in outcomes if row["apply_changes_id"]]
+    effects.extend(row["effects_id"] for row in results)
+    read(ApplyChanges.objects.filter(pk__in=effects))
+    changes = read(ApplyChange.objects.filter(apply_changes_id__in=effects))
+    read(GangChange.objects.filter(pk__in=[row["gang_change_id"] for row in changes]))
+    return sha256(json.dumps(parts, default=str, sort_keys=True).encode()).hexdigest()
 
 
 def builder_draft(action):

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { GangActionFields, type GangActionProps } from "./GangActionFields";
@@ -36,6 +36,61 @@ const props: GangActionProps = {
 };
 
 describe("gang action builder", () => {
+    it("shows withdrawn roles only on the restriction where each is already saved", () => {
+        render(
+            <GangActionFields
+                {...props}
+                draft={{
+                    participantRole: "pilot",
+                    target: "participant",
+                    targetRole: "marshal",
+                }}
+                targets={[
+                    ...props.targets,
+                    { value: "participant", label: "One participant" },
+                ]}
+                roles={[
+                    ...props.roles,
+                    {
+                        value: "pilot",
+                        label: "Pilot",
+                        onlyFor: "participantRole",
+                    },
+                    {
+                        value: "marshal",
+                        label: "Marshal",
+                        onlyFor: "targetRole",
+                    },
+                ]}
+            />,
+        );
+        const participants = screen.getByLabelText("Required participant role");
+        const targets = screen.getByLabelText("Restrict targets by role");
+        expect(
+            within(participants).queryByRole("option", { name: "Marshal" }),
+        ).toBeNull();
+        expect(
+            within(targets).queryByRole("option", { name: "Pilot" }),
+        ).toBeNull();
+        expect(
+            within(participants).getByRole("option", {
+                name: "Pilot",
+                selected: true,
+            }),
+        ).toBeTruthy();
+        expect(
+            within(targets).getByRole("option", {
+                name: "Marshal",
+                selected: true,
+            }),
+        ).toBeTruthy();
+        for (const field of [participants, targets]) {
+            expect(
+                within(field).getByRole("option", { name: "Escort" }),
+            ).toBeTruthy();
+        }
+    });
+
     it("keeps the roll, role and rate together without a fighter allowance", async () => {
         const user = userEvent.setup();
         const { container } = render(<GangActionFields {...props} />);

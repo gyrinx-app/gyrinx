@@ -102,8 +102,7 @@ function EditorFields({ fields }: Pick<AllianceAuthoringProps, "fields">) {
         if (
             source &&
             !["prompt", "kind", "position"].includes(field.key) &&
-            !sources[source]?.includes(field.key) &&
-            !field.errors.length
+            !sources[source]?.includes(field.key)
         ) {
             return null;
         }
@@ -165,8 +164,9 @@ function EditorFields({ fields }: Pick<AllianceAuthoringProps, "fields">) {
                 {field.kind === "select" ? (
                     <NativeSelect
                         {...common}
-                        key={field.key === "purpose" ? source : field.key}
-                        defaultValue={field.value}
+                        {...(field.key === "purpose"
+                            ? { value: selectedPurpose ?? "" }
+                            : { defaultValue: field.value })}
                         onChange={
                             field.key === "kind"
                                 ? (event) => {

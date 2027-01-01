@@ -1,6 +1,6 @@
 import secrets
 
-from django.db.models import Prefetch, Q
+from django.db.models import Prefetch
 
 from n26.core.card import build_gang_card, build_modifier_index, carriers
 from n26.core.effects import compute_gang
@@ -23,24 +23,22 @@ def _snapshot(holding, credits, manual=()):
 
 
 def _held(record, holdings):
+    from n26.core.final_tithe import latest_closing
     from n26.core.models.alliance import AllianceAgreement
     from n26.library.asset_actions import TITHE
 
     # Legacy Imperial picks predate appointments. Only a signed agreement
     # specifies an exact ownership period for Collect Tithe.
     if record.action.foundation_key == TITHE:
+        closing = latest_closing(record.gang, record.cycle_id)
         agreement = (
-            AllianceAgreement.objects.filter(
-                Q(ended="")
-                | Q(
-                    ended=AllianceAgreement.End.EXPIRED,
-                    final_cycle__cycle_id=record.cycle_id,
-                ),
+            closing.agreement
+            if closing
+            else AllianceAgreement.objects.filter(
+                ended="",
                 source__gang=record.gang,
                 membership__campaign=record.cycle.campaign,
-            )
-            .order_by("-ended", "-created")
-            .first()
+            ).first()
         )
         if agreement:
             holdings = holdings.filter(

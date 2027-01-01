@@ -2016,7 +2016,7 @@ def _delegation_status(pickable, status):
         pickable.pack.slug != settings.DEFAULT_CONTENT_PACK_SLUG
         or pickable.qualifier != "delegation"
     ):
-        raise RuntimeError(error)
+        raise ValidationError(error)
     current = list(pickable.modifiers.filter(op_sets_status__isnull=False))
     if len(current) == 1 and standard(current[0], status):
         return
@@ -2025,13 +2025,13 @@ def _delegation_status(pickable, status):
         and status == Status.LEFT
         and standard(current[0], Status.DEAD)
     ):
-        raise RuntimeError(error)
+        raise ValidationError(error)
     name = f"{pickable}: {Status(status).label}"
     row = Modifier.objects.filter(pack_id=pickable.pack_id, name__iexact=name).first()
     if row is None:
         row = modifier(name, targets_model(), op_sets_status(status))
     elif not standard(row, status):
-        raise RuntimeError(error)
+        raise ValidationError(error)
     if current:
         pickable.modifiers.remove(*current)
     pickable.modifiers.add(row)

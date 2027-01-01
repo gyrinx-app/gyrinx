@@ -102,3 +102,68 @@ test("retries the same payment after a lost response", async () => {
     expect(submitted[1].toString()).toBe(submitted[0].toString());
     expect(navigate).toHaveBeenCalledWith(props.gangHref);
 });
+test.each([401, 403])(
+    "keeps an editable decision across a %i on the first attempt",
+    async (status) => {
+        save.mockResolvedValueOnce(new Response(null, { status }));
+        const original = render(<Settlement {...props} />);
+        await userEvent.click(
+            screen.getByRole("radio", { name: /Release Anya/ }),
+        );
+        await userEvent.click(button("Release fighter"));
+        await userEvent.click(button("Reload form"));
+        expect(navigate).toHaveBeenCalledWith(props.href);
+        original.unmount();
+        render(
+            <Settlement
+                {...props}
+                requestKey="new"
+                revision="changed"
+                csrfToken="fresh"
+            />,
+        );
+        expect(
+            screen.getByRole("radio", { name: /Release Anya/, checked: true }),
+        ).toBeTruthy();
+        expect(submitted).toHaveLength(1);
+        await userEvent.click(screen.getByRole("radio", { name: /Keep Anya/ }));
+        await userEvent.click(button("Pay 100¢"));
+        expect(Object.fromEntries(submitted[1])).toEqual({
+            revision: "changed",
+            request_key: "new",
+            decision: "pay",
+            csrfmiddlewaretoken: "fresh",
+        });
+    },
+);
+test("a committed settlement can be confirmed after sign-in without a new decision", async () => {
+    save.mockRejectedValueOnce(
+        new Error("response lost"),
+    ).mockResolvedValueOnce(new Response(null, { status: 401 }));
+    const original = render(<Settlement {...props} />);
+    await userEvent.click(screen.getByRole("radio", { name: /Keep Anya/ }));
+    await userEvent.click(button("Pay 100¢"));
+    await userEvent.click(button("Retry save"));
+    await userEvent.click(button("Reload form"));
+    expect(navigate).toHaveBeenCalledWith(
+        props.href + "?recover=1&request_key=request",
+    );
+    original.unmount();
+    const receipt = render(
+        <Settlement
+            {...props}
+            requestKey="new"
+            recoveryOnly
+            csrfToken="fresh"
+        />,
+    );
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+    await userEvent.click(button("Retry save"));
+    expect(submitted[2].get("request_key")).toBe("request");
+    expect(submitted[2].get("csrfmiddlewaretoken")).toBe("fresh");
+    expect(sessionStorage.getItem(props.recoveryKey)).toBeNull();
+    receipt.unmount();
+    render(<Settlement {...props} recoveryOnly />);
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+});

@@ -1,7 +1,7 @@
 """Campaign agreement commands. The paid slot pick is the live source."""
 
+from collections import defaultdict
 from dataclasses import asdict, dataclass
-from hashlib import sha256
 from json import dumps
 
 from django.core.exceptions import ValidationError
@@ -12,12 +12,14 @@ from django.urls import reverse
 from n26 import flags
 from n26.core import alliance_reports
 from n26.core.card import build_gang_card, build_modifier_index, carriers
+from n26.core.command_refusals import CommandRefusalKey
 from n26.core.effects import compute_gang
 from n26.core.formation_inputs import apply_formation, review_formation
 from n26.core.group_hire import (
     GroupOffer,
     MemberChoice,
     exclusive_options,
+    group_option_prefetch,
     hire_group,
     review_group,
 )
@@ -33,7 +35,6 @@ from n26.core.models import (
     GroupIntake,
     LedgerEvent,
     Miniature,
-    ModelChoiceReceipt,
 )
 from n26.core.models.alliance import (
     AllianceAgreement,
@@ -51,8 +52,6 @@ class StaleAlliance(Refusal):
 
 
 class RejectedAlliance(StaleAlliance):
-    """This exact save was refused and cannot arrive again later."""
-
     def __init__(self, key, message):
         self.request_key = key
         super().__init__(message)
@@ -119,14 +118,13 @@ class Option:
         return f"{self.offer.pk}-{self.terms.pk}"
 
 
-def _options(gang, membership):
+def _options(gang, membership, *, settlement):
     """An offer must be on this gang's card through this campaign."""
     from n26.core.alliance_display import campaign_anchors, offered_allies
-    from n26.core.alliance_settlement import pending
 
     if not membership or membership.campaign.status == Campaign.Status.POST_CAMPAIGN:
         return []
-    if pending(gang):
+    if settlement:
         return []
     barrier = _barrier(membership)
     if (
@@ -216,7 +214,7 @@ def _delegations(gang, group_ids):
             group_id__in=groups, archived=False, staged=False
         )
         .select_related("profile__profile_type", "profile__built_ins")
-        .prefetch_related("profile__options__group", "profile__options__default_set")
+        .prefetch_related(group_option_prefetch(shown=False))
     )
     exclusive = exclusive_options(lines)
     for line in lines:
@@ -280,18 +278,35 @@ def _can_recruit(agreement):
     )
 
 
+def _retiring_assignments(agreement):
+    """Follow the same parent and cause links as removal, including archived intermediates."""
+    links = Assignment.objects.filter(gang_root_id=agreement.source.gang_root_id)
+    dependants = defaultdict(set)
+    for key, parent, cause in links.values_list("pk", "parent_id", "caused_by_id"):
+        for anchor in (parent, cause):
+            if anchor is not None:
+                dependants[anchor].add(key)
+    pending = list(dependants[agreement.source_id])
+    retiring = set()
+    while pending:
+        key = pending.pop()
+        if key not in retiring:
+            retiring.add(key)
+            pending.extend(dependants[key])
+    return retiring
+
+
 def _exit_consequences(agreement):
     from n26.core.status import INACTIVE
 
-    # Slot answers name the question's source. Offers record it as the cause
-    # instead and can grant other content, such as affiliations and skills.
+    # The hidden recruitment role goes with the delegates listed separately.
     selections = (
         Assignment.with_assignables(
             Assignment.objects.filter(
-                Q(chosen_for=agreement.source)
-                | Q(caused_by=agreement.source, chosen_for_offer__isnull=False),
+                Q(chosen_for__isnull=False) | Q(chosen_for_offer__isnull=False),
+                pk__in=_retiring_assignments(agreement),
                 archived=False,
-            )
+            ).exclude(chosen_for_slot_id=agreement.offer.role_slot_id)
         )
         .select_related("miniature_root")
         .order_by("created", "pk")
@@ -359,7 +374,8 @@ def page(gang, actor):
             "history": history,
         }
     membership = _membership(gang)
-    options = _options(gang, membership) if available else []
+    debt = pending(gang)
+    options = _options(gang, membership, settlement=debt) if available else []
     delegations = _delegations(gang, [o.terms.group_id for o in options])
     allies = [
         _display(gang, _details(o) | {"fighters": delegations[o.terms.group_id]})
@@ -379,7 +395,7 @@ def page(gang, actor):
             if may_grant(membership, actor):
                 notice = "As arbitrator, you can allow one new alliance for this gang."
                 permission = reverse("n26-alliance-permission", args=[gang.pk])
-    if not allies and (debt := pending(gang)):
+    if debt:
         return {
             "mode": "closed",
             "notice": f"Decide whether to keep {debt.snapshot['awakening']['name']} before forming another alliance.",
@@ -405,7 +421,9 @@ def sheet(gang, actor, *, offer_slots=None):
     from n26.core.alliance_permission import may_grant
     from n26.core.alliance_settlement import pending
 
-    owner = actor.is_authenticated and actor.pk == gang.owner_id
+    if not actor.is_authenticated or not flags.enabled(flags.ALLIANCES, actor):
+        return None
+    owner = actor.pk == gang.owner_id
     active = _active(gang)
     if active:
         ally = active.snapshot["ally"]
@@ -429,8 +447,6 @@ def sheet(gang, actor, *, offer_slots=None):
             "benefits": [],
             "drawbacks": [],
         }
-    if not actor.is_authenticated or not flags.enabled(flags.ALLIANCES, actor):
-        return None
     membership = _membership(gang)
     if not membership or membership.campaign.status == Campaign.Status.POST_CAMPAIGN:
         return None
@@ -465,7 +481,7 @@ def sheet(gang, actor, *, offer_slots=None):
     if not owner:
         return None
     if offer_slots is None:
-        available = bool(_options(gang, membership))
+        available = bool(_options(gang, membership, settlement=None))
     else:
         _, candidates = offered_allies(gang, membership, offer_slots)
         available = candidates.exists()
@@ -510,6 +526,7 @@ def _group(gang, actor, option, choices, *, lock=False):
         HireRole(option.offer.role_slot, option.offer.delegate_role),
         free=True,
         temporary=True,
+        allow_staged=False,
     )
     try:
         return review_group(gang, actor, option.anchor, offer, choices, lock=lock)
@@ -583,7 +600,7 @@ def _quote(gang, actor, membership, active, ally, choices, rows, *, lock=False):
             active.source, active.offer, active.terms, active.snapshot["ally"]["strong"]
         )
         try:
-            option.offer.check_complete()
+            option.offer.check_role()
         except ValidationError:
             raise Refusal(
                 "The delegation’s role has changed. Ask the arbitrator to review it."
@@ -600,7 +617,9 @@ def _quote(gang, actor, membership, active, ally, choices, rows, *, lock=False):
                 "The delegation has changed since the alliance was formed. Ask the arbitrator to review it."
             )
     else:
-        available = _options(gang, membership)
+        from n26.core.alliance_settlement import pending
+
+        available = _options(gang, membership, settlement=pending(gang))
         selected = next((row for row in available if row.key == ally), None)
         if selected is None:
             raise Refusal("This alliance is no longer available.")
@@ -611,7 +630,7 @@ def _quote(gang, actor, membership, active, ally, choices, rows, *, lock=False):
             option.terms.refresh_from_db()
             option.offer.refresh_from_db()
         try:
-            option.offer.check_complete()
+            option.offer.check_role()
             option.terms.check_complete()
         except ValidationError:
             raise Refusal(
@@ -629,10 +648,10 @@ def _quote(gang, actor, membership, active, ally, choices, rows, *, lock=False):
             "role": str(option.offer.delegate_role_id),
             "slot": str(option.offer.role_slot_id),
             "labels": [
-                opt.label
+                f"{copies} × {opt.label}" if copies > 1 else opt.label
                 for q in formation.questions
                 for opt in q.options
-                if opt.key in choices.get(q.key, [])
+                if (copies := choices.get(q.key, []).count(opt.key))
             ],
         }
         for entry in option.terms.active_inputs():
@@ -740,6 +759,7 @@ def _intake(op, agreement, quote, key, payload):
             role=group.offer.role,
             free=True,
             temporary=True,
+            review=group,
         )
     except UnavailableHire:
         raise Refusal("Check the delegation’s equipment before adding it.") from None
@@ -786,13 +806,13 @@ def expire(campaign, actor, *, final_cycle_id=None):
             end(op, agreement, AllianceAgreement.End.EXPIRED)
 
 
-def decide(gang, actor, key, payload, write, *, recover, permission=False):
-    """Check receipts under the gang lock before starting a ledger operation.
+def _canonical_payload(payload):
+    return dumps(payload, sort_keys=True)
 
-    Settling an empty operation changes the gang and stash revisions. A replay
-    must leave other open reviews valid. On recovery, keep a refused key under
-    the same lock so a delayed payment cannot succeed if the balance returns.
-    """
+
+def replay_or_execute_once(
+    gang, actor, key, payload, write, *, recover, permission=False
+):
     from n26.core.alliance_permission import may_grant
 
     with operation(None, actor=actor):
@@ -803,6 +823,8 @@ def decide(gang, actor, key, payload, write, *, recover, permission=False):
             )
         gang.refresh_from_db(from_queryset=type(gang).objects.select_for_update())
         current = _membership(gang)
+        if not flags.enabled(flags.ALLIANCES, actor):
+            raise Refusal("Alliances are not available.")
         if permission:
             if gang.archived or current != membership or not may_grant(current, actor):
                 raise Refusal(
@@ -812,25 +834,19 @@ def decide(gang, actor, key, payload, write, *, recover, permission=False):
         elif gang.archived or not actor.is_authenticated or gang.owner_id != actor.pk:
             raise Refusal("Only the owner can manage this alliance.")
 
-        # Python considers True and 1 equal, but a fighter ordinal must be an integer.
-        encoded = dumps(payload, sort_keys=True)
+        canonical = _canonical_payload(payload)
         receipt = AllianceCommand.objects.filter(gang=gang, request_key=key).first()
         if receipt:
             if (
                 receipt.actor_id != actor.pk
-                or dumps(receipt.payload, sort_keys=True) != encoded
+                or _canonical_payload(receipt.payload) != canonical
             ):
                 raise Refusal("This request was already used for a different decision.")
             return receipt
-        refusal = ModelChoiceReceipt.objects.filter(gang=gang, request_key=key).first()
-        identity = {
-            "action": "alliance",
-            "digest": sha256(encoded.encode()).hexdigest(),
-        }
-        if refusal:
-            if refusal.actor_id != actor.pk or refusal.payload != identity:
-                raise Refusal("This request was already used for a different decision.")
-            raise RejectedAlliance(key, refusal.result["message"])
+        refusal = CommandRefusalKey(gang, actor, key, "alliance", canonical)
+        message = refusal.previous_message()
+        if message is not None:
+            raise RejectedAlliance(key, message)
         if current != membership:
             raise StaleAlliance("This gang’s campaign has changed.")
         try:
@@ -839,15 +855,9 @@ def decide(gang, actor, key, payload, write, *, recover, permission=False):
         except Refusal as exc:
             if not recover:
                 raise
-            # A failed formation has no agreement to attach an AllianceCommand to.
-            refusal = ModelChoiceReceipt.objects.create(
-                gang=gang,
-                request_key=key,
-                actor=actor,
-                payload=identity,
-                result={"outcome": "unavailable", "message": exc.public_message},
-            )
-    raise RejectedAlliance(key, refusal.result["message"])
+            message = exc.public_message
+            refusal.retain(message)
+    raise RejectedAlliance(key, message)
 
 
 def submit(
@@ -906,7 +916,9 @@ def submit(
             batch=op.batch,
         )
 
-    return decide(gang, actor, request_key, payload, write, recover=recover)
+    return replay_or_execute_once(
+        gang, actor, request_key, payload, write, recover=recover
+    )
 
 
 def release_appointment(op, holding):
@@ -934,12 +946,14 @@ def require_ordinary_injury(fighter):
 
 def require_unmanaged_choice(anchor, slot, chosen=None):
     """The free choice route cannot create a paid pick or edit a binding."""
+    from n26.core.alliance_display import managed_terms
+
     if (
         (
             chosen
-            and AllianceTerms.objects.filter(
-                pick=chosen, staged=False, archived=False
-            ).exists()
+            and managed_terms(slot.picklist_id if slot else None)
+            .filter(pick=chosen)
+            .exists()
         )
         or (
             slot

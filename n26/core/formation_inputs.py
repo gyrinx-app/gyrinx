@@ -30,6 +30,7 @@ from n26.library.models import (
     Subtype,
 )
 from n26.library.models.assignable import USABLE_BY_LISTS
+from n26.library.models.modifier import EFFECT_FIELDS, SCOPE_FIELDS
 from n26.library.staged import sees_staged
 
 
@@ -78,6 +79,7 @@ class FormationQuestion:
     maximum: int
     target_key: str
     options: tuple[FormationOption, ...]
+    repeats: bool = False
 
 
 @dataclass(frozen=True)
@@ -185,9 +187,17 @@ def _catalogue(inputs, pick, staged):
     if len(slots) != len(ids):
         raise Refusal("This choice is no longer available.")
     lists = defaultdict(list)
-    members = PicklistMember.available_for_choices(
-        [slot.picklist_id for slot in slots.values()], include_staged=staged
-    ).filter(pack_id=pick.pack_id, pickable__pack_id=pick.pack_id)
+    members = (
+        PicklistMember.available_for_choices(
+            [slot.picklist_id for slot in slots.values()], include_staged=staged
+        )
+        .filter(
+            pack_id=pick.pack_id,
+            pickable__pack_id=pick.pack_id,
+            pickable__record_only=False,
+        )
+        .prefetch_related("pickable__modifiers__adds_assignable__power")
+    )
     for member in members:
         lists[member.picklist_id].append(member)
     if any(item.target_key for item in inputs):
@@ -225,13 +235,29 @@ def _slot_options(slot, members, target, pick, staged):
         yield member.label, option
 
 
-def _selection(options, wanted, maximum):
+def _grant_revisions(option):
+    for modifier in option.modifiers.all():
+        effect = modifier.adds_assignable
+        power = effect.power if effect and effect.power_id else None
+        yield (
+            modifier.pk,
+            modifier.modified,
+            [
+                (name, value)
+                for name in (*SCOPE_FIELDS, *EFFECT_FIELDS)
+                if (value := getattr(modifier, f"{name}_id")) is not None
+            ],
+            (power.pk, power.modified) if power else None,
+        )
+
+
+def _selection(options, wanted, maximum, *, repeats):
     choices = {str(obj.pk): obj for _, obj in options}
     if (
         not isinstance(wanted, (tuple, list))
         or not all(isinstance(key, str) and key in choices for key in wanted)
         or len(wanted) > maximum
-        or len(set(wanted)) != len(wanted)
+        or (not repeats and len(set(wanted)) != len(wanted))
     ):
         raise Refusal("Choose from the available options.")
     return tuple(choices[key] for key in wanted)
@@ -263,6 +289,7 @@ def _resolve(gang, actor, pick, inputs, selections, *, source=None):
     for item in inputs:
         kind = item.source
         minimum, maximum = int(item.required), 1
+        repeats = False
         if isinstance(kind, FighterTargets):
             dependent = [
                 other.source.pk for other in inputs if other.target_key == item.key
@@ -293,6 +320,7 @@ def _resolve(gang, actor, pick, inputs, selections, *, source=None):
         else:
             slot = slots[kind.pk]
             minimum, maximum = slot.min_picks, slot.max_picks
+            repeats = slot.slot_type.allows_repeats and maximum > 1
             facts.append(
                 [
                     "slot",
@@ -321,7 +349,7 @@ def _resolve(gang, actor, pick, inputs, selections, *, source=None):
                     )
                 )
         wanted = selections.get(item.key, ())
-        selected[item.key] = _selection(options, wanted, maximum)
+        selected[item.key] = _selection(options, wanted, maximum, repeats=repeats)
         complete &= len(wanted) >= minimum
         questions.append(
             FormationQuestion(
@@ -334,6 +362,7 @@ def _resolve(gang, actor, pick, inputs, selections, *, source=None):
                     FormationOption(str(obj.pk), label, getattr(obj, "summary", ""))
                     for label, obj in options
                 ),
+                repeats,
             )
         )
         facts.append(
@@ -345,6 +374,9 @@ def _resolve(gang, actor, pick, inputs, selections, *, source=None):
                         obj.modified,
                         getattr(obj, "status_revision", None),
                         getattr(obj, "ownership_revision", None),
+                        list(_grant_revisions(obj))
+                        if isinstance(obj, Pickable)
+                        else None,
                     ]
                     for _, obj in options
                 ],

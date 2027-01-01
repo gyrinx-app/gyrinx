@@ -89,6 +89,7 @@ export type ReportDisplay = {
         } | null;
         fields: Record<string, string>;
         askResult: boolean;
+        attendanceOnly?: boolean;
         askEnemy: boolean;
         resultLocked: boolean;
         otherError: string;

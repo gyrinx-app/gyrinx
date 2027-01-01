@@ -61,6 +61,37 @@ def test_role_applies_before_recruitment_allowances(
     assert_reconciled(gang)
 
 
+@pytest.mark.parametrize("override", [None, 35])
+def test_a_role_never_increases_the_hire_rating(gang, guard, role, override):
+    a.revise(role.pick, rating_contribution=25)
+    a.revise(role.slot, pick_rating_override=override)
+    with operation(gang, actor=gang.owner) as op:
+        visitor = op.hire(guard, "Visitor", role=role)
+    chosen = visitor.assignments.get(pickable=role.pick)
+    assert chosen.ledger_entry.rating_contribution == 0
+    visitor.refresh_from_db()
+    gang.refresh_from_db()
+    assert visitor.rating == gang.rating == guard.price
+    assert_reconciled(gang)
+
+
+@pytest.mark.usefixtures("counter_tracking")
+def test_role_effects_change_the_profiles_existing_counter(gang, guard, role):
+    counter = a.create_counter("XP")
+    a.add_built_in(guard, counter, amount=3)
+    a.modifier(
+        "Starting experience",
+        a.targets_model(),
+        a.op_changes_counter(counter, "add", 2),
+        attach_to=role.pick,
+    )
+    with operation(gang, actor=gang.owner) as op:
+        visitor = op.hire(guard, "Visitor", role=role)
+    held = Assignment.objects.get(miniature=visitor, counter=counter)
+    assert held.counter_value.value == 5
+    assert_reconciled(gang)
+
+
 def test_off_list_role_rolls_back_the_whole_hire(gang, guard, role):
     other = a.create_pickable("Visitor", role.slot.slot_type)
     with pytest.raises(ValueError, match="Invalid recruitment role"):
@@ -128,7 +159,13 @@ def test_a_role_can_protect_the_shared_purchase(
     with operation(gang, actor=gang.owner) as op:
         source = op.assign(contract, gang=gang, paid=50)
         fighters = [
-            op.hire(guard, name, role=role, caused_by=source, paid=0)
+            op.hire(
+                guard,
+                name,
+                role=role if name == "One" else None,
+                caused_by=source,
+                paid=0,
+            )
             for name in ("One", "Two")
         ]
         regular = op.hire(guard, "Three")
@@ -167,10 +204,25 @@ def test_a_role_can_protect_the_shared_purchase(
     assert f"{sheet}?{kind}={regular.pk}" in links
     for member in fighters:
         assert f"{sheet}?{kind}={member.pk}" not in links
-    edit = client.get(reverse("n26-edit-fighter", args=[fighter.pk]))
-    assert f"{sheet}?{kind}={fighter.pk}" not in {
-        item["href"] for item in fighter_edit_props(edit)["menu"]
-    }
+        edit = client.get(reverse("n26-edit-fighter", args=[member.pk]))
+        assert f"{sheet}?{kind}={member.pk}" not in {
+            item["href"] for item in fighter_edit_props(edit)["menu"]
+        }
+
+
+@pytest.mark.usefixtures("policies")
+def test_a_carrier_cannot_remove_a_protected_hire_with_their_kit(gang, guard, role):
+    from n26.core.departure import departure_for, protected_model_ids
+    from n26.core.operations import Refusal
+
+    a.hire_policy(role.pick, prevent_departure=True)
+    with operation(gang, actor=gang.owner) as op:
+        carrier = op.hire(guard, "Carrier")
+        item = op.buy(carrier, thing=a.create_wargear("Beacon"), paid=10)
+        visitor = op.hire(guard, "Visitor", role=role, caused_by=item, paid=0)
+    with pytest.raises(Refusal, match="recruitment role"):
+        departure_for(carrier)
+    assert protected_model_ids(gang) == {str(carrier.pk), str(visitor.pk)}
 
 
 def test_staff_can_set_the_departure_rule(client, role, owner, policies):
@@ -206,7 +258,7 @@ def test_departure_lookup_batches_the_roster(
     with operation(gang, actor=gang.owner) as op:
         visitors = [op.hire(guard, str(n), paid=0, role=role) for n in range(5)]
         op.hire(guard, "Regular")
-    with django_assert_num_queries(1):
+    with django_assert_num_queries(3):
         assert protected_model_ids(gang) == {str(model.pk) for model in visitors}
 
 
@@ -385,6 +437,8 @@ def test_clear_picks_action_keeps_the_recruitment_role(gang, guard, role):
         picked = op.choose(anchor, other, slot=slot)
         record = op.start_action(visitor, action, uuid4())
         record = op.review_action(record, outcome=outcome)
+        assert record.review["target"][0]["removed_count"] == 1
+        assert record.review["target"][0]["assignments"] == [str(picked.pk)]
         op.complete_action(
             record, revision=record.revision, review=record.review, outcome=outcome
         )
@@ -468,8 +522,12 @@ def test_paused_rank_draft_cannot_be_filled_through_ordinary_slot(
 ):
     from types import SimpleNamespace
 
+    from django.urls import reverse
+
     from n26.core.operations import Refusal
     from n26.core.progression import progression_for
+    from n26.library.models import Skill
+    from n26.tests.sandbox.test_action_workflow import issued
     from n26.tests.sandbox.test_advancement_action_flows import (
         _load_rolls,
         _post_roll,
@@ -478,7 +536,12 @@ def test_paused_rank_draft_cannot_be_filled_through_ordinary_slot(
 
     make_statline(guard)
     kind = a.create_slot_type("Advancement")
-    result = a.create_pickable("Advance", kind)
+    skill = a.create_skill("Dodge")
+    result = a.create_pickable(
+        "Advance",
+        kind,
+        effects=[(a.targets_model(), a.ef_offers_choice(Skill, label="Skill"))],
+    )
     table = a.create_picklist("Results", kind, dice="2d6", roll_selects="threshold")
     a.add_picklist_member(table, result, position=0, roll_low=2)
     slot = a.create_slot("Advancement", kind, table)
@@ -507,17 +570,40 @@ def test_paused_rank_draft_cannot_be_filled_through_ordinary_slot(
         allowance=ActionAllowance.objects.get(fighter=fighter, threshold=4),
     )
     _load_rolls(monkeypatch, 12)
+    client.force_login(gang.owner)
+    policy = a.hire_policy(role.pick, prevent_post_cycle_actions=False)
+    start = reverse("n26-action-start", args=[fighter.pk, action.pk])
+    props, body = issued(client, start)
+    a.revise(policy, prevent_post_cycle_actions=True)
+    assert "cannot take post-cycle" in str(
+        client.post(props["commandHref"], body).json()["errors"]
+    )
+    a.revise(policy, prevent_post_cycle_actions=False)
     record = _start(client, use)
+    select = reverse("n26-action-flow", args=[fighter.pk, record.pk, "choose"])
+    props, body = issued(client, select)
+    a.revise(policy, prevent_post_cycle_actions=True)
+    assert "cannot take post-cycle" in str(
+        client.post(props["commandHref"], body).json()["errors"]
+    )
+    a.revise(policy, prevent_post_cycle_actions=False)
     _post_roll(client, use, record)
     anchor = record.advancement_selection.slot_assignment
-    policy = a.hire_policy(role.pick, prevent_post_cycle_actions=True)
+    a.revise(policy, prevent_post_cycle_actions=True)
     with pytest.raises(Refusal, match="cannot take post-cycle"):
         with operation(gang, actor=gang.owner) as op:
             op.choose(anchor, result)
     assert progression_for(fighter).history[0].state == "on_hold"
     a.revise(policy, prevent_post_cycle_actions=False)
     with operation(gang, actor=gang.owner) as op:
-        op.choose(anchor, result)
+        pick = op.choose(anchor, result)
+    a.revise(policy, prevent_post_cycle_actions=True)
+    with pytest.raises(Refusal, match="cannot take post-cycle"):
+        with operation(gang, actor=gang.owner) as op:
+            op.choose(pick, skill)
+    a.revise(policy, prevent_post_cycle_actions=False)
+    with operation(gang, actor=gang.owner) as op:
+        op.choose(pick, skill)
     gang.refresh_from_db()
     assert_reconciled(gang)
 
@@ -566,6 +652,22 @@ def test_role_keeps_starting_kit_and_blocks_later_changes(
     for page in ("n26-equip", "n26-fighter-options"):
         assert client.get(reverse(page, args=[visitor.pk])).status_code == 404
         assert client.get(reverse(page, args=[regular.pk])).status_code == 200
+    for view in ("n26-equip", "n26-equip-fighter-display", "n26-fighter-options"):
+        address = reverse(view, args=[visitor.pk])
+        response = client.get(address, {"recover": "1"})
+        assert response.status_code == 200
+        props = (
+            response.json()["page"]
+            if view.endswith("display")
+            else island_props(response, "fighter-edit")
+        )
+        assert props["csrfToken"] and props["recoveryKey"]
+        if view == "n26-fighter-options":
+            assert props["recoveryOnly"] and props["equipmentFixed"]
+            assert props["groups"] == []
+        else:
+            assert props["sections"] == props["scopeTabs"] == []
+            assert not props["dialog"]
     a.revise(policy, prevent_equipment_changes=False)
     with operation(gang, actor=gang.owner) as op:
         op.reassign(spare, visitor)

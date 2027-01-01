@@ -15,16 +15,12 @@ from n26.core.status import Status
 
 
 def _cycle(report, receipt, original):
-    if report.battle_id and report.battle.cycle_id:
-        return str(report.battle.cycle_id)
+    if report.battle_id:
+        return str(report.battle.cycle_id or "")
     if original:
         return str(original.cycle_id or "")
-    day = report.battle.date if report.battle_id else report.date
-    campaign = (
-        report.battle.campaign_id
-        if report.battle_id
-        else receipt["agreement"].get("campaign")
-    )
+    day = report.date
+    campaign = receipt["agreement"].get("campaign")
     if not campaign:
         campaign = (
             CampaignMembership.objects.filter(gang=report.gang, left=None)
@@ -163,7 +159,7 @@ def sequence(gang, cycle, card, *, enabled, actor):
             continue
         service = secondment.applies(row.definition)
         if service and pool is None:
-            pool = secondment.candidates(gang, card)
+            pool = secondment.candidates(gang, cycle, card)
         targets = pool if service else None
         context = (
             secondment.ruling(row, rows, arbitrator=actor.pk == cycle.campaign.owner_id)
@@ -207,7 +203,7 @@ def decide(op, cycle, *, key, revision, mode, faces, target):
             continue
         service = secondment.applies(row.definition)
         if service and pool is None:
-            pool = secondment.candidates(op.gang)
+            pool = secondment.candidates(op.gang, cycle)
         context = (
             secondment.ruling(
                 row, rows, arbitrator=op.actor.pk == cycle.campaign.owner_id

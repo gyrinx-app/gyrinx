@@ -26,7 +26,7 @@ import {
 } from "./Decision";
 import {
     object,
-    isSheet,
+    isSheetForSameGangAndViewer,
     localHref,
     type Confirmation,
     type Sheet,
@@ -184,7 +184,8 @@ export async function read(href: string, signal: AbortSignal) {
 
 async function readRoster(initial: Sheet, signal: AbortSignal) {
     const data = await read(initial.readHref, signal);
-    if (!isSheet(data, initial)) throw new Error("Unavailable roster");
+    if (!isSheetForSameGangAndViewer(data, initial))
+        throw new Error("Unavailable roster");
     return data;
 }
 

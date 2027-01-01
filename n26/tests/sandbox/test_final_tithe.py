@@ -5,9 +5,13 @@ from uuid import uuid4
 import pytest
 from django.urls import reverse
 
-from n26.core import alliances, cycles
+from n26.core import alliances, cycles, final_tithe
 from n26.core.access import actions_for
+from n26.core.campaigns import campaign_operation
+from n26.core.models import Campaign
+from n26.core.operations import operation
 from n26.core.reconcile import assert_reconciled
+from n26.core.status import Status
 from n26.library import asset_actions
 from n26.library import authoring as a
 from n26.tests import test_campaign_cycles as clock
@@ -16,6 +20,7 @@ from n26.tests.sandbox.actions import (
     assign,
     assign_asset,
     hire,
+    remove,
     unassign_asset,
 )
 from n26.tests.sandbox.test_alliance_agreement import build_alliance, request_for
@@ -52,11 +57,11 @@ def patrol(
     a.add_built_in(deal.profile, rank)
     profile = a.create_profile("Officer", person_type, gang_type)
     deal.officer = hire(gang, profile, "Frost")
-    assign(rank, miniature=deal.officer)
+    deal.rank_assignment = assign(rank, miniature=deal.officer)
     kind = a.add_asset_type(campaign_type, "Territory", "pooled")
     asset = a.create_asset("Workshop", kind, income=13)
     deal.site = assign_asset(add_asset(campaign, asset, name="North"), gang)
-    assign_asset(add_asset(campaign, asset, name="South"), gang)
+    deal.other = assign_asset(add_asset(campaign, asset, name="South"), gang)
     deal.action = asset_actions._action(
         kind, asset_actions.TITHE, "Collect Tithe", boonSource="own"
     )
@@ -66,7 +71,7 @@ def patrol(
         a.ef_adds(deal.action),
         attach_to=deal.pick,
     )
-    appointment = a.add_alliance_input(
+    deal.appointment = a.add_alliance_input(
         deal.terms,
         "Appoint a territory?",
         "holding",
@@ -75,7 +80,7 @@ def patrol(
         purpose="appointment",
         asset_type=kind,
     )
-    deal.choices[str(appointment.pk)] = [str(deal.site.pk)]
+    deal.choices[str(deal.appointment.pk)] = [str(deal.site.pk)]
     gang.refresh_from_db()
     deal.agreement = alliances.submit(
         gang, owner, **request_for(deal, "form_and_hire")
@@ -165,5 +170,82 @@ def test_the_final_grant_excludes_new_champions_and_other_cycles(
     assign(patrol.rank, miniature=recruit)
     assert _start(client, patrol, url, recruit).status_code == 422
     assert _start(client, patrol, url, patrol.officer).status_code == 200
+    patrol.gang.refresh_from_db()
+    assert_reconciled(patrol.gang)
+
+
+def test_a_recovering_champion_can_collect_when_active_again(patrol, client):
+    gang, officer = patrol.gang, patrol.officer
+    cycle_id = cycles.load(patrol.campaign).current_cycle_id
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(officer, Status.RECOVERY)
+    url = _finish(patrol)
+    officer.refresh_from_db()
+    assert not final_tithe.permits(officer, patrol.action, cycle_id)
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(officer, Status.ACTIVE)
+    assert _start(client, patrol, url, officer).status_code == 200
+    gang.refresh_from_db()
+    assert_reconciled(gang)
+
+
+def test_finishing_the_same_cycle_again_replaces_both_recipients_and_appointment(
+    patrol, client, make_profile
+):
+    gang, campaign = patrol.gang, patrol.campaign
+    url = _finish(patrol)
+    campaign.refresh_from_db()
+    with campaign_operation(campaign, campaign.owner) as op:
+        op.set_status(Campaign.Status.IN_PROGRESS)
+    remove(patrol.rank_assignment)
+    reserve = hire(gang, make_profile("Reserve"), "New officer")
+    assign(patrol.rank, miniature=reserve)
+    patrol.choices[str(patrol.appointment.pk)] = [str(patrol.other.pk)]
+    gang.refresh_from_db()
+    patrol.agreement = alliances.submit(
+        gang, gang.owner, **request_for(patrol, "form")
+    ).agreement
+    assert _finish(patrol) == url
+    assert _start(client, patrol, url, patrol.officer).status_code == 422
+    response = _start(client, patrol, url, reserve)
+    assert response.status_code == 200, response.content
+    review = client.get(response.json()["href"]).context["action_props"]
+    (option,) = review["facts"]["reviewChoice"]["boon"]["options"]
+    assert option["value"] == str(patrol.other.pk)
+    unassign_asset(patrol.other)
+    assert not final_tithe.for_cycle(gang, cycles.load(campaign).current_cycle_id)
+    gang.refresh_from_db()
+    assert_reconciled(gang)
+
+
+@pytest.mark.parametrize("withdraw", ["stage", "archive", "archive_pack"])
+def test_withdrawing_content_preserves_the_earned_tithe_and_its_draft(
+    patrol, client, withdraw
+):
+    url = _finish(patrol)
+    response = _start(client, patrol, url, patrol.officer)
+    assert response.status_code == 200, response.content
+    href = response.json()["href"]
+    review = client.get(href).context["action_props"]
+    if withdraw == "stage":
+        a.stage(patrol.action)
+    elif withdraw == "archive":
+        a.revise(patrol.action, archived=True)
+    else:
+        a.revise(patrol.action.pack, archived=True)
+    before = patrol.gang.recompute_credits()
+    submit = {**review["values"], "roll_boon": str(patrol.site.pk)}
+    response = client.post(review["commandHref"], submit)
+    if withdraw != "archive_pack":
+        # Editing the Action invalidates the signed review, but the same draft
+        # must still offer the appointment when the player reviews it again.
+        assert response.status_code == 422
+        assert "The action changed" in response.json()["errors"]["__all__"][0]
+        assert patrol.gang.recompute_credits() == before
+        review = client.get(href).context["action_props"]
+        submit = {**review["values"], "roll_boon": str(patrol.site.pk)}
+        response = client.post(review["commandHref"], submit)
+    assert response.status_code == 200, response.content
+    assert patrol.gang.recompute_credits() == before + 13
     patrol.gang.refresh_from_db()
     assert_reconciled(patrol.gang)

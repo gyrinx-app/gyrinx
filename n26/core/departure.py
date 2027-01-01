@@ -33,9 +33,21 @@ def _protected_roles(gang):
 
 
 def protected_model_ids(gang):
-    return {
-        str(pk) for pk in _protected_roles(gang).values_list("miniature_id", flat=True)
-    }
+    if not _protected_roles(gang).exists():
+        return set()
+    assignments, members, walk, _ = _departure_graph(gang)
+    protected = {pk for pk, model in members.items() if model.protected}
+    blocked = set()
+    if protected:
+        for model in members.values():
+            try:
+                anchor = _purchase_anchor(gang, model, assignments, members)
+            except Refusal:
+                blocked.add(str(model.pk))
+                continue
+            if protected.intersection(walk(anchor.pk, with_kit=True)):
+                blocked.add(str(model.pk))
+    return blocked
 
 
 def _departure_graph(gang):

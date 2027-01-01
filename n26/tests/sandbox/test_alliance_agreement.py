@@ -233,6 +233,22 @@ def check(gang, credits, rating):
     assert_reconciled(gang)
 
 
+def test_withdrawing_alliance_access_blocks_break_and_replay_under_lock(deal):
+    gang = deal.gang
+    initial = request_for(deal, "form")
+    agreement = alliances.submit(gang, gang.owner, **initial).agreement
+    terms = request_for(deal, "break")
+    FeatureFlag.objects.filter(slug=flags.ALLIANCES).update(
+        availability=Availability.OFF
+    )
+    for data in (terms, initial):
+        with pytest.raises(Refusal, match="not available"):
+            alliances.submit(gang, gang.owner, **data)
+    agreement.refresh_from_db()
+    assert not agreement.ended
+    check(gang, 250, 250)
+
+
 @pytest.mark.parametrize("now", [True, False])
 def test_formation_and_exit(deal, now):
     gang = deal.gang

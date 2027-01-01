@@ -15,6 +15,7 @@ from n26.core.status import Status
 from n26.flags import GANG_ACTIONS
 from n26.library import authoring
 from n26.library.action_builder import create_from_draft
+from n26.library.gang_action_content import builder_version
 from n26.tests import test_campaign_cycles as clock
 from n26.tests.sandbox.actions import hire
 from n26.tests.sandbox.test_alliance_agreement import build_alliance, request_for
@@ -106,7 +107,9 @@ def test_original_recovery_terms_survive_a_library_edit(
 
     (original,) = pending()
     create_from_draft(
-        json.dumps(draft | {"minimum": 3}), editing=action, version=str(action.modified)
+        json.dumps(draft | {"minimum": 3}),
+        editing=action,
+        version=builder_version(action),
     )
     (current,) = pending()
     assert current["revision"] == original["revision"]

@@ -345,11 +345,13 @@ def gang_action_editor(request, editing=None):
     from n26.library.gang_action_content import (
         GANG_DICE,
         builder_draft,
+        builder_version,
         role_picks,
         roll_range,
+        saved_roles,
     )
 
-    version = str(editing.modified) if editing else ""
+    version = ""
     draft = {}
     error = None
     if request.method == "POST":
@@ -378,18 +380,33 @@ def gang_action_editor(request, editing=None):
                 return redirect("authoring-detail", kind="action", pk=action.pk)
     elif editing or request.GET.get("copy"):
         try:
+            if editing:
+                version = builder_version(editing)
             source = editing or get_object_or_404(
                 _available(Action, subject=Action.Subject.GANG),
                 pk=request.GET["copy"],
             )
             draft = builder_draft(source)
-        except (TypeError, ValueError, ValidationError) as exc:
+        except (
+            TypeError,
+            ValueError,
+            ValidationError,
+            GangActionOptions.DoesNotExist,
+        ) as exc:
             raise Http404 from exc
         if not editing:
             draft["name"] = f"Copy of {source.name}"
 
     def choices(options):
         return [{"value": key, "label": label} for key, label in options]
+
+    roles = _options(Pickable, pk__in=role_picks())
+    offered = {option["value"] for option in roles}
+    for field, role in saved_roles(editing).items():
+        if role and str(role.pk) not in offered:
+            roles.append(
+                {"value": str(role.pk), "label": role.authoring_label, "onlyFor": field}
+            )
 
     return render(
         request,
@@ -407,7 +424,7 @@ def gang_action_editor(request, editing=None):
                     if editing
                     else reverse("authoring-leaf", args=["action"])
                 ),
-                "roles": _options(Pickable, pk__in=role_picks()),
+                "roles": roles,
                 "timings": choices(
                     [
                         (Action.Timing.WRAP_UP, "Battle wrap-up"),

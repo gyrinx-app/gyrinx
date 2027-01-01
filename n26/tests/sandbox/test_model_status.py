@@ -182,7 +182,10 @@ class TestTheSeedAttachesTheOutcomes:
             pk=old.pk, op_sets_status__status=Status.DEAD
         ).exists()
 
-    def test_edited_departure_result_needs_review(self, tables):
+    def test_edited_departure_result_needs_review(self, tables, client, owner):
+        from django.core.exceptions import ValidationError
+        from django.urls import reverse
+
         from n26.library.authoring import modifier, op_sets_status, targets_model
 
         table = Picklist.objects.get(name="Delegation Lasting Injury Table")
@@ -194,8 +197,18 @@ class TestTheSeedAttachesTheOutcomes:
             op_sets_status(Status.CAPTURED),
             attach_to=critical,
         )
-        with pytest.raises(RuntimeError, match="Review"):
+        with pytest.raises(ValidationError, match="Review"):
             STANDARD_CONTENT["lasting-effect-tables"].create()
+        owner.is_staff = True
+        owner.save()
+        client.force_login(owner)
+        result = client.post(
+            reverse("authoring-foundations"),
+            {"create": "lasting-effect-tables"},
+            follow=True,
+        )
+        assert result.status_code == 200
+        assert "Review the status modifiers" in result.content.decode()
         assert list(critical.modifiers.all()) == [custom]
 
 

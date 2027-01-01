@@ -508,6 +508,18 @@ def _with_participation(record, configured, target):
     return target
 
 
+def _removable_picks(record, slot_type):
+    from n26.core.hire_policy import recruitment_roles
+
+    return (
+        Assignment.objects.filter(
+            miniature_root=record.fighter, archived=False, pickable__slot_type=slot_type
+        )
+        .exclude(pk__in=recruitment_roles(record.gang).values("pk"))
+        .order_by("created", "pk")
+    )
+
+
 def _outcome_target_snapshot(record, configured, terms, *, quote=None, actor=None):
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
@@ -596,11 +608,7 @@ def _outcome_target_snapshot(record, configured, terms, *, quote=None, actor=Non
                     }
                 )
             else:
-                picks = Assignment.objects.filter(
-                    miniature_root=record.fighter,
-                    archived=False,
-                    pickable__slot_type=member.remove_picks.slot_type,
-                ).order_by("created", "pk")
+                picks = _removable_picks(record, member.remove_picks.slot_type)
                 values.append(
                     {
                         "kind": "picks",
@@ -641,14 +649,37 @@ def _outcome_target_snapshot(record, configured, terms, *, quote=None, actor=Non
     raise LibraryError(f"{type(configured).__name__} is not handled yet.")
 
 
+def _source_slots(anchor):
+    if not isinstance(anchor, Assignment):
+        return set()
+    seen = set()
+    pending = [anchor]
+    slots = set()
+    while pending:
+        parents = set()
+        for row in pending:
+            seen.add(row.pk)
+            if row.slot_id:
+                slots.add(row.pk)
+            parents.update((row.chosen_for_id, row.caused_by_id))
+        parents.discard(None)
+        pending = list(
+            Assignment.objects.filter(
+                pk__in=parents - seen, gang_root_id=anchor.gang_root_id
+            ).only("slot_id", "chosen_for_id", "caused_by_id")
+        )
+    return slots
+
+
 def guarded_action_for_slot(anchor, *, record=None, writing=False):
     """Route battle results and paused drafts back to their own flow."""
-    if getattr(anchor, "slot_id", None) is None:
+    slots = _source_slots(anchor)
+    if not slots:
         return None
     matches = ActionRecord.objects.select_related(
         "allowance", "fighter__membership__gang", "action"
     ).filter(
-        advancement_selection__slot_assignment=anchor,
+        advancement_selection__slot_assignment_id__in=slots,
     )
     owner = matches.filter(pk=record.pk).first() if record is not None else None
     if owner is None:
@@ -722,7 +753,9 @@ def _active_action_record(fighter, action, source_assignment):
     )
 
 
-def _check_cycle_decisions(fighter, action, *, context=None, draft=None):
+def _check_cycle_decisions(
+    fighter, action, *, context=None, draft=None, replacing_roll=False
+):
     from n26.core.cycle_decisions import action_hold
 
     if action.timing != Action.Timing.POST_CYCLE:
@@ -731,10 +764,10 @@ def _check_cycle_decisions(fighter, action, *, context=None, draft=None):
         cycle = draft.cycle
     else:
         cycle = context.resolve() if context else None
-    if cycle and (reason := action_hold(fighter, cycle)):
+    if reason := action_hold(fighter, cycle):
         # A late report can change eligibility after an irrevocable roll.
         # Only that use may finish, with its original allowance and roll.
-        if draft is not None and has_recorded_action_roll(draft):
+        if not replacing_roll and draft is not None and has_recorded_action_roll(draft):
             return
         raise Refusal(reason)
 
@@ -1160,8 +1193,6 @@ def _save_choices(op, record, *, outcome, terms, folds=None):
 
 
 def _plan_apply_changes(op, record, operation, quote, rewards):
-    from n26.core.hire_policy import recruitment_roles
-
     changes = _ordered_changes(operation)
     planned = []
     simulated = {}
@@ -1193,15 +1224,7 @@ def _plan_apply_changes(op, record, operation, quote, rewards):
             simulated[assignment.pk] = before + delta
             planned.append(("counter", assignment.pk, configured))
         else:
-            picks = list(
-                Assignment.objects.filter(
-                    miniature_root=record.fighter,
-                    archived=False,
-                    pickable__slot_type=change.remove_picks.slot_type,
-                )
-                .exclude(pk__in=recruitment_roles(op.gang).values("pk"))
-                .order_by("created", "pk")
-            )
+            picks = list(_removable_picks(record, change.remove_picks.slot_type))
             planned.append(("picks", picks, None))
     changed_counter = any(
         after != starting[assignment_id] for assignment_id, after in simulated.items()

@@ -267,12 +267,13 @@ def fighter_rows(gang, card, index, cycle, drafts, *, tracking=None):
     usage = fighter_usage(cycle_history(completed_actions(gang, cycle.pk)))
     restricted = set(restricted_actors(gang))
     fighters = [fighter for fighter in roster(gang) if fighter.pk not in restricted]
-    if any(fighter.status == Status.RECOVERY for fighter in fighters):
+    service_injuries = {Status.RECOVERY, Status.DEAD}
+    if any(fighter.status in service_injuries for fighter in fighters):
         held = restricted_fighters(gang, cycle)
         fighters = [
             fighter
             for fighter in fighters
-            if fighter.status != Status.RECOVERY or str(fighter.pk) not in held
+            if fighter.status not in service_injuries or str(fighter.pk) not in held
         ]
     if tracking is None:
         tracking = counter_tracking_active()

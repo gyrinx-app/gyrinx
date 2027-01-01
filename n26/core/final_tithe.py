@@ -5,8 +5,8 @@ from django.db.models import F
 from n26.core.card import build_gang_card, build_modifier_index, carriers
 from n26.core.effects import compute, compute_gang
 from n26.core.hire_policy import restricted_actors
-from n26.core.models.alliance import AllianceAgreement
-from n26.core.status import Status
+from n26.core.models.alliance import AllianceAgreement, AllianceFinalCycle
+from n26.core.status import INACTIVE, Status
 from n26.library.asset_actions import TITHE
 from n26.library.models import Action
 
@@ -22,7 +22,7 @@ def capture(agreement):
     blocked = set(restricted_actors(gang))
     recipients = []
     for pk, member in card.members.items():
-        if pk in blocked or member.current_status != Status.ACTIVE:
+        if pk in blocked or member.current_status in INACTIVE:
             continue
         computed = compute(member, index)
         if any(
@@ -35,39 +35,45 @@ def capture(agreement):
     return sorted(recipients)
 
 
-def for_cycle(gang, cycle_id):
-    """Load one entitlement for the whole roster, bound to one ownership period."""
-    from n26.core.models.alliance import AllianceFinalCycle
-
-    closing = (
+def latest_closing(gang, cycle_id):
+    """Reopening a campaign lets another agreement expire in the same cycle."""
+    return (
         AllianceFinalCycle.objects.filter(
             cycle_id=cycle_id,
             agreement__ended=AllianceAgreement.End.EXPIRED,
             agreement__membership__gang=gang,
-            agreement__membership__left__isnull=True,
             agreement__membership__campaign_id=F("cycle__campaign_id"),
-            agreement__appointment__holder_id=F("agreement__membership_id"),
-            agreement__appointment__ownership_revision=F(
-                "agreement__ownership_revision"
-            ),
         )
-        .values_list("agreement__terms__pack_id", "tithe_fighters")
+        .select_related(
+            "agreement__membership", "agreement__appointment", "agreement__terms"
+        )
+        .order_by("-created", "-pk")
         .first()
     )
-    if not closing or not closing[1]:
+
+
+def for_cycle(gang, cycle_id):
+    """Load one entitlement for the whole roster, bound to one ownership period."""
+    closing = latest_closing(gang, cycle_id)
+    if not closing or not closing.tithe_fighters:
         return {}
-    pack_id, recipients = closing
+    agreement = closing.agreement
+    site = agreement.appointment
+    if (
+        agreement.membership.left
+        or not site
+        or site.holder_id != agreement.membership_id
+        or site.ownership_revision != agreement.ownership_revision
+    ):
+        return {}
     action = Action.objects.filter(
-        pack_id=pack_id,
-        pack__archived=False,
+        pack_id=agreement.terms.pack_id,
         foundation_key=TITHE,
-        archived=False,
-        staged=False,
         requires_ended_cycle=True,
         timing=Action.Timing.POST_CYCLE,
         subject=Action.Subject.FIGHTER,
     ).first()
-    return {key: action for key in recipients} if action else {}
+    return {key: action for key in closing.tithe_fighters} if action else {}
 
 
 def permits(fighter, action, cycle_id):
