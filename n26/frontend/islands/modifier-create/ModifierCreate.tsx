@@ -199,6 +199,7 @@ function KindPickerForm({
                                 label={card.label}
                                 description={card.description}
                                 example={card.example}
+                                disabled={!allowed}
                                 checked={effectValue === card.value}
                                 onChange={() => {
                                     if (allowed) setEffectValue(card.value);
@@ -256,14 +257,18 @@ function FieldControl({
     unions: Record<string, string>;
     onUnion: (union: string, value: string) => void;
 }) {
-    if (!visibleField(field, unions)) return null;
+    const visible = visibleField(field, unions);
     const label = `${field.label}${field.required ? " *" : ""}`;
     const unionKindName = field.attrs["data-union-kind"];
     if (field.kind === "checkbox") {
-        return <ToggleField field={field} />;
+        return (
+            <div hidden={!visible}>
+                <ToggleField field={field} />
+            </div>
+        );
     }
     return (
-        <div data-field="">
+        <div data-field="" hidden={!visible}>
             <Field
                 label={label}
                 htmlFor={field.id}

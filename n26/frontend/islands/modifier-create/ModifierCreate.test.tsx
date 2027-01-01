@@ -202,18 +202,74 @@ describe("ModifierCreate", () => {
         expect(submit.disabled).toBe(false);
     });
 
+    it("does not let an incompatible effect stay selected", async () => {
+        const user = userEvent.setup();
+        render(
+            <ModifierCreate
+                {...page}
+                composer={null}
+                kindPicker={{
+                    ...picker,
+                    scope: {
+                        ...picker.scope,
+                        cards: [
+                            ...picker.scope.cards,
+                            {
+                                value: "targets_weapons",
+                                label: "The model's weapons",
+                                description: "Reaches every weapon.",
+                                example: "Every weapon gains a trait.",
+                                produces: "weapon_profile",
+                                checked: false,
+                                disabled: false,
+                                reason: "",
+                                deprecated: false,
+                            },
+                        ],
+                    },
+                }}
+            />,
+        );
+        await user.click(
+            screen.getByRole("radio", { name: /The model carrying it/ }),
+        );
+        await user.click(
+            screen.getByRole("radio", { name: /Changes a characteristic/ }),
+        );
+        await user.click(
+            screen.getByRole("radio", { name: /The model's weapons/ }),
+        );
+        const blocked = screen.getByRole("radio", {
+            name: /Changes a characteristic/,
+        }) as HTMLInputElement;
+        expect(blocked.disabled).toBe(true);
+        expect(blocked.checked).toBe(false);
+    });
+
     it("shows only the chosen union member and can remove a condition", async () => {
         const user = userEvent.setup();
         render(<ModifierCreate {...page} />);
-        expect(screen.getByLabelText("Subtype")).toBeTruthy();
-        expect(screen.queryByLabelText("Skill")).toBeNull();
+        const subtype = document.getElementById(
+            "id_what-thing_subtype",
+        ) as HTMLSelectElement;
+        const skill = document.getElementById(
+            "id_what-thing_skill",
+        ) as HTMLSelectElement;
+        expect(subtype.closest("[hidden]")).toBeNull();
+        expect(skill.closest("[hidden]")).not.toBeNull();
         expect(screen.getByLabelText("Name")).toBeTruthy();
+        await user.selectOptions(subtype, "1");
         await user.selectOptions(
             document.getElementById("id_what-thing_kind")!,
             "skill",
         );
-        expect(screen.getByLabelText("Skill")).toBeTruthy();
-        expect(screen.queryByLabelText("Subtype")).toBeNull();
+        expect(skill.closest("[hidden]")).toBeNull();
+        expect(subtype.closest("[hidden]")).not.toBeNull();
+        await user.selectOptions(
+            document.getElementById("id_what-thing_kind")!,
+            "subtype",
+        );
+        expect(subtype.value).toBe("1");
         expect(
             screen
                 .getByRole("button", { name: "Remove this condition" })
