@@ -947,6 +947,10 @@ def require_ordinary_injury(fighter):
 def require_unmanaged_choice(anchor, slot, chosen=None):
     """The free choice route cannot create a paid pick or edit a binding."""
     from n26.core.alliance_display import managed_terms
+    from n26.library.alliance_slot import lock_alliance_pick
+
+    if chosen:
+        lock_alliance_pick(chosen)
 
     if (
         (

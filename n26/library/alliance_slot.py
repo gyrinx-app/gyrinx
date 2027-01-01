@@ -11,6 +11,12 @@ HOUSE = "Imperial House"
 LEGACY_HOUSE = "The Imperial House"
 
 
+def lock_alliance_pick(pick):
+    """Wait for Foundations before checking paid terms in a fresh query."""
+    if pick.slot_type.name == ALLIANCE:
+        Pickable.objects.select_for_update(no_key=True).only("pk").get(pk=pick.pk)
+
+
 def _one(model, name, *aliases):
     match = Q(name__iexact=name)
     for alias in aliases:

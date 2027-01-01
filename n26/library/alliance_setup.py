@@ -18,14 +18,20 @@ from n26.library import asset_actions
 from n26.library import authoring as a
 from n26.library.action_builder import create_from_draft
 from n26.library.alliance_catalogue import ALLIES, CORE_POWERS
-from n26.library.alliance_slot import HOUSE, house_for_progress, slot_and_house
+from n26.library.alliance_slot import (
+    HOUSE,
+    house_for_progress,
+    slot_and_house,
+)
 from n26.library.gang_action_content import builder_draft
 from n26.library.models import (
     Action,
+    AddsAssignable,
     AllianceOffer,
     AllianceTerms,
     Category,
     Collection,
+    DefaultAssignment,
     GangType,
     Pickable,
     Picklist,
@@ -58,10 +64,11 @@ class Installation:
     review: dict[str, str] = field(default_factory=dict)
 
 
-def _existing(model, name, **filters):
-    rows = list(
-        model.objects.in_default_pack().filter(name__iexact=name, **filters)[:2]
-    )
+def _existing(model, name, *, for_update=False, **filters):
+    matches = model.objects.in_default_pack().filter(name__iexact=name, **filters)
+    if for_update:
+        matches = matches.select_for_update(of=("self",))
+    rows = list(matches[:2])
     if len(rows) > 1 or (rows and (rows[0].archived or rows[0].staged)):
         raise ValidationError(f"Review the existing {name} in the library.")
     return rows[0] if rows else None
@@ -538,8 +545,36 @@ def _action(offer, pick, key):
     return action
 
 
+def _placeholder_member(offer, pick):
+    """Only an unused choice exclusive to this list can take new grants safely."""
+    # Restoring an archived membership would expose these grants on another list.
+    members = list(pick.listed_on.select_for_update(of=("self",)).order_by("pk")[:2])
+    if (
+        len(members) != 1
+        or members[0].archived
+        or members[0].picklist_id != offer.slot.picklist_id
+        or members[0].pack_id != offer.pack_id
+        or pick.record_only
+        or pick.category_id
+        or pick.rating_contribution
+        or pick.modifiers.exists()
+        or pick.assignments.exists()
+        or AddsAssignable.objects.filter(with_pick=pick).exists()
+        or DefaultAssignment.objects.filter(default_pickable=pick).exists()
+    ):
+        raise ValidationError(
+            f"Add terms to the existing {pick.name} pick in the editor."
+        )
+    return members[0]
+
+
 def _stage(offer, ally, catalogue, house):
-    pick = house if ally.name == HOUSE else _existing(Pickable, ally.name, qualifier="")
+    # Read eligibility fields under the same lock used by the free picker.
+    pick = (
+        house
+        if ally.name == HOUSE
+        else _existing(Pickable, ally.name, qualifier="", for_update=True)
+    )
     if pick:
         if (
             pick.slot_type_id != offer.slot.slot_type_id
@@ -554,9 +589,10 @@ def _stage(offer, ally, catalogue, house):
                 raise ValidationError(f"The terms for {ally.name} are archived.")
             return False
         if pick != house:
-            raise ValidationError(
-                f"Add terms to the existing {ally.name} pick in the editor."
-            )
+            member = _placeholder_member(offer, pick)
+            # The new grants must not be selectable through the free picker.
+            if not member.staged:
+                a.stage(member)
     kit = _kit(ally, catalogue)
     if not pick:
         pick = a.create_pickable(ally.name, offer.slot.slot_type)
@@ -571,6 +607,7 @@ def _stage(offer, ally, catalogue, house):
     terms = a.create_alliance_terms(
         pick,
         ally.tithe,
+        reserves_pick=pick != house,
         group=group,
         strong_with=[_required(GangType, ally.strong_with, qualifier="")],
     )

@@ -173,6 +173,238 @@ def test_foundations_exclude_ambiguous_house_terms_from_progress(library):
     assert alliance_setup.check() == (0, len(ALLIES))
 
 
+def test_foundations_resume_three_drafts_with_six_existing_choices(
+    library, owner, client
+):
+    seed_core_campaign(apps)
+    asset_actions.create()
+    equip(*ALLIES)
+    slot = Slot.objects.get(name=asset_actions.ALLIANCE)
+    a.revise(Pickable.objects.get(name=HOUSE), name="The Imperial House")
+    plural = a.create_pickable("Justicar Courts", slot.slot_type)
+    a.add_picklist_member(slot.picklist, plural)
+    drafts = (PSI, IMPERIAL, JUSTICAR)
+    members = {}
+    for ally in ALLIES:
+        if ally not in drafts:
+            pick = a.create_pickable(ally.name, slot.slot_type)
+            members[ally.name] = a.add_picklist_member(slot.picklist, pick)
+    alliance_setup.install(allies=drafts)
+    assert alliance_setup.check() == (3, 9)
+    before = set(AllianceTerms.objects.values_list("pk", flat=True))
+    owner.is_staff = True
+    owner.save()
+    client.force_login(owner)
+    response = client.post(
+        reverse("authoring-foundations"), {"create": alliance_setup.KEY}, follow=True
+    )
+    assert response.status_code == 200
+    assert alliance_setup.check() == (9, 9)
+    assert "Staged 6 alliances" in response.content.decode()
+    assert before <= set(AllianceTerms.objects.values_list("pk", flat=True))
+    house = AllianceTerms.objects.get(pick__name="The Imperial House")
+    assert not house.reserves_pick
+    for name, member in members.items():
+        member.refresh_from_db()
+        assert member.staged
+        assert member.pickable.name == name
+        draft = AllianceTerms.objects.get(pick=member.pickable)
+        assert draft.staged and draft.reserves_pick
+    assert set(
+        slot.picklist.available_members().values_list("pickable__name", flat=True)
+    ) == {"The Imperial House", "Justicar Courts"}
+    assert alliance_setup.install().preserved == [ally.name for ally in ALLIES]
+
+
+def test_incomplete_setup_does_not_withdraw_an_existing_choice(library):
+    seed_core_campaign(apps)
+    asset_actions.create()
+    slot = Slot.objects.get(name=asset_actions.ALLIANCE)
+    pick = a.create_pickable(NAUTICA.name, slot.slot_type)
+    member = a.add_picklist_member(slot.picklist, pick)
+    result = alliance_setup.install(allies=(NAUTICA,))
+    assert "Needle pistol" in result.review[NAUTICA.name]
+    member.refresh_from_db()
+    assert not member.staged
+    assert not pick.modifiers.exists()
+    assert not AllianceTerms.objects.exists()
+
+
+def test_existing_choices_in_use_or_with_effects_stay_untouched(library, owner):
+    seed_core_campaign(apps)
+    asset_actions.create()
+    equip(KOIRON, NAUTICA)
+    slot = Slot.objects.get(name=asset_actions.ALLIANCE)
+    used = a.create_pickable(KOIRON.name, slot.slot_type)
+    custom = a.create_pickable(NAUTICA.name, slot.slot_type)
+    for pick in (used, custom):
+        a.add_picklist_member(slot.picklist, pick)
+    a.modifier("Custom rule", a.targets_gang_alone(), a.ef_adds(slot), attach_to=custom)
+    campaign = found_campaign(
+        "Sunrise", asset_actions._territory().campaign_type, owner=owner
+    )
+    gang = found_gang(
+        "Watch", GangType.objects.get(name=KOIRON.strong_with), owner=owner, budget=500
+    )
+    membership = join_campaign(gang, campaign)
+    selection = choose(membership.type_carrier, used, slot=slot)
+    result = alliance_setup.install(allies=(KOIRON, NAUTICA))
+    assert set(result.review) == {KOIRON.name, NAUTICA.name}
+    assert not AllianceTerms.objects.exists()
+    assert slot.picklist.available_members().count() == 3
+    selection.refresh_from_db()
+    assert selection.pickable == used
+    assert not used.modifiers.exists()
+    assert custom.modifiers.count() == 1
+    assert_reconciled(gang)
+
+
+@pytest.mark.parametrize("source", ["modifier", "default"])
+def test_existing_grants_do_not_acquire_paid_benefits(library, source):
+    seed_core_campaign(apps)
+    asset_actions.create()
+    equip(KOIRON)
+    slot = Slot.objects.get(name=asset_actions.ALLIANCE)
+    pick = a.create_pickable(KOIRON.name, slot.slot_type)
+    member = a.add_picklist_member(slot.picklist, pick)
+    gang_type = GangType.objects.get(name=KOIRON.strong_with)
+    hidden = a.create_slot(
+        "Granted alliance",
+        slot.slot_type,
+        slot.picklist,
+        assigned_to="gang",
+        hidden=True,
+        allow_dismissal=False,
+    )
+    if source == "modifier":
+        a.modifier(
+            "Grant ally",
+            a.targets_gang_alone(),
+            a.ef_adds(hidden, with_pick=pick),
+            attach_to=gang_type,
+        )
+    else:
+        a.add_built_in(gang_type, hidden, default_pickable=pick)
+    assert not pick.assignments.exists()
+    result = alliance_setup.install(allies=(KOIRON,))
+    assert KOIRON.name in result.review
+    member.refresh_from_db()
+    assert not member.staged
+    assert not pick.modifiers.exists()
+    assert not AllianceTerms.objects.exists()
+
+
+def test_stale_membership_edit_cannot_offer_new_grants_for_free(library, owner):
+    from n26.core.alliance_display import ordinary_picklist_members
+    from n26.core.operations import Refusal
+
+    seed_core_campaign(apps)
+    asset_actions.create()
+    equip(KOIRON)
+    slot = Slot.objects.get(name=asset_actions.ALLIANCE)
+    pick = a.create_pickable(KOIRON.name, slot.slot_type)
+    member = a.add_picklist_member(slot.picklist, pick)
+    campaign = found_campaign(
+        "Sunrise", asset_actions._territory().campaign_type, owner=owner
+    )
+    gang = found_gang(
+        "Watch", GangType.objects.get(name=KOIRON.strong_with), owner=owner, budget=500
+    )
+    anchor = join_campaign(gang, campaign).type_carrier
+    assert alliance_setup.install(allies=(KOIRON,)).created == [KOIRON.name]
+    # The editor read the member before setup and saves the whole row afterwards.
+    a.revise(member, position=42)
+    with pytest.raises(Refusal, match="alliance"):
+        choose(anchor, pick, slot=slot)
+    assert (
+        not ordinary_picklist_members([slot.picklist_id], include_staged=True)
+        .filter(pickable=pick)
+        .exists()
+    )
+    assert_reconciled(gang)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first", ["setup", "selection", "edit", "restore"])
+def test_setup_serializes_with_free_selections_and_staff_edits(library, owner, first):
+    from concurrent.futures import ThreadPoolExecutor
+    from queue import Queue
+    from time import monotonic, sleep
+
+    from django.db import close_old_connections, connection, transaction
+
+    from n26.core.operations import Refusal
+
+    seed_core_campaign(apps)
+    asset_actions.create()
+    equip(KOIRON)
+    slot = Slot.objects.get(name=asset_actions.ALLIANCE)
+    pick = a.create_pickable(KOIRON.name, slot.slot_type)
+    a.add_picklist_member(slot.picklist, pick)
+    archived = None
+    if first == "restore":
+        other = a.create_picklist("Other allies", slot.slot_type)
+        archived = a.add_picklist_member(other, pick, archived=True)
+        assert KOIRON.name in alliance_setup.install(allies=(KOIRON,)).review
+    campaign = found_campaign(
+        "Sunrise", asset_actions._territory().campaign_type, owner=owner
+    )
+    gang = found_gang(
+        "Watch", GangType.objects.get(name=KOIRON.strong_with), owner=owner, budget=500
+    )
+    anchor = join_campaign(gang, campaign).type_carrier
+    worker_pid = Queue()
+
+    def install():
+        return alliance_setup.install(allies=(KOIRON,))
+
+    def select_free():
+        return choose(anchor, pick, slot=slot)
+
+    def second():
+        close_old_connections()
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_backend_pid()")
+                worker_pid.put(cursor.fetchone()[0])
+            return select_free() if first == "setup" else install()
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with transaction.atomic():
+            if first == "setup":
+                assert install().created == [KOIRON.name]
+            elif first == "edit":
+                a.revise(pick, rating_contribution=25)
+            elif archived is not None:
+                a.revise(archived, archived=False)
+            else:
+                select_free()
+            pending = pool.submit(second)
+            pid = worker_pid.get(timeout=10)
+            deadline = monotonic() + 10
+            while not pending.done() and monotonic() < deadline:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT pg_backend_pid() = ANY(pg_blocking_pids(%s))", [pid]
+                    )
+                    if cursor.fetchone()[0]:
+                        break
+                sleep(0.01)
+            else:
+                pytest.fail("The second writer did not wait for the first.")
+        if first == "setup":
+            with pytest.raises(Refusal, match="alliance"):
+                pending.result(timeout=10)
+            assert not pick.assignments.exists()
+        else:
+            assert KOIRON.name in pending.result(timeout=10).review
+            assert not pick.modifiers.exists()
+            assert not AllianceTerms.objects.exists()
+    assert_reconciled(gang)
+
+
 def test_all_drafts_reuse_boons_and_never_overwrite_staff_edits(library, owner):
     seed_core_campaign(apps)
     asset_actions.create()
