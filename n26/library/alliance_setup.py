@@ -547,13 +547,11 @@ def _action(offer, pick, key):
 
 def _placeholder_member(offer, pick):
     """Only an unused choice exclusive to this list can take new grants safely."""
-    members = list(
-        pick.listed_on.select_for_update(of=("self",))
-        .filter(archived=False)
-        .order_by("pk")[:2]
-    )
+    # Restoring an archived membership would expose these grants on another list.
+    members = list(pick.listed_on.select_for_update(of=("self",)).order_by("pk")[:2])
     if (
         len(members) != 1
+        or members[0].archived
         or members[0].picklist_id != offer.slot.picklist_id
         or members[0].pack_id != offer.pack_id
         or pick.record_only

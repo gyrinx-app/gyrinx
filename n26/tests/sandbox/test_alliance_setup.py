@@ -292,7 +292,7 @@ def test_existing_grants_do_not_acquire_paid_benefits(library, source):
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("first", ["setup", "selection", "edit"])
+@pytest.mark.parametrize("first", ["setup", "selection", "edit", "restore"])
 def test_setup_serializes_with_free_selections_and_staff_edits(library, owner, first):
     from concurrent.futures import ThreadPoolExecutor
     from queue import Queue
@@ -308,6 +308,11 @@ def test_setup_serializes_with_free_selections_and_staff_edits(library, owner, f
     slot = Slot.objects.get(name=asset_actions.ALLIANCE)
     pick = a.create_pickable(KOIRON.name, slot.slot_type)
     a.add_picklist_member(slot.picklist, pick)
+    archived = None
+    if first == "restore":
+        other = a.create_picklist("Other allies", slot.slot_type)
+        archived = a.add_picklist_member(other, pick, archived=True)
+        assert KOIRON.name in alliance_setup.install(allies=(KOIRON,)).review
     campaign = found_campaign(
         "Sunrise", asset_actions._territory().campaign_type, owner=owner
     )
@@ -339,6 +344,8 @@ def test_setup_serializes_with_free_selections_and_staff_edits(library, owner, f
                 assert install().created == [KOIRON.name]
             elif first == "edit":
                 a.revise(pick, rating_contribution=25)
+            elif archived is not None:
+                a.revise(archived, archived=False)
             else:
                 select_free()
             pending = pool.submit(second)
