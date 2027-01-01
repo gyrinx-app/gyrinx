@@ -2655,6 +2655,45 @@ it("keeps a refused rename draft on the sheet", async () => {
     expect(request).toHaveBeenCalledTimes(1);
 });
 
+it("ignores a second rename submit while the first save is still in flight", async () => {
+    const user = userEvent.setup();
+    history.replaceState({}, "", renameUrl);
+    let finish!: (value: Response) => void;
+    request
+        .mockImplementationOnce(
+            () =>
+                new Promise<Response>((resolve) => {
+                    finish = resolve;
+                }),
+        )
+        .mockResolvedValueOnce(
+            respond(sheet(people("active", "", "vex", "Karn"))),
+        );
+    render(<GangSheet initial={{ ...sheet(), renameDialog }} />);
+    const dialog = await screen.findByRole("dialog", { name: "Rename Vex" });
+    const input = within(dialog).getByRole("textbox", { name: "Name" });
+    await user.clear(input);
+    await user.type(input, "Karn");
+    await user.click(dialogButton("Rename"));
+    fireEvent.submit(dialog.querySelector("form")!);
+    expect(request).toHaveBeenCalledTimes(1);
+    const firstKey = payload(0).get("request_key");
+    finish(
+        respond({
+            outcome: "completed",
+            requestKey: firstKey,
+            revision: "named",
+            messages: [{ text: "Renamed Vex to Karn.", tone: "success" }],
+        }),
+    );
+    await waitFor(() =>
+        expect(
+            screen.getByRole("region", { name: "Karn model card" }),
+        ).toBeTruthy(),
+    );
+    expect(toast).toHaveBeenCalledTimes(1);
+});
+
 it("cancels rename without writing and restores the sheet URL", async () => {
     const user = userEvent.setup();
     history.replaceState({}, "", renameUrl);

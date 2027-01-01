@@ -49,6 +49,7 @@ export function RenameDialog({
     const id = useId();
     const message = useRef("");
     const key = useRef("");
+    const submitting = useRef(false);
     const form = useWorkflowForm({
         values: {
             request_key: "",
@@ -109,14 +110,17 @@ export function RenameDialog({
             }}
             onSubmit={(event) => {
                 event.preventDefault();
-                if (form.pending) return;
+                if (submitting.current || form.pending) return;
                 if (form.conflicted) {
                     form.review(controls.review);
                     return;
                 }
+                submitting.current = true;
                 if (form.uncertain) {
                     key.current = form.values.request_key || key.current;
-                    void form.submit(new URLSearchParams());
+                    void form.submit(new URLSearchParams()).finally(() => {
+                        submitting.current = false;
+                    });
                     return;
                 }
                 const body = new URLSearchParams();
@@ -124,10 +128,14 @@ export function RenameDialog({
                 body.set("review", data.review);
                 key.current = crypto.randomUUID();
                 body.set("request_key", key.current);
-                void form.submit(
-                    body,
-                    new URLSearchParams({ rename: JSON.stringify(data) }),
-                );
+                void form
+                    .submit(
+                        body,
+                        new URLSearchParams({ rename: JSON.stringify(data) }),
+                    )
+                    .finally(() => {
+                        submitting.current = false;
+                    });
             }}
         >
             {error && <InlineError>{error}</InlineError>}
