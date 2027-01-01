@@ -33,6 +33,10 @@ Anything a player is offered somewhere: gang types, campaign types,
 fighters, weapons and their profiles, wargear, weapon accessories,
 skills, powers, subtypes, special rules, pickables, and campaign assets.
 
+New **Alliance offers** and **Alliance terms** always start staged. Put
+the pickables, delegation and linked Actions live before the terms. Players can
+only form an alliance when its terms, list entry and offer are live.
+
 The lines of a list count too. An equipment list is made of entries — a
 weapon at a price — and a picklist of member lines. A new line on a live
 list is what puts a live thing in front of players, so the lines can be
@@ -71,9 +75,9 @@ authoring pages, where a staged row carries a **Staged** badge.
 
 ## Where staging happens
 
-- **Creating a thing.** Every creating form for a stageable kind has a
-  **Staged** switch beside it, on by default. Switch it off to create the
-  thing live.
+- **Creating a thing.** Most creation forms have a **Staged** switch,
+  on by default. Switch it off to create the thing live. Fighter groups,
+  alliance terms and alliance offers start staged automatically.
 - **A thing's own page** shows **Staged** or **Live** in its header, with
   the one button that changes it: **Put live** or **Stage**.
 - **Importing.** The import preview has a **Stage what this import

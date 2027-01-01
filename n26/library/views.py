@@ -31,6 +31,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_POST
 
+from n26.library import alliance_views
 from n26.library.forms import (
     StagedForm,
     cross_pack_refusal,
@@ -52,11 +53,14 @@ from n26.library.staged import stageable, staged_count, staged_rows
 #: What each sheet holds, by the planner's name for it — the sentence a
 #: sheet's own upload page leads with.
 SHEET_HOLDS = {name: holds for name, _label, holds in INGEST_SHEETS}
+ALLIANCE_KINDS = {"alliance-offer", "alliance-terms"}
 
 #: The leaf kinds the authoring surface offers, in menu order:
 #: url slug → (create verb, the model the page lists). The guard test
 #: keeps every entry backed by a spec.
 LEAF_KINDS = {
+    "alliance-offer": "create_alliance_offer",
+    "alliance-terms": "create_alliance_terms",
     "scenario-table": "create_scenario_table",
     "subtype": "create_subtype",
     "rule": "create_rule",
@@ -1397,6 +1401,11 @@ def _describe_interstitial(interstitial):
 
 
 LEAF_DESCRIBE = {
+    "alliance-offer": lambda offer: [f"Delegate role · {offer.delegate_role}"],
+    "alliance-terms": lambda terms: [
+        f"{terms.tithe}¢",
+        str(terms.group) if terms.group else "No delegation",
+    ],
     "skill": _describe_skill,
     "power": _describe_skill,
     "profile": _describe_profile,
@@ -1465,6 +1474,8 @@ STAGED_LISTING_HINTS = {"interstitial": _interstitial_staged_loading}
 
 #: Kinds whose describer — or whose own name — reads beyond the row.
 LEAF_LISTING_HINTS = {
+    "alliance-offer": lambda rows: rows.select_related("slot", "delegate_role"),
+    "alliance-terms": lambda rows: rows.select_related("pick", "group"),
     "hire-policy": lambda rows: rows.select_related("role"),
     "medical-care": lambda rows: rows.select_related(
         "injury_slot__slot_type", "injury_slot__picklist"
@@ -1564,6 +1575,8 @@ def index(request):
 
     grouped = {family: [] for family in Family}
     for kind, verb_name in LEAF_KINDS.items():
+        if kind in ALLIANCE_KINDS and not alliance_views.available(request):
+            continue
         if kind == "fighter-group" and not switched_on(FIGHTER_GROUPS):
             continue
         if kind == "hire-policy" and not switched_on(HIRE_POLICIES):
@@ -1729,6 +1742,8 @@ def _gang_actions_enabled():
 @staff_member_required
 def leaf(request, kind):
     """List one content kind with links to its creation and detail pages."""
+    if kind in ALLIANCE_KINDS and not alliance_views.available(request):
+        raise Http404
     if kind in NESTED_KINDS:
         raise Http404(f"{kind!r} is listed on its parent's page, not on its own")
     spec = _spec_for(kind)
@@ -1940,6 +1955,8 @@ def _selected(rows, pks):
 @staff_member_required
 def create(request, kind):
     """The form that makes one more of a leaf kind, on its own page."""
+    if kind in ALLIANCE_KINDS and not alliance_views.available(request):
+        raise Http404
     if kind == "fighter-group":
         from n26.flags import FIGHTER_GROUPS, switched_on
 
@@ -1966,7 +1983,7 @@ def create(request, kind):
     suggestion_class = suggestion_form_for(model)
     # Only kinds a player is offered somewhere can be held back; for the
     # rest the switch would promise a difference nothing would show.
-    holds = stageable(model) and kind != "fighter-group"
+    holds = stageable(model) and kind not in ALLIANCE_KINDS | {"fighter-group"}
 
     if request.method == "POST":
         form = form_class(request.POST, request.FILES)
@@ -2319,6 +2336,8 @@ def detail(request, kind, pk):
     from the owner's statline type. ``DETAIL_VIEWS`` routes specialised kinds
     to their dedicated pages.
     """
+    if kind in ALLIANCE_KINDS and not alliance_views.available(request):
+        raise Http404
     own_view = DETAIL_VIEWS.get(kind)
     if own_view is not None:
         return own_view(request, pk)
@@ -5400,6 +5419,7 @@ def _slot_type_rows(slot_type, part):
 
 #: Specialised detail views checked before the generic parts-and-form renderer.
 DETAIL_VIEWS = {
+    "alliance-terms": alliance_views.terms_page,
     "profile-type": _profile_type_detail,
     "collection": collection_page,
     "slot-type": slot_type_page,

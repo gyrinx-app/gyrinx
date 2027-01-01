@@ -359,6 +359,10 @@ def _build_registry():
         AddsAssignable,
         AdvancementPromotion,
         Affiliation,
+        AllianceInput,
+        AllianceOffer,
+        AllianceRule,
+        AllianceTerms,
         AllowsAtMost,
         ApplyChange,
         ApplyChanges,
@@ -1604,6 +1608,110 @@ def _build_registry():
             {"slot_type": One(model=SlotType, source=(RemovePicks, "slot_type"))},
             model=RemovePicks,
             identity="slot_type",
+        ),
+        Spec(
+            authoring.create_alliance_offer,
+            {
+                "slot": One(
+                    model=Slot,
+                    source=(AllianceOffer, "slot"),
+                    fixed=True,
+                    filters={
+                        "hidden": False,
+                        "assigned_to": "gang",
+                        "min_picks": 0,
+                        "max_picks": 1,
+                    },
+                ),
+                "role_slot": One(
+                    model=Slot,
+                    source=(AllianceOffer, "role_slot"),
+                    filters={"hidden": True, "allow_dismissal": False},
+                ),
+                "delegate_role": One(
+                    model=Pickable,
+                    source=(AllianceOffer, "delegate_role"),
+                    filters={"record_only": False},
+                ),
+            },
+            model=AllianceOffer,
+            identity="slot",
+        ),
+        Spec(
+            authoring.create_alliance_terms,
+            {
+                "pick": One(
+                    model=Pickable,
+                    source=(AllianceTerms, "pick"),
+                    fixed=True,
+                    filters={"record_only": False},
+                ),
+                "tithe": Int(source=(AllianceTerms, "tithe")),
+                "group": One(
+                    model=FighterGroup, source=(AllianceTerms, "group"), optional=True
+                ),
+                "strong_with": Many(
+                    model=GangType,
+                    source=(AllianceTerms, "strong_with"),
+                    replaced_by=authoring.set_alliance_strength,
+                ),
+                "strong_markers": Many(
+                    model=Pickable,
+                    source=(AllianceTerms, "strong_markers"),
+                    replaced_by=authoring.set_alliance_strength,
+                ),
+            },
+            model=AllianceTerms,
+            identity="pick",
+        ),
+        Spec(
+            authoring.add_alliance_rule,
+            {
+                "side": Choice(source=(AllianceRule, "side")),
+                "name": Text(source=(AllianceRule, "name")),
+                "summary": Text(source=(AllianceRule, "summary"), long=True),
+                "position": Int(source=(AllianceRule, "position")),
+                "timing": Choice(source=(AllianceRule, "timing")),
+                "action": One(
+                    model=Action, source=(AllianceRule, "action"), optional=True
+                ),
+            },
+            joins_carrier_pack=True,
+        ),
+        Spec(
+            authoring.add_alliance_input,
+            {
+                "prompt": Text(source=(AllianceInput, "prompt")),
+                "kind": Choice(source=(AllianceInput, "kind")),
+                "position": Int(source=(AllianceInput, "position")),
+                "required": Bool(source=(AllianceInput, "required")),
+                "slot": One(model=Slot, source=(AllianceInput, "slot"), optional=True),
+                "subtype": One(
+                    model=Subtype, source=(AllianceInput, "subtype"), optional=True
+                ),
+                "exclude": Bool(source=(AllianceInput, "exclude")),
+                "profile_type": One(
+                    model=ProfileType,
+                    source=(AllianceInput, "profile_type"),
+                    optional=True,
+                ),
+                "asset_type": One(
+                    model=AssetType,
+                    source=(AllianceInput, "asset_type"),
+                    optional=True,
+                    filters={"ownership": "pooled"},
+                ),
+                "target": One(
+                    model=AllianceInput,
+                    source=(AllianceInput, "target"),
+                    optional=True,
+                    filters={"kind": "fighter", "required": True},
+                ),
+                "purpose": Choice(source=(AllianceInput, "purpose")),
+            },
+            model=AllianceInput,
+            identity="prompt",
+            joins_carrier_pack=True,
         ),
         Spec(
             authoring.create_fighter_group,
