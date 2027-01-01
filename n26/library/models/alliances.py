@@ -173,6 +173,9 @@ class AllianceTerms(Content):
     family = Family.GANG
     rules: ModelObjects[AllianceRule]
     inputs: ModelObjects[AllianceInput]
+    # Foundations attaches grants to the pick itself. Even a stale membership
+    # edit or archived terms must not make those grants a free choice.
+    reserves_pick = models.BooleanField(default=False, db_default=False, editable=False)
     pick = models.OneToOneField(
         "library.Pickable",
         on_delete=models.PROTECT,

@@ -202,11 +202,14 @@ def test_foundations_resume_three_drafts_with_six_existing_choices(
     assert alliance_setup.check() == (9, 9)
     assert "Staged 6 alliances" in response.content.decode()
     assert before <= set(AllianceTerms.objects.values_list("pk", flat=True))
+    house = AllianceTerms.objects.get(pick__name="The Imperial House")
+    assert not house.reserves_pick
     for name, member in members.items():
         member.refresh_from_db()
         assert member.staged
         assert member.pickable.name == name
-        assert AllianceTerms.objects.get(pick=member.pickable).staged
+        draft = AllianceTerms.objects.get(pick=member.pickable)
+        assert draft.staged and draft.reserves_pick
     assert set(
         slot.picklist.available_members().values_list("pickable__name", flat=True)
     ) == {"The Imperial House", "Justicar Courts"}
@@ -289,6 +292,36 @@ def test_existing_grants_do_not_acquire_paid_benefits(library, source):
     assert not member.staged
     assert not pick.modifiers.exists()
     assert not AllianceTerms.objects.exists()
+
+
+def test_stale_membership_edit_cannot_offer_new_grants_for_free(library, owner):
+    from n26.core.alliance_display import ordinary_picklist_members
+    from n26.core.operations import Refusal
+
+    seed_core_campaign(apps)
+    asset_actions.create()
+    equip(KOIRON)
+    slot = Slot.objects.get(name=asset_actions.ALLIANCE)
+    pick = a.create_pickable(KOIRON.name, slot.slot_type)
+    member = a.add_picklist_member(slot.picklist, pick)
+    campaign = found_campaign(
+        "Sunrise", asset_actions._territory().campaign_type, owner=owner
+    )
+    gang = found_gang(
+        "Watch", GangType.objects.get(name=KOIRON.strong_with), owner=owner, budget=500
+    )
+    anchor = join_campaign(gang, campaign).type_carrier
+    assert alliance_setup.install(allies=(KOIRON,)).created == [KOIRON.name]
+    # The editor read the member before setup and saves the whole row afterwards.
+    a.revise(member, position=42)
+    with pytest.raises(Refusal, match="alliance"):
+        choose(anchor, pick, slot=slot)
+    assert (
+        not ordinary_picklist_members([slot.picklist_id], include_staged=True)
+        .filter(pickable=pick)
+        .exists()
+    )
+    assert_reconciled(gang)
 
 
 @pytest.mark.django_db(transaction=True)

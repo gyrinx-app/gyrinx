@@ -607,6 +607,7 @@ def _stage(offer, ally, catalogue, house):
     terms = a.create_alliance_terms(
         pick,
         ally.tithe,
+        reserves_pick=pick != house,
         group=group,
         strong_with=[_required(GangType, ally.strong_with, qualifier="")],
     )

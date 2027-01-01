@@ -14,7 +14,7 @@ from n26.library.models import AllianceOffer, AllianceTerms, Dice, PicklistMembe
 
 
 def managed_terms(picklist_id):
-    """Existing live choices stay free until their terms go live.
+    """Legacy choices stay free until publication unless reserved for payment.
 
     Staged additions to the same list must never be free previews of paid allies.
     """
@@ -22,7 +22,8 @@ def managed_terms(picklist_id):
     if picklist_id is not None:
         staged_member &= Q(pick__listed_on__picklist_id=picklist_id)
     return AllianceTerms.objects.filter(
-        Q(staged=False) | Q(pick__staged=True) | staged_member, archived=False
+        Q(reserves_pick=True)
+        | (Q(archived=False) & (Q(staged=False) | Q(pick__staged=True) | staged_member))
     )
 
 
