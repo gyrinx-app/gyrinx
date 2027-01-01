@@ -10,6 +10,7 @@ from n26.core.casualties import (
     casualty_group,
     collect_cards,
     default_group,
+    save_returns,
 )
 from n26.core.gang_sheet_changes import (
     Replayed,
@@ -254,7 +255,8 @@ def save_layout(gang, actor, data):
                     "The roster has changed. Reload it before arranging cards."
                 )
             try:
-                layout = checked_layout(json.loads(raw), roots, dead)
+                submitted = json.loads(raw)
+                layout = checked_layout(submitted, roots, dead)
             except ValueError, RecursionError:
                 raise Refusal("Choose a valid card order.") from None
             if choices:
@@ -264,16 +266,12 @@ def save_layout(gang, actor, data):
                 )
             # Compare only surviving cards so an unrelated save after a
             # departure does not reset a reader's choice to hide groups.
-            previous = current_layout(
-                gang.card_layout, list(dict.fromkeys(roots.values())), dead
-            )
+            default = list(dict.fromkeys(roots.values()))
+            previous = current_layout(gang.card_layout, default, dead)
             if layout["order"]:
-                layout["returns"] = {
-                    key: place
-                    for key, place in gang.card_layout.get("returns", {}).items()
-                    if key in dead
-                }
-                if not casualty_group(layout["groups"]):
+                saved = {} if submitted.get("reset") is True else gang.card_layout
+                save_returns(layout, saved, default, dead)
+                if saved and not casualty_group(layout["groups"]):
                     if old := casualty_group(previous["groups"]):
                         layout["empty_casualties"] = {
                             k: v for k, v in old.items() if k != "ids"

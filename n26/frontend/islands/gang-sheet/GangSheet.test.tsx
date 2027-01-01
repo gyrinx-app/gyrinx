@@ -2434,6 +2434,7 @@ it("previews the pinned casualty group on reset and saves it with visibility edi
     await user.click(dialogButton("Hide Dead/Destroyed"));
     await user.click(dialogButton("Save"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(JSON.parse(payload(0).get("layout")!).reset).toBe(true);
     expect(JSON.parse(payload(0).get("layout")!).groups).toEqual(
         next.layout.groups,
     );
