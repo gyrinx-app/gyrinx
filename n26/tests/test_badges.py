@@ -302,7 +302,7 @@ class TestTheNamesOnACampaign:
     def test_each_player_is_marked_at_the_table_and_on_their_gang(
         self, table, player, client
     ):
-        """Check server-rendered player and log badges together with React gang-owner data.
+        """Check React player and gang-owner badges together with server-rendered log badges.
         Exclude the account header from badge counts.
         """
         before = client.get(f"/n26/campaigns/{table.pk}/").content.decode()
@@ -312,7 +312,7 @@ class TestTheNamesOnACampaign:
 
         mark = badge_svg(GUILDER).strip()
         assert after.split("</header>")[-1].count(mark) == (
-            before.split("</header>")[-1].count(mark) + 4
+            before.split("</header>")[-1].count(mark) + 2
         )
         from n26.tests.fixtures import island_props
 
@@ -320,6 +320,15 @@ class TestTheNamesOnACampaign:
         assert {line["owner"]["name"] for line in props["gangs"]} == {"vex", "kesh"}
         assert all(line["owner"]["badge"] == GUILDER.slug for line in props["gangs"])
         assert props["badges"][GUILDER.slug]["svg"]["tag"] == "svg"
+        players = island_props(after, "campaign-players")
+        assert {line["person"]["name"] for line in players["players"]} == {
+            "vex",
+            "kesh",
+        }
+        assert all(
+            line["person"]["badge"] == GUILDER.slug for line in players["players"]
+        )
+        assert players["badges"][GUILDER.slug]["svg"]["tag"] == "svg"
 
     def test_the_page_reads_the_badges_once_for_everybody(self, table, player, client):
         player(table, "vex")

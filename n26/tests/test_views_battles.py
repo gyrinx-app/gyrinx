@@ -5,7 +5,6 @@ from datetime import date
 from uuid import uuid4
 
 import pytest
-from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
 from django.db import connection
@@ -91,22 +90,15 @@ def test_campaign_lists_battle_result_above_participating_gangs(
     battle.save(update_fields=["result"])
     if result == "winners":
         battle.winners.add(gang)
-    soup = BeautifulSoup(
-        client.get(f"/n26/campaigns/{campaign.pk}/").content, "html.parser"
-    )
-    section = soup.find(id="battles")
-    assert section.find("table") is None
-    item = section.find("time").find_parent("li")
-    header = item.find("div", recursive=False)
-    assert header.find("a")["href"] == address(campaign, battle)
-    assert header.find("a").get_text(strip=True) == "Stand-off"
-    assert header.find("time")["datetime"] == "2026-08-03"
-    assert expected in header.get_text(" ", strip=True)
-    participants = item.find("ul")
-    assert gang.name in participants.get_text()
-    assert bool(participants.find(attrs={"aria-label": "Winner"})) == (
-        result == "winners"
-    )
+    response = client.get(f"/n26/campaigns/{campaign.pk}/")
+    props = island_props(response, "campaign-recent-battles")
+    line = props["lines"][0]
+    assert line["href"] == address(campaign, battle)
+    assert line["title"] == "Stand-off"
+    assert line["dateIso"] == "2026-08-03"
+    assert line["result"] == expected
+    assert gang.name in [gang_line["name"] for gang_line in line["gangs"]]
+    assert any(gang_line["won"] for gang_line in line["gangs"]) == (result == "winners")
 
 
 class TestBattleForm:
@@ -372,11 +364,12 @@ class TestBattlePages:
         assert detail["title"] == "Battle on 3 Aug 2026"
         assert not any(detail["scenario"]["rolls"].values())
         assert detail["resultLabel"] == "Not recorded"
-        campaign_page = client.get(f"/n26/campaigns/{campaign.pk}/").content.decode()
-        assert address(campaign, legacy) in campaign_page
-        assert 'aria-label="Winner"' not in campaign_page
-        battles = BeautifulSoup(campaign_page, "html.parser").find(id="battles")
-        assert "Draw" not in battles.stripped_strings
+        campaign_page = client.get(f"/n26/campaigns/{campaign.pk}/")
+        props = island_props(campaign_page, "campaign-recent-battles")
+        assert props["lines"][0]["href"] == address(campaign, legacy)
+        assert props["lines"][0]["result"] == "No outcome yet"
+        assert not any(gang["won"] for gang in props["lines"][0]["gangs"])
+        assert props["lines"][0]["result"] != "Draw"
 
     def test_campaign_battles_mark_winners_and_draws(
         self, client, campaign, arbitrator, gang
@@ -392,12 +385,13 @@ class TestBattlePages:
             act.record_battle(
                 date(2026, 8, 5), [gang], scenario="Sabotage", result="draw"
             )
-        campaign_page = client.get(f"/n26/campaigns/{campaign.pk}/").content.decode()
-        assert campaign_page.count('aria-label="Winner"') == 1
-        battles = BeautifulSoup(campaign_page, "html.parser").find(id="battles")
-        assert "Draw" in battles.stripped_strings
-        assert f'href="{address(campaign, won)}"' in campaign_page
-        assert "n26-row-link" in campaign_page
+        campaign_page = client.get(f"/n26/campaigns/{campaign.pk}/")
+        props = island_props(campaign_page, "campaign-recent-battles")
+        results = {line["title"]: line for line in props["lines"]}
+        assert results["Ambush"]["result"] == "Won by The Ashen Choir"
+        assert sum(gang["won"] for gang in results["Ambush"]["gangs"]) == 1
+        assert results["Sabotage"]["result"] == "Draw"
+        assert results["Ambush"]["href"] == address(campaign, won)
 
     def test_edit_records_result_without_gang_changes(
         self, client, campaign, battle, gang
@@ -915,8 +909,9 @@ class TestArchivedBattles:
         with campaign_operation(campaign, actor=arbitrator) as act:
             archived = act.remove_battle(battle, revision=battle.revision)
         campaign_url = reverse("n26-campaign", args=[campaign.pk])
-        assert not client.get(campaign_url).context["battles"]
-        assert client.get(campaign_url).context["sheet"].battles_fought == 0
+        page = client.get(campaign_url)
+        assert island_props(page, "campaign-recent-battles")["lines"] == []
+        assert page.context["sheet"].battles_fought == 0
         assert (
             campaign_rows(Campaign.objects.filter(pk=campaign.pk))[0].battle_count == 0
         )
@@ -941,7 +936,11 @@ class TestArchivedBattles:
         assert not restored.archived
         assert restored.archived_at is None
         assert restored.revision == archived.revision + 1
-        assert list(client.get(campaign_url).context["battles"]) == [restored]
+        restored_page = client.get(campaign_url)
+        assert [
+            line["href"]
+            for line in island_props(restored_page, "campaign-recent-battles")["lines"]
+        ] == [address(campaign, restored)]
         assert not client.get(archive_url).context["page"]
         assert (
             client.get(reverse("n26-post-battle-editor", args=[draft.pk])).status_code

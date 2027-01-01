@@ -1736,16 +1736,6 @@ class GangDetail:
     rolls: list[StartingRoll] = field(default_factory=list)
 
 
-@dataclass(frozen=True)
-class CampaignPlayerLine:
-    """A player's invitation state and active gangs in one campaign."""
-
-    user: object
-    state: str
-    gangs: list[CampaignGangLine]
-    participation: str
-
-
 @dataclass
 class HeldTable:
     """One asset table as a roll control offers it: what it is called and

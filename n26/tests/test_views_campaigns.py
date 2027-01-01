@@ -1062,9 +1062,11 @@ class TestBattlesOnTheCampaignsPage:
 
     def test_a_campaign_with_no_battles_says_so(self, client, campaign):
         drawn = self.page(client, campaign)
+        props = island_props(drawn, "campaign-recent-battles")
         assert "Battles" in drawn
-        assert "No battles yet." in drawn
-        assert "Show all" not in drawn
+        assert props["empty"] == "No battles yet."
+        assert props["lines"] == []
+        assert props["showAll"] == ""
 
     def test_recording_one_draws_it_and_logs_it(self, client, campaign, gang):
         client.post(f"/n26/campaigns/{campaign.pk}/gangs/add/", {"gang": str(gang.pk)})
@@ -1080,10 +1082,11 @@ class TestBattlesOnTheCampaignsPage:
         assert response.status_code == 302
 
         drawn = self.page(client, campaign)
-        assert "3 Aug 2026" in drawn
+        props = island_props(drawn, "campaign-recent-battles")
         battles = BeautifulSoup(drawn, "html.parser").find(id="battles")
         assert "1 battle" in battles.find("h2").get_text()
-        assert "No outcome yet" in battles.get_text()
+        assert props["lines"][0]["date"] == "3 Aug 2026"
+        assert props["lines"][0]["result"] == "No outcome yet"
         battle = Battle.objects.get(campaign=campaign)
         assert battle.gangs.count() == 1
         (log,) = BeautifulSoup(drawn, "html.parser").select("#n26-campaign-log")
@@ -1097,7 +1100,9 @@ class TestBattlesOnTheCampaignsPage:
             f"/n26/campaigns/{campaign.pk}/battles/new/",
             {"scenario": "Stand-off", "result": "not_recorded", "date": "2026-08-03"},
         )
-        assert "No gangs named" in self.page(client, campaign)
+        props = island_props(self.page(client, campaign), "campaign-recent-battles")
+        assert props["lines"][0]["gangs"] == []
+        assert props["noGangs"] == "No gangs named"
 
     def test_only_this_campaigns_gangs_are_offered(
         self, client, campaign, gang, arbitrator, campaign_type
@@ -1139,7 +1144,9 @@ class TestBattlesOnTheCampaignsPage:
 
         assert Battle.objects.get().archived
         drawn = self.page(client, campaign)
-        assert "No battles yet." in drawn
+        props = island_props(drawn, "campaign-recent-battles")
+        assert props["lines"] == []
+        assert props["empty"] == "No battles yet."
         (log,) = BeautifulSoup(drawn, "html.parser").select("#n26-campaign-log")
         assert "archived the battle: Stand-off" in log.get_text()
         href = reverse("n26-battle", args=[campaign.pk, battle.pk])
@@ -1149,8 +1156,7 @@ class TestBattlesOnTheCampaignsPage:
         ]
 
     def battles_drawn(self, drawn):
-        section = BeautifulSoup(drawn, "html.parser").find(id="battles")
-        return section.select("a.n26-row-link")
+        return island_props(drawn, "campaign-recent-battles")["lines"]
 
     def test_a_long_campaign_links_to_every_battle(self, client, campaign):
         for day in range(1, BATTLES_ON_THE_PAGE + 3):
@@ -1158,23 +1164,25 @@ class TestBattlesOnTheCampaignsPage:
         Battle.objects.create(campaign=campaign, date=date(2026, 9, 1), archived=True)
 
         drawn = self.page(client, campaign)
+        props = island_props(drawn, "campaign-recent-battles")
         assert len(self.battles_drawn(drawn)) == BATTLES_ON_THE_PAGE
-        assert f"Show all {BATTLES_ON_THE_PAGE + 2} battles" in drawn
-        assert f'href="/n26/campaigns/{campaign.pk}/battles/"' in drawn
+        assert props["showAll"] == f"Show all {BATTLES_ON_THE_PAGE + 2} battles"
+        assert props["showAllHref"] == f"/n26/campaigns/{campaign.pk}/battles/"
 
     def test_a_short_campaign_still_links_to_the_battles_page(self, client, campaign):
         for day in range(1, 4):
             Battle.objects.create(campaign=campaign, date=date(2026, 8, day))
         drawn = self.page(client, campaign)
+        props = island_props(drawn, "campaign-recent-battles")
         assert len(self.battles_drawn(drawn)) == 3
-        assert "Show all 3 battles" in drawn
-        assert f'href="/n26/campaigns/{campaign.pk}/battles/"' in drawn
+        assert props["showAll"] == "Show all 3 battles"
+        assert props["showAllHref"] == f"/n26/campaigns/{campaign.pk}/battles/"
 
     def test_one_battle_links_without_a_count(self, client, campaign):
         Battle.objects.create(campaign=campaign, date=date(2026, 8, 1))
-        drawn = self.page(client, campaign)
-        assert "Show all battles" in drawn
-        assert "Show all 1 battles" not in drawn
+        props = island_props(self.page(client, campaign), "campaign-recent-battles")
+        assert props["showAll"] == "Show all battles"
+        assert props["showAll"] != "Show all 1 battles"
 
     def test_another_campaigns_battle_is_not_reachable(
         self, client, campaign, arbitrator, campaign_type

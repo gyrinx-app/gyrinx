@@ -397,20 +397,18 @@ def test_player_counts_status_and_gangs_are_accurate_and_query_growth_is_flat(
         page = client.get(href)
     soup = BeautifulSoup(page.content, "html.parser")
     section = soup.select_one("#players")
-    assert "2 accepted players · 1 pending invitation" in section.get_text(
-        " ", strip=True
-    )
-    assert "Accepted" in section.get_text() and "No gang yet" in section.get_text()
-    assert (
-        section.find("a", href=reverse("n26-gang", args=[second_gang.pk])).text
-        == second_gang.name
-    )
-    assert (
-        "Playing" in section.get_text()
-        and "Invited" in section.get_text()
-        and "Declined" in section.get_text()
-    )
-    assert section.find("a", href=reverse("n26-gang", args=[gang.pk])).text == gang.name
+    props = island_props(page.content, "campaign-players")
+    assert props["counts"] == "2 accepted players · 1 pending invitation"
+    names = {line["person"]["name"]: line for line in props["players"]}
+    assert names["accepted-without-gang"]["participation"] == "No gang yet"
+    assert names["accepted-without-gang"]["status"] == "Accepted"
+    gang_hrefs = {gang["href"] for gang in names[player.username]["gangs"]}
+    assert reverse("n26-gang", args=[second_gang.pk]) in gang_hrefs
+    assert reverse("n26-gang", args=[gang.pk]) in gang_hrefs
+    assert names[player.username]["participation"] == "Playing"
+    assert names["pending-player"]["status"] == "Invited"
+    assert names["declined-player"]["status"] == "Declined"
+    assert section.select_one('[data-react-name="campaign-players"]')
     for number in range(8):
         with campaign_operation(campaign, actor=arb) as act:
             act.invite(User.objects.create_user(f"extra-player-{number}"))
@@ -418,7 +416,10 @@ def test_player_counts_status_and_gangs_are_accurate_and_query_growth_is_flat(
     with CaptureQueriesContext(connection) as after:
         page = client.get(href)
     assert len(after) <= len(before)
-    assert "2 accepted players · 9 pending invitations" in page.content.decode()
+    assert (
+        island_props(page.content, "campaign-players")["counts"]
+        == "2 accepted players · 9 pending invitations"
+    )
     assert "n26/arbitrator.svg" in page.content.decode()
 
 

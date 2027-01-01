@@ -135,9 +135,13 @@ def campaign(request, pk):
     from django.urls import reverse
 
     from n26.core.campaign_records import recent_activity
+    from n26.core.campaign_sheet_display import (
+        campaign_players_props,
+        campaign_recent_battles_props,
+    )
     from n26.core.cycle_display import dashboard_summary
     from n26.core.models import CampaignParticipant
-    from n26.core.render import CampaignPlayerLine, load_owner_badges, render_campaign
+    from n26.core.render import load_owner_badges, render_campaign
     from n26.core.views.htmx import is_htmx
 
     accepted = CampaignParticipant.State.ACCEPTED
@@ -195,23 +199,6 @@ def campaign(request, pk):
         :BATTLES_ON_THE_PAGE
     ]
     players = list(_players(found))
-    player_lines = []
-    for player in players:
-        gangs = [
-            gang
-            for gang in sheet.gangs
-            if gang.owner and gang.owner.pk == player.user_id
-        ]
-        participation = (
-            ("Playing" if gangs else "No gang yet")
-            if player.state == accepted
-            else player.get_state_display()
-        )
-        player_lines.append(
-            CampaignPlayerLine(player.user, player.state, gangs, participation)
-        )
-    player_count = sum(player.state == accepted for player in players)
-    invitation_count = sum(player.waiting for player in players)
     invitations = [
         player for player in players if player.user_id == reading and player.waiting
     ]
@@ -268,12 +255,12 @@ def campaign(request, pk):
             "may_add_gang": yours or at_the_table,
             "may_record": yours or at_the_table,
             "players": players,
-            "player_lines": player_lines,
-            "player_count": player_count,
-            "invitation_count": invitation_count,
+            "campaign_players": campaign_players_props(players, sheet.gangs),
             "invitations": invitations,
             "invitation_panel": invitation_panel(request, invitations, campaign=True),
-            "battles": battles,
+            "campaign_recent_battles": campaign_recent_battles_props(
+                found, battles, sheet.battles_fought
+            ),
             "acts": acts,
             "more_acts": more_acts,
             "activity": {
