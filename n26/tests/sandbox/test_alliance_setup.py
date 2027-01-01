@@ -173,6 +173,89 @@ def test_foundations_exclude_ambiguous_house_terms_from_progress(library):
     assert alliance_setup.check() == (0, len(ALLIES))
 
 
+def test_foundations_resume_three_drafts_with_six_existing_choices(
+    library, owner, client
+):
+    seed_core_campaign(apps)
+    asset_actions.create()
+    equip(*ALLIES)
+    slot = Slot.objects.get(name=asset_actions.ALLIANCE)
+    a.revise(Pickable.objects.get(name=HOUSE), name="The Imperial House")
+    plural = a.create_pickable("Justicar Courts", slot.slot_type)
+    a.add_picklist_member(slot.picklist, plural)
+    drafts = (PSI, IMPERIAL, JUSTICAR)
+    members = {}
+    for ally in ALLIES:
+        if ally not in drafts:
+            pick = a.create_pickable(ally.name, slot.slot_type)
+            members[ally.name] = a.add_picklist_member(slot.picklist, pick)
+    alliance_setup.install(allies=drafts)
+    assert alliance_setup.check() == (3, 9)
+    before = set(AllianceTerms.objects.values_list("pk", flat=True))
+    owner.is_staff = True
+    owner.save()
+    client.force_login(owner)
+    response = client.post(
+        reverse("authoring-foundations"), {"create": alliance_setup.KEY}, follow=True
+    )
+    assert response.status_code == 200
+    assert alliance_setup.check() == (9, 9)
+    assert "Staged 6 alliances" in response.content.decode()
+    assert before <= set(AllianceTerms.objects.values_list("pk", flat=True))
+    for name, member in members.items():
+        member.refresh_from_db()
+        assert member.staged
+        assert member.pickable.name == name
+        assert AllianceTerms.objects.get(pick=member.pickable).staged
+    assert set(
+        slot.picklist.available_members().values_list("pickable__name", flat=True)
+    ) == {"The Imperial House", "Justicar Courts"}
+    assert alliance_setup.install().preserved == [ally.name for ally in ALLIES]
+
+
+def test_incomplete_setup_does_not_withdraw_an_existing_choice(library):
+    seed_core_campaign(apps)
+    asset_actions.create()
+    slot = Slot.objects.get(name=asset_actions.ALLIANCE)
+    pick = a.create_pickable(NAUTICA.name, slot.slot_type)
+    member = a.add_picklist_member(slot.picklist, pick)
+    result = alliance_setup.install(allies=(NAUTICA,))
+    assert "Needle pistol" in result.review[NAUTICA.name]
+    member.refresh_from_db()
+    assert not member.staged
+    assert not pick.modifiers.exists()
+    assert not AllianceTerms.objects.exists()
+
+
+def test_existing_choices_in_use_or_with_effects_stay_untouched(library, owner):
+    seed_core_campaign(apps)
+    asset_actions.create()
+    equip(KOIRON, NAUTICA)
+    slot = Slot.objects.get(name=asset_actions.ALLIANCE)
+    used = a.create_pickable(KOIRON.name, slot.slot_type)
+    custom = a.create_pickable(NAUTICA.name, slot.slot_type)
+    for pick in (used, custom):
+        a.add_picklist_member(slot.picklist, pick)
+    a.modifier("Custom rule", a.targets_gang_alone(), a.ef_adds(slot), attach_to=custom)
+    campaign = found_campaign(
+        "Sunrise", asset_actions._territory().campaign_type, owner=owner
+    )
+    gang = found_gang(
+        "Watch", GangType.objects.get(name=KOIRON.strong_with), owner=owner, budget=500
+    )
+    membership = join_campaign(gang, campaign)
+    selection = choose(membership.type_carrier, used, slot=slot)
+    result = alliance_setup.install(allies=(KOIRON, NAUTICA))
+    assert set(result.review) == {KOIRON.name, NAUTICA.name}
+    assert not AllianceTerms.objects.exists()
+    assert slot.picklist.available_members().count() == 3
+    selection.refresh_from_db()
+    assert selection.pickable == used
+    assert not used.modifiers.exists()
+    assert custom.modifiers.count() == 1
+    assert_reconciled(gang)
+
+
 def test_all_drafts_reuse_boons_and_never_overwrite_staff_edits(library, owner):
     seed_core_campaign(apps)
     asset_actions.create()

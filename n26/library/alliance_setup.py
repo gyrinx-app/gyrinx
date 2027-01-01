@@ -538,6 +538,25 @@ def _action(offer, pick, key):
     return action
 
 
+def _placeholder_member(offer, pick):
+    """Only an unused choice exclusive to this list can take new grants safely."""
+    members = list(pick.listed_on.filter(archived=False)[:2])
+    if (
+        len(members) != 1
+        or members[0].picklist_id != offer.slot.picklist_id
+        or members[0].pack_id != offer.pack_id
+        or pick.record_only
+        or pick.category_id
+        or pick.rating_contribution
+        or pick.modifiers.exists()
+        or pick.assignments.exists()
+    ):
+        raise ValidationError(
+            f"Add terms to the existing {pick.name} pick in the editor."
+        )
+    return members[0]
+
+
 def _stage(offer, ally, catalogue, house):
     pick = house if ally.name == HOUSE else _existing(Pickable, ally.name, qualifier="")
     if pick:
@@ -554,9 +573,10 @@ def _stage(offer, ally, catalogue, house):
                 raise ValidationError(f"The terms for {ally.name} are archived.")
             return False
         if pick != house:
-            raise ValidationError(
-                f"Add terms to the existing {ally.name} pick in the editor."
-            )
+            member = _placeholder_member(offer, pick)
+            # The new grants must not be selectable through the free picker.
+            if not member.staged:
+                a.stage(member)
     kit = _kit(ally, catalogue)
     if not pick:
         pick = a.create_pickable(ally.name, offer.slot.slot_type)
