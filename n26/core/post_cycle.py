@@ -259,12 +259,20 @@ def fighter_label(fighter):
 
 
 def fighter_rows(gang, card, index, cycle, drafts, *, tracking=None):
+    from n26.core.deferred_actions import restricted_fighters
     from n26.core.render import roster, roster_order
 
     blocked = {(draft.fighter_id, draft.action_id) for draft in drafts}
     usage = fighter_usage(cycle_history(completed_actions(gang, cycle.pk)))
     restricted = set(restricted_actors(gang))
     fighters = [fighter for fighter in roster(gang) if fighter.pk not in restricted]
+    if any(fighter.status == Status.RECOVERY for fighter in fighters):
+        held = restricted_fighters(gang, cycle)
+        fighters = [
+            fighter
+            for fighter in fighters
+            if fighter.status != Status.RECOVERY or str(fighter.pk) not in held
+        ]
     if tracking is None:
         tracking = counter_tracking_active()
     earned = defaultdict(dict)

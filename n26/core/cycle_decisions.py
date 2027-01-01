@@ -7,7 +7,7 @@ from uuid import uuid4
 from django.core import signing
 
 from n26 import flags
-from n26.core import gang_actions
+from n26.core import deferred_actions, gang_actions
 from n26.core.hire_policy import recruitment_roles
 from n26.core.models import Assignment, LedgerEvent, Miniature
 from n26.core.models.cycle import CycleDecision
@@ -110,12 +110,16 @@ def sequence(gang, cycle, actor, card):
     rows = list(
         CycleDecision.objects.filter(gang=gang, cycle=cycle).order_by("created", "pk")
     )
-    pending = []
-    if flags.enabled(flags.GANG_ACTIONS, gang.owner):
-        pending = [row.props() for row in opportunities(gang, cycle, card=card)]
+    enabled = flags.enabled(flags.GANG_ACTIONS, gang.owner)
+    pending, done = deferred_actions.sequence(
+        gang, cycle, card, enabled=enabled, actor=actor
+    )
+    if enabled:
+        pending.extend(row.props() for row in opportunities(gang, cycle, card=card))
     return {
         "pending": pending,
-        "resolved": [
+        "resolved": done
+        + [
             {
                 "name": row.definition["name"],
                 "fighter": row.result["fighter"],
@@ -128,16 +132,20 @@ def sequence(gang, cycle, actor, card):
     }
 
 
-def require_complete(gang, cycle, actor):
-    if (
-        cycle
-        and flags.enabled(flags.GANG_ACTIONS, gang.owner)
-        and next(opportunities(gang, cycle), None)
+def action_hold(fighter, cycle):
+    gang = fighter.gang
+    if flags.enabled(flags.GANG_ACTIONS, gang.owner) and (
+        deferred_actions.pending(gang, cycle) or next(opportunities(gang, cycle), None)
     ):
-        raise Refusal("Finish the gang’s checks before taking post-cycle actions.")
+        return "Finish the gang’s checks before taking post-cycle actions."
+    if fighter.status in {Status.RECOVERY, Status.DEAD} and (
+        str(fighter.pk) in deferred_actions.restricted_fighters(gang, cycle)
+    ):
+        return "This fighter’s injury prevents post-cycle actions this cycle."
+    return ""
 
 
-def decide(op, cycle, *, key, revision, mode, faces):
+def decide(op, cycle, *, key, revision, mode, faces, target=""):
     from n26.core.post_cycle import can_use_ended_cycle
 
     if (
@@ -146,6 +154,12 @@ def decide(op, cycle, *, key, revision, mode, faces):
         or not can_use_ended_cycle(op.actor, op.gang, cycle)
     ):
         raise Refusal("Open this decision from the ended cycle.")
+    if revision.startswith("report-"):
+        return deferred_actions.decide(
+            op, cycle, key=key, revision=revision, mode=mode, faces=faces, target=target
+        )
+    if target:
+        raise Refusal("The target is already fixed for this decision.")
     previous = CycleDecision.objects.filter(gang=op.gang, request_key=key).first()
     if previous:
         if (

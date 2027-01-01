@@ -200,3 +200,62 @@ class PostBattleCommandReceipt(Base):
     inputs = models.JSONField()  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored command
     result: PostBattleCommandResult
     result = models.JSONField()  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored acknowledgement
+
+
+class DeferredGangAction(Base):
+    """One before-action obligation from a particular report occurrence."""
+
+    class State(models.TextChoices):
+        PENDING = "pending", "Pending"
+        CANCELLED = "cancelled", "Cancelled by correction"
+        RESOLVED = "resolved", "Resolved"
+
+    report = models.ForeignKey(
+        PostBattleReport, on_delete=models.CASCADE, related_name="obligations"
+    )
+    occurrence = models.UUIDField()
+    origin = models.ForeignKey(
+        PostBattleRevision, on_delete=models.CASCADE, related_name="+"
+    )
+    cycle = models.ForeignKey(
+        "n26.CampaignCycle", on_delete=models.RESTRICT, related_name="+", null=True
+    )
+    source = models.ForeignKey(
+        "n26.Assignment", on_delete=models.CASCADE, related_name="+"
+    )
+    action = models.ForeignKey(
+        "library.Action", on_delete=models.PROTECT, related_name="+"
+    )
+    definition = models.JSONField()
+    state = models.CharField(
+        max_length=10, choices=State.choices, default=State.PENDING
+    )
+    request_key = models.UUIDField(null=True, unique=True)
+    actor = models.ForeignKey(
+        "auth.User", on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    batch = models.UUIDField(null=True)
+    result = models.JSONField(default=dict)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["report", "occurrence"], name="report_obligation_once"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        state="resolved", request_key__isnull=False, batch__isnull=False
+                    )
+                    | models.Q(
+                        state__in=["pending", "cancelled"],
+                        request_key__isnull=True,
+                        batch__isnull=True,
+                    )
+                ),
+                name="report_obligation_has_resolution",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["cycle", "state"], name="due_report_obligations")
+        ]
