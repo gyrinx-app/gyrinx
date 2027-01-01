@@ -94,6 +94,7 @@ it("names the holder and the receiving gang when handing an asset over", () => {
             verb="Hand over"
             legend="Receiving gang"
             heldBy="The Ashen Choir"
+            warning="The Ashen Choir’s alliance ends."
             gangs={[kings]}
             breadcrumbs={assign.breadcrumbs
                 .slice(0, 3)
@@ -104,6 +105,7 @@ it("names the holder and the receiving gang when handing an asset over", () => {
         screen.getByRole("heading", { name: "Hand over Old Ruins" }),
     ).toBeTruthy();
     expect(screen.getByText("Currently held by The Ashen Choir.")).toBeTruthy();
+    expect(screen.getByText("The Ashen Choir’s alliance ends.")).toBeTruthy();
     expect(screen.getByRole("group", { name: "Receiving gang" })).toBeTruthy();
     expect(screen.queryByRole("radio", { name: /The Ashen Choir/ })).toBeNull();
     expect(submitted("Hand over").data.get("membership")).toBe("kings");

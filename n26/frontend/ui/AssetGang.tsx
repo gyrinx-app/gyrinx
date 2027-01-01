@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import {
+    Alert,
     Dialog,
     showSuccessToast,
     runCampaignDialog,
@@ -55,6 +56,7 @@ export type AssetGangProps = {
     legend: string;
     empty: string;
     heldBy: string;
+    warning?: string;
     errors: string[];
     membershipErrors: string[];
     gangs: Gang[];
@@ -83,6 +85,11 @@ function Choices({
                     <Text variant="supporting">
                         Currently held by {props.heldBy}.
                     </Text>
+                )}
+                {props.warning && (
+                    <Alert tone="warning" dismissible={false}>
+                        {props.warning}
+                    </Alert>
                 )}
                 <RadioCards
                     legend={props.legend}

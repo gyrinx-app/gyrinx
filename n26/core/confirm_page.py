@@ -185,6 +185,51 @@ def delete_gang_page(request, gang, roster, campaign):
     return page
 
 
+def _alliance_losses(campaign, **scope):
+    """Preview only the current memberships covered by this confirmation."""
+    from n26.core.models import AllianceAgreement, Miniature
+    from n26.core.status import INACTIVE
+
+    agreements = list(
+        AllianceAgreement.objects.filter(
+            membership__campaign=campaign,
+            membership__left__isnull=True,
+            ended="",
+            **scope,
+        )
+        .order_by("membership__gang__name", "pk")
+        .values_list(
+            "membership__gang_id",
+            "membership__gang__name",
+            "snapshot__ally__name",
+            "snapshot__ally__tithe",
+            "snapshot__awakening__fighter",
+        )
+    )
+    # Settlement only applies if the recipient is still in the gang.
+    recipients = [fighter for *_, fighter in agreements if fighter]
+    surviving = {
+        (gang_id, str(pk))
+        for gang_id, pk in Miniature.objects.filter(
+            pk__in=recipients, membership__archived=False
+        )
+        .exclude(status__in=INACTIVE)
+        .values_list("membership__gang_id", "pk")
+    }
+    lines = []
+    for gang_id, gang, ally, tithe, fighter in agreements:
+        lines.append(
+            f"{gang}’s alliance with {ally} ends. Its rating falls by {tithe}¢. "
+            "Any delegates leave with their gear."
+        )
+        if (gang_id, fighter) in surviving:
+            lines.append(
+                "The gang owner must still settle Psychic Awakening by paying the "
+                "fighter’s value or letting them go."
+            )
+    return " ".join(lines)
+
+
 def archive_campaign_page(request, campaign):
     page = _base(
         request,
@@ -212,9 +257,9 @@ def archive_campaign_page(request, campaign):
                 f"not deleted, but you cannot bring the campaign back. Every gang in "
                 f"it is removed from the campaign first and loses what the campaign "
                 f"gave it, such as its Settlement, counters, labels and the assets it "
-                f"holds. Each gang keeps its models, gear and credits, and stays with "
-                f"its owner."
-            ),
+                f"holds. Each gang keeps its own models, gear and credits and stays "
+                f"with its owner. {_alliance_losses(campaign)}"
+            ).rstrip(),
             "aside": None,
         }
     ]
@@ -390,10 +435,10 @@ def remove_gang_page(request, campaign, gang, losing, returning, back):
         _warning(
             f"{gang.name} will lose campaign data",
             (
-                f"Its models, gear and credits stay, and its history will still show what it "
-                f"did as part of {campaign.name}. If it is added again, it will reset to "
-                f"its initial values."
-            ),
+                f"Its own models, gear and credits stay. Its history will still show "
+                f"what it did as part of {campaign.name}. If it is added again, it will "
+                f"reset to its initial values. {_alliance_losses(campaign, membership__gang=gang)}"
+            ).rstrip(),
         )
     ]
     sections = []
@@ -411,13 +456,24 @@ def remove_gang_page(request, campaign, gang, losing, returning, back):
     return page
 
 
+def appointment_loss(campaign_asset):
+    return _alliance_losses(
+        campaign_asset.campaign,
+        membership=campaign_asset.holder,
+        appointment=campaign_asset,
+        ownership_revision=campaign_asset.ownership_revision,
+    )
+
+
 def unassign_consequences(campaign_asset):
     """The holding gang's owner and the arbitrator see the same confirmation."""
     kind = campaign_asset.type_label
     gang = campaign_asset.holder.gang.name
+    loss = appointment_loss(campaign_asset)
     return [
         f"{gang} stops holding this {kind}.",
         "Benefits that depend on holding it stop.",
+        *([loss] if loss else []),
         "The gang's history and campaign log will record this change.",
         f"Only the arbitrator can assign this {kind} again.",
     ]
@@ -440,20 +496,23 @@ def unassign_asset_page(request, campaign, campaign_asset, action, back):
     return page
 
 
-def remove_player_page(request, campaign, player, gangs):
-    noun = _plural(len(gangs), "gang")
+def remove_player_page(request, campaign, player, memberships):
+    noun = _plural(len(memberships), "gang")
     person = page_owner(player.user)
     body = f"will stop being a player in {campaign.name}. They can be invited again."
-    if gangs:
+    if memberships:
         alert = _warning(
             f"Choose what happens to their {noun}",
             body,
             person=person,
         )
+        loss = _alliance_losses(
+            campaign, pk__in=[m.agreement_id for m in memberships if m.agreement_id]
+        )
         choice = {
             "name": "gangs",
             "legend": f"Their {noun} in {campaign.name}",
-            "items": [gang.name for gang in gangs],
+            "items": [m.gang.name for m in memberships],
             "options": [
                 {
                     "value": "keep",
@@ -468,8 +527,8 @@ def remove_player_page(request, campaign, player, gangs):
                     "label": f"Remove their {noun} from the campaign",
                     "description": (
                         "Each gang loses its campaign data, and any assets it holds are "
-                        f"returned to {campaign.name}. Its models, gear and credits stay."
-                    ),
+                        f"returned to {campaign.name}. Its own models, gear and credits stay. {loss}"
+                    ).rstrip(),
                     "checked": False,
                 },
             ],
@@ -502,15 +561,16 @@ def remove_player_page(request, campaign, player, gangs):
 def leave_campaign_page(request, campaign, losses, drafts, unrecorded, back):
     if losses:
         noun = _plural(len(losses), "gang")
+        loss = _alliance_losses(campaign, membership__gang__owner=request.user)
         alert = _warning(
             f"Your {noun} will be removed from {campaign.name}",
             (
                 f"You will stop being a player in {campaign.name}. Each gang below will lose "
-                f"its campaign data. Its models, gear and credits stay, and its history will still "
-                f"show what it did as part of {campaign.name}. If it is added again, it will "
-                f"reset to its initial values. To play again, you need a new invitation from the "
-                f"arbitrator."
-            ),
+                f"its campaign data. Its own models, gear and credits stay. Its history will "
+                f"still show what it did as part of {campaign.name}. If it is added again, it "
+                f"will reset to its initial values. To play again, you need a new invitation "
+                f"from the arbitrator. {loss}"
+            ).rstrip(),
         )
     else:
         alert = _warning(

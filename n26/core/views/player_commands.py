@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from django import forms
 from django.contrib.auth.models import User
+from django.db.models import F, FilteredRelation, Q
 from django.shortcuts import get_object_or_404
 
 from n26.core.campaigns import campaign_operation
@@ -16,6 +17,7 @@ from n26.core.views.campaign_commands import (
     command_key,
     fingerprint,
     replayed,
+    with_agreement_ids,
 )
 
 
@@ -59,29 +61,39 @@ def send_invitation(request, campaign, user_id, message, *, username=None):
 
 
 def _memberships(campaign, player):
+    # A membership has at most one open agreement. Use the same IDs for the
+    # warning and the revision, even if an alliance changes during the GET.
     return list(
         campaign.memberships.filter(left__isnull=True, gang__owner=player.user_id)
+        .alias(active=FilteredRelation("agreements", condition=Q(agreements__ended="")))
+        .annotate(agreement_id=F("active__pk"))
         .select_related("gang")
         .order_by("gang__name", "pk")
     )
 
 
-def _revision(player, memberships):
-    return fingerprint(
+def _revision(player, memberships, *, with_gangs=True):
+    revision = fingerprint(
         player.pk,
         player.modified,
         player.state,
         [(m.pk, m.gang_id, m.gang.name) for m in memberships],
     )
+    if not with_gangs:
+        return revision
+    return with_agreement_ids(
+        revision, [m.agreement_id for m in memberships if m.agreement_id]
+    )
 
 
 def removal_page(request, campaign, player):
     memberships = _memberships(campaign, player)
-    page = remove_player_page(request, campaign, player, [m.gang for m in memberships])
+    revision = _revision(player, memberships)
+    page = remove_player_page(request, campaign, player, memberships)
     page["command"] = {
         "requestKey": str(uuid4()),
         "viewer": str(request.user.pk),
-        "revision": _revision(player, memberships),
+        "revision": revision,
     }
     return page
 
@@ -98,8 +110,11 @@ def remove_participant(request, campaign, user_id):
         players = campaign.participants.select_related("user")
         if key:
             player = players.filter(user_id=user_id).first()
-            if player is None or revision != _revision(
-                player, _memberships(campaign, player)
+            # Keeping the gangs leaves their agreements intact.
+            with_gangs = choice == "remove"
+            submitted = revision if with_gangs else revision.partition(":")[0]
+            if player is None or submitted != _revision(
+                player, _memberships(campaign, player), with_gangs=with_gangs
             ):
                 raise CampaignConflict(
                     "The player or their gangs have changed. Check the latest details before removing them."

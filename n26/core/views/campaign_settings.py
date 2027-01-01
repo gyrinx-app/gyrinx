@@ -27,6 +27,7 @@ from n26.core.views.campaign_commands import (
     command_key,
     fingerprint,
     problem,
+    with_alliance_losses,
 )
 from n26.core.views.campaign_table_pages import form_errors
 from n26.core.views.permissions import (
@@ -77,7 +78,8 @@ def _archive_preview(campaign):
     last_event = (
         campaign.events.order_by("-created", "-pk").values_list("pk", flat=True).first()
     )
-    return len(memberships), fingerprint(_revision(campaign), memberships, last_event)
+    revision = fingerprint(_revision(campaign), memberships, last_event)
+    return len(memberships), with_alliance_losses(revision, memberships)
 
 
 def _payload(request):
@@ -498,8 +500,8 @@ def archive_campaign(request, pk):
     campaign = _own_campaign_or_404(
         request, pk, with_owner_badge=request.method == "GET"
     )
-    page = archive_campaign_page(request, campaign)
     count, revision = _archive_preview(campaign)
+    page = archive_campaign_page(request, campaign)
     page["command"] = {
         "viewer": str(request.user.pk),
         "requestKey": str(uuid4()),
