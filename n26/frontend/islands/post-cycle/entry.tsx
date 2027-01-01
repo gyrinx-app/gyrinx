@@ -12,7 +12,9 @@ import {
     SectionHeading,
     Table,
     Text,
+    useWorkflowForm,
     WorkflowLayout,
+    type WorkflowResult,
 } from "../../ui";
 
 import { FighterActions } from "./FighterActions";
@@ -33,6 +35,7 @@ type Props = Roster & {
     unlimited: boolean;
     quote: string;
     csrf: string;
+    decisionRecoveryKey: string;
     income: { amount: number; sources: { name: string; value: number }[] };
 };
 
@@ -68,12 +71,52 @@ function Sequence(initial: Props) {
     const [p, setSequence] = useState(initial);
     const [home] = useState(() => location.pathname);
     const { income } = p;
-    const [error, setError] = useState("");
+    const [requestError, setError] = useState("");
+    const [activity, setPending] = useState<string | null>(null);
+    const submitted = useRef("");
+    const decision = useWorkflowForm({
+        values: { command: "", key: "", revision: "", mode: "", faces: "" },
+        errors: {},
+        recoveryKey: initial.decisionRecoveryKey,
+        commandHref: home,
+        retryHref: home + "?recover=1",
+        csrfToken: p.csrf,
+        refreshSession: "reload",
+        interpret(status, data): WorkflowResult | null {
+            const key =
+                decision.recoveredSubmission?.body.get("key") ??
+                submitted.current;
+            if (
+                status === 200 &&
+                data.resolved === true &&
+                data.key === key &&
+                typeof data.message === "string" &&
+                data.message
+            ) {
+                showSuccessToast(data.message);
+                return { kind: "completed" };
+            }
+            if (status === 422 && typeof data.error === "string") {
+                const terminal = data.terminal === true && data.key === key;
+                if (terminal) void refresh();
+                return {
+                    kind: "invalid",
+                    errors: { __all__: [data.error] },
+                    terminal,
+                };
+            }
+            return null;
+        },
+        onComplete: refresh,
+    });
+    const pending =
+        decision.frozen || decision.needsSession ? "decide" : activity;
+    const error =
+        decision.notice || decision.errors.__all__?.[0] || requestError;
     const feedback = useRef<HTMLDivElement>(null);
     useEffect(() => {
         if (error) feedback.current?.focus();
     }, [error]);
-    const [pending, setPending] = useState<string | null>(null);
     const latest = useRef<AbortController | null>(null);
     const { dialog, open, openLink } = useActionDialog(
         refresh,
@@ -97,6 +140,8 @@ function Sequence(initial: Props) {
             if (
                 !response.ok ||
                 !isIncomeReceipt(props) ||
+                !("decisionRecoveryKey" in props) ||
+                props.decisionRecoveryKey !== initial.decisionRecoveryKey ||
                 !("fighters" in props) ||
                 !Array.isArray(props.fighters) ||
                 !("records" in props) ||
@@ -118,7 +163,15 @@ function Sequence(initial: Props) {
         }
     }
 
+    function decide(key: string, fields: Record<string, string>) {
+        if (pending !== null) return;
+        setError("");
+        submitted.current = key;
+        void decision.submit(new URLSearchParams(fields));
+    }
+
     async function submit(key: string, fields: Record<string, string>) {
+        decision.clearFeedback();
         setPending(key);
         setError("");
         try {
@@ -134,9 +187,7 @@ function Sequence(initial: Props) {
                         : "Reload to check the sequence.",
                 );
             }
-            if (fields.command === "decide" && data.resolved === true) {
-                await refresh();
-            } else if (fields.command === "income") {
+            if (fields.command === "income") {
                 if (
                     !isIncomeReceipt(data.receipt) ||
                     typeof data.message !== "string"
@@ -226,6 +277,21 @@ function Sequence(initial: Props) {
                     className="scroll-mt-20"
                 >
                     {error}
+                    {decision.reloadSession ? (
+                        <Button size="sm" onClick={decision.reloadSession}>
+                            Reload form
+                        </Button>
+                    ) : decision.uncertain ? (
+                        <Button
+                            size="sm"
+                            disabled={decision.pending}
+                            onClick={() =>
+                                void decision.submit(new URLSearchParams())
+                            }
+                        >
+                            Retry save
+                        </Button>
+                    ) : null}
                     {pending === "refresh" && (
                         <Button size="sm" onClick={refresh}>
                             Retry refresh
@@ -239,7 +305,7 @@ function Sequence(initial: Props) {
                         <BeforeActions
                             checks={p.checks}
                             pending={pending}
-                            submit={submit}
+                            submit={decide}
                         />
                     )}
                     {!p.checks?.pending.length && (

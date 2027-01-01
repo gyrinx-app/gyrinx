@@ -652,6 +652,11 @@ def record_action_roll(
             raise Refusal("This roll has changed. Reload this page before changing it.")
         if rolled == selection.roll_event.roll:
             return selection
+        from n26.core.action_records import _check_cycle_decisions
+
+        _check_cycle_decisions(
+            record.fighter, record.action, draft=record, replacing_roll=True
+        )
     elif previous_roll is not None:
         raise Refusal("This roll has changed. Reload this page before changing it.")
     from n26.core.promotions import remove_unfinished_promotion

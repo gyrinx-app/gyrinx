@@ -34,8 +34,13 @@ def ruling(row, rows, *, arbitrator):
     }
 
 
-def candidates(gang, card=None):
-    """Bind the current targets, status, injury slots and at-risk gear to review."""
+def candidates(gang, cycle, card=None):
+    """Bind the closing roster's current status, injury slots and gear to review."""
+    from n26.core.post_cycle import ending_for
+
+    end = ending_for(cycle.campaign, cycle.pk)
+    if end is None:
+        raise Refusal("Open this decision from the ended cycle.")
     card = card or build_gang_card(gang, with_statlines=False)
     index = build_modifier_index(carriers(card, *card.members.values()))
     excluded = xp_restricted_ids(gang)
@@ -49,7 +54,10 @@ def candidates(gang, card=None):
     pool = []
     for fighter in (
         Miniature.objects.filter(
-            membership__gang=gang, membership__archived=False, status=Status.ACTIVE
+            membership__gang=gang,
+            membership__archived=False,
+            membership__created__lte=end.occurred_at,
+            status=Status.ACTIVE,
         )
         .select_related("membership__ledger_entry")
         .order_by("name", "pk")

@@ -1,7 +1,7 @@
 import json
 from uuid import UUID
 
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import ValidationError
 from django.http import Http404, JsonResponse
 from django.middleware.csrf import get_token
@@ -130,11 +130,16 @@ def _recorded_outcome(record):
     return record.recorded_outcome
 
 
-@login_required
 @never_cache
 @require_http_methods(["GET", "POST"])
 def sequence(request, pk, gang_pk, cycle_pk):
     actor = request.user
+    if not actor.is_authenticated:
+        if request.method == "POST":
+            return JsonResponse(
+                {"error": "Sign in again to save this change."}, status=401
+            )
+        return redirect_to_login(request.get_full_path())
     if not flags.post_cycle_enabled(actor):
         raise Http404
     try:
@@ -162,16 +167,33 @@ def sequence(request, pk, gang_pk, cycle_pk):
                 campaign.refresh_from_db()
                 check_access()
                 if request.POST.get("command") == "decide":
-                    cycle_decisions.decide(
+                    key = UUID(request.POST["key"])
+                    decision = cycle_decisions.submit(
                         op,
                         cycle,
-                        key=UUID(request.POST["key"]),
+                        key=key,
+                        recover=request.GET.get("recover") == "1",
                         mode=request.POST["mode"],
                         revision=request.POST["revision"],
                         faces=json.loads(request.POST.get("faces", "[]")),
                         target=request.POST.get("target", ""),
                     )
-                    return JsonResponse({"resolved": True})
+                    if isinstance(decision, cycle_decisions.RejectedDecision):
+                        return JsonResponse(
+                            {
+                                "terminal": True,
+                                "key": str(key),
+                                "error": decision.message,
+                            },
+                            status=422,
+                        )
+                    return JsonResponse(
+                        {
+                            "resolved": True,
+                            "key": str(decision.request_key),
+                            "message": f"{decision.definition['name']} resolved.",
+                        }
+                    )
                 if request.POST.get("command") == "income":
                     receipt = post_cycle.collect(op, cycle, request.POST.get("quote"))
                     return JsonResponse(
@@ -272,6 +294,7 @@ def sequence(request, pk, gang_pk, cycle_pk):
         "arbitrator": actor.pk == campaign.owner_id,
         "fighters": fighters,
         "checks": checks,
+        "decisionRecoveryKey": f"post-cycle:{actor.pk}:{gang.pk}:{cycle.pk}",
         "otherDrafts": [
             {
                 "id": str(draft.pk),

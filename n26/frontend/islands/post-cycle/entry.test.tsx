@@ -58,6 +58,7 @@ const props = {
     unlimited: false,
     quote: "reviewed-quote",
     csrf: "token",
+    decisionRecoveryKey: "post-cycle:player:gang:cycle",
     income: { amount: 0, sources: [] },
 };
 
@@ -836,10 +837,25 @@ test("an empty action roster does not mean the gang has no fighters", () => {
     expect(screen.queryByText("This gang has no fighters.")).toBeNull();
 });
 
+const waterCheck = {
+    name: "Water supply",
+    fighter: "Mara",
+    dice: "d6",
+    optional: true,
+    key: "roll",
+    revision: "checked",
+};
+const confirmedCheck = {
+    resolved: true,
+    key: waterCheck.key,
+    message: "Water supply resolved.",
+};
+
 test("records a check before offering fighter actions", async () => {
+    const messages = captureSuccessToasts();
     const post = vi
         .spyOn(globalThis, "fetch")
-        .mockResolvedValueOnce(Response.json({ resolved: true }))
+        .mockResolvedValueOnce(Response.json(confirmedCheck))
         .mockResolvedValueOnce(
             Response.json({
                 props: {
@@ -862,16 +878,7 @@ test("records a check before offering fighter actions", async () => {
     const user = draw({
         fighters: [],
         checks: {
-            pending: [
-                {
-                    name: "Water supply",
-                    fighter: "Mara",
-                    dice: "d6",
-                    optional: true,
-                    key: "roll",
-                    revision: "checked",
-                },
-            ],
+            pending: [waterCheck],
             resolved: [],
         },
     });
@@ -882,4 +889,115 @@ test("records a check before offering fighter actions", async () => {
     await screen.findByText(/Recovered/);
     expect(screen.getByText("Flint")).toBeTruthy();
     expect(String(post.mock.calls[0][1]?.body)).toContain("faces=%5B6%5D");
+    expect(messages).toEqual([confirmedCheck.message]);
+});
+
+test("an interrupted check freezes the dice and retries the original decision after reload", async () => {
+    const messages = captureSuccessToasts();
+    const post = vi
+        .spyOn(globalThis, "fetch")
+        .mockRejectedValueOnce(new Error("Lost response"))
+        .mockResolvedValueOnce(
+            Response.json({ ...confirmedCheck, key: "other" }),
+        )
+        .mockResolvedValueOnce(Response.json(confirmedCheck))
+        .mockRejectedValueOnce(new Error("Lost refresh"))
+        .mockResolvedValueOnce(Response.json({ props }));
+    const user = draw({
+        checks: { pending: [waterCheck], resolved: [] },
+        csrf: "old-token",
+    });
+    await user.click(screen.getByRole("button", { name: "Record my roll" }));
+    await user.selectOptions(screen.getByLabelText("Mara die 1"), "6");
+    await user.click(screen.getByRole("button", { name: "Confirm result" }));
+    expect(
+        screen.getByLabelText<HTMLSelectElement>("Mara die 1").disabled,
+    ).toBe(true);
+    expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: "Cancel" })
+            .disabled,
+    ).toBe(true);
+    expect(sessionStorage.getItem(props.decisionRecoveryKey)).not.toContain(
+        "old-token",
+    );
+    dispose?.();
+    const next = draw({
+        checks: { pending: [], resolved: [] },
+        csrf: "new-token",
+    });
+    const retry = () =>
+        next.click(screen.getByRole("button", { name: "Retry save" }));
+    await retry();
+    expect(messages).toEqual([]);
+    await retry();
+    const fields = (index: number) =>
+        Object.fromEntries(
+            new URLSearchParams(String(post.mock.calls[index][1]?.body)),
+        );
+    expect(fields(2)).toEqual({
+        ...fields(0),
+        csrfmiddlewaretoken: "new-token",
+    });
+    expect(fields(2)).toMatchObject({
+        command: "decide",
+        key: "roll",
+        revision: "checked",
+        mode: "record",
+        faces: "[6]",
+    });
+    expect(sessionStorage.getItem(props.decisionRecoveryKey)).toBeNull();
+    expect(messages).toEqual([confirmedCheck.message]);
+    await next.click(
+        await screen.findByRole("button", { name: "Retry refresh" }),
+    );
+    expect(messages).toEqual([confirmedCheck.message]);
+    expect(post).toHaveBeenCalledTimes(5);
+});
+
+test("a refused retry reloads the available checks only after the original key is retired", async () => {
+    const messages = captureSuccessToasts();
+    const refusal = {
+        error: "This check has changed.",
+        terminal: true,
+        key: waterCheck.key,
+    };
+    const post = vi
+        .spyOn(globalThis, "fetch")
+        .mockRejectedValueOnce(new Error("Lost response"))
+        .mockResolvedValueOnce(
+            Response.json({ ...refusal, key: "another" }, { status: 422 }),
+        )
+        .mockResolvedValueOnce(Response.json(refusal, { status: 422 }))
+        .mockResolvedValueOnce(Response.json({ props }));
+    const user = draw({ checks: { pending: [waterCheck], resolved: [] } });
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    const retry = () =>
+        user.click(screen.getByRole("button", { name: "Retry save" }));
+    await retry();
+    expect(sessionStorage.getItem(props.decisionRecoveryKey)).toContain(
+        "mode=skip",
+    );
+    await retry();
+    expect(post.mock.calls[2][0]).toBe("/?recover=1");
+    expect(sessionStorage.getItem(props.decisionRecoveryKey)).toBeNull();
+    expect(screen.getByText(refusal.error)).toBeTruthy();
+    expect(screen.getByText("Flint")).toBeTruthy();
+    expect(messages).toEqual([]);
+});
+
+test("an expired session on retry keeps the original decision until sign-in", async () => {
+    vi.spyOn(globalThis, "fetch")
+        .mockRejectedValueOnce(new Error("Lost response"))
+        .mockResolvedValueOnce(Response.json({}, { status: 401 }));
+    const user = draw({ checks: { pending: [waterCheck], resolved: [] } });
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    await user.click(screen.getByRole("button", { name: "Retry save" }));
+    expect(screen.getByRole("button", { name: "Reload form" })).toBeTruthy();
+    expect(sessionStorage.getItem(props.decisionRecoveryKey)).toContain(
+        "mode=skip",
+    );
+    expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: "Skip" })
+            .disabled,
+    ).toBe(true);
 });

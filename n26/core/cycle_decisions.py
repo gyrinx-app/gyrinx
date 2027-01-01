@@ -2,16 +2,19 @@
 
 from collections import defaultdict
 from dataclasses import asdict, dataclass
+from json import dumps
 from uuid import uuid4
 
 from django.core import signing
 
 from n26 import flags
 from n26.core import deferred_actions, gang_actions
+from n26.core.command_refusals import CommandRefusalKey
 from n26.core.hire_policy import recruitment_roles
-from n26.core.models import Assignment, LedgerEvent, Miniature
+from n26.core.models import Assignment, CampaignMembership, LedgerEvent, Miniature
 from n26.core.models.cycle import CycleDecision
-from n26.core.operations import Refusal
+from n26.core.models.post_battle import DeferredGangAction
+from n26.core.operations import Refusal, operation
 from n26.core.status import Status
 from n26.library.models import Action
 
@@ -34,18 +37,48 @@ class Opportunity:
         }
 
 
-def opportunities(gang, cycle, *, card=None):
-    from n26.core.alliance_cycle import accepted_grants, available_sources
+def capture(campaign, ended_at):
+    """Pin available checks before Finish removes the agreements that granted them."""
+    from n26.core.alliance_cycle import accepted_grants
+
+    if not flags.switched_on(flags.GANG_ACTIONS):
+        return {}
+    recovering = Miniature.objects.filter(
+        status=Status.RECOVERY, membership__archived=False
+    ).values("membership__gang_id")
+    members = (
+        campaign.memberships.filter(
+            left=None,
+            created__lte=ended_at,
+            gang__archived=False,
+            gang_id__in=recovering,
+        )
+        .select_related("gang__owner")
+        .order_by("gang_id")
+        .select_for_update(of=("gang",))
+    )
+    checks = {}
+    for member in members:
+        gang = member.gang
+        if not flags.enabled(flags.GANG_ACTIONS, gang.owner):
+            continue
+        live = gang_actions.grants(gang, Action.Timing.BEFORE_POST_CYCLE_ACTIONS)
+        grants = accepted_grants(gang, campaign, live)
+        if grants:
+            checks[str(gang.pk)] = [asdict(grant) for grant in grants]
+    return checks
+
+
+def opportunities(gang, cycle):
+    from n26.core.alliance_cycle import available_sources
     from n26.core.post_cycle import ending_for
 
-    grants = gang_actions.grants(
-        gang, Action.Timing.BEFORE_POST_CYCLE_ACTIONS, card=card
-    )
-    grants = accepted_grants(gang, cycle, grants)
-    if not grants:
-        return
     end = ending_for(cycle.campaign, cycle.pk)
     if not end:
+        return
+    saved = end.receipt.get("gang_checks", {}).get(str(gang.pk), [])
+    grants = [gang_actions.Grant(**item) for item in saved]
+    if not grants:
         return
     # Opening a previous sequence must not unlock a newly acquired benefit.
     current = {
@@ -115,7 +148,7 @@ def sequence(gang, cycle, actor, card):
         gang, cycle, card, enabled=enabled, actor=actor
     )
     if enabled:
-        pending.extend(row.props() for row in opportunities(gang, cycle, card=card))
+        pending.extend(row.props() for row in opportunities(gang, cycle))
     return {
         "pending": pending,
         "resolved": done
@@ -133,8 +166,25 @@ def sequence(gang, cycle, actor, card):
 
 
 def action_hold(fighter, cycle):
+    from n26.core.post_cycle import ended_cycle, endings
+
     gang = fighter.gang
-    if flags.enabled(flags.GANG_ACTIONS, gang.owner) and (
+    enabled = flags.enabled(flags.GANG_ACTIONS, gang.owner)
+    if cycle is None:
+        # A standalone action has no pinned cycle. Check the latest ending
+        # that belongs to this membership, including drafts begun before it.
+        if not enabled:
+            return ""
+        member = CampaignMembership.objects.filter(
+            gang=gang, left=None, campaign__archived=False
+        ).first()
+        if not member:
+            return ""
+        end = endings(member.campaign).filter(occurred_at__gte=member.created).first()
+        if not end:
+            return ""
+        cycle = ended_cycle(end)
+    if enabled and (
         deferred_actions.pending(gang, cycle) or next(opportunities(gang, cycle), None)
     ):
         return "Finish the gang’s checks before taking post-cycle actions."
@@ -143,6 +193,41 @@ def action_hold(fighter, cycle):
     ):
         return "This fighter’s injury prevents post-cycle actions this cycle."
     return ""
+
+
+@dataclass(frozen=True)
+class RejectedDecision:
+    message: str
+
+
+def submit(op, cycle, *, key, recover, **details):
+    """Keep a refused retry from being applied by a delayed first delivery."""
+    refusal = CommandRefusalKey(
+        op.gang,
+        op.actor,
+        key,
+        "cycle-decision",
+        dumps([str(cycle.pk), details], sort_keys=True),
+    )
+    if message := refusal.previous_message():
+        return RejectedDecision(message)
+    if not recover:
+        return decide(op, cycle, key=key, **details)
+    # Keep the outer gang lock while rolling back any partial injury, gear or
+    # credit changes before retaining a refusal.
+    try:
+        with operation(
+            op.gang, actor=op.actor, cycle_context=op.cycle_context
+        ) as retry:
+            return decide(retry, cycle, key=key, **details)
+    except Refusal as exc:
+        if (
+            CycleDecision.objects.filter(gang=op.gang, request_key=key).exists()
+            or DeferredGangAction.objects.filter(request_key=key).exists()
+        ):
+            raise
+        refusal.retain(exc.public_message)
+        return RejectedDecision(exc.public_message)
 
 
 def decide(op, cycle, *, key, revision, mode, faces, target=""):

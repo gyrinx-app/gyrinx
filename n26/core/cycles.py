@@ -573,6 +573,11 @@ def _persist(act, before, change, *, command=None, transition_id=None):
         CampaignSchedule.objects.create(campaign=campaign, **header_values)
     elif before != after:
         CampaignSchedule.objects.filter(campaign=campaign).update(**header_values)
+    checks = {}
+    if change.transition and change.transition.kind in {"advanced", "finished"}:
+        from n26.core.cycle_decisions import capture
+
+        checks = capture(campaign, change.transition.occurred_at)
     if campaign.status != after.status:
         if after.status == "post_campaign":
             from n26.core.alliances import expire
@@ -623,6 +628,7 @@ def _persist(act, before, change, *, command=None, transition_id=None):
                 "current_phase": asdict(phase.details),
                 "enters_phase": transition.enters_phase,
                 "automatic_entry_credits": automatic,
+                **({"gang_checks": checks} if checks else {}),
             },
         )
         from n26.notifications import record_cycle_deliveries

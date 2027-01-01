@@ -7,13 +7,13 @@ from n26.core.models import AllianceAgreement
 from n26.library.models import Action
 
 
-def accepted_grants(gang, cycle, live):
-    """Replace only agreement grants, including Actions since edited or removed."""
+def accepted_grants(gang, campaign, live):
+    """Use the terms paid for while the closing agreements are still active."""
     agreements = AllianceAgreement.objects.filter(
-        Q(ended="", source__archived=False)
-        | Q(ended=AllianceAgreement.End.EXPIRED, final_cycle__cycle=cycle),
+        ended="",
+        source__archived=False,
         source__gang=gang,
-        membership__campaign=cycle.campaign,
+        membership__campaign=campaign,
         membership__left=None,
     ).values_list("source_id", "snapshot")
     accepted = {

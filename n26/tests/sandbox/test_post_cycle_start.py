@@ -1,5 +1,6 @@
 """Starting a post-cycle action reuses reads only within the new draft."""
 
+import json
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -10,15 +11,29 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from n26.core import card, post_cycle
+from gyrinx.site.models import Availability, FeatureFlag
+from n26.core import card, cycle_decisions, post_cycle
 from n26.core.cycle_context import CycleContext
+from n26.core.deletion import destroy_campaign
 from n26.core.models import ActionRecord, LedgerEvent
-from n26.core.operations import operation
+from n26.core.models.cycle import CycleDecision
+from n26.core.operations import Refusal, operation
+from n26.core.reconcile import assert_reconciled
+from n26.core.status import Status
+from n26.flags import GANG_ACTIONS
 from n26.library import authoring
+from n26.library.action_builder import create_from_draft
 from n26.library.models import Action, Counter, StatlineType, Subtype
 from n26.library.standard_content import MODEL_STATLINE, STANDARD_CONTENT
 from n26.tests import test_campaign_cycles as cycles
-from n26.tests.sandbox.actions import assign, hire, remove, tally
+from n26.tests.sandbox.actions import (
+    assign,
+    found_gang,
+    hire,
+    join_campaign,
+    remove,
+    tally,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -354,13 +369,10 @@ class TestPostCycleStart:
     ],
 )
 def test_decisions_precede_fighter_actions(
-    configured,
+    well,
     campaign,
     owner,
     player,
-    gang_type,
-    make_profile,
-    post_cycle_flag,
     counter_tracking,
     client,
     mode,
@@ -368,54 +380,16 @@ def test_decisions_precede_fighter_actions(
     active,
     endpoint_result,
 ):
-    import json
-
     from django.contrib.auth.models import Group
 
-    from gyrinx.site.models import Availability, FeatureFlag
-    from n26.core.models.cycle import CycleDecision
-    from n26.core.reconcile import assert_reconciled
-    from n26.core.status import Status
-    from n26.flags import GANG_ACTIONS
-    from n26.library.action_builder import create_from_draft
-    from n26.tests.sandbox.actions import found_gang, join_campaign
-
     testers = Group.objects.create(name="Gang actions")
-    testers.user_set.add(player)
-    FeatureFlag.objects.create(
-        slug=GANG_ACTIONS, availability=Availability.ALLOWLIST, group=testers
+    player.groups.add(testers)
+    FeatureFlag.objects.filter(slug=GANG_ACTIONS).update(
+        availability=Availability.ALLOWLIST, group=testers
     )
-    gang = found_gang("Pool", gang_type, owner=player, budget=500)
-    join_campaign(gang, campaign)
-    fighter = hire(gang, make_profile("Worker"), "Rook")
+    gang, fighter, *_ = well
     client.force_login(player)
-    recovery = create_from_draft(
-        json.dumps(
-            dict(
-                name="Water supply",
-                subject="gang",
-                timing="before_post_cycle_actions",
-                target="recovering",
-                optional=True,
-                dice="d6",
-                minimum=6,
-                change="recover",
-            )
-        )
-    )
-    carrier = authoring.create_rule("Well")
-    authoring.modifier(
-        "Drink water",
-        authoring.targets_gang(),
-        authoring.ef_adds(recovery),
-        attach_to=carrier,
-    )
-    assign(carrier, gang=gang)
-    with operation(gang, actor=gang.owner) as op:
-        op.set_status(fighter, Status.RECOVERY)
-    ended = cycles.start_campaign(campaign, owner)
-    cycles.advance(campaign, owner, ended)
-    cycle = post_cycle.ended_cycle(post_cycle.endings(campaign).get())
+    cycle = _end_cycle(campaign, owner)
     url = reverse("n26-post-cycle", args=[campaign.pk, gang.pk, cycle.pk])
 
     def read():
@@ -442,8 +416,10 @@ def test_decisions_precede_fighter_actions(
     }
     assert client.post(url, dict(body, mode="record", faces="[7]")).status_code == 422
     with patch("n26.core.gang_actions.roll_faces", return_value=(6,)) as rolled:
-        assert endpoint_result(client.post(url, body))["resolved"]
-        assert client.post(url, body).status_code == 200
+        saved = endpoint_result(client.post(url, body))
+        assert saved["resolved"] and saved["message"]
+        assert saved["key"] == row["key"]
+        assert client.post(url + "?recover=1", body).json() == saved
         assert rolled.call_count == int(mode == "roll")
     assert client.post(url, dict(body, key=uuid4())).status_code == 422
     assert CycleDecision.objects.filter(gang=gang, cycle=cycle).count() == 1
@@ -457,24 +433,17 @@ def test_decisions_precede_fighter_actions(
     assert_reconciled(gang)
 
 
-def test_later_injuries_cannot_reopen_an_ended_cycle(
-    configured, campaign, owner, player, gang_type, make_profile, post_cycle_flag
+@pytest.fixture
+def well(
+    request, configured, campaign, player, gang_type, make_profile, post_cycle_flag
 ):
-    import json
-
-    from gyrinx.site.models import Availability, FeatureFlag
-    from n26.core.cycle_decisions import opportunities
-    from n26.core.status import Status
-    from n26.flags import GANG_ACTIONS
-    from n26.library.action_builder import create_from_draft
-    from n26.tests.sandbox.actions import found_gang, join_campaign
-
     gang = found_gang("Pool", gang_type, owner=player, budget=500)
     join_campaign(gang, campaign)
     FeatureFlag.objects.create(slug=GANG_ACTIONS, availability=Availability.EVERYONE)
     profile = make_profile("Worker")
     recovering = hire(gang, profile, "Rook")
     later = hire(gang, profile, "Echo")
+    change = getattr(request, "param", "recover")
     action = create_from_draft(
         json.dumps(
             dict(
@@ -485,7 +454,8 @@ def test_later_injuries_cannot_reopen_an_ended_cycle(
                 optional=True,
                 dice="d6",
                 minimum=6,
-                change="recover",
+                change=change,
+                amount=7 if change == "credits" else 0,
             )
         )
     )
@@ -496,17 +466,165 @@ def test_later_injuries_cannot_reopen_an_ended_cycle(
         authoring.ef_adds(action),
         attach_to=carrier,
     )
-    assign(carrier, gang=gang)
+    source = assign(carrier, gang=gang)
     with operation(gang, actor=player) as op:
         op.set_status(recovering, Status.RECOVERY)
+    return gang, recovering, later, action, source
+
+
+def _end_cycle(campaign, owner):
     ended = cycles.start_campaign(campaign, owner)
     cycles.advance(campaign, owner, ended)
-    cycle = post_cycle.ended_cycle(post_cycle.endings(campaign).get())
-    assert [item.fighter for item in opportunities(gang, cycle)] == [recovering]
+    return post_cycle.ended_cycle(post_cycle.endings(campaign).get())
+
+
+def test_later_injuries_cannot_reopen_an_ended_cycle(well, owner, player, campaign):
+    gang, recovering, later, _, _ = well
+    cycle = _end_cycle(campaign, owner)
+    assert [item.fighter for item in cycle_decisions.opportunities(gang, cycle)] == [
+        recovering
+    ]
 
     # Both are now in Recovery, but neither injury belongs to that cycle.
     with operation(gang, actor=player) as op:
         op.set_status(later, Status.RECOVERY)
         op.set_status(recovering, Status.ACTIVE)
         op.set_status(recovering, Status.RECOVERY)
-    assert not list(opportunities(gang, cycle))
+    assert not list(cycle_decisions.opportunities(gang, cycle))
+
+
+@pytest.mark.parametrize("change", ["new_grant", "restored_source"])
+def test_old_sources_cannot_introduce_new_checks_after_the_cycle(
+    well, owner, player, campaign, change
+):
+    gang, _, _, action, source = well
+    carrier = authoring.create_rule("Spring")
+    assign(carrier, gang=gang)
+    if change == "restored_source":
+        remove(source)
+    cycle = _end_cycle(campaign, owner)
+    if change == "restored_source":
+        with operation(gang, actor=player) as op:
+            op.restore(source)
+        expected = []
+    else:
+        authoring.modifier(
+            "Another drink",
+            authoring.targets_gang(),
+            authoring.ef_adds(action),
+            attach_to=carrier,
+        )
+        expected = [str(source.pk)]
+    checks = cycle_decisions.opportunities(gang, cycle)
+    assert [item.grant.source_id for item in checks] == expected
+    assert_reconciled(gang)
+
+
+@pytest.mark.parametrize("resume", [False, True])
+def test_standalone_post_cycle_actions_cannot_bypass_pending_checks(
+    well, campaign, owner, player, counter_tracking, resume
+):
+    gang, _, fighter, _, _ = well
+    outcome = authoring.create_outcome("Practised", authoring.record_action())
+    action = authoring.create_action("Practise", "post_cycle", outcomes=[outcome])
+    assign(action, miniature=fighter)
+    if resume:
+        with operation(gang, actor=player) as op:
+            draft = op.start_action(fighter, action, uuid4())
+    cycle = _end_cycle(campaign, owner)
+    with pytest.raises(Refusal, match="checks"), operation(gang, actor=player) as op:
+        if resume:
+            op.save_action_choices(draft, outcome=outcome, terms={})
+        else:
+            op.start_action(fighter, action, uuid4())
+    (item,) = cycle_decisions.opportunities(gang, cycle)
+    with operation(
+        gang, actor=player, cycle_context=CycleContext.from_cycle(cycle)
+    ) as op:
+        cycle_decisions.decide(
+            op, cycle, key=uuid4(), revision=item.revision, mode="skip", faces=[]
+        )
+    with operation(gang, actor=player) as op:
+        assert op.start_action(fighter, action, uuid4()).action == action
+    assert_reconciled(gang)
+
+
+@pytest.mark.parametrize(
+    "well,event,credits,status",
+    [
+        ("recover", LedgerEvent.Kind.STATUS_SET, 0, Status.ACTIVE),
+        ("credits", LedgerEvent.Kind.INCOME, 42, Status.RECOVERY),
+    ],
+    indirect=["well"],
+)
+def test_destroying_a_campaign_keeps_the_gangs_completed_check_history(
+    well, campaign, owner, player, event, credits, status
+):
+    gang, fighter, _, _, _ = well
+    cycle = _end_cycle(campaign, owner)
+    (item,) = cycle_decisions.opportunities(gang, cycle)
+    before = gang.credits
+    with operation(
+        gang, actor=player, cycle_context=CycleContext.from_cycle(cycle)
+    ) as op:
+        decision = cycle_decisions.decide(
+            op, cycle, key=uuid4(), revision=item.revision, mode="record", faces=[6]
+        )
+    events = LedgerEvent.objects.filter(gang=gang, batch=decision.batch)
+    identifiers = set(events.values_list("pk", flat=True))
+    assert set(events.values_list("kind", flat=True)) == {
+        LedgerEvent.Kind.CYCLE_CHECK,
+        event,
+    }
+    destroy_campaign(campaign)
+    assert not CycleDecision.objects.filter(gang=gang).exists()
+    assert set(events.filter(cycle=None).values_list("pk", flat=True)) == identifiers
+    fighter.refresh_from_db()
+    assert fighter.status == status
+    gang.refresh_from_db()
+    assert gang.credits == before + credits
+    assert_reconciled(gang)
+
+
+def test_expired_check_session_needs_sign_in_before_retry(
+    well, campaign, owner, client
+):
+    gang, *_ = well
+    cycle = _end_cycle(campaign, owner)
+    url = reverse("n26-post-cycle", args=[campaign.pk, gang.pk, cycle.pk])
+    assert client.get(url).status_code == 302
+    response = client.post(url, {"command": "decide"})
+    assert response.status_code == 401
+    assert not CycleDecision.objects.filter(gang=gang).exists()
+
+
+def test_a_refused_retry_prevents_a_delayed_check_from_applying(
+    well, campaign, owner, player, client
+):
+    gang, fighter, _, _, source = well
+    cycle = _end_cycle(campaign, owner)
+    client.force_login(player)
+    url = reverse("n26-post-cycle", args=[campaign.pk, gang.pk, cycle.pk])
+    (check,) = client.get(url, HTTP_ACCEPT="application/json").json()["props"][
+        "checks"
+    ]["pending"]
+    body = dict(
+        command="decide",
+        key=check["key"],
+        revision=check["revision"],
+        mode="record",
+        faces="[6]",
+    )
+    remove(source)
+    refused = client.post(url + "?recover=1", body)
+    assert refused.status_code == 422
+    assert refused.json()["terminal"] and refused.json()["key"] == check["key"]
+    with operation(gang, actor=player) as op:
+        op.restore(source)
+    assert client.post(url, body).json() == refused.json()
+    assert not CycleDecision.objects.filter(gang=gang).exists()
+    fighter.refresh_from_db()
+    assert fighter.status == Status.RECOVERY
+    saved = client.post(url, dict(body, key=uuid4()))
+    assert saved.status_code == 200
+    assert_reconciled(gang)

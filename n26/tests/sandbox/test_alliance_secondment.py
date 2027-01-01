@@ -7,9 +7,11 @@ from uuid import uuid4
 import pytest
 from django.contrib.auth.models import User
 from django.urls import reverse
+from django.utils import timezone
 
 from gyrinx.site.models import Availability, FeatureFlag
 from n26.core import alliances, cycles, post_cycle
+from n26.core.campaigns import campaign_operation
 from n26.core.models import ActionRecord, LedgerEvent
 from n26.core.models.post_battle import DeferredGangAction as Obligation
 from n26.core.operations import Refusal, operation
@@ -76,8 +78,8 @@ def offer(
     return deal
 
 
-def result(deal):
-    report = report_for(deal.gang, models=[deal.delegate])
+def result(deal, battle=None):
+    report = report_for(deal.gang, battle, models=[deal.delegate])
     answers = {"agreement": str(deal.agreement.pk), "result": "lost"}
     report = save(report, report.draft | {"gang_actions": answers})
     saved = apply(report)
@@ -112,11 +114,44 @@ def body(check, target="", faces=(), mode="record"):
     )
 
 
+def test_an_explicitly_untracked_battle_cannot_hold_the_current_cycle(offer, client):
+    with campaign_operation(offer.campaign, offer.campaign.owner) as op:
+        battle = op.record_battle(
+            timezone.localdate(), [offer.gang], scenario="Docks", cycle=None
+        )
+    assert battle.cycle_id is None
+    report = result(offer, battle)
+    assert not Obligation.objects.get(report=report).cycle_id
+    assert not read(client, end(offer))["checks"]["pending"]
+    offer.gang.refresh_from_db()
+    assert_reconciled(offer.gang)
+
+
+def test_later_recruits_cannot_be_drawn_for_an_earlier_cycle(
+    offer, client, make_profile
+):
+    result(offer)
+    url = end(offer)
+    late = hire(offer.gang, make_profile("Scout"), "Late arrival")
+    assign(a.create_subtype("Prospect"), miniature=late)
+    assign(Slot.objects.get(name="Lasting Injury"), miniature=late)
+    (check,) = read(client, url)["checks"]["pending"]
+    assert [row["id"] for row in check["deferred"]["targets"]] == [
+        str(offer.recruit.pk)
+    ]
+    assert client.post(url, body(check, late.pk, [6, 1])).status_code == 422
+    assert client.post(url, body(check, offer.recruit.pk, [2, 4, 5])).status_code == 200
+    late.refresh_from_db()
+    assert late.status == Status.ACTIVE
+    offer.gang.refresh_from_db()
+    assert_reconciled(offer.gang)
+
+
 def test_an_arbitrator_can_resolve_service_for_a_gang_in_the_rollout(offer, client):
     from django.contrib.auth.models import Group
 
     group = Group.objects.create(name="Gang actions")
-    group.user_set.add(offer.gang.owner)
+    offer.gang.owner.groups.add(group)
     FeatureFlag.objects.filter(slug=GANG_ACTIONS).update(
         group=group, availability=Availability.ALLOWLIST
     )
@@ -253,8 +288,9 @@ def test_only_a_prior_secondment_can_cover_another_loss(offer, client):
     ).exists()
 
 
-def test_service_recovery_prevents_post_cycle_actions_including_direct_command(
-    offer, client
+@pytest.mark.parametrize("faces", [[3, 1, 3], [6, 1]])
+def test_service_injuries_prevent_post_cycle_actions_including_direct_command(
+    offer, client, faces
 ):
     from n26.library.models import Action
 
@@ -272,13 +308,15 @@ def test_service_recovery_prevents_post_cycle_actions_including_direct_command(
         command="start", fighter=offer.recruit.pk, action=action.pk, key=uuid4()
     )
     assert client.post(url, command).status_code == 422
-    assert client.post(url, body(check, offer.recruit.pk, [3, 1, 3])).status_code == 200
+    assert client.post(url, body(check, offer.recruit.pk, faces)).status_code == 200
     response = client.post(url, command)
     assert response.status_code == 422, response.content
     assert not ActionRecord.objects.filter(gang=offer.gang).exists()
     assert not any(
         row["id"] == str(offer.recruit.pk) for row in read(client, url)["fighters"]
     )
+    offer.gang.refresh_from_db()
+    assert_reconciled(offer.gang)
 
 
 @pytest.fixture
@@ -315,6 +353,42 @@ def advancement(offer, client):
     assert client.post(url, command).status_code == 200
     record = ActionRecord.objects.get(gang=offer.gang)
     return url, command, record, pick, correct
+
+
+@pytest.mark.parametrize("resolved", [False, True])
+def test_a_late_loss_prevents_replacing_an_earlier_roll(
+    offer, advancement, client, resolved
+):
+    url, _, record, _, correct = advancement
+    key = uuid4()
+    with operation(offer.gang, actor=offer.gang.owner) as op:
+        original = op.record_action_roll(
+            record, record.outcome.operation, key, rolled=4
+        )
+    correct("lost")
+    if resolved:
+        (check,) = read(client, url)["checks"]["pending"]
+        assert (
+            client.post(url, body(check, offer.recruit.pk, [3, 1, 4])).status_code
+            == 200
+        )
+    with operation(offer.gang, actor=offer.gang.owner) as op:
+        replay = op.record_action_roll(record, record.outcome.operation, key, rolled=4)
+        assert replay.roll_event_id == original.roll_event_id
+    with (
+        pytest.raises(Refusal, match="checks|injury prevents"),
+        operation(offer.gang, actor=offer.gang.owner) as op,
+    ):
+        op.record_action_roll(
+            record,
+            record.outcome.operation,
+            uuid4(),
+            rolled=5,
+            previous_roll=original.roll_event_id,
+        )
+    assert record.ledger_events.get(kind=LedgerEvent.Kind.ROLLED).roll == 4
+    offer.gang.refresh_from_db()
+    assert_reconciled(offer.gang)
 
 
 @pytest.mark.parametrize(
@@ -394,8 +468,11 @@ def test_multiple_candidates_do_not_add_queries_and_include_granted_subtypes(
     a.modifier("New blood", a.targets_model(), a.ef_adds(rank), attach_to=profile)
 
     def measure(size):
+        campaign = offer.campaign
+        clock.advance(campaign, campaign.owner, cycles.load(campaign))
+        cycle = post_cycle.ended_cycle(post_cycle.endings(campaign).first())
         with CaptureQueriesContext(connection) as queries:
-            pool = candidates(offer.gang)
+            pool = candidates(offer.gang, cycle)
         assert len(pool) == size
         return len(queries)
 
