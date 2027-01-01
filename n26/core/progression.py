@@ -15,9 +15,10 @@ from n26.core.access import rank_tables_for
 from n26.core.allowances import allowance_hold_reason
 from n26.core.card import build_card, build_modifier_index, carriers
 from n26.core.effects import compute
+from n26.core.hire_policy import restricted_actors
 from n26.core.models import ActionAllowance, ActionRecord
 from n26.core.models.action_record import RESERVING_STATES
-from n26.library.models import Counter, RankTable, RankThreshold
+from n26.library.models import Action, Counter, RankTable, RankThreshold
 from n26.library.standard_content import XP_COUNTER
 
 
@@ -239,12 +240,17 @@ def progression_for(fighter, *, card=None, computed=None):
         for table_id, rows in thresholds.items()
         for row in rows
     }
+    restricted = (
+        bool(allowances)
+        and restricted_actors(fighter.gang).filter(miniature_id=fighter.pk).exists()
+    )
     history = []
     for allowance in allowances:
         record = next(iter(allowance.records.all()), None)
-        on_hold = (
-            record is None or record.state == ActionRecord.State.STARTED
-        ) and bool(allowance_hold_reason(allowance))
+        on_hold = (record is None or record.state == ActionRecord.State.STARTED) and (
+            bool(allowance_hold_reason(allowance))
+            or (restricted and allowance.action.timing == Action.Timing.POST_CYCLE)
+        )
         if on_hold and record is None:
             continue
         history.append(

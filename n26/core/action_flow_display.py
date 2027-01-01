@@ -24,7 +24,9 @@ def action_panel_props(panels):
             "prices": [asdict(price) for price in panel.prices],
             "availableUses": panel.available_uses,
             "thresholds": list(panel.earned_thresholds),
-            "problem": panel.problem,
+            "problem": ""
+            if any(draft.problem == panel.problem for draft in panel.drafts)
+            else panel.problem,
             "drafts": [
                 {
                     "key": draft.key,

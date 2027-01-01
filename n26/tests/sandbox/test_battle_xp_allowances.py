@@ -1349,7 +1349,9 @@ def test_a_previously_saved_generic_roll_replays_after_the_earned_action_guard(
     payload = {"request_key": str(uuid4()), "act": "enter", "rolled": "4"}
     # Retain a result produced by the dispatcher without the action guard.
     with monkeypatch.context() as unguarded:
-        unguarded.setattr(action_records, "battle_action_for_slot", lambda anchor: None)
+        unguarded.setattr(
+            action_records, "guarded_action_for_slot", lambda anchor, **kwargs: None
+        )
         original = client.post(url, payload)
     assert original.status_code == 200
     if held:
