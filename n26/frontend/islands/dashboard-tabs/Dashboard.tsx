@@ -179,18 +179,30 @@ function ChangelogPreview({
 
     const recipe = changelogRecipe;
     return (
-        <section ref={root} className={recipe.section} data-home-changelog="">
-            <div className="flex items-center justify-between gap-2 border-b-2 border-box-border py-1.5">
-                <SectionHeading level={2} variant="step">
+        <section
+            ref={root}
+            className={recipe.alignedSection}
+            data-home-changelog=""
+        >
+            <div className={recipe.alignedHeader}>
+                <SectionHeading
+                    level={2}
+                    variant="step"
+                    className={recipe.alignedHeading}
+                >
                     {changelog.heading}
                 </SectionHeading>
-                <Link href={changelog.href} tone="muted">
+                <Link
+                    href={changelog.href}
+                    tone="muted"
+                    className={recipe.alignedViewAll}
+                >
                     View all
                     <span aria-hidden="true">&nbsp;→</span>
                 </Link>
             </div>
             {changelog.entries.length ? (
-                <div className={recipe.list}>
+                <div className={recipe.alignedList}>
                     {changelog.entries.map((entry, index) => (
                         <div
                             key={entry.id}

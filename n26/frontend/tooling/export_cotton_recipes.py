@@ -2420,6 +2420,22 @@ def changelog_recipe():
         "p",
     )
     body = classes('<c-n26.rich-text value="<p>Hi</p>" class="mt-6" />', "div")
+    aligned = Template(
+        CottonCompiler().process(
+            '<c-n26.changelog heading="Latest updates" href="/changelog/" '
+            ':align_rule="True">'
+            '<c-n26.changelog.entry title="Title" date="1 Aug 2026" href="/e/" '
+            'body="<p>Hi</p>">'
+            "</c-n26.changelog.entry></c-n26.changelog>"
+        )
+    ).render(Context())
+    aligned_elements = Elements(aligned).elements
+    aligned_tags = [tag for tag, _ in aligned_elements[:7]]
+    if aligned_tags != ["section", "div", "h2", "a", "span", "span", "div"]:
+        raise ValueError(f"Aligned changelog structure changed: {aligned_tags}")
+    view_all = class_name(aligned_elements[3][1])
+    if not view_all.endswith(" text-sm"):
+        raise ValueError(f"Aligned changelog view-all class changed: {view_all}")
     return {
         "section": filled[0],
         "list": filled[1],
@@ -2431,6 +2447,11 @@ def changelog_recipe():
         "summary": filled[10],
         "empty": empty[1],
         "body": body[0],
+        "alignedSection": class_name(aligned_elements[0][1]),
+        "alignedHeader": class_name(aligned_elements[1][1]),
+        "alignedHeading": class_name(aligned_elements[2][1]),
+        "alignedViewAll": "text-sm",
+        "alignedList": class_name(aligned_elements[6][1]),
     }
 
 

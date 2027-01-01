@@ -122,9 +122,20 @@ it("lists the latest updates beside the home panels", () => {
     expect(
         screen.getByRole("heading", { name: "Latest updates" }),
     ).toBeTruthy();
-    expect(
-        screen.getByRole("link", { name: "View all" }).getAttribute("href"),
-    ).toBe(props.changelog.href);
+    const viewAll = screen.getByRole("link", { name: "View all" });
+    expect(viewAll.getAttribute("href")).toBe(props.changelog.href);
+    expect(viewAll.className).toContain("text-sm");
+    const updates = screen.getByRole("heading", { name: "Latest updates" });
+    expect(updates.className).toContain("text-sm");
+    expect(updates.className).toContain("font-medium");
+    const section = updates.closest("[data-home-changelog]");
+    expect(section?.className).toContain("flex-col");
+    expect(section?.className).not.toContain("gap-2");
+    const list = screen
+        .getByRole("link", { name: "Trading post" })
+        .closest("[data-home-changelog-entry]")?.parentElement;
+    expect(list?.className).toContain("border-b");
+    expect(list?.className).not.toContain("border-y");
     expect(
         screen.getByRole("link", { name: "Trading post" }).getAttribute("href"),
     ).toBe(props.changelog.entries[0].href);
