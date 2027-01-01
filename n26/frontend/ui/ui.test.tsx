@@ -636,6 +636,7 @@ describe("divided list", () => {
         );
         const list = screen.getByRole("list", { name: "Campaign counters" });
         expect(list.tagName).toBe("UL");
+        expect(list.getAttribute("role")).toBe("list");
         expect(list.className).toBe("divide-y divide-box-border");
         const items = screen.getAllByRole("listitem");
         expect(items).toHaveLength(2);
@@ -651,7 +652,27 @@ describe("divided list", () => {
         );
         const list = screen.getByRole("list", { name: "Rank history" });
         expect(list.tagName).toBe("OL");
+        expect(list.getAttribute("role")).toBe("list");
         expect(list.getAttribute("aria-busy")).toBe("true");
         expect(screen.getByRole("listitem").textContent).toBe("Promotion");
+    });
+
+    it("leaves a div list neutral and keeps a caller role", () => {
+        const { rerender } = render(
+            <DividedList as="div" aria-label="Neutral rows">
+                <DividedListItem as="div">One</DividedListItem>
+            </DividedList>,
+        );
+        expect(
+            screen.getByLabelText("Neutral rows").getAttribute("role"),
+        ).toBeNull();
+        rerender(
+            <DividedList role="presentation" aria-label="Plain rows">
+                <DividedListItem>One</DividedListItem>
+            </DividedList>,
+        );
+        expect(screen.getByLabelText("Plain rows").getAttribute("role")).toBe(
+            "presentation",
+        );
     });
 });

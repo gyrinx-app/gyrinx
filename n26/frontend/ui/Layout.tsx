@@ -78,9 +78,10 @@ type DividedListItemProps = {
 }[DividedListItemElement];
 
 /** Separate stacked rows with a rule. Put each row in a DividedListItem. */
-export function DividedList({ as = "ul", ...props }: DividedListProps) {
+export function DividedList({ as = "ul", role, ...props }: DividedListProps) {
     return createElement(as, {
         ...props,
+        role: role ?? (as === "div" ? undefined : "list"),
         className: "divide-y divide-box-border",
     });
 }
