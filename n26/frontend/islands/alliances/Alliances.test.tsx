@@ -136,9 +136,9 @@ async function review() {
         await screen.findByRole("radio", { name: "Medallion" }),
     );
     await waitFor(() =>
-        expect(button("Choose fighters now").hasAttribute("disabled")).toBe(
-            false,
-        ),
+        expect(
+            button("Pay 250¢ and form alliance").hasAttribute("disabled"),
+        ).toBe(false),
     );
 }
 
@@ -205,11 +205,11 @@ test("keeps one progress rail and puts navigation after the choices on each step
     for (const label of [
         "Back",
         "Cancel",
-        "Choose fighters now",
+        "Customise 2 fighters",
         "Pay 250¢ and form alliance",
     ])
         inFooter(label);
-    await click("Choose fighters now");
+    await click("Customise 2 fighters");
     expect(stage()).toBe("Guard 1");
     expect(screen.queryByText("Add")).toBeNull();
     expect(
@@ -230,16 +230,119 @@ test("keeps one progress rail and puts navigation after the choices on each step
     expect(bodies).toHaveLength(0);
 });
 
-test("review offers edits only for fighters with equipment choices", async () => {
+test("skip fixed equipment without renumbering fighters or omitting them from the purchase", async () => {
     const fighters = [{ ...guards[0], groups: [] }, guards[1]];
-    render(<Alliances {...props} allies={[{ ...ally, fighters }]} />);
+    render(
+        <Alliances
+            {...props}
+            allies={[{ ...ally, fighters }]}
+            onNavigate={navigate}
+        />,
+    );
     await review();
-    await click("Choose fighters now");
-    await click("Next fighter");
+    expect(screen.queryByRole("link", { name: /Guard 1/ })).toBeNull();
+    await click("Customise 1 fighter");
+    expect(location.search).toContain("step=fighter-2");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+        "Guard 2",
+    );
+    await click("Back");
+    await click("Customise 1 fighter");
+    await userEvent.click(screen.getByRole("radio", { name: "Pistol" }));
+    await screen.findByText("Watch pistol");
     await click("Review fighters");
     expect(screen.queryByRole("button", { name: "Edit Guard 1" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Guard 1" })).toBeTruthy();
     await click("Edit Guard 2");
     expect(location.search).toContain("step=fighter-2");
+    await click("Review fighters");
+    await click("Pay 250¢ and add fighters");
+    expect(JSON.parse(bodies[0].get("members")!)).toEqual([
+        { line: "guards", ordinal: 1, options: [] },
+        { line: "guards", ordinal: 2, options: ["pistol"] },
+    ]);
+});
+
+const fixed = {
+    ...ally,
+    fighters: guards.map((guard) => ({
+        ...guard,
+        groups: guard.groups.map((group) => ({
+            ...group,
+            offersChoice: false,
+            options: group.options.slice(0, 1),
+        })),
+    })),
+};
+
+test("a fixed delegation goes straight to review and adds all default equipment only on confirmation", async () => {
+    render(<Alliances {...props} allies={[fixed]} onNavigate={navigate} />);
+    await review();
+    expect(screen.queryByRole("button", { name: /Customise/ })).toBeNull();
+    await click("Review fighters");
+    expect(screen.getAllByText("Watch rifle")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /Edit Guard/ })).toBeNull();
+    await click("Back");
+    expect(location.search).toContain("step=form");
+    await click("Review fighters");
+    expect(bodies).toHaveLength(0);
+    await click("Pay 250¢ and add fighters");
+    expect(bodies[0].get("intent")).toBe("form_and_hire");
+    expect(JSON.parse(bodies[0].get("members")!)).toEqual(
+        guards.map((g) => ({
+            line: g.line,
+            ordinal: g.ordinal,
+            options: ["rifle"],
+        })),
+    );
+});
+
+test("deferred recruitment skips fixed fighters and Back returns to management", async () => {
+    reads.mockImplementationOnce((url) => quote(url, true));
+    render(
+        <Alliances
+            {...props}
+            allies={[fixed]}
+            mode="active"
+            active={active}
+            onNavigate={navigate}
+        />,
+    );
+    await click("Add delegation");
+    await screen.findByRole("button", { name: "Add 2 fighters" });
+    await click("Back");
+    expect(button("Add delegation")).toBeTruthy();
+    expect(bodies).toHaveLength(0);
+});
+
+test("an old link to a fixed fighter continues at the next choice", async () => {
+    history.replaceState(null, "", props.href + "?ally=harbour&step=fighter-1");
+    render(
+        <Alliances
+            {...props}
+            allies={[{ ...ally, fighters: [fixed.fighters[0], guards[1]] }]}
+        />,
+    );
+    await screen.findByRole("radio", { name: "Rifle" });
+    expect(location.search).toContain("step=fighter-2");
+});
+
+test("a link to the last fixed fighter opens review and Back goes to the last choice", async () => {
+    history.replaceState(null, "", props.href + "?ally=harbour&step=fighter-2");
+    render(
+        <Alliances
+            {...props}
+            allies={[{ ...ally, fighters: [guards[0], fixed.fighters[1]] }]}
+        />,
+    );
+    await screen.findByRole("heading", { name: "Guard 2" });
+    expect(location.search).toContain("step=review");
+    expect(button("Pay 250¢ and add fighters").hasAttribute("disabled")).toBe(
+        true,
+    );
+    await click("Back");
+    expect(location.search).toContain("step=fighter-1");
+    expect(bodies).toHaveLength(0);
 });
 
 test("search hides unrelated terms and keeps the filter when selecting another offer", async () => {
@@ -269,7 +372,7 @@ test("collects formation choices before either route and can defer recruitment",
     post.mockImplementationOnce(async () => saved(props.href));
     render(<Alliances {...props} onNavigate={navigate} />);
     await click("Review alliance");
-    expect(button("Choose fighters now").hasAttribute("disabled")).toBe(true);
+    expect(button("Customise 2 fighters").hasAttribute("disabled")).toBe(true);
     expect(button("Pay 250¢ and form alliance").hasAttribute("disabled")).toBe(
         true,
     );
@@ -295,7 +398,7 @@ test("collects formation choices before either route and can defer recruitment",
 test("shows each preview, retains independent kit through Back and reload, and pays once", async () => {
     const first = render(<Alliances {...props} onNavigate={navigate} />);
     await review();
-    await click("Choose fighters now");
+    await click("Customise 2 fighters");
     expect(location.search).toContain("step=fighter-1");
     expect(
         screen.getByRole("navigation", { name: "Alliance progress" }),
@@ -404,7 +507,7 @@ test("a payment refused for an expired session offers reload instead of paying a
     const reload = await screen.findByRole("button", { name: "Reload form" });
     expect(screen.queryByRole("button", { name: /Pay 250/ })).toBeNull();
     expect(
-        screen.queryByRole("button", { name: "Choose fighters now" }),
+        screen.queryByRole("button", { name: "Customise 2 fighters" }),
     ).toBeNull();
     expect(
         reload.closest("form")?.querySelector('button[type="submit"]'),
@@ -480,7 +583,7 @@ test("blocks both routes on a shortfall and cancels without saving", async () =>
     expect(button("Pay 250¢ and form alliance").hasAttribute("disabled")).toBe(
         true,
     );
-    expect(button("Choose fighters now").hasAttribute("disabled")).toBe(true);
+    expect(button("Customise 2 fighters").hasAttribute("disabled")).toBe(true);
     await click("Cancel");
     expect(navigate).toHaveBeenCalledWith(props.gangHref);
     expect(sessionStorage.length).toBe(0);
@@ -655,7 +758,7 @@ test("a non-repeatable power cannot be chosen again in another set", async () =>
     const fighters = [{ ...guards[0], groups }];
     render(<Alliances {...props} allies={[{ ...ally, fighters }]} />);
     await review();
-    await click("Choose fighters now");
+    await click("Customise 1 fighter");
     const options = (name: string) =>
         screen.getAllByRole("radio", {
             name: new RegExp(name),

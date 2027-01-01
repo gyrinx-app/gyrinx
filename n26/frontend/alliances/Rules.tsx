@@ -5,22 +5,28 @@ export type Rule = { title: string; summary: string; timing: string };
 export function AllianceRules({
     benefits,
     drawbacks,
+    compact = false,
 }: {
     benefits: Rule[];
     drawbacks: Rule[];
+    compact?: boolean;
 }) {
     if (!benefits.length && !drawbacks.length) return null;
     return (
         <details className="open:pb-3">
-            <summary className="cursor-pointer py-3">
-                <Text variant="strong" as="span">
-                    Alliance rules
-                </Text>
-            </summary>
-            <Stack>
-                <Rules title="Benefits" rules={benefits} />
-                <Rules title="Drawbacks" rules={drawbacks} />
-            </Stack>
+            <Text
+                as="summary"
+                variant={compact ? "small" : "body"}
+                className="cursor-pointer py-3"
+            >
+                Alliance rules
+            </Text>
+            <Text as="div" variant={compact ? "fine" : "small"}>
+                <Stack>
+                    <Rules title="Benefits" rules={benefits} />
+                    <Rules title="Drawbacks" rules={drawbacks} />
+                </Stack>
+            </Text>
         </details>
     );
 }
@@ -42,7 +48,7 @@ export function Rules({ title, rules }: { title: string; rules: Rule[] }) {
                             <Badge color="ink">{rule.timing}</Badge>
                         )}
                     </InlineGroup>
-                    <Text variant="body">{rule.summary}</Text>
+                    <Text variant="inherit">{rule.summary}</Text>
                 </Stack>
             ))}
         </Stack>

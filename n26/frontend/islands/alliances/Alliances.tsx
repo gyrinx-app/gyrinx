@@ -255,7 +255,8 @@ function Flow({
                 : step === "form"
                   ? "Form alliance"
                   : steps[current].label;
-    const start = () => go("fighter-1");
+    const choices = steps.filter((item) => item.fighterIndex !== undefined);
+    const start = () => go(choices[0]?.step ?? "review");
     const quote = (
         <Quote
             {...{ amount, rating, credits, leaving }}
@@ -309,7 +310,11 @@ function Flow({
             }
         >
             {step !== "offer" && (
-                <Button onClick={() => go(previous)} disabled={form.frozen}>
+                <Button
+                    className="mr-auto"
+                    onClick={() => go(previous)}
+                    disabled={form.frozen}
+                >
                     Back
                 </Button>
             )}
@@ -324,6 +329,7 @@ function Flow({
             {step === "form" && (
                 <FormAlliance
                     ally={ally}
+                    choiceCount={choices.length}
                     choose={start}
                     disabled={!ready || form.frozen}
                     pending={form.pending}
@@ -524,9 +530,8 @@ function Flow({
                             {quote}
                             {count > 0 && (
                                 <Text variant="supporting">
-                                    The delegation is free. Choose fighters
-                                    before you pay or add them later from the
-                                    gang sheet.
+                                    The delegation is free. Add the fighters now
+                                    or later from the gang sheet.
                                 </Text>
                             )}
                         </FormSection>

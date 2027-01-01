@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { AllianceProps, Ally } from "./types";
-import { fighterName } from "./workflow";
+import { equipmentChoices, fighterName } from "./workflow";
 
 export type Stage =
     "offer" | "manage" | "form" | `fighter-${number}` | "review" | "break";
@@ -13,13 +13,15 @@ export function stepsFor(ally: Ally, forming: boolean) {
         steps.push({ step: "form", label: "Alliance terms" });
     }
     if (ally.fighters.length) {
-        ally.fighters.forEach((fighter, index) =>
+        ally.fighters.forEach((fighter, index) => {
+            // Keep the original index for profiles, drafts and bookmarked steps.
+            if (!equipmentChoices(fighter).length) return;
             steps.push({
                 step: `fighter-${index + 1}`,
                 label: fighterName(fighter, ally.fighters),
                 fighterIndex: index,
-            }),
-        );
+            });
+        });
         steps.push({ step: "review", label: "Review fighters" });
     }
     return steps;
@@ -32,7 +34,11 @@ export function address(href: string, ally: string, step: Stage) {
     return url.pathname + url.search;
 }
 
-function resolve(props: AllianceProps) {
+function resolve(props: AllianceProps): {
+    ally: Ally;
+    step: Stage;
+    redirect?: string;
+} {
     const params = new URLSearchParams(location.search);
     const key = props.active?.ally || params.get("ally");
     const ally = props.allies.find((entry) => entry.key === key);
@@ -46,10 +52,26 @@ function resolve(props: AllianceProps) {
         props.active && !props.active.canRecruit
             ? []
             : stepsFor(ally, !props.active);
-    return {
-        ally,
-        step: steps.find((item) => item.step === wanted)?.step ?? fallback,
-    };
+    const match = steps.find((item) => item.step === wanted);
+    if (match) return { ally, step: match.step };
+
+    // Older links included delegates with fixed equipment.
+    const index = ally.fighters.findIndex(
+        (_, i) => wanted === `fighter-${i + 1}`,
+    );
+    if (index >= 0) {
+        const next = steps.find(
+            (item) =>
+                (item.fighterIndex ?? -1) > index || item.step === "review",
+        );
+        if (next)
+            return {
+                ally,
+                step: next.step,
+                redirect: address(props.href, ally.key, next.step),
+            };
+    }
+    return { ally, step: fallback };
 }
 
 export function useRoute(
@@ -60,6 +82,10 @@ export function useRoute(
     const [route, setRoute] = useState(() => resolve(props));
     const headingRef = useRef<HTMLHeadingElement>(null);
     const previous = useRef(route.step);
+    useEffect(() => {
+        if (route.redirect)
+            history.replaceState(history.state, "", route.redirect);
+    }, [route]);
     useEffect(() => {
         const original = history.scrollRestoration;
         history.scrollRestoration = "manual";

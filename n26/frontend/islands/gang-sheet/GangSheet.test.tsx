@@ -1274,9 +1274,10 @@ it("keeps the alliance terms visible to visitors without management controls", a
     const panel = within(screen.getByRole("region", { name: "Alliance" }));
     expect(panel.queryByRole("link")).toBeNull();
     const toggle = panel.getByText("Alliance rules").closest("summary")!;
+    expect(toggle.classList.contains("text-sm")).toBe(true);
     await userEvent.click(toggle);
     expect(toggle.closest("details")?.open).toBe(true);
-    expect(panel.getByText("Add two guards.")).toBeTruthy();
+    expect(panel.getByText("Add two guards.").closest(".text-xs")).toBeTruthy();
     expect(panel.getByText("Post-battle")).toBeTruthy();
     expect(panel.getByText("Pay the levy.")).toBeTruthy();
 });

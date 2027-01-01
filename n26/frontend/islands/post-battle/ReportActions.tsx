@@ -299,17 +299,20 @@ export function ReportActions({
     form: Draft;
     actions: Actions;
 }) {
+    const { history } = actions;
+    const hasHistoryFields =
+        history && (history.options.length > 0 || history.members.length > 0);
     // Hide the previous agreement's reminders while a new choice saves.
     const wrapUp =
-        actions.history?.options.length &&
+        history?.options.length &&
         actions.fields.agreement !== value(form, "action-agreement")
             ? []
-            : (actions.history?.wrapUp ?? []);
+            : (history?.wrapUp ?? []);
     return (
         <Stack>
-            {actions.history && (
+            {hasHistoryFields && (
                 <Stack spacing="tight">
-                    {actions.history.options.length > 0 ? (
+                    {history.options.length > 0 && (
                         <>
                             <Field
                                 label="Which Alliance was active at the battle?"
@@ -320,7 +323,7 @@ export function ReportActions({
                                     controlSize="lg"
                                 >
                                     <option value="">Choose an Alliance</option>
-                                    {actions.history.options.map((option) => (
+                                    {history.options.map((option) => (
                                         <option
                                             value={option.value}
                                             key={option.value}
@@ -335,18 +338,14 @@ export function ReportActions({
                                 Confirm who was allied when the battle ended.
                             </Text>
                         </>
-                    ) : (
-                        <SectionHeading level={3}>
-                            Alliance at battle · {actions.history.name}
-                        </SectionHeading>
                     )}
-                    {actions.history.members.length > 0 && (
+                    {history.members.length > 0 && (
                         <Text variant="supporting">
                             Check which former delegates took part. Their
                             original cards stay in history.
                         </Text>
                     )}
-                    {actions.history.members.map((member) => {
+                    {history.members.map((member) => {
                         const input = field(form, `member-${member.value}`);
                         return (
                             <label
