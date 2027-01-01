@@ -65,6 +65,35 @@ def _slot(previous, key, current):
     return min(index, len(current))
 
 
+def _pinned_slot(order, groups, pins, pin, index):
+    """Keep the remembered position within the card's current pin section."""
+    effective = dict(pins)
+    for group in groups:
+        effective.update(dict.fromkeys(group["ids"], group["pin"]))
+    rank = {"top": -1, "bottom": 1}
+    target = rank.get(pin, 0)
+    ranks = [rank.get(effective.get(item), 0) for item in order]
+    first = sum(value < target for value in ranks)
+    last = sum(value <= target for value in ranks)
+    return max(first, min(index, last))
+
+
+def _matching_group(previous, groups):
+    # Groups have no persistent ID. Prefer the original name when peers split.
+    peers = set(previous["ids"])
+    candidates = [
+        group
+        for group in groups
+        if not group.get("casualties") and peers.intersection(group["ids"])
+    ]
+    named = [group for group in candidates if group["name"] == previous["name"]]
+    if named:
+        return max(named, key=lambda group: len(peers.intersection(group["ids"])))
+    if len(candidates) == 1 and set(candidates[0]["ids"]) <= peers:
+        return candidates[0]
+    return None
+
+
 def save_returns(layout, saved, default, dead):
     """Keep one roster order with vacancies, independent of where casualties move."""
     places = {
@@ -81,6 +110,10 @@ def save_returns(layout, saved, default, dead):
         for key in source:
             if key in places and key not in order:
                 order.insert(_slot(source, key, order), key)
+    for key, place in places.items():
+        group = place["group"]
+        if group and (updated := _matching_group(group, layout["groups"])):
+            places[key] = {**place, "group": {**updated, "ids": group["ids"]}}
     layout["returns"] = places
     layout["return_order"] = order
 
@@ -119,28 +152,16 @@ def _restore(layout, key, place):
     else:
         index = before_bottom_pins(order, groups, layout["pins"])
     previous = place["group"]
-    if previous:
-        peers = previous["ids"]
-        candidates = [
-            group
-            for group in groups
-            if not group.get("casualties") and set(peers).intersection(group["ids"])
-        ]
-        # Groups have no persistent ID. Prefer the original name when peers split.
-        matched = [group for group in candidates if group["name"] == previous["name"]]
-        if (
-            not matched
-            and len(candidates) == 1
-            and set(candidates[0]["ids"]) <= set(peers)
-        ):
-            matched = candidates
-        if matched:
-            group = max(matched, key=lambda g: len(set(peers).intersection(g["ids"])))
-            offset = _slot(peers, key, group["ids"])
-            index = order.index(group["ids"][0]) + offset
-            group["ids"].insert(offset, key)
-            order.insert(index, key)
-            return
+    if previous and (group := _matching_group(previous, groups)):
+        offset = _slot(previous["ids"], key, group["ids"])
+        offset = _pinned_slot(group["ids"], [], layout["pins"], place["pin"], offset)
+        index = order.index(group["ids"][0]) + offset
+        group["ids"].insert(offset, key)
+        order.insert(index, key)
+        return
+    recreate = previous and not set(previous["ids"]).intersection(active)
+    pin = previous["pin"] if recreate else place["pin"]
+    index = _pinned_slot(order, groups, layout["pins"], pin, index)
     # A group created during the absence must stay contiguous.
     for group in groups:
         start = order.index(group["ids"][0])
@@ -148,7 +169,7 @@ def _restore(layout, key, place):
             index = start
             break
     order.insert(index, key)
-    if previous and not set(previous["ids"]).intersection(active):
+    if recreate:
         groups.append({**previous, "ids": [key]})
 
 

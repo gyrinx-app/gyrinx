@@ -653,3 +653,35 @@ def test_recreated_unpinned_casualties_respect_bottom_pins():
     change_status(layout, "a", True)
     assert layout["order"] == ["a", "b"]
     assert layout["groups"][0]["pin"] == ""
+
+
+@pytest.mark.parametrize("revivals", ["ab", "ba"])
+def test_return_uses_latest_group_preferences(revivals):
+    from n26.core.casualties import change_status, save_returns
+
+    crew = dict(
+        ids=list("ab"), name="Crew", colour="", outline=True, hidden=False, pin=""
+    )
+    layout = {"order": list("ab"), "groups": [crew]}
+    change_status(layout, "a", True)
+    crew.update(name="Veterans", hidden=True)
+    save_returns(layout, layout, list("ab"), {"a"})
+    change_status(layout, "b", True)
+    for key in revivals:
+        change_status(layout, key, False)
+    assert layout["groups"] == [{**crew, "ids": list("ab")}]
+
+
+def test_return_keeps_bottom_group_after_new_hires():
+    from n26.core.card_layout import current_layout
+    from n26.core.casualties import change_status, save_returns
+
+    crew = dict(
+        ids=["b"], name="Crew", colour="", outline=True, hidden=False, pin="bottom"
+    )
+    saved = {"order": list("ab"), "groups": [crew]}
+    change_status(saved, "b", True)
+    layout = current_layout(saved, list("abc"), {"b"})
+    save_returns(layout, saved, list("abc"), {"b"})
+    change_status(layout, "b", False)
+    assert layout["order"] == list("acb")
