@@ -41,6 +41,13 @@ from n26.library.forms import (
 )
 from n26.library.models import ProfileType
 from n26.library.models.assignable import Assignable, Family
+from n26.library.props.removals import (
+    asset_table_entry_remove_page,
+    entry_remove_page,
+    fighter_group_line_remove_page,
+    picklist_member_remove_page,
+    removal_page,
+)
 from n26.library.references import carrying_models as _assignable_models
 from n26.library.references import forward_relations as _forward_relations
 from n26.library.references import reading_sentences as _reading_sentences
@@ -4965,10 +4972,10 @@ def fighter_group_line_remove(request, pk):
             return redirect(back)
         messages.success(request, f"Removed {line} from {line.group}.")
         return redirect(back)
-    return render(
+    return removal_page(
         request,
-        "authoring/fighter_group_line_remove.html",
-        {"line": line, "back": back},
+        head_title=f"Remove {line}",
+        page=fighter_group_line_remove_page(request, line=line, back=back),
     )
 
 
@@ -4998,15 +5005,16 @@ def picklist_member_remove(request, pk):
         messages.success(request, f"{picklist} no longer offers {said}.")
         return redirect(back)
 
-    return render(
+    return removal_page(
         request,
-        "authoring/picklist_member_remove.html",
-        {
-            "thing": member,
-            "label": member.label,
-            "picklist": picklist,
-            "back": back,
-        },
+        head_title=f"Remove {member.label}",
+        page=picklist_member_remove_page(
+            request,
+            member=member,
+            label=member.label,
+            picklist=picklist,
+            back=back,
+        ),
     )
 
 
@@ -5068,10 +5076,16 @@ def asset_table_entry_remove(request, pk):
         messages.success(request, f"Took {said} off {table}.")
         return redirect(back)
 
-    return render(
+    return removal_page(
         request,
-        "authoring/asset_table_entry_remove.html",
-        {"thing": entry, "label": entry.label, "table": table, "back": back},
+        head_title=f"Remove {entry.label}",
+        page=asset_table_entry_remove_page(
+            request,
+            entry=entry,
+            label=entry.label,
+            table=table,
+            back=back,
+        ),
     )
 
 
@@ -5237,15 +5251,17 @@ def entry_remove(request, pk):
         messages.success(request, f"{collection} no longer lists {said}.")
         return redirect(back)
 
-    return render(
+    label = _label_for(entry.assignable)
+    return removal_page(
         request,
-        "authoring/entry_remove.html",
-        {
-            "thing": entry,
-            "label": _label_for(entry.assignable),
-            "collection": collection,
-            "back": back,
-        },
+        head_title=f"Remove {label}",
+        page=entry_remove_page(
+            request,
+            entry=entry,
+            label=label,
+            collection=collection,
+            back=back,
+        ),
     )
 
 
