@@ -62,7 +62,8 @@ def offer(
         request_key=uuid4(),
     )
     alliance_setup._action(deal.offer, deal.pick, "service")
-    deal.delegate = alliances.delegates(form(deal)).first()
+    deal.agreement = form(deal)
+    deal.delegate = alliances.delegates(deal.agreement).first()
     profile = a.create_profile("Regular", person_type, gang_type, price=60)
     deal.recruit = hire(deal.gang, profile, "Echo", paid=60)
     assign(a.create_subtype("Ganger"), miniature=deal.recruit)
@@ -77,10 +78,16 @@ def offer(
 
 def result(deal):
     report = report_for(deal.gang, models=[deal.delegate])
-    report = save(report, report.draft | {"gang_actions": {"result": "lost"}})
+    answers = {"agreement": str(deal.agreement.pk), "result": "lost"}
+    report = save(report, report.draft | {"gang_actions": answers})
     saved = apply(report)
     assert saved.receipt["gang_actions"]["results"][0]["reminder"]
     return report
+
+
+def change_result(report, outcome):
+    answers = report.draft["gang_actions"] | {"result": outcome}
+    return save(report, report.draft | {"gang_actions": answers})
 
 
 def end(deal):
@@ -189,9 +196,7 @@ def test_multiple_losses_recheck_pool_and_corrections_cannot_cancel_completed_se
     second = result(offer)
     third = result(offer)
     correction = start_correction(third, actor=owner)
-    withdrawn = save(
-        correction, correction.draft | {"gang_actions": {"result": "draw"}}
-    )
+    withdrawn = change_result(correction, "draw")
     apply(withdrawn)
     assert Obligation.objects.get(report=third).state == Obligation.State.CANCELLED
     url = end(offer)
@@ -211,10 +216,10 @@ def test_multiple_losses_recheck_pool_and_corrections_cannot_cancel_completed_se
         == "No eligible fighters"
     )
     correction = start_correction(first, actor=owner)
-    changed = save(correction, correction.draft | {"gang_actions": {"result": "won"}})
+    changed = change_result(correction, "won")
     plan = preview_report(changed, actor=owner)
     assert not plan.valid and "already been resolved" in " ".join(plan.errors)
-    fixed = save(changed, changed.draft | {"gang_actions": {"result": "lost"}})
+    fixed = change_result(changed, "lost")
     corrected = apply(fixed)
     entry = corrected.receipt["gang_actions"]["results"][0]
     assert entry["deferred"]["state"] == "resolved"
@@ -299,7 +304,7 @@ def advancement(offer, client):
 
     def correct(outcome):
         draft = start_correction(report, actor=offer.gang.owner)
-        apply(save(draft, draft.draft | {"gang_actions": {"result": outcome}}))
+        apply(change_result(draft, outcome))
 
     # The loss is withdrawn before the cycle ends, then restored after a start.
     correct("draw")

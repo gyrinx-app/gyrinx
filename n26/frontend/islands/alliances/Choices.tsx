@@ -15,7 +15,7 @@ import {
 } from "../../ui";
 import type { FormErrors } from "../../http/command";
 import type { Draft, Fighter, Question, Review } from "./types";
-import { choose, fighterName } from "./workflow";
+import { choose, equipmentChoices, fighterName } from "./workflow";
 
 type SelectionProps = {
     question: Question;
@@ -200,7 +200,7 @@ export function FighterOptions({
     selected: string[];
     change: (selected: string[]) => void;
 }) {
-    const choices = fighter.groups.filter((group) => group.offersChoice);
+    const choices = equipmentChoices(fighter);
     const picked = fighter.groups
         .flatMap((group) => group.options)
         .filter((option) => selected.includes(option.key));
@@ -278,11 +278,6 @@ export function FighterOptions({
                 </FormSection>
             )}
             <FighterPreview {...profile} />
-            {!choices.length && (
-                <Text variant="supporting">
-                    This fighter comes with the equipment shown.
-                </Text>
-            )}
         </Stack>
     );
 }
@@ -315,17 +310,16 @@ export function Profiles({
                     <SectionHeading level={3} variant="strong">
                         {name}
                     </SectionHeading>
-                    {edit &&
-                        fighter.groups.some((group) => group.offersChoice) && (
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                aria-label={`Edit ${name}`}
-                                onClick={() => edit(index)}
-                            >
-                                Edit
-                            </Button>
-                        )}
+                    {edit && equipmentChoices(fighter).length > 0 && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Edit ${name}`}
+                            onClick={() => edit(index)}
+                        >
+                            Edit
+                        </Button>
+                    )}
                 </SplitRow>
                 {options.length > 0 && (
                     <Text variant="supporting">{options.join(" · ")}</Text>

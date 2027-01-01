@@ -8,7 +8,7 @@ import pytest
 from django.utils import timezone
 
 from gyrinx.site.models import Availability, FeatureFlag
-from n26.core import alliance_permission, alliances
+from n26.core import alliance_permission, alliances, report_actions
 from n26.core.campaigns import campaign_operation
 from n26.core.operations import Refusal
 from n26.core.post_battle import (
@@ -18,6 +18,7 @@ from n26.core.post_battle import (
     start_report,
 )
 from n26.flags import GANG_ACTIONS
+from n26.library import alliance_setup
 from n26.library import authoring as a
 from n26.library.action_builder import create_from_draft
 from n26.library.gang_action_content import builder_draft
@@ -106,6 +107,13 @@ def report_for(gang, battle=None, models=()):
     )
 
 
+def choose_agreement(report, agreement):
+    return save(
+        report,
+        report.draft | {"gang_actions": {"agreement": str(agreement.pk)}},
+    )
+
+
 def rolled(report, source, **fields):
     occurrence = next(
         row["id"]
@@ -153,7 +161,7 @@ def test_manual_wrap_up_reminders_follow_the_battle_agreement(charter, owner):
     played = battle(charter)
     a.revise(rule, summary="Check for damaged cargo instead.")
     change_rate_and_reform(charter)
-    report = report_for(charter.gang, played)
+    report = choose_agreement(report_for(charter.gang, played), original)
     expected = [
         {"title": "Dock inspection", "summary": "Check whether any cargo was lost."}
     ]
@@ -184,14 +192,20 @@ def test_a_late_linked_report_uses_the_original_levy_and_retired_participant(
     played = battle(charter)
     replacement = change_rate_and_reform(charter)
     report = report_for(charter.gang, played)
-    plan = preview_report(report, actor=owner)
-    history = plan.gang_actions["history"]
-    assert not history["options"]
+    options = preview_report(report, actor=owner).gang_actions["history"]["options"]
+    assert [option["value"] for option in options] == [str(original.pk), "none"]
+    report = choose_agreement(report, original)
+    history = preview_report(report, actor=owner).gang_actions["history"]
     assert {option["value"] for option in history["members"]} == {
         str(first.pk),
         str(second.pk),
     }
-    report = rolled(report, original.source, **{f"member-{first.pk}": "yes"})
+    report = rolled(
+        report,
+        original.source,
+        agreement=str(original.pk),
+        **{f"member-{first.pk}": "yes"},
+    )
     receipt = apply(report).receipt["gang_actions"]
     assert receipt["agreement"]["id"] == str(original.pk)
     (entry,) = receipt["results"]
@@ -202,7 +216,10 @@ def test_a_late_linked_report_uses_the_original_levy_and_retired_participant(
     check(charter.gang, 785, 250)
 
 
-def test_a_later_break_cannot_restore_attendance_after_a_departure(charter, owner):
+@pytest.mark.parametrize("entered_after_break", [False, True])
+def test_a_later_break_cannot_restore_attendance_after_a_departure(
+    charter, owner, entered_after_break
+):
     from n26.core import alliance_injury
 
     gang = charter.gang
@@ -218,13 +235,18 @@ def test_a_later_break_cannot_restore_attendance_after_a_departure(charter, owne
         face=6,
         decision="decline",
     )
-    played = battle(charter)
+    played = None if entered_after_break else battle(charter)
     alliances.submit(gang, owner, **request_for(charter, "break"))
 
-    report = report_for(gang, played)
+    report = choose_agreement(report_for(gang, played or battle(charter)), agreement)
     history = preview_report(report, actor=owner).gang_actions["history"]
     assert [member["value"] for member in history["members"]] == [str(second.pk)]
-    report = rolled(report, agreement.source, **{f"member-{first.pk}": "yes"})
+    report = rolled(
+        report,
+        agreement.source,
+        agreement=str(agreement.pk),
+        **{f"member-{first.pk}": "yes"},
+    )
     assert apply(report).receipt["credits_total"] == 50
     check(gang, 1050, 0)
 
@@ -240,9 +262,10 @@ def test_an_undone_replacement_cannot_trigger_the_levy_on_a_same_day_report(
     loss = _injury(charter, first, "accept")
     replacement = loss.injury.successor
     played = battle(charter) if linked else None
+    selection = {"agreement": str(agreement.pk)}
     if already_open:
         report = report_for(gang, played, [replacement])
-        report = rolled(report, agreement.source)
+        report = rolled(report, agreement.source, **selection)
         assert preview_report(report, actor=owner).credits_total == 35
 
     _injury(charter, first, face=4, correction=loss.request_key)
@@ -250,7 +273,9 @@ def test_an_undone_replacement_cannot_trigger_the_levy_on_a_same_day_report(
         report.refresh_from_db()
     else:
         report = report_for(gang, played)
-        report = rolled(report, agreement.source, **{f"member-{replacement.pk}": "yes"})
+        report = rolled(
+            report, agreement.source, **selection, **{f"member-{replacement.pk}": "yes"}
+        )
 
     plan = preview_report(report, actor=owner)
     assert not plan.gang_actions["history"]["members"]
@@ -276,7 +301,12 @@ def test_declining_a_replacement_in_a_correction_keeps_the_original_departure(
     _injury(charter, first, "decline", correction=loss.request_key)
     if not already_open:
         report = report_for(gang, played)
-    report = rolled(report, agreement.source, **{f"member-{first.pk}": "yes"})
+    report = rolled(
+        report,
+        agreement.source,
+        agreement=str(agreement.pk),
+        **{f"member-{first.pk}": "yes"},
+    )
     plan = preview_report(report, actor=owner)
     assert not plan.gang_actions["history"]["members"]
     receipt = apply(report).receipt
@@ -305,7 +335,7 @@ def test_a_correction_that_introduces_a_departure_keeps_earlier_attendance(
     _injury(charter, first, "decline", correction=loss.request_key)
     if not already_open:
         report = report_for(gang, played)
-    attendance = {f"member-{first.pk}": "yes"}
+    attendance = {"agreement": str(agreement.pk), f"member-{first.pk}": "yes"}
     report = rolled(report, agreement.source, **attendance)
     history = preview_report(report, actor=owner).gang_actions["history"]
     assert [member["value"] for member in history["members"]] == [str(first.pk)]
@@ -318,14 +348,98 @@ def test_a_correction_that_introduces_a_departure_keeps_earlier_attendance(
     check(gang, 1335, 250)
 
 
+@pytest.mark.parametrize("linked", [False, True])
+def test_a_battle_before_formation_on_the_same_day_earns_no_bounty(
+    owner, gang_type, person_type, campaign_type, linked
+):
+    FeatureFlag.objects.create(slug=GANG_ACTIONS, availability=Availability.EVERYONE)
+    deal = build_alliance(owner, gang_type, person_type, campaign_type)
+    alliance_setup._action(deal.offer, deal.pick, "bounty")
+    agreement = alliances.submit(
+        deal.gang, owner, **request_for(deal, "form")
+    ).agreement
+    report = report_for(deal.gang, battle(deal) if linked else None)
+    key = report.gang_action_terms["items"][0]["id"]
+    answers = {
+        "enemy": "yes",
+        f"{key}-mode": "record",
+        f"{key}-1": "2",
+        f"{key}-2": "3",
+    }
+    report = save(report, report.draft | {"gang_actions": answers})
+    preview = preview_report(report, actor=owner)
+    assert preview.credits_total == 50
+    assert not preview.valid
+    assert [
+        option["value"] for option in preview.gang_actions["history"]["options"]
+    ] == [
+        str(agreement.pk),
+        "none",
+    ]
+
+    def confirm(report, value):
+        return save(
+            report, report.draft | {"gang_actions": answers | {"agreement": value}}
+        )
+
+    report = confirm(report, "none")
+    first = apply(report)
+    assert first.receipt["credits_total"] == 50
+    assert not first.receipt["gang_actions"]["results"]
+    check(deal.gang, 300, 250)
+
+    correction = start_correction(report, actor=owner)
+    assert (
+        preview_report(correction, actor=owner).action_receipt["agreement"]["id"]
+        == "none"
+    )
+    correction = confirm(correction, str(agreement.pk))
+    assert apply(correction).receipt["credits_total"] == 100
+    check(deal.gang, 350, 250)
+
+    removed = confirm(start_correction(correction, actor=owner), "none")
+    assert apply(removed).receipt["credits_total"] == 50
+    check(deal.gang, 300, 250)
+
+
+def test_a_battle_entered_after_dissolution_can_recall_the_original_agreement(
+    charter, owner
+):
+    original = form(charter)
+    first = alliances.delegates(original).first()
+    alliances.submit(charter.gang, owner, **request_for(charter, "break"))
+    report = report_for(charter.gang, battle(charter))
+    plan = preview_report(report, actor=owner)
+    assert not plan.valid
+    assert [row["value"] for row in plan.gang_actions["history"]["options"]] == [
+        str(original.pk),
+        "none",
+    ]
+    report = rolled(
+        report,
+        original.source,
+        agreement=str(original.pk),
+        **{f"member-{first.pk}": "yes"},
+    )
+    receipt = apply(report).receipt
+    assert receipt["credits_total"] == 35
+    assert receipt["gang_actions"]["participants"] == [str(first.pk)]
+    check(charter.gang, 1035, 0)
+
+
 def test_a_same_day_unlinked_report_requires_confirmation_and_rejects_an_invented_agreement(
     charter, owner
 ):
+    def alliance_at_battle(actions):
+        rows = report_actions.summary(actions)
+        return next(row["value"] for row in rows if row["id"] == "agreement")
+
     original = form(charter)
     latest = change_rate_and_reform(charter)
     report = report_for(charter.gang)
     plan = preview_report(report, actor=owner)
     assert not plan.valid
+    assert alliance_at_battle(plan.action_receipt) == "Not confirmed"
     assert {opt["value"] for opt in plan.gang_actions["history"]["options"]} == {
         str(original.pk),
         str(latest.pk),
@@ -334,7 +448,12 @@ def test_a_same_day_unlinked_report_requires_confirmation_and_rejects_an_invente
     report = rolled(report, latest.source, agreement="unrelated")
     assert not preview_report(report, actor=owner).valid
     selected = rolled(report, original.source, agreement="none")
+    assert (
+        alliance_at_battle(preview_report(selected, actor=owner).action_receipt)
+        == "No Alliance"
+    )
     revision = apply(selected)
+    assert alliance_at_battle(revision.receipt["gang_actions"]) == "No Alliance"
     assert revision.receipt["credits_total"] == 50
     assert not revision.receipt["gang_actions"]["results"]
     check(charter.gang, 800, 250)
@@ -362,7 +481,7 @@ def test_an_open_report_and_credit_only_correction_keep_participation_after_reti
     current = form(charter)
     first = alliances.delegates(current).first()
     report = report_for(charter.gang, battle(charter), [first])
-    report = rolled(report, current.source)
+    report = rolled(report, current.source, agreement=str(current.pk))
     assert preview_report(report, actor=owner).credits_total == 35
     alliances.submit(charter.gang, owner, **request_for(charter, "break"))
     # Reopening the report after the break must re-read the gang's balance.
@@ -378,6 +497,19 @@ def test_an_open_report_and_credit_only_correction_keep_participation_after_reti
     check(charter.gang, 1045, 0)
 
 
+def test_an_agreement_covering_the_entire_day_needs_no_confirmation(charter, owner):
+    agreement = form(charter)
+    report = start_report(
+        charter.gang,
+        actor=owner,
+        date=timezone.localdate(agreement.created) + timedelta(days=1),
+        request_key=uuid4(),
+    )
+    plan = preview_report(report, actor=owner)
+    assert not plan.gang_actions["history"]["options"]
+    assert plan.action_receipt["agreement"]["id"] == str(agreement.pk)
+
+
 def test_a_battle_recorded_before_the_alliance_cannot_charge_it(charter, owner):
     earlier = battle(charter)
     form(charter)
@@ -390,7 +522,7 @@ def test_moving_the_linked_battle_to_an_earlier_day_invalidates_review(charter, 
     current = form(charter)
     played = battle(charter)
     report = report_for(charter.gang, played, [alliances.delegates(current).first()])
-    report = rolled(report, current.source)
+    report = rolled(report, current.source, agreement=str(current.pk))
     first = preview_report(report, actor=owner)
     assert first.valid and first.credits_total == 35
     day = played.date - timedelta(days=1)
@@ -474,7 +606,10 @@ def test_a_delegate_hired_later_that_day_cannot_be_injured_in_an_earlier_battle(
     earlier = battle(deal)
     alliances.submit(deal.gang, owner, **request_for(deal, "hire"))
     member = alliances.delegates(agreement).first()
-    report = _injure(report_for(deal.gang, earlier), member, band=band)
+    report = report_for(deal.gang, earlier)
+    if actions:
+        report = choose_agreement(report, agreement)
+    report = _injure(report, member, band=band)
     assert (report.gang_action_terms is not None) is actions
     plan = preview_report(report, actor=owner)
     assert not plan.valid and "not in the delegation" in " ".join(plan.errors)
@@ -493,7 +628,10 @@ def test_a_delegate_hired_later_that_day_cannot_be_injured_in_an_earlier_battle(
     check(deal.gang, 250, 250)
 
     # A same-day battle after intake can apply the same injury.
-    later = _injure(report_for(deal.gang, battle(deal)), member, band=band)
+    later = report_for(deal.gang, battle(deal))
+    if actions:
+        later = choose_agreement(later, agreement)
+    later = _injure(later, member, band=band)
     apply(later)
     member.refresh_from_db()
     assert member.status == {"1-2": "active", "3-5": "recovery", "6": "left"}[band]

@@ -1120,6 +1120,43 @@ test("reordering simultaneous losses clears the former replacement choice", () =
     expect(draft.get("delegation-decision")).toBe("");
 });
 
+test("a known battle alliance appears once in the summary while former delegate attendance stays editable", () => {
+    render(
+        <PostBattle
+            {...page}
+            preview={{
+                ...page.preview,
+                rows: [
+                    {
+                        id: "agreement",
+                        label: "Alliance at battle",
+                        value: "Guild",
+                    },
+                ],
+            }}
+            gangActions={{
+                ...gangActions,
+                fields: { ...gangActions.fields, "member-echo": "" },
+                history: {
+                    name: "Guild",
+                    options: [],
+                    members: [{ label: "Echo", value: "echo" }],
+                },
+            }}
+        />,
+    );
+    expect(screen.getAllByText(/Alliance at battle/)).toHaveLength(1);
+    expect(
+        screen.getByText("Alliance at battle").closest("dl")?.textContent,
+    ).toContain("Guild");
+    expect(
+        screen.queryByRole("heading", { name: /Alliance at battle/ }),
+    ).toBeNull();
+    expect(
+        screen.getByRole("checkbox", { name: "Echo took part" }),
+    ).toBeTruthy();
+});
+
 test("manual Wrap-up reminders belong to the selected battle agreement", () => {
     render(
         <PostBattle

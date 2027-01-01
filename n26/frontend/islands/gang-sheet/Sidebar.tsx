@@ -73,7 +73,11 @@ export function AlliancePanel({ alliance }: { alliance: AllianceSummary }) {
                         </ButtonLink>
                     )}
                 </Text>
-                <AllianceRules benefits={benefits} drawbacks={drawbacks} />
+                <AllianceRules
+                    compact
+                    benefits={benefits}
+                    drawbacks={drawbacks}
+                />
             </ActivityCard>
         </section>
     );

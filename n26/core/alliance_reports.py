@@ -2,8 +2,7 @@
 
 The agreement freezes the Actions accepted at formation. A report pins each
 possible source, its members and the time bounds, including archived sources.
-A linked battle has a recording timestamp. An earlier play date can give us
-only a day, so the editor confirms ambiguous agreement boundaries explicitly.
+A date alone cannot order a battle and a change of alliance on the same day.
 """
 
 from collections import defaultdict
@@ -206,6 +205,7 @@ def _candidate(start, end, day, instant):
 
 
 def _battle_time(report):
+    """A linked record bounds the latest possible play time on that day."""
     day = str(report.battle.date if report.battle_id else report.date)
     recorded = _moment(report.battle.created if report.battle_id else None)
     return day, recorded if recorded[:10] == day else ""
@@ -304,6 +304,10 @@ def _battle_members(source, current, day, instant):
             continue
         recorded = member["left"]
         left = departed.get(key, "" if (key, recorded) in corrected else recorded)
+        # Dissolution archives the agreement first, then the remaining roster.
+        # Only an earlier departure can rule a member out of this agreement.
+        if source["until"] and left >= source["until"]:
+            left = ""
         if _candidate(member["joined"], left, day, instant):
             yield member
 
@@ -314,9 +318,16 @@ def select(report, plan, fields, payload):
     history = terms.get("history")
     if not history:
         return {}, {}, terms["roles"], set(), set()
-    day, instant = _battle_time(report)
+    day, recorded = _battle_time(report)
+
+    def in_battle_window(when):
+        return when[:10] == day and (not recorded or when <= recorded)
+
     candidates = [
-        row for row in history if _candidate(row["from"], row["until"], day, instant)
+        row
+        for row in history
+        if _candidate(row["from"], row["until"], day, recorded)
+        or in_battle_window(row["until"])
     ]
     blocked = {row["source"] for row in history}
     roles = dict(terms["roles"])
@@ -332,16 +343,9 @@ def select(report, plan, fields, payload):
     if not candidates:
         check_participation([])
         return {}, {}, roles, blocked, set()
-    ambiguous = len(candidates) > 1 or (
-        not instant
-        and any(
-            row["until"][:10] == day
-            or (
-                row["from"][:10] == day
-                and day < str(timezone.localdate(report.created))
-            )
-            for row in candidates
-        )
+    ambiguous = len(candidates) > 1 or any(
+        in_battle_window(row["from"]) or in_battle_window(row["until"])
+        for row in candidates
     )
     posted = payload.get("gang_actions")
     if not isinstance(posted, dict):
@@ -373,7 +377,7 @@ def select(report, plan, fields, payload):
         receipt["source"] = source["source"]
         receipt["campaign"] = source.get("campaign")
         current = {model.id: model for model in plan.models}
-        for member in _battle_members(source, current, day, instant):
+        for member in _battle_members(source, current, day, recorded):
             key = member["id"]
             roles[key] = [source["role"]]
             if key not in current:

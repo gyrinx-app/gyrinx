@@ -15,6 +15,10 @@ export function money(credits: number) {
     return credits.toLocaleString("en-GB") + "¢";
 }
 
+export function equipmentChoices(fighter: Fighter) {
+    return fighter.groups.filter((group) => group.offersChoice);
+}
+
 export function fighterName(fighter: Fighter, group: Fighter[]) {
     const repeated = group.some(
         (other) =>

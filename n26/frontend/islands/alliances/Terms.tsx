@@ -231,11 +231,13 @@ export function Quote({
 
 export function FormAlliance({
     ally,
+    choiceCount,
     choose,
     disabled,
     pending,
 }: {
     ally: Ally;
+    choiceCount: number;
     choose: () => void;
     disabled: boolean;
     pending: boolean;
@@ -255,7 +257,9 @@ export function FormAlliance({
     return (
         <div className="flex w-full flex-col gap-2 text-center @4xl:w-auto @4xl:flex-row @4xl:items-center">
             <Button variant="primary" disabled={disabled} onClick={choose}>
-                Choose fighters now
+                {choiceCount
+                    ? `Customise ${choiceCount} ${choiceCount === 1 ? "fighter" : "fighters"}`
+                    : "Review fighters"}
             </Button>
             <Text variant="supporting" as="span">
                 or
