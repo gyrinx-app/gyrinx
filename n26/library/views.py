@@ -4544,29 +4544,41 @@ def modifier_create(request):
                     )
                     return redirect("authoring-modifier", pk=made.pk)
 
-    return render(
+    context = {
+        "carrier": carrier,
+        "carrier_kind": for_kind,
+        # Composing for a carrier ends in the modifier hanging on it,
+        # which "Create" does not say; composing for nothing creates
+        # a row and hangs it nowhere, which "Attach" would misname.
+        "composer_submit_label": (
+            "Attach modifier" if carrier is not None else "Create modifier"
+        ),
+        "composer_cancel_url": (
+            landing.url if landing is not None else reverse("authoring-modifiers")
+        ),
+        **_composer_state(
+            request,
+            attach_to=carrier,
+            bound_composer=bound,
+            switch_label="Continue →",
+        ),
+    }
+    from n26.library.props.modifier_create import page_props
+
+    context["modifier_create"] = page_props(
         request,
-        "authoring/modifier_create.html",
-        {
-            "carrier": carrier,
-            "carrier_kind": for_kind,
-            # Composing for a carrier ends in the modifier hanging on it,
-            # which "Create" does not say; composing for nothing creates
-            # a row and hangs it nowhere, which "Attach" would misname.
-            "composer_submit_label": (
-                "Attach modifier" if carrier is not None else "Create modifier"
-            ),
-            "composer_cancel_url": (
-                landing.url if landing is not None else reverse("authoring-modifiers")
-            ),
-            **_composer_state(
-                request,
-                attach_to=carrier,
-                bound_composer=bound,
-                switch_label="Continue →",
-            ),
-        },
+        carrier=carrier,
+        carrier_kind=for_kind,
+        composer=context["composer"],
+        composer_scope=context["composer_scope"],
+        composer_effect=context["composer_effect"],
+        composer_submit_label=context["composer_submit_label"],
+        composer_cancel_url=context["composer_cancel_url"],
+        modifier_kind_picker=context["modifier_kind_picker"],
+        modifier_naming=context["modifier_naming"],
+        add_condition_href=context["add_condition_href"],
     )
+    return render(request, "authoring/modifier_create.html", context)
 
 
 def _carriers_said(count):
