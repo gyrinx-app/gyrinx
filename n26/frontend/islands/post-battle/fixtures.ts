@@ -95,10 +95,10 @@ export const page: PostBattleProps = {
     toolbar: {
         countOne: "1 model took part",
         countMany: "{n} models took part",
-        plusOne: "Add 1 XP to the model that took part",
-        plusMany: "Add 1 XP to each of the {n} models that took part",
-        minusOne: "Remove 1 XP from the model that took part",
-        minusMany: "Remove 1 XP from each of the {n} models that took part",
+        plusOne: "Add 1 XP to the eligible model",
+        plusMany: "Add 1 XP to each of the {n} eligible models",
+        minusOne: "Remove 1 XP from the eligible model",
+        minusMany: "Remove 1 XP from each of the {n} eligible models",
     },
     mission: {
         creditLines: [

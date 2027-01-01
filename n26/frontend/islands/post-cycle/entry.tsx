@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { postForm } from "../../http/command";
 import { mount as mountRoot } from "../../runtime/mount";
 import {
@@ -69,6 +69,10 @@ function Sequence(initial: Props) {
     const [home] = useState(() => location.pathname);
     const { income } = p;
     const [error, setError] = useState("");
+    const feedback = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (error) feedback.current?.focus();
+    }, [error]);
     const [pending, setPending] = useState<string | null>(null);
     const latest = useRef<AbortController | null>(null);
     const { dialog, open, openLink } = useActionDialog(
@@ -214,7 +218,13 @@ function Sequence(initial: Props) {
         >
             {dialog}
             {error && (
-                <Alert tone="error" dismissible={false}>
+                <Alert
+                    tone="error"
+                    dismissible={false}
+                    tabIndex={-1}
+                    ref={feedback}
+                    className="scroll-mt-20"
+                >
                     {error}
                     {pending === "refresh" && (
                         <Button size="sm" onClick={refresh}>

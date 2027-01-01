@@ -285,19 +285,36 @@ export function FormAlliance({
     );
 }
 
+function MemberInjury({ name, link }: { name: string; link?: InjuryLink }) {
+    const label = link?.recorded ? "View injury" : "Record injury";
+    return (
+        <SplitRow>
+            <Text variant="body" className="min-w-0 wrap-anywhere">
+                {name}
+            </Text>
+            {link && (
+                <ButtonLink
+                    href={link.href}
+                    size="sm"
+                    aria-label={label + " for " + name}
+                >
+                    {label}
+                </ButtonLink>
+            )}
+        </SplitRow>
+    );
+}
+
 export function InjuryHistory({ items }: { items?: InjuryLink[] }) {
     if (!items?.length) return null;
     return (
         <FormSection title="Previous injuries">
-            {items.map(({ name, href }) => (
-                <ButtonLink
-                    key={href}
-                    href={href}
-                    size="sm"
-                    className="whitespace-normal"
-                >
-                    View injury for {name}
-                </ButtonLink>
+            {items.map((item) => (
+                <MemberInjury
+                    key={item.href}
+                    name={item.name}
+                    link={{ ...item, recorded: true }}
+                />
             ))}
         </FormSection>
     );
@@ -329,29 +346,13 @@ export function Manage({
             )}
             {(active.members.length > 0 || active.canRecruit) && (
                 <FormSection title="Delegation">
-                    {active.members.map((name, i) => {
-                        const link = canEdit && active.injuries?.[i];
-                        return (
-                            <SplitRow key={i}>
-                                <Text variant="body">{name}</Text>
-                                {link && (
-                                    <ButtonLink
-                                        href={link.href}
-                                        size="sm"
-                                        aria-label={
-                                            (link.recorded
-                                                ? "View injury for "
-                                                : "Record injury for ") + name
-                                        }
-                                    >
-                                        {link.recorded
-                                            ? "View injury"
-                                            : "Record injury"}
-                                    </ButtonLink>
-                                )}
-                            </SplitRow>
-                        );
-                    })}
+                    {active.members.map((name, i) => (
+                        <MemberInjury
+                            key={i}
+                            name={name}
+                            link={canEdit ? active.injuries?.[i] : undefined}
+                        />
+                    ))}
                     {canEdit && active.canRecruit && (
                         <Stack>
                             <Text variant="supporting">

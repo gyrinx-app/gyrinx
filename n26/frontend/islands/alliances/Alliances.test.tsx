@@ -397,11 +397,12 @@ test("previous injuries remain reachable after losing the last delegate", () => 
             permissionHref="/permission/"
         />,
     );
-    expect(
-        screen
-            .getByRole("link", { name: "View injury for Guard 2 · Rifle" })
-            .getAttribute("href"),
-    ).toBe("/injury/");
+    const injury = screen.getByRole("link", {
+        name: "View injury for Guard 2 · Rifle",
+    });
+    expect(injury.getAttribute("href")).toBe("/injury/");
+    expect(injury.textContent).toBe("View injury");
+    expect(screen.getByText("Guard 2 · Rifle")).toBeTruthy();
     expect(
         screen
             .getByRole("link", { name: "Allow a new alliance" })

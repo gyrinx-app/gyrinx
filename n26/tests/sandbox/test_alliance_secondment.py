@@ -215,7 +215,10 @@ def test_multiple_losses_recheck_pool_and_corrections_cannot_cancel_completed_se
     plan = preview_report(changed, actor=owner)
     assert not plan.valid and "already been resolved" in " ".join(plan.errors)
     fixed = save(changed, changed.draft | {"gang_actions": {"result": "lost"}})
-    apply(fixed)
+    corrected = apply(fixed)
+    entry = corrected.receipt["gang_actions"]["results"][0]
+    assert entry["deferred"]["state"] == "resolved"
+    assert entry["summary"] == "Already resolved in the post-cycle sequence."
     assert not read(client, url)["checks"]["pending"]
     offer.gang.refresh_from_db()
     assert offer.gang.credits == 840

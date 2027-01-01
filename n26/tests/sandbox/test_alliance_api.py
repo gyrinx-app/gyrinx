@@ -111,6 +111,7 @@ def test_forming_and_adding_a_delegation(client, watch, endpoint_result, now):
     assert page["mode"] == "active"
     assert page["active"]["canRecruit"] is not now
     assert page["active"]["choices"] == [watch.relic.name]
+    assert page["active"]["consequences"] == [f"Your gang loses {watch.relic.name}."]
     if not now:
         inputs = _choices(page, {}, watch.members)
         review = _preview(client, page, inputs)

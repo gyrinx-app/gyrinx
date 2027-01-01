@@ -79,7 +79,7 @@ test("the toolbar keeps native counts, accessible labels and participant-only XP
     expect(screen.getByText("1 model took part")).toBeTruthy();
     fireEvent.click(
         screen.getByRole("button", {
-            name: "Add 1 XP to the model that took part",
+            name: "Add 1 XP to the eligible model",
         }),
     );
     expect(screen.getAllByLabelText("XP gained")[0]).toHaveProperty(
@@ -94,9 +94,39 @@ test("the toolbar keeps native counts, accessible labels and participant-only XP
     expect(screen.getByText("2 models took part")).toBeTruthy();
     expect(
         screen.getByRole("button", {
-            name: "Add 1 XP to each of the 2 models that took part",
+            name: "Add 1 XP to each of the 2 eligible models",
         }),
     ).toBeTruthy();
+});
+
+test("attendance counts delegates but the XP controls count only eligible participants", () => {
+    render(
+        <PostBattle
+            {...page}
+            models={[
+                cinder,
+                {
+                    ...page.models[1],
+                    participated: true,
+                    xpAvailable: false,
+                    xpHelp: "This delegate cannot gain XP.",
+                },
+            ]}
+        />,
+    );
+    expect(
+        screen.getByText("2 models took part · 1 eligible for XP"),
+    ).toBeTruthy();
+    fireEvent.click(
+        screen.getByRole("button", { name: "Add 1 XP to the eligible model" }),
+    );
+    expect(screen.getByLabelText("XP gained")).toHaveProperty("value", "3");
+    fireEvent.click(
+        screen.getByRole("button", {
+            name: "Remove 1 XP from the eligible model",
+        }),
+    );
+    expect(screen.getByLabelText("XP gained")).toHaveProperty("value", "2");
 });
 
 test("unselected and blocked models disable bulk XP while notes and counters remain labelled", () => {
@@ -115,7 +145,7 @@ test("unselected and blocked models disable bulk XP while notes and counters rem
     );
     expect(
         screen.getByRole("button", {
-            name: "Add 1 XP to each of the 0 models that took part",
+            name: "Add 1 XP to each of the 0 eligible models",
         }),
     ).toHaveProperty("disabled", true);
     expect(

@@ -70,16 +70,18 @@ def preview(report, plan, previous):
                     f"{entry['name']} has already been resolved. Keep the original battle result and cycle."
                 )
             entry["deferred"] = {"state": "resolved", "cycle": cycle}
-            continue
-        state = "pending" if entry.get("reminder") else "cancelled"
-        entry["deferred"] = {"state": state, "cycle": cycle}
-        if state == "pending" and not cycle:
+            entry["summary"] = "Already resolved in the post-cycle sequence."
+        else:
+            state = "pending" if entry.get("reminder") else "cancelled"
+            entry["deferred"] = {"state": state, "cycle": cycle}
+            if state != "pending" or cycle:
+                continue
             entry["summary"] = (
                 "No campaign cycle. Resolve this manually before post-cycle actions."
             )
-            for item in plan.gang_actions["items"]:
-                if item["id"] == entry["id"]:
-                    item["summary"] = entry["summary"]
+        for item in plan.gang_actions["items"]:
+            if item["id"] == entry["id"]:
+                item["summary"] = entry["summary"]
 
 
 def sync(op, plan):

@@ -1526,7 +1526,10 @@ def entered_xp(response):
 
 def toolbar_text(response, name):
     props = editor_props(response)
-    count = sum(model["participated"] for model in props["models"])
+    count = sum(
+        model["participated"] and (name == "count" or model["xpAvailable"])
+        for model in props["models"]
+    )
     return props["toolbar"][f"{name}{'One' if count == 1 else 'Many'}"].replace(
         "{n}", str(count)
     )
@@ -1560,10 +1563,7 @@ class TestXpSteps:
         page = client.get(editor_url(report))
         assert not any(model["participated"] for model in editor_props(page)["models"])
         page = step(client, report, page, "xp-step:+1", **ticked)
-        assert (
-            toolbar_text(page, "plus")
-            == "Add 1 XP to each of the 2 models that took part"
-        )
+        assert toolbar_text(page, "plus") == "Add 1 XP to each of the 2 eligible models"
         page = step(client, report, page, "xp-step:+1")
         page = step(client, report, page, "xp-step:+1")
         page = step(client, report, page, "xp-step:-1")
@@ -1633,6 +1633,8 @@ class TestXpBlockedModels:
         assert by_id[str(first.pk)] == "1"
         assert by_id[str(visitor.pk)] == ""
         assert toolbar_text(page, "count") == "2 models took part"
+        assert toolbar_text(page, "plus") == "Add 1 XP to the eligible model"
+        assert toolbar_text(page, "minus") == "Remove 1 XP from the eligible model"
         shown = model_props(page, visitor)
         assert not shown["xpAvailable"]
         assert (
