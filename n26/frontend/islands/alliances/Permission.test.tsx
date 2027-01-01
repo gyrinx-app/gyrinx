@@ -75,6 +75,9 @@ test("a sign-in failure can reload without keeping a partial permission draft", 
     await userEvent.click(
         await screen.findByRole("button", { name: "Reload form" }),
     );
+    expect(
+        screen.queryByRole("button", { name: "Allow new alliance" }),
+    ).toBeNull();
     expect(navigate).toHaveBeenCalledWith(location.pathname + location.search);
     expect(sessionStorage.getItem(props.recoveryKey)).toBeNull();
 });

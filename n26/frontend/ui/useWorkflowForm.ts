@@ -160,8 +160,12 @@ export function useWorkflowForm<
     }, [uncertain, pending]);
 
     const submittedLabels = useRef(recovery?.labels);
+    const reloadSession =
+        needsSession && options.refreshSession === "reload"
+            ? () => recoverAt(location.pathname + location.search)
+            : undefined;
     async function submit(body: URLSearchParams, labels?: URLSearchParams) {
-        if (inFlight.current || conflicted) return;
+        if (inFlight.current || conflicted || reloadSession) return;
         inFlight.current = true;
         options.onPending?.(true);
         unknownOutcome.current = true;
@@ -384,10 +388,7 @@ export function useWorkflowForm<
         pending,
         uncertain,
         needsSession,
-        reloadSession:
-            needsSession && options.refreshSession === "reload"
-                ? () => recoverAt(location.pathname + location.search)
-                : undefined,
+        reloadSession,
         notice,
         save,
         submit,

@@ -68,7 +68,6 @@ export function Permission(props: PermissionProps) {
                     <CommandActions
                         cancelUrl={form.frozen ? "" : props.gangHref}
                         workflow={form}
-                        onRecover={form.reloadSession}
                         submitLabel={
                             form.conflicted
                                 ? "Review changes"

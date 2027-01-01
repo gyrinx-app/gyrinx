@@ -86,7 +86,6 @@ function Recovery({ command, props }: { command: Command; props: Props }) {
                 <CommandActions
                     cancelUrl=""
                     workflow={form}
-                    onRecover={form.reloadSession}
                     submitLabel={
                         form.conflicted ? "Review changes" : "Retry save"
                     }
@@ -373,7 +372,14 @@ function Flow({
             onSubmit={save}
             aria-busy={form.pending || loading}
             footer={
-                leaving ? (
+                form.reloadSession ? (
+                    <CommandActions
+                        workflow={form}
+                        onCancel={cancel}
+                        cancelUrl=""
+                        submitLabel=""
+                    />
+                ) : leaving ? (
                     <FormActions>
                         <Button
                             variant="ghost"
@@ -409,7 +415,7 @@ function Flow({
                 )
             }
         >
-            {(form.notice || errors.length > 0) && (
+            {!form.reloadSession && (form.notice || errors.length > 0) && (
                 <FieldErrorSummary
                     ref={form.summary}
                     aria-label="Save errors"
@@ -420,9 +426,6 @@ function Flow({
                 <Alert tone="info" dismissible={false}>
                     {props.notice}
                 </Alert>
-            )}
-            {form.reloadSession && (
-                <Button onClick={form.reloadSession}>Reload form</Button>
             )}
             {step !== "offer" && !affordable && (
                 <Alert tone="warning" dismissible={false}>

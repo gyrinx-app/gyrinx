@@ -396,6 +396,24 @@ test("an expired preview links back to this step after signing in", async () => 
     expect(screen.queryByText("Reset choices")).toBeNull();
 });
 
+test("a payment refused for an expired session offers reload instead of paying again", async () => {
+    post.mockResolvedValueOnce(json({}, 403));
+    render(<Alliances {...props} onNavigate={navigate} />);
+    await review();
+    await click("Pay 250¢ and form alliance");
+    const reload = await screen.findByRole("button", { name: "Reload form" });
+    expect(screen.queryByRole("button", { name: /Pay 250/ })).toBeNull();
+    expect(
+        screen.queryByRole("button", { name: "Choose fighters now" }),
+    ).toBeNull();
+    expect(
+        reload.closest("form")?.querySelector('button[type="submit"]'),
+    ).toBeNull();
+    await userEvent.click(reload);
+    expect(navigate).toHaveBeenCalledWith(location.pathname + location.search);
+    expect(post).toHaveBeenCalledTimes(1);
+});
+
 test("a retry after sign-out can reload the saved submission", async () => {
     post.mockRejectedValueOnce(new Error("lost")).mockResolvedValueOnce(
         json({}, 401),
@@ -404,6 +422,8 @@ test("a retry after sign-out can reload the saved submission", async () => {
     await review();
     await click("Pay 250¢ and form alliance");
     await click("Retry save");
+    await screen.findByRole("button", { name: "Reload form" });
+    expect(screen.queryByRole("button", { name: "Retry save" })).toBeNull();
     await click("Reload form");
     expect(navigate).toHaveBeenCalledWith(location.pathname + location.search);
     expect(sessionStorage.getItem(props.recoveryKey)).toContain("original-key");

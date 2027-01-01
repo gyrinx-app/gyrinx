@@ -99,7 +99,6 @@ export function Settlement(props: SettlementProps) {
                     cancelUrl={form.frozen ? "" : props.gangHref}
                     cancelLabel="Decide later"
                     workflow={form}
-                    onRecover={form.reloadSession}
                     submitLabel={
                         form.conflicted
                             ? "Review changes"

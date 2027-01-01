@@ -304,7 +304,6 @@ export function Injury(props: InjuryProps) {
                     cancelLabel={correction ? "Cancel correction" : "Back"}
                     onCancel={frozen ? undefined : back}
                     workflow={form}
-                    onRecover={form.reloadSession}
                     submitLabel={
                         form.conflicted
                             ? "Review changes"
