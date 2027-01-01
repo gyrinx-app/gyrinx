@@ -292,10 +292,8 @@ def test_existing_grants_do_not_acquire_paid_benefits(library, source):
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("setup_first", [True, False])
-def test_free_choice_and_setup_cannot_both_claim_a_placeholder(
-    library, owner, setup_first
-):
+@pytest.mark.parametrize("first", ["setup", "selection", "edit"])
+def test_setup_serializes_with_free_selections_and_staff_edits(library, owner, first):
     from concurrent.futures import ThreadPoolExecutor
     from queue import Queue
     from time import monotonic, sleep
@@ -331,14 +329,16 @@ def test_free_choice_and_setup_cannot_both_claim_a_placeholder(
             with connection.cursor() as cursor:
                 cursor.execute("SELECT pg_backend_pid()")
                 worker_pid.put(cursor.fetchone()[0])
-            return select_free() if setup_first else install()
+            return select_free() if first == "setup" else install()
         finally:
             close_old_connections()
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         with transaction.atomic():
-            if setup_first:
+            if first == "setup":
                 assert install().created == [KOIRON.name]
+            elif first == "edit":
+                a.revise(pick, rating_contribution=25)
             else:
                 select_free()
             pending = pool.submit(second)
@@ -354,7 +354,7 @@ def test_free_choice_and_setup_cannot_both_claim_a_placeholder(
                 sleep(0.01)
             else:
                 pytest.fail("The second writer did not wait for the first.")
-        if setup_first:
+        if first == "setup":
             with pytest.raises(Refusal, match="alliance"):
                 pending.result(timeout=10)
             assert not pick.assignments.exists()

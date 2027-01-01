@@ -21,7 +21,6 @@ from n26.library.alliance_catalogue import ALLIES, CORE_POWERS
 from n26.library.alliance_slot import (
     HOUSE,
     house_for_progress,
-    lock_alliance_pick,
     slot_and_house,
 )
 from n26.library.gang_action_content import builder_draft
@@ -65,10 +64,11 @@ class Installation:
     review: dict[str, str] = field(default_factory=dict)
 
 
-def _existing(model, name, **filters):
-    rows = list(
-        model.objects.in_default_pack().filter(name__iexact=name, **filters)[:2]
-    )
+def _existing(model, name, *, for_update=False, **filters):
+    matches = model.objects.in_default_pack().filter(name__iexact=name, **filters)
+    if for_update:
+        matches = matches.select_for_update(of=("self",))
+    rows = list(matches[:2])
     if len(rows) > 1 or (rows and (rows[0].archived or rows[0].staged)):
         raise ValidationError(f"Review the existing {name} in the library.")
     return rows[0] if rows else None
@@ -547,8 +547,11 @@ def _action(offer, pick, key):
 
 def _placeholder_member(offer, pick):
     """Only an unused choice exclusive to this list can take new grants safely."""
-    lock_alliance_pick(pick)
-    members = list(pick.listed_on.filter(archived=False)[:2])
+    members = list(
+        pick.listed_on.select_for_update(of=("self",))
+        .filter(archived=False)
+        .order_by("pk")[:2]
+    )
     if (
         len(members) != 1
         or members[0].picklist_id != offer.slot.picklist_id
@@ -568,7 +571,12 @@ def _placeholder_member(offer, pick):
 
 
 def _stage(offer, ally, catalogue, house):
-    pick = house if ally.name == HOUSE else _existing(Pickable, ally.name, qualifier="")
+    # Read eligibility fields under the same lock used by the free picker.
+    pick = (
+        house
+        if ally.name == HOUSE
+        else _existing(Pickable, ally.name, qualifier="", for_update=True)
+    )
     if pick:
         if (
             pick.slot_type_id != offer.slot.slot_type_id
