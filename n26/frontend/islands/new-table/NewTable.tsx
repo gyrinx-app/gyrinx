@@ -35,9 +35,7 @@ export type NewTableProps = {
     action: string;
     csrfToken: string;
     submitLabel: string;
-    submitVariant: "primary" | "success";
     cancelUrl: string;
-    cancelLabel: string;
     recoveryKey: string;
     breadcrumbs: Crumb[];
     errors: FormErrors;
