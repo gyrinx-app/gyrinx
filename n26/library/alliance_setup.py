@@ -600,14 +600,8 @@ def install(*, allies=ALLIES):
     ContentPack.objects.select_for_update(no_key=True).get(pk=pack.pk)
     if pack.archived:
         raise ValidationError("Choose an available content pack.")
-    for flag in (
-        flags.ALLIANCES,
-        flags.HIRE_POLICIES,
-        flags.FIGHTER_GROUPS,
-        flags.GANG_ACTIONS,
-    ):
-        if not flags.switched_on(flag):
-            raise ValidationError(f"Enable {flag} before preparing alliance content.")
+    if not flags.switched_on(flags.ALLIANCES):
+        raise ValidationError("Enable alliances before preparing alliance content.")
     result = Installation()
     offer = _offer()
     catalogue = _equipment()

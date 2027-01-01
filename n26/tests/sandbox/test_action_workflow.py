@@ -302,9 +302,9 @@ def test_an_interrupted_action_cannot_run_after_a_departure_is_corrected(
     from n26.core.operations import operation
     from n26.core.reconcile import assert_reconciled
     from n26.core.status import Status
-    from n26.flags import DEPARTURES
+    from n26.flags import ALLIANCES
 
-    FeatureFlag.objects.create(slug=DEPARTURES, availability=Availability.EVERYONE)
+    FeatureFlag.objects.create(slug=ALLIANCES, availability=Availability.EVERYONE)
     if step == "start":
         client.force_login(hunt.owner)
         props, body = issued(

@@ -10,7 +10,7 @@ from n26.core.models import PrintConfig
 from n26.core.operations import operation
 from n26.core.reconcile import assert_reconciled
 from n26.core.status import Status
-from n26.flags import DEPARTURES
+from n26.flags import ALLIANCES
 from n26.tests.sandbox.actions import create_weapon, found_gang, give_weapon, hire
 
 pytestmark = pytest.mark.django_db
@@ -18,7 +18,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def watch(default_pack, owner, gang_type, make_profile):
-    FeatureFlag.objects.create(slug=DEPARTURES, availability=Availability.EVERYONE)
+    FeatureFlag.objects.create(slug=ALLIANCES, availability=Availability.EVERYONE)
     gang = found_gang("Harbour watch", gang_type, owner=owner, budget=500)
     guard = make_profile("Guard")
     keeper = hire(gang, guard, "Rook", paid=30)

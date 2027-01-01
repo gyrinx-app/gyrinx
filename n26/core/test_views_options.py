@@ -639,7 +639,7 @@ def test_a_terminal_removed_command_cannot_write_if_delayed_until_after_restore(
     values = submission(client, vex, [option_key(ganger, armament[1])])
     with operation(gang, actor=tester) as op:
         if departed:
-            enable_feature(flags.DEPARTURES)
+            enable_feature(flags.ALLIANCES)
             op.set_status(vex, Status.LEFT)
         else:
             op.remove(vex.membership)
@@ -896,7 +896,7 @@ def test_confirmed_retry_of_a_removed_model_returns_to_the_original_gang(
     endpoint_result(client.post(url, body))
     with operation(gang, actor=tester) as op:
         if departed:
-            enable_feature(flags.DEPARTURES)
+            enable_feature(flags.ALLIANCES)
             op.set_status(vex, Status.LEFT)
         else:
             op.remove(vex.membership)

@@ -19,7 +19,7 @@ from n26.core.operations import operation
 from n26.core.owned import thing_key
 from n26.core.reconcile import assert_reconciled
 from n26.core.status import Status
-from n26.flags import DEPARTURES
+from n26.flags import ALLIANCES
 from n26.library.authoring import (
     create_collection,
     create_counter,
@@ -384,7 +384,7 @@ def test_the_original_request_can_be_checked_after_the_model_leaves(
 def test_earlier_review_of_departed_equipment_gets_a_final_refusal(
     client, fighter, gun, equip
 ):
-    FeatureFlag.objects.create(slug=DEPARTURES, availability=Availability.EVERYONE)
+    FeatureFlag.objects.create(slug=ALLIANCES, availability=Availability.EVERYONE)
     url, command = review(client, fighter, gun, "sell", equip=equip)
     gang = fighter.gang
     with operation(gang, actor=gang.owner) as op:
@@ -404,7 +404,7 @@ def test_earlier_review_of_departed_equipment_gets_a_final_refusal(
 def test_equipment_retries_after_departure_keep_the_original_outcome(
     client, fighter, action, saved
 ):
-    FeatureFlag.objects.create(slug=DEPARTURES, availability=Availability.EVERYONE)
+    FeatureFlag.objects.create(slug=ALLIANCES, availability=Availability.EVERYONE)
     gang = fighter.gang
     gear = create_wargear("Harness", price=10)
     collection = create_collection("Supplies", entries=[gear])

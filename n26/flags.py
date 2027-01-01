@@ -7,12 +7,7 @@ from gyrinx.site.flags import enabled, register_flags, requires_flag, switched_o
 __all__ = [
     "BUILT_IN_PROPAGATION",
     "CYCLE_TRACKING",
-    "HIRE_POLICIES",
-    "FIGHTER_GROUPS",
-    "GROUP_INTAKES",
-    "DEPARTURES",
     "ALLIANCES",
-    "GANG_ACTIONS",
     "GANG_TACTICS_TEXT",
     "TACTICS_NOTES",
     "POST_CYCLE_SEQUENCE",
@@ -34,13 +29,8 @@ STAGED_CONTENT = "staged-content"
 #: Gate campaign scheduling and cycle attribution independently of campaign access.
 CYCLE_TRACKING = "campaign-cycles"
 
-# Enable policy writes only once rollback revisions know the two protected relations.
-HIRE_POLICIES = "hire-policies"
-FIGHTER_GROUPS = "fighter-groups"
-GROUP_INTAKES = "group-intakes"
-DEPARTURES = "model-departures"
+#: Roll out Alliance authoring, recruitment, departures and gang Actions together.
 ALLIANCES = "alliances"
-GANG_ACTIONS = "gang-actions"
 
 POST_CYCLE_SEQUENCE = "post-cycle-sequence"
 
@@ -48,12 +38,7 @@ TACTICS_NOTES = "tactics-notes"
 GANG_TACTICS_TEXT = "gang-tactics-text"
 
 register_flags(
-    GROUP_INTAKES,
-    DEPARTURES,
     ALLIANCES,
-    GANG_ACTIONS,
-    FIGHTER_GROUPS,
-    HIRE_POLICIES,
     BUILT_IN_PROPAGATION,
     STAGED_CONTENT,
     CYCLE_TRACKING,

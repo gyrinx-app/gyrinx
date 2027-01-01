@@ -86,18 +86,6 @@ def pending(gang):
     return _outstanding(gang)[0]
 
 
-def confirms_release(op, fighter):
-    """The owner’s settlement authorises only its recipient in this batch."""
-    return AllianceCommand.objects.filter(
-        gang=op.gang,
-        actor=op.actor,
-        batch=op.batch,
-        payload__intent="settlement",
-        payload__decision="release",
-        agreement__snapshot__awakening__fighter=str(fighter.pk),
-    ).exists()
-
-
 def unpaid_grants(agreements):
     """A clone never inherits the original gang's obligation to pay."""
     grants = {

@@ -38,16 +38,9 @@ def build_alliance(
     group=True,
     strong=True,
 ):
-    for flag in (
-        flags.ALLIANCES,
-        flags.HIRE_POLICIES,
-        flags.FIGHTER_GROUPS,
-        flags.GROUP_INTAKES,
-        flags.DEPARTURES,
-    ):
-        FeatureFlag.objects.get_or_create(
-            slug=flag, defaults={"availability": Availability.EVERYONE}
-        )
+    FeatureFlag.objects.get_or_create(
+        slug=flags.ALLIANCES, defaults={"availability": Availability.EVERYONE}
+    )
     gang = found_gang(f"{prefix} watch", gang_type, owner=owner, budget=budget)
     campaign = found_campaign(
         f"{prefix} campaign", campaign_type, owner=arbitrator or owner

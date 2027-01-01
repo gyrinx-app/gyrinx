@@ -1172,11 +1172,8 @@ class Operation:
             raise Refusal("Correct the original departure to restore this model.")
         if status == Status.LEFT:
             from n26 import flags
-            from n26.core.alliance_settlement import confirms_release
 
-            if not flags.enabled(flags.DEPARTURES, self.actor) and not confirms_release(
-                self, miniature
-            ):
+            if not flags.enabled(flags.ALLIANCES, self.actor):
                 raise Refusal(
                     "Recording a model leaving the gang is not available yet."
                 )
@@ -2628,10 +2625,10 @@ class Operation:
 
     def record_group_intake(self, source, offer, request_key, payload, hires):
         """Retain the actual starting assignments even if their definitions change."""
+        from n26 import flags
         from n26.core.models import GroupIntake, GroupMember
-        from n26.flags import GROUP_INTAKES, switched_on
 
-        if not switched_on(GROUP_INTAKES):
+        if not flags.enabled(flags.ALLIANCES, self.actor):
             raise Refusal("Group recruitment is not available yet.")
         receipt = GroupIntake.objects.create(
             gang=self.gang,

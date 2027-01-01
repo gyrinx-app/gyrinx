@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.urls import reverse
 
 from gyrinx.site.models import Availability, FeatureFlag
-from n26.flags import FIGHTER_GROUPS
+from n26.flags import ALLIANCES
 from n26.library import authoring as a
 from n26.library.models import FighterGroup
 
@@ -15,7 +15,7 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture
 def groups():
     return FeatureFlag.objects.create(
-        slug=FIGHTER_GROUPS, availability=Availability.EVERYONE
+        slug=ALLIANCES, availability=Availability.EVERYONE
     )
 
 

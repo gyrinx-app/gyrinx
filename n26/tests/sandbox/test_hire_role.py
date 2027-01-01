@@ -122,10 +122,10 @@ def test_recruitment_requires_a_live_permanent_role(gang, guard, role, change):
 @pytest.fixture
 def policies(db):
     from gyrinx.site.models import Availability, FeatureFlag
-    from n26.flags import HIRE_POLICIES
+    from n26.flags import ALLIANCES
 
     return FeatureFlag.objects.create(
-        slug=HIRE_POLICIES, availability=Availability.EVERYONE
+        slug=ALLIANCES, availability=Availability.EVERYONE
     )
 
 

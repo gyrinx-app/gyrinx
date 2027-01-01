@@ -628,10 +628,10 @@ def test_repair_preserves_existing_xp_on_a_restricted_hire(
 ):
     from gyrinx.site.models import Availability, FeatureFlag
     from n26.core.operations import HireRole, Refusal
-    from n26.flags import HIRE_POLICIES
+    from n26.flags import ALLIANCES
     from n26.library import authoring as a
 
-    FeatureFlag.objects.create(slug=HIRE_POLICIES, availability=Availability.EVERYONE)
+    FeatureFlag.objects.create(slug=ALLIANCES, availability=Availability.EVERYONE)
     kind = a.create_slot_type("Recruitment role")
     role = a.create_pickable("Visitor", kind)
     menu = a.create_picklist("Roles", kind, members=[role])

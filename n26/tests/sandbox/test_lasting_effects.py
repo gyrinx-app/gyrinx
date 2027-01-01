@@ -375,14 +375,14 @@ class TestADelegationIsHurt:
         from gyrinx.site.models import Availability, FeatureFlag
         from n26.core.operations import Refusal
         from n26.core.status import Status
-        from n26.flags import DEPARTURES
+        from n26.flags import ALLIANCES
 
         table = tables["Delegation Lasting Injury"]["table"]
         result = table.members.get(roll_low__lte=face, roll_high__gte=face).pickable
         if face == 6:
             with pytest.raises(Refusal, match="leaving the gang"):
                 pick(bailiff, "Delegation Lasting Injuries", result)
-        FeatureFlag.objects.create(slug=DEPARTURES, availability=Availability.EVERYONE)
+        FeatureFlag.objects.create(slug=ALLIANCES, availability=Availability.EVERYONE)
         gang.refresh_from_db()
         rating = gang.rating
         pick(bailiff, "Delegation Lasting Injuries", result)

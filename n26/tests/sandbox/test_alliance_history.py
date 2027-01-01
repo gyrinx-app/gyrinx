@@ -7,7 +7,6 @@ from uuid import uuid4
 import pytest
 from django.utils import timezone
 
-from gyrinx.site.models import Availability, FeatureFlag
 from n26.core import alliance_permission, alliances, report_actions
 from n26.core.campaigns import campaign_operation
 from n26.core.operations import Refusal
@@ -17,7 +16,6 @@ from n26.core.post_battle import (
     start_correction,
     start_report,
 )
-from n26.flags import GANG_ACTIONS
 from n26.library import alliance_setup
 from n26.library import authoring as a
 from n26.library.action_builder import create_from_draft
@@ -31,7 +29,6 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def charter(owner, gang_type, person_type, campaign_type):
-    FeatureFlag.objects.create(slug=GANG_ACTIONS, availability=Availability.EVERYONE)
     deal = build_alliance(owner, gang_type, person_type, campaign_type, budget=1500)
     deal.levy = create_from_draft(
         json.dumps(
@@ -352,7 +349,6 @@ def test_a_correction_that_introduces_a_departure_keeps_earlier_attendance(
 def test_a_battle_before_formation_on_the_same_day_earns_no_bounty(
     owner, gang_type, person_type, campaign_type, linked
 ):
-    FeatureFlag.objects.create(slug=GANG_ACTIONS, availability=Availability.EVERYONE)
     deal = build_alliance(owner, gang_type, person_type, campaign_type)
     alliance_setup._action(deal.offer, deal.pick, "bounty")
     agreement = alliances.submit(
@@ -497,11 +493,13 @@ def test_an_open_report_and_credit_only_correction_keep_participation_after_reti
     check(charter.gang, 1045, 0)
 
 
-def test_a_retired_delegate_can_attend_without_gang_actions(charter, owner):
+def test_legacy_attendance_only_report_supports_retired_delegates(charter, owner):
     current = form(charter)
     first = alliances.delegates(current).first()
-    FeatureFlag.objects.filter(slug=GANG_ACTIONS).update(availability=Availability.OFF)
     report = report_for(charter.gang, battle(charter), [first])
+    # Earlier versions could capture attendance without gang Actions.
+    report.gang_action_terms.update(attendanceOnly=True, items=[])
+    report.save(update_fields=["gang_action_terms"])
     report = choose_agreement(report, current)
     assert report.gang_action_terms["attendanceOnly"]
     alliances.submit(charter.gang, owner, **request_for(charter, "break"))
@@ -635,14 +633,10 @@ def _injure(report, fighter, *, band):
     )
 
 
-@pytest.mark.parametrize("actions,band", [(False, "6"), (True, "3-5"), (False, "1-2")])
+@pytest.mark.parametrize("band", ["6", "3-5", "1-2"])
 def test_a_delegate_hired_later_that_day_cannot_be_injured_in_an_earlier_battle(
-    owner, gang_type, person_type, campaign_type, actions, band
+    owner, gang_type, person_type, campaign_type, band
 ):
-    if actions:
-        FeatureFlag.objects.create(
-            slug=GANG_ACTIONS, availability=Availability.EVERYONE
-        )
     deal = build_alliance(owner, gang_type, person_type, campaign_type)
     agreement = alliances.submit(
         deal.gang, owner, **request_for(deal, "form")
@@ -654,7 +648,7 @@ def test_a_delegate_hired_later_that_day_cannot_be_injured_in_an_earlier_battle(
     report = report_for(deal.gang, earlier)
     report = choose_agreement(report, agreement)
     report = _injure(report, member, band=band)
-    assert bool(report.gang_action_terms.get("attendanceOnly")) is not actions
+    assert "attendanceOnly" not in report.gang_action_terms
     plan = preview_report(report, actor=owner)
     assert not plan.valid and "not in the delegation" in " ".join(plan.errors)
     with pytest.raises(Refusal, match="not in the delegation"):

@@ -20,7 +20,7 @@ from n26.core.models.cycle import CycleDecision
 from n26.core.operations import Refusal, operation
 from n26.core.reconcile import assert_reconciled
 from n26.core.status import Status
-from n26.flags import GANG_ACTIONS
+from n26.flags import ALLIANCES
 from n26.library import authoring
 from n26.library.action_builder import create_from_draft
 from n26.library.models import Action, Counter, StatlineType, Subtype
@@ -384,7 +384,7 @@ def test_decisions_precede_fighter_actions(
 
     testers = Group.objects.create(name="Gang actions")
     player.groups.add(testers)
-    FeatureFlag.objects.filter(slug=GANG_ACTIONS).update(
+    FeatureFlag.objects.filter(slug=ALLIANCES).update(
         availability=Availability.ALLOWLIST, group=testers
     )
     gang, fighter, *_ = well
@@ -439,7 +439,7 @@ def well(
 ):
     gang = found_gang("Pool", gang_type, owner=player, budget=500)
     join_campaign(gang, campaign)
-    FeatureFlag.objects.create(slug=GANG_ACTIONS, availability=Availability.EVERYONE)
+    FeatureFlag.objects.create(slug=ALLIANCES, availability=Availability.EVERYONE)
     profile = make_profile("Worker")
     recovering = hire(gang, profile, "Rook")
     later = hire(gang, profile, "Echo")

@@ -6,13 +6,11 @@ from uuid import uuid4
 import pytest
 from django.urls import reverse
 
-from gyrinx.site.models import Availability, FeatureFlag
 from n26.core import alliances, cycles, post_cycle
 from n26.core.models.cycle import CycleDecision
 from n26.core.operations import operation
 from n26.core.reconcile import assert_reconciled
 from n26.core.status import Status
-from n26.flags import GANG_ACTIONS
 from n26.library import authoring
 from n26.library.action_builder import create_from_draft
 from n26.library.gang_action_content import builder_version
@@ -39,7 +37,6 @@ def test_original_recovery_terms_survive_a_library_edit(
     counter_tracking,
     client,
 ):
-    FeatureFlag.objects.create(slug=GANG_ACTIONS, availability=Availability.EVERYONE)
     deal = build_alliance(owner, gang_type, person_type, campaign_type)
     campaign = deal.campaign
     cycles.configure(

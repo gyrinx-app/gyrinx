@@ -1924,9 +1924,9 @@ def create_fighter_group(name, **kwargs):
 
 
 def _require_fighter_groups():
-    from n26.flags import FIGHTER_GROUPS, switched_on
+    from n26.flags import ALLIANCES, switched_on
 
-    if not switched_on(FIGHTER_GROUPS):
+    if not switched_on(ALLIANCES):
         raise ValidationError("Fighter groups are not available yet.")
 
 
@@ -1984,10 +1984,10 @@ def hire_policy(
     **kwargs,
 ):
     """Restrict models that receive this role at recruitment."""
-    from n26.flags import HIRE_POLICIES, switched_on
+    from n26.flags import ALLIANCES, switched_on
     from n26.library.models import HirePolicy
 
-    if not switched_on(HIRE_POLICIES):
+    if not switched_on(ALLIANCES):
         raise ValidationError("Hire policies are not available yet.")
     policy = HirePolicy(
         role=role,

@@ -10,7 +10,7 @@ from django.contrib.auth.models import Group, User
 
 from gyrinx.site.flags import enabled, known_flags
 from gyrinx.site.models import Availability, FeatureFlag
-from n26.flags import BUILT_IN_PROPAGATION, CYCLE_TRACKING, STAGED_CONTENT
+from n26.flags import ALLIANCES, BUILT_IN_PROPAGATION, CYCLE_TRACKING, STAGED_CONTENT
 
 pytestmark = [pytest.mark.django_db, pytest.mark.core]
 
@@ -18,6 +18,19 @@ GROUP_NAME = "N26 Campaigns"
 
 
 class TestWhatThisEditionClaims:
+    def test_alliances_has_one_closed_by_default_rollout(self):
+        assert ALLIANCES in known_flags()
+        assert not enabled(ALLIANCES, User.objects.create_user("alliance-reader"))
+        assert known_flags().isdisjoint(
+            {
+                "hire-policies",
+                "fighter-groups",
+                "group-intakes",
+                "model-departures",
+                "gang-actions",
+            }
+        )
+
     def test_the_cycle_flag_migration_starts_closed_and_preserves_existing_settings(
         self,
     ):

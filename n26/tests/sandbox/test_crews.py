@@ -99,9 +99,9 @@ def select(model, role="starting", card="full", override=False):
 class TestSavedCrews:
     def test_departure_preserves_the_saved_crew_but_disallows_an_override(self, table):
         from gyrinx.site.models import Availability, FeatureFlag
-        from n26.flags import DEPARTURES
+        from n26.flags import ALLIANCES
 
-        FeatureFlag.objects.create(slug=DEPARTURES, availability=Availability.EVERYONE)
+        FeatureFlag.objects.create(slug=ALLIANCES, availability=Availability.EVERYONE)
         model, other = table.models[:2]
         crew = save(table, [select(model, card=table.ranged.pk), select(other)])
         with operation(table.gang, actor=table.owner) as op:

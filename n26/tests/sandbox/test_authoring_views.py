@@ -103,10 +103,9 @@ class TestTheMenuIsBackedBySpecs:
         exercising every registered listing.
         """
         from gyrinx.site.models import Availability, FeatureFlag
-        from n26.flags import ALLIANCES, FIGHTER_GROUPS
+        from n26.flags import ALLIANCES
 
-        for flag in (ALLIANCES, FIGHTER_GROUPS):
-            FeatureFlag.objects.create(slug=flag, availability=Availability.EVERYONE)
+        FeatureFlag.objects.create(slug=ALLIANCES, availability=Availability.EVERYONE)
         for kind in sorted(LEAF_KINDS.keys() - NESTED_KINDS):
             response = client.get(f"/n26/authoring/{kind}/")
             assert response.status_code == 200, kind

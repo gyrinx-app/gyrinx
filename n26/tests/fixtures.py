@@ -418,9 +418,9 @@ def enable_feature(db):
 
 @pytest.fixture
 def gang_actions_enabled(enable_feature):
-    from n26.flags import GANG_ACTIONS
+    from n26.flags import ALLIANCES
 
-    return enable_feature(GANG_ACTIONS)
+    return enable_feature(ALLIANCES)
 
 
 @pytest.fixture
