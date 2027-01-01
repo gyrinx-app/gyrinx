@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { fieldErrors } from "../../http/command";
 import {
     ChoiceVisibilityButton,
+    DividedList,
+    DividedListItem,
     FieldErrorSummary,
     FieldErrors,
     FormSection,
@@ -72,12 +74,9 @@ export function Dismissed({
     return (
         <FormSection boxed title="Dismissed choices">
             {settings.choices.length ? (
-                <ul className="divide-y divide-box-border">
+                <DividedList>
                     {settings.choices.map((choice, index) => (
-                        <li
-                            key={choice.requestKey}
-                            className="py-3 first:pt-0 last:pb-0"
-                        >
+                        <DividedListItem key={choice.requestKey}>
                             <Restore
                                 choice={choice}
                                 settings={settings}
@@ -102,9 +101,9 @@ export function Dismissed({
                                     );
                                 }}
                             />
-                        </li>
+                        </DividedListItem>
                     ))}
-                </ul>
+                </DividedList>
             ) : (
                 <p tabIndex={-1} ref={empty}>
                     <Text as="span" variant="supporting">

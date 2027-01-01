@@ -1,6 +1,8 @@
 import { useRef, useState, type MouseEvent } from "react";
 import {
     ButtonLink,
+    DividedList,
+    DividedListItem,
     FormSection,
     InlineError,
     Link,
@@ -84,15 +86,9 @@ export function CampaignTypes(
             </SplitRow>
             {error && <InlineError>{error}</InlineError>}
             {settings.types.length ? (
-                <ul
-                    className="divide-y divide-box-border"
-                    aria-busy={!!loading}
-                >
+                <DividedList aria-busy={!!loading}>
                     {settings.types.map((item) => (
-                        <li
-                            key={item.href}
-                            className="py-3 first:pt-0 last:pb-0"
-                        >
+                        <DividedListItem key={item.href}>
                             <SplitRow>
                                 <div className="min-w-0 flex-1 wrap-anywhere">
                                     <Text variant="strong">{item.label}</Text>
@@ -111,9 +107,9 @@ export function CampaignTypes(
                                         : "Edit"}
                                 </Link>
                             </SplitRow>
-                        </li>
+                        </DividedListItem>
                     ))}
-                </ul>
+                </DividedList>
             ) : (
                 <Text variant="supporting">
                     This campaign has no asset types of its own yet.
