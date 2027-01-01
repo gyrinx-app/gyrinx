@@ -506,11 +506,14 @@ def summary(actions):
         return []
     rows = []
     if agreement := actions.get("agreement"):
+        name = agreement["name"] or (
+            "No Alliance" if agreement["id"] == "none" else "Not confirmed"
+        )
         rows.append(
             {
                 "id": "agreement",
                 "label": "Alliance at battle",
-                "value": agreement["name"] or "No Alliance",
+                "value": name,
             }
         )
         for member in agreement["members"]:
