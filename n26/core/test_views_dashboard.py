@@ -121,32 +121,6 @@ def test_home_island_carries_the_greeting_and_latest_updates(client, tester):
     assert props["newCampaignHref"] == reverse("n26-create-campaign")
 
 
-def test_home_island_carries_changelog_flairs(client, tester, default_pack):
-    from gyrinx.site.models import ChangelogEntry, ChangelogEntryTag
-
-    tag, _ = ChangelogEntryTag.objects.get_or_create(name="N26")
-    entry = ChangelogEntry.objects.create(
-        date="2026-08-07",
-        title="Trading post",
-        flair_text="New",
-        flair_colour="teal",
-        flair_pulse=True,
-        second_flair_text="Updated",
-        second_flair_colour="violet",
-    )
-    entry.tags.add(tag)
-    client.force_login(tester)
-    props = island_props(client.get(reverse("n26-dashboard")), "dashboard-tabs")
-    (row,) = props["changelog"]["entries"]
-    assert row["flairs"] == [
-        {"text": "New", "colour": "teal", "pulse": True},
-        {"text": "Updated", "colour": "violet", "pulse": False},
-    ]
-    body = client.get(reverse("n26-dashboard")).content.decode()
-    assert "New" in body
-    assert "Updated" in body
-
-
 def test_home_offers_all_three_sections_without_javascript(client, tester):
     client.force_login(tester)
     response = client.get(reverse("n26-dashboard"))

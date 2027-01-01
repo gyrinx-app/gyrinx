@@ -171,6 +171,26 @@ class TestTheChangelogPanel:
         ]
         assert titles.count("Tagged twice over") == 1
 
+    def test_the_home_island_carries_changelog_flairs(
+        self, tester, client, default_pack
+    ):
+        entry = changelog_entry("Trading post", CHANGELOG_TAG)
+        entry.flair_text = "New"
+        entry.flair_colour = "teal"
+        entry.flair_pulse = True
+        entry.second_flair_text = "Updated"
+        entry.second_flair_colour = "violet"
+        entry.save()
+        response = client.get("/n26/")
+        (row,) = island_props(response, "dashboard-tabs")["changelog"]["entries"]
+        assert row["flairs"] == [
+            {"text": "New", "colour": "teal", "pulse": True},
+            {"text": "Updated", "colour": "violet", "pulse": False},
+        ]
+        body = response.content.decode()
+        assert "New" in body
+        assert "Updated" in body
+
     def test_the_home_page_includes_more_than_five_updates_when_they_exist(
         self, tester, client, default_pack
     ):
