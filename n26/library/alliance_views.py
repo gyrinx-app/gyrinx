@@ -15,7 +15,7 @@ from django.utils.text import capfirst
 from n26.flags import ALLIANCES, enabled
 from n26.library import authoring
 from n26.library.forms import generate_form
-from n26.library.models import AllianceOffer, AllianceRule, AllianceTerms
+from n26.library.models import AllianceInput, AllianceOffer, AllianceRule, AllianceTerms
 from n26.library.specs import specs
 
 SECTIONS = {
@@ -32,6 +32,12 @@ def available(request):
     if not hasattr(request, "_alliance_authoring"):
         request._alliance_authoring = enabled(ALLIANCES, request.user)
     return request._alliance_authoring
+
+
+def hidden_models(request):
+    if available(request):
+        return ()
+    return (AllianceOffer, AllianceTerms, AllianceRule, AllianceInput)
 
 
 def _detail(kind, content):

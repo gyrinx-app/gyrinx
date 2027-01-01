@@ -1605,7 +1605,10 @@ def index(request):
     return render(
         request,
         "authoring/index.html",
-        {"families": families, "staged_count": staged_count()},
+        {
+            "families": families,
+            "staged_count": staged_count(exclude=alliance_views.hidden_models(request)),
+        },
     )
 
 
@@ -2857,10 +2860,8 @@ def staged(request):
     """Everything written but not yet put live, kind by kind, and the
     button that releases one row.
 
-    Every kind with a staged row is listed, not only the ones the pages
-    can stage, so nothing held back is ever out of an author's sight. A
-    row is named by its model and id rather than by an authoring page,
-    because not every kind has one and every kind has a table.
+    Show all staged kinds available to this author. Some kinds have no
+    authoring page, so the form identifies each row by model and id.
     """
     from django.apps import apps
 
@@ -2872,7 +2873,9 @@ def staged(request):
             model = apps.get_model("library", request.POST.get("model", ""))
         except LookupError:
             raise Http404("No such kind") from None
-        if not issubclass(model, Content):
+        if not issubclass(model, Content) or model in alliance_views.hidden_models(
+            request
+        ):
             raise Http404("No such kind")
         # Reject live content and malformed identifiers as stale or invalid staged-page links.
         try:
@@ -2897,7 +2900,7 @@ def _staged_page(request, *, errors=(), selected=(), status=200):
     slugs = _kind_slugs()
     groups = []
     total = 0
-    for model, rows in staged_rows():
+    for model, rows in staged_rows(exclude=alliance_views.hidden_models(request)):
         kind = slugs.get(model)
         describe = LEAF_DESCRIBE.get(kind, _describe_row)
         hint = STAGED_LISTING_HINTS.get(kind)
@@ -2965,7 +2968,9 @@ def staged_put_live(request):
     ):
         return _staged_page(request, errors=["Select content to put live."], status=400)
     try:
-        count = authoring.put_selected_live(selection)
+        count = authoring.put_selected_live(
+            selection, exclude=alliance_views.hidden_models(request)
+        )
     except ValidationError as refused:
         return _staged_page(
             request, errors=refused.messages, selected=selection, status=400
@@ -3720,6 +3725,8 @@ def thing_delete(request, kind, pk):
     """
     from n26.library.deletion import plan_deletion
 
+    if kind in ALLIANCE_KINDS and not alliance_views.available(request):
+        raise Http404
     spec = _spec_for(kind)
     model = _model_for(spec)
     thing = get_object_or_404(model, pk=pk)
@@ -3875,7 +3882,8 @@ def staged_delete(request):
     """
     from n26.library.deletion import plan_deletion
 
-    things = [row for _, rows in staged_rows() for row in rows]
+    groups = staged_rows(exclude=alliance_views.hidden_models(request))
+    things = [row for _, rows in groups for row in rows]
     plan = plan_deletion(things)
     label = "everything staged"
 

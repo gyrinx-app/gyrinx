@@ -1,5 +1,7 @@
 """Staff define alliance offers, dependencies and ordered content."""
 
+import json
+
 import pytest
 from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
@@ -73,6 +75,41 @@ def test_alliance_authoring_respects_the_flag_group(author, owner, terms, enable
     group.user_set.add(owner)
     assert path in author.get("/n26/authoring/").content.decode()
     assert author.get(detail(terms)).status_code == 200
+
+
+@pytest.mark.parametrize("availability", [Availability.OFF, Availability.ALLOWLIST])
+def test_hidden_alliances_stay_out_of_shared_authoring_tools(
+    author, terms, enabled, availability
+):
+    enabled.availability = availability
+    enabled.group = Group.objects.create(name="Alliance authors")
+    enabled.save()
+    staged = reverse("authoring-staged")
+    delete = reverse("authoring-thing-delete", args=["alliance-terms", terms.pk])
+    assert author.get(delete).status_code == 404
+    assert author.post(delete).status_code == 404
+    assert str(terms.pk) not in author.get(staged).content.decode()
+    assert author.get(reverse("authoring-index")).context["staged_count"] == 0
+    assert (
+        author.post(
+            staged, {"act": "put_live", "model": "allianceterms", "pk": terms.pk}
+        ).status_code
+        == 404
+    )
+    visible = a.create_gang_type("Docks", staged=True)
+    selection = json.dumps([f"gangtype:{visible.pk}", f"allianceterms:{terms.pk}"])
+    assert (
+        author.post(
+            reverse("authoring-staged-put-live"), {"selection": selection}
+        ).status_code
+        == 400
+    )
+    visible.refresh_from_db()
+    assert visible.staged
+    assert author.post(reverse("authoring-staged-delete")).status_code == 302
+    assert not type(visible).objects.filter(pk=visible.pk).exists()
+    terms.refresh_from_db()
+    assert terms.staged
 
 
 def test_non_staff_cannot_edit_terms(client, owner, terms):

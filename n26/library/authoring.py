@@ -686,7 +686,7 @@ def stage_all(rows):
 
 
 @guarded_write
-def put_selected_live(selection):
+def put_selected_live(selection, *, exclude=()):
     """Release explicit model:ULID selections atomically, excluding campaign packs.
 
     Already-live content is unchanged so repeating a submission is harmless.
@@ -698,7 +698,11 @@ def put_selected_live(selection):
 
     from n26.library.staged import content_kinds
 
-    kinds = {model._meta.model_name: model for model in content_kinds()}
+    kinds = {
+        model._meta.model_name: model
+        for model in content_kinds()
+        if model not in exclude
+    }
     selected = defaultdict(set)
     for value in selection:
         name, _, pk = value.partition(":")
