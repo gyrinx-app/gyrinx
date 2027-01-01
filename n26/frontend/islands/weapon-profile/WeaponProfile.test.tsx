@@ -151,7 +151,16 @@ describe("WeaponProfile", () => {
             "href",
             "http://localhost:3000/n26/authoring/weapon/1/",
         );
-        expect(screen.queryByLabelText("Qualifier")).toBeNull();
+        expect(
+            screen.getByLabelText("Qualifier").closest("[hidden]"),
+        ).toBeTruthy();
+        const form = screen
+            .getByRole("button", { name: "Save changes" })
+            .closest("form")!;
+        expect(form.querySelector('[name="edit-qualifier"]')).toBeTruthy();
+        expect(
+            form.querySelector('[name="edit-library_author_help"]'),
+        ).toBeTruthy();
     });
 
     it("opens qualifier and author help from the existing disclosure label", async () => {

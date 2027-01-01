@@ -79,3 +79,35 @@ class TestWeaponProfileIslandProps:
         profile.refresh_from_db()
         assert (profile.name, profile.price) == ("Warp shell", 12)
         assert WeaponProfile.objects.filter(pk=profile.pk).exists()
+
+    def test_saving_other_fields_keeps_qualifier_and_author_help(
+        self, author, client, default_pack
+    ):
+        """A collapsed extras disclosure must still post the stored optional text."""
+        from n26.library.authoring import revise
+
+        profile = add_weapon_profile(
+            create_weapon("Autogun", price=20), "Warp round", price=10
+        )
+        revise(
+            profile,
+            qualifier="House",
+            library_author_help="Shown on the weapon page.",
+        )
+        props = island_props(
+            client.get(f"/n26/authoring/weapon-profiles/{profile.pk}/")
+        )
+        extras = {field["name"]: field["value"] for field in props["extras"]}
+        response = client.post(
+            f"/n26/authoring/weapon-profiles/{profile.pk}/",
+            {
+                "edit-name": "Warp shell",
+                "edit-price": "12",
+                "edit-qualifier": extras["edit-qualifier"],
+                "edit-library_author_help": extras["edit-library_author_help"],
+            },
+        )
+        assert response.status_code == 302
+        profile.refresh_from_db()
+        assert profile.qualifier == "House"
+        assert profile.library_author_help == "Shown on the weapon page."

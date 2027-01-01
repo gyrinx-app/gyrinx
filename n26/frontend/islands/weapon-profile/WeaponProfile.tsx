@@ -197,7 +197,10 @@ function ExtraFields({
             >
                 {extrasLabel}
             </Button>
-            {open && <FieldStack fields={extras} />}
+            {/* Keep collapsed extras in the form so a save cannot blank stored values. */}
+            <div hidden={!open}>
+                <FieldStack fields={extras} />
+            </div>
         </Stack>
     );
 }
