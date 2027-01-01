@@ -53,6 +53,59 @@ rule:
                               field: name
                               not:
                                 regex: ^(models|constraints|fields|status)$
+        - kind: import_from_statement
+          all:
+            - has:
+                field: module_name
+                regex: ^n26\.core$
+            - has:
+                kind: wildcard_import
+        - kind: import_from_statement
+          all:
+            - has:
+                field: module_name
+                kind: relative_import
+                has:
+                  kind: dotted_name
+                  regex: ^core(\.|$)
+            - not:
+                has:
+                  field: module_name
+                  kind: relative_import
+                  has:
+                    kind: dotted_name
+                    regex: ^core\.(models|constraints|fields|status)(\.|$)
+            - not:
+                all:
+                  - has:
+                      field: module_name
+                      kind: relative_import
+                      has:
+                        kind: dotted_name
+                        regex: ^core$
+                  - not:
+                      has:
+                        field: name
+                        stopBy: end
+                        any:
+                          - kind: dotted_name
+                            not:
+                              regex: ^(models|constraints|fields|status)$
+                          - kind: aliased_import
+                            has:
+                              field: name
+                              not:
+                                regex: ^(models|constraints|fields|status)$
+        - kind: import_from_statement
+          all:
+            - has:
+                field: module_name
+                kind: relative_import
+                has:
+                  kind: dotted_name
+                  regex: ^core$
+            - has:
+                kind: wildcard_import
         - kind: dotted_name
           regex: ^n26\.core(\.|$)
           not:

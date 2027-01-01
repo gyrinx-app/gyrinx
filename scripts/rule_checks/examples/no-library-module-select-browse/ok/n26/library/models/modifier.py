@@ -8,6 +8,8 @@ from n26.core.fields import ULIDField
 from n26.core.models import Base
 from n26.core.status import Status
 
+from ...core.models import Base as relative_base
+
 # from n26.core import select
 NOTE = "from n26.core.browse import browse"
 
@@ -24,6 +26,7 @@ def compile_scope():
         n26.core.select,
         exactly_one_of,
         Base,
+        relative_base,
         Status,
         other_select,
         operation,

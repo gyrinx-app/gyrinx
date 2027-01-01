@@ -4,6 +4,7 @@ import n26.core.browse
 import n26.core.card
 import n26.core.select
 import n26.core.select as selector
+from n26.core import *  # noqa: F403
 from n26.core import browse, operations, select
 from n26.core import browse as browse_mod
 from n26.core import select as sel
@@ -11,6 +12,8 @@ from n26.core.browse import EQUIPMENT_LIST
 from n26.core.operations import operation
 from n26.core.select import Anything
 from n26.core.views.edit import EDITABLE_KINDS
+
+from ...core.operations import relative_operation
 
 USED = (
     browse,
@@ -26,6 +29,7 @@ USED = (
     operations,
     n26.core.card,
     EDITABLE_KINDS,
+    relative_operation,
 )
 
 
