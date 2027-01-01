@@ -55,7 +55,7 @@ function resolve(props: AllianceProps): {
     const match = steps.find((item) => item.step === wanted);
     if (match) return { ally, step: match.step };
 
-    // Older links included delegates with fixed equipment.
+    // A link to a fixed fighter continues at the next choice or review.
     const index = ally.fighters.findIndex(
         (_, i) => wanted === `fighter-${i + 1}`,
     );
