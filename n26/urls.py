@@ -768,6 +768,11 @@ urlpatterns = [
         name="authoring-entry-remove",
     ),
     path(
+        "authoring/fighter-group-lines/<str:pk>/remove/",
+        authoring_views.fighter_group_line_remove,
+        name="authoring-fighter-group-line-remove",
+    ),
+    path(
         "authoring/picklist-members/<str:pk>/remove/",
         authoring_views.picklist_member_remove,
         name="authoring-picklist-member-remove",

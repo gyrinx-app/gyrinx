@@ -563,7 +563,37 @@ def revise(row, **fields):
     their replacement function, such as ``set_traits`` or ``set_usable_by``,
     which defines how omitted members are handled.
     """
-    from n26.library.models import ScenarioEntry, ScenarioTable
+    from n26.library.models import (
+        FighterGroup,
+        FighterGroupLine,
+        ScenarioEntry,
+        ScenarioTable,
+    )
+
+    if isinstance(row, (FighterGroup, FighterGroupLine)):
+        with transaction.atomic():
+            group = _lock_group(
+                row.pk if isinstance(row, FighterGroup) else row.group_id
+            )
+            row.refresh_from_db()
+            if row.archived:
+                raise ValidationError("This fighter has been removed from the group.")
+            if isinstance(row, FighterGroupLine) and fields.keys() - {
+                "quantity",
+                "position",
+            }:
+                raise ValidationError(
+                    "Remove the line and add the new profile instead."
+                )
+            for name, value in fields.items():
+                setattr(row, name, value)
+            row.full_clean()
+            row.save()
+            if isinstance(row, FighterGroup):
+                group = row
+            if not group.staged:
+                group.check_complete()
+            return row
 
     if isinstance(row, (ScenarioTable, ScenarioEntry)):
         with transaction.atomic():
@@ -673,10 +703,12 @@ def put_selected_live(selection):
             )
         locked.append((model, pks))
 
-    from n26.library.models import ScenarioTable
+    from n26.library.models import FighterGroup, ScenarioTable
 
     for model, pks in locked:
-        if model is ScenarioTable:
+        if model is FighterGroup:
+            _require_fighter_groups()
+        if model in (ScenarioTable, FighterGroup):
             for table in model.objects.filter(pk__in=pks):
                 table.check_complete()
 
@@ -1713,6 +1745,71 @@ def remove_picks(slot_type, **kwargs):
     from n26.library.models import RemovePicks
 
     return RemovePicks.objects.create(slot_type=slot_type, **kwargs)
+
+
+@guarded_write
+def create_fighter_group(name, **kwargs):
+    """Recruit several fighters together."""
+    from n26.library.models import FighterGroup
+
+    _require_fighter_groups()
+    if not kwargs.setdefault("staged", True):
+        raise ValidationError("Add fighters before putting this group live.")
+    group = FighterGroup(name=name, **kwargs)
+    group.full_clean()
+    group.save()
+    return group
+
+
+def _require_fighter_groups():
+    from n26.flags import FIGHTER_GROUPS, switched_on
+
+    if not switched_on(FIGHTER_GROUPS):
+        raise ValidationError("Fighter groups are not available yet.")
+
+
+def _lock_group(pk):
+    from n26.library.models import FighterGroup
+
+    _require_fighter_groups()
+    try:
+        return FighterGroup.objects.select_for_update().get(pk=pk, archived=False)
+    except FighterGroup.DoesNotExist:
+        raise ValidationError("This fighter group is no longer available.") from None
+
+
+@guarded_write
+@transaction.atomic
+def add_fighter_group_line(group, profile, quantity=1, position=0, **kwargs):
+    """Add one or more fighters using the same profile."""
+    from n26.library.models import FighterGroupLine
+
+    group = _lock_group(group.pk)
+    kwargs.setdefault("pack", group.pack)
+    line = FighterGroupLine(
+        group=group, profile=profile, quantity=quantity, position=position, **kwargs
+    )
+    line.full_clean()
+    line.save()
+    if not group.staged:
+        group.check_complete()
+    return line
+
+
+@guarded_write
+@transaction.atomic
+def remove_fighter_group_line(line):
+    """Retain the line for earlier recruits."""
+    group = _lock_group(line.group_id)
+    line.refresh_from_db()
+    if (
+        not group.staged
+        and not group.lines.filter(archived=False).exclude(pk=line.pk).exists()
+    ):
+        raise ValidationError("Stage this group before removing its last fighter.")
+    line.archive()
+    if not group.staged:
+        group.check_complete()
 
 
 @guarded_write
