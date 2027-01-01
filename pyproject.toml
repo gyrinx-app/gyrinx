@@ -447,6 +447,7 @@ ignore_imports = [
     "n26.core.test_cycle_drag -> gyrinx.**",
     "n26.core.test_timeline_migration -> gyrinx.**",
     "n26.core.test_views_gang_tactics -> gyrinx.**",
+    "n26.library.test_authoring_removals -> gyrinx.**",
     "n26.library.test_staged -> gyrinx.**",
     "n26.library.test_status_choices -> gyrinx.**",
 ]
