@@ -1,5 +1,5 @@
 {% extends "n26/layouts/base.html" %}
-{% load navigation react static %}
+{% load navigation react %}
 {% comment %}
 Dashboard using the same gang table as the full list. Local filtering narrows loaded
 gangs; submitting search opens the full gangs page.
@@ -17,20 +17,20 @@ gangs; submitting search opens the full gangs page.
     Render the invitation marker from view-provided markup. Its Python-defined classes
     need the explicit @source inline list in n26/designsystem/assets/app.css.
     {% endcomment %}
-    <c-n26.view.dashboard new_gang_href="{% url 'n26-create-gang' %}"
-                          new_campaign_href="{% url 'n26-create-campaign' %}">
-        {% comment %}
-        The platform badge component resolves the account's supporter or staff badge and
-        renders no gap when there is none.
-        {% endcomment %}
-        <c-slot name="username">
-            <c-n26.user-link :user="user" tone="current" underline="none" :wrap="True" />
-        </c-slot>
-        <c-slot name="panels">
-            {% react_host "dashboard-tabs" dashboard_panels %}
-                {% static_fallback %}
+    {% react_host "dashboard-tabs" dashboard %}
+        {% static_fallback %}
+        <c-n26.view.dashboard new_gang_href="{% url 'n26-create-gang' %}"
+                              new_campaign_href="{% url 'n26-create-campaign' %}">
+            {% comment %}
+            The platform badge component resolves the account's supporter or staff badge and
+            renders no gap when there is none.
+            {% endcomment %}
+            <c-slot name="username">
+                <c-n26.user-link :user="user" tone="current" underline="none" :wrap="True" />
+            </c-slot>
+            <c-slot name="panels">
                 <nav aria-label="Home sections" class="flex flex-wrap gap-x-1">
-                    {% for name in dashboard_panels.tabs %}
+                    {% for name in dashboard.tabs %}
                         <a href="?tab={{ name|urlencode }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}"
                            class="border-b-2 px-2 py-1.5 text-sm font-medium focus-ring sm:px-3 {% if name == dashboard_tab %}border-accent text-accent-text{% else %}border-box-border text-muted{% endif %}"
                            {% if name == dashboard_tab %}aria-current="page"{% endif %}>
@@ -102,34 +102,30 @@ gangs; submitting search opens the full gangs page.
                         We're working hard on it.
                     </c-n26.coming-soon>
                 {% endif %}
-                {% endstatic_fallback %}
-            {% endreact_host %}
-        </c-slot>
-        <c-slot name="changelog">
-            <div data-home-changelog
-                 data-home-changelog-preview="{{ changelog_preview }}">
-                <c-n26.changelog href="{% url 'changelog' %}?tag={{ changelog_tag|urlencode }}"
-                                 empty="Nothing new yet."
-                                 :align_rule="True">
-                    {% for entry in changelog %}
-                        <div data-home-changelog-entry
-                             {% if forloop.counter > changelog_preview %}hidden{% endif %}>
-                            <c-n26.changelog.entry title="{{ entry.title }}"
-                                                   date="{{ entry.date|date:'j M' }}"
-                                                   href="{% url 'changelog-entry' entry.pk %}?tag={{ changelog_tag|urlencode }}"
-                                                   :body="entry.body">
-                                <c-slot name="flair">
-                                    {% include "n26/_changelog_flair.html" %}
-                                </c-slot>
-                            </c-n26.changelog.entry>
-                        </div>
-                    {% endfor %}
-                </c-n26.changelog>
-            </div>
-        </c-slot>
-    </c-n26.view.dashboard>
+            </c-slot>
+            <c-slot name="changelog">
+                <div data-home-changelog
+                     data-home-changelog-preview="{{ changelog_preview }}">
+                    <c-n26.changelog href="{% url 'changelog' %}?tag={{ changelog_tag|urlencode }}"
+                                     empty="Nothing new yet."
+                                     :align_rule="True">
+                        {% for entry in changelog %}
+                            <div data-home-changelog-entry
+                                 {% if forloop.counter > changelog_preview %}hidden{% endif %}>
+                                <c-n26.changelog.entry title="{{ entry.title }}"
+                                                       date="{{ entry.date|date:'j M' }}"
+                                                       href="{% url 'changelog-entry' entry.pk %}?tag={{ changelog_tag|urlencode }}"
+                                                       :body="entry.body">
+                                    <c-slot name="flair">
+                                        {% include "n26/_changelog_flair.html" %}
+                                    </c-slot>
+                                </c-n26.changelog.entry>
+                            </div>
+                        {% endfor %}
+                    </c-n26.changelog>
+                </div>
+            </c-slot>
+        </c-n26.view.dashboard>
+    {% endstatic_fallback %}
+{% endreact_host %}
 {% endblock content %}
-{% block extra_script %}
-    {{ block.super }}
-    <script defer src="{% static 'n26/dashboard-changelog.js' %}"></script>
-{% endblock extra_script %}

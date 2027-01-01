@@ -158,8 +158,18 @@ class TestTheChangelogPanel:
     ):
         """Deduplicate join results when both case variants are attached to one entry."""
         changelog_entry("Tagged twice over", CHANGELOG_TAG, CHANGELOG_TAG.lower())
-        body = client.get("/n26/").content.decode()
-        assert body.count("Tagged twice over") == 1
+        response = client.get("/n26/")
+        soup = BeautifulSoup(response.content, "html.parser")
+        for script in soup.find_all("script"):
+            script.decompose()
+        assert soup.get_text().count("Tagged twice over") == 1
+        titles = [
+            entry["title"]
+            for entry in island_props(response, "dashboard-tabs")["changelog"][
+                "entries"
+            ]
+        ]
+        assert titles.count("Tagged twice over") == 1
 
     def test_the_home_page_includes_more_than_five_updates_when_they_exist(
         self, tester, client, default_pack

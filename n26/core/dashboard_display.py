@@ -1,14 +1,18 @@
-"""Home panel data prepared from the dashboard's loaded rows."""
+"""Home page data prepared from the dashboard's loaded rows."""
 
 from django.middleware.csrf import get_token
 from django.urls import reverse
+from django.utils.formats import date_format
 
 from n26.badges import svg_tree
+from n26.core.icons import resolve
 from n26.core.invite_pages import invitation_rows
 from n26.core.people import person_link
 from n26.core.templatetags.artwork import safe_artwork
 from n26.core.templatetags.record_tables import record_table_controls
+from n26.core.templatetags.richtext import rich_text_nodes
 from n26.core.templatetags.theme import css_color
+from n26.core.views.changelog import CHANGELOG_TAG, changelog_href
 
 
 def _gang_row(gang):
@@ -29,6 +33,15 @@ def _gang_row(gang):
         "equipment": gang.stash_rating,
         "wealth": gang.wealth,
     }
+
+
+def _brand_icon(name):
+    """Allowlisted SVG tree for a filled brand mark drawn beside the greeting."""
+    icon = resolve(name)
+    return svg_tree(
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{icon.viewbox}" '
+        f'fill="currentColor">{icon.body}</svg>'
+    )
 
 
 def dashboard_panels(request, table, campaigns, invitations, tabs, selected):
@@ -69,4 +82,38 @@ def dashboard_panels(request, table, campaigns, invitations, tabs, selected):
         "badges": badges,
         "csrfToken": get_token(request) if invitations else "",
         "returnHref": request.get_full_path(),
+    }
+
+
+def dashboard_page(
+    request, table, campaigns, invitations, tabs, selected, changelog, preview
+):
+    """Greeting, actions, panels and Latest updates for the signed-in home island."""
+    panels = dashboard_panels(request, table, campaigns, invitations, tabs, selected)
+    badges = panels["badges"]
+    person = person_link(request.user, badges)
+    return {
+        **panels,
+        "person": person,
+        "patreonHref": "https://www.patreon.com/c/Gyrinx",
+        "discordHref": "https://discord.gg/WnJFKfyEuj",
+        "patreonIcon": _brand_icon("patreon"),
+        "discordIcon": _brand_icon("discord"),
+        "changelog": {
+            "heading": "Latest updates",
+            "href": changelog_href(CHANGELOG_TAG),
+            "empty": "Nothing new yet.",
+            "preview": preview,
+            "entries": [
+                {
+                    "id": str(entry.pk),
+                    "title": entry.title,
+                    "date": date_format(entry.date, "j M"),
+                    "href": changelog_href(CHANGELOG_TAG, entry.pk),
+                    "flairs": entry.flairs,
+                    "body": rich_text_nodes(entry.body),
+                }
+                for entry in changelog
+            ],
+        },
     }
