@@ -90,6 +90,6 @@ def grant(gang, actor, *, request_key, revision, recover=False):
             payload=payload,
         )
 
-    return alliances.decide(
+    return alliances.replay_or_execute_once(
         gang, actor, request_key, payload, write, recover=recover, permission=True
     )

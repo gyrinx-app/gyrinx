@@ -187,4 +187,6 @@ def settle(gang, actor, *, request_key, revision, decision, recover=False):
             )
         return receipt
 
-    return alliances.decide(gang, actor, request_key, payload, write, recover=recover)
+    return alliances.replay_or_execute_once(
+        gang, actor, request_key, payload, write, recover=recover
+    )

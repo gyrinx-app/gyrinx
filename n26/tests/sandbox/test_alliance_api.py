@@ -212,6 +212,27 @@ def test_replaying_a_payment_keeps_an_open_delegation_review_valid(client, watch
     assert_reconciled(gang)
 
 
+def test_a_key_used_for_another_gang_command_cannot_pay_for_an_alliance(client, watch):
+    gang = watch.gang
+    key = uuid4()
+    with operation(gang, actor=gang.owner) as op:
+        op.record_model_choice_receipt(key, {"action": "options"}, {"outcome": "saved"})
+    page = _page(client, watch)
+    inputs = _choices(page, watch.choices, [])
+    payment = {
+        **inputs,
+        "intent": "form",
+        "request_key": str(key),
+        "revision": _preview(client, page, inputs)["formationRevision"],
+    }
+    response = client.post(page["commandHref"] + "?recover=1", payment)
+    assert response.status_code == 422 and "terminal" not in response.json()
+    gang.refresh_from_db()
+    assert gang.credits == page["credits"]
+    assert not AllianceCommand.objects.filter(gang=gang).exists()
+    assert_reconciled(gang)
+
+
 def test_recovered_refusal_stops_a_late_payment_even_if_the_balance_returns(
     client, watch
 ):

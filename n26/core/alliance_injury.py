@@ -436,7 +436,9 @@ def apply(
         command.save(update_fields=["result", "modified"])
         return command
 
-    return alliances.decide(gang, actor, request_key, payload, write, recover=recover)
+    return alliances.replay_or_execute_once(
+        gang, actor, request_key, payload, write, recover=recover
+    )
 
 
 def plan_injuries(report, payload, plan, previous, facts, miniatures):

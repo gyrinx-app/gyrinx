@@ -52,7 +52,6 @@ export function useWorkflowForm<
     commandHref: string;
     retryHref?: string;
     csrfToken: string;
-    /** Recheck the owner and target on reload or before returning a fresh token. */
     refreshSession?: "reload" | (() => Promise<string>);
     recoveryKey: string;
     uncertainNotice?: string;

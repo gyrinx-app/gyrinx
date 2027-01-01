@@ -1,7 +1,6 @@
 """Campaign agreement commands. The paid slot pick is the live source."""
 
 from dataclasses import asdict, dataclass
-from hashlib import sha256
 from json import dumps
 
 from django.core.exceptions import ValidationError
@@ -12,6 +11,7 @@ from django.urls import reverse
 from n26 import flags
 from n26.core import alliance_reports
 from n26.core.card import build_gang_card, build_modifier_index, carriers
+from n26.core.command_refusals import CommandRefusalKey
 from n26.core.effects import compute_gang
 from n26.core.formation_inputs import apply_formation, review_formation
 from n26.core.group_hire import (
@@ -33,7 +33,6 @@ from n26.core.models import (
     GroupIntake,
     LedgerEvent,
     Miniature,
-    ModelChoiceReceipt,
 )
 from n26.core.models.alliance import (
     AllianceAgreement,
@@ -51,8 +50,6 @@ class StaleAlliance(Refusal):
 
 
 class RejectedAlliance(StaleAlliance):
-    """This exact save was refused and cannot arrive again later."""
-
     def __init__(self, key, message):
         self.request_key = key
         super().__init__(message)
@@ -786,13 +783,13 @@ def expire(campaign, actor, *, final_cycle_id=None):
             end(op, agreement, AllianceAgreement.End.EXPIRED)
 
 
-def decide(gang, actor, key, payload, write, *, recover, permission=False):
-    """Check receipts under the gang lock before starting a ledger operation.
+def _canonical_payload(payload):
+    return dumps(payload, sort_keys=True)
 
-    Settling an empty operation changes the gang and stash revisions. A replay
-    must leave other open reviews valid. On recovery, keep a refused key under
-    the same lock so a delayed payment cannot succeed if the balance returns.
-    """
+
+def replay_or_execute_once(
+    gang, actor, key, payload, write, *, recover, permission=False
+):
     from n26.core.alliance_permission import may_grant
 
     with operation(None, actor=actor):
@@ -812,25 +809,19 @@ def decide(gang, actor, key, payload, write, *, recover, permission=False):
         elif gang.archived or not actor.is_authenticated or gang.owner_id != actor.pk:
             raise Refusal("Only the owner can manage this alliance.")
 
-        # Python considers True and 1 equal, but a fighter ordinal must be an integer.
-        encoded = dumps(payload, sort_keys=True)
+        canonical = _canonical_payload(payload)
         receipt = AllianceCommand.objects.filter(gang=gang, request_key=key).first()
         if receipt:
             if (
                 receipt.actor_id != actor.pk
-                or dumps(receipt.payload, sort_keys=True) != encoded
+                or _canonical_payload(receipt.payload) != canonical
             ):
                 raise Refusal("This request was already used for a different decision.")
             return receipt
-        refusal = ModelChoiceReceipt.objects.filter(gang=gang, request_key=key).first()
-        identity = {
-            "action": "alliance",
-            "digest": sha256(encoded.encode()).hexdigest(),
-        }
-        if refusal:
-            if refusal.actor_id != actor.pk or refusal.payload != identity:
-                raise Refusal("This request was already used for a different decision.")
-            raise RejectedAlliance(key, refusal.result["message"])
+        refusal = CommandRefusalKey(gang, actor, key, "alliance", canonical)
+        message = refusal.previous_message()
+        if message is not None:
+            raise RejectedAlliance(key, message)
         if current != membership:
             raise StaleAlliance("This gang’s campaign has changed.")
         try:
@@ -839,15 +830,9 @@ def decide(gang, actor, key, payload, write, *, recover, permission=False):
         except Refusal as exc:
             if not recover:
                 raise
-            # A failed formation has no agreement to attach an AllianceCommand to.
-            refusal = ModelChoiceReceipt.objects.create(
-                gang=gang,
-                request_key=key,
-                actor=actor,
-                payload=identity,
-                result={"outcome": "unavailable", "message": exc.public_message},
-            )
-    raise RejectedAlliance(key, refusal.result["message"])
+            message = exc.public_message
+            refusal.retain(message)
+    raise RejectedAlliance(key, message)
 
 
 def submit(
@@ -906,7 +891,9 @@ def submit(
             batch=op.batch,
         )
 
-    return decide(gang, actor, request_key, payload, write, recover=recover)
+    return replay_or_execute_once(
+        gang, actor, request_key, payload, write, recover=recover
+    )
 
 
 def release_appointment(op, holding):
