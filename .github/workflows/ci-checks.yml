@@ -44,13 +44,27 @@ jobs:
       - name: Check formatter versions
         run: .venv/bin/python scripts/check_formatter_versions.py
 
-      - name: Check N26 React design ratchet
+      - name: Fetch N26 design baseline
         env:
           N26_DESIGN_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           if [ -n "$N26_DESIGN_BASE_SHA" ]; then
             git fetch --no-tags --depth=1 origin "$N26_DESIGN_BASE_SHA"
           fi
+
+      # HEAD is the synthetic merge, so comparing with its base excludes unrelated target changes.
+      - name: Report N26 React design changes
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/report_n26_design.mjs "$BASE_SHA"
+
+      - name: Check N26 React design ratchet
+        env:
+          N26_DESIGN_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          node --test scripts/report_n26_design.test.mjs
           npm run test:n26-design
           npm run lint:n26-design
 
