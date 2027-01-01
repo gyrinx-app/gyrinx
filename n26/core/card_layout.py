@@ -8,6 +8,7 @@ from n26.core import operations
 from n26.core.casualties import (
     before_bottom_pins,
     casualty_group,
+    casualty_settings,
     collect_cards,
     default_group,
     save_returns,
@@ -81,7 +82,7 @@ def current_layout(saved, default, dead):
     collect_cards(
         layout,
         [key for key in arrivals if key in dead],
-        saved.get("empty_casualties", {}),
+        casualty_settings(saved),
     )
     return layout
 
@@ -271,15 +272,9 @@ def save_layout(gang, actor, data):
             if layout["order"]:
                 saved = {} if submitted.get("reset") is True else gang.card_layout
                 save_returns(layout, saved, default, dead)
-                if saved and not casualty_group(layout["groups"]):
-                    if old := casualty_group(previous["groups"]):
-                        layout["empty_casualties"] = {
-                            k: v for k, v in old.items() if k != "ids"
-                        }
-                    elif "empty_casualties" in gang.card_layout:
-                        layout["empty_casualties"] = gang.card_layout[
-                            "empty_casualties"
-                        ]
+                settings = casualty_settings(saved)
+                if settings and not casualty_group(layout["groups"]):
+                    layout["empty_casualties"] = settings
             version = gang.card_layout.get("group_version", 0)
             if group_settings(layout["groups"]) != group_settings(previous["groups"]):
                 version += 1

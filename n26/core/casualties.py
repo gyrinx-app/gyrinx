@@ -5,6 +5,13 @@ def casualty_group(groups):
     return next((group for group in groups if group.get("casualties")), None)
 
 
+def casualty_settings(saved):
+    """Read preferences before filtering out departed cards."""
+    if group := casualty_group(saved.get("groups", [])):
+        return {key: value for key, value in group.items() if key != "ids"}
+    return saved.get("empty_casualties", {})
+
+
 def default_group(ids):
     return {
         "casualties": True,
@@ -37,8 +44,13 @@ def collect_cards(layout, ids, settings):
         group["ids"][offset:offset] = ids
     else:
         group = {**default_group(ids), **settings}
+        if group["pin"] == "top":
+            index = 0
+        elif group["pin"] == "bottom":
+            index = len(order)
+        else:
+            index = before_bottom_pins(order, layout["groups"], layout["pins"])
         layout["groups"].append(group)
-        index = 0 if group["pin"] == "top" else len(order)
     order[index:index] = ids
 
 

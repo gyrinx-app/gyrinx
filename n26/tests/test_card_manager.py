@@ -619,3 +619,37 @@ def test_return_follows_original_group_when_a_peer_moves():
     change_status(layout, "b", False)
     assert crew["ids"] == ["b", "c"]
     assert layout["order"] == list("dabc")
+
+
+def test_deleted_casualty_keeps_group_preferences(client, cards):
+    gang, one, two = cards
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(one, Status.DEAD)
+    layout = read(client, gang)["layout"]
+    memorial = {**layout["groups"][0], "name": "Memorial", "hidden": True, "pin": "top"}
+    data = command(layout, order=[str(one.pk), str(two.pk)], groups=[memorial])
+    assert client.post(layout["href"], data).status_code == 200
+    with operation(gang, actor=gang.owner) as op:
+        op.remove(one.membership)
+    layout = read(client, gang)["layout"]
+    assert not layout["groups"]
+    data = command(layout, order=layout["order"])
+    assert client.post(layout["href"], data).status_code == 200
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(two, Status.DEAD)
+    assert read(client, gang)["layout"]["groups"] == [
+        {**memorial, "ids": [str(two.pk)]}
+    ]
+
+
+def test_recreated_unpinned_casualties_respect_bottom_pins():
+    from n26.core.casualties import change_status
+
+    layout: dict = {"order": ["a", "b"], "pins": {"b": "bottom"}}
+    change_status(layout, "a", True)
+    layout["groups"][0]["pin"] = ""
+    layout["order"] = ["a", "b"]
+    change_status(layout, "a", False)
+    change_status(layout, "a", True)
+    assert layout["order"] == ["a", "b"]
+    assert layout["groups"][0]["pin"] == ""
