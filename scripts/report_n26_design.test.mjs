@@ -81,3 +81,16 @@ test("an app rename preserves its comparison and deletes need no reads", () => {
     assert.match(text, /React · Application/);
     assert.match(text, /attributes: \*\*0/);
 });
+
+test("parse each side of an extension-changing rename with its own grammar", () => {
+    const ts = app.replace(".tsx", ".ts");
+    const read = (_, path) =>
+        path === ts
+            ? "const value = <number>input;"
+            : '<div className="mt-2"/>';
+    assert.match(
+        report([{ oldPath: app, path: ts }], read),
+        /attributes: \*\*0/,
+    );
+    assert.match(report([{ oldPath: ts, path: app }], read), /className L1/);
+});

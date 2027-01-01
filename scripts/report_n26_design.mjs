@@ -62,9 +62,9 @@ function attributes(path, source) {
     return sites;
 }
 
-export function additions(path, before, after) {
+export function additions(path, before, after, oldPath = path) {
     const counts = new Map();
-    for (const { key } of attributes(path, before))
+    for (const { key } of attributes(oldPath, before))
         counts.set(key, (counts.get(key) ?? 0) + 1);
     return attributes(path, after).filter(({ key }) => {
         const remaining = counts.get(key);
@@ -92,6 +92,7 @@ export function report(changes, read) {
                 path,
                 before,
                 read("head", path),
+                oldPath ?? path,
             )) {
                 if (name === "spread") spreads++;
                 else styling++;
