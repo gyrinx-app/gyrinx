@@ -1,5 +1,5 @@
 {% extends "authoring/base.html" %}
-{% load authoring_nav %}
+{% load authoring_nav react %}
 {% block head_title %}
     {{ label }}
 {% endblock head_title %}
@@ -55,35 +55,7 @@
                     <p>{{ thing.library_author_help }}</p>
                 </c-n26.prose>
             {% endif %}
-            <c-n26.form-section title="This {{ verbose_name }}" :boxed="True" class="mt-8">
-                {# Limit ordinary fields without constraining the wider characteristic editor. #}
-                <form method="post"
-                      {% if edit_form.is_multipart %}enctype="multipart/form-data"{% endif %}
-                      class="space-y-5">
-                    {% csrf_token %}
-                    <div class="max-w-xl space-y-5">{% include "authoring/_form.html" with form=edit_form %}</div>
-                    {% if statline_cells %}
-                        <c-n26.form-section title="{{ thing.statline_type }}"
-                                            description="An empty box is a characteristic this {{ verbose_name }} does not have; a card prints it as a dash."
-                                            class="rounded-box border border-box-border p-4">
-                            <c-n26.statline.edit :cells="statline_cells" />
-                        </c-n26.form-section>
-                    {% else %}
-                        <c-ui.description>
-                            {{ weapon }} has no statline shape set, so its {{ verbose_name_plural }} carry no stats.
-                        </c-ui.description>
-                    {% endif %}
-                    <div class="max-w-xl">
-                        <c-n26.form-actions submit_label="Save changes" />
-                    </div>
-                </form>
-                <div class="mt-4">
-                    <c-n26.link href="{% url 'authoring-detail' 'weapon' weapon.pk %}"
-                                class="text-sm">
-                        Back to {{ weapon }}
-                    </c-n26.link>
-                </div>
-            </c-n26.form-section>
+            <div class="mt-8">{% react_island "weapon-profile" weapon_profile_form %}</div>
         </div>
         <c-n26.about :prose="prose" class="xl:sticky xl:top-24" />
     </div>
