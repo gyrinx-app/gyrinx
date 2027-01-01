@@ -256,6 +256,41 @@ def test_existing_choices_in_use_or_with_effects_stay_untouched(library, owner):
     assert_reconciled(gang)
 
 
+@pytest.mark.parametrize("source", ["modifier", "default"])
+def test_existing_grants_do_not_acquire_paid_benefits(library, source):
+    seed_core_campaign(apps)
+    asset_actions.create()
+    equip(KOIRON)
+    slot = Slot.objects.get(name=asset_actions.ALLIANCE)
+    pick = a.create_pickable(KOIRON.name, slot.slot_type)
+    member = a.add_picklist_member(slot.picklist, pick)
+    gang_type = GangType.objects.get(name=KOIRON.strong_with)
+    hidden = a.create_slot(
+        "Granted alliance",
+        slot.slot_type,
+        slot.picklist,
+        assigned_to="gang",
+        hidden=True,
+        allow_dismissal=False,
+    )
+    if source == "modifier":
+        a.modifier(
+            "Grant ally",
+            a.targets_gang_alone(),
+            a.ef_adds(hidden, with_pick=pick),
+            attach_to=gang_type,
+        )
+    else:
+        a.add_built_in(gang_type, hidden, default_pickable=pick)
+    assert not pick.assignments.exists()
+    result = alliance_setup.install(allies=(KOIRON,))
+    assert KOIRON.name in result.review
+    member.refresh_from_db()
+    assert not member.staged
+    assert not pick.modifiers.exists()
+    assert not AllianceTerms.objects.exists()
+
+
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("setup_first", [True, False])
 def test_free_choice_and_setup_cannot_both_claim_a_placeholder(

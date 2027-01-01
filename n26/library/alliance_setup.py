@@ -27,10 +27,12 @@ from n26.library.alliance_slot import (
 from n26.library.gang_action_content import builder_draft
 from n26.library.models import (
     Action,
+    AddsAssignable,
     AllianceOffer,
     AllianceTerms,
     Category,
     Collection,
+    DefaultAssignment,
     GangType,
     Pickable,
     Picklist,
@@ -556,6 +558,8 @@ def _placeholder_member(offer, pick):
         or pick.rating_contribution
         or pick.modifiers.exists()
         or pick.assignments.exists()
+        or AddsAssignable.objects.filter(with_pick=pick).exists()
+        or DefaultAssignment.objects.filter(default_pickable=pick).exists()
     ):
         raise ValidationError(
             f"Add terms to the existing {pick.name} pick in the editor."
