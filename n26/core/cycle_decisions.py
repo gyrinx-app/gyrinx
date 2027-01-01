@@ -40,22 +40,26 @@ class Opportunity:
 def capture(campaign, ended_at):
     """Pin available checks before Finish removes the agreements that granted them."""
     from n26.core.alliance_cycle import accepted_grants
+    from n26.core.models import Gang
 
     if not flags.switched_on(flags.GANG_ACTIONS):
         return {}
+    # Expiry and phase payments can touch other gangs in this transaction.
+    # Take their locks in transfer order before narrowing to Recovery.
+    participants = campaign.memberships.filter(left=None, gang__archived=False)
+    list(
+        Gang.objects.filter(pk__in=participants.values("gang_id"))
+        .order_by("pk")
+        .select_for_update()
+        .values_list("pk", flat=True)
+    )
     recovering = Miniature.objects.filter(
         status=Status.RECOVERY, membership__archived=False
     ).values("membership__gang_id")
     members = (
-        campaign.memberships.filter(
-            left=None,
-            created__lte=ended_at,
-            gang__archived=False,
-            gang_id__in=recovering,
-        )
+        participants.filter(created__lte=ended_at, gang_id__in=recovering)
         .select_related("gang__owner")
         .order_by("gang_id")
-        .select_for_update(of=("gang",))
     )
     checks = {}
     for member in members:
@@ -184,8 +188,18 @@ def action_hold(fighter, cycle):
         if not end:
             return ""
         cycle = ended_cycle(end)
-    if enabled and (
-        deferred_actions.pending(gang, cycle) or next(opportunities(gang, cycle), None)
+    # If the sequence is paused for both people who can resolve a check,
+    # leave ordinary actions available. Keep the earned check for reopening.
+    if (
+        enabled
+        and (
+            deferred_actions.pending(gang, cycle)
+            or next(opportunities(gang, cycle), None)
+        )
+        and (
+            flags.post_cycle_enabled(gang.owner)
+            or flags.post_cycle_enabled(cycle.campaign.owner)
+        )
     ):
         return "Finish the gang’s checks before taking post-cycle actions."
     if fighter.status in {Status.RECOVERY, Status.DEAD} and (

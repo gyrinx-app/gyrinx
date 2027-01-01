@@ -478,6 +478,45 @@ def _end_cycle(campaign, owner):
     return post_cycle.ended_cycle(post_cycle.endings(campaign).get())
 
 
+@pytest.mark.django_db(transaction=True)
+def test_closing_checks_lock_phase_payees_together_with_recovering_gangs(
+    well, campaign, player, owner, gang_type, make_profile
+):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from django.db import connections, transaction
+    from django.utils import timezone
+
+    from n26.core.models import Gang
+
+    first, recovering, _, _, _ = well
+    second = found_gang("Later", gang_type, owner=owner, budget=500)
+    join_campaign(second, campaign)
+    other = found_gang("Outside", gang_type, owner=owner, budget=500)
+    with operation(first, actor=player) as op:
+        op.set_status(recovering, Status.ACTIVE)
+    fighter = hire(second, make_profile("Guard"), "River")
+    with operation(second, actor=owner) as op:
+        op.set_status(fighter, Status.RECOVERY)
+
+    def available_for_transfer():
+        try:
+            with transaction.atomic():
+                return set(
+                    Gang.objects.filter(pk__in=[first.pk, second.pk, other.pk])
+                    .select_for_update(skip_locked=True)
+                    .values_list("pk", flat=True)
+                )
+        finally:
+            connections.close_all()
+
+    # A two-gang payment must not be able to take the first gang while
+    # closure holds the second and still needs the first for phase credits.
+    with transaction.atomic(), ThreadPoolExecutor(max_workers=1) as pool:
+        cycle_decisions.capture(campaign, timezone.now())
+        assert pool.submit(available_for_transfer).result(timeout=10) == {other.pk}
+
+
 def test_later_injuries_cannot_reopen_an_ended_cycle(well, owner, player, campaign):
     gang, recovering, later, _, _ = well
     cycle = _end_cycle(campaign, owner)
@@ -518,6 +557,61 @@ def test_old_sources_cannot_introduce_new_checks_after_the_cycle(
     checks = cycle_decisions.opportunities(gang, cycle)
     assert [item.grant.source_id for item in checks] == expected
     assert_reconciled(gang)
+
+
+@pytest.mark.parametrize("disabled", ["sequence", "tracking", "neither_allowed"])
+def test_pending_checks_cannot_block_a_gang_with_no_access_to_the_sequence(
+    well,
+    campaign,
+    owner,
+    player,
+    counter_tracking,
+    post_cycle_flag,
+    opened,
+    client,
+    disabled,
+):
+    gang, _, fighter, _, _ = well
+    action = authoring.create_action(
+        "Practise",
+        "post_cycle",
+        outcomes=[authoring.create_outcome("Practised", authoring.record_action())],
+    )
+    assign(action, miniature=fighter)
+    cycle = _end_cycle(campaign, owner)
+    assert list(cycle_decisions.opportunities(gang, cycle))
+    flag = opened if disabled == "tracking" else post_cycle_flag
+    flag.availability = (
+        Availability.ALLOWLIST if disabled == "neither_allowed" else Availability.OFF
+    )
+    flag.save()
+    url = reverse("n26-post-cycle", args=[campaign.pk, gang.pk, cycle.pk])
+    for actor in (player, owner):
+        client.force_login(actor)
+        assert client.get(url).status_code == 404
+    with operation(gang, actor=player) as op:
+        assert op.start_action(fighter, action, uuid4()).action == action
+    assert_reconciled(gang)
+
+
+def test_a_check_that_only_the_arbitrator_can_resolve_still_precedes_actions(
+    well, campaign, owner, player, post_cycle_flag, client
+):
+    from django.contrib.auth.models import Group
+
+    gang, _, fighter, _, _ = well
+    cycle = _end_cycle(campaign, owner)
+    arbitrators = Group.objects.create(name="Arbitrators")
+    owner.groups.add(arbitrators)
+    post_cycle_flag.group = arbitrators
+    post_cycle_flag.availability = Availability.ALLOWLIST
+    post_cycle_flag.save()
+    url = reverse("n26-post-cycle", args=[campaign.pk, gang.pk, cycle.pk])
+    client.force_login(player)
+    assert client.get(url).status_code == 404
+    client.force_login(owner)
+    assert client.get(url).status_code == 200
+    assert cycle_decisions.action_hold(fighter, None)
 
 
 @pytest.mark.parametrize("resume", [False, True])

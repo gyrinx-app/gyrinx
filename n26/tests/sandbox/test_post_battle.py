@@ -497,6 +497,49 @@ class TestCorrections:
         assert model.status == Status.LEFT and gang.rating == 0
         assert_reconciled(gang)
 
+    def test_correcting_a_departure_cannot_revive_an_expired_temporary_hire(
+        self, owner, content, gang, enable_feature
+    ):
+        from n26.flags import DEPARTURES
+        from n26.library.authoring import create_rule
+
+        enable_feature(DEPARTURES)
+        exile = create_pickable(
+            "Banished",
+            content["kind"],
+            effects=[(targets_model(), op_sets_status(Status.LEFT))],
+        )
+        add_picklist_member(content["table"], exile)
+        with operation(gang, actor=owner) as op:
+            source = op.assign(create_rule("Temporary escort"), gang=gang)
+            model = op.hire(content["profile"], "Visitor", caused_by=source)
+        report = start_report(
+            gang, actor=owner, request_key=uuid4(), reference="Last watch"
+        )
+        injury = effect_for(report, owner, exile)
+        report = save(report, owner, payload_for(model, effects=[injury]))
+        apply(report, owner)
+        with operation(gang, actor=owner) as op:
+            op.remove(source)
+        correction = start_correction(report, actor=owner)
+        correction = save(correction, owner, payload_for(model))
+        plan = preview_report(correction, actor=owner)
+        assert not plan.valid and any(
+            "temporary hire" in error for error in plan.errors
+        )
+        with pytest.raises(Refusal, match="temporary hire"):
+            apply_report(
+                correction,
+                actor=owner,
+                generation=correction.generation,
+                revision=correction.draft_revision,
+                submission_key=uuid4(),
+                review=plan.review,
+            )
+        model.refresh_from_db()
+        assert model.status == Status.LEFT
+        assert_reconciled(gang)
+
     def test_departure_preserves_gear_and_can_be_corrected(
         self, report, owner, model, content, gang
     ):

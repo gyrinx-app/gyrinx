@@ -1423,6 +1423,17 @@ def preview_report(report, *, actor, payload=None):
                 model_errors.append(
                     "Correct the departure result before changing this model’s earlier injuries."
                 )
+            elif (
+                miniature.status == Status.LEFT
+                and miniature.membership.caused_by_id not in delegate_sources
+                and miniature.membership.caused_by is not None
+                and miniature.membership.caused_by.archived
+            ):
+                # A delegation loss has its own reversal that also restores
+                # the agreement. An ordinary injury cannot restore a hire.
+                model_errors.append(
+                    "This temporary hire has ended. Keep the recorded departure."
+                )
             else:
                 # Restore the status before the earliest removed result.
                 # A deferred follow-up starts in its condition's status;
