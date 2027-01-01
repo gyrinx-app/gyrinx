@@ -22,7 +22,7 @@ from n26.core.post_battle import (
 )
 from n26.core.reconcile import assert_reconciled
 from n26.core.status import Status
-from n26.flags import GANG_ACTIONS
+from n26.flags import ALLIANCES
 from n26.library import authoring as a
 from n26.library.action_builder import create_from_draft
 from n26.tests.fixtures import library_setup
@@ -41,7 +41,7 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture
 def enabled():
     return FeatureFlag.objects.create(
-        slug=GANG_ACTIONS, availability=Availability.EVERYONE
+        slug=ALLIANCES, availability=Availability.EVERYONE
     )
 
 
@@ -163,7 +163,7 @@ def test_legacy_report_stays_unchanged_after_rollout(gang, enabled):
     enabled.delete()
     report = start(gang)
     assert report.gang_action_terms is None
-    FeatureFlag.objects.create(slug=GANG_ACTIONS, availability=Availability.EVERYONE)
+    FeatureFlag.objects.create(slug=ALLIANCES, availability=Availability.EVERYONE)
     revision = apply(save(report, fields={"result": "won"}))
     assert revision.receipt["credits_total"] == 8
     assert "gang_actions" not in revision.receipt

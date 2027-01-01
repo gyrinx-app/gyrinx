@@ -11,8 +11,8 @@ from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
-from n26 import flags
 from n26.core.status import Status
+from n26.library import alliance_views
 from n26.library.action_builder import (
     create_from_draft,
     fighter_detail_counters,
@@ -340,7 +340,7 @@ def _outcome_detail(row):
 
 @staff_member_required
 def gang_action_editor(request, editing=None):
-    if not flags.switched_on(flags.GANG_ACTIONS):
+    if not alliance_views.available(request):
         raise Http404
     from n26.library.gang_action_content import (
         GANG_DICE,
@@ -484,7 +484,7 @@ def new_action(request):
         request,
         "authoring/action_builder.html",
         {
-            "gang_actions_enabled": flags.switched_on(flags.GANG_ACTIONS),
+            "gang_actions_enabled": alliance_views.available(request),
             "kind": "action",
             "error": error,
             "builder": {

@@ -18,7 +18,7 @@ from n26.core.operations import Refusal, operation
 from n26.core.post_battle import preview_report, start_correction
 from n26.core.reconcile import assert_reconciled
 from n26.core.status import Status
-from n26.flags import GANG_ACTIONS
+from n26.flags import ALLIANCES
 from n26.library import alliance_setup
 from n26.library import authoring as a
 from n26.library.models import Slot
@@ -46,7 +46,6 @@ def offer(
     post_cycle_flag,
     client,
 ):
-    FeatureFlag.objects.create(slug=GANG_ACTIONS, availability=Availability.EVERYONE)
     deal = build_alliance(
         owner,
         gang_type,
@@ -152,7 +151,7 @@ def test_an_arbitrator_can_resolve_service_for_a_gang_in_the_rollout(offer, clie
 
     group = Group.objects.create(name="Gang actions")
     offer.gang.owner.groups.add(group)
-    FeatureFlag.objects.filter(slug=GANG_ACTIONS).update(
+    FeatureFlag.objects.filter(slug=ALLIANCES).update(
         group=group, availability=Availability.ALLOWLIST
     )
     result(offer)

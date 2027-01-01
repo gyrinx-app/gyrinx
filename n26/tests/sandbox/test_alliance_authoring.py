@@ -11,7 +11,7 @@ from django.urls import reverse
 
 from gyrinx.site.models import Availability, FeatureFlag
 from n26.core.formation_inputs import FighterTargets, HoldingTargets
-from n26.flags import ALLIANCES, HIRE_POLICIES
+from n26.flags import ALLIANCES
 from n26.library import authoring as a
 from n26.library.models import AllianceOffer, AllianceTerms
 from n26.tests.fixtures import library_setup
@@ -52,7 +52,7 @@ def detail(terms):
 
 def test_alliance_authoring_is_gated(author, ally):
     index = author.get("/n26/authoring/").content.decode()
-    for kind in ("alliance-offer", "alliance-terms"):
+    for kind in ("alliance-offer", "alliance-terms", "hire-policy", "fighter-group"):
         assert f"/n26/authoring/{kind}/" not in index
         assert author.get(f"/n26/authoring/{kind}/").status_code == 404
         assert author.get(f"/n26/authoring/{kind}/new/").status_code == 404
@@ -65,6 +65,10 @@ def test_alliance_authoring_respects_the_flag_group(author, owner, terms, enable
     enabled.availability = Availability.ALLOWLIST
     enabled.group = group
     enabled.save()
+    builder = "/n26/authoring/action/new/?subject=gang"
+    assert author.get("/n26/authoring/action/new/").status_code == 200
+    assert author.get(builder).status_code == 404
+    assert author.post(builder, {}).status_code == 404
     path = "/n26/authoring/alliance-terms/"
     assert path not in author.get("/n26/authoring/").content.decode()
     assert author.get(path).status_code == 404
@@ -73,6 +77,7 @@ def test_alliance_authoring_respects_the_flag_group(author, owner, terms, enable
     terms.refresh_from_db()
     assert terms.staged
     group.user_set.add(owner)
+    assert author.get(builder).status_code == 200
     assert path in author.get("/n26/authoring/").content.decode()
     assert author.get(detail(terms)).status_code == 200
 
@@ -118,9 +123,6 @@ def test_hidden_alliances_stay_out_of_shared_authoring_tools(
 def test_deleting_staged_content_preserves_the_hidden_alliances_dependencies(
     author, enabled, ally, make_profile
 ):
-    from n26.flags import FIGHTER_GROUPS
-
-    FeatureFlag.objects.create(slug=FIGHTER_GROUPS, availability=Availability.EVERYONE)
     escort = a.create_fighter_group("River escort")
     guard = make_profile("Guard", price=70)
     line = a.add_fighter_group_line(escort, guard)
@@ -139,7 +141,7 @@ def test_deleting_staged_content_preserves_the_hidden_alliances_dependencies(
     )
     offer = a.create_alliance_offer(slot, role_slot, role)
     a.stage(guard)
-    other = a.create_fighter_group("Unrelated escort")
+    other = a.create_gang_type("Unrelated house", staged=True)
     enabled.availability = Availability.OFF
     enabled.save()
     path = reverse("authoring-staged-delete")
@@ -234,7 +236,6 @@ def test_staff_can_replace_unavailable_strong_matches_on_live_terms(author, term
 
 
 def test_staff_release_offer_after_terms_and_hire_policy(author, terms):
-    FeatureFlag.objects.create(slug=HIRE_POLICIES, availability=Availability.EVERYONE)
     kind = terms.pick.slot_type
     listed = a.create_picklist("Available allies", kind, members=[terms.pick])
     slot = a.create_slot(

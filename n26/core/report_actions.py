@@ -24,10 +24,9 @@ from n26.library.models import Action, GangActionOptions
 
 def capture(gang, *, actor, battle, date):
     # The first editor may be the arbitrator. Rollout follows the gang.
-    enabled = flags.enabled(flags.GANG_ACTIONS, gang.owner)
-    if not enabled and not flags.enabled(flags.ALLIANCES, gang.owner):
+    if not flags.enabled(flags.ALLIANCES, gang.owner):
         return None
-    grants = gang_actions.grants(gang) if enabled else ()
+    grants = gang_actions.grants(gang)
     items = [
         {"id": str(uuid4()), **asdict(grant)}
         for timing in (Action.Timing.REWARDS, Action.Timing.WRAP_UP)
@@ -43,11 +42,7 @@ def capture(gang, *, actor, battle, date):
     from n26.core import alliance_reports
 
     terms = {"items": items, "roles": dict(roles)}
-    if not enabled:
-        terms["attendanceOnly"] = True
     alliance_reports.bind(gang, terms, battle=battle)
-    if not enabled and not terms.get("history"):
-        return None
     return terms
 
 

@@ -1504,28 +1504,10 @@ LEAF_LISTING_HINTS = {
 }
 
 
-def _fighter_groups_available(request):
-    from n26.flags import FIGHTER_GROUPS, enabled
-
-    if not hasattr(request, "_fighter_group_authoring"):
-        request._fighter_group_authoring = enabled(FIGHTER_GROUPS, request.user)
-    return request._fighter_group_authoring
-
-
 def hidden_kinds(request):
-    hidden = set() if alliance_views.available(request) else ALLIANCE_KINDS.copy()
-    if not _fighter_groups_available(request):
-        hidden.add("fighter-group")
-    return hidden
-
-
-def _hidden_models(request):
-    from n26.library.models import FighterGroup, FighterGroupLine
-
-    hidden = alliance_views.hidden_models(request)
-    if not _fighter_groups_available(request):
-        hidden += (FighterGroup, FighterGroupLine)
-    return hidden
+    if alliance_views.available(request):
+        return set()
+    return ALLIANCE_KINDS | {"fighter-group", "hire-policy"}
 
 
 def _spec_for(kind, *, request=None):
@@ -1597,14 +1579,11 @@ def _listed_beneath(kind, model):
 def index(request):
     """The menu, grouped by family — the plumbing, the model's own
     qualities, the kit, the gang-scale picks."""
-    from n26.flags import HIRE_POLICIES, switched_on
 
     grouped = {family: [] for family in Family}
     hidden = hidden_kinds(request)
     for kind, verb_name in LEAF_KINDS.items():
         if kind in hidden:
-            continue
-        if kind == "hire-policy" and not switched_on(HIRE_POLICIES):
             continue
         if kind in RETIRED_KINDS or kind in NESTED_KINDS:
             continue
@@ -1632,7 +1611,7 @@ def index(request):
         "authoring/index.html",
         {
             "families": families,
-            "staged_count": staged_count(exclude=_hidden_models(request)),
+            "staged_count": staged_count(exclude=alliance_views.hidden_models(request)),
         },
     )
 
@@ -1761,12 +1740,6 @@ def _recipe_page(source):
     return md.renderer.render(tokens, md.options, {}), contents
 
 
-def _gang_actions_enabled():
-    from n26.flags import GANG_ACTIONS, switched_on
-
-    return switched_on(GANG_ACTIONS)
-
-
 @staff_member_required
 def leaf(request, kind):
     """List one content kind with links to its creation and detail pages."""
@@ -1777,7 +1750,10 @@ def leaf(request, kind):
     describe = LEAF_DESCRIBE.get(kind, _describe_row)
 
     rows = []
-    for row in _rows(model, kind):
+    listing = _rows(model, kind)
+    if kind == "action" and not alliance_views.available(request):
+        listing = listing.exclude(subject=model.Subject.GANG)
+    for row in listing:
         naming, notes = _naming(row), describe(row)
         rows.append(
             {
@@ -1820,7 +1796,8 @@ def leaf(request, kind):
             # Offer bulk selection only for kinds that can accept a modifier.
             "bulk_attach": bulk_attach,
             "retired": kind in RETIRED_KINDS,
-            "gang_actions_enabled": kind == "action" and _gang_actions_enabled(),
+            "gang_actions_enabled": kind == "action"
+            and alliance_views.available(request),
             "authoring_list": {
                 "rows": [{**row, "pk": str(row["pk"])} for row in rows],
                 "pluralLabel": model._meta.verbose_name_plural,
@@ -1981,11 +1958,6 @@ def _selected(rows, pks):
 @staff_member_required
 def create(request, kind):
     """The form that makes one more of a leaf kind, on its own page."""
-    if kind == "hire-policy":
-        from n26.flags import HIRE_POLICIES, switched_on
-
-        if not switched_on(HIRE_POLICIES):
-            raise Http404
     if kind == "scenario-table":
         from n26.library.scenario_views import new_table
 
@@ -2364,6 +2336,8 @@ def detail(request, kind, pk):
     model = _model_for(spec)
     thing = get_object_or_404(model, pk=pk)
     gang_action = kind == "action" and thing.subject == thing.Subject.GANG
+    if gang_action and not alliance_views.available(request):
+        raise Http404
     sections = _part_sections(kind, gang_action=gang_action)
     with_modifiers = _carries_modifiers(kind)
 
@@ -2382,8 +2356,6 @@ def detail(request, kind, pk):
         from n26.library.action_builder_views import gang_action_editor
 
         return gang_action_editor(request, editing=thing)
-    if gang_action and not _gang_actions_enabled():
-        raise Http404
 
     improvements = None
     if (
@@ -2884,7 +2856,9 @@ def staged(request):
             model = apps.get_model("library", request.POST.get("model", ""))
         except LookupError:
             raise Http404("No such kind") from None
-        if not issubclass(model, Content) or model in _hidden_models(request):
+        if not issubclass(model, Content) or model in alliance_views.hidden_models(
+            request
+        ):
             raise Http404("No such kind")
         # Reject live content and malformed identifiers as stale or invalid staged-page links.
         try:
@@ -2909,7 +2883,7 @@ def _staged_page(request, *, errors=(), selected=(), status=200):
     slugs = _kind_slugs()
     groups = []
     total = 0
-    for model, rows in staged_rows(exclude=_hidden_models(request)):
+    for model, rows in staged_rows(exclude=alliance_views.hidden_models(request)):
         kind = slugs.get(model)
         describe = LEAF_DESCRIBE.get(kind, _describe_row)
         hint = STAGED_LISTING_HINTS.get(kind)
@@ -2977,7 +2951,9 @@ def staged_put_live(request):
     ):
         return _staged_page(request, errors=["Select content to put live."], status=400)
     try:
-        count = authoring.put_selected_live(selection, exclude=_hidden_models(request))
+        count = authoring.put_selected_live(
+            selection, exclude=alliance_views.hidden_models(request)
+        )
     except ValidationError as refused:
         return _staged_page(
             request, errors=refused.messages, selected=selection, status=400
@@ -3880,7 +3856,7 @@ def _staged_deletion_targets(request):
     """Leave the drafts used by content this author cannot manage in place."""
     from n26.library.models import AllianceTerms, FighterGroupLine, PicklistMember
 
-    hidden = _hidden_models(request)
+    hidden = alliance_views.hidden_models(request)
     groups = dict(staged_rows(exclude=hidden))
     protected = set()
     sources = [model.objects.all() for model in hidden]
@@ -4973,7 +4949,7 @@ def fighter_group_line_remove(request, pk):
     from n26.library import authoring
     from n26.library.models import FighterGroupLine
 
-    if not _fighter_groups_available(request):
+    if not alliance_views.available(request):
         raise Http404
     line = get_object_or_404(
         FighterGroupLine.objects.select_related("group", "profile"),

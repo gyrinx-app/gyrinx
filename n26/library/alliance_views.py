@@ -15,7 +15,15 @@ from django.utils.text import capfirst
 from n26.flags import ALLIANCES, enabled
 from n26.library import authoring
 from n26.library.forms import generate_form
-from n26.library.models import AllianceInput, AllianceOffer, AllianceRule, AllianceTerms
+from n26.library.models import (
+    AllianceInput,
+    AllianceOffer,
+    AllianceRule,
+    AllianceTerms,
+    FighterGroup,
+    FighterGroupLine,
+    HirePolicy,
+)
 from n26.library.specs import specs
 
 SECTIONS = {
@@ -37,7 +45,15 @@ def available(request):
 def hidden_models(request):
     if available(request):
         return ()
-    return (AllianceOffer, AllianceTerms, AllianceRule, AllianceInput)
+    return (
+        AllianceOffer,
+        AllianceTerms,
+        AllianceRule,
+        AllianceInput,
+        FighterGroup,
+        FighterGroupLine,
+        HirePolicy,
+    )
 
 
 def _detail(kind, content):

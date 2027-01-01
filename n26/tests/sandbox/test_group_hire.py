@@ -175,10 +175,9 @@ def escort(gang, guard, role, weapons):
 
     from gyrinx.site.models import Availability, FeatureFlag
     from n26.core.group_hire import GroupOffer, review_group
-    from n26.flags import FIGHTER_GROUPS, GROUP_INTAKES
+    from n26.flags import ALLIANCES
 
-    for flag in (FIGHTER_GROUPS, GROUP_INTAKES):
-        FeatureFlag.objects.create(slug=flag, availability=Availability.EVERYONE)
+    FeatureFlag.objects.create(slug=ALLIANCES, availability=Availability.EVERYONE)
     group = a.create_fighter_group("Watch")
     line = a.add_fighter_group_line(group, guard, quantity=2)
     a.put_live(group)
@@ -357,10 +356,8 @@ def test_failed_payment_leaves_no_group_or_receipt(gang, escort):
 
 @pytest.mark.parametrize("change", ["contents", "withdraw_role", "default", "policy"])
 def test_a_review_cannot_silently_issue_different_kit(gang, escort, weapons, change):
-    from gyrinx.site.models import Availability, FeatureFlag
     from n26.core.group_hire import review_group
     from n26.core.operations import Refusal
-    from n26.flags import HIRE_POLICIES
 
     rifle, pistol = weapons
     if change == "contents":
@@ -368,9 +365,6 @@ def test_a_review_cannot_silently_issue_different_kit(gang, escort, weapons, cha
     elif change == "withdraw_role":
         a.stage(escort.offer.role.pick)
     elif change == "policy":
-        FeatureFlag.objects.create(
-            slug=HIRE_POLICIES, availability=Availability.EVERYONE
-        )
         a.hire_policy(escort.offer.role.pick, prevent_equipment_changes=True)
     else:
         a.revise(pistol.default_set, price=0)
@@ -565,9 +559,9 @@ def test_intake_gate_rolls_back_members_and_kit(gang, escort):
     from gyrinx.site.models import FeatureFlag
     from n26.core.models import GroupIntake
     from n26.core.operations import Refusal
-    from n26.flags import GROUP_INTAKES
+    from n26.flags import ALLIANCES
 
-    FeatureFlag.objects.filter(slug=GROUP_INTAKES).delete()
+    FeatureFlag.objects.filter(slug=ALLIANCES).delete()
     with pytest.raises(Refusal, match="not available"):
         recruit(gang, escort)
     assert not GroupIntake.objects.filter(gang=gang).exists()

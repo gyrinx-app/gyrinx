@@ -437,10 +437,10 @@ class TestCorrections:
         from n26.core.card import build_card, build_modifier_index, carriers
         from n26.core.effects import compute
         from n26.core.render import slot_key
-        from n26.flags import DEPARTURES
+        from n26.flags import ALLIANCES
         from n26.tests.fixtures import island_props
 
-        FeatureFlag.objects.create(slug=DEPARTURES, availability=Availability.EVERYONE)
+        FeatureFlag.objects.create(slug=ALLIANCES, availability=Availability.EVERYONE)
         exile = create_pickable("Claimed by Sanguis", content["kind"])
         modifier(
             "Left with kit",
@@ -473,9 +473,9 @@ class TestCorrections:
         self, report, owner, model, content, gang
     ):
         from gyrinx.site.models import Availability, FeatureFlag
-        from n26.flags import DEPARTURES
+        from n26.flags import ALLIANCES
 
-        FeatureFlag.objects.create(slug=DEPARTURES, availability=Availability.EVERYONE)
+        FeatureFlag.objects.create(slug=ALLIANCES, availability=Availability.EVERYONE)
         exile = create_pickable("Claimed by Sanguis", content["kind"])
         modifier(
             "Left with kit",
@@ -500,10 +500,10 @@ class TestCorrections:
     def test_correcting_a_departure_cannot_revive_an_expired_temporary_hire(
         self, owner, content, gang, enable_feature
     ):
-        from n26.flags import DEPARTURES
+        from n26.flags import ALLIANCES
         from n26.library.authoring import create_rule
 
-        enable_feature(DEPARTURES)
+        enable_feature(ALLIANCES)
         exile = create_pickable(
             "Banished",
             content["kind"],
@@ -544,9 +544,9 @@ class TestCorrections:
         self, report, owner, model, content, gang
     ):
         from gyrinx.site.models import Availability, FeatureFlag
-        from n26.flags import DEPARTURES
+        from n26.flags import ALLIANCES
 
-        FeatureFlag.objects.create(slug=DEPARTURES, availability=Availability.EVERYONE)
+        FeatureFlag.objects.create(slug=ALLIANCES, availability=Availability.EVERYONE)
         exile = create_pickable("Claimed by Sanguis", content["kind"])
         modifier(
             "Leaves with kit",

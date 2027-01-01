@@ -50,15 +50,7 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture
 @library_setup
 def library(default_pack):
-    for flag in (
-        flags.ALLIANCES,
-        flags.FIGHTER_GROUPS,
-        flags.HIRE_POLICIES,
-        flags.GANG_ACTIONS,
-        flags.GROUP_INTAKES,
-        flags.DEPARTURES,
-    ):
-        FeatureFlag.objects.create(slug=flag, availability=Availability.EVERYONE)
+    FeatureFlag.objects.create(slug=flags.ALLIANCES, availability=Availability.EVERYONE)
     standard_content._create_model_characteristics()
     standard_content._create_subtypes()
     standard_content._create_skills()

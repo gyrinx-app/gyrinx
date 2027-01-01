@@ -42,7 +42,7 @@ def capture(campaign, ended_at):
     from n26.core.alliance_cycle import accepted_grants
     from n26.core.models import Gang
 
-    if not flags.switched_on(flags.GANG_ACTIONS):
+    if not flags.switched_on(flags.ALLIANCES):
         return {}
     # Expiry and phase payments can touch other gangs in this transaction.
     # Take their locks in transfer order before narrowing to Recovery.
@@ -64,7 +64,7 @@ def capture(campaign, ended_at):
     checks = {}
     for member in members:
         gang = member.gang
-        if not flags.enabled(flags.GANG_ACTIONS, gang.owner):
+        if not flags.enabled(flags.ALLIANCES, gang.owner):
             continue
         live = gang_actions.grants(gang, Action.Timing.BEFORE_POST_CYCLE_ACTIONS)
         grants = accepted_grants(gang, campaign, live)
@@ -147,7 +147,7 @@ def sequence(gang, cycle, actor, card):
     rows = list(
         CycleDecision.objects.filter(gang=gang, cycle=cycle).order_by("created", "pk")
     )
-    enabled = flags.enabled(flags.GANG_ACTIONS, gang.owner)
+    enabled = flags.enabled(flags.ALLIANCES, gang.owner)
     pending, done = deferred_actions.sequence(
         gang, cycle, card, enabled=enabled, actor=actor
     )
@@ -173,7 +173,7 @@ def action_hold(fighter, cycle):
     from n26.core.post_cycle import ended_cycle, endings
 
     gang = fighter.gang
-    enabled = flags.enabled(flags.GANG_ACTIONS, gang.owner)
+    enabled = flags.enabled(flags.ALLIANCES, gang.owner)
     if cycle is None:
         # A standalone action has no pinned cycle. Check the latest ending
         # that belongs to this membership, including drafts begun before it.
@@ -270,7 +270,7 @@ def decide(op, cycle, *, key, revision, mode, faces, target=""):
         ):
             raise Refusal("That request was already used for a different decision.")
         return previous
-    if not flags.enabled(flags.GANG_ACTIONS, op.gang.owner):
+    if not flags.enabled(flags.ALLIANCES, op.gang.owner):
         raise Refusal("Gang actions are unavailable.")
     item = next(
         (row for row in opportunities(op.gang, cycle) if row.revision == revision), None

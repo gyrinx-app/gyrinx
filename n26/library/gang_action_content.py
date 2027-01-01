@@ -109,9 +109,9 @@ def saved_roles(action):
 
 def compile_action(draft, *, name, choice, integer, editing=None, version=None):
     """Build the same Outcome and RollResult records used by fighter actions."""
-    from n26.flags import GANG_ACTIONS, switched_on
+    from n26.flags import ALLIANCES, switched_on
 
-    if not switched_on(GANG_ACTIONS):
+    if not switched_on(ALLIANCES):
         raise ValidationError("Gang actions are not available yet.")
     fields = {
         "subject",
