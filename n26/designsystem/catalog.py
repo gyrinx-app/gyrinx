@@ -1856,7 +1856,8 @@ def _by_slug() -> dict[str, Component]:
                 react_alternatives=("PageFrame",),
                 react_note=(
                     "PageHeader draws the heading, including the mark after the title. "
-                    "PageFrame supplies that header as part of a full React page."
+                    'PageFrame includes the header and page content. Set layout="edit" '
+                    "for a single column of settings or related actions."
                 ),
                 summary=(
                     "A page title, with optional breadcrumb, lead text and controls."

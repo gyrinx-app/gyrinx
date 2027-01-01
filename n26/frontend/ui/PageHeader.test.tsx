@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { ColorSwatch, WorkflowPage } from "./index";
+import { ColorSwatch, PageFrame, WorkflowPage } from "./index";
 import { PageHeader } from "./PageHeader";
 
 it("draws the mark after the title, inside the heading", () => {
@@ -72,3 +72,22 @@ it("lets a workflow page draw the mark after the title", () => {
     expect(heading.textContent).toBe("Print\u2060MK");
     expect(heading.closest("form")?.getAttribute("mark")).toBeNull();
 });
+
+it.each([
+    [{}, "flex flex-col gap-6"],
+    [{ layout: "edit" as const }, "max-w-3xl space-y-6"],
+    [{ className: "" }, ""],
+])(
+    "keeps the page header and content in one frame for %o",
+    (props, classes) => {
+        const { container } = render(
+            <PageFrame {...props} title="Edit gang" breadcrumb={null}>
+                <section>General</section>
+            </PageFrame>,
+        );
+        const frame = container.firstElementChild;
+        expect(frame?.className).toBe(classes);
+        expect(screen.getByText("General").parentElement).toBe(frame);
+        expect(frame?.querySelector("h1")).toBeTruthy();
+    },
+);
