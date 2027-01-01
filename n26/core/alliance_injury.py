@@ -9,6 +9,7 @@ from n26 import flags
 from n26.core import alliances
 from n26.core.card import build_card, build_modifier_index
 from n26.core.effects import compute
+from n26.core.group_hire import group_option_prefetch
 from n26.core.models import Campaign, GroupMember, LedgerEvent, Miniature
 from n26.core.models.alliance import (
     AllianceAgreement,
@@ -56,6 +57,9 @@ def _replace(op, agreement, fighter):
             intake__source=agreement.source, membership=fighter.membership
         )
         .select_related("membership__profile")
+        .prefetch_related(
+            group_option_prefetch(shown=False, path="membership__profile__options")
+        )
         .first()
     )
     if not original:
@@ -70,7 +74,7 @@ def _replace(op, agreement, fighter):
     role = HireRole(agreement.offer.role_slot, agreement.offer.delegate_role)
     selected = [by_id[row["id"]] for row in kit["sets"]]
     try:
-        agreement.offer.check_complete()
+        agreement.offer.check_role()
         role.resolve(op.actor)
         profile.resolve_selection(selected)
     except ValueError, ValidationError:

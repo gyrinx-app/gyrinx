@@ -396,7 +396,7 @@ export function ReportActions({
                     htmlFor="action-enemy"
                 >
                     <NativeSelect {...field(form, "enemy")} controlSize="lg">
-                        <option value="">Choose an answer</option>
+                        <option value="">Select an option</option>
                         <option value="yes">Yes</option>
                         <option value="no">No</option>
                         <option value="unknown">Unknown</option>
@@ -421,7 +421,9 @@ export function ReportActions({
                     ))}
                 </Stack>
             )}
-            <OtherResult form={form} actions={actions} />
+            {!actions.attendanceOnly && (
+                <OtherResult form={form} actions={actions} />
+            )}
         </Stack>
     );
 }

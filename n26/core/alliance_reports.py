@@ -166,7 +166,8 @@ def bind(gang, terms, *, battle):
                 in (Action.Timing.WRAP_UP, Action.Timing.REWARDS)
             ]
         )
-        other.extend(rows)
+        if not terms.get("attendanceOnly"):
+            other.extend(rows)
         history.append(
             {
                 "id": str(agreement.pk),
@@ -204,8 +205,7 @@ def _candidate(start, end, day, instant):
     return True
 
 
-def _battle_time(report):
-    """A linked record bounds the latest possible play time on that day."""
+def _battle_day_and_recorded_cutoff(report):
     day = str(report.battle.date if report.battle_id else report.date)
     recorded = _moment(report.battle.created if report.battle_id else None)
     return day, recorded if recorded[:10] == day else ""
@@ -228,7 +228,7 @@ def validate_results(report, plan, miniatures, facts):
     }
     if not changed:
         return
-    day, instant = _battle_time(report)
+    day, instant = _battle_day_and_recorded_cutoff(report)
     members = {
         str(key): fighter for key, fighter in miniatures.items() if str(key) in changed
     }
@@ -292,6 +292,10 @@ def former_members(report, current_ids, payload, submitted, previous, errors):
     return historical
 
 
+def _archived_at_dissolution(left, end):
+    return bool(end) and left >= end
+
+
 def _battle_members(source, current, day, instant):
     # Open drafts retain the battle-day roster. Recheck a departure when a
     # fighter has left since the draft or a recorded loss may have been undone.
@@ -304,9 +308,7 @@ def _battle_members(source, current, day, instant):
             continue
         recorded = member["left"]
         left = departed.get(key, "" if (key, recorded) in corrected else recorded)
-        # Dissolution archives the agreement first, then the remaining roster.
-        # Only an earlier departure can rule a member out of this agreement.
-        if source["until"] and left >= source["until"]:
+        if _archived_at_dissolution(left, source["until"]):
             left = ""
         if _candidate(member["joined"], left, day, instant):
             yield member
@@ -318,7 +320,24 @@ def select(report, plan, fields, payload):
     history = terms.get("history")
     if not history:
         return {}, {}, terms["roles"], set(), set()
-    day, recorded = _battle_time(report)
+    day, recorded = _battle_day_and_recorded_cutoff(report)
+
+    # A linked battle can move beyond the day the draft captured an open
+    # agreement. Keep its frozen terms but respect a subsequent dissolution.
+    if day > _moment(report.created)[:10]:
+        open_ids = [row["id"] for row in history if not row["until"]]
+        ended = {
+            str(key): _moment(end)
+            for key, end in AllianceAgreement.objects.filter(
+                pk__in=open_ids,
+                source__gang=report.gang,
+                source__archived_at__isnull=False,
+            ).values_list("pk", "source__archived_at")
+        }
+        history = [
+            {**row, "until": ended[row["id"]]} if row["id"] in ended else row
+            for row in history
+        ]
 
     def in_battle_window(when):
         return when[:10] == day and (not recorded or when <= recorded)

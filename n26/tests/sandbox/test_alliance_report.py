@@ -44,7 +44,11 @@ def injury_report(deal, *, both=False):
     report = start_report(deal.gang, actor=deal.gang.owner, request_key=uuid4())
     plan = preview_report(report, actor=deal.gang.owner)
     models = {model.id: model for model in plan.models}
-    payload = {"participation_confirmed": True, "models": []}
+    payload = {
+        "participation_confirmed": True,
+        "models": [],
+        "gang_actions": {"agreement": str(deal.agreement.pk)},
+    }
     for i, fighter in enumerate(deal.delegates):
         model = models[str(fighter.pk)]
         assert len(model.effect_slots) == 1
@@ -197,13 +201,60 @@ def test_replacement_requires_the_original_role_slot(deal, owner):
     check(deal.gang, 250, 250)
 
 
-def test_replacement_refuses_withdrawn_equipment(deal, owner):
+@pytest.mark.parametrize("report", [False, True])
+def test_replacement_checks_only_the_original_ally(deal, owner, report):
+    from django.core.exceptions import ValidationError
+
+    from n26.core import alliance_injury
+    from n26.library import authoring as a
+
+    other = a.create_pickable("Neighbouring guild", deal.pick.slot_type)
+    a.add_picklist_member(deal.slot.picklist, other)
+    group = a.create_fighter_group("Neighbouring escort")
+    a.add_fighter_group_line(group, deal.profile, quantity=1)
+    a.put_live(group)
+    a.put_live(a.create_alliance_terms(other, 100, group=group))
+    a.stage(group)
+    with pytest.raises(ValidationError):
+        deal.offer.check_complete()
+
+    fighter = deal.delegates[0]
+    if report:
+        apply(decide(injury_report(deal), fighter, "accept"))
+    else:
+        quote = alliance_injury.preview(deal.gang, owner, fighter.pk)
+        alliance_injury.apply(
+            deal.gang,
+            owner,
+            fighter.pk,
+            revision=quote["revision"],
+            request_key=uuid4(),
+            face=6,
+            decision="accept",
+        )
+    assert deal.agreement.injuries.get().successor is not None
+    check(deal.gang, 250, 250)
+
+
+@pytest.mark.parametrize(
+    "withdrawal", ["deleted", "staged", "archived", "group-staged", "group-archived"]
+)
+def test_replacement_refuses_withdrawn_equipment(deal, owner, withdrawal):
     from n26.core.alliance_injury import apply as record
     from n26.core.alliance_injury import preview
+    from n26.library import authoring as a
 
     fighter = deal.delegates[0]
     quote = preview(deal.gang, owner, fighter.pk)
-    deal.profile.options.all().delete()
+    if withdrawal == "deleted":
+        deal.profile.options.all().delete()
+    elif withdrawal.startswith("group-"):
+        group = a.create_option_group(deal.profile, "Starting weapon")
+        for option in deal.weapons:
+            a.revise(option, group=group)
+        a.revise(group, **{withdrawal.removeprefix("group-"): True})
+    else:
+        a.revise(deal.weapons[0], **{withdrawal: True})
     with pytest.raises(Refusal, match="equipment"):
         record(
             deal.gang,
@@ -266,6 +317,8 @@ def test_replacement_is_an_explicit_choice_in_the_report_and_on_the_receipt(
         "command_key": str(uuid4()),
         "intent": "check",
         "participation_confirmed": "on",
+        "action_field": ["agreement"],
+        "action-agreement": str(deal.agreement.pk),
         "delegation-first": str(first.pk),
         "delegation-decision": decision,
         "model_id": [str(first.pk), str(second.pk)],
@@ -401,6 +454,7 @@ def test_credit_correction_keeps_the_successor_but_later_participation_blocks_er
         payload={
             "participation_confirmed": True,
             "models": [{"id": str(loss.successor_id), "participated": True}],
+            "gang_actions": {"agreement": str(deal.agreement.pk)},
         },
     )
     apply(later)

@@ -546,6 +546,35 @@ class TestReportActions:
         assert escort.status == guard.status == Status.ACTIVE
         assert_balance(gang, 508)
 
+    def test_turning_a_failed_roll_into_a_success_cannot_restore_a_dead_fighter(
+        self, owner, escort, gang
+    ):
+        grant(
+            gang,
+            name="Penance",
+            dice="d6",
+            minimum=4,
+            condition="lost",
+            timing="wrap_up",
+            change="recovery",
+            target="participant",
+            amount=0,
+        )
+        report = start(gang, escort)
+        key = report.gang_action_terms["items"][0]["id"]
+        fields = answers(report, "lost", "2") | {f"{key}-target": str(escort.pk)}
+        apply(save(report, fields=fields))
+        with operation(gang, actor=owner) as op:
+            op.set_status(escort, Status.DEAD, note="A later battle")
+        correction = start_correction(report, actor=owner)
+        assert preview_report(correction, actor=owner).valid
+        corrected = save(correction, fields=fields | {f"{key}-1": "6"})
+        plan = preview_report(corrected, actor=owner)
+        assert not plan.valid and any(
+            "status has changed" in message for message in plan.errors
+        )
+        assert_balance(gang, 508)
+
     def test_later_status_change_cannot_be_reversed_by_a_correction(
         self, owner, escort, gang
     ):
