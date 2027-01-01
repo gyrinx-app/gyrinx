@@ -223,7 +223,6 @@ function ActiveRow({ line }: { line: ActiveLine }) {
 function ActiveBattles(props: ActiveProps) {
     return (
         <PageFrame
-            className="flex w-full flex-col gap-6"
             title={props.title}
             lead={props.lead}
             breadcrumb={<Trail items={props.breadcrumbs} />}
