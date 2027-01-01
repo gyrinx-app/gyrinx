@@ -5,6 +5,14 @@ import json
 from django.urls import reverse
 
 from n26.core import operations
+from n26.core.casualties import (
+    before_bottom_pins,
+    casualty_group,
+    casualty_settings,
+    collect_cards,
+    default_group,
+    save_returns,
+)
 from n26.core.gang_sheet_changes import (
     Replayed,
     Review,
@@ -37,14 +45,19 @@ def card_roots(owners, dead):
 
 def revision(gang, roots, dead):
     return review_signature(
-        gang, "cards", gang.card_layout.get("key"), sorted(roots.items()), sorted(dead)
+        gang,
+        "cards",
+        gang.card_layout.get("key"),
+        gang.card_layout.get("group_version"),
+        sorted(roots.items()),
+        sorted(dead),
     )
 
 
 PANELS = ["stash", "actions", "campaign"]
 
 
-def current_layout(saved, default):
+def current_layout(saved, default, dead):
     """Retire missing IDs and keep arrivals ahead of the bottom pins."""
     available = set(default)
     order = [key for key in saved.get("order", []) if key in available]
@@ -55,20 +68,23 @@ def current_layout(saved, default):
         if ids:
             groups.append({**group, "ids": ids})
     pins = {key: pin for key, pin in saved.get("pins", {}).items() if key in existing}
-    bottom = {key for key, pin in pins.items() if pin == "bottom"}
-    for group in groups:
-        bottom.difference_update(group["ids"])
-        if group["pin"] == "bottom":
-            bottom.update(group["ids"])
-    index = next((i for i, key in enumerate(order) if key in bottom), len(order))
-    order[index:index] = [key for key in default if key not in existing]
-    return {
+    index = before_bottom_pins(order, groups, pins)
+    arrivals = [key for key in default if key not in existing]
+    order[index:index] = [key for key in arrivals if key not in dead]
+    layout = {
         "order": order,
         "groups": groups,
         "pins": pins,
         "hidden": [key for key in saved.get("hidden", []) if key in existing],
         "panels": saved.get("panels", PANELS),
     }
+
+    collect_cards(
+        layout,
+        [key for key in arrivals if key in dead],
+        casualty_settings(saved),
+    )
+    return layout
 
 
 def group_settings(groups):
@@ -85,23 +101,20 @@ def arrange_sheet(gang, sheet, yours):
         {card.id: card.owned_by_id for card in [*sheet.models, *sheet.dead]}, dead
     )
     default = [key for key, root in roots.items() if key == root]
-    layout = current_layout(gang.card_layout, default)
+    layout = current_layout(gang.card_layout, default, dead)
     masked = set(layout["hidden"])
     for group in layout["groups"]:
         if group["hidden"]:
             masked.update(group["ids"])
-    grouped = {key for group in layout["groups"] for key in group["ids"]}
-    # Only trailing, ungrouped casualties belong under the default divider.
-    dead_start = ""
-    for key in reversed(layout["order"]):
-        if key in masked:
-            continue
-        if key not in dead or key in grouped:
-            break
-        dead_start = key
+    group = casualty_group(layout["groups"])
+    visible = [key for key in group["ids"] if key not in masked] if group else []
     return {
         **layout,
-        "deadStart": dead_start,
+        "deadStart": visible[0] if visible else "",
+        "deadLabel": group["name"] if group else "",
+        "defaultGroups": [default_group([card.id for card in sheet.dead])]
+        if dead
+        else [],
         "groupVersion": gang.card_layout.get("group_version", 0),
         "href": reverse("n26-arrange-cards", args=[gang.pk]) if yours else "",
         "revision": revision(gang, roots, dead) if yours else "",
@@ -123,7 +136,7 @@ def ordered_cards(sheet, layout):
     )
 
 
-def checked_layout(data, roots):
+def checked_layout(data, roots, dead):
     from n26.core.colours import GANG_COLOURS
 
     order = data.get("order") if isinstance(data, dict) else None
@@ -157,10 +170,12 @@ def checked_layout(data, roots):
     if not isinstance(groups, list):
         raise Refusal("Check your card groups.")
     available = set(order)
+    seen_casualties = False
     for group in groups:
         if (
             not isinstance(group, dict)
-            or set(group) != {"ids", "name", "colour", "outline", "hidden", "pin"}
+            or set(group) - {"casualties"}
+            != {"ids", "name", "colour", "outline", "hidden", "pin"}
             or not isinstance(group["name"], str)
             or not 1 <= len(group["name"].strip()) <= 60
             or group["colour"] not in ("", *GANG_COLOURS)
@@ -172,6 +187,14 @@ def checked_layout(data, roots):
         ):
             raise Refusal("Check the group name, colour and selected models.")
         ids = group["ids"]
+        if "casualties" in group:
+            if (
+                seen_casualties
+                or group["casualties"] is not True
+                or not set(ids) <= dead
+            ):
+                raise Refusal("Only dead or destroyed models can join this group.")
+            seen_casualties = True
         start = order.index(ids[0])
         if order[start : start + len(ids)] != ids:
             raise Refusal("Keep cards in each group together.")
@@ -233,7 +256,8 @@ def save_layout(gang, actor, data):
                     "The roster has changed. Reload it before arranging cards."
                 )
             try:
-                layout = checked_layout(json.loads(raw), roots)
+                submitted = json.loads(raw)
+                layout = checked_layout(submitted, roots, dead)
             except ValueError, RecursionError:
                 raise Refusal("Choose a valid card order.") from None
             if choices:
@@ -243,9 +267,14 @@ def save_layout(gang, actor, data):
                 )
             # Compare only surviving cards so an unrelated save after a
             # departure does not reset a reader's choice to hide groups.
-            previous = current_layout(
-                gang.card_layout, list(dict.fromkeys(roots.values()))
-            )
+            default = list(dict.fromkeys(roots.values()))
+            previous = current_layout(gang.card_layout, default, dead)
+            if layout["order"]:
+                saved = {} if submitted.get("reset") is True else gang.card_layout
+                save_returns(layout, saved, default, dead)
+                settings = casualty_settings(saved)
+                if settings and not casualty_group(layout["groups"]):
+                    layout["empty_casualties"] = settings
             version = gang.card_layout.get("group_version", 0)
             if group_settings(layout["groups"]) != group_settings(previous["groups"]):
                 version += 1

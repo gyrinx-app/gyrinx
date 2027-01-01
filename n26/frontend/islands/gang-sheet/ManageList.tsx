@@ -322,6 +322,9 @@ export function ManageList({
         const movingIds = moving(id);
         const selectedIds = new Set(movingIds);
         const own = membership.get(id);
+        const allDead = movingIds.every(
+            (key) => cards.get(key)?.stored.status === "dead",
+        );
         const inside =
             own && movingIds.every((key) => membership.get(key) === own);
         const after = order[order.indexOf(movingIds[0]) + 1] ?? "end";
@@ -363,6 +366,12 @@ export function ManageList({
                     if (!("pointer" in t) && outside.includes(row)) return true;
                     if (selectedIds.has(row)) return false;
                     const parent = membership.get(row);
+                    if (
+                        parent?.casualties &&
+                        !allDead &&
+                        ("pointer" in t || row !== parent.ids[0])
+                    )
+                        return false;
                     if (parent && row === groupKey(parent))
                         return !selectedIds.has(parent.ids[0]);
                     return (

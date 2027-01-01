@@ -180,24 +180,39 @@ it("keeps attached cards inside a group and skips hidden groups", () => {
     expect(runs(sheet).map((row) => row.members.length)).toEqual([2]);
 });
 
-it("keeps a moved dead card with its group and only divides trailing casualties", () => {
+it("shows a moved casualty in its chosen group beside the automatic group", () => {
     const sheet = {
         layout: {
             order: ["b", "a", "c"],
             deadStart: "c",
             roots: { a: "a", b: "b", c: "c" },
-            groups: [newGroup(["b", "a"], "Crew")],
+            groups: [
+                newGroup(["b", "a"], "Crew"),
+                { ...newGroup(["c"], "Memorial"), casualties: true },
+            ],
         },
         members: ["b", "a", "c"].map((id) => ({
             card: { stored: { id, status: id === "a" ? "active" : "dead" } },
         })),
     } as unknown as Sheet;
-    for (const show of [true, false]) {
-        const rows = runs(sheet, show);
-        expect(
-            rows.map((row) => row.members.map((m) => m.card.stored.id)),
-        ).toEqual([["b", "a"], ["c"]]);
-        expect(rows[0].group?.name).toBe(show ? "Crew" : undefined);
-        expect(rows.map((row) => row.dead)).toEqual([false, true]);
-    }
+    expect(runs(sheet).map((row) => row.group?.name)).toEqual([
+        "Crew",
+        "Memorial",
+    ]);
+    expect(
+        runs(sheet, false).map((row) =>
+            row.members.map((m) => m.card.stored.id),
+        ),
+    ).toEqual([["b", "a", "c"]]);
+});
+
+it("keeps the automatic group when one casualty leaves and avoids adding live namesakes", () => {
+    const group = {
+        ...newGroup(["b", "c"], "Crew"),
+        casualties: true as const,
+    };
+    const next = ungroup({ ...draft, groups: [group] }, ["b"]);
+    expect(next.groups).toEqual([{ ...group, ids: ["c"] }]);
+    const sorted = groupByProfile(next, ["a"], () => "Crew").next;
+    expect(sorted.groups.find((g) => g.casualties)?.ids).toEqual(["c"]);
 });

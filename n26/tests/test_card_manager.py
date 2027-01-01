@@ -81,11 +81,11 @@ def test_exact_membership_and_new_arrivals(client, cards, make_profile):
     with operation(gang, actor=gang.owner) as op:
         op.set_status(two, Status.DEAD)
     sheet = read(client, gang)
-    assert sheet["layout"]["order"] == [b, a, str(other.pk)]
-    assert sheet["members"][0]["card"]["stored"]["id"] == b
+    assert sheet["layout"]["order"] == [a, str(other.pk), b]
+    assert sheet["members"][-1]["card"]["stored"]["id"] == b
     page = client.get(reverse("n26-gang", args=[gang.pk]))
-    assert [card.id for card in page.context["roster_cards"]] == [b, a, str(other.pk)]
-    assert not sheet["layout"]["deadStart"]
+    assert [card.id for card in page.context["roster_cards"]] == [a, str(other.pk), b]
+    assert sheet["layout"]["deadStart"] == b
 
 
 def test_layout_reuses_rendered_cards(cards, make_profile, django_assert_num_queries):
@@ -396,3 +396,292 @@ def test_manage_dead_card_and_restore_status(client, cards):
     restored = read(client, gang)["layout"]
     assert restored["order"] == [a, b]
     assert restored["hidden"] == [a]
+
+
+def test_casualties_leave_their_group_and_return(client, cards, make_profile):
+    gang, one, two = cards
+    layout = read(client, gang)["layout"]
+    a, b = layout["order"]
+    url = layout["href"]
+    crew = dict(
+        ids=[a, b],
+        name="Dead/Destroyed",
+        colour="sky",
+        outline=True,
+        hidden=False,
+        pin="top",
+    )
+    assert (
+        client.post(url, command(layout, order=[a, b], groups=[crew])).status_code
+        == 200
+    )
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(one, Status.DEAD)
+    layout = read(client, gang)["layout"]
+    assert layout["order"] == [b, a]
+    regular, dead = layout["groups"]
+    assert regular == {**crew, "ids": [b]}
+    assert dead["casualties"] and dead["pin"] == "bottom"
+    dead.update(name="Memorial", hidden=True)
+    assert (
+        client.post(
+            url, command(layout, order=[b, a], groups=[regular, dead])
+        ).status_code
+        == 200
+    )
+    other = hire(gang, make_profile("Scout", price=20), "Sal", paid=20)
+    c = str(other.pk)
+    assert read(client, gang)["layout"]["order"] == [b, c, a]
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(other, Status.DEAD)
+    layout = read(client, gang)["layout"]
+    assert set(layout["masked"]) == {a, c}
+    assert layout["groups"][-1] == {**dead, "ids": [a, c]}
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(one, Status.RECOVERY)
+        op.set_status(other, Status.ACTIVE)
+    layout = read(client, gang)["layout"]
+    assert layout["groups"] == [crew]
+    assert layout["order"] == [a, b, c]
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(two, Status.DEAD)
+    assert read(client, gang)["layout"]["masked"] == [b]
+
+
+def test_casualty_override_reset_and_next_death(client, cards):
+    gang, one, two = cards
+    a, b = str(one.pk), str(two.pk)
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(one, Status.DEAD)
+    layout = read(client, gang)["layout"]
+    url = layout["href"]
+    (automatic,) = layout["groups"]
+    assert automatic["casualties"] and automatic["ids"] == [a]
+    assert (
+        client.post(
+            url, command(layout, order=[a, b], groups=[{**automatic, "ids": [b]}])
+        ).status_code
+        == 422
+    )
+    assert client.post(url, command(layout, order=[a, b])).status_code == 200
+    moved = read(client, gang)["layout"]
+    assert moved["order"] == [a, b] and not moved["groups"]
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(one, Status.ACTIVE)
+        op.set_status(one, Status.DEAD)
+    assert read(client, gang)["layout"]["groups"] == [automatic]
+    latest = read(client, gang)["layout"]
+    assert client.post(url, command(latest, order=[a, b])).status_code == 200
+    assert (
+        client.post(url, command(read(client, gang)["layout"], order=[])).status_code
+        == 200
+    )
+    assert read(client, gang)["layout"]["groups"] == [automatic]
+
+
+@pytest.mark.parametrize("reverse_order", [True, False])
+def test_whole_group_can_return_in_either_order(client, cards, reverse_order):
+    gang, one, two = cards
+    layout = read(client, gang)["layout"]
+    a, b = layout["order"]
+    crew = dict(ids=[a, b], name="Crew", colour="", outline=True, hidden=False, pin="")
+    data = command(layout, order=[a, b], groups=[crew], pins={a: "top"})
+    assert client.post(layout["href"], data).status_code == 200
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(one, Status.DEAD)
+        op.set_status(two, Status.DEAD)
+    fallen = read(client, gang)["layout"]
+    assert len(fallen["groups"]) == 1
+    assert fallen["groups"][0]["casualties"]
+    assert not fallen["pins"]
+    for fighter in (two, one) if reverse_order else (one, two):
+        with operation(gang, actor=gang.owner) as op:
+            op.set_status(fighter, Status.ACTIVE)
+    restored = read(client, gang)["layout"]
+    assert restored["groups"] == [crew]
+    assert restored["order"] == [a, b]
+    assert restored["pins"] == {a: "top"}
+
+
+def test_saved_dead_cards_keep_their_position_until_reset():
+    from n26.core.card_layout import current_layout
+
+    saved = {"order": ["b", "a"], "hidden": ["b"], "pins": {"b": "top"}}
+    layout = current_layout(saved, ["a", "b"], {"b"})
+    assert layout["order"] == ["b", "a"]
+    assert layout["hidden"] == ["b"]
+    assert layout["pins"] == {"b": "top"}
+    assert not layout["groups"]
+
+
+def test_hiding_the_only_casualty_group_survives_a_revival(client, cards):
+    gang, one, two = cards
+    a, b = str(one.pk), str(two.pk)
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(one, Status.DEAD)
+    first = read(client, gang)["layout"]
+    hidden = {**first["groups"][0], "hidden": True}
+    data = command(first, order=[b, a], groups=[hidden], hidden=[a])
+    assert client.post(first["href"], data).status_code == 200
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(one, Status.ACTIVE)
+    restored = read(client, gang)["layout"]
+    assert not restored["groups"]
+    assert restored["hidden"] == [a]
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(two, Status.DEAD)
+    assert set(read(client, gang)["layout"]["masked"]) == {a, b}
+
+
+@pytest.mark.parametrize("reset", [False, True])
+def test_visibility_save_retains_default_return_order(client, cards, reset):
+    gang, one, two = cards
+    initial = read(client, gang)["layout"]
+    a, b = initial["order"]
+    url = initial["href"]
+    if reset:
+        crew = dict(
+            ids=[b, a], name="Crew", colour="", outline=True, hidden=False, pin="top"
+        )
+        assert (
+            client.post(
+                url, command(initial, order=[b, a], groups=[crew], pins={a: "bottom"})
+            ).status_code
+            == 200
+        )
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(one, Status.DEAD)
+        if reset:
+            op.set_status(two, Status.DEAD)
+    layout = read(client, gang)["layout"]
+    hidden = {**layout["defaultGroups"][0], "hidden": True}
+    data = command(layout, order=layout["default"], groups=[hidden], reset=reset)
+    assert client.post(url, data).status_code == 200
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(one, Status.ACTIVE)
+        if reset:
+            op.set_status(two, Status.ACTIVE)
+    restored = read(client, gang)["layout"]
+    assert not restored["groups"]
+    assert not restored["pins"]
+    assert restored["order"] == [a, b]
+
+
+@pytest.mark.parametrize("revivals", ["ab", "ba"])
+def test_moved_casualties_do_not_count_twice(revivals):
+    from n26.core.casualties import change_status
+
+    layout: dict = {"order": list("abc")}
+    change_status(layout, "a", True)
+    layout["groups"][0]["pin"] = "top"
+    layout["order"] = list("abc")
+    change_status(layout, "b", True)
+    for key in revivals:
+        change_status(layout, key, False)
+    assert layout["order"] == list("abc")
+
+
+@pytest.mark.parametrize("grouped", [True, False])
+def test_return_skips_departed_cards(client, cards, make_profile, grouped):
+    gang, one, two = cards
+    other = hire(gang, make_profile("Scout", price=20), "Sal", paid=20)
+    a, b, c = [str(m.pk) for m in (one, two, other)]
+    layout = read(client, gang)["layout"]
+    crew = dict(
+        ids=[a, b, c], name="Crew", colour="", outline=True, hidden=False, pin=""
+    )
+    data = command(layout, order=[a, b, c], groups=[crew] if grouped else [])
+    assert client.post(layout["href"], data).status_code == 200
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(two, Status.DEAD)
+        op.remove(one.membership)
+    layout = read(client, gang)["layout"]
+    data = command(layout, order=layout["order"], groups=layout["groups"])
+    assert client.post(layout["href"], data).status_code == 200
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(two, Status.ACTIVE)
+    restored = read(client, gang)["layout"]
+    assert restored["order"] == [b, c]
+    if grouped:
+        assert restored["groups"] == [{**crew, "ids": [b, c]}]
+
+
+def test_return_follows_original_group_when_a_peer_moves():
+    from n26.core.casualties import change_status
+
+    crew = dict(
+        ids=list("abc"), name="Crew", colour="", outline=True, hidden=False, pin=""
+    )
+    layout = {"order": list("dabc"), "groups": [crew]}
+    change_status(layout, "b", True)
+    crew["ids"] = ["c"]
+    layout["groups"].insert(0, {**crew, "name": "Scouts", "ids": ["d", "a"]})
+    change_status(layout, "b", False)
+    assert crew["ids"] == ["b", "c"]
+    assert layout["order"] == list("dabc")
+
+
+def test_deleted_casualty_keeps_group_preferences(client, cards):
+    gang, one, two = cards
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(one, Status.DEAD)
+    layout = read(client, gang)["layout"]
+    memorial = {**layout["groups"][0], "name": "Memorial", "hidden": True, "pin": "top"}
+    data = command(layout, order=[str(one.pk), str(two.pk)], groups=[memorial])
+    assert client.post(layout["href"], data).status_code == 200
+    with operation(gang, actor=gang.owner) as op:
+        op.remove(one.membership)
+    layout = read(client, gang)["layout"]
+    assert not layout["groups"]
+    data = command(layout, order=layout["order"])
+    assert client.post(layout["href"], data).status_code == 200
+    with operation(gang, actor=gang.owner) as op:
+        op.set_status(two, Status.DEAD)
+    assert read(client, gang)["layout"]["groups"] == [
+        {**memorial, "ids": [str(two.pk)]}
+    ]
+
+
+def test_recreated_unpinned_casualties_respect_bottom_pins():
+    from n26.core.casualties import change_status
+
+    layout: dict = {"order": ["a", "b"], "pins": {"b": "bottom"}}
+    change_status(layout, "a", True)
+    layout["groups"][0]["pin"] = ""
+    layout["order"] = ["a", "b"]
+    change_status(layout, "a", False)
+    change_status(layout, "a", True)
+    assert layout["order"] == ["a", "b"]
+    assert layout["groups"][0]["pin"] == ""
+
+
+@pytest.mark.parametrize("revivals", ["ab", "ba"])
+def test_return_uses_latest_group_preferences(revivals):
+    from n26.core.casualties import change_status, save_returns
+
+    crew = dict(
+        ids=list("ab"), name="Crew", colour="", outline=True, hidden=False, pin=""
+    )
+    layout = {"order": list("ab"), "groups": [crew]}
+    change_status(layout, "a", True)
+    crew.update(name="Veterans", hidden=True)
+    save_returns(layout, layout, list("ab"), {"a"})
+    change_status(layout, "b", True)
+    for key in revivals:
+        change_status(layout, key, False)
+    assert layout["groups"] == [{**crew, "ids": list("ab")}]
+
+
+def test_return_keeps_bottom_group_after_new_hires():
+    from n26.core.card_layout import current_layout
+    from n26.core.casualties import change_status, save_returns
+
+    crew = dict(
+        ids=["b"], name="Crew", colour="", outline=True, hidden=False, pin="bottom"
+    )
+    saved = {"order": list("ab"), "groups": [crew]}
+    change_status(saved, "b", True)
+    layout = current_layout(saved, list("abc"), {"b"})
+    save_returns(layout, saved, list("abc"), {"b"})
+    change_status(layout, "b", False)
+    assert layout["order"] == list("acb")

@@ -441,6 +441,7 @@ class Operation:
         self.post_battle_occurrence = None
         self.cycle_context = cycle_context
         self._miniatures = {}
+        self._card_status_changes = []
         self._effect_depth = 0
         self._campaign = _UNASKED
         #: Created assignment IDs, as strings. ``n26.core.arrivals`` uses
@@ -1033,6 +1034,8 @@ class Operation:
         was = Status(miniature.status)
         if was == status:
             return miniature
+        if Status.DEAD in (was, status):
+            self._card_status_changes.append((str(miniature.pk), status == Status.DEAD))
         miniature.status = status
         miniature.status_revision += 1
         miniature.save(update_fields=["status", "status_revision", "modified"])
@@ -3785,6 +3788,13 @@ class Operation:
             if remaining is not None and remaining < 0:
                 raise NotEnoughCredits(self.gang, shortfall=-remaining)
             self.gang.repin_credits()
+            if self._card_status_changes and self.gang.card_layout.get("order"):
+                from n26.core.casualties import change_status
+
+                layout = self.gang.card_layout
+                for key, dead in self._card_status_changes:
+                    change_status(layout, key, dead)
+                self.arrange_cards(layout)
 
 
 def _budget_word(credits):
@@ -4015,7 +4025,7 @@ def operation(
             _hold(gang, *also)
             # Refresh values loaded before locking so concurrent submissions
             # use the preceding operation's committed state.
-            gang.refresh_from_db(fields=["starting_credits"])
+            gang.refresh_from_db(fields=["starting_credits", "card_layout"])
             gang.forget_open_activities()
         if selected is not None:
             require_membership(selected, gang)

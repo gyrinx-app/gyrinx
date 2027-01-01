@@ -113,6 +113,7 @@ export function CardManager({
     }>();
     const [discard, setDiscard] = useState(false);
     const dirty =
+        (layout.custom && resetKey > 0) ||
         staged ||
         JSON.stringify(draft) !==
             JSON.stringify(layout.custom ? initial : null);
@@ -245,7 +246,15 @@ export function CardManager({
                 const payload = removalParams(queue);
                 payload.set("request_key", form.values.request_key);
                 payload.set("revision", layout.revision);
-                payload.set("layout", JSON.stringify(draft ?? { order: [] }));
+                const arrangement = draft ?? { order: [] };
+                payload.set(
+                    "layout",
+                    JSON.stringify(
+                        resetKey
+                            ? { ...arrangement, reset: true }
+                            : arrangement,
+                    ),
+                );
                 if (preview) {
                     payload.set("confirmation", preview.confirmation);
                     for (const id of stash) payload.append("stash", id);
@@ -341,6 +350,12 @@ export function CardManager({
                 </Stack>
             ) : edit ? (
                 <Stack>
+                    {edit.casualties && (
+                        <Text variant="supporting">
+                            Fighters and vehicles join this group when they die
+                            or are destroyed.
+                        </Text>
+                    )}
                     <Field htmlFor="card-group-name" label="Group name">
                         <Input
                             id="card-group-name"
