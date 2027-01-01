@@ -109,6 +109,15 @@ export type Confirmation = {
     csrfToken: string;
     cancelUrl: string;
 };
+export type RenameDialogData = {
+    name: string;
+    value: string;
+    errors: string[];
+    actionUrl: string;
+    review: string;
+    cancelUrl: string;
+    csrfToken: string;
+};
 export type AllianceSummary = {
     title: string;
     historyHref?: string;
@@ -185,6 +194,7 @@ export type Sheet = {
     stashConfirmation: StashConfirmation | null;
     signInHref: string;
     confirmation: Confirmation | null;
+    renameDialog: RenameDialogData | null;
 };
 
 export function object(value: unknown): value is Record<string, unknown> {

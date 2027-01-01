@@ -389,6 +389,18 @@
       }
     ]
   },
+  "Gang sheet / rename a model": {
+    "page": "n26-gang",
+    "mount": "n26/core/templates/n26/includes/gang_sheet_content.html#gang-sheet",
+    "endpoint": "n26-rename-fighter#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/gang-sheet/RenameDialog.tsx#RenameDialog form Dialog inline",
+      "n26/frontend/islands/gang-sheet/RenameDialog.tsx#RenameDialog useWorkflowForm"
+    ],
+    "django_test": "n26/core/test_views_rename.py::TestTheAct::test_the_sheet_rename_command_returns_json_and_replays",
+    "react_test": "n26/frontend/islands/gang-sheet/GangSheet.test.tsx::opens the rename dialog from the sheet URL and saves the new name in place"
+  },
   "Gang sheet / ransom": {
     "page": "n26-gang",
     "mount": "n26/core/templates/n26/includes/gang_sheet_content.html#gang-sheet",

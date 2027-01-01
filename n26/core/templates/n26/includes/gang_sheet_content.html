@@ -248,6 +248,23 @@
         {% if marking or ransoming %}
             {% include "n26/includes/status_form.html" %}
         {% endif %}
+        {% if renaming %}
+            <c-n26.dialog title="Rename {{ renaming.name }}"
+                          action="{% url 'n26-rename-fighter' renaming.pk %}"
+                          cancel_url="{% url 'n26-gang' gang.pk %}"
+                          submit_label="Rename">
+                {% csrf_token %}
+                <c-ui.field label="Name" for="model-name">
+                    <c-ui.input id="model-name"
+                                name="name"
+                                required
+                                maxlength="200"
+                                autocomplete="off"
+                                autofocus="autofocus"
+                                value="{{ renaming.name }}" />
+                </c-ui.field>
+            </c-n26.dialog>
+        {% endif %}
         {% endstatic_fallback %}
     {% endreact_host %}
     {% if leaving %}
@@ -307,22 +324,5 @@
                 <p role="alert">{{ leaving.workflow.reason }}</p>
             {% endif %}
         {% endreact_host %}
-    {% endif %}
-    {% if renaming %}
-        <c-n26.dialog title="Rename {{ renaming.name }}"
-                      action="{% url 'n26-rename-fighter' renaming.pk %}"
-                      cancel_url="{% url 'n26-gang' gang.pk %}"
-                      submit_label="Rename">
-            {% csrf_token %}
-            <c-ui.field label="Name" for="model-name">
-                <c-ui.input id="model-name"
-                            name="name"
-                            required
-                            maxlength="200"
-                            autocomplete="off"
-                            autofocus="autofocus"
-                            value="{{ renaming.name }}" />
-            </c-ui.field>
-        </c-n26.dialog>
     {% endif %}
 </div>

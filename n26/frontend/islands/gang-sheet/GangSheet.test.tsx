@@ -122,6 +122,7 @@ function sheet(...members: Member[]): Sheet {
         },
         confirmation: null,
         stashConfirmation: null,
+        renameDialog: null,
     };
 }
 
@@ -2580,4 +2581,86 @@ it("previews the pinned casualty group on reset and saves it with visibility edi
     await openManager(user);
     await user.click(dialogButton("Show Dead/Destroyed"));
     expect(dialogButton("Hide Dead/Destroyed")).toBeTruthy();
+});
+
+const renameUrl = here + "?rename=vex";
+const renameDialog = {
+    name: "Vex",
+    value: "Vex",
+    errors: [] as string[],
+    actionUrl: "/fighters/vex/rename/",
+    review: "reviewed-name",
+    cancelUrl: here,
+    csrfToken: "rename-token",
+};
+
+it("opens the rename dialog from the sheet URL and saves the new name in place", async () => {
+    const user = userEvent.setup();
+    history.replaceState({}, "", renameUrl);
+    request
+        .mockImplementationOnce(async (_url, options) => {
+            const body = options?.body as URLSearchParams;
+            return respond({
+                outcome: "completed",
+                requestKey: body.get("request_key"),
+                revision: "named",
+                messages: [{ text: "Renamed Vex to Karn.", tone: "success" }],
+            });
+        })
+        .mockResolvedValueOnce(
+            respond(sheet(people("active", "", "vex", "Karn"))),
+        );
+    render(
+        <GangSheet
+            initial={{
+                ...sheet(),
+                renameDialog,
+            }}
+        />,
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Rename Vex" });
+    const input = within(dialog).getByRole("textbox", { name: "Name" });
+    expect((input as HTMLInputElement).value).toBe("Vex");
+    await user.clear(input);
+    await user.type(input, "Karn");
+    await user.click(dialogButton("Rename"));
+    await waitFor(() =>
+        expect(
+            screen.getByRole("region", { name: "Karn model card" }),
+        ).toBeTruthy(),
+    );
+    expect(request.mock.calls[0][0]).toBe(renameDialog.actionUrl);
+    expect(Object.fromEntries(payload(0))).toMatchObject({
+        name: "Karn",
+        review: "reviewed-name",
+    });
+    expect(payload(0).get("request_key")).toBeTruthy();
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(location.search).toBe("");
+});
+
+it("keeps a refused rename draft on the sheet", async () => {
+    const user = userEvent.setup();
+    history.replaceState({}, "", renameUrl);
+    request.mockResolvedValueOnce(
+        respond({ errors: { name: ["A model needs a name."] } }, 422),
+    );
+    render(<GangSheet initial={{ ...sheet(), renameDialog }} />);
+    const input = await screen.findByRole("textbox", { name: "Name" });
+    await user.clear(input);
+    await user.type(input, " ");
+    await user.click(dialogButton("Rename"));
+    expect(await screen.findByText("A model needs a name.")).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Rename Vex" })).toBeTruthy();
+    expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("cancels rename without writing and restores the sheet URL", async () => {
+    const user = userEvent.setup();
+    history.replaceState({}, "", renameUrl);
+    render(<GangSheet initial={{ ...sheet(), renameDialog }} />);
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(request).not.toHaveBeenCalled();
+    expect(location.pathname + location.search).toBe(here);
 });
