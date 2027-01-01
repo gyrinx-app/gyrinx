@@ -4,11 +4,13 @@ import json
 from uuid import uuid4
 
 import pytest
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from gyrinx.site.models import Availability, FeatureFlag
+from n26 import flags
 from n26.core import alliances
 from n26.core.models import AllianceCommand, LedgerEvent, Miniature
 from n26.core.operations import operation
@@ -303,6 +305,60 @@ def test_the_sheet_reuses_campaign_slots_without_rebuilding_a_roster(watch):
     with CaptureQueriesContext(connection) as empty:
         assert not alliances.sheet(gang, gang.owner, offer_slots=())
     assert len(empty) < len(link)
+
+
+@pytest.mark.parametrize("active", [False, True])
+def test_the_alliances_flag_closes_links_and_open_forms(client, watch, active):
+    gang = watch.gang
+    page = _page(client, watch)
+    inputs = _choices(page, watch.choices, watch.members)
+    command = {
+        **inputs,
+        "request_key": page["requestKey"],
+        "intent": "form_and_hire",
+        "revision": _preview(client, page, inputs)["revision"],
+    }
+    if active:
+        assert client.post(page["commandHref"], command).status_code == 200
+        page = _page(client, watch)
+        command = {
+            **_choices(page, {}, []),
+            "request_key": page["requestKey"],
+            "intent": "break",
+            "revision": page["active"]["revision"],
+        }
+    assert _sheet(client, watch)["alliance"]["href"] == page["href"]
+    flag = FeatureFlag.objects.get(slug=flags.ALLIANCES)
+    flag.availability = Availability.OFF
+    flag.save()
+    assert _sheet(client, watch)["alliance"] is None
+    assert client.get(page["href"]).status_code == 404
+    assert client.get(page["href"], {"review": "1", **inputs}).status_code == 404
+    assert client.post(page["commandHref"], command).status_code == 404
+    if active:
+        injury = page["active"]["injuries"][0]["href"]
+        assert client.get(injury).status_code == 404
+        assert client.post(injury, {"intent": "roll"}).status_code == 404
+        assert injury not in json.dumps(_sheet(client, watch))
+    assert not AllianceCommand.objects.filter(
+        request_key=command["request_key"]
+    ).exists()
+    gang.refresh_from_db()
+    assert gang.credits == page["credits"]
+    assert_reconciled(gang)
+
+    group = Group.objects.create(name="Alliance testers")
+    flag.availability = Availability.ALLOWLIST
+    flag.group = group
+    flag.save()
+    assert _sheet(client, watch)["alliance"] is None
+    assert client.get(page["href"]).status_code == 404
+    group.user_set.add(gang.owner)
+    assert _sheet(client, watch)["alliance"]["href"] == page["href"]
+    assert _page(client, watch)["mode"] == page["mode"]
+    if active:
+        client.force_login(User.objects.create_user("outside"))
+        assert _sheet(client, watch)["alliance"] is None
 
 
 def test_only_the_owner_can_see_choices_and_write(client, watch):

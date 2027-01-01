@@ -402,7 +402,9 @@ def sheet(gang, actor, *, offer_slots=None):
     from n26.core.alliance_permission import may_grant
     from n26.core.alliance_settlement import pending
 
-    owner = actor.is_authenticated and actor.pk == gang.owner_id
+    if not actor.is_authenticated or not flags.enabled(flags.ALLIANCES, actor):
+        return None
+    owner = actor.pk == gang.owner_id
     active = _active(gang)
     if active:
         ally = active.snapshot["ally"]
@@ -426,8 +428,6 @@ def sheet(gang, actor, *, offer_slots=None):
             "benefits": [],
             "drawbacks": [],
         }
-    if not actor.is_authenticated or not flags.enabled(flags.ALLIANCES, actor):
-        return None
     membership = _membership(gang)
     if not membership or membership.campaign.status == Campaign.Status.POST_CAMPAIGN:
         return None

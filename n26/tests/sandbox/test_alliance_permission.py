@@ -14,7 +14,7 @@ from n26.core.models.alliance import AlliancePermission
 from n26.core.operations import Refusal, operation
 from n26.core.reconcile import assert_reconciled
 from n26.core.status import Status
-from n26.flags import DEPARTURES
+from n26.flags import ALLIANCES, DEPARTURES
 from n26.tests.fixtures import island_props
 from n26.tests.sandbox.actions import found_campaign
 from n26.tests.sandbox.test_alliance_agreement import build_alliance, build_awakening
@@ -220,6 +220,13 @@ def test_the_owner_settles_an_awakening(
         "decision": decision,
         "revision": page["revision"],
     }
+    access = FeatureFlag.objects.filter(slug=ALLIANCES)
+    access.update(availability=Availability.OFF)
+    assert alliances.sheet(gang, owner) is None
+    assert client.get(address).status_code == 404
+    assert client.post(address, data).status_code == 404
+    access.update(availability=Availability.EVERYONE)
+    assert alliances.sheet(gang, owner)["href"] == address
     assert client.post(address, data | {"revision": "stale"}).status_code == 409
     if decision == "release":
         FeatureFlag.objects.filter(slug=DEPARTURES).update(

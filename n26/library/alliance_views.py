@@ -12,7 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.text import capfirst
 
-from n26.flags import ALLIANCES, switched_on
+from n26.flags import ALLIANCES, enabled
 from n26.library import authoring
 from n26.library.forms import generate_form
 from n26.library.models import AllianceOffer, AllianceRule, AllianceTerms
@@ -30,7 +30,7 @@ SIDES = {"benefits": AllianceRule.Side.BENEFIT, "drawbacks": AllianceRule.Side.D
 def available(request):
     """One feature check shared by both navigation menus and the page."""
     if not hasattr(request, "_alliance_authoring"):
-        request._alliance_authoring = switched_on(ALLIANCES)
+        request._alliance_authoring = enabled(ALLIANCES, request.user)
     return request._alliance_authoring
 
 

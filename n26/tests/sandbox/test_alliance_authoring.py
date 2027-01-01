@@ -1,6 +1,7 @@
 """Staff define alliance offers, dependencies and ordered content."""
 
 import pytest
+from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -55,6 +56,23 @@ def test_alliance_authoring_is_gated(author, ally):
         assert author.get(f"/n26/authoring/{kind}/new/").status_code == 404
     with pytest.raises(ValidationError):
         a.create_alliance_terms(ally, 5)
+
+
+def test_alliance_authoring_respects_the_flag_group(author, owner, terms, enabled):
+    group = Group.objects.create(name="Alliance authors")
+    enabled.availability = Availability.ALLOWLIST
+    enabled.group = group
+    enabled.save()
+    path = "/n26/authoring/alliance-terms/"
+    assert path not in author.get("/n26/authoring/").content.decode()
+    assert author.get(path).status_code == 404
+    assert author.get(detail(terms)).status_code == 404
+    assert author.post(detail(terms), {"act": "put_live"}).status_code == 404
+    terms.refresh_from_db()
+    assert terms.staged
+    group.user_set.add(owner)
+    assert path in author.get("/n26/authoring/").content.decode()
+    assert author.get(detail(terms)).status_code == 200
 
 
 def test_non_staff_cannot_edit_terms(client, owner, terms):
