@@ -1,0 +1,84 @@
+import {
+    Breadcrumbs,
+    PageFrame,
+    RichText,
+    Stack,
+    navlistSidebarRecipe,
+    type RichTextNode,
+} from "../../ui";
+
+type ContentsEntry = {
+    title: string;
+    slug: string;
+    children: ContentsEntry[];
+};
+
+export type AuthoringDocProps = {
+    title: string;
+    indexHref: string;
+    docsHref: string;
+    contents: ContentsEntry[];
+    document: RichTextNode[];
+};
+
+function ContentsList({ entries }: { entries: ContentsEntry[] }) {
+    return (
+        <nav
+            aria-label="Contents"
+            data-navlist=""
+            className={`${navlistSidebarRecipe.nav} sticky top-24`}
+        >
+            {entries.flatMap((entry) => [
+                <a
+                    key={entry.slug}
+                    href={`#${entry.slug}`}
+                    className={navlistSidebarRecipe.item}
+                >
+                    <span className={navlistSidebarRecipe.label}>
+                        {entry.title}
+                    </span>
+                </a>,
+                ...entry.children.map((child) => (
+                    <a
+                        key={child.slug}
+                        href={`#${child.slug}`}
+                        className={navlistSidebarRecipe.item}
+                    >
+                        <span className={navlistSidebarRecipe.label}>
+                            {child.title}
+                        </span>
+                    </a>
+                )),
+            ])}
+        </nav>
+    );
+}
+
+export function AuthoringDoc(props: AuthoringDocProps) {
+    return (
+        <PageFrame
+            title={props.title}
+            breadcrumb={
+                <Breadcrumbs
+                    items={[
+                        {
+                            label: "Content management",
+                            href: props.indexHref,
+                        },
+                        { label: "Documentation", href: props.docsHref },
+                        { label: props.title },
+                    ]}
+                />
+            }
+        >
+            <div className="mt-6 grid items-start gap-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
+                {props.contents.length > 0 && (
+                    <aside className="hidden lg:block">
+                        <ContentsList entries={props.contents} />
+                    </aside>
+                )}
+                <RichText content={props.document} className="rich-text" />
+            </div>
+        </PageFrame>
+    );
+}

@@ -55,7 +55,7 @@ from n26.library.references import references_to
 from n26.library.scenario_views import table_page as scenario_table_page
 from n26.library.sheets import INGEST_SHEETS, SHEET_LABELS, SHEET_NAMES
 from n26.library.specs import specs
-from n26.library.staged import stageable, staged_count, staged_rows
+from n26.library.staged import stageable, staged_rows
 
 ALLIANCE_KINDS = {"alliance-offer", "alliance-terms"}
 
@@ -1583,39 +1583,15 @@ def _listed_beneath(kind, model):
 def index(request):
     """The menu, grouped by family — the plumbing, the model's own
     qualities, the kit, the gang-scale picks."""
+    from n26.library.authoring_home import index_props
 
-    grouped = {family: [] for family in Family}
-    hidden = hidden_kinds(request)
-    for kind, verb_name in LEAF_KINDS.items():
-        if kind in hidden:
-            continue
-        if kind in RETIRED_KINDS or kind in NESTED_KINDS:
-            continue
-        model = _model_for(specs()[verb_name])
-        grouped[model.family].append(
-            {
-                "kind": kind,
-                "verbose_name": model._meta.verbose_name,
-                "summary": kind_summary(model),
-                "count": _rows(model, kind).count(),
-                "rows": _listed_beneath(kind, model),
-            }
-        )
-    families = [
-        {
-            "id": "types-" + family.value,
-            "label": family.label,
-            "kinds": sorted(kinds, key=lambda k: k["verbose_name"]),
-        }
-        for family, kinds in grouped.items()
-        if kinds
-    ]
+    props = index_props(request)
     return render(
         request,
         "authoring/index.html",
         {
-            "families": families,
-            "staged_count": staged_count(exclude=alliance_views.hidden_models(request)),
+            "authoring_index": props,
+            "staged_count": props["stagedCount"],
         },
     )
 
@@ -1651,34 +1627,25 @@ DOCS = {
 @staff_member_required
 def docs(request):
     """What there is to read, and what each one holds."""
+    from n26.library.authoring_home import docs_props
+
     return render(
         request,
         "authoring/docs.html",
-        {
-            "pages": [
-                {"slug": slug, "title": title, "description": description}
-                for slug, (title, _, description) in DOCS.items()
-            ]
-        },
+        {"authoring_docs": docs_props()},
     )
 
 
 @staff_member_required
 def doc(request, slug):
     """Render a library Markdown file as author-facing documentation."""
-    from pathlib import Path
+    from n26.library.authoring_home import doc_props
 
-    if slug not in DOCS:
-        raise Http404(f"No documentation page for {slug!r}")
-    title, filename, _ = DOCS[slug]
-    source = (Path(__file__).parent / filename).read_text(encoding="utf-8")
-    rendered, contents = _recipe_page(source)
-    # Render only repository-owned Markdown through this documentation path.
-    document = mark_safe(rendered)  # nosec B703 B308 - our own markdown
+    props = doc_props(slug)
     return render(
         request,
         "authoring/doc.html",
-        {"title": title, "document": document, "contents": contents},
+        {"title": props["title"], "authoring_doc": props},
     )
 
 

@@ -93,7 +93,6 @@
     "n26/designsystem/templates/designsystem/tokens.html": {"direct": 6, "kit": 0},
     "n26/library/templates/authoring/_field.html": {"direct": 0, "kit": 3},
     "n26/library/templates/authoring/_form.html": {"direct": 0, "kit": 12},
-    "n26/library/templates/authoring/_hire_options.html": {"direct": 0, "kit": 12},
-    "n26/library/templates/authoring/doc.html": {"direct": 0, "kit": 7}
+    "n26/library/templates/authoring/_hire_options.html": {"direct": 0, "kit": 12}
   }
 }

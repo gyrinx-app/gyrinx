@@ -1121,11 +1121,12 @@ class TestTheNavigation:
                 codename="change_flatpage",
             )
         )
-        body = client.get(home).content.decode()
-        menu = BeautifulSoup(body, "html.parser").select_one(
-            'nav[aria-label="Quick links"]'
-        )
-        links = [link["href"] for link in menu.select("a")]
+        response = client.get(home)
+        body = response.content.decode()
+        links = [
+            item["href"]
+            for item in island_props(response, "authoring-index")["destinations"]
+        ]
         assert links[:3] == [
             pages,
             reverse("authoring-create", args=["action"]),

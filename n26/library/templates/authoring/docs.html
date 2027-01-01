@@ -1,25 +1,9 @@
 {% extends "authoring/base.html" %}
+{% load react %}
 {% block head_title %}
     Documentation
 {% endblock head_title %}
 {% block nav_heading %}Authoring{% endblock nav_heading %}
 {% block content %}
-    <c-n26.page-header title="Documentation">
-        <c-slot name="breadcrumb">
-            <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content management</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item :current="True">
-                    Documentation
-                </c-ui.breadcrumbs.item>
-            </c-ui.breadcrumbs>
-        </c-slot>
-    </c-n26.page-header>
-    <ul class="mt-8 flex flex-col gap-4">
-        {% for page in pages %}
-            <li>
-                <c-n26.link href="{% url 'authoring-doc' page.slug %}">{{ page.title }}</c-n26.link>
-                <p class="text-muted">{{ page.description }}</p>
-            </li>
-        {% endfor %}
-    </ul>
+    {% react_island "authoring-docs" authoring_docs %}
 {% endblock content %}
