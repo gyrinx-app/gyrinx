@@ -427,7 +427,7 @@ urlpatterns = [
         views.stash_command,
         name="n26-equip-stash-command",
     ),
-    # Load preview cards on demand; the initial hire list contains priced rows only.
+    # Leftover HTML preview links land on the Hire page; JSON previews use hire/preview.
     path(
         "gangs/<str:pk>/hire/card/<str:profile>/",
         views.hire_card,

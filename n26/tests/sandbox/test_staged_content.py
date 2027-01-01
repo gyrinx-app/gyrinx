@@ -299,7 +299,9 @@ class TestHiring:
         assert not Miniature.objects.filter(membership__profile=runner).exists()
         # The preview endpoint also rejects the staged profile.
         assert (
-            client.get(reverse("n26-hire-card", args=[gang.pk, runner.pk])).status_code
+            client.get(
+                reverse("n26-hire-preview", args=[gang.pk, runner.pk])
+            ).status_code
             == 404
         )
 

@@ -118,8 +118,17 @@ def test_the_searchable_catalogue_has_one_react_owner(client, tester, gang, gang
     assert catalogue_entries(page_props(response))[0]["name"] == "Ganger"
 
 
+def preview_url(gang, profile):
+    return reverse("n26-hire-preview", args=[gang.pk, profile.pk])
+
+
 def card_url(gang, profile):
     return reverse("n26-hire-card", args=[gang.pk, profile.pk])
+
+
+def preview_payload(response):
+    assert response.status_code == 200
+    return response.json()["preview"]
 
 
 def test_the_list_ships_no_cards_and_says_where_each_lives(
@@ -135,19 +144,19 @@ def test_the_list_ships_no_cards_and_says_where_each_lives(
     assert "Weapon Skill" not in response.content.decode()
 
 
-def test_a_cards_fragment_is_the_card_itself(client, tester, gang, ganger):
+def test_the_json_preview_is_the_hire_card(client, tester, gang, ganger):
     client.force_login(tester)
-    body = client.get(card_url(gang, ganger)).content.decode()
-    assert "Ganger" in body
-    assert "Weapon Skill" in body
-    assert "<!DOCTYPE" not in body
+    preview = preview_payload(client.get(preview_url(gang, ganger)))
+    assert preview["name"] == "Ganger"
+    names = [cell["fullName"] for group in preview["statGroups"] for cell in group]
+    assert "Weapon Skill" in names
 
 
-def test_the_fragment_draws_the_option_it_is_asked_for(
+def test_the_preview_draws_the_option_it_is_asked_for(
     client, tester, gang, ganger, armament
 ):
-    """The card behind the chainsword option carries the chainsword,
-    and the default card does not — each fragment is the card that
+    """The preview behind the chainsword option carries the chainsword,
+    and the default preview does not — each read is the card that
     exact pick would produce."""
     from n26.library.authoring import create_weapon
     from n26.library.models import DefaultAssignment
@@ -157,12 +166,14 @@ def test_the_fragment_draws_the_option_it_is_asked_for(
     DefaultAssignment.objects.create(default_set=fancy, assignable=sword, position=0)
 
     client.force_login(tester)
-    fancy_body = client.get(
-        f"{card_url(gang, ganger)}?option={fancy.pk}"
-    ).content.decode()
-    default_body = client.get(card_url(gang, ganger)).content.decode()
-    assert "Chainsword" in fancy_body
-    assert "Chainsword" not in default_body
+    fancy_preview = preview_payload(
+        client.get(f"{preview_url(gang, ganger)}?option={fancy.pk}")
+    )
+    default_preview = preview_payload(client.get(preview_url(gang, ganger)))
+    fancy_text = json.dumps(fancy_preview)
+    default_text = json.dumps(default_preview)
+    assert "Chainsword" in fancy_text
+    assert "Chainsword" not in default_text
 
 
 def test_an_option_the_profile_does_not_offer_is_a_broken_link(
@@ -170,11 +181,28 @@ def test_an_option_the_profile_does_not_offer_is_a_broken_link(
 ):
     stray = DefaultAssignmentSet.objects.create(name="Someone else's", price=10)
     client.force_login(tester)
-    response = client.get(f"{card_url(gang, ganger)}?option={stray.pk}")
+    response = client.get(f"{preview_url(gang, ganger)}?option={stray.pk}")
     assert response.status_code == 404
 
 
-def test_someone_elses_gang_serves_no_cards(client, gang, ganger):
+def test_someone_elses_gang_serves_no_previews(client, gang, ganger):
+    from django.contrib.auth.models import User
+
+    stranger = User.objects.create_user("stranger")
+    client.force_login(stranger)
+    assert client.get(preview_url(gang, ganger)).status_code == 404
+
+
+def test_the_legacy_html_preview_redirects_to_the_hire_page(
+    client, tester, gang, ganger
+):
+    client.force_login(tester)
+    response = client.get(card_url(gang, ganger))
+    assert response.status_code == 301
+    assert response["Location"] == f"{hire_url(gang)}?hire={ganger.pk}"
+
+
+def test_someone_elses_gang_does_not_redirect_the_legacy_preview(client, gang, ganger):
     from django.contrib.auth.models import User
 
     stranger = User.objects.create_user("stranger")
@@ -657,7 +685,8 @@ def test_an_archived_profile_is_neither_offered_nor_hired(
     assert refused.status_code == 200
     assert not Miniature.objects.filter(membership__gang=gang).exists()
     assert (
-        client.get(reverse("n26-hire-card", args=[gang.pk, gone.pk])).status_code == 404
+        client.get(reverse("n26-hire-preview", args=[gang.pk, gone.pk])).status_code
+        == 404
     )
 
 
