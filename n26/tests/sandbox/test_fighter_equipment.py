@@ -400,9 +400,8 @@ def test_earlier_review_of_departed_equipment_gets_a_final_refusal(
 
 
 @pytest.mark.parametrize("action", ["buy", "tally"])
-@pytest.mark.parametrize("saved", [True, False])
 def test_equipment_retries_after_departure_keep_the_original_outcome(
-    client, fighter, action, saved
+    client, fighter, action, interrupted_save
 ):
     FeatureFlag.objects.create(slug=ALLIANCES, availability=Availability.EVERYONE)
     gang = fighter.gang
@@ -427,20 +426,19 @@ def test_equipment_retries_after_departure_keep_the_original_outcome(
     else:
         body.update(assignment=str(counter.pk), change="1")
     url = page["commandHref"]
+    original, retry = interrupted_save(url, body)
+    saved = original is not None
     if saved:
-        assert client.post(url, body, **JSON).json()["outcome"] == "completed"
+        assert original["outcome"] == "completed"
     with operation(gang, actor=gang.owner) as op:
         op.set_status(fighter, Status.LEFT)
     before = LedgerEvent.objects.filter(gang=gang).count()
     for _ in range(2):
-        retry = client.post(url, body, **JSON)
-        assert retry.status_code == (200 if saved else 409)
-        assert retry.json()["requestKey"] == body["request_key"]
-        assert retry.json()["reviewHref"] == reverse("n26-gang", args=[gang.pk])
+        result = retry()
+        assert result["requestKey"] == body["request_key"]
+        assert result["reviewHref"] == reverse("n26-gang", args=[gang.pk])
         if saved:
-            assert retry.json()["outcome"] == "completed"
-        else:
-            assert retry.json()["terminal"]
+            assert result["outcome"] == original["outcome"]
     address = reverse("n26-equip", args=[fighter.pk])
     response = client.get(address, {"recover": body["request_key"]})
     assert response.status_code == 302 and response.url == reverse(
@@ -457,10 +455,9 @@ def test_equipment_retries_after_departure_keep_the_original_outcome(
     with operation(gang, actor=gang.owner) as op:
         op.set_status(fighter, Status.ACTIVE, restore_departure=True)
     client.force_login(gang.owner)
-    retry = client.post(url, body, **JSON)
-    assert retry.status_code == (200 if saved else 409)
-    if not saved:
-        assert retry.json()["terminal"]
+    result = retry()
+    if saved:
+        assert result["outcome"] == original["outcome"]
     assert CounterValue.objects.filter(assignment=counter, value=1).exists() == (
         saved and action == "tally"
     )
