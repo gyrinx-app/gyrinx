@@ -1,0 +1,41 @@
+{% extends "authoring/base.html" %}
+{% load react %}
+{% block head_title %}
+    {% if editing %}{{ editing.name }}{% else %}New gang action{% endif %}
+{% endblock head_title %}
+{% block content %}
+    <c-n26.page-header title="{{ editing.name|default:'New gang action' }}"
+                       lead="A gang resolves this action during a battle report or before fighters take post-cycle actions.">
+        <c-slot name="breadcrumb">
+            <c-ui.breadcrumbs>
+                <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content management</c-ui.breadcrumbs.item>
+                <c-ui.breadcrumbs.item href="{% url 'authoring-leaf' 'action' %}">Actions</c-ui.breadcrumbs.item>
+                <c-ui.breadcrumbs.item :current="True">
+                    {{ editing.name|default:"New gang action" }}
+                </c-ui.breadcrumbs.item>
+            </c-ui.breadcrumbs>
+        </c-slot>
+        {% if editing %}
+            <c-slot name="actions">
+                <c-ui.button href="{% url 'authoring-create' 'action' %}?subject=gang&amp;copy={{ editing.pk }}"
+                             variant="ghost">Copy action</c-ui.button>
+            </c-slot>
+        {% endif %}
+    </c-n26.page-header>
+    {% if error %}<c-ui.alert variant="warning" class="mt-6">{{ error }}</c-ui.alert>{% endif %}
+    {% if editing.archived or editing.pack.archived %}
+        <c-ui.alert variant="warning" class="mt-6">
+            This action or its pack is archived.
+        </c-ui.alert>
+    {% else %}
+        <p class="mt-4 text-sm text-muted">
+            Grant the action through a modifier that targets the gang.
+            <c-n26.link href="{% url 'authoring-recipes' %}#create-a-gang-action">See how to grant a gang action</c-n26.link>.
+        </p>
+        <form method="post" class="mt-6">
+            {% csrf_token %}
+            {% if editing %}<input type="hidden" name="act" value="gang-action">{% endif %}
+            {% react_island "action-builder" builder %}
+        </form>
+    {% endif %}
+{% endblock content %}

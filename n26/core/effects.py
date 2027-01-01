@@ -1345,6 +1345,8 @@ def _acquisitions(log, dead):
     Include hidden carriers even though they draw no lines. Ordinary grants
     share a library identity; holding grants retain separate ownership origins.
     """
+    from n26.library.models import Action
+
     held = {}
     for placed in log.placed:
         if not _stands(placed, dead):
@@ -1355,6 +1357,11 @@ def _acquisitions(log, dead):
             if holding is not None
             else placed.thing_key
         )
+        # A report tracks a gang action for each granting assignment. Two
+        # grants on the same assignment still describe one occurrence.
+        thing = placed.contribution.thing
+        if isinstance(thing, Action) and thing.subject == Action.Subject.GANG:
+            key = (key, placed.contribution.root_key)
         standing = held.get(key)
         # First giver still standing names it — except that a giver whose
         # grant echoes beats one keeping it the gang's alone, whatever

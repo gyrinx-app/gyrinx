@@ -615,13 +615,21 @@ def revise(row, **fields):
                 f"set_ verb that owns it and says what leaving means"
             )
         setattr(row, name, value)
-    from n26.library.models import Asset, ContributesToCounter, PicklistMember
+    from n26.library.models import Action, Asset, ContributesToCounter, PicklistMember
     from n26.library.models.assignable import D6Rollable
 
     if isinstance(row, D6Rollable):
         return _save_rollable(row)
-    if isinstance(row, (Asset, ContributesToCounter, PicklistMember)):
+    if isinstance(row, (Action, Asset, ContributesToCounter, PicklistMember)):
         row.full_clean()
+    if (
+        isinstance(row, Action)
+        and row.subject == Action.Subject.GANG
+        and not row.staged
+    ):
+        from n26.library.gang_action_content import definition
+
+        definition(row)
     row.save()
     return row
 
@@ -706,6 +714,13 @@ def put_selected_live(selection):
     from n26.library.models import FighterGroup, ScenarioTable
 
     for model, pks in locked:
+        if model._meta.model_name == "action":
+            from n26.library.gang_action_content import definition, with_definitions
+
+            for action in with_definitions(
+                model.objects.filter(pk__in=pks, subject="gang")
+            ):
+                definition(action)
         if model is FighterGroup:
             _require_fighter_groups()
         if model in (ScenarioTable, FighterGroup):
@@ -1061,9 +1076,11 @@ def create_action(
     warn_selected_fighter_action=False,
     cycle_fighter_limit=None,
     allow_repeat_in_cycle=False,
+    subject="fighter",
+    gang_options=None,
     **kwargs,
 ):
-    """A fighter action with ordered outcomes and a price for each use."""
+    """An action with its outcomes, timing and access rules."""
     from n26.library.models import (
         Action,
         ActionOutcome,
@@ -1107,7 +1124,9 @@ def create_action(
         warn_selected_fighter_action,
         allow_repeat_in_cycle,
     )
-    action = Action.objects.create(
+    action = Action(
+        subject=subject,
+        gang_options=gang_options,
         requires_ended_cycle=requires_ended_cycle,
         warn_selected_fighter_action=warn_selected_fighter_action,
         cycle_fighter_limit=cycle_fighter_limit,
@@ -1120,7 +1139,17 @@ def create_action(
         **rule_kwargs,
         **kwargs,
     )
+    action.validate_subject()
+    if subject == Action.Subject.GANG and (
+        use_price or usable_by_profile_types or usable_by_subtypes or usable_by_profiles
+    ):
+        raise ValidationError(
+            "Gang actions cannot have use prices or fighter restrictions."
+        )
+    action.save()
     for position, outcome in enumerate(outcomes):
+        if subject == Action.Subject.FIGHTER:
+            _require_fighter_outcome(outcome)
         ActionOutcome.objects.create(
             action=action, outcome=outcome, position=position, **kwargs
         )
@@ -1128,12 +1157,98 @@ def create_action(
         ActionPriceComponent.objects.create(
             action=action, position=position, **component, **kwargs
         )
+    if subject == Action.Subject.GANG:
+        from n26.library.gang_action_content import definition
+
+        definition(action)
+        return action
     return set_usable_by(
         action,
         usable_by_profile_types=usable_by_profile_types,
         usable_by_subtypes=usable_by_subtypes,
         usable_by_profiles=usable_by_profiles,
     )
+
+
+def _require_fighter_outcome(outcome):
+    from django.db.models import Q
+
+    from n26.library.models import ApplyChange
+
+    if (outcome.apply_changes_id or outcome.roll_for_result_id) and (
+        ApplyChange.objects.filter(gang_change__isnull=False)
+        .filter(
+            Q(apply_changes__outcome=outcome)
+            | Q(apply_changes__roll_result__table__outcome=outcome)
+        )
+        .exists()
+    ):
+        raise ValidationError("Choose an outcome for a fighter action.")
+
+
+@guarded_write
+def gang_action_options(
+    condition, target, participant_role=None, target_role=None, optional=False, **kwargs
+):
+    from n26.library.models import GangActionOptions
+
+    options = GangActionOptions(
+        condition=condition,
+        participant_role=participant_role,
+        target=target,
+        target_role=target_role,
+        optional=optional,
+        **kwargs,
+    )
+    options.full_clean()
+    options.save()
+    return options
+
+
+@guarded_write
+def gang_change(kind, amount=0, **kwargs):
+    from n26.library.models import GangChange
+
+    change = GangChange(kind=kind, amount=amount, **kwargs)
+    change.full_clean()
+    change.save()
+    return change
+
+
+@guarded_write
+@transaction.atomic
+def replace_gang_action(action, *, version, name, timing, options, operation):
+    """Keep grants pointing at this action. Accepted reports use their own snapshot."""
+    from n26.library.models import Action, ActionOutcome, ApplyChanges, RollForResult
+
+    current = (
+        Action.objects.select_for_update(of=("self", "pack"))
+        .select_related("pack")
+        .get(pk=action.pk)
+    )
+    if (
+        current.subject != Action.Subject.GANG
+        or current.archived
+        or current.pack.archived
+    ):
+        raise ValidationError("Choose an available gang action.")
+    if str(current.modified) != version:
+        raise ValidationError(
+            "Another author changed this action. Reload before editing it."
+        )
+    link = current.outcomes.get()
+    outcome = link.outcome
+    if ActionOutcome.objects.filter(outcome=outcome).exclude(action=current).exists():
+        raise ValidationError(
+            "Another action shares this outcome. Copy the action before editing."
+        )
+    revise(
+        outcome,
+        name=name,
+        apply_changes=operation if isinstance(operation, ApplyChanges) else None,
+        roll_for_result=operation if isinstance(operation, RollForResult) else None,
+    )
+    return revise(current, name=name, timing=timing, gang_options=options)
 
 
 @guarded_write
@@ -1146,7 +1261,11 @@ def add_action_outcome(
     **kwargs,
 ):
     """Add one possible result to an action, at the end unless placed."""
-    from n26.library.models import ActionOutcome
+    from n26.library.models import Action, ActionOutcome
+
+    if action.subject == Action.Subject.GANG:
+        raise ValidationError("Edit the gang action to replace its outcome.")
+    _require_fighter_outcome(outcome)
 
     if (eligibility_counter or additional_use) and not action.requires_ended_cycle:
         raise ValidationError("Choose an ended-cycle action for these outcome rules.")
@@ -1167,7 +1286,10 @@ def add_action_price_component(
     action, resource, payer, amount, counter=None, position=None, **kwargs
 ):
     """Add one required resource to the price paid for each use."""
-    from n26.library.models import ActionPriceComponent
+    from n26.library.models import Action, ActionPriceComponent
+
+    if action.subject == Action.Subject.GANG:
+        raise ValidationError("Gang actions cannot have a use price.")
 
     if action.allowance_rule is not None:
         raise ValidationError(
@@ -1516,6 +1638,7 @@ def roll_for_result(
     match_when=None,
     match_slot_type=None,
     fixed_match=False,
+    subject="fighter",
     **kwargs,
 ):
     """Create each named result and its ordered changes in the table’s pack."""
@@ -1539,7 +1662,12 @@ def roll_for_result(
         effects = apply_changes(**kwargs)
         for position, (change, reward_dice, participant) in enumerate(changes):
             validate_reward(
-                change, reward_dice, participant, participant_action, replacement
+                change,
+                reward_dice,
+                participant,
+                participant_action,
+                replacement,
+                subject=subject,
             )
             add_apply_change(
                 effects,
@@ -1696,6 +1824,7 @@ def add_apply_change(apply_changes, change, position=None, **kwargs):
         ApplyChange,
         ContributeTradePoints,
         CounterChange,
+        GangChange,
         GiveGangCredits,
         RemovePicks,
     )
@@ -1707,6 +1836,7 @@ def add_apply_change(apply_changes, change, position=None, **kwargs):
         RemovePicks: "remove_picks",
         ContributeTradePoints: "contribute_trade_points",
         GiveGangCredits: "give_gang_credits",
+        GangChange: "gang_change",
     }[type(change)]
     return ApplyChange.objects.create(
         apply_changes=apply_changes, position=position, **{field: change}, **kwargs
@@ -2345,7 +2475,10 @@ def restrict_use(thing, *allowed):
     The same fields on a collection entry restrict only that listing.
     Item-level restrictions apply wherever the item is offered.
     """
-    from n26.library.models import Profile, ProfileType, Subtype
+    from n26.library.models import Action, Profile, ProfileType, Subtype
+
+    if isinstance(thing, Action) and thing.subject == Action.Subject.GANG and allowed:
+        raise ValidationError("Gang actions cannot have fighter restrictions.")
 
     for item in allowed:
         if isinstance(item, ProfileType):
@@ -2376,6 +2509,14 @@ def set_usable_by(
         "usable_by_subtypes": usable_by_subtypes,
         "usable_by_profiles": usable_by_profiles,
     }
+    from n26.library.models import Action
+
+    if (
+        isinstance(thing, Action)
+        and thing.subject == Action.Subject.GANG
+        and any(lists.values())
+    ):
+        raise ValidationError("Gang actions cannot have fighter restrictions.")
     for name, allowed in lists.items():
         if allowed is not None:
             getattr(thing, name).set(allowed)
@@ -2489,7 +2630,12 @@ def _refuse_a_bare_pickable(thing):
     It would sit in the library unread: a pick's slot is what puts it on
     a card and what gives it its meaning.
     """
-    from n26.library.models import Pickable
+    from n26.library.models import Action, Pickable
+
+    if isinstance(thing, Action) and thing.subject == Action.Subject.GANG:
+        raise ValidationError(
+            "Grant a gang action through a modifier that targets the gang."
+        )
 
     if isinstance(thing, Pickable):
         raise ValidationError(
@@ -3258,6 +3404,8 @@ def ef_action_credit_bonus(action, amount):
     """Adds credits when the fighter completes the selected action."""
     from n26.library.models import ActionCreditBonus
 
+    if action.subject == action.Subject.GANG:
+        raise ValidationError("Only fighter actions can grant an action credit bonus.")
     return ActionCreditBonus.objects.create(action=action, amount=amount)
 
 
@@ -3266,6 +3414,10 @@ def ef_action_limit_bonus(action, amount, once_per_gang=False):
     """Allows additional fighters to perform the selected action each cycle."""
     from n26.library.models import ActionLimitBonus
 
+    if action.subject == action.Subject.GANG:
+        raise ValidationError(
+            "Only fighter actions can have an additional fighter limit."
+        )
     return ActionLimitBonus.objects.create(
         action=action, amount=amount, once_per_gang=once_per_gang
     )
@@ -3492,13 +3644,35 @@ def _parts(scope, effect):
     return fields
 
 
+def _grants_gang_action(effect):
+    from n26.library.models import Action, AddsAssignable
+
+    return (
+        isinstance(effect, AddsAssignable)
+        and effect.action_id is not None
+        and effect.action.subject == Action.Subject.GANG
+    )
+
+
+def _refuse_profile_type_grant():
+    raise ValidationError(
+        "A profile type only affects model cards. Grant this action to a rule "
+        "or pick that the gang holds."
+    )
+
+
 @guarded_write
 @preserves_income_choices
 def modifier(name, scope, effect, attach_to=None, **kwargs):
     """One scope plus one effect; optionally hung on an assignable."""
     from n26.library.models import Modifier
 
-    row = Modifier.objects.create(name=name, **_parts(scope, effect), **kwargs)
+    row = Modifier(name=name, **_parts(scope, effect), **kwargs)
+    if isinstance(attach_to, ProfileType) and _grants_gang_action(effect):
+        _refuse_profile_type_grant()
+    if getattr(effect, "action_id", None) is not None:
+        row.clean()
+    row.save()
     if attach_to is not None:
         attach_to.modifiers.add(row)
     return row
@@ -3513,6 +3687,8 @@ def recompose_modifier(row, name, scope, effect):
     scope. Preserve modifier identity so every carrier uses the new behaviour.
     """
     old_scope, old_effect = row.scope, row.effect
+    if _grants_gang_action(effect) and row.library_profiletype_set.exists():
+        _refuse_profile_type_grant()
     parts = _parts(scope, effect)
     was = _parts(old_scope, old_effect)
     if set(parts) != set(was):
@@ -3541,6 +3717,10 @@ def delete_modifier(row):
 @preserves_income_choices
 def attach_modifiers_to(assignable, modifiers):
     """Hang already-built (reusable) modifiers on a further carrier."""
+    if isinstance(assignable, ProfileType):
+        modifiers = list(modifiers)
+        if any(_grants_gang_action(row.adds_assignable) for row in modifiers):
+            _refuse_profile_type_grant()
     assignable.modifiers.add(*modifiers)
     return assignable
 

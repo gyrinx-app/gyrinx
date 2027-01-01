@@ -1192,6 +1192,10 @@ class AssignableChoice(models.Model):
             return target_kind == GANG and self.asset.is_possession
         if self.asset_table_id is not None:
             return target_kind == GANG
+        if self.action_id is not None:
+            return target_kind == (
+                GANG if self.action.subject == self.action.Subject.GANG else MODEL
+            )
         if target_kind == GANG:
             return (
                 self.rule_id is not None

@@ -21,6 +21,10 @@
         </c-slot>
         <c-slot name="actions">
             {% if not retired %}
+                {% if gang_actions_enabled %}
+                    <c-ui.button href="{% url 'authoring-create' kind %}?subject=gang"
+                                 variant="primary">New gang action</c-ui.button>
+                {% endif %}
                 <c-ui.button href="{% url 'authoring-create' kind %}" variant="primary">
                     New {{ verbose_name }}
                 </c-ui.button>
@@ -54,7 +58,10 @@
         <div class="mt-8 grid gap-4 md:grid-cols-2">
             <c-ui.card class="p-5">
                 <h2 class="font-semibold">After you create an action</h2>
-                <p class="mt-2 text-sm text-muted">Grant it to fighter entries in one batch, or create a modifier that grants it conditionally.</p>
+                <p class="mt-2 text-sm text-muted">
+                    Grant a fighter action to model entries or through a modifier.
+                    {% if gang_actions_enabled %}Grant a gang action through a modifier that targets the gang.{% endif %}
+                </p>
             </c-ui.card>
             <c-ui.card class="p-5">
                 <h2 class="font-semibold">Advanced definitions</h2>
