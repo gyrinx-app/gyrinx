@@ -180,6 +180,28 @@ def test_transfer_and_unassign_require_review_after_an_appointment(
     assert agreement.ended == AllianceAgreement.End.ASSET
 
 
+def test_break_reviews_both_slot_and_offer_choices_that_will_be_removed(offer):
+    gang = offer.gang
+    creed = a.create_affiliation("Ash creed")
+    choice = a.ef_offers_choice(type(creed), label="Creed", will_be_assigned_to="gang")
+    a.modifier("Choose the creed", a.targets_gang(), choice, attach_to=offer.pick)
+    agreement = _submit(offer, "form").agreement
+    before = request_for(offer, "break")
+    with operation(gang, actor=gang.owner) as op:
+        selected = op.choose(agreement.source, creed, offer=choice)
+    active = alliances.page(gang, gang.owner)["active"]
+    assert active["consequences"] == [
+        f"Your gang loses {offer.relic.name}.",
+        "Your gang loses Ash creed.",
+    ]
+    with pytest.raises(alliances.StaleAlliance):
+        alliances.submit(gang, gang.owner, **before)
+    _submit(offer, "break")
+    selected.refresh_from_db()
+    assert selected.archived
+    check(gang, 100, 0)
+
+
 def test_appointment_is_linked_to_one_holding_period(offer, campaign_type, client):
     site, other, question = _appoint(offer, campaign_type)
     agreement = _submit(offer, "form_and_hire").agreement

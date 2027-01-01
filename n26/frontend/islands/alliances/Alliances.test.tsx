@@ -25,6 +25,7 @@ const guards = [1, 2].map((ordinal) => ({
 }));
 const ally = {
     key: "harbour",
+    displayRevision: "original-offer",
     name: "Harbour escort",
     tithe: 250,
     strong: true,
@@ -80,12 +81,17 @@ function json(data: unknown, status = 200) {
 const saved = (destination = props.gangHref) =>
     json({ outcome: "saved", requestKey: props.requestKey, destination });
 const post = vi.fn<() => Promise<Response>>();
-function quote(url: URL, active = false) {
+function quote(
+    url: URL,
+    active = false,
+    displayRevision = ally.displayRevision,
+) {
     const choices = JSON.parse(url.searchParams.get("choices")!);
     const members: MemberChoice[] = JSON.parse(
         url.searchParams.get("members")!,
     );
     return json({
+        displayRevision,
         questions: active ? [] : [question],
         complete: active || !!choices.relic,
         revision: "with-group",
@@ -287,6 +293,24 @@ test("an interrupted formation retains its original identity and labels after re
     });
     expect(navigate).toHaveBeenCalledWith(props.gangHref);
     expect(sessionStorage.getItem(props.recoveryKey)).toBeNull();
+});
+
+test("changing choices cannot authorise a tithe that was never displayed", async () => {
+    render(<Alliances {...props} onNavigate={navigate} />);
+    await click("Review alliance");
+    const relic = await screen.findByRole("radio", { name: "Medallion" });
+    reads.mockImplementationOnce((url) => quote(url, false, "higher-tithe"));
+    await userEvent.click(relic);
+    await screen.findByRole("button", { name: "Review changes" });
+    expect(document.activeElement).toBe(
+        screen.getByRole("heading", { name: "Review alliance changes" }),
+    );
+    expect(screen.queryByRole("button", { name: /Pay 250/ })).toBeNull();
+    await click("Review changes");
+    expect(navigate).toHaveBeenCalledWith(
+        props.href + "?ally=harbour&step=form",
+    );
+    expect(bodies).toHaveLength(0);
 });
 
 test("a stale quote returns to the current alliance without trying to pay again", async () => {

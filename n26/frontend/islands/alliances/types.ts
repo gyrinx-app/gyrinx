@@ -9,6 +9,7 @@ export type Fighter = {
 };
 export type Ally = {
     key: string;
+    displayRevision: string;
     name: string;
     tithe: number;
     strong: boolean;
@@ -64,6 +65,7 @@ export type Question = {
 };
 export type Review = {
     questions: Question[];
+    displayRevision: string;
     complete: boolean;
     revision: string;
     formationRevision: string;
