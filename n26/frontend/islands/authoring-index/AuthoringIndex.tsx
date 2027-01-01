@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import { useLayoutEffect, type ComponentProps } from "react";
 import {
     CountBadge,
     DividedList,
@@ -98,7 +98,13 @@ function DestinationLink({
     );
 }
 
+function revealHashTarget() {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (id) document.getElementById(id)?.scrollIntoView();
+}
+
 export function AuthoringIndex(props: AuthoringIndexProps) {
+    useLayoutEffect(revealHashTarget, []);
     return (
         <PageFrame title={props.title} breadcrumb={null}>
             <div className="mt-5 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
@@ -156,6 +162,7 @@ export function AuthoringIndex(props: AuthoringIndexProps) {
                                         key={family.id}
                                         id={family.id}
                                         tabIndex={-1}
+                                        className="scroll-mt-20"
                                     >
                                         <tr>
                                             <th scope="colgroup" colSpan={3}>

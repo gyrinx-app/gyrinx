@@ -1,8 +1,8 @@
+import { useLayoutEffect } from "react";
 import {
     Breadcrumbs,
     PageFrame,
     RichText,
-    Stack,
     navlistSidebarRecipe,
     type RichTextNode,
 } from "../../ui";
@@ -54,7 +54,14 @@ function ContentsList({ entries }: { entries: ContentsEntry[] }) {
     );
 }
 
+function revealHashTarget() {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (id) document.getElementById(id)?.scrollIntoView();
+}
+
 export function AuthoringDoc(props: AuthoringDocProps) {
+    useLayoutEffect(revealHashTarget, []);
+    const hasContents = props.contents.length > 0;
     return (
         <PageFrame
             title={props.title}
@@ -71,8 +78,14 @@ export function AuthoringDoc(props: AuthoringDocProps) {
                 />
             }
         >
-            <div className="mt-6 grid items-start gap-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
-                {props.contents.length > 0 && (
+            <div
+                className={
+                    hasContents
+                        ? "mt-6 grid items-start gap-8 lg:grid-cols-[15rem_minmax(0,1fr)]"
+                        : "mt-6"
+                }
+            >
+                {hasContents && (
                     <aside className="hidden lg:block">
                         <ContentsList entries={props.contents} />
                     </aside>

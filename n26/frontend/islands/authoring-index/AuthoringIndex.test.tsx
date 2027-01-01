@@ -1,5 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { AuthoringIndex, type AuthoringIndexProps } from "./AuthoringIndex";
 
 const props: AuthoringIndexProps = {
@@ -113,4 +113,22 @@ it("says when nothing is staged", () => {
     render(<AuthoringIndex {...props} stagedCount={0} />);
     expect(screen.getByText("Nothing is staged.")).toBeTruthy();
     expect(screen.queryByText("awaiting publication")).toBeNull();
+});
+
+it("keeps family jump targets clear of the sticky header", () => {
+    render(<AuthoringIndex {...props} />);
+    expect(document.getElementById("types-kit")?.className).toContain(
+        "scroll-mt-20",
+    );
+});
+
+it("scrolls to a family named in the address after mount", () => {
+    const scrolled = vi.fn();
+    const previous = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scrolled;
+    window.location.hash = "#types-kit";
+    render(<AuthoringIndex {...props} />);
+    expect(scrolled).toHaveBeenCalled();
+    HTMLElement.prototype.scrollIntoView = previous;
+    window.location.hash = "";
 });

@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { AuthoringDoc, type AuthoringDocProps } from "./AuthoringDoc";
 import type { RichTextNode } from "../../ui";
 
@@ -57,4 +57,25 @@ it("renders the heading, contents and sanitised document", () => {
     ).toBe("#the-choice");
     expect(screen.getByText("Open the gang type.")).toBeTruthy();
     expect(window.document.querySelector("#corrupted-gangs")).toBeTruthy();
+});
+
+it("keeps a document without contents in the wide column", () => {
+    const { container } = render(<AuthoringDoc {...props} contents={[]} />);
+    expect(screen.queryByLabelText("Contents")).toBeNull();
+    expect(
+        container.querySelector(
+            ".lg\\:grid-cols-\\[15rem_minmax\\(0\\,1fr\\)\\]",
+        ),
+    ).toBeNull();
+});
+
+it("scrolls to a heading named in the address after mount", () => {
+    const scrolled = vi.fn();
+    const previous = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scrolled;
+    window.location.hash = "#corrupted-gangs";
+    render(<AuthoringDoc {...props} />);
+    expect(scrolled).toHaveBeenCalled();
+    HTMLElement.prototype.scrollIntoView = previous;
+    window.location.hash = "";
 });
