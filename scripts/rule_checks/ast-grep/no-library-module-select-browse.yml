@@ -53,14 +53,10 @@ rule:
                               field: name
                               not:
                                 regex: ^(models|constraints|fields|status)$
-        - kind: import_statement
-          all:
-            - has:
-                stopBy: end
-                kind: dotted_name
-                regex: ^n26\.core(\.|$)
-            - not:
-                has:
-                  stopBy: end
-                  kind: dotted_name
-                  regex: ^n26\.core\.(models|constraints|fields|status)(\.|$)
+        - kind: dotted_name
+          regex: ^n26\.core(\.|$)
+          not:
+            regex: ^n26\.core\.(models|constraints|fields|status)(\.|$)
+          inside:
+            kind: import_statement
+            stopBy: end

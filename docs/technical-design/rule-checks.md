@@ -206,8 +206,9 @@ imports stay with Reactor.
   the content package at import time. `Status` stays allowed because
   library models store it on content rows. Importing those modules
   inside a function is allowed. The rule ignores test modules. A
-  dynamic `import_module` call is outside the pattern. Stated in
-  `n26/AGENTS.md` and `n26/library/AGENTS.md`.
+  dynamic `import_module` call is outside the pattern. The widened
+  check is stated in `n26/library/AGENTS.md`. `n26/AGENTS.md` still
+  states the original select and browse rule.
 - Module-level imports of `gyrinx` in `n26/core/views/changelog.py`.
   `no-changelog-module-site-models`. The queryset helpers import
   `ChangelogEntry` and `ChangelogEntryTag` inside functions.

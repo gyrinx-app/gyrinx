@@ -41,8 +41,8 @@ models store it on content rows. `npm run lint:ast`
 (`no-library-module-select-browse`) rejects any other module-level
 `n26.core` import. Importing those modules inside a function is
 allowed. The rule ignores test modules. A dynamic `import_module`
-call is outside the check. The same rule is stated in
-[`../AGENTS.md`](../AGENTS.md).
+call is outside the check. [`../AGENTS.md`](../AGENTS.md) still
+states the original select and browse rule.
 
 ## Library models and modifiers
 
