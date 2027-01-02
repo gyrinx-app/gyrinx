@@ -124,7 +124,9 @@ function Notes({ notes }: { notes: Effects }) {
             placement="top"
             clampHeight
         >
-            <p>{notes.effects}</p>
+            <p className="whitespace-pre-line [overflow-wrap:anywhere]">
+                {notes.effects}
+            </p>
         </HelpPopover>
     );
 }
@@ -158,7 +160,7 @@ function CreditsCell({ credits }: { credits: Credits }) {
 
 function PostCycleTable({ table }: { table: PostCycle }) {
     return (
-        <div id="post-cycle">
+        <div id="post-cycle" className="scroll-mt-44">
             <Table hover={false}>
                 <caption className="sr-only">{table.caption}</caption>
                 <thead>
@@ -312,10 +314,20 @@ export function CampaignCycleSummary(props: CampaignCycleSummaryProps) {
                     </InlineGroup>
                 </SplitRow>
                 {props.phaseDescription && (
-                    <Text variant="small">{props.phaseDescription}</Text>
+                    <Text
+                        variant="small"
+                        className="wrap-anywhere whitespace-pre-line"
+                    >
+                        {props.phaseDescription}
+                    </Text>
                 )}
                 {props.cycleDescription && (
-                    <Text variant="small">{props.cycleDescription}</Text>
+                    <Text
+                        variant="small"
+                        className="wrap-anywhere whitespace-pre-line"
+                    >
+                        {props.cycleDescription}
+                    </Text>
                 )}
                 {(props.phaseEffects || props.cycleEffects) && (
                     <InlineGroup>

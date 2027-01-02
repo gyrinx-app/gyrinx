@@ -95,6 +95,18 @@ test("keeps a multi-gang post-cycle table behind its disclosure", async () => {
     ).toBe("/n26/campaigns/dust/gangs/ash/post-cycle/");
 });
 
+test("keeps a restored post-cycle disclosure open", () => {
+    render(
+        <CampaignCycleSummary
+            {...summary}
+            postCycle={{ ...summary.postCycle!, expanded: true }}
+        />,
+    );
+    expect(screen.getByText("Hide 2 gangs").closest("details")?.open).toBe(
+        true,
+    );
+});
+
 test("shows a single gang sequence without a disclosure", () => {
     render(
         <CampaignCycleSummary

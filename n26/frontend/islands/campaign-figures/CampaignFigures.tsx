@@ -20,11 +20,13 @@ function Figure({
 }) {
     return (
         <div className="flex flex-col items-center px-3">
-            <Tooltip label={full} size="sm">
-                <Text as="dt" variant="caption">
-                    {short}
-                </Text>
-            </Tooltip>
+            <dt>
+                <Tooltip label={full} size="sm">
+                    <Text as="span" variant="caption">
+                        {short}
+                    </Text>
+                </Tooltip>
+            </dt>
             <Text as="dd" variant="small">
                 {value}
             </Text>
