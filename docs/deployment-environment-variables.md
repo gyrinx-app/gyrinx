@@ -25,6 +25,8 @@ The production `gyrinx` service handles web requests and Pub/Sub tasks. Apply-mo
 
 ### Pages editor
 
+Apply-mode releases of the production `gyrinx` service set `CHANGELOG_EDITOR_ENABLED=true`. Set it to false in the release configuration to disable the staff changelog editor and its write endpoints. The public changelog keeps reading published entries. Drafts and history remain stored. See [changelog permissions](how-to-guides/changelog.md#give-staff-access).
+
 Apply-mode releases of the production `gyrinx` service set `FLATPAGE_EDITOR_ENABLED=true`. The editor uses the existing staff login, second factor and flat page permissions. Page creation and selecting groups require the corresponding add permissions. Files linked from restricted pages still use public media storage.
 
 Before enabling the editor, confirm both the serving and previous revisions include `pages.0012_flatpage_documents` and the Django admin guard. Verify the serving revision includes the [Pages audience checks](https://github.com/gyrinx-app/gyrinx/pull/4070). Wait for older workers to drain. Run `manage audit_flatpages` against a current copy and review legacy and protected sections. Opening a page does not convert it. The first edit stores the original HTML as revision 1.
