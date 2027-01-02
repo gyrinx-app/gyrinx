@@ -94,7 +94,9 @@ Return correctable errors under the submitted field name. Render each message
 beside the input or choice group using its design-system adapter so the control
 exposes its invalid state and error description. Pass the number of current
 field errors to `FormActions` through `issueCount`. The temporary summary sits
-before Cancel and Submit. Clear a field’s stale error when edited and keep the
+before Cancel and Submit. Pass `submitLabel` with `cancelUrl` or `onCancel`.
+Use `secondary` for one extra action. Use children when the footer needs more
+than that contract. Clear a field’s stale error when edited and keep the
 other errors visible. Explain failures that apply to the entire save separately.
 The custom asset and asset type forms demonstrate this pattern.
 
