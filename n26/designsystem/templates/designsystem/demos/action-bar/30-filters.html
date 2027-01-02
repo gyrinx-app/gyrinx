@@ -2,7 +2,6 @@
 {# note: A filter bar and an action bar are the same row, so there is one component for both. #}
 {# layout: full #}
 <c-n26.action-bar>
-    <c-n26.filter-menu label="House" name="house" :options="houses" />
     <c-n26.toggle name="mine" label="Your lists only" :checked="True" />
     <c-slot name="trailing">
         <c-ui.button size="sm" variant="text">

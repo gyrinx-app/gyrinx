@@ -10,9 +10,6 @@
     <c-slot name="filters">
         <c-n26.search-bar :live="True" model="query" placeholder="Search the trading post" />
         <div class="flex flex-wrap items-center gap-2">
-            <c-n26.filter-menu label="Category"
-                               name="category"
-                               :options="trading_post_category_options" />
             <c-n26.range-menu label="Price"
                               model_min="minPrice"
                               model_max="maxPrice"

@@ -237,7 +237,6 @@ FAMILIES = (
             "datepicker",
             "calendar",
             "colour-picker",
-            "picture-input",
             "rich-text",
         ),
     ),
@@ -392,7 +391,7 @@ FAMILIES = (
         "Find and select",
         ("collection-picker", "profile-picker", "record-table", "pick-list"),
     ),
-    Family(PATTERNS, "Confirm changes", ("hire-dialog", "owned-dialog", "picture-box")),
+    Family(PATTERNS, "Confirm changes", ("hire-dialog", "owned-dialog")),
     Family(
         PATTERNS,
         "Resolve choices",
@@ -1388,21 +1387,17 @@ def _by_slug() -> dict[str, Component]:
             ),
             Component(
                 slug="filter-menu",
-                tag="c-n26.filter-menu",
-                template="n26/filter_menu.html",
-                react_adapters=("FilterMenu", "SelectionLinks"),
+                react_only=("FilterMenu", "SelectionLinks"),
                 summary=(
                     "A dropdown of checkboxes that applies a named set of values."
                 ),
-                needs=(ALPINE,),
                 notes=(
                     "Use this menu to apply several choices together. Cancel restores "
                     "the choices from when the menu opened. Escape keeps the draft. "
-                    "Apply filters updates the count and calls onApply in React. "
-                    "In Cotton, listen for the bubbling filter-apply event with "
-                    "name and values. Use the same name for filter-reset. Ticked "
-                    "values post under name even when the menu is closed. With "
-                    ":select_all, an empty :selected starts with every option ticked."
+                    "Apply filters updates the count and calls onApply. Pass name "
+                    "when ticked values should post under that name, and dispatch "
+                    "filter-reset with the same name to restore every option. With "
+                    "selectAll, an empty selected list starts with every option ticked."
                 ),
             ),
             Component(
@@ -3030,46 +3025,6 @@ def _by_slug() -> dict[str, Component]:
                 ),
             ),
             Component(
-                slug="picture-box",
-                tag="c-n26.picture-box",
-                template="n26/picture_box.html",
-                summary=(
-                    "An edit page's picture section: the picture, its removal and "
-                    "its upload."
-                ),
-                needs=("n26/imagecrop.js", "Cropper.js"),
-                notes=(
-                    "It draws its own forms, both posting act=picture to action, so "
-                    "do not nest it inside another form. crop and max are str() of "
-                    "the server's own constants in n26/core/images.py, and a call "
-                    "site hands them through from its view rather than spelling the "
-                    "shape itself. n26/imagecrop.js redraws this wrapper in place "
-                    "after a background save, so the page that action renders must "
-                    "carry the same box."
-                ),
-            ),
-            Component(
-                slug="picture-input",
-                tag="c-n26.picture-input",
-                template="n26/picture_input.html",
-                react_alternatives=("PictureEditor",),
-                react_note="PictureEditor includes a preview and controls for changing the image.",
-                summary="A picture upload whose crop is chosen in a dialog.",
-                needs=("n26/imagecrop.js", "Cropper.js"),
-                notes=(
-                    "Picking a file opens a dialog holding a rectangle of the "
-                    "declared crop over the picture, dragged and resized with "
-                    "Cropper.js. Confirming stages that window on the input so the "
-                    "form's own save sends what the dialog showed, and leaving any "
-                    "other way clears the pick. Without Cropper.js and "
-                    "n26/imagecrop.js it is an ordinary file input, and either way "
-                    "the server centre-crops every upload to the same ratio. "
-                    ":submit_on_crop saves from the open dialog, so set it only on "
-                    "a form that is the picture's own, paired with "
-                    "data-crop-fallback."
-                ),
-            ),
-            Component(
                 slug="rich-text",
                 tag="c-n26.rich-text",
                 template="n26/rich_text.html",
@@ -3448,7 +3403,7 @@ def _by_slug() -> dict[str, Component]:
                 summary=(
                     "The Edit tab of a model's page: the card, the forms and the notes."
                 ),
-                needs=(ALPINE, KIT_JS, FOCUS, "n26/imagecrop.js", "Cropper.js"),
+                needs=(ALPINE, KIT_JS, FOCUS),
                 notes=(
                     "The tabs come first, followed by the editable card and any "
                     "action panels. Each editor owns its fields and submit button. "
