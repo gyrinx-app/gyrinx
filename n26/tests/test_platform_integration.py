@@ -158,8 +158,56 @@ class TestTheChangelogPanel:
     ):
         """Deduplicate join results when both case variants are attached to one entry."""
         changelog_entry("Tagged twice over", CHANGELOG_TAG, CHANGELOG_TAG.lower())
-        body = client.get("/n26/").content.decode()
-        assert body.count("Tagged twice over") == 1
+        response = client.get("/n26/")
+        soup = BeautifulSoup(response.content, "html.parser")
+        for script in soup.find_all("script"):
+            script.decompose()
+        assert soup.get_text().count("Tagged twice over") == 1
+        titles = [
+            entry["title"]
+            for entry in island_props(response, "dashboard-tabs")["changelog"][
+                "entries"
+            ]
+        ]
+        assert titles.count("Tagged twice over") == 1
+
+    def test_the_home_island_carries_changelog_flairs(
+        self, tester, client, default_pack
+    ):
+        entry = changelog_entry("Trading post", CHANGELOG_TAG)
+        entry.flair_text = "New"
+        entry.flair_colour = "teal"
+        entry.flair_pulse = True
+        entry.second_flair_text = "Updated"
+        entry.second_flair_colour = "violet"
+        entry.save()
+        response = client.get("/n26/")
+        (row,) = island_props(response, "dashboard-tabs")["changelog"]["entries"]
+        assert row["flairs"] == [
+            {"text": "New", "colour": "teal", "pulse": True},
+            {"text": "Updated", "colour": "violet", "pulse": False},
+        ]
+        body = response.content.decode()
+        assert "New" in body
+        assert "Updated" in body
+
+    def test_the_home_island_keeps_the_changelog_preview_to_summary_text(
+        self, tester, client, default_pack
+    ):
+        changelog_entry(
+            "Trading hours",
+            CHANGELOG_TAG,
+            body='<p>Open today</p><img src="/map.png" alt="Map">'
+            "<details><summary>More</summary>Hidden</details>",
+        )
+        (row,) = island_props(client.get("/n26/"), "dashboard-tabs")["changelog"][
+            "entries"
+        ]
+        tags, text = rich_parts(row["body"])
+        assert "Open today" in text
+        assert "Map" in text
+        assert "More" in text
+        assert not {"details", "img"} & set(tags)
 
     def test_the_home_page_includes_more_than_five_updates_when_they_exist(
         self, tester, client, default_pack

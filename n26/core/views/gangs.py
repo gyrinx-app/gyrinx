@@ -129,7 +129,7 @@ def dashboard(request):
 
     Use the shared gang-table context; submitted search goes to the gangs page.
     """
-    from n26.core.dashboard_display import dashboard_panels
+    from n26.core.dashboard_display import dashboard_page
     from n26.core.models import Campaign
     from n26.core.views.campaigns import campaign_rows, invitations_for
 
@@ -144,13 +144,14 @@ def dashboard(request):
     tab = request.GET.get("tab", "Gangs")
     selected = tab if tab in DASHBOARD_TABS else "Gangs"
     table = _record_table_context(request)
+    changelog = list(changelog_entries()[:DASHBOARD_CHANGELOG_LIMIT])
 
     return render(
         request,
         "n26/dashboard.html",
         {
             **table,
-            "changelog": changelog_entries()[:DASHBOARD_CHANGELOG_LIMIT],
+            "changelog": changelog,
             "changelog_preview": DASHBOARD_CHANGELOG_PREVIEW,
             "changelog_tag": CHANGELOG_TAG,
             "campaigns": campaigns,
@@ -158,8 +159,15 @@ def dashboard(request):
             "invitations": invitations,
             "waiting_invitations": len(invitations),
             "dashboard_tab": selected,
-            "dashboard_panels": dashboard_panels(
-                request, table, campaigns, invitations, DASHBOARD_TABS, selected
+            "dashboard": dashboard_page(
+                request,
+                table,
+                campaigns,
+                invitations,
+                DASHBOARD_TABS,
+                selected,
+                changelog,
+                DASHBOARD_CHANGELOG_PREVIEW,
             ),
         },
     )

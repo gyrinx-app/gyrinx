@@ -1,6 +1,6 @@
 import { mount as mountRoot } from "../../runtime/mount";
-import { DashboardTabs, type DashboardTabsProps } from "./DashboardTabs";
+import { Dashboard, type DashboardProps } from "./Dashboard";
 
-export function mount(element: HTMLElement, props: DashboardTabsProps) {
-    return mountRoot(element, DashboardTabs, props);
+export function mount(element: HTMLElement, props: DashboardProps) {
+    return mountRoot(element, Dashboard, props);
 }

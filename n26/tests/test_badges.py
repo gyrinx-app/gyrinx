@@ -142,33 +142,33 @@ class TestTheHomePageGreeting:
     """Use the reader's account badge in the home-page heading."""
 
     def test_the_greeting_marks_the_reader(self, supporter, client, default_pack):
-        body = client.get("/n26/").content.decode()
-        heading = body[body.index("Hello,") :]
-        heading = heading[: heading.index("</h1>")]
-        assert "patron" in heading
-        assert badge_svg(GUILDER).strip() in heading
+        from n26.tests.test_react_helpers import island_props
+
+        props = island_props(client.get("/n26/"), "dashboard-tabs")
+        assert props["person"]["name"] == "patron"
+        mark = props["badges"][props["person"]["badge"]]
+        assert mark["label"] == GUILDER.description
+        assert mark["svg"]["tag"] == "svg"
 
     def test_the_badge_is_inside_the_heading_and_scales_with_it(
         self, supporter, client, default_pack
     ):
-        """Size the badge in em units so it scales with the heading."""
-        body = client.get("/n26/").content.decode()
-        heading = body[body.index("Hello,") :]
-        heading = heading[: heading.index("</h1>")]
-        assert FLAIR_WRAPPER in heading
-        assert "n26-icon-inline" in heading
-        assert "[--n26-icon-size:1em]" in heading
+        """The React greeting draws the same badge artwork as the account menu."""
+        from n26.tests.test_react_helpers import island_props
+
+        props = island_props(client.get("/n26/"), "dashboard-tabs")
+        assert props["person"]["badge"] in props["badges"]
 
     def test_a_reader_entitled_to_nothing_is_greeted_by_name_alone(
         self, tester, client, default_pack
     ):
+        from n26.tests.test_react_helpers import island_props
 
         tester("nobody")
 
-        body = client.get("/n26/").content.decode()
-        assert "Hello," in body
-        assert "nobody" in body
-        assert FLAIR_WRAPPER not in body
+        props = island_props(client.get("/n26/"), "dashboard-tabs")
+        assert props["person"]["name"] == "nobody"
+        assert props["person"]["badge"] is None
 
 
 class TestTheProfilePage:

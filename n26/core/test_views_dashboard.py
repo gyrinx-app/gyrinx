@@ -66,7 +66,8 @@ class TestTheMarksBesideTheAction:
         """The resolver keeps the mark as published, on a 1080 grid. On
         the 24 one the rest of the set uses, the page would show the
         top-left corner of it magnified past recognition."""
-        assert 'viewBox="0 0 1080 1080"' in header
+        # The host fallback parser lowercases SVG attribute names.
+        assert 'viewbox="0 0 1080 1080"' in header.lower()
 
     def test_the_marks_take_the_colour_of_the_text_around_them(self, header):
         """Use currentColor so brand marks follow the surrounding theme colour."""
@@ -100,6 +101,24 @@ class TestTheHomeTabQuery:
         client.force_login(tester)
         response = client.get(reverse("n26-dashboard"), {"tab": "Nope"})
         assert island_props(response, "dashboard-tabs")["selected"] == "Gangs"
+
+
+def test_home_island_carries_the_greeting_and_latest_updates(client, tester):
+    client.force_login(tester)
+    props = island_props(client.get(reverse("n26-dashboard")), "dashboard-tabs")
+    assert props["person"]["name"] == tester.username
+    assert props["person"]["href"]
+    assert props["patreonHref"] == "https://www.patreon.com/c/Gyrinx"
+    assert props["discordHref"] == "https://discord.gg/WnJFKfyEuj"
+    assert props["patreonIcon"]["props"]["viewBox"] == "0 0 1080 1080"
+    assert props["discordIcon"]["tag"] == "svg"
+    assert props["changelog"]["heading"] == "Latest updates"
+    assert props["changelog"]["empty"] == "Nothing new yet."
+    assert props["changelog"]["href"] == "/changelog/?tag=N26"
+    assert props["changelog"]["preview"] == 5
+    assert props["changelog"]["entries"] == []
+    assert props["newGangHref"] == reverse("n26-create-gang")
+    assert props["newCampaignHref"] == reverse("n26-create-campaign")
 
 
 def test_home_offers_all_three_sections_without_javascript(client, tester):

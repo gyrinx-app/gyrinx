@@ -43,6 +43,13 @@ def test_changelog_recipes_keep_cotton_badge_and_sidebar_classes():
     assert "is-current" in got["navlistSidebar"]["current"]
     assert "n26-clamp-2" in got["changelog"]["summary"]
     assert got["changelog"]["body"].startswith("rich-text")
+    assert got["changelog"]["alignedSection"] == "flex flex-col"
+    assert "gap-2" not in got["changelog"]["alignedSection"]
+    assert "border-b-2" in got["changelog"]["alignedHeader"]
+    assert got["changelog"]["alignedHeading"].startswith("text-sm font-medium")
+    assert got["changelog"]["alignedViewAll"] == "text-sm"
+    assert got["changelog"]["alignedList"].endswith("border-b border-box-border")
+    assert "border-y" not in got["changelog"]["alignedList"]
 
 
 def test_layout_recipes_match_the_wrappers_recognised_by_the_design_check():
