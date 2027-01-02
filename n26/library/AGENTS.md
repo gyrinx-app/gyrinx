@@ -49,6 +49,23 @@ states the original select and browse rule.
 The model manager, validation, migration and modifier rules live in
 [`models/AGENTS.md`](models/AGENTS.md), where they apply to the relevant files.
 
+## Authoring forms in React
+
+Leaf create, collection-entry edit, picklist clone and Trading Post visit
+settings mount the `authoring-form` island. Later authoring form pages
+should reuse that island rather than a second field renderer.
+
+`n26.library.form_props.form_props` projects a Django form into the same
+`{fields, errors}` list scenario authoring already uses, plus `hidden`,
+`extras`, widget `kind`, choices and union markers. Views pass page props
+from `n26.library.views_authoring_forms`. The island posts a native form
+to the existing Django view: CSRF, validation, writes and redirects stay
+on the server.
+
+Keep `_field.html` and `_form.html` while other authoring pages still
+include them. Box each existing topic with `FormSection boxed`. Heading,
+help and action buttons stay outside those cards.
+
 ## Extending the authoring surface
 
 Adding a verb means touching, in order:

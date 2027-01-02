@@ -364,6 +364,27 @@ def island_props(body, name):
     return json.loads(soup.find(id=host["data-react-props"]).string)
 
 
+def authoring_form_fields(body):
+    """Return every visible, extra and hidden field projected for authoring-form."""
+    props = island_props(body, "authoring-form")
+    fields = []
+    for section in props["sections"]:
+        form = section["form"]
+        fields.extend(form["fields"])
+        fields.extend(form["extras"])
+        fields.extend(
+            {"name": hidden["name"], "value": hidden["value"], "kind": "hidden"}
+            for hidden in form["hidden"]
+        )
+    return fields
+
+
+def authoring_form_field(body, name):
+    matches = [field for field in authoring_form_fields(body) if field["name"] == name]
+    assert matches, f"No authoring form field named {name}"
+    return matches[0]
+
+
 @pytest.fixture
 def scenario_content(db):
     """The original editable scenario catalogue, normally installed by migration."""

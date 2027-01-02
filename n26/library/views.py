@@ -2039,6 +2039,8 @@ def create(request, kind):
         suggestions = suggestion_class(prefix="suggested") if suggestion_class else None
         held = StagedForm() if holds else None
 
+    from n26.library.views_authoring_forms import create_page_props
+
     return render(
         request,
         "authoring/create.html",
@@ -2050,6 +2052,14 @@ def create(request, kind):
             "kind_help": kind_help(model),
             "form": form,
             "suggestion_form": suggestions,
+            "authoring_form": create_page_props(
+                request,
+                kind=kind,
+                verbose_name=model._meta.verbose_name,
+                form=form,
+                staged_form=held,
+                suggestion_form=suggestions,
+            ),
         },
     )
 
@@ -5217,6 +5227,11 @@ def entry_edit(request, pk):
             "url": _named_row(item, type(item), _kind_slugs())["url"],
         }
 
+    from n26.library.views_authoring_forms import entry_edit_page_props
+
+    restriction = None
+    if item_restriction:
+        restriction = {**item_restriction, "label": label}
     return render(
         request,
         "authoring/entry_edit.html",
@@ -5227,6 +5242,13 @@ def entry_edit(request, pk):
             "form": form,
             "item_restriction": item_restriction,
             "back": back,
+            "authoring_form": entry_edit_page_props(
+                request,
+                entry=entry,
+                form=form,
+                item_restriction=restriction,
+                cancel_url=back,
+            ),
         },
     )
 
@@ -5947,10 +5969,18 @@ def picklist_clone(request, pk):
         else:
             messages.success(request, f"Cloned {picklist} as {copy}.")
             return redirect("authoring-detail", kind="picklist", pk=copy.pk)
+    from n26.library.views_authoring_forms import picklist_clone_page_props
+
     return render(
         request,
         "authoring/picklist_clone.html",
-        {"picklist": picklist, "form": form},
+        {
+            "picklist": picklist,
+            "form": form,
+            "authoring_form": picklist_clone_page_props(
+                request, picklist=picklist, form=form
+            ),
+        },
     )
 
 
@@ -6033,4 +6063,13 @@ def trading_post_visit_settings(request):
         else:
             messages.success(request, "Trading Post visit settings saved.")
             return redirect("authoring-trading-post-visit")
-    return render(request, "authoring/trading_post_visit.html", {"form": form})
+    from n26.library.views_authoring_forms import trading_post_visit_page_props
+
+    return render(
+        request,
+        "authoring/trading_post_visit.html",
+        {
+            "form": form,
+            "authoring_form": trading_post_visit_page_props(request, form=form),
+        },
+    )

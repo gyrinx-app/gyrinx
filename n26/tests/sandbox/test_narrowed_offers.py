@@ -394,21 +394,25 @@ class TestAnEntryIsEditedOnItsOwnPage:
     def test_the_page_opens_with_what_is_there_already_chosen(
         self, author, saw, ranks, goliath_list
     ):
-        import re
 
         entry = self.entry_of(goliath_list)
         entry.price_override = 75
         entry.save()
 
-        body = author.get(f"/n26/authoring/entries/{entry.pk}/edit/").content.decode()
+        from n26.tests.fixtures import authoring_form_field, authoring_form_fields
 
-        assert "Heavy rock saw in Goliath Equipment List" in body
-        assert re.search(rf'value="{ranks["forge_born"].pk}"\s+selected', body)
-        assert not re.search(rf'value="{ranks["bruiser"].pk}"\s+selected', body)
-        assert 'value="75"' in body
+        body = author.get(f"/n26/authoring/entries/{entry.pk}/edit/").content
+        decoded = body.decode()
+
+        assert "Heavy rock saw in Goliath Equipment List" in decoded
+        offered = authoring_form_field(body, "edit-usable_by_profiles")
+        assert str(ranks["forge_born"].pk) in offered["values"]
+        assert str(ranks["bruiser"].pk) not in offered["values"]
+        assert authoring_form_field(body, "edit-price_override")["value"] == "75"
         # The thing listed is the entry's identity, not a field.
-        assert 'name="edit-thing_kind"' not in body
-        assert 'name="edit-thing_weapon"' not in body
+        names = {field["name"] for field in authoring_form_fields(body)}
+        assert "edit-thing_kind" not in names
+        assert "edit-thing_weapon" not in names
 
     def test_saving_replaces_the_narrowing_and_the_price(
         self, author, saw, ranks, goliath_list
@@ -519,13 +523,20 @@ class TestTheItemsOwnBracketIsTypedOnItsPage:
     """Create and edit item-wide use restrictions on the item's own authoring page."""
 
     def test_the_create_page_asks_who_may_use_it(self, author):
-        body = author.get("/n26/authoring/weapon/new/").content.decode()
+        from n26.tests.fixtures import authoring_form_field
+
+        body = author.get("/n26/authoring/weapon/new/").content
+        decoded = body.decode()
 
         # Label profile restrictions as fighter entries to distinguish them from weapon profiles.
-        assert "Usable by fighter entries" in body
-        assert "Usable by types" in body
-        assert 'name="usable_by_profiles"' in body
-        assert 'name="usable_by_subtypes"' in body
+        assert "Usable by fighter entries" in decoded
+        assert "Usable by types" in decoded
+        assert (
+            authoring_form_field(body, "usable_by_profiles")["kind"] == "selectmultiple"
+        )
+        assert (
+            authoring_form_field(body, "usable_by_subtypes")["kind"] == "selectmultiple"
+        )
 
     def test_making_one_writes_the_lists(self, author, ranks):
         from n26.library.models import Weapon

@@ -1,4 +1,5 @@
 {% extends "authoring/base.html" %}
+{% load react %}
 {% comment %}
 Edit this collection's overrides and restrictions without changing the listed content identity.
 Item-wide restrictions are edited on the linked item page.
@@ -7,12 +8,8 @@ Item-wide restrictions are edited on the linked item page.
     {{ label }} in {{ collection }}
 {% endblock head_title %}
 {% block content %}
-    <c-n26.form-page action="{% url 'authoring-entry-edit' thing.pk %}"
-                     title="{{ label }} in {{ collection }}"
-                     lead="This list's own price for {{ label }}, and who this list offers it to. Leave an override blank to offer it at its reference price, and the narrowing blank to offer it to everyone."
-                     submit_label="Save changes"
-                     submit_variant="primary"
-                     cancel_url="{{ back }}">
+    <c-n26.page-header title="{{ label }} in {{ collection }}"
+                       lead="This list's own price for {{ label }}, and who this list offers it to. Leave an override blank to offer it at its reference price, and the narrowing blank to offer it to everyone.">
         <c-slot name="breadcrumb">
             <c-ui.breadcrumbs>
                 <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content management</c-ui.breadcrumbs.item>
@@ -24,16 +21,6 @@ Item-wide restrictions are edited on the linked item page.
                 </c-ui.breadcrumbs.item>
             </c-ui.breadcrumbs>
         </c-slot>
-        {% csrf_token %}
-        {% if item_restriction %}
-            <c-ui.alert variant="info" title="The item itself is restricted">
-                {{ label }} is usable by {{ item_restriction.words }} only, on every list that names it.
-                That is set on the item's own page and not here.
-                <c-n26.link href="{{ item_restriction.url }}">
-                    Change it on the item's page
-                </c-n26.link>
-            </c-ui.alert>
-        {% endif %}
-        {% include "authoring/_form.html" with form=form %}
-    </c-n26.form-page>
+    </c-n26.page-header>
+    {% react_island "authoring-form" authoring_form %}
 {% endblock content %}

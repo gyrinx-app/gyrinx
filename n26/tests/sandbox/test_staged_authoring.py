@@ -50,29 +50,38 @@ def gang_type_form(name, **extra):
 
 class TestTheSwitchBesideACreatingForm:
     def test_a_kind_players_are_offered_carries_the_switch(self, client, author):
-        body = client.get("/n26/authoring/gang-type/new/").content.decode()
-        assert 'name="staged"' in body
-        assert "Who can see it" in body
+        from n26.tests.fixtures import authoring_form_field, island_props
+
+        body = client.get("/n26/authoring/gang-type/new/").content
+        assert authoring_form_field(body, "staged")["kind"] == "checkbox"
+        props = island_props(body, "authoring-form")
+        assert any(
+            section["title"] == "Who can see it" for section in props["sections"]
+        )
 
     def test_a_kind_reached_only_through_others_does_not(self, client, author):
-        body = client.get("/n26/authoring/category/new/").content.decode()
-        assert 'name="staged"' not in body
+        from n26.tests.fixtures import authoring_form_fields
+
+        body = client.get("/n26/authoring/category/new/").content
+        assert all(field["name"] != "staged" for field in authoring_form_fields(body))
 
     def test_the_switch_starts_on_in_the_markup_itself(self, client, author):
         """The server renders checked so submission before scripts run still stages the
         row.
         """
-        body = client.get("/n26/authoring/gang-type/new/").content.decode()
-        start = body.index('name="staged"')
-        assert "checked" in body[start : body.index(">", start)]
+        from n26.tests.fixtures import authoring_form_field
+
+        body = client.get("/n26/authoring/gang-type/new/").content
+        assert authoring_form_field(body, "staged")["checked"] is True
 
     def test_a_switch_that_starts_off_carries_no_checked_attribute(
         self, client, author
     ):
         """An unchecked checkbox must omit checked so the browser posts no value."""
-        body = client.get("/n26/authoring/weapon/new/").content.decode()
-        start = body.index('name="is_exclusive"')
-        assert "checked" not in body[start : body.index(">", start)]
+        from n26.tests.fixtures import authoring_form_field
+
+        body = client.get("/n26/authoring/weapon/new/").content
+        assert authoring_form_field(body, "is_exclusive")["checked"] is False
 
     def test_created_with_the_switch_on_the_row_is_staged(
         self, client, author, default_pack
