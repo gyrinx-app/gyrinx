@@ -37,6 +37,7 @@ import { Grips } from "./Grips";
 import type { EditorProps } from "./draftClient";
 import { DraftHeader, DraftNotice } from "./DraftHeader";
 import { DraftDialogs } from "./DraftDialogs";
+import { EntrySummary } from "./EntryDetails";
 import { usePageDraft } from "./usePageDraft";
 
 export type { EditorProps } from "./draftClient";
@@ -62,6 +63,7 @@ export function FlatpageEditor(props: EditorProps) {
         csrfToken,
         endpoints,
     } = props;
+    const noun = props.changelog ? "Entry" : "Page";
     const [outline, toggle] = useState(false);
     const [title, setTitle] = useState(initialTitle);
     const [value, setValue] = useState(() => translateLists(initialBlocks));
@@ -282,10 +284,10 @@ export function FlatpageEditor(props: EditorProps) {
                         <Button
                             variant={outline ? "tint" : "ghost"}
                             size="sm"
-                            aria-label="Page outline"
+                            aria-label={noun + " outline"}
                             ref={outlineButton}
                             aria-expanded={outline}
-                            title="Page outline"
+                            title={noun + " outline"}
                             aria-controls={outline ? "page-outline" : undefined}
                             disabled={pending}
                             onClick={() => toggle(!outline)}
@@ -418,7 +420,7 @@ export function FlatpageEditor(props: EditorProps) {
                         <aside
                             ref={sidebar}
                             className="fp-sidebar"
-                            aria-label="Page outline"
+                            aria-label={noun + " outline"}
                             id="page-outline"
                             inert={pending}
                             onKeyDown={(event) => {
@@ -450,7 +452,10 @@ export function FlatpageEditor(props: EditorProps) {
                                     variant="ghost"
                                     href={endpoints.list}
                                 >
-                                    <Icon name="file-text" /> All pages
+                                    <Icon name="file-text" />{" "}
+                                    {props.changelog
+                                        ? "All entries"
+                                        : "All pages"}
                                 </ButtonLink>
                                 {!creating && (
                                     <ButtonLink
@@ -460,7 +465,10 @@ export function FlatpageEditor(props: EditorProps) {
                                         target="_blank"
                                         rel="noopener"
                                     >
-                                        Live page <Icon name="external-link" />
+                                        {props.changelog
+                                            ? "Live entry"
+                                            : "Live page"}{" "}
+                                        <Icon name="external-link" />
                                     </ButtonLink>
                                 )}
                             </div>
@@ -478,19 +486,22 @@ export function FlatpageEditor(props: EditorProps) {
                 >
                     <Input
                         className="fp-title"
-                        aria-label="Page title"
+                        aria-label={noun + " title"}
                         readOnly={locked}
                         value={title}
-                        maxLength={200}
+                        maxLength={props.changelog ? 255 : 200}
                         onChange={(event) => setTitle(event.target.value)}
-                        placeholder="Page title"
+                        placeholder={noun + " title"}
                         autoFocus={creating && !draft.active && !locked}
                     />
                     {!title.trim() && !creating && (
                         <Alert tone="warning" dismissible={false}>
-                            Add a page title before publishing.
+                            {props.changelog
+                                ? "Add an entry title before publishing."
+                                : "Add a page title before publishing."}
                         </Alert>
                     )}
+                    {props.changelog && <EntrySummary draft={draft} />}
                     <div ref={root} className="fp-canvas">
                         <EditBlock.Provider value={edit}>
                             <Plate
@@ -522,7 +533,7 @@ export function FlatpageEditor(props: EditorProps) {
                             >
                                 <PlateContent
                                     className="fp-body flatpage-prose rich-text"
-                                    aria-label="Page content"
+                                    aria-label={noun + " content"}
                                     readOnly={locked}
                                     placeholder={
                                         creating &&
@@ -579,7 +590,7 @@ export function FlatpageEditor(props: EditorProps) {
                     <pre className="fp-source">{preview.body}</pre>
                 ) : (
                     <iframe
-                        title="Page preview"
+                        title={noun + " preview"}
                         sandbox=""
                         srcDoc={preview.html}
                         className="fp-preview"

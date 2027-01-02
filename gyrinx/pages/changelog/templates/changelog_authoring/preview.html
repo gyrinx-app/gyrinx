@@ -1,0 +1,31 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en-gb"{% if dark %} class="dark"{% endif %}>
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>{{ entry.title|force_escape }}</title>
+        <link rel="stylesheet" href="https://use.typekit.net/rso6ezl.css">
+        <link rel="stylesheet" href="{% static 'designsystem/app.css' %}">
+    </head>
+    <body>
+        <article class="flatpage-main fp-preview-article">
+            <header class="flatpage-header">
+                <div class="flatpage-title-row">
+                    <h1>{{ entry.title|force_escape }}</h1>
+                </div>
+                {% if day %}<time datetime="{{ entry.details.date }}">{{ day|date:"j F Y" }}</time>{% endif %}
+                {% if tags %}
+                    <div class="mt-3 flex flex-wrap gap-1.5">
+                        {% for tag in tags %}
+                            <c-ui.badge variant="solid" :color="tag.color">
+                                {{ tag.name }}
+                            </c-ui.badge>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </header>
+            <div class="changelog-prose rich-text">{{ content }}</div>
+        </article>
+    </body>
+</html>

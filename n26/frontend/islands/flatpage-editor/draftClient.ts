@@ -24,9 +24,19 @@ export function isCover(value: unknown): value is Cover {
         typeof value.alt === "string"
     );
 }
+export type EntryDetails = {
+    date: string;
+    tags: string[];
+    flairs: { text: string; colour: string; active: boolean; pulse: boolean }[];
+};
+export type ChangelogOptions = {
+    tags: { id: string; name: string }[];
+    colours: { value: string; label: string }[];
+};
 export type DocumentBody<B = Block> = {
     title: string;
     blocks: B[];
+    details?: EntryDetails;
     cover?: Cover | null;
 };
 export type SavePayload = Version &
@@ -54,6 +64,7 @@ type Write = "save" | "restore" | "review" | "publish" | "discard";
 export type EditorProps = DocumentBody &
     Version &
     Saved & {
+        changelog?: ChangelogOptions;
         canPublish: boolean;
         needsReview: boolean;
         discarded: boolean;
@@ -105,18 +116,26 @@ async function request(
         response.status === 401
     )
         throw new CommandError(
-            "Check your sign-in and page permissions. Your edits are still here.",
+            "Check your sign-in and permissions. Your edits are still here.",
             "rejected",
             response.type === "opaqueredirect" ? 401 : response.status,
         );
     if (response.status === 404)
         throw new CommandError(
-            "This page is no longer available. Check Pages before continuing.",
+            props.changelog
+                ? "This entry is no longer available. Check Changelog before continuing."
+                : "This page is no longer available. Check Pages before continuing.",
             "rejected",
             404,
         );
     if (response.status === 409)
-        throw new CommandError("This page has changed.", "rejected", 409);
+        throw new CommandError(
+            props.changelog
+                ? "This entry has changed."
+                : "This page has changed.",
+            "rejected",
+            409,
+        );
     if (
         response.status >= 500 ||
         !response.headers.get("Content-Type")?.includes("application/json")
@@ -165,6 +184,7 @@ type SavedVersion = Version & {
     blocks?: never;
     cover?: never;
     proposal?: never;
+    details?: never;
 };
 
 export async function changePage(

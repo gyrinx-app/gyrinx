@@ -614,3 +614,71 @@ def test_published_cover_uses_one_image_lookup_as_the_history_grows(
     assert count == baseline
     assert ready.select_one('[property="og:image:alt"]')["content"] == "Outpost 12"
     assert len(ready.select("article img")) == 16
+
+
+def test_changelog_cover_requires_published_revision(client):
+    from django.urls import reverse
+
+    from gyrinx.pages.changelog.models import ChangelogDraft, ChangelogRevision
+    from gyrinx.pages.tasks import prepare_changelog_cover
+    from gyrinx.site.models import ChangelogEntry
+
+    entry = ChangelogEntry.objects.create(
+        title="New entries", date=timezone.localdate()
+    )
+    cover = {"src": upload(), "alt": "The market"}
+    ChangelogDraft.objects.create(entry=entry, active=True, cover=cover)
+    url = reverse("changelog-entry", args=[entry.pk])
+
+    def metadata():
+        result = client.get(url)
+        assert result.status_code == 200
+        return BeautifulSoup(result.content, "html.parser").select_one(
+            'meta[property="og:image:alt"]'
+        )
+
+    prepare_changelog_cover.call(str(entry.pk))
+    assert not FlatPageImage.objects.exists()
+    assert metadata() is None
+    ChangelogRevision.objects.create(entry=entry, number=1, cover=cover)
+    prepare_changelog_cover.call(str(entry.pk))
+    prepare_changelog_cover.call(str(entry.pk))
+    assert FlatPageImage.objects.count() == 1
+    assert metadata()["content"] == "The market"
+    ChangelogRevision.objects.create(entry=entry, number=2, cover=None)
+    assert metadata() is None
+    ChangelogRevision.objects.create(
+        entry=entry, number=3, cover={"src": upload(), "alt": "Hidden"}
+    )
+    entry.archived = True
+    entry.save()
+    prepare_changelog_cover.call(str(entry.pk))
+    assert FlatPageImage.objects.count() == 1
+    assert client.get(url).status_code == 404
+
+
+def test_scheduled_scan_retries_only_current_public_changelog_covers(monkeypatch):
+    from gyrinx.pages.changelog.models import ChangelogRevision
+    from gyrinx.pages.tasks import prepare_changelog_cover
+    from gyrinx.site.models import ChangelogEntry
+
+    entry = ChangelogEntry.objects.create(title="Cards", date=timezone.localdate())
+    for number in (1, 2):
+        ChangelogRevision.objects.create(
+            entry=entry, number=number, cover={"src": upload(), "alt": "Cards"}
+        )
+
+    def interrupted(*args, **kwargs):
+        raise OSError("Storage unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(storages["default"], "open", interrupted)
+        prepare_changelog_cover.call(str(entry.pk))
+    assert not FlatPageImage.objects.get().width
+    FlatPageImage.objects.update(modified=timezone.now() - timedelta(hours=2))
+    prepare()
+    assert FlatPageImage.objects.get().has_preview
+    ChangelogRevision.objects.create(entry=entry, number=3, cover=None)
+    FlatPageImage.objects.all().delete()
+    prepare()
+    assert not FlatPageImage.objects.exists()

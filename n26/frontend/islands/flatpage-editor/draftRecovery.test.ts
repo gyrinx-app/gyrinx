@@ -170,3 +170,32 @@ it("separates paragraphs in a formatted card when recovering unsaved work", () =
         "Tip\nFirst thing\nSecond thing",
     );
 });
+it("retains changelog metadata for retries and offers readable text after conflicts", () => {
+    const details = {
+        date: "2026-02-12",
+        tags: ["tag-1"],
+        flairs: [
+            { text: "New", colour: "red", active: true, pulse: false },
+            { text: "", colour: "default", active: false, pulse: false },
+        ],
+    };
+    const request = { ...pending.request, proposal: undefined, details };
+    const work = {
+        request,
+        later: {
+            title: "Second",
+            blocks: [],
+            details: { ...details, date: "2026-02-13" },
+        },
+    };
+    retain(key, work);
+    expect(recover(key)).toEqual(work);
+    const text = recoveryText(work, [], [{ id: "tag-1", name: "N26" }]);
+    expect(text).toContain("2026-02-13");
+    expect(text).toContain("N26");
+    expect(text).toContain("New");
+    retain(key, {
+        request: { ...request, details: { ...details, flairs: [] } },
+    });
+    expect(recover(key)).toBeUndefined();
+});

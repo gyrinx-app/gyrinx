@@ -17,7 +17,7 @@ from gyrinx.pages.discovery import (
     markdown_path,
     public_flatpages,
 )
-from gyrinx.pages.images import PREVIEW_SIZE
+from gyrinx.pages.images import PREVIEW_SIZE, prepare_markup
 
 register = template.Library()
 
@@ -89,6 +89,19 @@ def home_metadata(request):
     )
 
 
+def _image(request, preview):
+    url = preview.url
+    if url.startswith("/"):
+        url = absolute_url(request, url)
+    return {
+        "@type": "ImageObject",
+        "url": url,
+        "width": PREVIEW_SIZE[0],
+        "height": PREVIEW_SIZE[1],
+        "description": preview.alt,
+    }
+
+
 @register.inclusion_tag("pages/metadata.html")
 def flatpage_metadata(request, page, presentation):
     # Signed-in readers can open additional pages. Never use their access for discovery.
@@ -127,16 +140,7 @@ def flatpage_metadata(request, page, presentation):
             ],
         }
     if preview := presentation.preview:
-        url = preview.url
-        if url.startswith("/"):
-            url = absolute_url(request, url)
-        fields["primaryImageOfPage"] = {
-            "@type": "ImageObject",
-            "url": url,
-            "width": PREVIEW_SIZE[0],
-            "height": PREVIEW_SIZE[1],
-            "description": preview.alt,
-        }
+        fields["primaryImageOfPage"] = _image(request, preview)
     result = metadata(request, page.url, page.title, description, **fields)
     result["image"] = fields.get("primaryImageOfPage")
     if alternate := markdown_path(page.url):
@@ -154,7 +158,13 @@ def changelog_metadata(request, entry=None):
             CHANGELOG_DESCRIPTION,
             "CollectionPage",
         )
-    return metadata(
+    fields = {}
+    cover = (
+        entry.cms_revisions.order_by("-number").values_list("cover", flat=True).first()
+    )
+    if cover and (preview := prepare_markup([], cover=cover)):
+        fields["primaryImageOfPage"] = _image(request, preview)
+    result = metadata(
         request,
         reverse("changelog-entry", args=[entry.pk]),
         entry.title,
@@ -163,4 +173,7 @@ def changelog_metadata(request, entry=None):
         headline=entry.title,
         datePublished=entry.date.isoformat(),
         dateModified=entry.modified.isoformat(),
+        **fields,
     )
+    result["image"] = fields.get("primaryImageOfPage")
+    return result

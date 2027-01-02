@@ -35,7 +35,8 @@ export function usePageDraft(
     configuring: boolean,
 ) {
     const [cover, setCover] = useState(props.cover);
-    const copy = { ...content, cover };
+    const [details, setDetails] = useState(props.details);
+    const copy = { ...content, cover, details };
     const {
         saved,
         dirty,
@@ -77,7 +78,12 @@ export function usePageDraft(
         (active || dirty) &&
         !locked &&
         !!copy.title.trim() &&
-        (!props.creating || copy.value.some(hasPageContent));
+        (props.changelog
+            ? !!details?.date &&
+              details.tags.every((id) =>
+                  props.changelog?.tags.some((tag) => tag.id === id),
+              )
+            : !props.creating || copy.value.some(hasPageContent));
 
     useEffect(() => {
         if (!dirty && !pending && !saving && !interrupted) return;
@@ -191,8 +197,8 @@ export function usePageDraft(
                 navigate(path);
             },
             command.action === "publish"
-                ? "Could not confirm publication. Check Pages before trying again."
-                : "Could not confirm the change. Check Pages before trying again.",
+                ? `Could not confirm publication. Check ${props.changelog ? "Changelog" : "Pages"} before trying again.`
+                : `Could not confirm the change. Check ${props.changelog ? "Changelog" : "Pages"} before trying again.`,
         );
     }
 
@@ -255,6 +261,8 @@ export function usePageDraft(
         title: copy.title,
         cover,
         setCover,
+        details,
+        setDetails,
         active,
         pending,
         saving,

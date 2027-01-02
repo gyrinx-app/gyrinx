@@ -1513,3 +1513,180 @@ it("keeps the rich answer with the right question after a reorder or deletion", 
     const block = JSON.parse(post.mock.calls[0][1].body).blocks[0];
     expect(block.items).toEqual([["When?", answer]]);
 });
+
+const plainFlair = { text: "", colour: "default", pulse: false, active: false };
+const entry: EditorProps = {
+    ...page,
+    recoveryKey: "changelog:1:1:28",
+    details: { date: "2026-04-17", tags: [], flairs: [plainFlair, plainFlair] },
+    changelog: {
+        tags: [{ id: "tag-1", name: "N26" }],
+        colours: [
+            { value: "default", label: "Default" },
+            { value: "green", label: "Green" },
+        ],
+    },
+};
+
+it("applies release details to preview and saves them before publishing a new entry", async () => {
+    mockNavigation();
+    post.mockResolvedValueOnce(
+        Response.json({ html: "<p>Preview</p>", body: "<p>Article</p>" }),
+    )
+        .mockResolvedValueOnce(receipt())
+        .mockResolvedValueOnce(Response.json({ edit: "/pages/latest/edit/" }));
+    render(<FlatpageEditor {...entry} creating />);
+    expect(screen.getByLabelText("Entry title").getAttribute("maxlength")).toBe(
+        "255",
+    );
+    fireEvent.click(button("Edit details"));
+    fireEvent.change(screen.getByLabelText("Release date"), {
+        target: { value: "2026-05-02" },
+    });
+    fireEvent.click(screen.getByText("N26"));
+    fireEvent.click(screen.getByText("Show flair 1"));
+    fireEvent.change(screen.getByLabelText("Flair 1 text"), {
+        target: { value: "New" },
+    });
+    fireEvent.change(screen.getByLabelText("Flair 1 colour"), {
+        target: { value: "green" },
+    });
+    fireEvent.click(screen.getByText("Pulse flair 1"));
+    fireEvent.click(button("Apply"));
+    expect(screen.getByText("2 May 2026")).toBeTruthy();
+    expect(screen.getByText("New")).toBeTruthy();
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.click(button("Preview"));
+    await screen.findByTitle("Entry preview");
+    const details = {
+        date: "2026-05-02",
+        tags: ["tag-1"],
+        flairs: [
+            { active: true, text: "New", colour: "green", pulse: true },
+            plainFlair,
+        ],
+    };
+    expect(JSON.parse(post.mock.calls[0][1].body).details).toEqual(details);
+    fireEvent.click(button("Publish…"));
+    expect(screen.getByText(/N26 dashboard/)).toBeTruthy();
+    expect(screen.queryByLabelText("Page path")).toBeNull();
+    fireEvent.click(button("Publish entry"));
+    await waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith("/pages/latest/edit/"),
+    );
+    expect(post.mock.calls.map(([url]) => url)).toEqual([
+        "/preview/",
+        "/save/",
+        "/publish/",
+    ]);
+    expect(JSON.parse(post.mock.calls[1][1].body)).toEqual({
+        version: "v1",
+        draftVersion: 0,
+        title: page.title,
+        blocks: page.blocks,
+        details,
+    });
+    expect(JSON.parse(post.mock.calls[2][1].body)).toEqual({
+        version: "v1",
+        draftVersion: 1,
+    });
+});
+it("autosaves tag-only changes to an existing entry and keeps writer access separate", async () => {
+    vi.useFakeTimers();
+    post.mockResolvedValueOnce(receipt());
+    render(<FlatpageEditor {...entry} canPublish={false} />);
+    expect(screen.queryByText("Publish…")).toBeNull();
+    fireEvent.click(button("Edit details"));
+    fireEvent.click(screen.getByText("N26"));
+    fireEvent.click(button("Cancel"));
+    await advance(2500);
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.click(button("Edit details"));
+    fireEvent.click(screen.getByText("N26"));
+    fireEvent.click(button("Apply"));
+    await advance(2000);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(post.mock.calls[0][1].body).details).toEqual({
+        ...entry.details,
+        tags: ["tag-1"],
+    });
+    expect(screen.getByText("Draft saved")).toBeTruthy();
+});
+it("prevents publication until a ship date is set", () => {
+    render(
+        <FlatpageEditor
+            {...entry}
+            draftVersion={1}
+            savedAt="2026-05-02T10:00:00Z"
+        />,
+    );
+    fireEvent.click(button("Edit details"));
+    fireEvent.click(button("Clear date"));
+    fireEvent.click(button("Apply"));
+    expect(button("Publish…").hasAttribute("disabled")).toBe(true);
+    expect(screen.getByText("Add a date before publishing.")).toBeTruthy();
+});
+
+it("requires explicit removal of a missing tag before publishing", async () => {
+    render(
+        <FlatpageEditor
+            {...entry}
+            draftVersion={1}
+            savedAt="2026-05-02T10:00:00Z"
+            details={{
+                date: "2026-04-17",
+                tags: ["gone", "tag-1"],
+                flairs: [plainFlair, plainFlair],
+            }}
+        />,
+    );
+    expect(button("Publish…").hasAttribute("disabled")).toBe(true);
+    fireEvent.click(button("Edit details"));
+    expect(button("Apply").hasAttribute("disabled")).toBe(true);
+    fireEvent.click(button("Remove unavailable tags"));
+    fireEvent.click(button("Apply"));
+    expect(button("Publish…").hasAttribute("disabled")).toBe(false);
+    expect(screen.getByText("N26")).toBeTruthy();
+    expect(post).not.toHaveBeenCalled();
+});
+
+it("saves date and tags from a recovered entry before later text without publishing", async () => {
+    const details = {
+        date: "2026-04-17",
+        tags: ["tag-1"],
+        flairs: [plainFlair, plainFlair],
+    };
+    const request = {
+        version: "live",
+        draftVersion: 2,
+        title: entry.title,
+        blocks: entry.blocks,
+        details,
+    };
+    const later = {
+        title: "Later",
+        blocks: entry.blocks,
+        details: { ...details, date: "2026-04-18" },
+    };
+    sessionStorage.setItem(
+        entry.recoveryKey,
+        JSON.stringify({ time: Date.now(), request, later }),
+    );
+    mockNavigation();
+    post.mockResolvedValueOnce(receipt(3)).mockResolvedValueOnce(receipt(4));
+    render(<FlatpageEditor {...entry} />);
+    expect(
+        (screen.getByLabelText("Unsaved text") as HTMLTextAreaElement).value,
+    ).toContain("N26");
+    fireEvent.click(button("Retry save"));
+    await waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith(page.endpoints.edit),
+    );
+    expect(post.mock.calls.map(([url]) => url)).toEqual(["/save/", "/save/"]);
+    expect(JSON.parse(post.mock.calls[0][1].body)).toEqual(request);
+    expect(JSON.parse(post.mock.calls[1][1].body)).toEqual({
+        ...later,
+        version: "live",
+        draftVersion: 3,
+    });
+});

@@ -1,6 +1,8 @@
 import { isCover } from "./draftClient";
 import type {
     DocumentBody,
+    EntryDetails,
+    ChangelogOptions,
     EditorProps,
     Proposal,
     SavePayload,
@@ -19,6 +21,29 @@ export type Recovery = {
 };
 const lifetime = 24 * 60 * 60 * 1000;
 
+function entryShape(value: unknown): value is EntryDetails {
+    return (
+        !!value &&
+        typeof value === "object" &&
+        "date" in value &&
+        typeof value.date === "string" &&
+        "tags" in value &&
+        Array.isArray(value.tags) &&
+        value.tags.every((id) => typeof id === "string") &&
+        "flairs" in value &&
+        Array.isArray(value.flairs) &&
+        value.flairs.length === 2 &&
+        value.flairs.every(
+            (flair) =>
+                flair &&
+                typeof flair.text === "string" &&
+                typeof flair.colour === "string" &&
+                typeof flair.active === "boolean" &&
+                typeof flair.pulse === "boolean",
+        )
+    );
+}
+
 function documentShape(value: unknown): value is RecoveredDocument {
     return (
         !!value &&
@@ -27,6 +52,7 @@ function documentShape(value: unknown): value is RecoveredDocument {
         typeof value.title === "string" &&
         "blocks" in value &&
         Array.isArray(value.blocks) &&
+        (!("details" in value) || entryShape(value.details)) &&
         (!("cover" in value) || value.cover === null || isCover(value.cover))
     );
 }
@@ -49,10 +75,25 @@ function savedDocument({
     title,
     blocks,
     cover,
+    details,
 }: RecoveredDocument): RecoveredDocument {
     return {
         title,
         blocks,
+        ...(details && {
+            details: {
+                date: details.date,
+                tags: details.tags,
+                flairs: details.flairs.map(
+                    ({ text, colour, active, pulse }) => ({
+                        text,
+                        colour,
+                        active,
+                        pulse,
+                    }),
+                ),
+            },
+        }),
         ...(cover !== undefined && {
             cover: cover && { src: cover.src, alt: cover.alt },
         }),
@@ -132,8 +173,9 @@ export function retain(key: string, work?: Interrupted) {
 export function recoveryText(
     { request, later }: Interrupted,
     groups: EditorProps["groups"] = [],
+    tags: ChangelogOptions["tags"] = [],
 ) {
-    const { title, blocks, cover } = later ?? request;
+    const { title, blocks, cover, details } = later ?? request;
     function text(value: unknown, depth = 0): string {
         if (depth > 24) return "";
         if (typeof value === "string") return value;
@@ -193,6 +235,11 @@ export function recoveryText(
     return [
         title,
         proposal?.path,
+        details?.date,
+        details?.tags
+            .map((id) => tags.find((tag) => tag.id === id)?.name ?? id)
+            .join(", "),
+        ...(details?.flairs.map((flair) => flair.text) ?? []),
         audience,
         cover?.alt,
         cover?.src,

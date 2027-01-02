@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { EntryDialog, EntrySummary } from "./EntryDetails";
 import { CoverPreview, SocialCover } from "./SocialCover";
 import {
     Alert,
@@ -90,7 +91,10 @@ function VersionHistory({ draft }: Props) {
                             <div className="min-w-0 wrap-anywhere">
                                 <Text variant="strong">
                                     {kind === "revision" && item.number + ". "}
-                                    {item.title.trim() || "Untitled page"}
+                                    {item.title.trim() ||
+                                        (props.changelog
+                                            ? "Untitled entry"
+                                            : "Untitled page")}
                                 </Text>
                                 <Text variant="supporting">
                                     {item.author} ·{" "}
@@ -362,11 +366,13 @@ function LivePage({ draft }: Props) {
                 <Icon name="external-link" />
             </ButtonLink>
             <Text variant="supporting">
-                {access === "Public"
-                    ? "Anyone can read this page."
-                    : access === "Signed in"
-                      ? "Only signed-in users can read this page."
-                      : "Only members of the selected groups can read this page."}
+                {draft.props.changelog
+                    ? "Anyone can read this entry."
+                    : access === "Public"
+                      ? "Anyone can read this page."
+                      : access === "Signed in"
+                        ? "Only signed-in users can read this page."
+                        : "Only members of the selected groups can read this page."}
             </Text>
         </div>
     );
@@ -377,11 +383,24 @@ export function DraftDialogs({ draft }: Props) {
     if (!dialog) return null;
     if (dialog === "cover") return <SocialCover draft={draft} />;
     if (dialog === "history") return <VersionHistory draft={draft} />;
-    if (dialog === "details" || (dialog === "publish" && props.creating))
+    if (dialog === "details" && props.changelog)
+        return <EntryDialog draft={draft} />;
+    if (
+        dialog === "details" ||
+        (dialog === "publish" && props.creating && !props.changelog)
+    )
         return <PageDetails draft={draft} />;
     const labels = {
-        publish: ["Publish changes?", "Publish changes"],
-        review: ["Review the live page", "Keep draft"],
+        publish:
+            props.changelog && props.creating
+                ? ["Publish entry?", "Publish entry"]
+                : ["Publish changes?", "Publish changes"],
+        review: [
+            props.changelog
+                ? "Review the published entry"
+                : "Review the live page",
+            "Keep draft",
+        ],
         discard: ["Discard draft?", "Discard draft"],
         restore: ["Restore as a draft?", "Restore draft"],
     }[dialog];
@@ -423,41 +442,54 @@ export function DraftDialogs({ draft }: Props) {
         >
             {dialog === "publish" && (
                 <>
-                    <LivePage draft={draft} />
+                    {props.changelog ? (
+                        <>
+                            <Text variant="strong" className="wrap-anywhere">
+                                {draft.title}
+                            </Text>
+                            <EntrySummary draft={draft} publishing />
+                        </>
+                    ) : (
+                        <LivePage draft={draft} />
+                    )}
                     {draft.cover && (
                         <CoverPreview cover={draft.cover} title={draft.title} />
                     )}
-                    <Text variant="body">
-                        {props.liveTitle !== draft.title ? (
-                            <>
-                                This draft will replace{" "}
-                                <strong className="wrap-anywhere">
-                                    {props.liveTitle}
-                                </strong>
-                                .
-                            </>
-                        ) : (
-                            "This draft will replace the live version."
-                        )}{" "}
-                        The path and audience stay the same.
-                    </Text>
+                    {!props.creating && (
+                        <Text variant="body">
+                            {props.liveTitle !== draft.title ? (
+                                <>
+                                    This draft will replace{" "}
+                                    <strong className="wrap-anywhere">
+                                        {props.liveTitle}
+                                    </strong>
+                                    .
+                                </>
+                            ) : (
+                                "This draft will replace the live version."
+                            )}{" "}
+                            {props.changelog
+                                ? "The entry keeps its URL."
+                                : "The path and audience stay the same."}
+                        </Text>
+                    )}
                 </>
             )}
             {dialog === "review" && (
                 <>
                     <LivePage draft={draft} />
                     <Text variant="body">
-                        Check the current page and audience. Keeping your draft
-                        lets you continue editing. The live page stays as it is
-                        until you publish.
+                        {props.changelog
+                            ? "Check the live entry before keeping this draft. Publishing will replace its title, body, date, tags, flairs and cover."
+                            : "Check the current page and audience. Keeping your draft lets you continue editing. The live page stays as it is until you publish."}
                     </Text>
                 </>
             )}
             {dialog === "discard" && (
                 <Text variant="body">
                     {props.creating
-                        ? "You can recover this page from Discarded drafts for 30 days."
-                        : "The live page stays as it is. You can recover this draft from version history for 30 days."}
+                        ? "You can recover this draft from Discarded drafts for 30 days."
+                        : `The live ${props.changelog ? "entry" : "page"} stays as it is. You can recover this draft from version history for 30 days.`}
                 </Text>
             )}
             {dialog === "restore" && preview?.cover && (
@@ -470,13 +502,19 @@ export function DraftDialogs({ draft }: Props) {
                 <Text variant="body">
                     Restore{" "}
                     <strong className="wrap-anywhere">
-                        {preview?.revision?.title || "Untitled page"}
+                        {preview?.revision?.title ||
+                            (props.changelog
+                                ? "Untitled entry"
+                                : "Untitled page")}
                     </strong>{" "}
                     as the working draft?{" "}
                     {draft.active || draft.dirty
                         ? "Your current work will be kept in version history. "
                         : ""}
-                    {!props.creating && "The live page stays the same."}
+                    {!props.creating &&
+                        (props.changelog
+                            ? "The published entry stays the same."
+                            : "The live page stays the same.")}
                 </Text>
             )}
             {error && (

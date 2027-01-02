@@ -52,7 +52,9 @@ function SaveStatus({ draft }: { draft: PageDraft }) {
             : active
               ? "Draft saved"
               : props.creating
-                ? "New page"
+                ? props.changelog
+                    ? "New entry"
+                    : "New page"
                 : "Published";
     return (
         <span
@@ -90,6 +92,8 @@ export function DraftHeader({ draft }: { draft: PageDraft }) {
     } = draft;
     const pending = draft.pending || draft.saving || !!draft.interrupted;
     const { pages = [], endpoints, creating, canPublish, discarded } = props;
+    const section = props.changelog ? "Changelog" : "Pages";
+    const actions = props.changelog ? "Entry actions" : "Page actions";
     const access = pages.find((row) => row.href === endpoints.edit)?.access;
     const hasHistory = !creating || draft.saved.draftVersion > 0;
     const canDiscard = !conflict && !discarded && (active || dirty);
@@ -97,16 +101,23 @@ export function DraftHeader({ draft }: { draft: PageDraft }) {
     return (
         <div className="fp-row fp-top">
             <QuickSwitcher
-                heading="Pages"
-                menuLabel="Switch page"
-                label="Pages"
+                heading={section}
+                menuLabel={props.changelog ? "Switch entry" : "Switch page"}
+                label={section}
                 href={endpoints.list}
-                placeholder="Search by title or path"
+                placeholder={
+                    props.changelog
+                        ? "Search by title"
+                        : "Search by title or path"
+                }
                 items={pages.map((row) => ({
                     ...row,
                     label:
                         row.href === endpoints.edit
-                            ? draft.title.trim() || "Untitled page"
+                            ? draft.title.trim() ||
+                              (props.changelog
+                                  ? "Untitled entry"
+                                  : "Untitled page")
                             : row.draftTitle?.trim() || row.label,
                     description: [
                         row.description,
@@ -123,7 +134,11 @@ export function DraftHeader({ draft }: { draft: PageDraft }) {
                 minWidth="21rem"
                 hotkey="p"
                 disabled={pending}
-                empty="No matching pages"
+                empty={
+                    props.changelog
+                        ? "No matching entries"
+                        : "No matching pages"
+                }
             />
             {access && (
                 <span className="fp-meta fp-access" aria-label="Page audience">
@@ -198,8 +213,8 @@ export function DraftHeader({ draft }: { draft: PageDraft }) {
             )}
             {!discarded && (
                 <MenuButton
-                    label="Page actions"
-                    title="Page actions"
+                    label={actions}
+                    title={actions}
                     size="sm"
                     variant="ghost"
                     trigger={<ActionMenuIcon />}
@@ -208,18 +223,25 @@ export function DraftHeader({ draft }: { draft: PageDraft }) {
                     {!creating && (
                         <MenuLink href={props.url} newTab>
                             <span className="inline-flex items-center gap-2">
-                                View live page <Icon name="external-link" />
+                                {props.changelog
+                                    ? "View live entry"
+                                    : "View live page"}{" "}
+                                <Icon name="external-link" />
                             </span>
                         </MenuLink>
                     )}
                     <MenuAction onClick={() => open("cover")}>
                         Social cover
                     </MenuAction>
-                    {creating && !draft.locked && (
-                        <MenuAction onClick={() => open("details")}>
-                            Page details
-                        </MenuAction>
-                    )}
+                    {(creating || props.changelog) &&
+                        !draft.locked &&
+                        !(props.changelog && preview) && (
+                            <MenuAction onClick={() => open("details")}>
+                                {props.changelog
+                                    ? "Entry details"
+                                    : "Page details"}
+                            </MenuAction>
+                        )}
                     {hasHistory && (
                         <MenuAction
                             disabled={conflict}
@@ -289,12 +311,12 @@ function InterruptedSave({ draft }: { draft: PageDraft }) {
                 <p>
                     {error && (conflict || needsSession) && error + " "}
                     {published
-                        ? "This page was published while you were editing. Copy any changes you need from the earlier draft."
+                        ? `This ${draft.props.changelog ? "entry" : "page"} was published while you were editing. Copy any changes you need from the earlier draft.`
                         : earlierTab
                           ? "This tab has a later recovery copy. Copy any text you need before returning to your earlier edits."
                           : conflict
                             ? "Copy any edits you want to keep before continuing."
-                            : "Keep this tab open. Retry the save to continue editing. This will not publish the page."}
+                            : `Keep this tab open. Retry the save to continue editing. This will not publish the ${draft.props.changelog ? "entry" : "page"}.`}
                     {!retained &&
                         " Your browser could not store a recovery copy."}
                 </p>
@@ -309,7 +331,11 @@ function InterruptedSave({ draft }: { draft: PageDraft }) {
                         readOnly
                         rows={6}
                         aria-label="Unsaved text"
-                        value={recoveryText(interrupted, draft.props.groups)}
+                        value={recoveryText(
+                            interrupted,
+                            draft.props.groups,
+                            draft.props.changelog?.tags,
+                        )}
                         onFocus={(event) => event.currentTarget.select()}
                     />
                 )}
@@ -375,7 +401,9 @@ function InterruptedSave({ draft }: { draft: PageDraft }) {
                                 >
                                     {draft.latestUrl ===
                                     draft.props.endpoints.list
-                                        ? "Open Pages"
+                                        ? draft.props.changelog
+                                            ? "Open Changelog"
+                                            : "Open Pages"
                                         : "Open latest copy"}{" "}
                                     <Icon name="external-link" />
                                 </ButtonLink>
@@ -422,9 +450,13 @@ export function DraftNotice({ draft }: { draft: PageDraft }) {
     if (!props.needsReview) return null;
     return (
         <Alert tone="warning" dismissible={false}>
-            The live page or its audience changed.{" "}
+            {props.changelog
+                ? "The published entry changed."
+                : "The live page or its audience changed."}{" "}
             {props.canPublish
-                ? "Review the live page before continuing."
+                ? props.changelog
+                    ? "Review the published entry before continuing."
+                    : "Review the live page before continuing."
                 : "A publisher needs to review it before you can edit this draft."}{" "}
             <ButtonLink
                 href={props.url}
@@ -432,7 +464,8 @@ export function DraftNotice({ draft }: { draft: PageDraft }) {
                 rel="noopener"
                 size="sm"
             >
-                Live page <Icon name="external-link" />
+                {props.changelog ? "Live entry" : "Live page"}{" "}
+                <Icon name="external-link" />
             </ButtonLink>{" "}
             {props.canPublish && (
                 <Button

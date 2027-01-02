@@ -181,6 +181,21 @@ class TestThePlaces:
             "Documentation",
         ]
 
+    def test_changelog_switcher_requires_editor_access(self, author, settings):
+        settings.CHANGELOG_EDITOR_ENABLED = True
+        request = request_for(author)
+        assert "Changelog" not in [
+            item.label for item in places_switcher(request).items
+        ]
+        author.is_superuser = True
+        assert places_switcher(request, here="changelog").href == reverse(
+            "changelog-list"
+        )
+        settings.CHANGELOG_EDITOR_ENABLED = False
+        assert "Changelog" not in [
+            item.label for item in places_switcher(request).items
+        ]
+
     def test_pages_switcher_requires_editor_access(
         self, author, settings, django_assert_num_queries
     ):
