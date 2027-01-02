@@ -1,4 +1,5 @@
 {% extends "authoring/base.html" %}
+{% load react %}
 {% block head_title %}
     {{ picklist }} — table
 {% endblock head_title %}
@@ -17,54 +18,5 @@
             </c-ui.breadcrumbs>
         </c-slot>
     </c-n26.page-header>
-    {% if coverage %}
-        <c-n26.prose class="mt-2">
-            <p>
-                Rolled on a {{ picklist.get_dice_display }} — a roll picks
-                {% if picklist.roll_selects == "threshold" %}
-                    every row at or below it.
-                {% else %}
-                    the one row it lands in.
-                {% endif %}
-            </p>
-        </c-n26.prose>
-        {% include "authoring/_coverage.html" %}
-    {% endif %}
-    <c-n26.form-section title="Results" class="mt-8" :boxed="True">
-        {% if members %}
-            <c-ui.table>
-                <tbody>
-                    {% for member in members %}
-                        <tr>
-                            <td class="w-16 text-right tabular-nums text-muted">{{ member.band }}</td>
-                            <td>
-                                <c-n26.link href="{% url 'authoring-detail' 'pickable' member.pickable.pk %}">{{ member.label }}</c-n26.link>
-                            </td>
-                            <td class="text-right">
-                                <c-n26.link href="{% url 'authoring-picklist-member-remove' member.pk %}"
-                                            tone="muted"
-                                            underline="always"
-                                            class="text-xs">Remove</c-n26.link>
-                            </td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </c-ui.table>
-        {% else %}
-            <c-ui.description>
-                Nothing on this list yet.
-            </c-ui.description>
-        {% endif %}
-    </c-n26.form-section>
-    <c-n26.form-section title="Add a result" class="mt-8" :boxed="True">
-        <form method="post">
-            {% csrf_token %}
-            {% include "authoring/_form.html" %}
-            <div class="mt-4">
-                <c-ui.button type="submit" variant="success">
-                    Add result
-                </c-ui.button>
-            </div>
-        </form>
-    </c-n26.form-section>
+    {% react_island "authoring-picklist-table" authoring_picklist_table %}
 {% endblock content %}

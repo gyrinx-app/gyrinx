@@ -4914,45 +4914,45 @@ def collection_page(request, pk):
             }
         )
 
-    return render(
-        request,
-        "authoring/collection.html",
-        {
-            "thing": collection,
-            "kind": "collection",
-            "kind_help": kind_help(Collection),
-            "sweeps": [str(selector) for selector in collection.selectors.all()],
-            "entries": entries,
-            "schema_sections": list(collection.sections.all()),
-            "edit_form": edit_form,
-            "entry_form": entry_form,
-            "entry_help": kind_help(_model_for(entry_spec)),
-            "section_form": section_form,
-            "section_help": kind_help(_model_for(section_spec)),
-            "sections": sections,
-            "line_count": line_count,
-            "priced": collection.prices_its_entries,
-            "entry_description": (
-                "One more item this collection lists. Leave the overrides "
-                "blank to offer it at its own reference price, and the "
-                "narrowing blank to offer it to everyone."
-                if collection.prices_its_entries
-                else "One more thing this menu offers. Nothing is for "
-                "sale here, so listing an item asks for nothing but the "
-                "item."
-            ),
-            "preview_description": (
-                "What the definition means right now — author an item "
-                "that fits and it appears here on the next load. Browsed "
-                "as a plain list; a trading trip withholds “E” rows and "
-                "charges the TP shown."
-                if collection.prices_its_entries
-                else "What the definition means right now — the things "
-                "this menu puts in front of a player, under its own "
-                "headings."
-            ),
-        },
-    )
+    from n26.library.props.collection import collection_page_props
+
+    context = {
+        "thing": collection,
+        "kind": "collection",
+        "kind_help": kind_help(Collection),
+        "sweeps": [str(selector) for selector in collection.selectors.all()],
+        "entries": entries,
+        "schema_sections": list(collection.sections.all()),
+        "edit_form": edit_form,
+        "entry_form": entry_form,
+        "entry_help": kind_help(_model_for(entry_spec)),
+        "section_form": section_form,
+        "section_help": kind_help(_model_for(section_spec)),
+        "sections": sections,
+        "line_count": line_count,
+        "priced": collection.prices_its_entries,
+        "entry_description": (
+            "One more item this collection lists. Leave the overrides "
+            "blank to offer it at its own reference price, and the "
+            "narrowing blank to offer it to everyone."
+            if collection.prices_its_entries
+            else "One more thing this menu offers. Nothing is for "
+            "sale here, so listing an item asks for nothing but the "
+            "item."
+        ),
+        "preview_description": (
+            "What the definition means right now — author an item "
+            "that fits and it appears here on the next load. Browsed "
+            "as a plain list; a trading trip withholds “E” rows and "
+            "charges the TP shown."
+            if collection.prices_its_entries
+            else "What the definition means right now — the things "
+            "this menu puts in front of a player, under its own "
+            "headings."
+        ),
+    }
+    context["authoring_collection"] = collection_page_props(request, context)
+    return render(request, "authoring/collection.html", context)
 
 
 @staff_member_required
@@ -6006,16 +6006,16 @@ def picklist_table(request, pk):
             F("roll_low").asc(nulls_last=True), "position", "pickable__name"
         )
     )
-    return render(
-        request,
-        "authoring/picklist_table.html",
-        {
-            "picklist": picklist,
-            "members": members,
-            **_coverage_context(coverage(picklist, members), lambda m: m.label),
-            "form": form,
-        },
-    )
+    from n26.library.props.picklist_table import picklist_table_page_props
+
+    context = {
+        "picklist": picklist,
+        "members": members,
+        **_coverage_context(coverage(picklist, members), lambda m: m.label),
+        "form": form,
+    }
+    context["authoring_picklist_table"] = picklist_table_page_props(request, context)
+    return render(request, "authoring/picklist_table.html", context)
 
 
 @staff_member_required

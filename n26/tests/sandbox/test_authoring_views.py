@@ -2060,11 +2060,18 @@ class TestARollTablesOwnPage:
         self, author, client, table, affiliation
     ):
         from n26.library.models import Pickable
+        from n26.tests.fixtures import island_props
 
         elsewhere = Pickable.objects.get(name="Clanless")
-        body = client.get(self.url(table)).content.decode()
-        assert f'value="{elsewhere.pk}"' not in body
-        assert f'value="{Pickable.objects.get(name="Cawdor").pk}"' in body
+        props = island_props(
+            client.get(self.url(table)).content, "authoring-picklist-table"
+        )
+        pickable = next(
+            field for field in props["form"]["fields"] if field["name"] == "pickable"
+        )
+        values = {choice["value"] for choice in pickable["choices"]}
+        assert str(elsewhere.pk) not in values
+        assert str(Pickable.objects.get(name="Cawdor").pk) in values
 
     def test_an_ordinary_lists_table_address_leads_back_to_its_page(
         self, author, client, legacy
@@ -4134,9 +4141,17 @@ class TestTheCollectionPage:
         assert response.status_code == 302
         assert response["Location"] == f"/n26/authoring/collection/{made.pk}/"
 
-        body = client.get(response["Location"]).content.decode()
-        assert "Nothing defined yet" in body
-        assert "Empty — nothing matches the definition yet" in body
+        from n26.tests.fixtures import island_props
+
+        props = island_props(
+            client.get(response["Location"]).content, "authoring-collection"
+        )
+        assert props["definition"]["empty"] == (
+            "Nothing defined yet — no sweeps, no entries."
+        )
+        assert props["preview"]["empty"] == (
+            "Empty — nothing matches the definition yet."
+        )
 
     def test_a_collection_is_given_its_position_on_the_page(
         self, author, client, default_pack
@@ -4193,18 +4208,32 @@ class TestTheCollectionPage:
         create_weapon("House-pattern needler", price=40, category=guns)
 
         post = Collection.objects.get(name="Trading Post")
+        from n26.tests.fixtures import island_props
+
+        props = island_props(
+            client.get(f"/n26/authoring/collection/{post.pk}/").content,
+            "authoring-collection",
+        )
+        preview_names = [
+            row["name"]
+            for section in props["preview"]["sections"]
+            for category in section["categories"]
+            for row in category["rows"]
+        ]
+        picker_labels = [
+            choice["label"]
+            for field in props["entry"]["form"]["fields"]
+            for choice in field.get("choices", [])
+        ]
+
+        assert "every weapon with a TP price" in props["definition"]["sweeps"]
+        assert "every wargear with a TP price" in props["definition"]["sweeps"]
+        assert "Boltgun" in preview_names
+        assert "Kraken round" in preview_names
+        # The entry picker offers content outside the preview.
+        assert "House-pattern needler" not in preview_names
+        assert "House-pattern needler" in picker_labels
         body = client.get(f"/n26/authoring/collection/{post.pk}/").content.decode()
-
-        assert "every weapon with a TP price" in body
-        assert "every wargear with a TP price" in body
-        assert "Boltgun" in body
-        assert "Kraken round" in body
-        # Exclude select options because the entry picker intentionally offers content
-        # outside the preview.
-        import re
-
-        outside_pickers = re.sub(r"<select[\s\S]*?</select>", "", body)
-        assert "House-pattern needler" not in outside_pickers
         assert "Ranged Weapons" in body
 
     def test_an_entry_is_added_priced_and_removed_through_the_page(
@@ -4273,9 +4302,22 @@ class TestTheCollectionPage:
         )
         add_section(picks, "Affiliations", is_default=True)
 
-        body = client.get(f"/n26/authoring/collection/{picks.pk}/").content.decode()
-        assert "(no section)" not in body
-        assert "Clanless Outcast" in body
+        from n26.tests.fixtures import island_props
+
+        props = island_props(
+            client.get(f"/n26/authoring/collection/{picks.pk}/").content,
+            "authoring-collection",
+        )
+        section_names = [section["name"] for section in props["preview"]["sections"]]
+        preview_names = [
+            row["name"]
+            for section in props["preview"]["sections"]
+            for category in section["categories"]
+            for row in category["rows"]
+        ]
+        assert "(no section)" not in section_names
+        assert "Affiliations" in section_names
+        assert "Clanless Outcast" in preview_names
 
     def test_a_menu_asks_for_no_prices_and_prints_none(
         self, author, client, default_pack
@@ -4290,15 +4332,19 @@ class TestTheCollectionPage:
         )
         page = f"/n26/authoring/collection/{menu.pk}/"
 
-        body = client.get(page).content.decode()
-        assert "Price override" not in body
-        assert "Trade point override" not in body
-        headings = {
-            heading.get_text(" ", strip=True).casefold()
-            for heading in BeautifulSoup(body, "html.parser").find_all("th")
-        }
-        assert "credits" not in headings
-        assert "asks for nothing but the item" in body
+        from n26.tests.fixtures import island_props
+
+        props = island_props(client.get(page).content, "authoring-collection")
+        labels = [
+            field["label"]
+            for field in (
+                props["entry"]["form"]["fields"] + props["entry"]["form"]["extras"]
+            )
+        ]
+        assert "Price override" not in labels
+        assert "Trade point override" not in labels
+        assert props["preview"]["priced"] is False
+        assert "asks for nothing but the item" in props["entry"]["description"]
 
         made = client.post(
             page,
@@ -4451,12 +4497,31 @@ class TestTheCollectionPage:
             entries=[(mesh, {"price_override": 10}), heirloom],
         )
 
-        body = client.get(
-            f"/n26/authoring/collection/{house_list.pk}/"
-        ).content.decode()
-        assert "10cr here" in body
-        assert "priced by this list" in body
-        assert ">E<" in body
+        from n26.tests.fixtures import island_props
+
+        props = island_props(
+            client.get(f"/n26/authoring/collection/{house_list.pk}/").content,
+            "authoring-collection",
+        )
+        notes = [
+            note for entry in props["definition"]["entries"] for note in entry["notes"]
+        ]
+        preview_notes = [
+            note
+            for section in props["preview"]["sections"]
+            for category in section["categories"]
+            for row in category["rows"]
+            for note in row["notes"]
+        ]
+        preview_tp = [
+            row["tp"]
+            for section in props["preview"]["sections"]
+            for category in section["categories"]
+            for row in category["rows"]
+        ]
+        assert "10cr here" in notes
+        assert "priced by this list" in preview_notes
+        assert "E" in preview_tp
 
 
 class TestTheModifierSection:
