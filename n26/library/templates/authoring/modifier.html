@@ -1,4 +1,5 @@
 {% extends "authoring/base.html" %}
+{% load react %}
 {% block head_title %}
     {{ thing.name }}
 {% endblock head_title %}
@@ -19,56 +20,7 @@
         </c-slot>
     </c-n26.page-header>
     <div class="mt-2 grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <div class="min-w-0">
-            {# Show carriers before editing because a change affects every carrier. #}
-            <c-n26.form-section title="Carried by" :boxed="True" class="mt-8">
-                {% if carriers %}
-                    {% if shared %}
-                        <c-ui.alert variant="warning" title="This modifier is shared">
-                            {{ carrier_said }}, and a change here changes what every one of
-                            them does.
-                        </c-ui.alert>
-                    {% endif %}
-                    <c-ui.table>
-                        <tbody>
-                            {% for carrier in carriers %}
-                                <tr>
-                                    {% include "authoring/_name_cell.html" with row=carrier %}
-                                    <td class="w-full text-muted">{{ carrier.kind_name }}{% if carrier.help %} · {{ carrier.help }}{% endif %}</td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </c-ui.table>
-                {% else %}
-                    <c-ui.description>
-                        Nothing carries this yet — it is waiting in the attach picker on every page that can take a modifier.
-                    </c-ui.description>
-                {% endif %}
-            </c-n26.form-section>
-            {# Existing modifiers retain their scope and effect kinds; a different pair requires another modifier. #}
-            <c-n26.form-section title="Correct this modifier"
-                                description="Its scope and effect stay the kinds they are; everything inside them can be changed."
-                                :boxed="True"
-                                class="mt-10">
-                <form method="post" class="max-w-xl space-y-5">
-                    {% csrf_token %}
-                    <c-ui.error :form="composer" name="__all__" />
-                    {% include "authoring/_panes.html" %}
-                    {% include "authoring/_field.html" with form=composer field=composer.name %}
-                    <c-n26.form-actions submit_label="Save changes" />
-                </form>
-            </c-n26.form-section>
-            <c-n26.form-section title="Delete" :boxed="True" class="mt-10">
-                <c-ui.description>
-                    Deleting removes the modifier itself, so everything that carries it loses what it does.
-                </c-ui.description>
-                <div>
-                    <c-ui.button variant="danger"
-                                 size="sm"
-                                 href="{% url 'authoring-modifier-delete' thing.pk %}">Delete this modifier</c-ui.button>
-                </div>
-            </c-n26.form-section>
-        </div>
+        <div class="min-w-0 mt-8">{% react_island "modifier-edit" modifier_edit %}</div>
         <c-n26.about :prose="prose" class="xl:sticky xl:top-24" />
     </div>
 {% endblock content %}

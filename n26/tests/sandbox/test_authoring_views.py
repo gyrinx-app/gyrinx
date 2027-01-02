@@ -52,6 +52,43 @@ def modifier_create_props(body):
     return json.loads(soup.find(id=host["data-react-props"]).string)
 
 
+def modifier_edit_props(body):
+    soup = BeautifulSoup(body, "html.parser")
+    host = soup.select_one('[data-react-name="modifier-edit"]')
+    assert host is not None
+    return json.loads(soup.find(id=host["data-react-props"]).string)
+
+
+def attach_modifier_props(body):
+    soup = BeautifulSoup(body, "html.parser")
+    host = soup.select_one('[data-react-name="attach-modifier"]')
+    assert host is not None
+    return json.loads(soup.find(id=host["data-react-props"]).string)
+
+
+def edit_fields(props):
+    fields = [
+        *props["whoFields"]["fields"],
+        *props["whatFields"]["fields"],
+        props["name"],
+    ]
+    if props.get("conditions"):
+        for chip in props["conditions"]["chips"]:
+            fields.extend(chip["fields"]["fields"])
+    return fields
+
+
+def picked_on_edit(props, value):
+    wanted = str(value)
+    for field in edit_fields(props):
+        current = field["value"]
+        if isinstance(current, list) and wanted in current:
+            return True
+        if str(current) == wanted:
+            return True
+    return False
+
+
 def composer_fields(props):
     composer = props["composer"]
     if composer is None:
@@ -2630,11 +2667,15 @@ class TestTheQualifier:
             create_weapon("Ferocious jaws", qualifier="Sumpkroc"), [made]
         )
 
-        body = client.get(f"/n26/authoring/modifiers/{made.pk}/").content.decode()
-        name_cell, _ = cells_of(row_printing(body, "Sumpkroc"))
+        props = modifier_edit_props(
+            client.get(f"/n26/authoring/modifiers/{made.pk}/").content.decode()
+        )
+        carrier = next(
+            row for row in props["carriers"] if row["qualifier"] == "Sumpkroc"
+        )
 
-        assert link_words(name_cell) == "Ferocious jaws"
-        assert words_in(name_cell) == "Ferocious jaws — Sumpkroc"
+        assert carrier["label"] == "Ferocious jaws"
+        assert carrier["url"]
 
     def test_a_carried_weapon_profile_links_to_its_own_page(
         self, author, client, default_pack
@@ -2658,9 +2699,14 @@ class TestTheQualifier:
         line = add_weapon_profile(create_weapon("Autogun"), name="Warp round")
         attach_modifiers_to(line, [made])
 
-        body = client.get(f"/n26/authoring/modifiers/{made.pk}/").content.decode()
+        props = modifier_edit_props(
+            client.get(f"/n26/authoring/modifiers/{made.pk}/").content.decode()
+        )
 
-        assert f'href="/n26/authoring/weapon-profiles/{line.pk}/"' in body
+        assert any(
+            row["url"] == f"/n26/authoring/weapon-profiles/{line.pk}/"
+            for row in props["carriers"]
+        )
 
     def test_it_is_distinguished_from_the_annotation(self):
         """Field help must distinguish an author-only qualifier from a player-facing
@@ -3539,10 +3585,16 @@ class TestListingsSayWhatARowIs:
             [made],
         )
 
-        body = client.get(f"/n26/authoring/modifiers/{made.pk}/").content.decode()
-        _, notes = cells_of(row_printing(body, "Mesh armour"))
+        props = modifier_edit_props(
+            client.get(f"/n26/authoring/modifiers/{made.pk}/").content.decode()
+        )
+        carrier = next(
+            row for row in props["carriers"] if row["label"] == "Mesh armour"
+        )
 
-        assert words_in(notes) == "wargear · Ask before repricing these."
+        assert f"{carrier['kindName']} · {carrier['help']}" == (
+            "wargear · Ask before repricing these."
+        )
 
 
 class TestTheGangSurface:
@@ -5418,14 +5470,6 @@ class TestFindingAModifierAmongHundreds:
         assert response.context["count"] == 200
 
 
-def drawn_picked(body, value):
-    """Check whether an option has the selected attribute, allowing multiline markup."""
-    return (
-        re.search(rf'<option\s+value="{re.escape(str(value))}"[^>]*\sselected', body)
-        is not None
-    )
-
-
 class TestAModifiersOwnPage:
     """Editing a shared modifier changes every carrier; deleting it detaches every
     carrier and removes its component records.
@@ -5471,41 +5515,54 @@ class TestAModifiersOwnPage:
 
     def test_the_page_says_what_carries_it_and_how_many(self, shared, client):
         made, _ = shared
-        body = client.get(f"/n26/authoring/modifiers/{made.pk}/").content.decode()
+        props = modifier_edit_props(
+            client.get(f"/n26/authoring/modifiers/{made.pk}/").content.decode()
+        )
 
-        assert "2 things carry this modifier" in body
-        assert "Beast Handler" in body
-        assert "Outrider" in body
+        assert "2 things carry this modifier" in props["sharedText"]
+        assert {row["label"] for row in props["carriers"]} == {
+            "Beast Handler",
+            "Outrider",
+        }
 
     def test_the_page_states_the_settled_kinds_in_their_own_words(self, shared, client):
         """Explain immutable scope and effect kinds beside the editable fields."""
         made, _ = shared
-        body = client.get(f"/n26/authoring/modifiers/{made.pk}/").content.decode()
+        props = modifier_edit_props(
+            client.get(f"/n26/authoring/modifiers/{made.pk}/").content.decode()
+        )
 
-        assert "The model carrying it" in body
-        assert "Only the model this is directly assigned to" in body
-        assert "Gives something" in body
-        assert "The target gains a subtype" in body
+        assert props["whoCard"]["label"] == "The model carrying it"
+        assert (
+            "Only the model this is directly assigned to" in props["whoCard"]["blurb"]
+        )
+        assert props["whatCard"]["label"] == "Gives something"
+        assert "The target gains a subtype" in props["whatCard"]["blurb"]
 
     def test_a_modifier_nothing_carries_says_so(self, mounted, client):
         from n26.library.authoring import ef_adds, modifier, targets_model
 
         made = modifier("Spare", targets_model(), ef_adds(mounted))
-        body = client.get(f"/n26/authoring/modifiers/{made.pk}/").content.decode()
+        props = modifier_edit_props(
+            client.get(f"/n26/authoring/modifiers/{made.pk}/").content.decode()
+        )
 
-        assert "Nothing carries this yet" in body
-        assert "things carry this modifier" not in body
+        assert "Nothing carries this yet" in props["emptyCarriers"]
+        assert not props["carriers"]
+        assert not props["shared"]
 
     def test_the_form_opens_on_what_the_modifier_says(self, shared, client):
         """Preselect both the union kind and its referenced content when editing an
         effect.
         """
         made, _ = shared
-        body = client.get(f"/n26/authoring/modifiers/{made.pk}/").content.decode()
+        props = modifier_edit_props(
+            client.get(f"/n26/authoring/modifiers/{made.pk}/").content.decode()
+        )
 
-        assert 'value="Grants Mounted"' in body
-        assert drawn_picked(body, "subtype")
-        assert drawn_picked(body, made.effect.subtype_id)
+        assert props["name"]["value"] == "Grants Mounted"
+        assert picked_on_edit(props, "subtype")
+        assert picked_on_edit(props, made.effect.subtype_id)
 
     def test_an_edit_reaches_every_carrier(self, shared, client, default_pack):
         from n26.library.authoring import create_subtype
@@ -5591,8 +5648,10 @@ class TestAModifiersOwnPage:
             ef_adds(mounted),
         )
 
-        body = client.get(f"/n26/authoring/modifiers/{made.pk}/").content.decode()
-        assert drawn_picked(body, champion.pk)
+        props = modifier_edit_props(
+            client.get(f"/n26/authoring/modifiers/{made.pk}/").content.decode()
+        )
+        assert picked_on_edit(props, champion.pk)
 
         client.post(
             f"/n26/authoring/modifiers/{made.pk}/",
@@ -5626,7 +5685,9 @@ class TestAModifiersOwnPage:
         made.refresh_from_db()
         assert "Leader" in str(made.scope)
         assert "conditions-TOTAL_FORMS=0" in removed.url
-        assert not drawn_picked(client.get(removed.url).content.decode(), leader.pk)
+        assert not picked_on_edit(
+            modifier_edit_props(client.get(removed.url).content.decode()), leader.pk
+        )
 
         client.post(
             f"/n26/authoring/modifiers/{made.pk}/",
@@ -5663,8 +5724,10 @@ class TestAModifiersOwnPage:
             ef_changes_stat(strength, mode="improve", amount=1),
         )
 
-        body = client.get(f"/n26/authoring/modifiers/{made.pk}/").content.decode()
-        assert drawn_picked(body, melee.pk)
+        props = modifier_edit_props(
+            client.get(f"/n26/authoring/modifiers/{made.pk}/").content.decode()
+        )
+        assert picked_on_edit(props, melee.pk)
 
         client.post(
             f"/n26/authoring/modifiers/{made.pk}/",
@@ -7534,12 +7597,12 @@ class TestAttachingAModifierToSeveral:
             {"pk": [str(escher.pk), str(goliath.pk)]},
         )
         assert response.status_code == 200
-        body = response.content.decode()
-        assert "Attach a modifier to 2 gang types" in body
-        assert "Escher" in body
-        assert "Goliath" in body
-        assert "Orlock" not in body
-        assert "Everyone is Agile" in body
+        props = attach_modifier_props(response.content.decode())
+        assert props["title"] == "Attach a modifier to 2 gang types"
+        assert {row["label"] for row in props["rows"]} == {"Escher", "Goliath"}
+        assert any(
+            "Everyone is Agile" in modifier["label"] for modifier in props["modifiers"]
+        )
 
     def test_a_large_review_and_confirmation_each_carry_one_selection(
         self, author, grant, settings
@@ -7563,17 +7626,17 @@ class TestAttachingAModifierToSeveral:
         review["csrfmiddlewaretoken"] = props["csrfToken"]
         response = browser.post(address, review)
         assert response.status_code == 200
-        form = BeautifulSoup(response.content, "html.parser").find(
-            "form", action=address
-        )
-        assert not form.select("[name=pk]")
-        fields = {
-            el["name"]: el["value"] for el in form.select("input[type=hidden][name]")
-        }
-        assert sorted(json.loads(fields["selection"])) == sorted(ids)
+        props = attach_modifier_props(response.content.decode())
+        assert not props["pks"]
+        assert sorted(json.loads(props["selection"])) == sorted(ids)
         attached = GangType.objects.filter(modifiers=grant)
         assert not attached.exists()
-        fields["modifier"] = str(grant.pk)
+        fields = {
+            "intent": "attach",
+            "selection": props["selection"],
+            "modifier": str(grant.pk),
+            "csrfmiddlewaretoken": props["csrfToken"],
+        }
         assert browser.post(address, fields | {"csrfmiddlewaretoken": ""}).url == "/"
         assert not attached.exists()
         for _ in range(2):

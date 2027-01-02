@@ -64,13 +64,13 @@ def page_props(
             "errors": [str(error) for error in composer.non_field_errors()],
             "whoTitle": "Who it reaches",
             "whatTitle": "What it does",
-            "whoFields": _form_fields(composer.who_form),
-            "whatFields": _form_fields(composer.what_form),
-            "conditions": _conditions(composer),
+            "whoFields": form_fields(composer.who_form),
+            "whatFields": form_fields(composer.what_form),
+            "conditions": conditions_props(composer),
             "addConditionHref": add_condition_href,
             "addConditionLabel": "Add a condition",
             "removeConditionLabel": "Remove this condition",
-            "name": None if modifier_naming else _field_props(composer["name"]),
+            "name": None if modifier_naming else field_props(composer["name"]),
             "naming": modifier_naming,
             "submitLabel": composer_submit_label,
             "cancelUrl": composer_cancel_url,
@@ -91,7 +91,7 @@ def page_props(
     }
 
 
-def _conditions(composer):
+def conditions_props(composer):
     formset = composer.condition_formset
     if formset is None:
         return None
@@ -104,13 +104,13 @@ def _conditions(composer):
             for field in formset.management_form
         ],
         "chips": [
-            {"index": index, "fields": _form_fields(chip)}
+            {"index": index, "fields": form_fields(chip)}
             for index, chip in enumerate(formset)
         ],
     }
 
 
-def _form_fields(form):
+def form_fields(form):
     if form is None:
         return {"hidden": [], "fields": []}
     fields = [
@@ -121,14 +121,14 @@ def _form_fields(form):
         for hidden in form.hidden_fields()
     ]
     visible = [
-        _field_props(field)
+        field_props(field)
         for field in form.visible_fields()
         if field.name not in _SKIP_FIELDS
     ]
     return {"hidden": fields, "fields": visible}
 
 
-def _field_props(field):
+def field_props(field):
     widget = field.field.widget
     kind = _widget_kind(widget)
     value = field.value()
