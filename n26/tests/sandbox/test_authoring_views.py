@@ -1442,8 +1442,13 @@ class TestASlotTypeReadsAsAKind:
 
     def test_every_part_leads_to_its_own_page(self, author, client, legacy):
         from n26.library.models import Pickable, Picklist, Slot
+        from n26.tests.test_react_helpers import island_props
 
-        body = self.page(client, legacy)
+        props = island_props(
+            client.get(f"/n26/authoring/slot-type/{legacy.pk}/"),
+            "authoring-slot-type",
+        )
+        urls = {row["url"] for section in props["sections"] for row in section["rows"]}
 
         for kind, model in (
             ("pickable", Pickable),
@@ -1451,7 +1456,7 @@ class TestASlotTypeReadsAsAKind:
             ("slot", Slot),
         ):
             row = model.objects.get()
-            assert f'href="/n26/authoring/{kind}/{row.pk}/"' in body, kind
+            assert f"/n26/authoring/{kind}/{row.pk}/" in urls, kind
 
     def test_another_slot_types_parts_stay_off_it(
         self, author, client, legacy, affiliation
@@ -1545,12 +1550,22 @@ class TestBuildingASlotTypeFromItsOwnPage:
     ):
         """A slot can offer only picklists belonging to its slot type."""
         from n26.library.models import Picklist
+        from n26.tests.test_react_helpers import island_props
 
-        body = client.get(f"/n26/authoring/slot-type/{legacy.pk}/").content.decode()
+        props = island_props(
+            client.get(f"/n26/authoring/slot-type/{legacy.pk}/"),
+            "authoring-slot-type",
+        )
         elsewhere = Picklist.objects.get(name="Affiliations")
+        picklist_field = next(
+            field
+            for field in props["sections"][2]["form"]["fields"]
+            if field["name"] == "picklist"
+        )
+        offered = {choice["value"] for choice in picklist_field["choices"]}
 
-        assert f'value="{Picklist.objects.get(name="House Legacies").pk}"' in body
-        assert f'value="{elsewhere.pk}"' not in body
+        assert str(Picklist.objects.get(name="House Legacies").pk) in offered
+        assert str(elsewhere.pk) not in offered
 
     def test_a_duplicate_name_refuses_in_words(self, author, client, legacy):
         response = client.post(

@@ -1,5 +1,5 @@
 {% extends "authoring/base.html" %}
-{% load authoring_nav %}
+{% load authoring_nav react %}
 {% block head_title %}
     {{ thing }}
 {% endblock head_title %}
@@ -27,59 +27,5 @@
             <p>{{ thing.library_author_help }}</p>
         </c-n26.prose>
     {% endif %}
-    <c-n26.form-section title="This slot type" :boxed="True" class="mt-8">
-        <form method="post" class="max-w-xl space-y-5">
-            {% csrf_token %}
-            <input type="hidden" name="act" value="edit">
-            {% include "authoring/_form.html" with form=edit_form %}
-            <c-n26.form-actions submit_label="Save changes" />
-        </form>
-        <div class="mt-4">
-            <c-n26.link href="{% url 'authoring-thing-delete' 'slot-type' thing.pk %}"
-                        tone="danger"
-                        class="text-sm">
-                Delete this slot type…
-            </c-n26.link>
-        </div>
-    </c-n26.form-section>
-    {% for section in sections %}
-        <c-n26.form-section title="{{ section.title }}"
-                            description="{{ section.description }}"
-                            :boxed="True"
-                            class="mt-10">
-            {% if section.rows %}
-                <c-ui.table>
-                    <tbody>
-                        {% for row in section.rows %}
-                            <tr>
-                                {% include "authoring/_name_cell.html" with row=row %}
-                                <td class="w-full text-muted">
-                                    {{ row.notes|join:" · " }}{% if row.notes and row.help %} · {% endif %}{{ row.help }}
-                                </td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </c-ui.table>
-            {% else %}
-                <c-ui.description>
-                    {{ section.nothing_yet }}
-                </c-ui.description>
-            {% endif %}
-        </c-n26.form-section>
-        <c-n26.form-section title="Add {{ section.part_article }} {{ section.part_name }}"
-                            :boxed="True"
-                            class="mt-6">
-            {% if section.part_help %}
-                <c-n26.prose class="max-w-2xl">
-                    {% for paragraph in section.part_help %}<p>{{ paragraph }}</p>{% endfor %}
-                </c-n26.prose>
-            {% endif %}
-            <form method="post" class="max-w-xl space-y-5">
-                {% csrf_token %}
-                <input type="hidden" name="act" value="{{ section.act }}">
-                {% include "authoring/_form.html" with form=section.form %}
-                <c-n26.form-actions submit_label="Add {{ section.part_name }}" />
-            </form>
-        </c-n26.form-section>
-    {% endfor %}
+    <div class="mt-8">{% react_island "authoring-slot-type" slot_type_page %}</div>
 {% endblock content %}

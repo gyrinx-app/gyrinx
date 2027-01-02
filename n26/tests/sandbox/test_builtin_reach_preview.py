@@ -314,7 +314,10 @@ class TestTheAuthoringPagesSayIt:
             "Already held once, in one gang — anything added here reaches "
             "it within seconds."
         )
-        assert said in page.content.decode()
+        from n26.tests.test_react_helpers import island_props
+
+        props = island_props(page, "authoring-option-add")
+        assert props["reachSaid"] == said
 
 
 #: Add an existing Witch rule to Way-Brethren so re-uploading plans one added set member.
