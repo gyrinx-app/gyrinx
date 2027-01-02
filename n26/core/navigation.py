@@ -125,6 +125,15 @@ def authoring_links(user):
         links.append(
             AuthoringLink("pages", "Pages", reverse("flatpage-list"), "file-text")
         )
+    if settings.CHANGELOG_EDITOR_ENABLED and (
+        user.has_perm("gyrinxsite.change_changelogentry")
+        or user.has_perm("changelog_drafts.change_changelogdraft")
+    ):
+        links.append(
+            AuthoringLink(
+                "changelog", "Changelog", reverse("changelog-list"), "history"
+            )
+        )
     return [
         *links,
         AuthoringLink(

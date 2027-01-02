@@ -125,6 +125,19 @@ def prepare_flatpage_images(page_id: int | None = None):
     if page_id is not None:
         pages = pages.filter(pk=page_id)
     sources = set()
+    if page_id is None:
+        from gyrinx.pages.changelog.models import ChangelogRevision
+
+        # Select the latest revision before skipping removed covers.
+        covers = (
+            ChangelogRevision.objects.filter(entry__archived=False)
+            .order_by("entry_id", "-number")
+            .distinct("entry_id")
+            .values_list("cover", flat=True)
+        )
+        for cover in covers.iterator():
+            if cover and (name := upload_name(cover["src"])):
+                sources.add(name)
     for page in pages.iterator():
         if not discoverable_path(page.url):
             continue
@@ -152,4 +165,21 @@ def prepare_flatpage_images(page_id: int | None = None):
         _prepare(source, retry_before)
 
 
-task_routes = [TaskRoute(prepare_flatpage_images, schedule="9,24,39,54 * * * *")]
+@task
+def prepare_changelog_cover(entry_id: str):
+    from gyrinx.pages.changelog.models import ChangelogRevision
+
+    cover = (
+        ChangelogRevision.objects.filter(entry_id=entry_id, entry__archived=False)
+        .order_by("-number")
+        .values_list("cover", flat=True)
+        .first()
+    )
+    if cover and (name := upload_name(cover["src"])):
+        _prepare(name, timezone.now() - timedelta(hours=1))
+
+
+task_routes = [
+    TaskRoute(prepare_flatpage_images, schedule="9,24,39,54 * * * *"),
+    TaskRoute(prepare_changelog_cover),
+]

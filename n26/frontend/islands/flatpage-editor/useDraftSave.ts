@@ -25,12 +25,14 @@ export type WorkingCopy = {
     title: string;
     value: Block[];
     cover?: Cover | null;
+    details?: EditorProps["details"];
 };
 type SavedCopy = WorkingCopy & Saved & { proposal?: Proposal };
 
 function differs(left: WorkingCopy, right: WorkingCopy) {
     return (
         left.title !== right.title ||
+        left.details !== right.details ||
         left.value !== right.value ||
         left.cover?.src !== right.cover?.src ||
         left.cover?.alt !== right.cover?.alt
@@ -62,6 +64,7 @@ export function useDraftSave(
         title: props.title,
         value: baseline,
         cover: props.cover,
+        details: props.details,
         draftVersion: props.draftVersion,
         savedAt: props.savedAt,
         savedBy: props.savedBy,
@@ -96,6 +99,7 @@ export function useDraftSave(
                     ? props.blocks
                     : translateLists(source.value, true),
             cover: source.cover,
+            details: source.details,
         };
     }
     function version(snapshot: Saved = saved) {
@@ -200,6 +204,7 @@ export function useDraftSave(
                         title: later.title,
                         blocks: later.blocks,
                         cover: later.cover,
+                        details: later.details,
                     },
                 };
                 keep(pending);
@@ -250,7 +255,7 @@ export function useAutosave(
         if (!enabled) return;
         const timer = window.setTimeout(() => write(), 2000);
         return () => window.clearTimeout(timer);
-    }, [enabled, copy.title, copy.value, copy.cover]);
+    }, [enabled, copy.title, copy.value, copy.cover, copy.details]);
     useEffect(() => {
         if (!enabled) return;
         const timer = window.setTimeout(() => write(), 30_000);

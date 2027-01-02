@@ -24,7 +24,7 @@ export function CoverPreview({
             <img src={cover.src} alt={cover.alt} />
             <figcaption>
                 <Text variant="supporting">Gyrinx</Text>
-                <Text variant="strong">{title.trim() || "Page title"}</Text>
+                <Text variant="strong">{title.trim() || "Untitled"}</Text>
             </figcaption>
         </figure>
     );
@@ -76,7 +76,9 @@ export function SocialCover({ draft }: { draft: PageDraft }) {
             lead={
                 readOnly
                     ? undefined
-                    : "The cover appears in link previews for public pages. It stays out of the article."
+                    : props.changelog
+                      ? "The cover appears when you share a link to the published entry. It stays out of the body."
+                      : "The cover appears in link previews for public pages. It stays out of the article."
             }
             closeLabel={readOnly ? undefined : "Close"}
             onDismiss={() => open()}
@@ -136,8 +138,9 @@ export function SocialCover({ draft }: { draft: PageDraft }) {
                 />
             ) : (
                 <Text variant="body">
-                    Without a cover, Gyrinx looks for a suitable image in the
-                    page.
+                    {props.changelog
+                        ? "This version has no social cover."
+                        : "Without a cover, Gyrinx looks for a suitable image in the page."}
                 </Text>
             )}
             {readOnly ? (

@@ -1,0 +1,7 @@
+{% extends "n26/layouts/base.html" %}
+{% block head_title %}Changelog{% endblock %}
+{% block content %}
+    <h1 class="text-2xl font-bold">This entry needs review</h1>
+    <p class="my-4">{{ reason }}</p>
+    <c-n26.link href="{% url 'changelog-list' %}">Back to changelog entries</c-n26.link>
+{% endblock %}

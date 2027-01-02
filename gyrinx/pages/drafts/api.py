@@ -1,5 +1,4 @@
-import json
-from functools import wraps
+from functools import partial, wraps
 
 from django import forms
 from django.conf import settings
@@ -18,6 +17,7 @@ from gyrinx.admin_site import admin_gated_patterns
 from gyrinx.pages import revisions
 from gyrinx.pages.access import accessible_flatpages
 from gyrinx.pages.drafts import services as drafts
+from gyrinx.pages.drafts.commands import checkpoints, draft_command, saved
 from gyrinx.pages.drafts.models import FlatPageDraft
 from gyrinx.pages.images import fits_preview
 from gyrinx.pages.presentation import (
@@ -56,41 +56,7 @@ def _response(view):
     return respond
 
 
-def _command(*fields):
-    def decorate(view):
-        @require_POST
-        @csrf_protect
-        @_response
-        @wraps(view)
-        def command(request, target):
-            if request.content_type != "application/json":
-                raise ValidationError("Send the page as JSON.")
-            try:
-                data = json.loads(request.body)
-            except (ValueError, RecursionError) as exc:
-                raise ValidationError("Check the page format.") from exc
-            if not isinstance(data, dict):
-                raise ValidationError("Reload the page and try again.")
-            version = drafts.Version(
-                data.pop("version", None), data.pop("draftVersion", None)
-            )
-            if data.keys() - set(fields):
-                raise ValidationError("Reload the page and try again.")
-            return JsonResponse(view(request, target, version, data))
-
-        return command
-
-    return decorate
-
-
-def _saved(draft):
-    return {
-        "draftVersion": draft.version,
-        "savedAt": draft.modified.isoformat(),
-        "savedBy": draft.updated_by.get_username()
-        if draft.updated_by_id
-        else "Deleted user",
-    }
+_command = partial(draft_command, _response)
 
 
 @_command("title", "blocks", "cover", "proposal")
@@ -114,7 +80,7 @@ def save(request, target, version, data):
         cover=data.get("cover", revisions.KEEP_COVER),
         proposal=proposal,
     )
-    return _saved(draft)
+    return saved(draft)
 
 
 @_command()
@@ -159,28 +125,17 @@ def review(request, target, version, data):
 def restore(request, target, version, data):
     draft = drafts.restore(target, user=request.user, version=version, **data)
     messages.success(request, "Version restored as a draft.")
-    return _saved(draft)
+    return saved(draft)
 
 
 @require_GET
 @_response
 def history(request, target):
     page, draft = target.open(request.user)
-    snapshots = drafts.history(draft).values(
-        "version", "saved_at", "title", "author__username"
-    )
     return JsonResponse(
         {
             "published": revisions.published_history(page) if page.pk else [],
-            "checkpoints": [
-                {
-                    "number": row["version"],
-                    "created": row["saved_at"].isoformat(),
-                    "author": row["author__username"] or "Deleted user",
-                    "title": row["title"],
-                }
-                for row in snapshots
-            ],
+            "checkpoints": checkpoints(draft),
         }
     )
 

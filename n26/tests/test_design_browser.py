@@ -2165,6 +2165,35 @@ class TestPageDrafts:
             yield page
             browser.close()
 
+    def test_changelog_draft_survives_reload_before_publication(
+        self, editor, live_server, settings
+    ):
+        settings.CHANGELOG_EDITOR_ENABLED = True
+        editor.goto(live_server.url + reverse("changelog-list"))
+        editor.get_by_role("link", name="New entry", exact=True).click()
+        title = editor.get_by_label("Entry title", exact=True)
+        title.fill("Outpost improvements")
+        editor.locator(".fp-body").click()
+        editor.keyboard.type("Visit the trading post.")
+        editor.keyboard.press("Control+s")
+        expect(editor.get_by_text("Draft saved", exact=True)).to_be_visible()
+        expect(editor).to_have_url(re.compile("/drafts/[^/]+/edit/$"))
+        editor.reload()
+        expect(title).to_have_value("Outpost improvements")
+        expect(editor.locator(".fp-body")).to_contain_text("Visit the trading post.")
+        reader = editor.context.browser.new_page()
+        index = live_server.url + reverse("changelog")
+        assert "Outpost improvements" not in reader.request.get(index).text()
+        editor.get_by_role("button", name="Publish…", exact=True).click()
+        editor.get_by_role("button", name="Publish entry", exact=True).click()
+        expect(editor).to_have_url(re.compile("/changelog/[^/]+/edit/$"))
+        entry_id = editor.url.split("/")[-3]
+        reader.goto(live_server.url + reverse("changelog-entry", args=[entry_id]))
+        expect(
+            reader.get_by_text("Visit the trading post.", exact=True)
+        ).to_be_visible()
+        reader.close()
+
     def test_a_writer_can_resume_a_new_page_and_restore_work_without_changing_the_live_copy(
         self, editor, live_server
     ):

@@ -14,10 +14,10 @@
                             <c-n26.link href="{{ item.href }}"
                                         tone="current"
                                         underline="none"
-                                        class="flex items-center gap-2 px-2 sm:px-3 py-2.5 text-sm hover:bg-ink-100 dark:hover:bg-ink-800 focus-ring {% if item.key == 'pages' or item.key == 'builder' %}bg-ink-50 font-semibold dark:bg-ink-800/50{% endif %}">
+                                        class="flex items-center gap-2 px-2 sm:px-3 py-2.5 text-sm hover:bg-ink-100 dark:hover:bg-ink-800 focus-ring {% if item.key == 'pages' or item.key == 'changelog' or item.key == 'builder' %}bg-ink-50 font-semibold dark:bg-ink-800/50{% endif %}">
                                 <c-slot name="leading">
                                     <c-n26.icon :name="item.icon"
-                                                class="size-4 shrink-0 {% if item.key == 'pages' or item.key == 'builder' %}text-accent-text{% else %}text-muted{% endif %}" />
+                                                class="size-4 shrink-0 {% if item.key == 'pages' or item.key == 'changelog' or item.key == 'builder' %}text-accent-text{% else %}text-muted{% endif %}" />
                                 </c-slot>
                                 {{ item.label }}
                                 {% if item.key == "staged" %}

@@ -60,6 +60,7 @@ CSRF_FAILURE_VIEW = "gyrinx.views_csrf.csrf_failure"
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = False
 FLATPAGE_EDITOR_ENABLED = os.getenv("FLATPAGE_EDITOR_ENABLED", "").lower() == "true"
+CHANGELOG_EDITOR_ENABLED = os.getenv("CHANGELOG_EDITOR_ENABLED", "").lower() == "true"
 
 # Strict mode raises for invalid Cotton component props and submit intents.
 # Development enables it independently of DEBUG so checks still raise under
@@ -174,6 +175,7 @@ INSTALLED_APPS = [
     "gyrinx.maintenance",
     "gyrinx.pages",
     "gyrinx.pages.drafts",
+    "gyrinx.pages.changelog",
     "gyrinx.api",
     "gyrinx.tasks.apps.TasksConfig",
     "tinymce",
