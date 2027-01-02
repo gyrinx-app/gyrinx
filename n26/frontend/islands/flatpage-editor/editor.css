@@ -177,6 +177,9 @@
 .fp-editor .fp-body [data-import-size="largeTight"] {
     line-height: 107%;
 }
+.fp-editor .fp-body li[data-import-format="unmarked"] {
+    list-style-type: none;
+}
 .fp-editor .fp-body li[data-import-format="bold"],
 :is(.fp-editor, .fp-answer) .fp-body .slate-bold {
     font-weight: 700;

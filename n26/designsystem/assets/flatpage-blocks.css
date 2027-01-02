@@ -1,5 +1,5 @@
 @layer components {
-    :is(.flatpage-prose, .flatpage-introduction) {
+    :is(.flatpage-prose, .flatpage-introduction, .changelog-prose) {
         @media (width < 40rem) {
             & img.mobile-width-100 {
                 width: 100%;
@@ -291,7 +291,7 @@
 }
 
 @layer components {
-    .fp-body {
+    .fp-body.flatpage-prose {
         & > aside.feature > header,
         & > aside.dice-roll > strong,
         & > details > summary {

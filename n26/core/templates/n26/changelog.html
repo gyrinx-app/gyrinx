@@ -1,5 +1,5 @@
 {% extends "n26/layouts/base.html" %}
-{% load react discovery %}
+{% load react discovery richtext %}
 {% block metadata %}
     {% changelog_metadata request entry %}
 {% endblock metadata %}
@@ -27,7 +27,7 @@
                     <p>{{ changelog.empty }}</p>
                 {% endif %}
             </c-n26.prose>
-            {% if entry %}<c-n26.rich-text :value="entry.body" />{% endif %}
+            {% if entry %}<div class="rich-text changelog-prose mt-6">{{ entry.body|safe_changelog_text }}</div>{% endif %}
         </article>
     {% endreact_host %}
 {% endblock content %}

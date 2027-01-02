@@ -469,3 +469,19 @@ def test_carousel_titles_and_link_destinations_remain_plain():
         render_body([block("carousel", label="Tips", items=[[rich, "A"]])], {})
     with pytest.raises(ValidationError):
         render_body([block("links", label="More", items=[["Link", rich]])], {})
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        '<ul style="margin-top: 0cm;" type="disc"><li class="MsoNormal">Update<ul style="margin-top: 0cm;" type="circle"><li>Detail</li></ul></li></ul>',
+        '<ul><li><p><img alt="" src="/map.png"></p>Update<span class="Apple-converted-space">&nbsp;</span>today</li></ul>',
+        '<ul><li style="list-style-type: none;"><ul><li>Update</li></ul></li></ul>',
+    ],
+)
+def test_import_changelog_lists(html):
+    blocks, protected = import_body(html)
+    assert not protected
+    rendered = render_body(blocks, protected)
+    assert "Update" in rendered
+    assert render_body(*import_body(rendered)) == rendered

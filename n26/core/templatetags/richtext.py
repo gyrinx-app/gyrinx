@@ -165,13 +165,23 @@ def safe_rich_text(value):
 
     Do not mark the raw value safe; this filter performs the required sanitisation.
     """
+    return _sanitise(value, ALLOWED_TAGS)
+
+
+@register.filter
+def safe_changelog_text(value):
+    """Allow native disclosures and block labels only in changelog articles."""
+    return _sanitise(value, ALLOWED_TAGS | {"details", "summary", "small"})
+
+
+def _sanitise(value, tags):
     if not value:
         return ""
 
     return mark_safe(  # nosec B703 B308 - bleach.clean is the sanitiser
         bleach.clean(
             _DROP_WITH_CONTENT.sub("", str(value)),
-            tags=ALLOWED_TAGS,
+            tags=tags,
             attributes=ALLOWED_ATTRIBUTES,
             protocols=ALLOWED_PROTOCOLS,
             css_sanitizer=_CSS_SANITIZER,
@@ -234,6 +244,21 @@ def rich_text_nodes(value):
     if not html:
         return []
     soup = BeautifulSoup(html, "html.parser")
+    return [_rich_text_node(node) for node in soup.children]
+
+
+def changelog_nodes(value, *, summary=False):
+    """Keep the two-line index preview free of galleries and clipped controls."""
+    soup = BeautifulSoup(str(safe_changelog_text(value)).strip(), "html.parser")
+    if summary:
+        for image in soup.find_all("img"):
+            image.replace_with(str(image.get("alt", "")))
+        for block in soup.select("aside.feature, aside.dice-roll, details"):
+            heading = block.find(["header", "summary", "strong"])
+            if heading:
+                label = soup.new_tag("p")
+                label.string = heading.get_text(" ", strip=True)
+                block.replace_with(label)
     return [_rich_text_node(node) for node in soup.children]
 
 
