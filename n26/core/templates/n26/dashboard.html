@@ -102,32 +102,32 @@ gangs; submitting search opens the full gangs page.
                         We're working hard on it.
                     </c-n26.coming-soon>
                 {% endif %}
-            {% endstatic_fallback %}
-{% endreact_host %}
-</c-slot>
-<c-slot name="changelog">
-    <div data-home-changelog
-         data-home-changelog-preview="{{ changelog_preview }}">
-        <c-n26.changelog href="{% url 'changelog' %}?tag={{ changelog_tag|urlencode }}"
-                         empty="Nothing new yet."
-                         :align_rule="True">
-            {% for entry in changelog %}
-                <div data-home-changelog-entry
-                     {% if forloop.counter > changelog_preview %}hidden{% endif %}>
-                    <c-n26.changelog.entry title="{{ entry.title }}"
-                                           date="{{ entry.date|date:'j M' }}"
-                                           href="{% url 'changelog-entry' entry.pk %}?tag={{ changelog_tag|urlencode }}"
-                                           :body="entry.body">
-                        <c-slot name="flair">
-                            {% include "n26/_changelog_flair.html" %}
-                        </c-slot>
-                    </c-n26.changelog.entry>
-                </div>
-            {% endfor %}
-        </c-n26.changelog>
-    </div>
-</c-slot>
-</c-n26.view.dashboard>
+                {% endstatic_fallback %}
+            {% endreact_host %}
+        </c-slot>
+        <c-slot name="changelog">
+            <div data-home-changelog
+                 data-home-changelog-preview="{{ changelog_preview }}">
+                <c-n26.changelog href="{% url 'changelog' %}?tag={{ changelog_tag|urlencode }}"
+                                 empty="Nothing new yet."
+                                 :align_rule="True">
+                    {% for entry in changelog %}
+                        <div data-home-changelog-entry
+                             {% if forloop.counter > changelog_preview %}hidden{% endif %}>
+                            <c-n26.changelog.entry title="{{ entry.title }}"
+                                                   date="{{ entry.date|date:'j M' }}"
+                                                   href="{% url 'changelog-entry' entry.pk %}?tag={{ changelog_tag|urlencode }}"
+                                                   :body="entry.body">
+                                <c-slot name="flair">
+                                    {% include "n26/_changelog_flair.html" %}
+                                </c-slot>
+                            </c-n26.changelog.entry>
+                        </div>
+                    {% endfor %}
+                </c-n26.changelog>
+            </div>
+        </c-slot>
+    </c-n26.view.dashboard>
 {% endblock content %}
 {% block extra_script %}
     {{ block.super }}
