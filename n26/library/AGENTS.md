@@ -52,8 +52,10 @@ The model manager, validation, migration and modifier rules live in
 ## Authoring forms in React
 
 Leaf create, collection-entry edit, picklist clone and Trading Post visit
-settings mount the `authoring-form` island. Later authoring form pages
-should reuse that island rather than a second field renderer.
+settings mount the `authoring-form` island. Slot-type and add-to-option
+pages reuse the same field projection and `AuthoringFormFields` renderer.
+Later authoring form pages should reuse that shape rather than a second
+field renderer.
 
 `n26.library.form_props.form_props` projects a Django form into the same
 `{fields, errors}` list scenario authoring already uses, plus `hidden`,

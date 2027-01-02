@@ -1,12 +1,10 @@
 {% extends "authoring/base.html" %}
+{% load react %}
 {# Add content to this option's default set, preserving it as one acquisition choice. #}
 {% block head_title %}Add to {{ label }}{% endblock head_title %}
 {% block content %}
-    <c-n26.form-page action="{% url 'authoring-option-add' thing.pk %}"
-                     title="Add to {{ label }}"
-                     lead="One more thing a player gets by taking {{ label }} on {{ carrier }} — at no further price: the option's own price covers everything it brings."
-                     submit_label="Add it"
-                     cancel_url="{{ back }}">
+    <c-n26.page-header title="Add to {{ label }}"
+                       lead="One more thing a player gets by taking {{ label }} on {{ carrier }} — at no further price: the option's own price covers everything it brings.">
         <c-slot name="breadcrumb">
             <c-ui.breadcrumbs>
                 <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content management</c-ui.breadcrumbs.item>
@@ -18,27 +16,6 @@
                 </c-ui.breadcrumbs.item>
             </c-ui.breadcrumbs>
         </c-slot>
-        {% csrf_token %}
-        {% if brings %}
-            <c-ui.description>
-                Already brings: {% for thing_name in brings %}{{ thing_name }}{% if not forloop.last %}, {% endif %}{% endfor %}.
-            </c-ui.description>
-        {% else %}
-            <c-ui.description>
-                Brings nothing yet.
-            </c-ui.description>
-        {% endif %}
-        {% if reach_said %}
-            <c-ui.description>
-                {{ reach_said }}
-            </c-ui.description>
-        {% endif %}
-        {% include "authoring/_form.html" with form=form %}
-        {# Weapon profiles require the separate attachment page to select their gun. #}
-        <div>
-            <c-n26.link href="{{ profiles_url }}" class="text-sm">
-                Add a weapon profile…
-            </c-n26.link>
-        </div>
-    </c-n26.form-page>
+    </c-n26.page-header>
+    <div class="mt-6">{% react_island "authoring-option-add" option_add %}</div>
 {% endblock content %}

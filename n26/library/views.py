@@ -3980,6 +3980,12 @@ def option_add(request, pk):
     else:
         form = form_class(carrier=carrier)
 
+    brings = [_label_for(member.assignable) for member in _brought_by(option)]
+    # Count holders of this option's set, excluding unrelated uses of its content.
+    reach_said = _reach_said(reach_of(option.default_set), "anything added here")
+    profiles_url = reverse("authoring-set-profiles", args=[option.default_set_id])
+    from n26.library.props.option_add import option_add_page_props
+
     return render(
         request,
         "authoring/option_add.html",
@@ -3987,15 +3993,19 @@ def option_add(request, pk):
             "thing": option,
             "label": option.name,
             "carrier": carrier,
-            "brings": [_label_for(member.assignable) for member in _brought_by(option)],
-            # Count holders of this option's set, excluding unrelated uses of its content.
-            "reach_said": _reach_said(
-                reach_of(option.default_set), "anything added here"
-            ),
+            "brings": brings,
+            "reach_said": reach_said,
             "form": form,
             "back": back,
-            "profiles_url": reverse(
-                "authoring-set-profiles", args=[option.default_set_id]
+            "profiles_url": profiles_url,
+            "option_add": option_add_page_props(
+                request,
+                option=option,
+                brings=brings,
+                reach_said=reach_said,
+                form=form,
+                back=back,
+                profiles_url=profiles_url,
             ),
         },
     )
@@ -5444,6 +5454,8 @@ def slot_type_page(request, pk):
             }
         )
 
+    from n26.library.props.slot_type import slot_type_page_props
+
     return render(
         request,
         "authoring/slot_type.html",
@@ -5452,6 +5464,9 @@ def slot_type_page(request, pk):
             "kind": "slot-type",
             "edit_form": edit_form,
             "sections": sections,
+            "slot_type_page": slot_type_page_props(
+                request, slot_type, edit_form, sections
+            ),
         },
     )
 
