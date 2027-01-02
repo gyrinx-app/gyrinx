@@ -27,7 +27,7 @@ def weapon_profile_props(response):
     return json.loads(soup.find(id=host["data-react-props"]).string)
 
 
-def field_named(props, name):
+def weapon_profile_field_named(props, name):
     for field in (
         *props["fields"],
         *props["extras"],
@@ -2904,8 +2904,8 @@ class TestCorrectingAWeaponProfile:
         response = client.get(f"/n26/authoring/weapon-profiles/{warp.pk}/")
         props = weapon_profile_props(response)
 
-        assert field_named(props, "edit-name")["value"] == "Warp round"
-        assert field_named(props, "edit-price")["value"] == "10"
+        assert weapon_profile_field_named(props, "edit-name")["value"] == "Warp round"
+        assert weapon_profile_field_named(props, "edit-price")["value"] == "10"
         cells = {cell["name"]: cell for cell in props["statline"]["cells"]}
         assert cells["statline-short_range"]["value"] == '8"'
         assert props["backUrl"] == f"/n26/authoring/weapon/{autogun.pk}/"
@@ -2929,8 +2929,8 @@ class TestCorrectingAWeaponProfile:
         assert (warp.name, warp.price) == ("Warp shell", 12)
 
         props = weapon_profile_props(client.get(response["Location"]))
-        assert field_named(props, "edit-name")["value"] == "Warp shell"
-        assert field_named(props, "edit-price")["value"] == "12"
+        assert weapon_profile_field_named(props, "edit-name")["value"] == "Warp shell"
+        assert weapon_profile_field_named(props, "edit-price")["value"] == "12"
 
     def test_the_characteristics_are_rewritten_and_one_can_be_emptied(
         self, author, client, default_pack, weapon_statline_type
@@ -3020,7 +3020,7 @@ class TestCorrectingAWeaponProfile:
         props = weapon_profile_props(response)
         assert any(
             "This weapon already has its own unnamed line" in error
-            for error in field_named(props, "edit-name")["errors"]
+            for error in weapon_profile_field_named(props, "edit-name")["errors"]
         )
         warp.refresh_from_db()
         assert warp.name == "Warp round"
@@ -3184,7 +3184,7 @@ class TestAddingAWeaponProfile:
         props = weapon_profile_props(refused)
         assert any(
             "This weapon already has its own unnamed line" in error
-            for error in field_named(props, "name")["errors"]
+            for error in weapon_profile_field_named(props, "name")["errors"]
         )
         assert WeaponProfile.objects.filter(weapon=autogun).count() == 1
 
@@ -7155,7 +7155,7 @@ class TestThePickersStillPostWhatTheySay:
         props = weapon_profile_props(
             client.get(f"/n26/authoring/weapons/{autogun.pk}/add-profile/")
         )
-        traits = field_named(props, "traits")
+        traits = weapon_profile_field_named(props, "traits")
         assert traits["kind"] == "selectmultiple"
         assert any(option["value"] == str(rending.pk) for option in traits["options"])
 
