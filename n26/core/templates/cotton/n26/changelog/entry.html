@@ -1,3 +1,4 @@
+{% load richtext %}
 {% comment %}
 <c-n26.changelog.entry> — one changelog line: title, date, optional tags, and a two-line body preview.
 
@@ -22,5 +23,7 @@ rich-text sanitises the body here, so call sites do not each have to.
     {% if tags.strip %}
         <div class="mt-1.5 flex flex-wrap gap-1.5">{{ tags }}</div>
     {% endif %}
-    <c-n26.rich-text :value="body" class="n26-clamp-2 mt-0.5 text-sm text-muted" />
+    {% with preview=body|changelog_summary %}
+        <c-n26.rich-text :value="preview" class="n26-clamp-2 mt-0.5 text-sm text-muted" />
+    {% endwith %}
 </div>
