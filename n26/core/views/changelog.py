@@ -179,10 +179,10 @@ def _badges(entry):
     ]
 
 
-def _rich(value):
-    from n26.core.templatetags.richtext import rich_text_nodes
+def _rich(value, *, summary=False):
+    from n26.core.templatetags.richtext import changelog_nodes
 
-    return rich_text_nodes(value)
+    return changelog_nodes(value, summary=summary)
 
 
 def _summary(entry, tag):
@@ -192,7 +192,7 @@ def _summary(entry, tag):
         "date": date_format(entry.date, "j M Y"),
         "href": changelog_href(tag, entry.pk),
         "tags": _badges(entry),
-        "body": _rich(entry.body),
+        "body": _rich(entry.body, summary=True),
     }
 
 

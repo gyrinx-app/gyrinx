@@ -502,6 +502,69 @@ class TestTheChangelogIndex:
 class TestOneChangelogEntry:
     """A public detail page shows the complete entry and an ordered menu."""
 
+    def test_block_controls_only_appear_on_the_full_entry(self, client, default_pack):
+        from gyrinx.pages.documents import render_body
+
+        card = {
+            "label": "Trading post",
+            "eyebrow": "Campaigns",
+            "children": [{"text": "Open today", "highlight": "green"}],
+        }
+        html = render_body(
+            [
+                dict(card, id="a", type="expand", detail="Ask your arbitrator."),
+                dict(card, id="b", type="carousel", items=[["When?", "Dusk."]]),
+                dict(
+                    card,
+                    id="c",
+                    type="email",
+                    recipient="staff@example.org",
+                    action="Ask",
+                ),
+                dict(
+                    card,
+                    id="d",
+                    type="download",
+                    href="/sheet/",
+                    action="Get the sheet",
+                ),
+            ],
+            {},
+        )
+        entry = changelog_entry(
+            "Trading hours",
+            body=html + '<img src="/map.png" alt="Map" onerror="bad()">'
+            '<details open ontoggle="bad()"><summary>More</summary>Hidden</details>',
+        )
+        preview = changelog_page(client.get("/changelog/"))["entries"][0]["body"]
+        tags, text = rich_parts(preview)
+        assert "Trading post" in text
+        assert not {"details", "img", "aside", "a"} & set(tags)
+        response = client.get(f"/changelog/{entry.pk}/")
+        nodes = [
+            node for node in changelog_page(response)["body"] if isinstance(node, dict)
+        ]
+        tags, text = rich_parts(nodes)
+        assert {"details", "summary", "small", "header", "mark", "ol", "img"} <= set(
+            tags
+        )
+        assert "Dusk." in text
+        assert nodes[1]["children"][-1]["attributes"]["className"] == "slides"
+        assert (
+            nodes[2]["children"][-1]["attributes"]["href"] == "mailto:staff@example.org"
+        )
+        assert nodes[3]["children"][-1]["attributes"]["href"] == "/sheet/"
+        assert nodes[4]["attributes"] == {"src": "/map.png", "alt": "Map"}
+        assert nodes[5]["attributes"] == {}
+        fallback = BeautifulSoup(response.content, "html.parser")
+        assert (
+            fallback.select_one(".changelog-prose details summary").text
+            == "More information"
+        )
+        assert not fallback.select(
+            ".changelog-prose :is([onerror], [ontoggle], details[open])"
+        )
+
     def test_anybody_may_read_the_full_rich_entry(self, client, default_pack):
         entry = changelog_entry(
             "Everything in this update",

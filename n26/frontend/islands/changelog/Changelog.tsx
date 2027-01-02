@@ -283,7 +283,7 @@ export function Changelog(props: ChangelogProps) {
                         )}
                         <RichText
                             content={props.body}
-                            className={recipe.body}
+                            className={`${recipe.body} changelog-prose`}
                         />
                     </PageFrame>
                 </article>

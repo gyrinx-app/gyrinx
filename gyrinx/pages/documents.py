@@ -224,7 +224,11 @@ def _prose_attrs(node):
 # names or HTML from the document payload.
 _FORMATS = {
     "p": {"right": "text-align: right;"},
-    "li": {"bold": "font-weight: bold;", "italic": "font-style: italic;"},
+    "li": {
+        "bold": "font-weight: bold;",
+        "italic": "font-style: italic;",
+        "unmarked": "list-style-type: none;",
+    },
 }
 _CLASSES = {
     "p": {"cookie-policy-p", "heading-element"},
@@ -627,7 +631,7 @@ def _leaves(children, marks=None):
                 }
             )
         elif part.tag in {"ol", "ul", "p"}:
-            result.append(_convert(part))
+            result.append(_convert(part, nested=True))
         else:
             raise ValueError
     return result or [{"text": ""}]
@@ -706,9 +710,14 @@ def _prepare(root):
         attrs.get("style", ""),
     ):
         del attrs["style"]
-    if root.tag == "ul" and attrs == {"style": "margin-top: 0cm;", "type": "disc"}:
+    if root.tag == "ul" and attrs in (
+        {"style": "margin-top: 0cm;", "type": "disc"},
+        {"style": "margin-top: 0cm;", "type": "circle"},
+    ):
         attrs.clear()
     if root.tag == "span":
+        if attrs == {"class": "Apple-converted-space"}:
+            attrs.clear()
         if attrs.keys() - {"lang", "style"}:
             raise ValueError
         styles = [v.strip() for v in attrs.get("style", "").split(";") if v.strip()]
@@ -745,9 +754,10 @@ def _prepare(root):
     root.children = children
 
 
-def _convert(root: Element):
+def _convert(root: Element, *, nested=False):
     tag = root.tag
-    if tag == "p" or tag in _HEADINGS or tag in _TAGS:
+    # A list paragraph containing an image stays a paragraph with an inline image.
+    if not nested and (tag == "p" or tag in _HEADINGS or tag in _TAGS):
         image = _standalone_image(root)
         if image:
             return image
@@ -825,7 +835,7 @@ def _presentation(html):
         if tag.get("style") == "":
             del tag["style"]
         if tag.name == "span":
-            if not tag.attrs:
+            if not tag.attrs or tag.attrs == {"class": ["Apple-converted-space"]}:
                 tag.unwrap()
             elif tag.attrs == {"style": "text-decoration: underline;"}:
                 tag.name = "u"

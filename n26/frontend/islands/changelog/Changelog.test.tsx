@@ -230,6 +230,9 @@ it("shows one entry in full, with its date, tags and the current menu item", () 
     expect(document.querySelector(".rich-text")?.textContent).toContain(
         "The opening.",
     );
+    expect(document.querySelector(".changelog-prose strong")?.textContent).toBe(
+        "First point",
+    );
     expect(document.querySelector(".rich-text strong")?.textContent).toBe(
         "First point",
     );
