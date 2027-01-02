@@ -65,6 +65,7 @@ from n26.tests.sandbox.actions import (
     transfer_asset,
     unassign_asset,
 )
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -1428,7 +1429,9 @@ class TestCampaignContentIsOutsideAuthoring:
         assert book_url in body
         assert campaign_url not in body
         delete_page = admin_client.get(reverse("authoring-staged-delete"))
-        assert delete_page.context["count"] == 1
+        props = island_props(delete_page, "confirm-action")
+        assert props["empty"] == ""
+        assert props["submitLabel"]
 
         response = admin_client.post(
             reverse("authoring-staged"),

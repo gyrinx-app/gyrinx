@@ -15,6 +15,7 @@ from n26.flags import ALLIANCES
 from n26.library import authoring as a
 from n26.library.models import AllianceOffer, AllianceTerms
 from n26.tests.fixtures import library_setup
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -145,7 +146,9 @@ def test_deleting_staged_content_preserves_the_hidden_alliances_dependencies(
     enabled.availability = Availability.OFF
     enabled.save()
     path = reverse("authoring-staged-delete")
-    assert author.get(path).context["count"] == 1
+    props = island_props(author.get(path), "confirm-action")
+    assert props["empty"] == ""
+    assert props["submitLabel"]
     assert author.post(path).status_code == 302
     assert not type(other).objects.filter(pk=other.pk).exists()
     for retained in (guard, line, escort, terms, house, member, offer):
