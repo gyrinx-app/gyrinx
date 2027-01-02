@@ -283,7 +283,7 @@ class AddArbitratorForm(forms.Form):
                 raise forms.ValidationError(
                     "The campaign owner is always an arbitrator."
                 )
-            if self.campaign.admins.filter(id=user.id).exists():
+            if self.campaign.admins.filter(id=user.pk).exists():
                 raise forms.ValidationError(
                     f"{getattr(user, 'username', '')} is already an arbitrator."
                 )
