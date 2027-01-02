@@ -38,6 +38,35 @@ class TestModifierEditIsland:
         assert props["name"]["value"] == "Grants Mounted"
         assert props["carriers"][0]["label"] == "Beast Handler"
         assert props["whoCard"]["label"] == "The model carrying it"
+        assert props["action"] == f"/n26/authoring/modifiers/{made.pk}/"
+
+    def test_a_failed_save_keeps_the_condition_query(
+        self, author, client, default_pack
+    ):
+        mounted = create_subtype("Mounted")
+        made = modifier("Grants Mounted", targets_model(), ef_adds(mounted))
+        address = f"/n26/authoring/modifiers/{made.pk}/?chips=1"
+        page = client.get(address)
+        props = island_props(page.content, "modifier-edit")
+        assert props["action"] == address
+        modifier("Taken", targets_model(), ef_adds(mounted))
+        response = client.post(
+            address,
+            {
+                "name": "Taken",
+                "what-thing_kind": "subtype",
+                "what-thing_subtype": str(mounted.pk),
+                "conditions-TOTAL_FORMS": "1",
+                "conditions-INITIAL_FORMS": "0",
+                "conditions-MIN_NUM_FORMS": "0",
+                "conditions-MAX_NUM_FORMS": "1000",
+                "conditions-0-kind": "has_subtypes",
+            },
+        )
+        assert response.status_code == 200
+        failed = island_props(response.content, "modifier-edit")
+        assert failed["action"] == address
+        assert "chips=2" in failed["addConditionHref"]
 
     def test_a_player_cannot_open_the_edit_page(self, client, default_pack):
         made = modifier(

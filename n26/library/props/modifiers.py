@@ -25,7 +25,7 @@ def edit_page_props(
 ):
     """Build the modifier-edit island props from the view's composer state."""
     return {
-        "action": reverse("authoring-modifier", args=[modifier.pk]),
+        "action": request.get_full_path(),
         "csrfToken": get_token(request),
         "carriersTitle": "Carried by",
         "carriers": [_carrier_props(carrier) for carrier in carriers],

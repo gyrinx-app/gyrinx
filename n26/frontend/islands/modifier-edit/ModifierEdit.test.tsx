@@ -164,6 +164,12 @@ describe("ModifierEdit", () => {
         ).toBeTruthy();
         expect(
             screen
+                .getByRole("button", { name: "Save changes" })
+                .closest("form")
+                ?.getAttribute("action"),
+        ).toBe("/n26/authoring/modifiers/abc/");
+        expect(
+            screen
                 .getByRole("link", { name: "Delete this modifier" })
                 .getAttribute("href"),
         ).toBe("/n26/authoring/modifiers/abc/delete/");
