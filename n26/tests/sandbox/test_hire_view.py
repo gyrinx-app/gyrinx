@@ -829,16 +829,33 @@ def hire_screen(gang):
     return reverse("n26-hire-fighter", args=[gang.pk])
 
 
-def card_address(gang, profile, *sets, entry=None):
-    """Build the preview URL with repeated option parameters and an optional
+def preview_address(gang, profile, *sets, entry=None):
+    """Build the JSON preview URL with repeated option parameters and an optional
     collection-entry source.
     """
-    address = reverse("n26-hire-card", args=[gang.pk, profile.pk])
+    address = reverse("n26-hire-preview", args=[gang.pk, profile.pk])
     params = [
         *(("option", str(chosen.pk)) for chosen in sets),
         *([("entry", str(entry.pk))] if entry is not None else []),
     ]
     return f"{address}?{urlencode(params)}" if params else address
+
+
+def preview_payload(response):
+    assert response.status_code == 200
+    return response.json()["preview"]
+
+
+def preview_stat(preview, short_name):
+    for group in preview["statGroups"]:
+        for cell in group:
+            if cell["shortName"] == short_name:
+                return cell
+    raise AssertionError(short_name)
+
+
+def preview_text(preview):
+    return json.dumps(preview)
 
 
 class TestThePreviewFollowsEveryOption:
@@ -852,18 +869,18 @@ class TestThePreviewFollowsEveryOption:
         """Combine selected characteristic changes from both groups in one preview."""
         profile, rolled = spawn
         client.force_login(hirer)
-        response = client.get(
-            card_address(spawn_gang, profile, rolled["WS"], rolled["T"])
+        preview = preview_payload(
+            client.get(preview_address(spawn_gang, profile, rolled["WS"], rolled["T"]))
         )
 
-        card = response.context["card"]
-        assert card.statline.get("WS").value == "3+"
-        assert card.statline.get("T").value == "6"
-
-        # Rendered change tooltips identify both selected modifiers.
-        body = response.content.decode()
-        assert "WS changed by WS rolled 6" in body
-        assert "T changed by T rolled 6" in body
+        assert preview_stat(preview, "WS")["value"] == "3+"
+        assert preview_stat(preview, "T")["value"] == "6"
+        assert preview_stat(preview, "WS")["explanation"].startswith(
+            "WS changed by WS rolled 6"
+        )
+        assert preview_stat(preview, "T")["explanation"].startswith(
+            "T changed by T rolled 6"
+        )
 
     def test_picking_in_one_group_leaves_the_others_printed(
         self, client, hirer, spawn_gang, spawn
@@ -871,23 +888,23 @@ class TestThePreviewFollowsEveryOption:
         """Unselected groups retain their default configuration."""
         profile, rolled = spawn
         client.force_login(hirer)
-        response = client.get(card_address(spawn_gang, profile, rolled["WS"]))
+        preview = preview_payload(
+            client.get(preview_address(spawn_gang, profile, rolled["WS"]))
+        )
 
-        card = response.context["card"]
-        assert card.statline.get("WS").value == "3+"
-        assert card.statline.get("T").value == "5"
+        assert preview_stat(preview, "WS")["value"] == "3+"
+        assert preview_stat(preview, "T")["value"] == "5"
 
     def test_a_card_asked_for_nothing_is_the_default_hire(
         self, client, hirer, spawn_gang, spawn
     ):
         profile, _ = spawn
         client.force_login(hirer)
-        response = client.get(card_address(spawn_gang, profile))
+        preview = preview_payload(client.get(preview_address(spawn_gang, profile)))
 
-        card = response.context["card"]
-        assert card.statline.get("WS").value == "4+"
-        assert card.statline.get("T").value == "5"
-        assert card.rating == 90
+        assert preview_stat(preview, "WS")["value"] == "4+"
+        assert preview_stat(preview, "T")["value"] == "5"
+        assert preview["rating"] == 90
 
     def test_a_set_that_grants_kit_and_a_rule_shows_both(
         self, client, hirer, spawn_gang, spawn
@@ -895,16 +912,14 @@ class TestThePreviewFollowsEveryOption:
         """Apply all equipment, rules and stat changes from the selected sets."""
         profile, rolled = spawn
         client.force_login(hirer)
-        response = client.get(
-            card_address(spawn_gang, profile, rolled["T"], rolled["horns"])
+        preview = preview_payload(
+            client.get(
+                preview_address(spawn_gang, profile, rolled["T"], rolled["horns"])
+            )
         )
 
-        card = response.context["card"]
-        assert [line.name for line in card.equipment] == ["Iron horns"]
-        assert [line.name for line in card.rules] == ["Berserk Charge"]
-        assert card.statline.get("T").value == "6"
-
-        body = response.content.decode()
+        body = preview_text(preview)
+        assert preview_stat(preview, "T")["value"] == "6"
         assert "Iron horns" in body
         assert "Berserk Charge" in body
 
@@ -914,14 +929,15 @@ class TestThePreviewFollowsEveryOption:
         """The preview displays this fixture’s base price plus all selected surcharges."""
         profile, rolled = spawn
         client.force_login(hirer)
-        response = client.get(
-            card_address(spawn_gang, profile, rolled["WS"], rolled["horns"])
+        preview = preview_payload(
+            client.get(
+                preview_address(spawn_gang, profile, rolled["WS"], rolled["horns"])
+            )
         )
 
         quoted = profile.price_with([rolled["WS"], rolled["horns"]])
         assert quoted == 105
-        assert response.context["card"].rating == quoted
-        assert f"{quoted}¢" in response.content.decode()
+        assert preview["rating"] == quoted
 
     def test_a_set_this_fighter_does_not_offer_is_a_broken_link(
         self, client, hirer, spawn_gang, spawn
@@ -933,7 +949,7 @@ class TestThePreviewFollowsEveryOption:
         stray = DefaultAssignmentSet.objects.create(name="Someone else's", price=10)
         client.force_login(hirer)
 
-        response = client.get(card_address(spawn_gang, profile, rolled["WS"], stray))
+        response = client.get(preview_address(spawn_gang, profile, rolled["WS"], stray))
         assert response.status_code == 404
 
     def test_two_picks_in_one_group_are_refused(self, client, hirer, spawn_gang, spawn):
@@ -941,7 +957,7 @@ class TestThePreviewFollowsEveryOption:
         profile, rolled = spawn
         client.force_login(hirer)
         other_ws = profile.options.get(default_set__name="WS rolled 2-5").default_set
-        both = card_address(spawn_gang, profile, rolled["WS"], other_ws)
+        both = preview_address(spawn_gang, profile, rolled["WS"], other_ws)
 
         assert client.get(both).status_code == 404
 

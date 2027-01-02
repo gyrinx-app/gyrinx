@@ -564,7 +564,7 @@ def print_sheet(request):
 def sample_fragment(request):
     return render(
         request,
-        "n26/hire_card.html",
+        "designsystem/sample_fragment.html",
         {"card": sampledata.model_card()},
     )
 

@@ -158,14 +158,10 @@ def _figures(gang, user):
 @login_required
 @require_GET
 def hire_card(request, pk, profile):
-    """Serve existing HTML preview links through the shared preview reader."""
-    from django.utils.cache import patch_cache_control
-
-    response = render(
-        request, "n26/hire_card.html", {"card": _preview(request, pk, profile)}
-    )
-    patch_cache_control(response, private=True, max_age=300)
-    return response
+    """Send leftover HTML preview links to the Hire page for this gang."""
+    _own_gang_or_404(request, pk)
+    target = reverse("n26-hire-fighter", args=[pk])
+    return redirect(f"{target}?{urlencode({'hire': profile})}", permanent=True)
 
 
 @require_GET
