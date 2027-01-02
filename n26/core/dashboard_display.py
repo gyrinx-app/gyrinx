@@ -10,7 +10,7 @@ from n26.core.invite_pages import invitation_rows
 from n26.core.people import person_link
 from n26.core.templatetags.artwork import safe_artwork
 from n26.core.templatetags.record_tables import record_table_controls
-from n26.core.templatetags.richtext import rich_text_nodes
+from n26.core.templatetags.richtext import changelog_nodes
 from n26.core.templatetags.theme import css_color
 from n26.core.views.changelog import CHANGELOG_TAG, changelog_href
 
@@ -111,7 +111,7 @@ def dashboard_page(
                     "date": date_format(entry.date, "j M"),
                     "href": changelog_href(CHANGELOG_TAG, entry.pk),
                     "flairs": entry.flairs,
-                    "body": rich_text_nodes(entry.body),
+                    "body": changelog_nodes(entry.body, summary=True),
                 }
                 for entry in changelog
             ],

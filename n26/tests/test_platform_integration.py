@@ -191,6 +191,24 @@ class TestTheChangelogPanel:
         assert "New" in body
         assert "Updated" in body
 
+    def test_the_home_island_keeps_the_changelog_preview_to_summary_text(
+        self, tester, client, default_pack
+    ):
+        changelog_entry(
+            "Trading hours",
+            CHANGELOG_TAG,
+            body='<p>Open today</p><img src="/map.png" alt="Map">'
+            "<details><summary>More</summary>Hidden</details>",
+        )
+        (row,) = island_props(client.get("/n26/"), "dashboard-tabs")["changelog"][
+            "entries"
+        ]
+        tags, text = rich_parts(row["body"])
+        assert "Open today" in text
+        assert "Map" in text
+        assert "More" in text
+        assert not {"details", "img"} & set(tags)
+
     def test_the_home_page_includes_more_than_five_updates_when_they_exist(
         self, tester, client, default_pack
     ):
