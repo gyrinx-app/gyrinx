@@ -136,6 +136,8 @@ def campaign(request, pk):
 
     from n26.core.campaign_records import recent_activity
     from n26.core.campaign_sheet_display import (
+        campaign_cycle_summary_props,
+        campaign_figures_props,
         campaign_players_props,
         campaign_recent_battles_props,
     )
@@ -260,6 +262,20 @@ def campaign(request, pk):
             "invitation_panel": invitation_panel(request, invitations, campaign=True),
             "campaign_recent_battles": campaign_recent_battles_props(
                 found, battles, sheet.battles_fought
+            ),
+            "campaign_figures": campaign_figures_props(sheet),
+            "campaign_cycle_summary": (
+                campaign_cycle_summary_props(
+                    cycle_summary,
+                    numbered_cycle=cycle_summary.name == f"Cycle {cycle_summary.order}",
+                    cycle_start_format=cycle_start_format,
+                    yours=yours,
+                    campaign=found,
+                    post_cycle_links=post_cycle_links(request.user, campaign=found),
+                    post_cycle_open=request.GET.get("post_cycle") == "open",
+                )
+                if cycle_summary and cycle_summary.name
+                else None
             ),
             "acts": acts,
             "more_acts": more_acts,
@@ -613,6 +629,8 @@ def _campaign_update(request, campaign, *, ownership_summary=False):
             dashboard_summary(campaign, request.user),
             actor=request.user,
         )
+    from n26.core.campaign_sheet_display import campaign_figures_props
+
     response = render(
         request,
         "n26/includes/campaign_update.html",
@@ -623,6 +641,7 @@ def _campaign_update(request, campaign, *, ownership_summary=False):
             "acts": acts,
             "more_acts": more_acts,
             "campaign_setup": guidance,
+            "campaign_figures": campaign_figures_props(sheet),
         },
     )
     response["HX-Replace-Url"] = (

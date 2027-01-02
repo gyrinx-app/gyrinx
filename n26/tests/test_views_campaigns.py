@@ -539,6 +539,11 @@ class TestCampaignDashboardLayout:
         assert "Unclaimed" not in figures
         assert "Cycles" not in figures
         assert "Arbitrator:" not in drawn
+        props = island_props(drawn, "campaign-figures")
+        assert props["gangsFull"] == "Gangs in this campaign"
+        assert props["battlesFull"] == "Battles recorded"
+        assert props["gangs"] == 0
+        assert props["battles"] == 0
 
     @pytest.mark.parametrize("owner", [True, False])
     def test_players_follow_battles_and_log_for_every_reader(

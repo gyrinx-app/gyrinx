@@ -40,7 +40,9 @@ checked action URLs. The gallery preview uses designsystem/shell/campaign.html.
         {% endif %}
         {% if cycle_summary and cycle_summary.name %}
             <c-slot name="cycle_summary">
-                {% include "n26/includes/campaign_cycle_summary.html" %}
+                {% react_host "campaign-cycle-summary" campaign_cycle_summary class="min-w-0 xl:flex-1" %}
+                    {% include "n26/includes/campaign_cycle_summary.html" %}
+                {% endreact_host %}
             </c-slot>
             <c-slot name="cycle_details">
                 <div class="min-w-0 space-y-1 text-sm">

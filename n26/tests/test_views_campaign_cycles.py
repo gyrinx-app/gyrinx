@@ -20,6 +20,7 @@ from n26.core.cycle_data import ref_data, template_data
 from n26.core.cycle_display import build, dashboard_summary, editor_url, schedule_url
 from n26.core.models import CampaignCycle, CampaignSchedule, CampaignScheduleTemplate
 from n26.flags import CYCLE_TRACKING
+from n26.tests.fixtures import island_props
 from n26.tests.sandbox.actions import found_campaign
 
 pytestmark = pytest.mark.django_db
@@ -115,6 +116,9 @@ def test_dashboard_groups_cycle_information_and_management_menu(
     assert "Current cycle" not in info.get_text()
     summary = page.select_one("#campaign-cycle-summary")
     assert "Current cycle" in summary.get_text()
+    cycle_props = island_props(response.content, "campaign-cycle-summary")
+    assert cycle_props["cycleCaption"] == "Current cycle"
+    assert cycle_props["editHref"] == editor_url(campaign, "plan")
     assert [link["href"] for link in page.select("main a.bg-accent")] == [
         editor_url(campaign, "start")
     ]

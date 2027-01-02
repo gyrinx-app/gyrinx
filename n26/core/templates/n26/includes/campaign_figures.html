@@ -1,8 +1,15 @@
+{% load react %}
 {% comment %}
 Render campaign counts in a stable host. redrawn marks an out-of-band replacement from
 campaign_update.html.
 {% endcomment %}
 <div id="n26-campaign-figures"
      {% if redrawn %}hx-swap-oob="true"{% endif %}>
-    <c-n26.campaign-figures :sheet="sheet" />
+    {% if campaign_figures %}
+        {% react_host "campaign-figures" campaign_figures %}
+            <c-n26.campaign-figures :sheet="sheet" />
+        {% endreact_host %}
+    {% else %}
+        <c-n26.campaign-figures :sheet="sheet" />
+    {% endif %}
 </div>

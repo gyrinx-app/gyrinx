@@ -254,11 +254,11 @@ export function RecentActivity(initial: RecentProps) {
                             <SectionHeading level={2}>
                                 Latest activity
                             </SectionHeading>
-                            {activity.earlier && (
-                                <Text variant="supporting">
+                            <Text variant="supporting">
+                                <span id="n26-campaign-log-count">
                                     {activity.earlier}
-                                </Text>
-                            )}
+                                </span>
+                            </Text>
                         </div>
                         <InlineGroup>
                             {initial.recordHref && (
@@ -282,15 +282,19 @@ export function RecentActivity(initial: RecentProps) {
                     </SplitRow>
                 }
             >
-                {activity.acts.length ? (
-                    <ol className="@container">
-                        {activity.acts.map((act, index) => (
-                            <ActRow key={index} act={act} recent />
-                        ))}
-                    </ol>
-                ) : (
-                    <Text variant="supporting">Nothing in the log yet.</Text>
-                )}
+                <div id="n26-campaign-log">
+                    {activity.acts.length ? (
+                        <ol className="@container">
+                            {activity.acts.map((act, index) => (
+                                <ActRow key={index} act={act} recent />
+                            ))}
+                        </ol>
+                    ) : (
+                        <Text variant="supporting">
+                            Nothing in the log yet.
+                        </Text>
+                    )}
+                </div>
             </Card>
         </section>
     );
