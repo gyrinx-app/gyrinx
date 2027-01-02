@@ -118,18 +118,25 @@ class TestARowsOwnPage:
     def test_a_staged_row_wears_the_badge_and_offers_to_put_it_live(
         self, client, author, nomads
     ):
-        body = client.get(self.url(nomads)).content.decode()
-        assert badges(body) == ["Staged"]
-        assert 'value="put_live"' in body
-        assert "Put live" in body
+        from n26.tests.fixtures import island_props
+
+        props = island_props(
+            client.get(self.url(nomads)).content, "authoring-detail-overview"
+        )
+        assert props["staging"]["badge"] == "Staged"
+        assert props["staging"]["act"] == "put_live"
+        assert props["staging"]["submitLabel"] == "Put live"
 
     def test_putting_it_live(self, client, author, nomads):
+        from n26.tests.fixtures import island_props
+
         response = client.post(self.url(nomads), {"act": "put_live"}, follow=True)
         assert GangType.objects.get(pk=nomads.pk).staged is False
         body = response.content.decode()
         assert "Ash Wastes Nomads is live." in body
-        assert badges(body) == ["Live"]
-        assert 'value="stage"' in body
+        props = island_props(response.content, "authoring-detail-overview")
+        assert props["staging"]["badge"] == "Live"
+        assert props["staging"]["act"] == "stage"
 
     def test_staging_it_again(self, client, author, nomads):
         client.post(self.url(nomads), {"act": "put_live"})
@@ -140,10 +147,14 @@ class TestARowsOwnPage:
     def test_a_kind_that_cannot_be_staged_offers_neither(
         self, client, author, default_pack
     ):
+        from n26.tests.fixtures import island_props
+
         combat = create_category("Skills", "Combat")
-        body = client.get(f"/n26/authoring/category/{combat.pk}/").content.decode()
-        assert 'value="put_live"' not in body
-        assert 'value="stage"' not in body
+        props = island_props(
+            client.get(f"/n26/authoring/category/{combat.pk}/").content,
+            "authoring-detail-overview",
+        )
+        assert props["staging"] is None
 
 
 class TestAWeaponProfilesOwnPages:

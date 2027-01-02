@@ -837,11 +837,16 @@ class TestTheAuthoringPages:
     ):
         ruins = create_asset("Old Ruins", dominion["territory"], income=10)
 
-        page = client.get(f"/n26/authoring/asset/{ruins.pk}/").content.decode()
+        from n26.tests.fixtures import island_props
+
+        response = client.get(f"/n26/authoring/asset/{ruins.pk}/")
+        page = response.content.decode()
+        props = island_props(response.content, "authoring-detail-overview")
+        hrefs = {crumb.get("href") for crumb in props["breadcrumbs"]}
         # Link the breadcrumb through the campaign type because assets have no listing page.
-        assert 'href="/n26/authoring/campaign-type/"' in page
-        assert f'href="/n26/authoring/campaign-type/{dominion["type"].pk}/"' in page
-        assert 'href="/n26/authoring/asset/"' not in page
+        assert "/n26/authoring/campaign-type/" in hrefs
+        assert f"/n26/authoring/campaign-type/{dominion['type'].pk}/" in hrefs
+        assert "/n26/authoring/asset/" not in hrefs
         # Keep the asset type fixed after creation while allowing the remaining fields to change.
         assert 'name="edit-name"' in page
         assert 'name="edit-income"' in page

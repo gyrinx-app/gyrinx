@@ -673,7 +673,11 @@ class TestTheAuthoringPages:
         assert "1-3 — Old Ruins" in body
         assert "Rolled on a D6." in body
         # The trail runs through the campaign type, as an asset's does.
-        assert f'href="/n26/authoring/campaign-type/{dominion["type"].pk}/"' in body
+        from n26.tests.fixtures import island_props
+
+        props = island_props(client.get(page).content, "authoring-detail-overview")
+        hrefs = {crumb.get("href") for crumb in props["breadcrumbs"]}
+        assert f"/n26/authoring/campaign-type/{dominion['type'].pk}/" in hrefs
 
         response = client.post(
             page,

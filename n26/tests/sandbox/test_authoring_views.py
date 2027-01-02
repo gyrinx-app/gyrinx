@@ -796,29 +796,35 @@ class TestSwitchingBetweenKindsAndRows:
 
     def test_a_rows_page_offers_the_other_rows(self, author, client, default_pack):
         from n26.library.authoring import create_rule
+        from n26.tests.fixtures import island_props
 
         here = create_rule("Lead Ritual")
         other = create_rule("Sump Sense")
-        body = client.get(f"/n26/authoring/rule/{here.pk}/").content.decode()
+        props = island_props(
+            client.get(f"/n26/authoring/rule/{here.pk}/").content,
+            "authoring-detail-overview",
+        )
 
         # Use the model label rather than the URL slug in the accessible name.
-        assert 'aria-label="Switch to another special rule"' in body
-        assert f"/n26/authoring/rule/{other.pk}/" in body
-        assert "Sump Sense" in body
+        assert props["switcher"]["menuLabel"] == "Switch to another special rule"
+        hrefs = {item["href"] for item in props["switcher"]["items"]}
+        labels = {item["label"] for item in props["switcher"]["items"]}
+        assert f"/n26/authoring/rule/{other.pk}/" in hrefs
+        assert "Sump Sense" in labels
 
     def test_the_row_being_looked_at_is_marked(self, author, client, default_pack):
         from n26.library.authoring import create_rule
+        from n26.tests.fixtures import island_props
 
         here = create_rule("Lead Ritual")
         other = create_rule("Sump Sense")
-        body = client.get(f"/n26/authoring/rule/{here.pk}/").content.decode()
+        props = island_props(
+            client.get(f"/n26/authoring/rule/{here.pk}/").content,
+            "authoring-detail-overview",
+        )
 
-        assert re.search(
-            rf'<a href="/n26/authoring/rule/{here.pk}/"[^>]*aria-current="page"', body
-        )
-        assert not re.search(
-            rf'<a href="/n26/authoring/rule/{other.pk}/"[^>]*aria-current="page"', body
-        )
+        assert props["switcher"]["current"] == f"/n26/authoring/rule/{here.pk}/"
+        assert props["switcher"]["current"] != f"/n26/authoring/rule/{other.pk}/"
 
     def test_the_bars_switcher_is_linked_to_where_the_page_sits(
         self, author, client, default_pack
@@ -850,12 +856,16 @@ class TestSwitchingBetweenKindsAndRows:
         self, author, client, default_pack
     ):
         from n26.library.authoring import create_rule
+        from n26.tests.fixtures import island_props
 
         here = create_rule("Lead Ritual")
-        for url in ("/n26/authoring/rule/", f"/n26/authoring/rule/{here.pk}/"):
-            body = client.get(url).content.decode()
-            assert 'aria-keyshortcuts="Alt+Shift+F"' in body, url
-            assert 'aria-keyshortcuts="Alt+Shift+R"' in body, url
+        listing = client.get("/n26/authoring/rule/").content.decode()
+        assert 'aria-keyshortcuts="Alt+Shift+F"' in listing
+        assert 'aria-keyshortcuts="Alt+Shift+R"' in listing
+        detail = client.get(f"/n26/authoring/rule/{here.pk}/")
+        assert 'aria-keyshortcuts="Alt+Shift+F"' in detail.content.decode()
+        props = island_props(detail.content, "authoring-detail-overview")
+        assert props["switcher"]["hotkey"] == "r"
 
     def test_the_sibling_list_does_not_grow_with_the_kind(
         self, author, client, default_pack
@@ -1742,12 +1752,17 @@ class TestAPicklistsOwnPage:
         """Show the slot type in navigation because it is absent from the immutable
         edit fields.
         """
-        body = client.get(
-            f"/n26/authoring/picklist/{self.picklist().pk}/"
-        ).content.decode()
+        from n26.tests.fixtures import island_props
 
-        assert f'href="/n26/authoring/slot-type/{legacy.pk}/"' in body
-        assert "Gang Legacy" in body
+        props = island_props(
+            client.get(f"/n26/authoring/picklist/{self.picklist().pk}/").content,
+            "authoring-detail-overview",
+        )
+        hrefs = {crumb.get("href") for crumb in props["breadcrumbs"]}
+        labels = {crumb["label"] for crumb in props["breadcrumbs"]}
+
+        assert f"/n26/authoring/slot-type/{legacy.pk}/" in hrefs
+        assert "Gang Legacy" in labels
 
     def test_a_pickable_and_a_slot_name_their_slot_type_too(
         self, author, client, legacy
@@ -1756,13 +1771,18 @@ class TestAPicklistsOwnPage:
         too.
         """
         from n26.library.models import Pickable, Slot
+        from n26.tests.fixtures import island_props
 
         for kind, pk in (
             ("pickable", Pickable.objects.get(name="Cawdor").pk),
             ("slot", Slot.objects.get().pk),
         ):
-            body = client.get(f"/n26/authoring/{kind}/{pk}/").content.decode()
-            assert f'href="/n26/authoring/slot-type/{legacy.pk}/"' in body, kind
+            props = island_props(
+                client.get(f"/n26/authoring/{kind}/{pk}/").content,
+                "authoring-detail-overview",
+            )
+            hrefs = {crumb.get("href") for crumb in props["breadcrumbs"]}
+            assert f"/n26/authoring/slot-type/{legacy.pk}/" in hrefs, kind
 
     def test_it_lists_the_slots_drawing_on_it(self, author, client, legacy):
         from n26.library.models import Slot
@@ -8053,11 +8073,15 @@ class TestTheInterstitialsOwnPage:
     def test_it_can_be_held_back_from_players(self, author, client, legacy):
         from n26.library.authoring import create_interstitial
         from n26.library.models import Interstitial
+        from n26.tests.fixtures import island_props
 
         shown = create_interstitial("Outcast archetype")
-        body = client.get(f"/n26/authoring/interstitial/{shown.pk}/").content.decode()
+        props = island_props(
+            client.get(f"/n26/authoring/interstitial/{shown.pk}/").content,
+            "authoring-detail-overview",
+        )
 
-        assert 'value="stage"' in body
+        assert props["staging"]["act"] == "stage"
 
         client.post(f"/n26/authoring/interstitial/{shown.pk}/", {"act": "stage"})
 
