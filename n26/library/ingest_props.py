@@ -1,7 +1,8 @@
 """Display props for the authoring ingest pages.
 
-The views keep upload, removal and permission checks. These builders turn the
-held sheets and the upload form into JSON-safe island props.
+The views keep upload, removal, planning, import and permission checks. These
+builders turn the held sheets, the upload form and a prepared preview into
+JSON-safe island props.
 """
 
 from django.contrib.humanize.templatetags.humanize import naturaltime
@@ -106,4 +107,136 @@ def ingest_sheet_page_props(request, sheet, form, upload):
             "required": field.field.required,
         },
         "formErrors": [str(error) for error in form.non_field_errors()],
+    }
+
+
+def ingest_preview_page_props(request, held, preview):
+    """Props for the import preview: held sheets, plan summary and the import form."""
+    missing = [label for name, label, _holds in INGEST_SHEETS if name not in held]
+    create = preview["actions"].get("create", 0)
+    update = preview["actions"].get("update", 0)
+    unchanged = preview["actions"].get("unchanged", 0)
+    return {
+        "csrfToken": get_token(request),
+        "action": reverse("authoring-ingest-preview"),
+        "indexUrl": reverse("authoring-index"),
+        "ingestUrl": reverse("authoring-ingest"),
+        "title": "Import preview",
+        "lead": (
+            "Review the changes before importing. The preview uses your "
+            "uploaded files and the current library content."
+        ),
+        "sheetsTitle": "Uploaded sheets",
+        "held": [
+            {
+                "label": SHEET_LABELS[name],
+                "filename": held[name].filename,
+                "lines": held[name].lines,
+            }
+            for name, _label, _holds in INGEST_SHEETS
+            if name in held
+        ],
+        "missingSaid": (
+            (
+                f"Not uploaded: {', '.join(missing)}. Referenced content from "
+                "these sheets must already exist in the library."
+            )
+            if missing
+            else ""
+        ),
+        "summaryTitle": "Import summary",
+        "ok": preview["ok"],
+        "statusLabel": (
+            "No blocking problems"
+            if preview["ok"]
+            else f"Blocking: {preview['errors']}"
+        ),
+        "notesLabel": f"Notes: {preview['notes']}",
+        "actionsSaid": (
+            f"{create} to create, {update} to change, {unchanged} unchanged"
+        ),
+        "counts": [
+            {"kind": kind, "count": count} for kind, count in preview["counts"].items()
+        ],
+        "reachSaid": preview["reach_said"],
+        "staged": {
+            "htmlName": "staged",
+            "id": "id_staged",
+            "label": "Stage new content",
+            "description": (
+                "Publish new content from the Staged content page when it is "
+                "ready for players. Updates to existing content apply immediately."
+            ),
+            "checked": True,
+        },
+        "submitLabel": "Import",
+        "cancelUrl": reverse("authoring-ingest"),
+        "cancelLabel": "Back to the sheets",
+        "blockedTitle": "Import blocked",
+        "blockedText": "Fix the problems below, then upload the corrected sheet.",
+        "diffsTitle": "Changes to existing content",
+        "diffsDescription": (
+            "Library content that this import will update, grouped by content "
+            "type and changed fields."
+        ),
+        "mostlyChanged": preview["mostly_changed"],
+        "mostlyChangedTitle": ("More than half of the matching records would change"),
+        "mostlyChangedText": (
+            "Check that you uploaded the correct files before importing."
+        ),
+        "diffs": [
+            {
+                "count": diff["count"],
+                "shape": diff["shape"],
+                "examples": [
+                    {"name": example["name"], "said": example["said"]}
+                    for example in diff["examples"]
+                ],
+                "moreSaid": (
+                    f"…and {diff['count'] - len(diff['examples'])} more"
+                    if diff["count"] > len(diff["examples"])
+                    else ""
+                ),
+            }
+            for diff in preview["diffs"]
+        ],
+        "problemsTitle": "Problems",
+        "problemsDescription": (
+            "Fix blocking problems before importing. Notes do not stop the import."
+        ),
+        "shapes": [
+            {
+                "severity": shape["severity"],
+                "severityLabel": (
+                    "blocking" if shape["severity"] == "error" else "note"
+                ),
+                "count": shape["count"],
+                "shape": shape["shape"],
+                "examples": [
+                    {"where": example["where"], "message": example["message"]}
+                    for example in shape["examples"]
+                ],
+            }
+            for shape in preview["shapes"]
+        ],
+        "examplesTitle": "Examples",
+        "examplesDescription": (
+            "Sample spreadsheet lines and the resulting library content."
+        ),
+        "examples": [
+            {
+                "sourceSaid": (
+                    f"{example['source']['sheet']}:{example['source']['line']}"
+                ),
+                "creates": [
+                    {
+                        "kind": created["kind"],
+                        "name": created["name"] or "",
+                        "action": created["action"],
+                    }
+                    for created in example["creates"]
+                ],
+            }
+            for example in preview["examples"]
+        ],
     }
