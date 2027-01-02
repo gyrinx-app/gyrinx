@@ -380,6 +380,7 @@ class TestTheDocumentationPage:
         body = client.get("/n26/authoring/docs/staged/").content.decode()
         assert "Staging holds back new things" in body
         assert "## What you can stage" not in body
+        assert 'data-react-name="authoring-doc"' in body
 
 
 class TestTheIndex:
@@ -394,16 +395,20 @@ class TestTheIndex:
     def test_it_counts_what_is_staged(self, client, author, default_pack):
         stage(create_weapon("Plasma caliver"))
         stage(create_weapon("Spear"))
-        body = client.get("/n26/authoring/").content.decode()
-        assert "2 awaiting publication" in self.words(body)
-        assert "Staged content" in self.words(body)
-        assert STAGED_URL in body
-        assert 'data-staged="waiting"' in body
+        response = client.get("/n26/authoring/")
+        soup = BeautifulSoup(response.content, "html.parser")
+        host = soup.find(attrs={"data-react-name": "authoring-index"})
+        props = json.loads(soup.find(id=host["data-react-props"]).string)
+        assert props["stagedCount"] == 2
+        assert any(item["label"] == "Staged content" for item in props["destinations"])
+        assert STAGED_URL in response.content.decode()
 
     def test_with_nothing_staged_it_says_so(self, client, author, default_pack):
-        body = client.get("/n26/authoring/").content.decode()
-        assert "Nothing is staged." in self.words(body)
-        assert 'data-staged="none"' in body
+        response = client.get("/n26/authoring/")
+        soup = BeautifulSoup(response.content, "html.parser")
+        host = soup.find(attrs={"data-react-name": "authoring-index"})
+        props = json.loads(soup.find(id=host["data-react-props"]).string)
+        assert props["stagedCount"] == 0
 
 
 class TestTheImportPage:

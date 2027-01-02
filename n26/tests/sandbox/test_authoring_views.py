@@ -1118,21 +1118,13 @@ class TestFamilies:
             assert isinstance(getattr(model, "family", None), Family), kind
 
     def test_the_index_groups_by_family(self, author, client, default_pack):
-        # Restrict ordering checks to the table; navigation repeats these kind labels.
-        body = client.get("/n26/authoring/").content.decode()
-        body = body[body.index('scope="colgroup"') :]
-        positions = [
-            # Compare the escaped label as rendered.
-            re.search(
-                rf'scope="colgroup".*?>\s*{re.escape(label.replace("&", "&amp;"))}\s*<',
-                body,
-                re.S,
-            ).start()
-            for label in ("Base", "Model", "Gear", "Gang", "Slots & Pickables")
-        ]
-        assert positions == sorted(positions)
-        assert positions[2] < body.index("wargear")
-        assert positions[3] < body.index("gang-type")
+        props = _island_props(client.get("/n26/authoring/"), "authoring-index")
+        labels = [family["label"] for family in props["families"]]
+        assert labels[:5] == ["Base", "Model", "Gear", "Gang", "Slots & Pickables"]
+        gear = next(family for family in props["families"] if family["label"] == "Gear")
+        gang = next(family for family in props["families"] if family["label"] == "Gang")
+        assert any(kind["kind"] == "wargear" for kind in gear["kinds"])
+        assert any(kind["kind"] == "gang-type" for kind in gang["kinds"])
 
     def test_the_family_table(self):
         """Pin each model's family so regrouping requires an explicit change."""
@@ -1427,14 +1419,19 @@ class TestASlotTypeReadsAsAKind:
     def test_the_index_groups_the_choice_kinds_together(
         self, author, client, default_pack
     ):
-        body = client.get("/n26/authoring/").content.decode()
-        heading = re.search(
-            r'scope="colgroup".*?>\s*Slots &amp; Pickables\s*<', body, re.S
+        props = _island_props(client.get("/n26/authoring/"), "authoring-index")
+        family = next(
+            (
+                item
+                for item in props["families"]
+                if item["label"] == "Slots & Pickables"
+            ),
+            None,
         )
-        assert heading, "the index has no Slots & Pickables group"
-        rest = body[heading.start() :].lower()
-        for kind in ("slot type", "pickable", "picklist", "slot"):
-            assert kind in rest, kind
+        assert family, "the index has no Slots & Pickables group"
+        kinds = {kind["kind"] for kind in family["kinds"]}
+        for kind in ("slot-type", "pickable", "picklist", "slot"):
+            assert kind in kinds, kind
 
     def test_it_lists_the_slot_types_own_parts(self, author, client, legacy):
         body = self.page(client, legacy)
@@ -7184,6 +7181,34 @@ class TestAShortManyPickerShowsWhatIsChosen:
         assert str(vehicle_type.pk) in values
 
 
+def _island_props(response, name):
+    document = BeautifulSoup(response.content, "html.parser")
+    host = document.find(attrs={"data-react-name": name})
+    assert host is not None, name
+    return json.loads(document.find(id=host["data-react-props"]).string)
+
+
+def _document_text(nodes):
+    parts = []
+    for node in nodes:
+        if isinstance(node, str):
+            parts.append(node)
+        else:
+            parts.append(_document_text(node.get("children", [])))
+    return "".join(parts)
+
+
+def _heading_nodes(nodes):
+    found = []
+    for node in nodes:
+        if isinstance(node, str):
+            continue
+        if node.get("tag") in {"h1", "h2", "h3", "h4", "h5", "h6"}:
+            found.append(node)
+        found.extend(_heading_nodes(node.get("children", [])))
+    return found
+
+
 class TestTheDocumentation:
     """Staff can read rendered authoring documentation with linked headings and a
     nested contents list.
@@ -7192,22 +7217,33 @@ class TestTheDocumentation:
     def test_the_index_names_both_pages_and_says_what_each_holds(
         self, author, client, default_pack
     ):
-        body = client.get("/n26/authoring/docs/").content.decode()
-        assert "/n26/authoring/docs/concepts/" in body
-        assert "/n26/authoring/docs/recipes/" in body
-        assert "Core Concepts" in body
-        assert "Recipes" in body
-        assert "one card per kind, with its fields and behaviour" in body
+        props = _island_props(client.get("/n26/authoring/docs/"), "authoring-docs")
+        hrefs = {page["href"] for page in props["pages"]}
+        titles = {page["title"] for page in props["pages"]}
+        assert "/n26/authoring/docs/concepts/" in hrefs
+        assert "/n26/authoring/docs/recipes/" in hrefs
+        assert "Core Concepts" in titles
+        assert "Recipes" in titles
+        assert any(
+            "one card per kind, with its fields and behaviour" in page["description"]
+            for page in props["pages"]
+        )
 
     def test_the_index_names_the_collections_page(self, author, client, default_pack):
-        body = client.get("/n26/authoring/docs/").content.decode()
-        assert "/n26/authoring/docs/collections/" in body
-        assert "Collections" in body
+        props = _island_props(client.get("/n26/authoring/docs/"), "authoring-docs")
+        assert any(
+            page["href"] == "/n26/authoring/docs/collections/"
+            and page["title"] == "Collections"
+            for page in props["pages"]
+        )
 
     def test_an_author_reads_the_rendered_collections_page(
         self, author, client, default_pack
     ):
-        body = client.get("/n26/authoring/docs/collections/").content.decode()
+        props = _island_props(
+            client.get("/n26/authoring/docs/collections/"), "authoring-doc"
+        )
+        text = _document_text(props["document"])
         for heading in [
             "Creating an equipment list",
             "Restricting an entry",
@@ -7217,25 +7253,34 @@ class TestTheDocumentation:
             "Sections for skills and powers",
             "The Trading Post",
         ]:
-            assert heading in body, heading
-        assert "## Sections" not in body
-        assert re.search(r"<h1[^>]*>\s*Collections", body)
+            assert heading in text, heading
+        assert "## Sections" not in text
+        assert props["title"] == "Collections"
 
     def test_the_library_index_points_at_the_documentation(
         self, author, client, default_pack
     ):
-        assert "/n26/authoring/docs/" in client.get("/n26/authoring/").content.decode()
+        props = _island_props(client.get("/n26/authoring/"), "authoring-index")
+        assert any(
+            item["href"] == "/n26/authoring/docs/" for item in props["destinations"]
+        )
 
     def test_an_author_reads_the_rendered_cookbook(self, author, client, default_pack):
-        body = client.get("/n26/authoring/docs/recipes/").content.decode()
-        assert "Corrupted gangs" in body
-        assert "## Corrupted gangs" not in body
+        props = _island_props(
+            client.get("/n26/authoring/docs/recipes/"), "authoring-doc"
+        )
+        text = _document_text(props["document"])
+        assert "Corrupted gangs" in text
+        assert "## Corrupted gangs" not in text
 
     def test_an_author_reads_the_rendered_concepts(self, author, client, default_pack):
-        body = client.get("/n26/authoring/docs/concepts/").content.decode()
-        assert "Hiring" in body
-        assert "## Hiring" not in body
-        assert re.search(r"<h1[^>]*>\s*Core Concepts", body)
+        props = _island_props(
+            client.get("/n26/authoring/docs/concepts/"), "authoring-doc"
+        )
+        text = _document_text(props["document"])
+        assert "Hiring" in text
+        assert "## Hiring" not in text
+        assert props["title"] == "Core Concepts"
 
     def test_the_file_title_yields_to_the_page_header(
         self, author, client, default_pack
@@ -7243,29 +7288,53 @@ class TestTheDocumentation:
         """The page header replaces the Markdown title so the rendered document has
         one Recipes heading.
         """
-        body = client.get("/n26/authoring/docs/recipes/").content.decode()
-        headings = [
-            heading.get_text(" ", strip=True)
-            for heading in BeautifulSoup(body, "html.parser").find_all("h1")
-        ]
-        assert headings.count("Recipes") == 1
+        props = _island_props(
+            client.get("/n26/authoring/docs/recipes/"), "authoring-doc"
+        )
+        assert props["title"] == "Recipes"
+        assert all(
+            node.get("tag") != "h1" for node in _heading_nodes(props["document"])
+        )
 
     def test_every_heading_is_an_anchor_that_links_to_itself(
         self, author, client, default_pack
     ):
-        body = client.get("/n26/authoring/docs/recipes/").content.decode()
-        assert '<h2 id="corrupted-gangs"><a href="#corrupted-gangs">' in body
-        assert '<h3 id="the-choice"><a href="#the-choice">' in body
+        props = _island_props(
+            client.get("/n26/authoring/docs/recipes/"), "authoring-doc"
+        )
+        headings = {
+            node["attributes"].get("id"): node
+            for node in _heading_nodes(props["document"])
+        }
+        corrupted = headings["corrupted-gangs"]
+        choice = headings["the-choice"]
+        assert corrupted["tag"] == "h2"
+        assert corrupted["children"][0]["attributes"]["href"] == "#corrupted-gangs"
+        assert choice["tag"] == "h3"
+        assert choice["children"][0]["attributes"]["href"] == "#the-choice"
 
     def test_the_concepts_headings_are_anchors_too(self, author, client, default_pack):
-        body = client.get("/n26/authoring/docs/concepts/").content.decode()
-        assert '<h2 id="hiring"><a href="#hiring">' in body
+        props = _island_props(
+            client.get("/n26/authoring/docs/concepts/"), "authoring-doc"
+        )
+        headings = {
+            node["attributes"].get("id"): node
+            for node in _heading_nodes(props["document"])
+        }
+        hiring = headings["hiring"]
+        assert hiring["children"][0]["attributes"]["href"] == "#hiring"
 
     def test_the_contents_list_the_sections_of_the_page_being_read(
         self, author, client, default_pack
     ):
-        body = client.get("/n26/authoring/docs/concepts/").content.decode()
-        assert 'href="#assignable-types"' in body
+        props = _island_props(
+            client.get("/n26/authoring/docs/concepts/"), "authoring-doc"
+        )
+        slugs = {entry["slug"] for entry in props["contents"]}
+        slugs.update(
+            child["slug"] for entry in props["contents"] for child in entry["children"]
+        )
+        assert "assignable-types" in slugs
 
     def test_the_contents_nest_the_sections_under_their_recipe(
         self, author, client, default_pack
@@ -7587,14 +7656,14 @@ class TestTheInterstitialsOwnPage:
         return Slot.objects.get(name="House legacy")
 
     def test_it_is_offered_under_slots_and_pickables(self, author, client, legacy):
-        body = client.get("/n26/authoring/").content.decode()
-        # Restrict ordering checks to the table because navigation repeats kind links.
-        table = body[body.index('scope="colgroup"') :]
-
-        assert "/n26/authoring/interstitial/" in table
-        assert table.index("Slots &amp; Pickables") < table.index(
-            "/n26/authoring/interstitial/"
+        props = _island_props(client.get("/n26/authoring/"), "authoring-index")
+        family = next(
+            item for item in props["families"] if item["label"] == "Slots & Pickables"
         )
+        interstitial = next(
+            kind for kind in family["kinds"] if kind["kind"] == "interstitial"
+        )
+        assert interstitial["href"] == "/n26/authoring/interstitial/"
 
     def test_it_is_made_from_the_menu(self, author, client, legacy):
         from n26.library.models import Interstitial
