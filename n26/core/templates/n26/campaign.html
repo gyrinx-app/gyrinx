@@ -158,106 +158,10 @@ checked action URLs. The gallery preview uses designsystem/shell/campaign.html.
             {% endif %}
         </c-slot>
         <c-slot name="players">
-            <p class="mb-3 text-sm text-muted" data-player-counts>{{ player_count }} accepted player{{ player_count|pluralize }} · {{ invitation_count }} pending invitation{{ invitation_count|pluralize }}</p>
-            {% if players %}
-                <c-ui.table>
-                    <thead>
-                        <tr>
-                            <th scope="col">Player</th>
-                            <th scope="col" class="text-right">Status</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for player in player_lines %}
-                            <tr>
-                                <td class="font-semibold text-ink-900 dark:text-ink-100">
-                                    <c-n26.user-link :user="player.user" tone="current" :wrap="True" />
-                                    <ul class="mt-1 space-y-1 text-sm font-normal">
-                                        {% for gang in player.gangs %}
-                                            <li>
-                                                <c-n26.link href="{{ gang.href }}">
-                                                    {{ gang.name }}
-                                                </c-n26.link>
-                                            </li>
-                                        {% endfor %}
-                                    </ul>
-                                </td>
-                                <td class="text-right">
-                                    {% if player.state == "accepted" %}
-                                        <c-ui.badge color="green" size="sm">
-                                            Accepted
-                                        </c-ui.badge>
-                                        <p class="mt-1 text-xs text-muted">{{ player.participation }}</p>
-                                    {% elif player.state == "declined" %}
-                                        <c-ui.badge color="ink" size="sm">
-                                            Declined
-                                        </c-ui.badge>
-                                    {% else %}
-                                        <c-ui.badge color="orange" size="sm">
-                                            Invited
-                                        </c-ui.badge>
-                                    {% endif %}
-                                </td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </c-ui.table>
-            {% else %}
-                <p class="text-sm text-muted">No players yet.</p>
-            {% endif %}
+            {% react_island "campaign-players" campaign_players %}
         </c-slot>
         <c-slot name="battles">
-            {% if battles %}
-                <ul class="divide-y divide-box-border">
-                    {% for battle in battles %}
-                        <li class="relative px-4 py-3 hover:bg-ink-500/5">
-                            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                                <c-n26.link href="{% url 'n26-battle' campaign.pk battle.pk %}"
-                                            class="n26-row-link mr-auto font-medium">{{ battle.title }}</c-n26.link>
-                                <time class="text-xs tabular-nums text-muted"
-                                      datetime="{{ battle.date|date:'Y-m-d' }}">{{ battle.date|date:"j M Y" }}</time>
-                                <span class="text-xs text-muted">
-                                    {% if battle.result == "not_recorded" %}
-                                        No outcome yet
-                                    {% else %}
-                                        {{ battle.result_label }}
-                                    {% endif %}
-                                </span>
-                            </div>
-                            <ul class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted">
-                                {% for gang, won in battle.gang_outcomes %}
-                                    <li>
-                                        <c-n26.color-name name="{{ gang.name }}" color="{{ gang.colour }}" />
-                                        {% if won %}
-                                            <c-n26.icon name="trophy"
-                                                        label="Winner"
-                                                        stroke_width="2"
-                                                        class="inline-block size-4 align-[-0.15em] text-accent" />
-                                        {% endif %}
-                                    </li>
-                                {% empty %}
-                                    <li>No gangs named</li>
-                                {% endfor %}
-                            </ul>
-                        </li>
-                    {% endfor %}
-                </ul>
-                {% comment %}
-                Keep the full battle listing available even when the recent list is
-                short.
-                {% endcomment %}
-                <p class="border-t border-box-border px-4 py-3 text-sm">
-                    <c-n26.link href="{% url 'n26-campaign-battles' campaign.pk %}">
-                        {% if sheet.battles_fought > 1 %}
-                            Show all {{ sheet.battles_fought }} battles
-                        {% else %}
-                            Show all battles
-                        {% endif %}
-                    </c-n26.link>
-                </p>
-            {% else %}
-                <p class="p-4 text-sm text-muted">No battles yet.</p>
-            {% endif %}
+            {% react_island "campaign-recent-battles" campaign_recent_battles %}
         </c-slot>
         {% comment %}
         Limit the embedded log and keep its own host so recording rolls can replace it
