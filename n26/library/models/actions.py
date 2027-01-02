@@ -150,7 +150,7 @@ class GangActionOptions(Content):
     class Target(models.TextChoices):
         GANG = "gang", "The gang"
         RECOVERING = "recovering", "Each fighter in Recovery"
-        PARTICIPANT = "participant", "One random participant outside Recovery"
+        PARTICIPANT = "participant", "One random participating fighter outside Recovery"
 
     condition = models.CharField(max_length=20, choices=Condition.choices)
     participant_role_id: ULID | None

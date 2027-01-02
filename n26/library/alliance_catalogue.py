@@ -292,7 +292,7 @@ KOIRON = Ally(
     (
         Cue(
             "Penance for the Unworthy",
-            "After a loss with delegates, a random participant outside Recovery enters Recovery.",
+            "If the gang loses and a delegate took part, randomly select a fighter who took part and is outside Recovery. That fighter enters Recovery.",
             "wrap_up",
             "penance",
         ),

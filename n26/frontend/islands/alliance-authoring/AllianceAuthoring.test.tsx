@@ -239,3 +239,52 @@ it("clears an optional timing and confirms removal separately", async () => {
     expect(data("Confirm removal").get("csrfmiddlewaretoken")).toEqual("test");
     expect(data("Confirm removal").has("edit-timing")).toBe(false);
 });
+
+it("keeps optional gang picks when the author closes the disclosure", async () => {
+    const user = userEvent.setup();
+    render(
+        <AllianceAuthoring
+            {...terms}
+            fields={[
+                {
+                    ...field("strong_markers", "Strong with gang picks", [
+                        "Harbour",
+                    ]),
+                    kind: "multiple",
+                },
+            ]}
+        />,
+    );
+    const toggle = screen.getByText("Strong with gang picks");
+    expect(toggle.closest("details")?.open).toBe(false);
+    await user.click(toggle);
+    await user.click(screen.getByRole("button", { name: "Add a gang pick" }));
+    await user.click(screen.getByRole("menuitem", { name: "Harbour" }));
+    await user.click(toggle);
+    expect(data("Save terms").getAll("edit-strong_markers")).toEqual([
+        "Harbour",
+    ]);
+});
+
+it.each([
+    { selected: ["Harbour"], errors: [] },
+    { selected: [], errors: ["Choose a live pick."] },
+])("reveals existing gang picks or errors", (state) => {
+    render(
+        <AllianceAuthoring
+            {...terms}
+            fields={[
+                {
+                    ...field("strong_markers", "Strong with gang picks", [
+                        "Harbour",
+                    ]),
+                    kind: "multiple",
+                    ...state,
+                },
+            ]}
+        />,
+    );
+    expect(
+        screen.getByText("Strong with gang picks").closest("details")?.open,
+    ).toBe(true);
+});
