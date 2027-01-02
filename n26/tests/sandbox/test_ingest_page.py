@@ -6,7 +6,6 @@ planning and write behaviour is covered by test_ingest.py.
 import re
 
 import pytest
-from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 
@@ -315,9 +314,9 @@ class TestHoldingTheSheets:
         response = client.get(PREVIEW_URL)
 
         assert response.status_code == 200
-        body = response.content.decode()
-        assert "equipment.csv" in body
-        assert "to create" in body
+        props = island_props(response, "authoring-ingest-preview")
+        assert props["held"][0]["filename"] == "equipment.csv"
+        assert "to create" in props["actionsSaid"]
 
 
 class TestPreviewing:
@@ -327,19 +326,24 @@ class TestPreviewing:
         """Reuse stored uploads for repeated read-only previews."""
         hold_all(client)
 
-        first = client.get(PREVIEW_URL).content.decode()
-        second = client.get(PREVIEW_URL).content.decode()
+        first = island_props(client.get(PREVIEW_URL), "authoring-ingest-preview")
+        second = island_props(client.get(PREVIEW_URL), "authoring-ingest-preview")
 
-        for body in (first, second):
-            assert "Weapon" in body
-            assert "to create" in body
+        for props in (first, second):
+            assert any(row["kind"] == "Weapon" for row in props["counts"])
+            assert "to create" in props["actionsSaid"]
         assert Weapon.objects.count() == 0
         assert Profile.objects.count() == 0
-        assert "equipment.csv" in first
-        assert "fighters.csv" in first
+        filenames = {entry["filename"] for entry in first["held"]}
+        assert "equipment.csv" in filenames
+        assert "fighters.csv" in filenames
         # Report per-gang pet limits separately from usability restrictions.
-        assert "not a restriction on use" in first
-        assert "Notes:" in first
+        assert any(
+            "not a restriction on use" in example["message"]
+            for shape in first["shapes"]
+            for example in shape["examples"]
+        )
+        assert first["notesLabel"].startswith("Notes:")
 
     def test_a_preview_names_a_sheet_that_is_not_held(self, author, client, foundation):
         """Identify omitted sheets explicitly in the preview."""
@@ -347,13 +351,36 @@ class TestPreviewing:
             if sheet != "profiles":
                 hold(client, sheet)
 
-        body = client.get(PREVIEW_URL).content.decode()
+        props = island_props(client.get(PREVIEW_URL), "authoring-ingest-preview")
 
-        assert "Not uploaded: All Profiles" in body
+        assert "Not uploaded: All Profiles" in props["missingSaid"]
 
     def test_previewing_nothing_says_to_upload_first(self, author, client):
         body = client.get(PREVIEW_URL, follow=True).content.decode()
         assert "No sheets uploaded yet" in body
+
+    def test_the_preview_embeds_held_sheets_and_the_import_form(
+        self, author, client, foundation
+    ):
+        hold_all(client)
+
+        response = client.get(PREVIEW_URL)
+        props = island_props(response, "authoring-ingest-preview")
+        body = response.content.decode()
+
+        assert props["action"] == PREVIEW_URL
+        assert props["cancelUrl"] == URL
+        assert props["ok"] is True
+        assert props["staged"]["htmlName"] == "staged"
+        assert props["staged"]["checked"] is True
+        assert [entry["filename"] for entry in props["held"]] == [
+            "equipment.csv",
+            "profiles.csv",
+            "lists.csv",
+            "fighters.csv",
+        ]
+        assert 'data-react-name="authoring-ingest-preview"' in body
+        assert "Import preview" in body
 
 
 class TestImporting:
@@ -381,10 +408,11 @@ Equipment List,Escher,Wargear,Personal equipment,Respirator,,12,
         client.get(PREVIEW_URL)
         with CaptureQueriesContext(connection) as small:
             preview = client.get(PREVIEW_URL)
-        body = preview.content.decode()
-        assert "keeps entries omitted from this upload" in body
-        assert "Autogun" in body
-        assert "Remove entries on the collection page." in body
+        props = island_props(preview, "authoring-ingest-preview")
+        preview_text = str(props)
+        assert "keeps entries omitted from this upload" in preview_text
+        assert "Autogun" in preview_text
+        assert "Remove entries on the collection page." in preview_text
         for number in range(10):
             kit = authoring.create_wargear(f"Local kit {number}", price=10)
             authoring.add_entry(collection, kit)
@@ -392,7 +420,7 @@ Equipment List,Escher,Wargear,Personal equipment,Respirator,,12,
             preview = client.get(PREVIEW_URL)
         assert preview.status_code == 200
         assert len(large) <= len(small)
-        assert "Local kit 9" in preview.content.decode()
+        assert "Local kit 9" in str(island_props(preview, "authoring-ingest-preview"))
         response = client.post(PREVIEW_URL, follow=True)
         assert response.status_code == 200
         assert {pk: collection.entries.get(pk=pk).position for pk in before} == before
@@ -415,7 +443,8 @@ Equipment List,Escher,Wargear,Personal equipment,Respirator,,12,
         assert Collection.objects.filter(name="Escher Equipment List").exists()
         assert "Created" in body
         assert response.redirect_chain[-1][0] == PREVIEW_URL
-        assert "0 to create" in body
+        props = island_props(response, "authoring-ingest-preview")
+        assert props["actionsSaid"].startswith("0 to create")
         assert UploadedSheet.objects.filter(owner=author).count() == len(SHEETS)
         weapons = Weapon.objects.count()
 
@@ -456,18 +485,24 @@ Weapon Profile,Close combat weapons,Lances,Frag lance,,45,E,y
 """
         hold(client, "equipment", text=equipment)
 
-        preview = client.get(PREVIEW_URL).content.decode()
-        assert "Import blocked" in preview
-        buttons = BeautifulSoup(preview, "html.parser").find_all("button")
-        assert not any(
-            button.get_text(" ", strip=True) == "Import" for button in buttons
-        )
+        preview = client.get(PREVIEW_URL)
+        props = island_props(preview, "authoring-ingest-preview")
+        assert props["ok"] is False
+        assert props["blockedTitle"] == "Import blocked"
+        assert props["submitLabel"] == "Import"
 
-        body = client.post(PREVIEW_URL, follow=True).content.decode()
+        blocked = client.post(PREVIEW_URL, follow=True)
+        body = blocked.content.decode()
+        blocked_props = island_props(blocked, "authoring-ingest-preview")
 
         assert Weapon.objects.count() == 0
         assert "Import blocked" in body
-        assert "needs a Profile value" in body
+        assert blocked_props["ok"] is False
+        assert any(
+            "needs a Profile value" in example["message"]
+            for shape in blocked_props["shapes"]
+            for example in shape["examples"]
+        )
 
     def test_a_list_line_nothing_defines_is_left_off_not_refused(
         self, author, client, foundation
@@ -481,11 +516,13 @@ Equipment List,Escher,Ranged weapons,Web weapons,Web pisol,,90,,x
 """
         hold(client, "equipment_lists", text=lists)
 
-        body = client.post(PREVIEW_URL, follow=True).content.decode()
+        response = client.post(PREVIEW_URL, follow=True)
+        props = island_props(response, "authoring-ingest-preview")
+        preview_text = str(props)
 
-        assert "Web pisol" in body
-        assert "This entry will be skipped" in body
-        assert "Import blocked" not in body
+        assert "Web pisol" in preview_text
+        assert "This entry will be skipped" in preview_text
+        assert props["ok"] is True
 
 
 class TestItIsStaffOnly:

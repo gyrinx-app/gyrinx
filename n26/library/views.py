@@ -53,7 +53,7 @@ from n26.library.references import forward_relations as _forward_relations
 from n26.library.references import reading_sentences as _reading_sentences
 from n26.library.references import references_to
 from n26.library.scenario_views import table_page as scenario_table_page
-from n26.library.sheets import INGEST_SHEETS, SHEET_LABELS, SHEET_NAMES
+from n26.library.sheets import SHEET_LABELS
 from n26.library.specs import specs
 from n26.library.staged import stageable, staged_rows
 
@@ -5885,20 +5885,12 @@ def ingest_preview(request):
         # Redirect to prevent resubmission on refresh and show the updated plan.
         return redirect("authoring-ingest-preview")
 
+    from n26.library.ingest_props import ingest_preview_page_props
+
     return render(
         request,
         "authoring/ingest_preview.html",
-        {
-            "preview": preview,
-            "held": [
-                {"label": SHEET_LABELS[name], "upload": held[name]}
-                for name in SHEET_NAMES
-                if name in held
-            ],
-            "missing": [
-                label for name, label, _holds in INGEST_SHEETS if name not in held
-            ],
-        },
+        {"ingest_preview": ingest_preview_page_props(request, held, preview)},
     )
 
 

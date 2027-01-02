@@ -345,13 +345,14 @@ class TestTheIngestPreviewSaysIt:
         hold(client, "profiles", text=grown_profiles_csv())
         page = client.get(PREVIEW_URL)
 
-        said = page.context["preview"]["reach_said"]
+        from n26.tests.test_react_helpers import island_props
+
+        said = island_props(page, "authoring-ingest-preview")["reachSaid"]
         assert said == (
             "This import adds built-in content: already "
             "held once, in one gang — each addition will reach it when "
             "built-in propagation is switched on."
         )
-        assert said in page.content.decode()
 
         FeatureFlag.objects.create(
             slug=BUILT_IN_PROPAGATION,
@@ -359,10 +360,8 @@ class TestTheIngestPreviewSaysIt:
             availability=Availability.EVERYONE,
         )
         page = client.get(PREVIEW_URL)
-        assert page.context["preview"]["reach_said"].endswith(
-            "each addition reaches it within seconds."
-        )
-        assert page.context["preview"]["reach_said"] in page.content.decode()
+        said = island_props(page, "authoring-ingest-preview")["reachSaid"]
+        assert said.endswith("each addition reaches it within seconds.")
 
     @pytest.mark.parametrize(
         "kind, action, changes",

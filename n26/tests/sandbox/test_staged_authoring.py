@@ -429,9 +429,12 @@ class TestTheImportPage:
         for sheet, (text, name) in SHEETS.items():
             client.post(sheet_url(sheet), {"file": upload(text, name)})
 
-        body = client.get(PREVIEW_URL).content.decode()
-        assert 'name="staged"' in body
-        assert "Stage new content" in body
+        from n26.tests.test_react_helpers import island_props
+
+        props = island_props(client.get(PREVIEW_URL), "authoring-ingest-preview")
+        assert props["staged"]["htmlName"] == "staged"
+        assert props["staged"]["label"] == "Stage new content"
+        assert props["staged"]["checked"] is True
 
         response = client.post(PREVIEW_URL, {"staged": "on"}, follow=True)
 
