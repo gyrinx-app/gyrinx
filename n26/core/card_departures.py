@@ -1,5 +1,3 @@
-"""Review disjoint purchases together and apply the confirmed selection once."""
-
 from n26.core.departure import apply_departure, departures_for
 from n26.core.departure_display import review_for
 from n26.core.gang_sheet_changes import SheetChanged, review_signature
@@ -40,7 +38,6 @@ def review_selection(gang, members, choices, *, confirmation=None):
             or (member.owned_by and str(member.owned_by.pk) in roster)
         ):
             raise Refusal("Select models from this roster, with their pets.")
-        # All the memberships came from this gang's roster query.
         member.membership.gang = gang
         selected.append(member)
 
@@ -79,7 +76,6 @@ def review_selection(gang, members, choices, *, confirmation=None):
         facts.append((key, kind, model.status_revision, revision))
         commands.append((model, departure, kind, kit))
     signature = review_signature(gang, "card-departures", facts, gang.credits_unlimited)
-    # A stale review must offer a reload even if the selected kit has gone.
     if confirmation is not None and signature != confirmation:
         raise SheetChanged(
             "The selected models or their equipment changed. Reload the roster to review them again."

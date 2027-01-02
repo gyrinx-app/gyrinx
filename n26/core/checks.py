@@ -1,9 +1,3 @@
-"""Check assignable and condition model wiring during startup.
-
-Every assignable kind needs an Assignment field. Reject incomplete wiring
-before content can be created that cannot be assigned.
-"""
-
 from django.apps import apps
 from django.core.checks import Error, register
 
@@ -47,11 +41,6 @@ def every_assignable_has_a_column(app_configs, **kwargs):
 
 @register()
 def every_condition_is_folded(app_configs, **kwargs):
-    """Require every condition model in its scope's CONDITIONS tuple.
-
-    as_selector reads only those reverse relations. Missing registration would
-    store authored conditions without applying them.
-    """
     from n26.library.models.modifier import (
         TargetsAttachedWeapon,
         TargetsGang,
