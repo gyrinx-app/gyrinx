@@ -1,0 +1,6 @@
+{% extends "authoring/base.html" %}
+{% load react %}
+{% block head_title %}{{ head_title }}{% endblock head_title %}
+{% block content %}
+    {% react_island "confirm-action" page %}
+{% endblock content %}
