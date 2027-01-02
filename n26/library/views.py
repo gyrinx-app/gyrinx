@@ -2587,6 +2587,7 @@ def detail(request, kind, pk):
         drawn = [s for s in drawn if s["act"] not in ("option", "option-set")]
 
     from n26.library.models.assignable import Assignable
+    from n26.library.props.detail import detail_overview_props
     from n26.library.prose import prose_for
 
     # The foundation kinds — a stat, a statline shape — are not
@@ -2600,14 +2601,16 @@ def detail(request, kind, pk):
         {
             "kind": kind,
             "thing": thing,
-            "stageable": stageable(model),
-            "gang_action": gang_action,
-            "parent": _parent_of(kind, thing),
-            "nested": kind in NESTED_KINDS,
+            "authoring_detail_overview": detail_overview_props(
+                request,
+                kind=kind,
+                thing=thing,
+                model=model,
+                gang_action=gang_action,
+            ),
             "related_sections": _related_sections(kind, thing),
             "prose": said,
             "verbose_name": model._meta.verbose_name,
-            "verbose_name_plural": model._meta.verbose_name_plural,
             "mergeable": kind in MERGEABLE_KINDS,
             "fighter_details": fighter_details,
             "weapon_improvements": improvements,

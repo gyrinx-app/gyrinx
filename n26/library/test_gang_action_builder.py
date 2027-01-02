@@ -307,12 +307,15 @@ def test_gang_action_detail_keeps_the_common_authoring_controls(
     action = create_from_draft(draft())
     detail = reverse("authoring-detail", args=["action", action.pk])
     delete = reverse("authoring-thing-delete", args=["action", action.pk])
+    from n26.tests.fixtures import island_props
+
     page = admin_client.get(detail)
     assert page.status_code == 200
-    assert b"Edit in builder" in page.content
-    assert b'href="?edit=builder"' in page.content
+    props = island_props(page.content, "authoring-detail-overview")
+    assert props["overview"]["kind"] == "gang-action"
+    assert props["overview"]["editUrl"] == "?edit=builder"
     assert delete.encode() in page.content
-    assert b"Grant to fighter entries" not in page.content
+    assert props["overview"].get("grantUrl") is None
     assert b"edit-cycle_fighter_limit" not in page.content
     assert page.context["with_modifiers"]
     response = admin_client.post(
@@ -341,9 +344,14 @@ def test_gang_action_detail_keeps_the_common_authoring_controls(
 def test_fighter_action_detail_keeps_the_fighter_grant(admin_client, default_pack):
     action = a.create_action("Repair", "post_cycle")
     detail = reverse("authoring-detail", args=["action", action.pk])
+    from n26.tests.fixtures import island_props
+
     page = admin_client.get(detail)
-    assert b"Edit in builder" not in page.content
-    assert reverse("authoring-action-grant", args=[action.pk]).encode() in page.content
+    props = island_props(page.content, "authoring-detail-overview")
+    assert props["overview"]["kind"] == "action"
+    assert props["overview"]["grantUrl"] == reverse(
+        "authoring-action-grant", args=[action.pk]
+    )
     assert "cycle_fighter_limit" in page.context["edit_form"].fields
 
 

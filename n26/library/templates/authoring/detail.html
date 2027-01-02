@@ -1,80 +1,10 @@
 {% extends "authoring/base.html" %}
-{% load authoring_nav react %}
+{% load react %}
 {% block head_title %}
     {{ thing }}
 {% endblock head_title %}
 {% block content %}
-    <c-n26.page-header title="{{ thing }}">
-        <c-slot name="trailing">
-            {% siblings_switcher kind thing as siblings_ %}
-            <c-n26.quick-switcher.of :switcher="siblings_" hotkey="r" />
-        </c-slot>
-        {# Publishing is a separate operation, available only for kinds exposed to players. #}
-        {% if stageable %}
-            <c-slot name="actions">
-                <form method="post" class="flex items-center gap-3">
-                    {% csrf_token %}
-                    {% if thing.staged %}
-                        <c-ui.badge color="amber">
-                            Staged
-                        </c-ui.badge>
-                        <input type="hidden" name="act" value="put_live">
-                        <c-ui.button type="submit" variant="success" size="sm">
-                            Put live
-                        </c-ui.button>
-                    {% else %}
-                        <c-ui.badge color="green">
-                            Live
-                        </c-ui.badge>
-                        <input type="hidden" name="act" value="stage">
-                        <c-ui.button type="submit" variant="ghost" size="sm">
-                            Stage
-                        </c-ui.button>
-                    {% endif %}
-                </form>
-            </c-slot>
-        {% endif %}
-        <c-slot name="breadcrumb">
-            <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content management</c-ui.breadcrumbs.item>
-                {# Nested kinds have no listing page; breadcrumbs follow the containing campaign type. #}
-                {% if nested %}
-                    <c-ui.breadcrumbs.item href="{% url 'authoring-leaf' parent.kind %}">
-                        {{ parent.verbose_name_plural|capfirst }}
-                    </c-ui.breadcrumbs.item>
-                {% else %}
-                    <c-ui.breadcrumbs.item href="{% url 'authoring-leaf' kind %}">
-                        {{ verbose_name_plural|capfirst }}
-                    </c-ui.breadcrumbs.item>
-                {% endif %}
-                {# Show fixed parent relationships here because the edit form omits them. #}
-                {% if parent %}
-                    <c-ui.breadcrumbs.item href="{% url 'authoring-detail' parent.kind parent.thing.pk %}">
-                        {{ parent.thing }}
-                    </c-ui.breadcrumbs.item>
-                {% endif %}
-                <c-ui.breadcrumbs.item :current="True">
-                    {{ thing }}
-                </c-ui.breadcrumbs.item>
-            </c-ui.breadcrumbs>
-        </c-slot>
-    </c-n26.page-header>
-    {% if gang_action %}
-        <div class="mt-4 flex flex-wrap items-center gap-3">
-            {% if not thing.archived and not thing.pack.archived %}
-                <c-ui.button href="?edit=builder" variant="primary">
-                    Edit in builder
-                </c-ui.button>
-            {% endif %}
-            <span class="text-sm text-muted">{{ thing.get_timing_display|capfirst }}</span>
-            <c-n26.link href="{% url 'authoring-recipes' %}#create-a-gang-action">See how to grant a gang action</c-n26.link>
-        </div>
-    {% elif kind == "action" %}
-        <div class="mt-4">
-            <c-ui.button href="{% url 'authoring-action-grant' thing.pk %}"
-                         variant="ghost">Grant to fighter entries →</c-ui.button>
-        </div>
-    {% endif %}
+    {% react_island "authoring-detail-overview" authoring_detail_overview %}
     <div class="mt-2 grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div class="min-w-0">
             {% if thing.library_author_help %}
