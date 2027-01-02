@@ -1,0 +1,59 @@
+:root {
+    --n26-site-width: 75rem;
+    --n26-sticky-top: 3.5rem;
+}
+@media (min-width: 1400px) {
+    :root {
+        --n26-site-width: 1320px;
+    }
+}
+.latest-site-content {
+    width: 100%;
+    max-width: calc(var(--n26-site-width) + 2rem);
+    margin-inline: auto;
+    padding: 1.5rem 1rem 3rem;
+}
+.latest-roster-wrap {
+    position: relative;
+    min-width: 0;
+}
+.latest-panel-facts {
+    display: grid;
+    gap: 0.75rem;
+}
+.latest-panel-facts > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    font-size: 0.875rem;
+}
+.latest-panel-facts dt {
+    color: var(--color-muted);
+}
+.latest-panel-facts dd {
+    text-align: right;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.dark .gang-page {
+    --cm-text: var(--color-ink-100);
+    --cm-subtle: var(--color-ink-400);
+}
+.latest-site-content .n26-roster-grid > * {
+    min-width: 0;
+}
+@media (max-width: 440px) {
+    .latest-site-content {
+        padding-inline: 0.75rem;
+    }
+}
+.latest-roster-wrap {
+    isolation: isolate;
+}
+.latest-roster-wrap:has(.gang-group-box) {
+    margin-top: 16px;
+}
+.latest-roster-wrap:has(.gang-group-box) .n26-roster-grid {
+    column-gap: 24px;
+    row-gap: 16px;
+}
