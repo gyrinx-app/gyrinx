@@ -1,6 +1,0 @@
-<div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 py-2.5">
-    <dt class="min-w-0 break-words text-sm text-muted">{% if choice.holding_name %}{{ choice.holding_name }}<span class="block text-xs">{{ choice.kind_label }}</span>{% else %}{{ choice.kind_label }}{% endif %}</dt>
-    <dd class="flex min-w-0 items-center justify-end gap-2 text-sm">
-        {% include "n26/includes/campaign_choice_value.html" %}
-    </dd>
-</div>

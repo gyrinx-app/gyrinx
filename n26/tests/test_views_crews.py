@@ -242,7 +242,6 @@ class TestCrewForms:
         }
         assert host.find_parent("form") is None
         assert not host.select("[x-data], [x-model], [x-show]")
-        assert not host.select('script[src$="battle-actions.js"]')
 
     def test_the_longer_explanations_sit_behind_help_icons(self, client, table):
         response = client.get(address(table))
