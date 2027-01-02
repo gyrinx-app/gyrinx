@@ -35,6 +35,34 @@ const page: ConfirmActionProps = {
     errors: [],
 };
 
+it("lists a deletion plan and hides submit when something still holds the row", () => {
+    render(
+        <ConfirmAction
+            {...page}
+            title="Delete Test lasgun?"
+            lead="For good: the weapon leaves the library. You cannot undo this."
+            submitLabel=""
+            alerts={[
+                {
+                    tone: "error",
+                    title: "Something still holds it",
+                    body: "",
+                    aside: null,
+                },
+            ]}
+            bullets={["Theirs is held by a player who is not staff."]}
+            notes={["Nothing is deleted while any of these stands."]}
+        />,
+    );
+    expect(screen.queryByRole("button", { name: "Delete it" })).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain(
+        "Something still holds it",
+    );
+    expect(
+        screen.getByText("Theirs is held by a player who is not staff."),
+    ).toBeTruthy();
+});
+
 it("posts an authoring removal and keeps cancel as a link", () => {
     render(<ConfirmAction {...page} />);
     const form = screen.getByRole<HTMLButtonElement>("button", {

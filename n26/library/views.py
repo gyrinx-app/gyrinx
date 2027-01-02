@@ -41,6 +41,13 @@ from n26.library.forms import (
 )
 from n26.library.models import ProfileType
 from n26.library.models.assignable import Assignable, Family
+from n26.library.props.deletions import (
+    confirm_page,
+    deletion_status_page,
+    deletion_status_response,
+    staged_delete_page,
+    thing_delete_page,
+)
 from n26.library.props.removals import (
     asset_table_entry_remove_page,
     entry_remove_page,
@@ -3728,19 +3735,19 @@ def thing_delete(request, kind, pk):
             )
         return redirect("authoring-leaf", kind=kind)
 
-    return render(
+    words = _deletion_words(plan_deletion([thing], remove_built_in_copies=True), label)
+    return confirm_page(
         request,
-        "authoring/thing_delete.html",
-        {
-            "thing": thing,
-            "kind": kind,
-            "label": label,
-            "verbose_name": model._meta.verbose_name,
-            "back": back,
-            **_deletion_words(
-                plan_deletion([thing], remove_built_in_copies=True), label
-            ),
-        },
+        head_title=f"Delete {label}",
+        page=thing_delete_page(
+            request,
+            kind=kind,
+            thing=thing,
+            label=label,
+            verbose_name=model._meta.verbose_name,
+            back=back,
+            words=words,
+        ),
     )
 
 
@@ -3912,10 +3919,14 @@ def staged_delete(request):
         )
         return elsewhere or redirect("authoring-staged")
 
-    return render(
+    return confirm_page(
         request,
-        "authoring/staged_delete.html",
-        {"count": len(things), **_deletion_words(plan, label)},
+        head_title="Delete everything staged",
+        page=staged_delete_page(
+            request,
+            count=len(things),
+            words=_deletion_words(plan, label),
+        ),
     )
 
 
@@ -3934,23 +3945,22 @@ def deletion(request, pk):
         raise Http404("No such deletion")
     summary = record.summary or {}
     merging = record.operation == Operation.MERGE_INTO.value
-    return render(
+    words = (
+        {"running": "Merging", "done": "Merged", "failed": "Not merged"}
+        if merging
+        else {"running": "Deleting", "done": "Deleted", "failed": "Not deleted"}
+    )
+    return deletion_status_response(
         request,
-        "authoring/deletion.html",
-        {
-            "record": record,
-            "words": (
-                {"running": "Merging", "done": "Merged", "failed": "Not merged"}
-                if merging
-                else {"running": "Deleting", "done": "Deleted", "failed": "Not deleted"}
-            ),
-            "running": record.status == record.Status.RUNNING,
-            "done": record.status == record.Status.DONE,
-            "preview": summary.get("preview", []),
-            "report": summary.get("report", []),
-            "gangs": summary.get("gangs", []),
-            "error": record.error,
-        },
+        deletion_status_page(
+            record=record,
+            words=words,
+            running=record.status == record.Status.RUNNING,
+            done=record.status == record.Status.DONE,
+            preview=summary.get("preview", []),
+            report=summary.get("report", []),
+            error=record.error,
+        ),
     )
 
 
