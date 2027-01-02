@@ -53,13 +53,24 @@ class TestThePencilOnTheCard:
     def test_the_url_opens_the_dialog_with_the_name_in_it(
         self, client, tester, gang, vex
     ):
+        from n26.tests.test_react_helpers import island_props
+
         client.force_login(tester)
         url = reverse("n26-gang", args=[gang.pk])
-        body = client.get(f"{url}?rename={vex.pk}").content.decode()
+        response = client.get(f"{url}?rename={vex.pk}")
+        body = response.content.decode()
         assert "Rename Vex" in body
         assert f'action="{reverse("n26-rename-fighter", args=[vex.pk])}"' in body
         # Prefilled, because most renames are small edits to what is there.
         assert 'value="Vex"' in body
+        dialog = island_props(response, "gang-sheet")["renameDialog"]
+        assert dialog["name"] == dialog["value"] == "Vex"
+        assert dialog["actionUrl"] == reverse("n26-rename-fighter", args=[vex.pk])
+        assert dialog["cancelUrl"] == url
+        assert dialog["csrfToken"]
+        opened = client.get(f"{url}?rename={vex.pk}", HTTP_ACCEPT="application/json")
+        assert opened.status_code == 200
+        assert opened.json()["renameDialog"]["value"] == "Vex"
 
     def test_a_stale_name_draws_no_dialog(self, client, tester, gang, vex):
         """A link that no longer names one of this gang's live members is
@@ -84,6 +95,48 @@ class TestTheAct:
         assert response.url == reverse("n26-gang", args=[gang.pk])
         vex.refresh_from_db()
         assert vex.name == "Karn"
+
+    def test_the_sheet_rename_command_returns_json_and_replays(
+        self, client, tester, gang, vex, endpoint_result
+    ):
+        from uuid import uuid4
+
+        from n26.core.fighter_details import detail_review
+        from n26.tests.test_react_helpers import island_props
+
+        client.force_login(tester)
+        dialog = island_props(
+            client.get(reverse("n26-gang", args=[gang.pk]), {"rename": vex.pk}),
+            "gang-sheet",
+        )["renameDialog"]
+        payload = {
+            "name": "Karn",
+            "review": dialog["review"],
+            "request_key": str(uuid4()),
+        }
+        saved = endpoint_result(
+            client.post(dialog["actionUrl"], payload, HTTP_ACCEPT="application/json")
+        )
+        assert saved["outcome"] == "completed"
+        assert saved["requestKey"] == payload["request_key"]
+        vex.refresh_from_db()
+        assert vex.name == "Karn"
+        replay = endpoint_result(
+            client.post(dialog["actionUrl"], payload, HTTP_ACCEPT="application/json")
+        )
+        assert replay["replay"] is True
+        assert vex.ledger_events.filter(kind=LedgerEvent.Kind.RENAMED).count() == 1
+        refused = client.post(
+            dialog["actionUrl"],
+            {
+                "name": " ",
+                "review": detail_review(vex, "name"),
+                "request_key": str(uuid4()),
+            },
+            HTTP_ACCEPT="application/json",
+        )
+        assert refused.status_code == 422
+        assert refused.json()["errors"]["name"]
 
     def test_a_rename_moves_no_money(self, client, tester, gang, vex):
         """The name is the model's own and nothing the books watch: no

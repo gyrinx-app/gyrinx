@@ -11,6 +11,7 @@ import { useChoicePicker } from "../../choices/useChoicePicker";
 import { SignInRequired } from "../../http/command";
 import { showSuccessToast } from "../../ui";
 import { workflowRecoveryLabels } from "../../ui/useWorkflowForm";
+import { validRename } from "./RenameDialog";
 import {
     stashActions,
     stashTarget,
@@ -29,6 +30,7 @@ import {
     isSheetForSameGangAndViewer,
     localHref,
     type Confirmation,
+    type RenameDialogData,
     type Sheet,
 } from "./sheet";
 
@@ -43,6 +45,7 @@ type Panel =
     | DetailPanel
     | { kind: "cards"; groupId?: string }
     | { kind: "stash"; data: StashConfirmation; csrfToken: string }
+    | { kind: "rename"; data: RenameDialogData; csrfToken: string }
     | { kind: "status"; confirmation: Confirmation; standalone?: boolean }
     | { kind: "action"; decision: Decision }
     | {
@@ -109,6 +112,13 @@ function recover(key: string, sheet: Sheet): Panel | null {
         const stash: unknown = JSON.parse(labels.get("stash") ?? "null");
         if (validStash(stash))
             return { kind: "stash", data: stash, csrfToken: sheet.csrfToken };
+        const rename: unknown = JSON.parse(labels.get("rename") ?? "null");
+        if (validRename(rename))
+            return {
+                kind: "rename",
+                data: rename,
+                csrfToken: sheet.csrfToken,
+            };
         const data: unknown = JSON.parse(labels.get("status") ?? "null");
         if (validStatus(data))
             return {
@@ -193,6 +203,7 @@ function closeUrl(section?: string) {
     const url = new URL(location.href);
     if (!url.hash && section && section !== "roster") url.hash = section;
     for (const key of [
+        "rename",
         "status",
         "ransom",
         "sheet",
@@ -265,6 +276,12 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
                 kind: "stash",
                 data: initial.stashConfirmation,
                 csrfToken: initial.csrfToken,
+            };
+        if (initial.commands && validRename(initial.renameDialog))
+            return {
+                kind: "rename",
+                data: initial.renameDialog,
+                csrfToken: initial.renameDialog.csrfToken || initial.csrfToken,
             };
         const confirmation = initial.confirmation;
         if (!confirmation) return null;
@@ -461,8 +478,10 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
             const stash = stashTarget(url);
             const earlier = stash && earlierEquipment(sheet);
             const href = url.pathname + url.search;
+            const rename = url.searchParams.get("rename");
             const detail =
                 !kind &&
+                !rename &&
                 !url.searchParams.has("status") &&
                 !url.searchParams.has("ransom")
                     ? detailTarget(sheet, url)
@@ -523,6 +542,19 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
                         detail,
                         await read(to.pathname + to.search, work.signal),
                     );
+                } else if (rename) {
+                    const result = await read(href, work.signal);
+                    if (
+                        !object(result) ||
+                        typeof result.csrfToken !== "string" ||
+                        !validRename(result.renameDialog)
+                    )
+                        throw new Error("Unavailable model");
+                    next = {
+                        kind: "rename",
+                        data: result.renameDialog,
+                        csrfToken: result.csrfToken,
+                    };
                 } else {
                     const result = await read(href, work.signal);
                     if (
@@ -581,6 +613,7 @@ export function useSheet(initial: Sheet, onReload?: () => void) {
             const url = new URL(location.href);
             setSection(tabFromSheetUrl(url, sheet));
             if (
+                url.searchParams.has("rename") ||
                 url.searchParams.has("status") ||
                 url.searchParams.has("ransom") ||
                 actionAt(url) ||

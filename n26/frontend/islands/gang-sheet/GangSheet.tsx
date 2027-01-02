@@ -2,6 +2,7 @@ import { ViewMenu, useRosterView } from "./RosterView";
 import { Roster } from "./Roster";
 import { panels as gangPanels, panelLabels } from "./cardLayout";
 import { CardManager } from "./CardManager";
+import { RenameDialog } from "./RenameDialog";
 import { StashDialog } from "./StashDialog";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CampaignLabelPicker } from "../../ui/CampaignLabelPicker";
@@ -450,6 +451,15 @@ export function GangSheet({
                 />
             )}
 
+            {panel?.kind === "rename" && sheet.commands && (
+                <RenameDialog
+                    key={panel.data.actionUrl}
+                    data={panel.data}
+                    csrfToken={panel.csrfToken}
+                    controls={controls}
+                    onDismiss={dismiss}
+                />
+            )}
             {panel?.kind === "stash" && sheet.commands && (
                 <StashDialog
                     key={panel.data.requestKey}

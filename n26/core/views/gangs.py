@@ -339,6 +339,16 @@ def gang_sheet(request, pk, *, read=False):
     status_back = "edit" if request.GET.get("back") == "edit" else ""
     may_mark = may_mark_status(gang, request.user)
     if not read and request.method == "GET" and _sheet_json(request):
+        if yours and request.GET.get("rename"):
+            renaming = _renaming(request, gang)
+            if renaming is None:
+                raise Http404
+            return JsonResponse(
+                {
+                    "renameDialog": gang_rename_dialog_props(request, renaming, gang),
+                    "csrfToken": get_token(request),
+                }
+            )
         if not may_mark:
             raise Http404
         marking = _marking(request, gang)
@@ -558,6 +568,9 @@ def gang_sheet(request, pk, *, read=False):
         ),
         "dialog": dialog,
         "stash_confirmation": stash_panel,
+        "rename_dialog": (
+            gang_rename_dialog_props(request, renaming, gang) if renaming else None
+        ),
         "budget_notice": budget_notice,
         "tactics_notice": (
             _campaign_tactics_notice(gang)
@@ -1107,7 +1120,7 @@ def rename_fighter(request, pk):
     from n26.core.views.htmx import is_htmx, with_toasts
     from n26.core.views.permissions import _own_miniature_or_404
 
-    as_json = request.GET.get("back") == "edit" and wants_fighter_json(request)
+    as_json = wants_fighter_json(request)
     try:
         miniature = _own_miniature_or_404(request, pk)
     except Http404:
@@ -1213,6 +1226,25 @@ def rename_dialog_props(request, miniature, form=None):
         "cancelUrl": addresses.back,
         "csrfToken": get_token(request),
         "returnFocusId": f"n26-name-pencil-{miniature.pk}",
+    }
+
+
+def gang_rename_dialog_props(request, miniature, gang):
+    """The owner's gang-sheet name draft, returning to the roster after save."""
+    from django.middleware.csrf import get_token
+
+    from n26.core.fighter_details import detail_review
+    from n26.core.forms import RenameFighterForm
+
+    form = RenameFighterForm(initial={"name": miniature.name})
+    return {
+        "name": miniature.name,
+        "value": str(form["name"].value() or ""),
+        "errors": list(form["name"].errors),
+        "actionUrl": reverse("n26-rename-fighter", args=[miniature.pk]),
+        "review": detail_review(miniature, "name"),
+        "cancelUrl": reverse("n26-gang", args=[gang.pk]),
+        "csrfToken": get_token(request),
     }
 
 

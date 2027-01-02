@@ -308,4 +308,5 @@ def sheet_props(request, context):
         else None,
         "confirmation": context["sheet_confirmation"],
         "stashConfirmation": context["stash_confirmation"],
+        "renameDialog": context.get("rename_dialog"),
     }
