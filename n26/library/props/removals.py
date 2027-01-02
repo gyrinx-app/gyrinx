@@ -136,6 +136,124 @@ def asset_table_entry_remove_page(request, *, entry, label, table, back):
     )
 
 
+def option_set_remove_page(request, *, group, label, carrier, options, back):
+    page = _page(
+        request,
+        title="Stop offering these options?",
+        lead=f"{carrier} will stop offering the {label} pick when it is acquired.",
+        action=reverse("authoring-option-set-remove", args=[group.pk]),
+        submit_label="Remove the set",
+        cancel_url=back,
+        breadcrumbs=_trail(carrier, back, "Remove"),
+        alerts=[
+            _alert(
+                "info",
+                "Nothing already hired changes",
+                (
+                    "Anyone who already picked one keeps what they took. This "
+                    "changes what the next hire is offered."
+                ),
+            )
+        ],
+    )
+    if options:
+        page["sections"] = [
+            {
+                "title": "These options go with it",
+                "note": (
+                    "The set is what makes them alternatives to each other, so "
+                    "they are withdrawn with it. Everything they name — the "
+                    "weapons, the wargear — stays in the library."
+                ),
+                "lines": [
+                    {"label": option, "value": "", "muted": False} for option in options
+                ],
+            }
+        ]
+    else:
+        page["alerts"].append(
+            _alert(
+                "info",
+                "This set has no options",
+                (
+                    "It offers nothing, so removing it changes nothing anyone "
+                    "can choose today."
+                ),
+            )
+        )
+    return page
+
+
+def asset_type_remove_page(request, *, asset_type, label, campaign_type, assets, back):
+    if assets:
+        alerts = [
+            _alert(
+                "warning",
+                "Assets are still of this type",
+                "You cannot remove it until you delete these assets:",
+            )
+        ]
+    else:
+        alerts = [
+            _alert(
+                "info",
+                "No assets are of this type",
+                "Removing it changes only which asset types this campaign type has.",
+            )
+        ]
+    page = _page(
+        request,
+        title=f"Remove the {label} asset type?",
+        lead=f"Campaigns of the {campaign_type} type will have no {asset_type.plural}.",
+        action=reverse("authoring-asset-type-remove", args=[asset_type.pk]),
+        submit_label="Remove asset type",
+        cancel_url=back,
+        breadcrumbs=[
+            _crumb("Content management", reverse("authoring-index")),
+            _crumb(str(campaign_type), back),
+            _crumb(f"Remove {label}"),
+        ],
+        alerts=alerts,
+    )
+    if assets:
+        page["sections"] = [
+            {
+                "title": "Assets are still of this type",
+                "lines": [],
+                "links": [
+                    {"label": asset["label"], "href": asset["url"]} for asset in assets
+                ],
+            }
+        ]
+    return page
+
+
+def interstitial_detach_page(request, *, attachment, label, interstitial, back):
+    return _page(
+        request,
+        title=f"Stop showing {interstitial} when {label} arrives?",
+        lead=(
+            f"The slot stays in the library and arrives as it did before. "
+            f"{interstitial} stays too, and is still shown for every other "
+            "slot it is attached to."
+        ),
+        action=reverse("authoring-interstitial-detach", args=[attachment.pk]),
+        submit_label="Stop showing it",
+        cancel_url=back,
+        breadcrumbs=_trail(interstitial, back, "Stop showing"),
+        alerts=[
+            _alert(
+                "info",
+                "Nothing already picked changes",
+                (
+                    "Anyone who has already made the pick keeps it. This changes "
+                    "what the next player is shown."
+                ),
+            )
+        ],
+    )
+
+
 def entry_remove_page(request, *, entry, label, collection, back):
     return _page(
         request,

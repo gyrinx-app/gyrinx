@@ -80,3 +80,36 @@ it("posts an authoring removal and keeps cancel as a link", () => {
         "Nothing already bought changes",
     );
 });
+
+it("lists blocking assets as links on an asset type removal", () => {
+    render(
+        <ConfirmAction
+            {...page}
+            title="Remove the Territory asset type?"
+            submitLabel="Remove asset type"
+            alerts={[
+                {
+                    tone: "warning",
+                    title: "Assets are still of this type",
+                    body: "You cannot remove it until you delete these assets:",
+                    aside: null,
+                },
+            ]}
+            sections={[
+                {
+                    title: "Assets are still of this type",
+                    lines: [],
+                    links: [
+                        {
+                            label: "Old Ruins",
+                            href: "/n26/authoring/asset/1/",
+                        },
+                    ],
+                },
+            ]}
+        />,
+    );
+    expect(
+        screen.getByRole("link", { name: "Old Ruins" }).getAttribute("href"),
+    ).toBe("/n26/authoring/asset/1/");
+});

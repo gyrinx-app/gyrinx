@@ -48,10 +48,14 @@ from n26.library.props.deletions import (
     staged_delete_page,
     thing_delete_page,
 )
+from n26.library.props.merge import merge_page, merge_response
 from n26.library.props.removals import (
     asset_table_entry_remove_page,
+    asset_type_remove_page,
     entry_remove_page,
     fighter_group_line_remove_page,
+    interstitial_detach_page,
+    option_set_remove_page,
     picklist_member_remove_page,
     removal_page,
 )
@@ -3823,35 +3827,31 @@ def thing_merge(request, kind, pk):
         {"pk": row.pk, "label": _label_for(row)}
         for row in _rows(model, kind).exclude(pk=thing.pk)
     ]
-    return render(
+    return merge_response(
         request,
-        "authoring/thing_merge.html",
-        {
-            "thing": thing,
-            "kind": kind,
-            "label": label,
-            "verbose_name": model._meta.verbose_name,
-            "back": back,
-            "others": others,
-            "into": str(survivor.pk) if survivor is not None else "",
-            "survivor": survivor,
-            "plan": plan,
-            "gangs": [part.__dict__ for part in plan.gangs] if plan else [],
-            "line_names": [name or "its own line" for _, name, _ in plan.lines]
+        head_title=f"Merge {label}",
+        page=merge_page(
+            request,
+            kind=kind,
+            thing=thing,
+            label=label,
+            verbose_name=model._meta.verbose_name,
+            back=back,
+            others=others,
+            into=str(survivor.pk) if survivor is not None else "",
+            survivor=survivor,
+            plan=plan,
+            gangs=[part.__dict__ for part in plan.gangs] if plan else [],
+            refusals=list(plan.refusals) if plan else [],
+            preview=[line for line in plan.preview() if not line.startswith("refused")]
             if plan
             else [],
-            "refusals": list(plan.refusals) if plan else [],
-            "preview": [
-                line for line in plan.preview() if not line.startswith("refused")
-            ]
-            if plan
-            else [],
-            "submit_label": (
+            submit_label=(
                 f"Merge {label} into {plan.survivor_said}"
                 if plan is not None and plan.ok
                 else ""
             ),
-        },
+        ),
     )
 
 
@@ -4104,16 +4104,17 @@ def option_set_remove(request, pk):
         messages.success(request, f"Took {said} off {carrier}.")
         return redirect(back)
 
-    return render(
+    return removal_page(
         request,
-        "authoring/option_set_remove.html",
-        {
-            "thing": group,
-            "label": group.name,
-            "carrier": carrier,
-            "options": [option.name for option in group.options.all()],
-            "back": back,
-        },
+        head_title=f"Remove {group.name}",
+        page=option_set_remove_page(
+            request,
+            group=group,
+            label=group.name,
+            carrier=carrier,
+            options=[option.name for option in group.options.all()],
+            back=back,
+        ),
     )
 
 
@@ -5079,15 +5080,16 @@ def interstitial_detach(request, pk):
         )
         return redirect(back)
 
-    return render(
+    return removal_page(
         request,
-        "authoring/interstitial_detach.html",
-        {
-            "thing": attachment,
-            "label": _label_for(attachment.slot),
-            "interstitial": interstitial,
-            "back": back,
-        },
+        head_title=f"Remove {_label_for(attachment.slot)}",
+        page=interstitial_detach_page(
+            request,
+            attachment=attachment,
+            label=_label_for(attachment.slot),
+            interstitial=interstitial,
+            back=back,
+        ),
     )
 
 
@@ -5156,22 +5158,23 @@ def asset_type_remove(request, pk):
         )
         return redirect(back)
 
-    return render(
+    return removal_page(
         request,
-        "authoring/asset_type_remove.html",
-        {
-            "thing": asset_type,
-            "label": asset_type.label_singular,
-            "campaign_type": campaign_type,
-            "assets": [
+        head_title=f"Remove {asset_type.label_singular}",
+        page=asset_type_remove_page(
+            request,
+            asset_type=asset_type,
+            label=asset_type.label_singular,
+            campaign_type=campaign_type,
+            assets=[
                 {
                     "label": _label_for(asset),
                     "url": reverse("authoring-detail", args=["asset", asset.pk]),
                 }
                 for asset in held
             ],
-            "back": back,
-        },
+            back=back,
+        ),
     )
 
 

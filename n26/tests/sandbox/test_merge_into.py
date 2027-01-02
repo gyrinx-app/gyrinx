@@ -24,6 +24,7 @@ from n26.tests.sandbox.actions import (
     hire,
     sell,
 )
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -291,20 +292,25 @@ class TestThePage:
     ):
         armed_with(player, "Theirs", escher, ganger, duplicate)
 
-        asked = client.get(merge_page(duplicate)).content.decode()
-        assert "Read the plan" in asked
-        assert "Merge Shotgun" in asked
+        asked = island_props(client.get(merge_page(duplicate)), "thing-merge")
+        assert asked["readPlanLabel"] == "Read the plan"
+        assert "Merge Shotgun" in asked["title"]
 
-        shown = client.get(merge_page(duplicate, into=shotgun)).content.decode()
-        assert "Gangs whose fighters have it" in shown
-        assert "Theirs" in shown
-        assert "line “scatter ammo” becomes" in shown
-        assert f"Merge {duplicate.authoring_label} into Shotgun" in shown
+        shown = island_props(
+            client.get(merge_page(duplicate, into=shotgun)), "thing-merge"
+        )
+        assert shown["gangsTitle"] == "Gangs whose fighters have it"
+        assert any(gang["name"] == "Theirs" for gang in shown["gangs"])
+        assert any("line “scatter ammo” becomes" in line for line in shown["preview"])
+        assert shown["submitLabel"] == f"Merge {duplicate.authoring_label} into Shotgun"
 
     def test_a_survivor_that_is_not_an_id_asks_again(self, author, client, duplicate):
-        body = client.get(merge_page(duplicate) + "?into=not-an-id").content.decode()
-        assert "Read the plan" in body
-        assert "What merging does" not in body
+        asked = island_props(
+            client.get(merge_page(duplicate) + "?into=not-an-id"), "thing-merge"
+        )
+        assert asked["readPlanLabel"] == "Read the plan"
+        assert asked["plan"] is False
+        assert asked["previewTitle"] == ""
 
     def test_a_replayed_delivery_finds_nothing_left_to_move(
         self, author, player, escher, ganger, shotgun, duplicate
