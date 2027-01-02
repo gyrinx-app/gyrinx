@@ -57,9 +57,6 @@ from n26.library.sheets import INGEST_SHEETS, SHEET_LABELS, SHEET_NAMES
 from n26.library.specs import specs
 from n26.library.staged import stageable, staged_count, staged_rows
 
-#: What each sheet holds, by the planner's name for it — the sentence a
-#: sheet's own upload page leads with.
-SHEET_HOLDS = {name: holds for name, _label, holds in INGEST_SHEETS}
 ALLIANCE_KINDS = {"alliance-offer", "alliance-terms"}
 
 #: The leaf kinds the authoring surface offers, in menu order:
@@ -5728,22 +5725,6 @@ def _ingest_reach_said(plan):
     return f"This import adds built-in content: {said[0].lower()}{said[1:]}"
 
 
-def _sheets_standing(user):
-    """List all sheet types and this author's uploaded files in planning order."""
-    from n26.library.ingest import held_sheets
-
-    held = held_sheets(user)
-    return [
-        {
-            "sheet": name,
-            "label": label,
-            "holds": holds,
-            "upload": held.get(name),
-        }
-        for name, label, holds in INGEST_SHEETS
-    ]
-
-
 @staff_member_required
 def ingest(request):
     """List uploaded sheets. POST removes one file or all uploaded files."""
@@ -5769,14 +5750,12 @@ def ingest(request):
             messages.error(request, "Unknown sheet type.")
         return redirect("authoring-ingest")
 
-    standing = _sheets_standing(request.user)
+    from n26.library.ingest_props import ingest_page_props
+
     return render(
         request,
         "authoring/ingest.html",
-        {
-            "standing": standing,
-            "held": [entry for entry in standing if entry["upload"]],
-        },
+        {"ingest": ingest_page_props(request)},
     )
 
 
@@ -5807,15 +5786,19 @@ def ingest_sheet(request, sheet):
                 )
                 return redirect("authoring-ingest")
 
+    from n26.library.ingest_props import ingest_sheet_page_props
+
     return render(
         request,
         "authoring/ingest_sheet.html",
         {
-            "form": form,
-            "sheet": sheet,
             "label": SHEET_LABELS[sheet],
-            "holds": SHEET_HOLDS[sheet],
-            "upload": held_sheets(request.user).get(sheet),
+            "ingest_sheet": ingest_sheet_page_props(
+                request,
+                sheet,
+                form,
+                held_sheets(request.user).get(sheet),
+            ),
         },
     )
 

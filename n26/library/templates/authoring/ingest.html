@@ -1,5 +1,5 @@
 {% extends "authoring/base.html" %}
-{% load humanize %}
+{% load react %}
 {% block head_title %}
     Ingest
 {% endblock head_title %}
@@ -8,105 +8,5 @@
     {% include "n26/_nav.html" with here="ingest" %}
 {% endblock nav_items %}
 {% block content %}
-    <c-n26.page-header title="Ingest"
-                       lead="Import library content from CSV spreadsheets. Upload the sheets you need, review the changes, then import.">
-        <c-slot name="breadcrumb">
-            <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content management</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item :current="True">
-                    Ingest
-                </c-ui.breadcrumbs.item>
-            </c-ui.breadcrumbs>
-        </c-slot>
-    </c-n26.page-header>
-    <c-n26.form-section title="Sheets"
-                        description="Upload any sheets you need. A new upload replaces that sheet's previous file. Missing references are listed in the preview."
-                        class="mt-8"
-                        :boxed="True">
-        <c-ui.table>
-            <thead>
-                <tr>
-                    <th scope="col" class="w-full">Sheet</th>
-                    <th scope="col" class="text-right">Lines</th>
-                    <th scope="col" class="text-right">Uploaded</th>
-                    <th scope="col"><span class="sr-only">Actions</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for entry in standing %}
-                    <tr>
-                        <td>
-                            <div class="font-medium text-ink-900 dark:text-ink-100">{{ entry.label }}</div>
-                            <div class="text-sm text-muted">{{ entry.holds }}</div>
-                            {% if entry.upload %}
-                                <div class="mt-1 text-sm text-ink-900 dark:text-ink-100">{{ entry.upload.filename }}</div>
-                            {% else %}
-                                <div class="mt-1 text-sm text-muted">No file uploaded</div>
-                            {% endif %}
-                        </td>
-                        <td class="text-right tabular-nums align-top">
-                            {% if entry.upload %}
-                                {{ entry.upload.lines }}
-                            {% else %}
-                                —
-                            {% endif %}
-                        </td>
-                        <td class="text-right text-sm text-muted align-top">
-                            {% if entry.upload %}
-                                {{ entry.upload.modified|naturaltime }}
-                            {% else %}
-                                —
-                            {% endif %}
-                        </td>
-                        <td class="text-right align-top whitespace-nowrap">
-                            <div class="flex items-center justify-end gap-2">
-                                <c-ui.button href="{% url 'authoring-ingest-sheet' entry.sheet %}"
-                                             variant="primary"
-                                             outlined
-                                             size="sm">
-                                    {% if entry.upload %}
-                                        Replace
-                                    {% else %}
-                                        Upload
-                                    {% endif %}
-                                </c-ui.button>
-                                {% if entry.upload %}
-                                    <form method="post">
-                                        {% csrf_token %}
-                                        <input type="hidden" name="remove" value="{{ entry.sheet }}">
-                                        <c-ui.button type="submit" variant="danger" outlined size="sm">
-                                            Remove
-                                        </c-ui.button>
-                                    </form>
-                                {% endif %}
-                            </div>
-                        </td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </c-ui.table>
-    </c-n26.form-section>
-    <c-n26.form-section title="What happens next"
-                        description="Preview the new content and updates before importing."
-                        class="mt-10"
-                        :boxed="True">
-        {% if held %}
-            <div class="flex flex-wrap items-center gap-3">
-                <c-ui.button href="{% url 'authoring-ingest-preview' %}" variant="primary">
-                    Preview {{ held|length }} sheet{{ held|pluralize }}
-                </c-ui.button>
-                <form method="post">
-                    {% csrf_token %}
-                    <input type="hidden" name="remove" value="everything">
-                    <c-ui.button type="submit" variant="danger" outlined size="sm">
-                        Remove all files
-                    </c-ui.button>
-                </form>
-            </div>
-        {% else %}
-            <c-n26.prose>
-                <p>No sheets uploaded yet. Upload a CSV file to preview it.</p>
-            </c-n26.prose>
-        {% endif %}
-    </c-n26.form-section>
+    {% react_island "authoring-ingest" ingest %}
 {% endblock content %}

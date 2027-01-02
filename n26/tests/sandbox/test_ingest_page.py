@@ -3,7 +3,6 @@ preview without content writes, apply valid plans and block invalid imports. Dir
 planning and write behaviour is covered by test_ingest.py.
 """
 
-import json
 import re
 
 import pytest
@@ -20,6 +19,7 @@ from n26.tests.sandbox.test_ingest import (
     PROFILES_CSV,
     WEAPON_PROFILES_CSV,
 )
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -90,34 +90,37 @@ class TestHoldingTheSheets:
     def test_the_page_offers_every_sheet_its_own_upload(self, author, client):
         from n26.library.sheets import SHEET_NAMES
 
-        body = client.get(URL).content.decode()
+        response = client.get(URL)
+        props = island_props(response, "authoring-ingest")
+        body = response.content.decode()
         assert SHEET_NAMES
+        assert [row["sheet"] for row in props["rows"]] == list(SHEET_NAMES)
         for sheet in SHEET_NAMES:
             assert sheet_url(sheet) in body
 
         assert "All Profiles" in body
         assert "Equipment lists" in body
-
-        assert "No file uploaded" in body
+        assert all(row["upload"] is None for row in props["rows"])
+        assert props["heldCount"] == 0
+        assert props["emptyNext"] == (
+            "No sheets uploaded yet. Upload a CSV file to preview it."
+        )
 
     def test_a_sheets_page_takes_one_file(self, author, client):
-        body = client.get(sheet_url("profiles")).content.decode()
-        soup = BeautifulSoup(body, "html.parser")
-        host = soup.select_one(
-            "[data-react-module]:not([data-react-name='quick-switcher']):not([data-react-name='account-menu'])"
-        )
-        props = json.loads(soup.find(id=host["data-react-props"]).string)
+        response = client.get(sheet_url("profiles"))
+        props = island_props(response, "authoring-ingest-sheet")
+        body = response.content.decode()
 
-        assert 'enctype="multipart/form-data"' in body
-        assert "file-input-" in host["data-react-module"]
-        assert props == {
-            "htmlName": "file",
-            "id": "id_file",
-            "accept": ".csv,text/csv",
-        }
-        assert 'for="id_file"' in body
+        assert props["action"] == sheet_url("profiles")
+        assert props["cancelUrl"] == URL
+        assert props["file"]["htmlName"] == "file"
+        assert props["file"]["id"] == "id_file"
+        assert props["file"]["accept"] == ".csv,text/csv"
+        assert props["file"]["required"] is True
+        assert props["upload"] is None
         assert "Upload a UTF-8 CSV export. This replaces the previous file" in body
         assert "All Profiles" in body
+        assert 'data-react-name="file-input"' not in body
 
     def test_an_upload_is_held_and_said_so(self, author, client):
         body = hold(client, "equipment").content.decode()
@@ -128,6 +131,13 @@ class TestHoldingTheSheets:
         assert held.lines > 0
         # Show the stored filename so authors can identify their export.
         assert "equipment.csv" in body
+        props = island_props(client.get(URL), "authoring-ingest")
+        equipment = next(row for row in props["rows"] if row["sheet"] == "equipment")
+        assert equipment["upload"]["filename"] == "equipment.csv"
+        assert equipment["upload"]["lines"] == held.lines
+        assert equipment["uploadLabel"] == "Replace"
+        assert props["heldCount"] == 1
+        assert props["previewLabel"] == "Preview 1 sheet"
 
     def test_holding_a_sheet_writes_no_content(self, author, client):
         hold_all(client)
@@ -205,6 +215,9 @@ class TestHoldingTheSheets:
 
         assert not UploadedSheet.objects.exists()
         assert "not UTF-8 text" in body
+        props = island_props(response, "authoring-ingest-sheet")
+        assert props["file"]["errors"]
+        assert any("not UTF-8 text" in error for error in props["file"]["errors"])
 
     def test_a_sheet_with_no_lines_under_its_heading_is_refused(self, author, client):
         body = client.post(
@@ -484,3 +497,9 @@ class TestItIsStaffOnly:
 
     def test_a_signed_out_visitor_cannot_preview(self, client):
         assert client.get(PREVIEW_URL).status_code in (302, 404)
+
+    def test_a_signed_in_non_staff_user_cannot_open_ingest(self, client):
+        user = User.objects.create_user("player")
+        client.force_login(user)
+        assert client.get(URL).status_code in (302, 403, 404)
+        assert client.get(sheet_url("equipment")).status_code in (302, 403, 404)
