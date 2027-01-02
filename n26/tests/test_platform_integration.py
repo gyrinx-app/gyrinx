@@ -539,6 +539,10 @@ class TestOneChangelogEntry:
         preview = changelog_page(client.get("/changelog/"))["entries"][0]["body"]
         tags, text = rich_parts(preview)
         assert "Trading post" in text
+        home = BeautifulSoup(client.get("/").content, "html.parser")
+        card = home.select_one(".n26-clamp-2")
+        assert card and "Trading post" in card.get_text()
+        assert not card.select("img, aside, details")
         assert not {"details", "img", "aside", "a"} & set(tags)
         response = client.get(f"/changelog/{entry.pk}/")
         nodes = [

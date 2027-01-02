@@ -247,7 +247,7 @@ def rich_text_nodes(value):
     return [_rich_text_node(node) for node in soup.children]
 
 
-def changelog_nodes(value, *, summary=False):
+def _changelog_soup(value, summary):
     """Keep the two-line index preview free of galleries and clipped controls."""
     soup = BeautifulSoup(str(safe_changelog_text(value)).strip(), "html.parser")
     if summary:
@@ -259,6 +259,16 @@ def changelog_nodes(value, *, summary=False):
                 label = soup.new_tag("p")
                 label.string = heading.get_text(" ", strip=True)
                 block.replace_with(label)
+    return soup
+
+
+@register.filter
+def changelog_summary(value):
+    return str(_changelog_soup(value, summary=True))
+
+
+def changelog_nodes(value, *, summary=False):
+    soup = _changelog_soup(value, summary)
     return [_rich_text_node(node) for node in soup.children]
 
 
