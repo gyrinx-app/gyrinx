@@ -361,8 +361,8 @@ c,!1,d,e);a[Ja]=b.current;sc(8===a.nodeType?a.parentNode:a);return new Xf(b)};Q.
 var d=null!=c&&c.hydratedSources||null,e=!1,f="",g=aj;null!==c&&void 0!==c&&(!0===c.unstable_strictMode&&(e=!0),void 0!==c.identifierPrefix&&(f=c.identifierPrefix),void 0!==c.onRecoverableError&&(g=c.onRecoverableError));b=Wi(b,null,a,1,null!=c?c:null,e,!1,f,g);a[Ja]=b.current;sc(a);if(d)for(a=0;a<d.length;a++)c=d[a],e=c._getVersion,e=e(c._source),null==b.mutableSourceEagerHydrationData?b.mutableSourceEagerHydrationData=[c,e]:b.mutableSourceEagerHydrationData.push(c,e);return new Ud(b)};Q.render=
 function(a,b,c){if(!Vd(b))throw Error(m(200));return Wd(null,a,b,!1,c)};Q.unmountComponentAtNode=function(a){if(!Vd(a))throw Error(m(40));return a._reactRootContainer?(yb(function(){Wd(null,null,a,!1,function(){a._reactRootContainer=null;a[Ja]=null})}),!0):!1};Q.unstable_batchedUpdates=Tf;Q.unstable_renderSubtreeIntoContainer=function(a,b,c,d){if(!Vd(c))throw Error(m(200));if(null==a||void 0===a._reactInternals)throw Error(m(38));return Wd(a,b,c,!1,d)};Q.version="18.3.1-next-f1338f8080-20240426"});
 })();
-</script>
-<script>
+        </script>
+        <script>
   'use strict';
   const h = React.createElement;
   const {useState,useEffect,useRef} = React;
@@ -608,6 +608,6 @@ function(a,b,c){if(!Vd(b))throw Error(m(200));return Wd(null,a,b,!1,c)};Q.unmoun
     return h(React.Fragment,null,h('div',{className:'demo no-print'},h('div',{className:'wrap'},h('div',null,h('strong',null,'Design prototype'),h('span',{className:'demo-description'},' · Synthetic data. Saved only in this browser.')),h('div',{className:'demo-controls'},h('label',{className:'sr-only',htmlFor:'demo-role'},'Prototype role'),h(Select,{id:'demo-role',value:state.role,options:[['player','View as gang owner'],['arbitrator','View as arbitrator']],onChange:e=>update(s=>s.role=e.target.value)}),h('button',{className:'plain','aria-label':'Switch colour theme',onClick:()=>update(s=>s.theme=s.theme==='dark'?'light':'dark')},h(Icon,{name:'moon'})),h('button',{className:'plain',onClick:reset},'Reset')))),h('header',{className:'topnav no-print'},h('div',{className:'wrap'},h('a',{className:'brand',href:link('battle')},h('span',{className:'brand-mark','aria-hidden':true},h('svg',{viewBox:'0 0 400 400',fill:'none'},h('path',{d:'M66.6394 161.999L332.851 125.508M66.6394 274.754L332.851 238.263',stroke:'#F7AF08',strokeWidth:70,strokeLinecap:'round'}))),'gyrinx'),h('nav',{className:'navlinks','aria-label':'Main navigation'},h('a',{href:link('sheet/iron'),className:'wide-nav'},'Your gang'),h('a',{href:link('battle'),className:'active'},'Campaigns'),h('a',{href:link('crew/iron'),className:'wide-nav'},'Crew')),h('div',{className:'account'},h('span',{className:'avatar'},state.role==='arbitrator'?'AL':'TV'),state.role==='arbitrator'?'Alex':'Tom'))),h('main',{className:'wrap main '+(route==='report'?'report-page':''),id:'main'},storageError&&h('div',{className:'callout error',role:'alert',style:{marginBottom:15}},storageError),h(PageContext.Provider,{value:{state,update,notify,setDirty,dirty,canEdit,link,startReport,editReport,bread,outcome,gid,gang,storageError}},page),route!=='receipt'&&h('footer',{className:'prototype-footnote no-print'},'Local design prototype · All names and game data are samples. No gang or campaign on Gyrinx is changed.')),toast&&h('div',{className:'toast',role:'status'},h(Icon,{name:'check'}),toast));
   }
   ReactDOM.createRoot(document.getElementById('root')).render(h(App));
-</script>
-</body>
+        </script>
+    </body>
 </html>

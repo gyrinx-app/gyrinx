@@ -248,7 +248,7 @@
         {% if marking or ransoming %}
             {% include "n26/includes/status_form.html" %}
         {% endif %}
-    {% endstatic_fallback %}
+        {% endstatic_fallback %}
     {% endreact_host %}
     {% if leaving %}
         {% react_host "model-departure" leaving.workflow %}
