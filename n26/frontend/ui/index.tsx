@@ -174,26 +174,47 @@ export {
     type ButtonLinkSize,
 } from "./Button";
 
+type FormActionsCancel =
+    | {
+          cancelUrl?: string;
+          onCancel?: never;
+          cancelLabel?: string;
+      }
+    | {
+          onCancel: () => void;
+          cancelUrl?: never;
+          cancelLabel?: string;
+      };
+
 type FormActionsProps = {
     className?: string;
     issueCount?: number;
     issueRef?: ComponentProps<"div">["ref"];
 } & (
-    | {
+    | ({
           submitLabel: string;
-          cancelUrl?: string;
           pending?: boolean;
+          pendingLabel?: string;
+          submitVariant?: ComponentProps<typeof Button>["variant"];
+          submitDisabled?: boolean;
+          secondary?: ReactNode;
           children?: never;
-      }
+      } & FormActionsCancel)
     | {
           children: ReactNode;
           submitLabel?: never;
           cancelUrl?: never;
+          onCancel?: never;
+          cancelLabel?: never;
           pending?: never;
+          pendingLabel?: never;
+          submitVariant?: never;
+          submitDisabled?: never;
+          secondary?: never;
       }
 );
 
-/** Finish a form with an optional Cancel link and one submit button. Supply children for custom actions. */
+/** Finish a form with Cancel, one optional secondary action, and submit. Supply children for custom actions. */
 export function FormActions({
     issueCount = 0,
     issueRef,
@@ -201,7 +222,13 @@ export function FormActions({
     className = "",
     submitLabel,
     cancelUrl,
+    onCancel,
+    cancelLabel = "Cancel",
     pending = false,
+    pendingLabel,
+    submitVariant = "success",
+    submitDisabled = false,
+    secondary,
 }: FormActionsProps) {
     return (
         <div className={`${cotton.formActions} ${className}`}>
@@ -217,18 +244,30 @@ export function FormActions({
             )}
             {submitLabel !== undefined ? (
                 <>
-                    {cancelUrl && (
-                        <ButtonLink href={cancelUrl} variant="ghost">
-                            Cancel
-                        </ButtonLink>
+                    {onCancel ? (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            disabled={pending}
+                            onClick={onCancel}
+                        >
+                            {cancelLabel}
+                        </Button>
+                    ) : (
+                        cancelUrl && (
+                            <ButtonLink href={cancelUrl} variant="ghost">
+                                {cancelLabel}
+                            </ButtonLink>
+                        )
                     )}
+                    {secondary}
                     <Button
                         type="submit"
-                        variant="success"
+                        variant={submitVariant}
                         busy={pending}
-                        disabled={pending}
+                        disabled={pending || submitDisabled}
                     >
-                        {submitLabel}
+                        {pending && pendingLabel ? pendingLabel : submitLabel}
                     </Button>
                 </>
             ) : (

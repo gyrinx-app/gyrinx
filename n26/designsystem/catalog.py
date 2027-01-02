@@ -2078,18 +2078,21 @@ def _by_slug() -> dict[str, Component]:
                 react_note="Use CommandActions for a command workflow that handles save errors and retries.",
                 summary="Group Cancel, optional actions and the submit button at the end of a form.",
                 notes=(
-                    "In React, pass submitLabel and a cancelUrl to FormActions. "
-                    "Set pending while the form submits. In Cotton, use "
-                    "submit_label and cancel_url. Omit the Cancel link when "
-                    "there is no destination to return to. "
-                    "For a destructive or multi-action form, supply your own "
-                    "controls as children in React. In Cotton, use submit_variant "
-                    "or put extra actions in the default slot. "
-                    "Give alternative submits a name and value and check which "
-                    "action Enter triggers. "
-                    "Associate each field with its error and clear the message when "
-                    "the field changes. Pass the number of "
-                    "remaining errors as issueCount in React or issue_count in Cotton."
+                    "In React, pass submitLabel and either cancelUrl or onCancel. "
+                    "cancelLabel defaults to Cancel. onCancel draws a ghost button "
+                    "that stays disabled while pending. submitVariant defaults to "
+                    "success. submitDisabled disables submit without busy. pending "
+                    "marks submit busy and disabled and keeps submitLabel unless "
+                    "pendingLabel is set. secondary is one extra control between "
+                    "Cancel and submit. In Cotton, use submit_label and cancel_url. "
+                    "Omit Cancel when there is no destination or dismiss handler. "
+                    "Use children for a multi-action or recovery footer, including "
+                    "more than one extra control. In Cotton, put extra actions in "
+                    "the default slot. Give alternative submits a name and value "
+                    "and check which action Enter triggers. Associate each field "
+                    "with its error and clear the message when the field changes. "
+                    "Pass remaining errors as issueCount in React or issue_count "
+                    "in Cotton."
                 ),
             ),
             Component(

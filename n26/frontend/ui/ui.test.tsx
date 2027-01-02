@@ -583,6 +583,110 @@ describe("form actions", () => {
         expect(draft.getAttribute("value")).toBe("draft");
         expect(screen.getAllByRole("button")).toHaveLength(1);
     });
+
+    it("uses Cancel, success submit and a kept label as the defaults", () => {
+        render(<FormActions cancelUrl="/gang/" submitLabel="Save" />);
+        expect(screen.getByRole("link", { name: "Cancel" })).toBeTruthy();
+        const save = screen.getByRole("button", { name: "Save" });
+        expect(save.className.trim()).toBe(
+            `${cotton.buttons.button.plain.success} ${cotton.buttons.sizes.md}`,
+        );
+        expect(save.hasAttribute("disabled")).toBe(false);
+    });
+
+    it("replaces the Cancel label on a link or a dismiss button", async () => {
+        const user = userEvent.setup();
+        const dismissed = vi.fn();
+        const view = render(
+            <FormActions
+                cancelUrl="/gang/"
+                cancelLabel="Back"
+                submitLabel="Save"
+            />,
+        );
+        expect(screen.getByRole("link", { name: "Back" })).toBeTruthy();
+        view.rerender(
+            <FormActions
+                onCancel={dismissed}
+                cancelLabel="Back"
+                submitLabel="Save"
+            />,
+        );
+        const cancel = screen.getByRole("button", { name: "Back" });
+        expect(cancel.getAttribute("type")).toBe("button");
+        expect(cancel.className.trim()).toBe(
+            `${cotton.buttons.button.plain.ghost} ${cotton.buttons.sizes.md}`,
+        );
+        await user.click(cancel);
+        expect(dismissed).toHaveBeenCalledTimes(1);
+    });
+
+    it("places one secondary action between Cancel and submit", () => {
+        const { container } = render(
+            <FormActions
+                cancelUrl="/gang/"
+                submitLabel="Save"
+                secondary={<Button type="button">Remove override</Button>}
+            />,
+        );
+        expect(
+            [...container.querySelectorAll("a,button")].map(
+                (control) => control.textContent,
+            ),
+        ).toEqual(["Cancel", "Remove override", "Save"]);
+    });
+
+    it("uses submitVariant and submitDisabled without marking the submit busy", () => {
+        render(
+            <FormActions
+                submitLabel="Delete gang"
+                submitVariant="danger"
+                submitDisabled
+            />,
+        );
+        const submit = screen.getByRole("button", { name: "Delete gang" });
+        expect(submit.className.trim()).toBe(
+            `${cotton.buttons.button.plain.danger} ${cotton.buttons.sizes.md}`,
+        );
+        expect(submit.hasAttribute("disabled")).toBe(true);
+        expect(submit.getAttribute("aria-busy")).toBeNull();
+    });
+
+    it("keeps the submit busy and can replace its label while pending", () => {
+        const view = render(
+            <FormActions
+                onCancel={() => {}}
+                submitLabel="Save"
+                pendingLabel="Saving…"
+                pending
+            />,
+        );
+        const save = screen.getByRole("button", { name: "Saving…" });
+        expect(save.hasAttribute("disabled")).toBe(true);
+        expect(save.getAttribute("aria-busy")).toBe("true");
+        expect(
+            screen
+                .getByRole("button", { name: "Cancel" })
+                .hasAttribute("disabled"),
+        ).toBe(true);
+        view.rerender(
+            <FormActions onCancel={() => {}} submitLabel="Save" pending />,
+        );
+        expect(screen.getByRole("button", { name: "Save" })).toBe(save);
+        expect(save.getAttribute("aria-busy")).toBe("true");
+    });
+
+    it("rejects combining cancelUrl with onCancel", () => {
+        const invalid = (
+            // @ts-expect-error cancelUrl and onCancel cannot be used together
+            <FormActions
+                submitLabel="Save"
+                cancelUrl="/gang/"
+                onCancel={() => {}}
+            />
+        );
+        expect(invalid).toBeTruthy();
+    });
 });
 
 it.each(["default", "sm", "lg"] as const)(
