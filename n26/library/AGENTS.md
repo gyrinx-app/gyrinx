@@ -64,6 +64,11 @@ from `n26.library.views_authoring_forms`. The island posts a native form
 to the existing Django view: CSRF, validation, writes and redirects stay
 on the server.
 
+The collection page and the picklist roll table reuse `AuthoringFormFields`
+and `form_props` inside their own islands, because each page has more than
+one native form or a table beside the form. Props live in
+`n26.library.props.collection` and `n26.library.props.picklist_table`.
+
 Keep `_field.html` and `_form.html` while other authoring pages still
 include them. Box each existing topic with `FormSection boxed`. Heading,
 help and action buttons stay outside those cards.
