@@ -28,7 +28,7 @@ GANG_DICE = (*DICE, "2d3")
 
 
 def role_picks():
-    """Only a hidden choice fixed at recruitment can identify a role."""
+    """A live hire policy distinguishes roles from hidden loadout choices."""
     slots = (
         Slot.objects.unarchived()
         .live()
@@ -50,6 +50,8 @@ def role_picks():
         PicklistMember.available_for_choices(slots.values("picklist_id"))
         .filter(
             pickable__record_only=False,
+            pickable__hire_policy__archived=False,
+            pickable__hire_policy__staged=False,
             pickable__slot_type_id=F("picklist__slot_type_id"),
         )
         .values("pickable_id")

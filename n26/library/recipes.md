@@ -138,7 +138,9 @@ gang holds the source.
    rewards**.
 2. Under **Battle condition**, select **The gang won**. Choose a required
    participant role if the payment depends on who took part. The roles
-   come from hidden slots that require one pick at recruitment.
+   come from hidden slots that require one pick at recruitment. Give
+   the pick a live **Hire policy** to list it as a role. Leave all four
+   restrictions off if the role only identifies the fighter.
 3. Choose **The gang** as the target. Under **Result**, choose **D3** and
    **Any roll**. Select **Pay from battle earnings** and enter **5** credits
    per point. The payment cannot exceed the remaining battle earnings.

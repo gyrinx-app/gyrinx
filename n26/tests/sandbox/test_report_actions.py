@@ -55,6 +55,7 @@ def gang(gang_type, owner):
 def role(default_pack):
     kind = a.create_slot_type("Recruitment role")
     pick = a.create_pickable("Escort", kind)
+    a.hire_policy(pick)
     choices = a.create_picklist("Roles", kind, members=[pick])
     slot = a.create_slot("Role", kind, choices, hidden=True, allow_dismissal=False)
     return HireRole(slot, pick)
@@ -172,6 +173,30 @@ def test_legacy_report_stays_unchanged_after_rollout(gang, enabled):
 
 @pytest.mark.usefixtures("enabled")
 class TestReportActions:
+    def test_penance_draw_excludes_participating_vehicles(
+        self, gang, escort, owner, vehicle_type, role
+    ):
+        rig = hire(gang, a.create_profile("Rig", vehicle_type, gang.gang_type), "Truck")
+        grant(
+            gang,
+            name="Penance",
+            condition="lost",
+            timing="wrap_up",
+            dice="",
+            amount=0,
+            participantRole=str(role.pick.pk),
+            change="recovery",
+            target="participant",
+        )
+        report = start(gang, escort, rig)
+        key = report.gang_action_terms["items"][0]["id"]
+        report = save(report, fields={"result": "lost", f"{key}-target": str(rig.pk)})
+        plan = preview_report(report, actor=owner)
+        assert [row["value"] for row in plan.gang_actions["items"][0]["targets"]] == [
+            str(escort.pk)
+        ]
+        assert not plan.valid
+
     def test_levy_and_correction_are_separate_capped_entries_on_one_occurrence(
         self, gang, escort, role, owner, enabled
     ):

@@ -108,11 +108,17 @@ function EditorFields({ fields }: Pick<AllianceAuthoringProps, "fields">) {
         }
         if (field.kind === "multiple") {
             const houses = field.key === "strong_with";
-            return (
-                <Stack key={field.key} as="fieldset" spacing="compact">
-                    <Text as="legend" variant="strong">
-                        {field.label}
-                    </Text>
+            const picks = (
+                <Stack
+                    key={field.key}
+                    as={houses ? "fieldset" : "div"}
+                    spacing="compact"
+                >
+                    {houses && (
+                        <Text as="legend" variant="strong">
+                            {field.label}
+                        </Text>
+                    )}
                     <Text variant="supporting">{field.help}</Text>
                     <PickList
                         name={field.name}
@@ -141,6 +147,24 @@ function EditorFields({ fields }: Pick<AllianceAuthoringProps, "fields">) {
                     />
                     <FieldErrors errors={field.errors} />
                 </Stack>
+            );
+            if (houses) return picks;
+            return (
+                <details
+                    key={field.key}
+                    open={Boolean(
+                        field.selected?.length || field.errors.length,
+                    )}
+                >
+                    <Text
+                        as="summary"
+                        variant="strong"
+                        className="cursor-pointer py-2"
+                    >
+                        {field.label}
+                    </Text>
+                    {picks}
+                </details>
             );
         }
         const common = {

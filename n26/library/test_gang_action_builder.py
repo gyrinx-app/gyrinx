@@ -177,12 +177,33 @@ def test_a_newer_linked_result_survives_a_stale_builder(
     assert GangActionOptions.objects.count() == 1
 
 
+def test_only_picks_with_live_hire_policies_can_restrict_actions(
+    admin_client, default_pack
+):
+    kind = a.create_slot_type("Duty")
+    role = a.create_pickable("Escort", kind)
+    power = a.create_pickable("Force Blast", kind)
+    listed = a.create_picklist("Choices", kind, members=[role, power])
+    a.create_slot("Duty", kind, listed, hidden=True, allow_dismissal=False)
+    policy = a.hire_policy(role)
+    url = reverse("authoring-create", args=["action"]) + "?subject=gang"
+    assert admin_client.get(url).context["builder"]["roles"] == [
+        {"value": str(role.pk), "label": "Escort"}
+    ]
+    for field in ("participantRole", "targetRole"):
+        with pytest.raises(ValidationError, match="recruitment role"):
+            create_from_draft(draft(**{field: str(power.pk)}))
+    a.revise(policy, staged=True)
+    assert admin_client.get(url).context["builder"]["roles"] == []
+
+
 @pytest.mark.parametrize("withdrawn", ["pick", "slot", "picklist"])
 def test_the_builder_keeps_an_existing_role_but_refuses_new_uses(
     admin_client, default_pack, withdrawn
 ):
     kind = a.create_slot_type("Role")
     role = a.create_pickable("Escort", kind)
+    a.hire_policy(role)
     listed = a.create_picklist("Escort roles", kind, members=[role])
     slot = a.create_slot("Duty", kind, listed, hidden=True, allow_dismissal=False)
     action = create_from_draft(draft(participantRole=str(role.pk)))
@@ -212,6 +233,7 @@ def test_the_builder_keeps_an_existing_role_but_refuses_new_uses(
 def test_replacing_the_options_releases_the_previous_role(admin_client, default_pack):
     kind = a.create_slot_type("Role")
     role = a.create_pickable("Escort", kind)
+    a.hire_policy(role)
     listed = a.create_picklist("Escort roles", kind, members=[role])
     a.create_slot("Duty", kind, listed, hidden=True, allow_dismissal=False)
     action = create_from_draft(draft(participantRole=str(role.pk)))
@@ -230,6 +252,7 @@ def test_a_concurrent_role_edit_cannot_use_the_replaced_options(
 ):
     kind = a.create_slot_type("Role")
     role = a.create_pickable("Escort", kind)
+    a.hire_policy(role)
     listed = a.create_picklist("Escort roles", kind, members=[role])
     a.create_slot("Duty", kind, listed, hidden=True, allow_dismissal=False)
     action = create_from_draft(draft(participantRole=str(role.pk)))

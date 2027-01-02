@@ -48,6 +48,7 @@ def gang(gang_type, owner):
 def role(default_pack):
     kind = a.create_slot_type("Recruitment role")
     pick = a.create_pickable("Escort", kind)
+    a.hire_policy(pick)
     choices = a.create_picklist("Roles", kind, members=[pick])
     a.create_slot("Role", kind, choices, hidden=True, allow_dismissal=False)
     return pick
