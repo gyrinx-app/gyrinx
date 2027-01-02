@@ -5,6 +5,8 @@ import {
     Button,
     ButtonLink,
     Dialog,
+    DividedList,
+    DividedListItem,
     FormActions,
     FormSection,
     Link,
@@ -246,12 +248,9 @@ export function CampaignSettings(
                     </ButtonLink>
                 </SplitRow>
                 {items.length ? (
-                    <ul className="divide-y divide-box-border">
+                    <DividedList>
                         {items.map((item) => (
-                            <li
-                                key={item.id}
-                                className="py-3 first:pt-0 last:pb-0"
-                            >
+                            <DividedListItem key={item.id}>
                                 <SplitRow>
                                     <div className="min-w-0 break-words">
                                         <Text variant="small">{item.name}</Text>
@@ -264,9 +263,9 @@ export function CampaignSettings(
                                     </div>
                                     {archive(item)}
                                 </SplitRow>
-                            </li>
+                            </DividedListItem>
                         ))}
-                    </ul>
+                    </DividedList>
                 ) : (
                     <Text variant="supporting">
                         {kind === "counter"
@@ -305,12 +304,9 @@ export function CampaignSettings(
             )}
             {settings.archived.length > 0 && (
                 <FormSection boxed title="Archived">
-                    <ul className="divide-y divide-box-border">
+                    <DividedList>
                         {settings.archived.map((item) => (
-                            <li
-                                key={item.id}
-                                className="py-3 first:pt-0 last:pb-0"
-                            >
+                            <DividedListItem key={item.id}>
                                 <SplitRow>
                                     <Text
                                         variant="small"
@@ -332,9 +328,9 @@ export function CampaignSettings(
                                         Unarchive
                                     </Link>
                                 </SplitRow>
-                            </li>
+                            </DividedListItem>
                         ))}
-                    </ul>
+                    </DividedList>
                 </FormSection>
             )}
             {error || (action && !create && !confirmation) ? (
