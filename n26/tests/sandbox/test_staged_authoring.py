@@ -148,7 +148,11 @@ class TestAWeaponProfilesOwnPages:
         self, client, author, lasgun
     ):
         url = f"/n26/authoring/weapons/{lasgun.pk}/add-profile/"
-        assert 'name="staged"' in client.get(url).content.decode()
+        soup = BeautifulSoup(client.get(url).content, "html.parser")
+        host = soup.select_one('[data-react-name="weapon-profile"]')
+        props = json.loads(soup.find(id=host["data-react-props"]).string)
+        assert props["staged"]["name"] == "staged"
+        assert props["staged"]["checked"] is True
 
         response = client.post(
             url, {"name": "Hotshot", "price": "5", "staged": "on"}, follow=True

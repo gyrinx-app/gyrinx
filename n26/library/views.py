@@ -31,7 +31,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_POST
 
-from n26.library import alliance_views
+from n26.library import alliance_views, views_weapon_profile
 from n26.library.forms import (
     StagedForm,
     cross_pack_refusal,
@@ -3149,8 +3149,9 @@ def weapon_profile(request, pk):
             "weapons_plural": str(profile.weapon._meta.verbose_name_plural),
             "verbose_name": str(WeaponProfile._meta.verbose_name),
             "verbose_name_plural": str(WeaponProfile._meta.verbose_name_plural),
-            "edit_form": edit_form,
-            "statline_cells": statline_edit.cells() if statline_edit else None,
+            "weapon_profile_form": views_weapon_profile.edit_page_props(
+                request, profile, edit_form, statline_edit
+            ),
             "prose": _prose_addresses(prose_for(profile)),
         },
     )
@@ -3229,9 +3230,9 @@ def weapon_profile_add(request, pk):
             "verbose_name": str(WeaponProfile._meta.verbose_name),
             "verbose_name_plural": str(WeaponProfile._meta.verbose_name_plural),
             "part_help": kind_help(WeaponProfile),
-            "form": form,
-            "staged_form": held,
-            "statline_cells": statline_form.cells() if statline_form else None,
+            "weapon_profile_form": views_weapon_profile.add_page_props(
+                request, weapon, form, held, statline_form
+            ),
             "back": back,
         },
     )

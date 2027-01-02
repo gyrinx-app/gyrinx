@@ -1,4 +1,5 @@
 {% extends "authoring/base.html" %}
+{% load react %}
 {% block head_title %}
     New {{ verbose_name }}
 {% endblock head_title %}
@@ -24,28 +25,5 @@
             {% for paragraph in part_help %}<p>{{ paragraph }}</p>{% endfor %}
         </c-n26.prose>
     {% endif %}
-    {# Limit ordinary fields without constraining the wider characteristic editor. #}
-    <form method="post"
-          {% if form.is_multipart %}enctype="multipart/form-data"{% endif %}
-          class="mt-6 space-y-5">
-        {% csrf_token %}
-        <div class="max-w-xl space-y-5">{% include "authoring/_form.html" with form=form %}</div>
-        <c-n26.form-section title="Who can see it" class="max-w-xl" :boxed="True">
-            {% include "authoring/_form.html" with form=staged_form %}
-        </c-n26.form-section>
-        {% if statline_cells %}
-            <c-n26.form-section title="{{ weapon.statline_type }}"
-                                description="An empty box is a characteristic this {{ verbose_name }} does not have; a card prints it as a dash."
-                                :boxed="True">
-                <c-n26.statline.edit :cells="statline_cells" />
-            </c-n26.form-section>
-        {% else %}
-            <c-ui.description>
-                {{ weapon }} has no statline shape set, so its {{ verbose_name_plural }} carry no stats.
-            </c-ui.description>
-        {% endif %}
-        <div class="max-w-xl">
-            <c-n26.form-actions submit_label="Add {{ verbose_name }}" cancel_url="{{ back }}" />
-        </div>
-    </form>
+    <div class="mt-6">{% react_island "weapon-profile" weapon_profile_form %}</div>
 {% endblock content %}

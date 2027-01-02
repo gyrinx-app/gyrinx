@@ -19,6 +19,25 @@ from n26.tests.fixtures import library_setup
 pytestmark = pytest.mark.django_db
 
 
+def weapon_profile_props(response):
+    """Read the weapon-profile island props from a create or edit page."""
+    soup = BeautifulSoup(response.content, "html.parser")
+    host = soup.select_one('[data-react-name="weapon-profile"]')
+    assert host is not None
+    return json.loads(soup.find(id=host["data-react-props"]).string)
+
+
+def field_named(props, name):
+    for field in (
+        *props["fields"],
+        *props["extras"],
+        *([props["staged"]] if props["staged"] else []),
+    ):
+        if field["name"] == name:
+            return field
+    raise AssertionError(f"no field named {name}")
+
+
 @pytest.fixture
 def author(client):
     user = User.objects.create_user("author", is_staff=True)
@@ -2146,11 +2165,12 @@ class TestWeapons:
         self, author, client, default_pack, weapon_statline_type
     ):
         _, autogun = self.make_autogun(client, weapon_statline_type)
-        body = client.get(
-            f"/n26/authoring/weapons/{autogun.pk}/add-profile/"
-        ).content.decode()
+        props = weapon_profile_props(
+            client.get(f"/n26/authoring/weapons/{autogun.pk}/add-profile/")
+        )
         # Characteristic fields follow this weapon's statline type rather than fixed
         # spec fields.
+        cells = {cell["name"]: cell for cell in props["statline"]["cells"]}
         for short, field in (
             ("SR", "short_range"),
             ("LR", "long_range"),
@@ -2158,9 +2178,8 @@ class TestWeapons:
             ("AP", "armour_piercing"),
             ("L", "lethality"),
         ):
-            assert f'name="{field}"' in body
-            assert re.search(rf">\s*{re.escape(short)}\s*</th>", body)
-        assert 'placeholder="4&quot;"' in body
+            assert cells[field]["shortName"] == short
+        assert cells["short_range"]["placeholder"] == '4"'
 
     def test_a_renamed_column_is_renamed_wherever_the_page_prints_it(
         self, author, client, default_pack, make_stat
@@ -2180,11 +2199,11 @@ class TestWeapons:
         _, autogun = self.make_autogun(client, shape)
         self.add_line(client, autogun, name="Standard", price="0", strength="3")
 
-        editor = client.get(
-            f"/n26/authoring/weapons/{autogun.pk}/add-profile/"
-        ).content.decode()
-        assert re.search(r">\s*Str\s*</th>", editor)
-        assert not re.search(r">\s*S\s*</th>", editor)
+        editor = weapon_profile_props(
+            client.get(f"/n26/authoring/weapons/{autogun.pk}/add-profile/")
+        )
+        shorts = [cell["shortName"] for cell in editor["statline"]["cells"]]
+        assert shorts == ["Str"]
 
         body = client.get(f"/n26/authoring/weapon/{autogun.pk}/").content.decode()
         assert "Str 3" in body
@@ -2834,12 +2853,17 @@ class TestCorrectingAWeaponProfile:
             client, autogun, name="Warp round", price="10", short_range="8"
         )
 
-        body = client.get(f"/n26/authoring/weapon-profiles/{warp.pk}/").content.decode()
+        response = client.get(f"/n26/authoring/weapon-profiles/{warp.pk}/")
+        props = weapon_profile_props(response)
 
-        assert 'value="Warp round"' in body
-        assert re.search(r'name="edit-price"[^>]*value="10"', body)
-        assert re.search(r'name="statline-short_range"[^>]*value="8&quot;"', body)
-        assert f'href="/n26/authoring/weapon/{autogun.pk}/"' in body
+        assert field_named(props, "edit-name")["value"] == "Warp round"
+        assert field_named(props, "edit-price")["value"] == "10"
+        cells = {cell["name"]: cell for cell in props["statline"]["cells"]}
+        assert cells["statline-short_range"]["value"] == '8"'
+        assert props["backUrl"] == f"/n26/authoring/weapon/{autogun.pk}/"
+        assert (
+            f'href="/n26/authoring/weapon/{autogun.pk}/"' in response.content.decode()
+        )
 
     def test_a_change_to_the_name_and_the_price_is_saved(
         self, author, client, default_pack, weapon_statline_type
@@ -2856,9 +2880,9 @@ class TestCorrectingAWeaponProfile:
         warp.refresh_from_db()
         assert (warp.name, warp.price) == ("Warp shell", 12)
 
-        body = client.get(response["Location"]).content.decode()
-        assert 'value="Warp shell"' in body
-        assert re.search(r'name="edit-price"[^>]*value="12"', body)
+        props = weapon_profile_props(client.get(response["Location"]))
+        assert field_named(props, "edit-name")["value"] == "Warp shell"
+        assert field_named(props, "edit-price")["value"] == "12"
 
     def test_the_characteristics_are_rewritten_and_one_can_be_emptied(
         self, author, client, default_pack, weapon_statline_type
@@ -2945,8 +2969,10 @@ class TestCorrectingAWeaponProfile:
         )
 
         assert response.status_code == 200
-        assert (
-            "This weapon already has its own unnamed line" in response.content.decode()
+        props = weapon_profile_props(response)
+        assert any(
+            "This weapon already has its own unnamed line" in error
+            for error in field_named(props, "edit-name")["errors"]
         )
         warp.refresh_from_db()
         assert warp.name == "Warp round"
@@ -2971,9 +2997,14 @@ class TestCorrectingAWeaponProfile:
         )
 
         assert response.status_code == 200
-        body = response.content.decode()
-        assert "never offered at the Trading Post" in body
-        assert "unnamed line" not in body
+        props = weapon_profile_props(response)
+        errors = " ".join(
+            error
+            for field in (*props["fields"], *props["extras"])
+            for error in field["errors"]
+        ) + " ".join(props["errors"])
+        assert "never offered at the Trading Post" in errors
+        assert "unnamed line" not in errors
         warp.refresh_from_db()
         assert warp.is_exclusive is False
         assert warp.trade_point_price == 0
@@ -3102,8 +3133,10 @@ class TestAddingAWeaponProfile:
         refused = client.post(self.address(autogun), {"price": "0"})
 
         assert refused.status_code == 200
-        assert (
-            "This weapon already has its own unnamed line" in refused.content.decode()
+        props = weapon_profile_props(refused)
+        assert any(
+            "This weapon already has its own unnamed line" in error
+            for error in field_named(props, "name")["errors"]
         )
         assert WeaponProfile.objects.filter(weapon=autogun).count() == 1
 
@@ -3126,9 +3159,14 @@ class TestAddingAWeaponProfile:
         )
 
         assert refused.status_code == 200
-        body = refused.content.decode()
-        assert "never offered at the Trading Post" in body
-        assert "unnamed line" not in body
+        props = weapon_profile_props(refused)
+        errors = " ".join(
+            error
+            for field in (*props["fields"], *props["extras"])
+            for error in field["errors"]
+        ) + " ".join(props["errors"])
+        assert "never offered at the Trading Post" in errors
+        assert "unnamed line" not in errors
         assert not WeaponProfile.objects.filter(weapon=autogun).exists()
 
     def test_a_weapon_with_no_shape_says_so_instead_of_drawing_boxes(
@@ -3139,9 +3177,10 @@ class TestAddingAWeaponProfile:
 
         club = create_weapon("Club", price=10)
 
-        body = client.get(self.address(club)).content.decode()
-        assert "Club has no statline shape set" in body
-        assert "carry no stats" in body
+        props = weapon_profile_props(client.get(self.address(club)))
+        assert "Club has no statline shape set" in props["statlineMissing"]
+        assert "carry no stats" in props["statlineMissing"]
+        assert props["statline"] is None
 
         client.post(self.address(club), {"name": "Two-handed", "price": "0"})
         assert WeaponProfile.objects.filter(weapon=club, name="Two-handed").exists()
@@ -7037,14 +7076,12 @@ class TestThePickersStillPostWhatTheySay:
         autogun = self.make_autogun(client, weapon_statline_type)
         rending = create_trait("Rending")
 
-        body = client.get(
-            f"/n26/authoring/weapons/{autogun.pk}/add-profile/"
-        ).content.decode()
-        picker = re.search(r'<select[^>]*name="traits".*?</select>', body, re.S)
-        assert picker, "the traits picker is not a <select>"
-        assert "multiple" in picker.group(0)
-        assert "n26-select-multiple" in picker.group(0)
-        assert f'value="{rending.pk}"' in picker.group(0)
+        props = weapon_profile_props(
+            client.get(f"/n26/authoring/weapons/{autogun.pk}/add-profile/")
+        )
+        traits = field_named(props, "traits")
+        assert traits["kind"] == "selectmultiple"
+        assert any(option["value"] == str(rending.pk) for option in traits["options"])
 
 
 class TestAShortManyPickerShowsWhatIsChosen:
