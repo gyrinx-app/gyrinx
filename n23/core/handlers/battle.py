@@ -164,7 +164,7 @@ def notify_battle_participants(*, user, battle, added_lists):
         by_owner[lst.owner_id].append(lst)
 
     # One query for the recipient User objects rather than a lazy .owner per gang.
-    owners = {u.id: u for u in User.objects.filter(pk__in=by_owner.keys())}
+    owners = {u.pk: u for u in User.objects.filter(pk__in=by_owner.keys())}
 
     campaign = battle.campaign
     battle_url = reverse("core:battle", args=[battle.id])
