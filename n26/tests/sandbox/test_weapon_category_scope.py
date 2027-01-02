@@ -467,7 +467,7 @@ class TestComposingCategoryRulesInTheApp:
         (made,) = gang_type.modifiers.all()
 
         page = client.get(f"/n26/authoring/modifiers/{made.pk}/")
-        (chip,) = page.context["form"].condition_formset.initial
+        (chip,) = page.context["composer"].condition_formset.initial
         assert chip["kind"] == "in_categories"
         assert list(chip["categories"]) == [las_weapons]
 

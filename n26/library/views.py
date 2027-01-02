@@ -1900,20 +1900,24 @@ def attach_modifier(request, kind):
         }
         for modifier in _reading_sentences(Modifier.objects.outside_campaign_packs())
     ]
+    from n26.library.props.modifiers import attach_page_props
+
+    selection = json.dumps([str(thing.pk) for thing in things]) if packed else None
+    noun = singular if len(rows) == 1 else plural
     return render(
         request,
         "authoring/attach_modifier.html",
         {
-            "kind": kind,
-            "verbose_name": singular,
-            "verbose_name_plural": plural,
-            "noun": singular if len(rows) == 1 else plural,
-            "rows": rows,
-            "count": len(rows),
-            "attachable_modifiers": attachable,
-            "selection": json.dumps([str(thing.pk) for thing in things])
-            if packed
-            else None,
+            "attach_modifier": attach_page_props(
+                request,
+                kind=kind,
+                verbose_name=singular,
+                verbose_name_plural=plural,
+                noun=noun,
+                rows=rows,
+                attachable_modifiers=attachable,
+                selection=selection,
+            ),
         },
     )
 
@@ -4644,6 +4648,11 @@ def modifier_page(request, pk):
 
     carriers = _carriers(modifier)
     who_card, what_card = chosen_kind_cards(modifier)
+    carrier_said = _carriers_said(len(carriers))
+    shared = len(carriers) > 1
+    add_condition_href = _one_more_chip(request, chips, "", "")
+    from n26.library.props.modifiers import edit_page_props
+
     return render(
         request,
         "authoring/modifier.html",
@@ -4658,15 +4667,26 @@ def modifier_page(request, pk):
             "prose": _what_it_does(modifier),
             "carriers": carriers,
             "carrier_count": len(carriers),
-            "carrier_said": _carriers_said(len(carriers)),
+            "carrier_said": carrier_said,
             # Shared means a change here is a change to several things
             # at once, which is the fact worth saying out loud.
-            "shared": len(carriers) > 1,
+            "shared": shared,
             "composer": composer,
             "composer_chips": chips,
             # The kinds are not offered on this page and are read off
             # the row, so the link names neither.
-            "add_condition_href": _one_more_chip(request, chips, "", ""),
+            "add_condition_href": add_condition_href,
+            "modifier_edit": edit_page_props(
+                request,
+                modifier=modifier,
+                composer=composer,
+                who_card=who_card,
+                what_card=what_card,
+                carriers=carriers,
+                carrier_said=carrier_said,
+                shared=shared,
+                add_condition_href=add_condition_href,
+            ),
         },
     )
 

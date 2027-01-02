@@ -7,8 +7,6 @@ income follows the holder's matching pick; authoring and plans describe the
 same condition. See design/house-and-territory-tables.md.
 """
 
-import re
-
 import pytest
 from django.apps import apps
 from django.contrib.auth.models import User
@@ -570,10 +568,22 @@ class TestWhatTheAuthoringPagesSay:
         assert [str(p) for p in made.scope.has_gang_pickable.get().pickables.all()] == [
             "Goliath"
         ]
-        body = client.get(response["Location"]).content.decode()
-        assert 'name="conditions-0-kind"' in body
-        # The option is written across several lines.
-        assert re.search(rf'<option\s+value="{goliath.pk}"[^>]*\sselected', body)
+        from n26.tests.fixtures import island_props
+
+        props = island_props(client.get(response["Location"]).content, "modifier-edit")
+        chips = props["conditions"]["chips"]
+        kind = next(
+            field
+            for field in chips[0]["fields"]["fields"]
+            if field["htmlName"] == "conditions-0-kind"
+        )
+        pickables = next(
+            field
+            for field in chips[0]["fields"]["fields"]
+            if field["htmlName"] == "conditions-0-pickables"
+        )
+        assert kind["value"] == "has_gang_pickable"
+        assert str(goliath.pk) in pickables["value"]
 
 
 # --- Refusals ---------------------------------------------------------------
