@@ -198,7 +198,9 @@ def test_merge_asks_for_the_survivor_then_shows_the_plan(client, author, default
     )
     url = reverse("authoring-thing-merge", args=["weapon", duplicate.pk])
 
-    asked = island_props(client.get(url), "thing-merge")
+    asked_page = client.get(url)
+    assert asked_page.context["kind"] == "weapon"
+    asked = island_props(asked_page, "thing-merge")
     assert asked["title"] == f"Merge {duplicate.authoring_label} into another weapon?"
     assert asked["readPlanLabel"] == "Read the plan"
     assert asked["plan"] is False

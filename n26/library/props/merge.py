@@ -12,11 +12,11 @@ from django.urls import reverse
 TEMPLATE = "authoring/thing_merge.html"
 
 
-def merge_response(request, *, head_title, page):
+def merge_response(request, *, head_title, page, kind):
     return render(
         request,
         TEMPLATE,
-        {"page": page, "head_title": head_title},
+        {"page": page, "head_title": head_title, "kind": kind},
     )
 
 

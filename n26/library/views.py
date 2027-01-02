@@ -3830,6 +3830,7 @@ def thing_merge(request, kind, pk):
     return merge_response(
         request,
         head_title=f"Merge {label}",
+        kind=kind,
         page=merge_page(
             request,
             kind=kind,
