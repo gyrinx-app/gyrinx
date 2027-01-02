@@ -143,6 +143,7 @@ def test_release_sequence(monkeypatch, failure, service, mode):
             enabled = kind == "services" and service == "gyrinx" and mode == "apply"
             assert ("AUDIENCE_WRITES_ENABLED=true" in " ".join(args)) == enabled
             assert ("FLATPAGE_EDITOR_ENABLED=true" in " ".join(args)) == enabled
+            assert ("CHANGELOG_EDITOR_ENABLED=true" in " ".join(args)) == enabled
             if kind == "services":
                 assert "--no-traffic" in args and "--tag=preflight" in args
 

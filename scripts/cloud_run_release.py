@@ -262,7 +262,7 @@ def run_release(service, job, region, build, commit, image, state, lock, flags):
     require(serving(current()) == old, "Traffic changed during migration")
     service_env = "GYRINX_VERIFY_DATABASE=1"
     if service == "gyrinx" and state["mode"] == "apply":
-        service_env += ",AUDIENCE_WRITES_ENABLED=true,FLATPAGE_EDITOR_ENABLED=true"
+        service_env += ",AUDIENCE_WRITES_ENABLED=true,FLATPAGE_EDITOR_ENABLED=true,CHANGELOG_EDITOR_ENABLED=true"
     run(
         "services",
         "update",
