@@ -27,7 +27,7 @@ def weapon_profile_props(response):
     return json.loads(soup.find(id=host["data-react-props"]).string)
 
 
-def field_named(props, name):
+def weapon_profile_field_named(props, name):
     for field in (
         *props["fields"],
         *props["extras"],
@@ -43,6 +43,44 @@ def author(client):
     user = User.objects.create_user("author", is_staff=True)
     client.force_login(user)
     return user
+
+
+def modifier_create_props(body):
+    soup = BeautifulSoup(body, "html.parser")
+    host = soup.select_one('[data-react-name="modifier-create"]')
+    assert host is not None
+    return json.loads(soup.find(id=host["data-react-props"]).string)
+
+
+def composer_fields(props):
+    composer = props["composer"]
+    if composer is None:
+        return []
+    fields = [*composer["whoFields"]["fields"], *composer["whatFields"]["fields"]]
+    if composer.get("name"):
+        fields.append(composer["name"])
+    if composer.get("conditions"):
+        for chip in composer["conditions"]["chips"]:
+            fields.extend(chip["fields"]["fields"])
+    return fields
+
+
+def field_named(props, html_name):
+    for field in composer_fields(props):
+        if field["htmlName"] == html_name:
+            return field
+    raise AssertionError(f"no composer field named {html_name}")
+
+
+def picked_on_create(props, value):
+    wanted = str(value)
+    for field in composer_fields(props):
+        current = field["value"]
+        if isinstance(current, list) and wanted in current:
+            return True
+        if str(current) == wanted:
+            return True
+    return False
 
 
 @pytest.fixture
@@ -2866,8 +2904,8 @@ class TestCorrectingAWeaponProfile:
         response = client.get(f"/n26/authoring/weapon-profiles/{warp.pk}/")
         props = weapon_profile_props(response)
 
-        assert field_named(props, "edit-name")["value"] == "Warp round"
-        assert field_named(props, "edit-price")["value"] == "10"
+        assert weapon_profile_field_named(props, "edit-name")["value"] == "Warp round"
+        assert weapon_profile_field_named(props, "edit-price")["value"] == "10"
         cells = {cell["name"]: cell for cell in props["statline"]["cells"]}
         assert cells["statline-short_range"]["value"] == '8"'
         assert props["backUrl"] == f"/n26/authoring/weapon/{autogun.pk}/"
@@ -2891,8 +2929,8 @@ class TestCorrectingAWeaponProfile:
         assert (warp.name, warp.price) == ("Warp shell", 12)
 
         props = weapon_profile_props(client.get(response["Location"]))
-        assert field_named(props, "edit-name")["value"] == "Warp shell"
-        assert field_named(props, "edit-price")["value"] == "12"
+        assert weapon_profile_field_named(props, "edit-name")["value"] == "Warp shell"
+        assert weapon_profile_field_named(props, "edit-price")["value"] == "12"
 
     def test_the_characteristics_are_rewritten_and_one_can_be_emptied(
         self, author, client, default_pack, weapon_statline_type
@@ -2982,7 +3020,7 @@ class TestCorrectingAWeaponProfile:
         props = weapon_profile_props(response)
         assert any(
             "This weapon already has its own unnamed line" in error
-            for error in field_named(props, "edit-name")["errors"]
+            for error in weapon_profile_field_named(props, "edit-name")["errors"]
         )
         warp.refresh_from_db()
         assert warp.name == "Warp round"
@@ -3146,7 +3184,7 @@ class TestAddingAWeaponProfile:
         props = weapon_profile_props(refused)
         assert any(
             "This weapon already has its own unnamed line" in error
-            for error in field_named(props, "name")["errors"]
+            for error in weapon_profile_field_named(props, "name")["errors"]
         )
         assert WeaponProfile.objects.filter(weapon=autogun).count() == 1
 
@@ -4730,7 +4768,7 @@ class TestComposingOnItsOwnPage:
         self, author, client, default_pack
     ):
         body = client.get("/n26/authoring/modifiers/new/").content.decode()
-        props = island_props(body, "modifier-kind-picker")
+        props = modifier_create_props(body)["kindPicker"]
 
         assert props["scope"]["name"] == "scope_kind"
         assert props["effect"]["name"] == "effect_kind"
@@ -4744,13 +4782,14 @@ class TestComposingOnItsOwnPage:
             "?scope_kind=targets_weapons&effect_kind=ef_adds&chips=1"
         ).content.decode()
 
-        assert 'name="what-thing_kind"' in body
-        assert 'name="conditions-0-kind"' in body
-        assert "chips=2" in body
+        props = modifier_create_props(body)
+        assert field_named(props, "what-thing_kind")
+        assert field_named(props, "conditions-0-kind")
+        assert "chips=2" in props["composer"]["addConditionHref"]
         # Without a carrier, naming cannot switch between carrier-specific and reusable
         # forms.
-        assert 'name="make_reusable"' not in body
-        assert "modifier-naming-" not in body
+        assert props["composer"]["naming"] is None
+        assert props["composer"]["name"]["htmlName"] == "name"
 
     def test_a_modifier_can_be_made_here_and_attaches_nowhere(
         self, author, client, default_pack
@@ -4789,7 +4828,11 @@ class TestComposingOnItsOwnPage:
         body = client.get(
             url, {"scope_kind": "targets_model", "effect_kind": effect_kind}
         ).content.decode()
-        assert 'value="wargear"' in body
+        props = modifier_create_props(body)
+        assert any(
+            option["value"] == "wargear"
+            for option in field_named(props, "what-thing_kind")["options"]
+        )
         response = client.post(
             url,
             {
@@ -4907,6 +4950,9 @@ class TestTheButtonThatChangesTheModifierType:
 
     @staticmethod
     def props(body):
+        soup = BeautifulSoup(body, "html.parser")
+        if soup.select_one('[data-react-name="modifier-create"]'):
+            return modifier_create_props(body)["kindPicker"]
         return island_props(body, "modifier-kind-picker")
 
     @pytest.fixture
@@ -4952,11 +4998,8 @@ class TestTheButtonThatChangesTheModifierType:
 
         assert self.props(body)["served"]["scope"] == "'+alert(1)+'"
         soup = BeautifulSoup(body, "html.parser")
-        host = next(
-            tag
-            for tag in soup.select("[data-react-module]")
-            if "modifier-kind-picker-" in tag["data-react-module"]
-        )
+        host = soup.select_one('[data-react-name="modifier-create"]')
+        assert host is not None
         assert soup.find(id=host["data-react-props"])["type"] == "application/json"
 
     def test_a_carriers_page_invites_rather_than_offers_a_change(self, carrier, client):
@@ -4978,7 +5021,7 @@ class TestTheKindCards:
 
     def test_each_kind_is_a_card_with_its_words(self, author, client, default_pack):
         body = client.get("/n26/authoring/modifiers/new/").content.decode()
-        props = island_props(body, "modifier-kind-picker")
+        props = modifier_create_props(body)["kindPicker"]
         scopes = props["scope"]["cards"]
         effects = props["effect"]["cards"]
 
@@ -5010,7 +5053,7 @@ class TestTheKindCards:
             "?scope_kind=targets_model&effect_kind=ef_changes_stat"
         )
         assert page.status_code == 200
-        props = island_props(page.content.decode(), "modifier-kind-picker")
+        props = modifier_create_props(page.content.decode())["kindPicker"]
         assert (
             next(card for card in props["scope"]["cards"] if card["checked"])["value"]
             == "targets_model"
@@ -5062,7 +5105,7 @@ class TestTheKindCards:
         from n26.library.forms import EFFECT_CAN_TARGET
 
         body = client.get("/n26/authoring/modifiers/new/").content.decode()
-        props = island_props(body, "modifier-kind-picker")
+        props = modifier_create_props(body)["kindPicker"]
         accepts = {card["value"]: card["accepts"] for card in props["effect"]["cards"]}
         assert accepts == {
             name: list(kinds) for name, kinds in EFFECT_CAN_TARGET.items()
@@ -6431,8 +6474,9 @@ class TestComposingOnAPageOfItsOwn:
             "&scope_kind=targets_model&effect_kind=ef_adds"
         ).content.decode()
 
-        assert "New modifier for Berserker" in body
-        assert 'name="what-thing_kind"' in body
+        props = modifier_create_props(body)
+        assert props["title"] == "New modifier for Berserker"
+        assert field_named(props, "what-thing_kind")
 
     def test_what_is_composed_there_hangs_on_the_carrier(
         self, rule, client, default_pack
@@ -6477,7 +6521,7 @@ class TestComposingOnAPageOfItsOwn:
             "/n26/authoring/modifiers/new/?scope_kind=targets_model&effect_kind=ef_adds"
         ).content.decode()
 
-        props = island_props(with_carrier, "modifier-naming")
+        props = modifier_create_props(with_carrier)["composer"]["naming"]
         assert props["carrier"] == "Berserker"
         assert props["name"] == {
             "htmlName": "name",
@@ -6489,8 +6533,9 @@ class TestComposingOnAPageOfItsOwn:
         assert props["reusable"]["htmlName"] == "make_reusable"
         assert props["reusable"]["label"] == "Make reusable"
         assert props["reusable"]["value"] is False
-        assert "Make reusable" not in alone
-        assert "modifier-naming-" not in alone
+        alone_props = modifier_create_props(alone)
+        assert alone_props["composer"]["naming"] is None
+        assert "Make reusable" not in json.dumps(alone_props)
 
     def test_a_refused_name_returns_to_the_island_with_its_error(
         self, rule, client, default_pack
@@ -6517,7 +6562,7 @@ class TestComposingOnAPageOfItsOwn:
         )
 
         assert response.status_code == 200
-        props = island_props(response.content.decode(), "modifier-naming")
+        props = modifier_create_props(response.content.decode())["composer"]["naming"]
         assert props["name"]["value"] == "Already used"
         assert props["name"]["errors"] == [
             "A modifier with that name already exists in this pack."
@@ -6546,7 +6591,8 @@ class TestComposingOnAPageOfItsOwn:
             "&scope_kind=targets_model&effect_kind=ef_adds"
         ).content.decode()
 
-        assert f'href="/n26/authoring/rule/{rule.pk}/"' in body
+        props = modifier_create_props(body)
+        assert props["composer"]["cancelUrl"] == f"/n26/authoring/rule/{rule.pk}/"
 
     def test_adding_a_condition_keeps_the_carrier(self, rule, client, default_pack):
         """Preserve the carrier parameters when rebuilding the URL to add a
@@ -6558,10 +6604,10 @@ class TestComposingOnAPageOfItsOwn:
             "&scope_kind=targets_model&effect_kind=ef_adds"
         ).content.decode()
 
-        added = re.search(r'href="(\?[^"]*chips=1[^"]*)"', body)
-        assert added, "no add-a-condition link on the page"
-        assert "for_kind=rule" in added.group(1)
-        assert f"for={rule.pk}" in added.group(1)
+        href = modifier_create_props(body)["composer"]["addConditionHref"]
+        assert "chips=1" in href
+        assert "for_kind=rule" in href
+        assert f"for={rule.pk}" in href
 
     def test_reached_with_no_carrier_it_is_the_page_it_always_was(
         self, author, client, default_pack
@@ -6590,8 +6636,17 @@ class TestComposingOnAPageOfItsOwn:
             "/n26/authoring/modifiers/new/?for_kind=nonsense&for=1"
         ).content.decode()
 
-        assert "New modifier" in body
-        assert "New modifier for" not in body
+        props = modifier_create_props(body)
+        assert props["title"] == "New modifier"
+        assert props["carrier"] is None
+
+    def test_only_staff_can_open_the_create_page(self, client, default_pack):
+        url = "/n26/authoring/modifiers/new/"
+        anonymous = client.get(url)
+        assert anonymous.status_code == 302
+        client.force_login(User.objects.create_user("player"))
+        refused = client.get(url)
+        assert refused.status_code == 302
 
 
 class TestRemovingAConditionRemovesIt:
@@ -6625,7 +6680,8 @@ class TestRemovingAConditionRemovesIt:
             "&scope_kind=targets_model&effect_kind=ef_adds&chips=2"
         ).content.decode()
 
-        assert body.count('name="drop_condition"') == 2
+        props = modifier_create_props(body)
+        assert len(props["composer"]["conditions"]["chips"]) == 2
         assert "DELETE" not in body
 
     def test_the_chip_goes_and_everything_else_keeps_what_was_typed(
@@ -6661,11 +6717,12 @@ class TestRemovingAConditionRemovesIt:
         assert removed.status_code == 302
         body = client.get(removed.url).content.decode()
 
-        assert body.count('name="drop_condition"') == 1
-        assert drawn_picked(body, champion.pk)
-        assert not drawn_picked(body, leader.pk)
-        assert drawn_picked(body, mounted.pk)
-        assert island_props(body, "modifier-naming")["name"]["value"] == "Half typed"
+        props = modifier_create_props(body)
+        assert len(props["composer"]["conditions"]["chips"]) == 1
+        assert picked_on_create(props, champion.pk)
+        assert not picked_on_create(props, leader.pk)
+        assert picked_on_create(props, mounted.pk)
+        assert props["composer"]["naming"]["name"]["value"] == "Half typed"
 
     def test_the_removed_chip_stays_gone_when_the_page_is_reloaded(
         self, rule, client, default_pack
@@ -6699,9 +6756,10 @@ class TestRemovingAConditionRemovesIt:
         assert "conditions-TOTAL_FORMS=1" in removed.url
         for _ in range(2):
             body = client.get(removed.url).content.decode()
-            assert body.count('name="drop_condition"') == 1
-            assert drawn_picked(body, champion.pk)
-            assert not drawn_picked(body, leader.pk)
+            props = modifier_create_props(body)
+            assert len(props["composer"]["conditions"]["chips"]) == 1
+            assert picked_on_create(props, champion.pk)
+            assert not picked_on_create(props, leader.pk)
 
     def test_the_carrier_survives_the_click(self, rule, client, default_pack):
         from n26.library.authoring import create_subtype
@@ -6751,14 +6809,15 @@ class TestRemovingAConditionRemovesIt:
             },
         )
         body = client.get(removed.url).content.decode()
-        added = re.search(r'href="(\?[^"]*conditions-TOTAL_FORMS=2[^"]*)"', body)
-        assert added, "no add-a-condition link offering a second chip"
+        href = modifier_create_props(body)["composer"]["addConditionHref"]
+        assert "conditions-TOTAL_FORMS=2" in href
 
         grown = client.get(
-            "/n26/authoring/modifiers/new/" + unescape(added.group(1))
+            "/n26/authoring/modifiers/new/" + unescape(href)
         ).content.decode()
-        assert grown.count('name="drop_condition"') == 2
-        assert drawn_picked(grown, champion.pk)
+        grown_props = modifier_create_props(grown)
+        assert len(grown_props["composer"]["conditions"]["chips"]) == 2
+        assert picked_on_create(grown_props, champion.pk)
 
     def test_removing_the_first_renumbers_rather_than_leaving_a_gap(
         self, rule, client, default_pack
@@ -6792,11 +6851,13 @@ class TestRemovingAConditionRemovesIt:
         )
         body = client.get(removed.url).content.decode()
 
-        assert body.count('name="drop_condition"') == 1
-        assert drawn_picked(body, leader.pk)
-        assert not drawn_picked(body, champion.pk)
-        assert 'name="conditions-0-subtypes"' in body
-        assert 'name="conditions-1-subtypes"' not in body
+        props = modifier_create_props(body)
+        assert len(props["composer"]["conditions"]["chips"]) == 1
+        assert picked_on_create(props, leader.pk)
+        assert not picked_on_create(props, champion.pk)
+        assert field_named(props, "conditions-0-subtypes")
+        names = {field["htmlName"] for field in composer_fields(props)}
+        assert "conditions-1-subtypes" not in names
 
     def test_the_click_saves_nothing(self, rule, client, default_pack):
         from n26.library.authoring import create_subtype
@@ -6885,10 +6946,11 @@ class TestRemovingAConditionRemovesIt:
 
         assert response.status_code == 200
         body = response.content.decode()
-        assert body.count('name="drop_condition"') == 1
-        assert drawn_picked(body, champion.pk)
-        assert not drawn_picked(body, leader.pk)
-        assert island_props(body, "modifier-naming")["name"]["value"] == "Half typed"
+        props = modifier_create_props(body)
+        assert len(props["composer"]["conditions"]["chips"]) == 1
+        assert picked_on_create(props, champion.pk)
+        assert not picked_on_create(props, leader.pk)
+        assert props["composer"]["naming"]["name"]["value"] == "Half typed"
 
     def test_a_position_naming_no_chip_leaves_the_form_alone(
         self, rule, client, default_pack
@@ -6912,8 +6974,9 @@ class TestRemovingAConditionRemovesIt:
         )
         body = client.get(removed.url).content.decode()
 
-        assert drawn_picked(body, champion.pk)
-        assert body.count('name="drop_condition"') == 1
+        props = modifier_create_props(body)
+        assert picked_on_create(props, champion.pk)
+        assert len(props["composer"]["conditions"]["chips"]) == 1
 
 
 class TestThePickersStillPostWhatTheySay:
@@ -7092,7 +7155,7 @@ class TestThePickersStillPostWhatTheySay:
         props = weapon_profile_props(
             client.get(f"/n26/authoring/weapons/{autogun.pk}/add-profile/")
         )
-        traits = field_named(props, "traits")
+        traits = weapon_profile_field_named(props, "traits")
         assert traits["kind"] == "selectmultiple"
         assert any(option["value"] == str(rending.pk) for option in traits["options"])
 
@@ -7111,17 +7174,14 @@ class TestAShortManyPickerShowsWhatIsChosen:
             "&conditions-0-kind=is_profile_type"
             f"&conditions-0-profile_types={fighter_type.pk}"
         ).content.decode()
-        picker = re.search(
-            r'<select[^>]*name="conditions-0-profile_types".*?</select>',
-            body,
-            re.S,
-        )
-        assert picker, "the profile types picker is not a <select>"
-        tag = picker.group(0)
-        assert "multiple" in tag
-        assert "n26-select-multiple" in tag
-        assert "Fighter" in tag
-        assert "Vehicle" in tag
+        field = field_named(modifier_create_props(body), "conditions-0-profile_types")
+        assert field["kind"] == "selectmultiple"
+        labels = {option["label"] for option in field["options"]}
+        values = {option["value"] for option in field["options"]}
+        assert "Fighter" in labels
+        assert "Vehicle" in labels
+        assert str(fighter_type.pk) in values
+        assert str(vehicle_type.pk) in values
 
 
 class TestTheDocumentation:
