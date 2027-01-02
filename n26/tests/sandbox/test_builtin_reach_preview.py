@@ -276,7 +276,10 @@ class TestTheAuthoringPagesSayIt:
             "Already held once, in one gang — a line added here reaches "
             "it within seconds."
         )
-        assert said in page.content.decode()
+        from n26.tests.test_react_helpers import island_props
+
+        props = island_props(page, "authoring-built-in-profiles")
+        assert props["reachSaid"] == said
 
     def test_the_set_door_page_says_the_reach(
         self, client, author, ganger, gang_type, player, default_pack, flag
@@ -288,7 +291,10 @@ class TestTheAuthoringPagesSayIt:
 
         said = page.context["reach_said"]
         assert "Already held once, in one gang" in said
-        assert said in page.content.decode()
+        from n26.tests.test_react_helpers import island_props
+
+        props = island_props(page, "authoring-built-in-profiles")
+        assert props["reachSaid"] == said
 
     def test_the_option_page_counts_choosers_only(
         self, client, author, person_type, gang_type, player, default_pack, flag

@@ -3367,6 +3367,16 @@ def built_in_remove(request, pk):
     )
 
 
+def _built_in_profiles_page(request, context):
+    from n26.library.props.built_in_profiles import built_in_profiles_props
+
+    return render(
+        request,
+        "authoring/built_in_profiles.html",
+        {**context, "built_in_profiles": built_in_profiles_props(request, context)},
+    )
+
+
 def _priced_profile_rows(weapon, riding_pks=frozenset()):
     """One weapon's own priced lines, as an adding page lists them.
 
@@ -3435,9 +3445,8 @@ def built_in_profiles(request, pk):
             "weapon_profile_id", flat=True
         )
     )
-    return render(
+    return _built_in_profiles_page(
         request,
-        "authoring/built_in_profiles.html",
         {
             "weapon": weapon,
             "rows": _priced_profile_rows(weapon, riding),
@@ -3497,9 +3506,8 @@ def set_profiles(request, pk):
         return redirect(back)
 
     if weapon is None:
-        return render(
+        return _built_in_profiles_page(
             request,
-            "authoring/built_in_profiles.html",
             {
                 "weapon": None,
                 "rows": [],
@@ -3528,9 +3536,8 @@ def set_profiles(request, pk):
             f"line added here will be refused — add it from one gun's own "
             f"row instead."
         )
-    return render(
+    return _built_in_profiles_page(
         request,
-        "authoring/built_in_profiles.html",
         {
             "weapon": weapon,
             "rows": _priced_profile_rows(weapon),
@@ -5576,40 +5583,39 @@ def foundations(request):
             }
         )
     from n26.library.models import Hidden
+    from n26.library.props.foundations import foundations_props
 
-    return render(
-        request,
-        "authoring/foundations.html",
-        {
-            "entries": entries,
-            "territory_boon_setup": territory_boon_setup_links(request.user),
-            "progression_plan": rollout_plan,
-            "progression_eligible": sum(not row.excluded for row in rollout_plan),
-            "progression_attached": sum(
-                row.attached and not row.excluded for row in rollout_plan
-            ),
-            "progression_excluded": sum(bool(row.excluded) for row in rollout_plan),
-            "progression_review": request.GET.get("progression") == "live",
-            "progression_token": rollout_token,
-            "progression_ready": Hidden.objects.in_default_pack()
-            .filter(name=PROMOTION_MARKER, qualifier="")
-            .first(),
-            "profile_types": ProfileType.objects.in_default_pack()
-            .select_related("statline_type")
-            .prefetch_related("modifiers"),
-            "kinds": [
-                {
-                    "kind": kind,
-                    "verbose_name": _model_for(specs()[verb])._meta.verbose_name,
-                    "summary": kind_summary(_model_for(specs()[verb])),
-                    "count": _rows(_model_for(specs()[verb]), kind).count(),
-                }
-                for kind, verb in LEAF_KINDS.items()
-                if kind not in RETIRED_KINDS
-                and _model_for(specs()[verb]).family == Family.FOUNDATION
-            ],
-        },
-    )
+    context = {
+        "entries": entries,
+        "territory_boon_setup": territory_boon_setup_links(request.user),
+        "progression_plan": rollout_plan,
+        "progression_eligible": sum(not row.excluded for row in rollout_plan),
+        "progression_attached": sum(
+            row.attached and not row.excluded for row in rollout_plan
+        ),
+        "progression_excluded": sum(bool(row.excluded) for row in rollout_plan),
+        "progression_review": request.GET.get("progression") == "live",
+        "progression_token": rollout_token,
+        "progression_ready": Hidden.objects.in_default_pack()
+        .filter(name=PROMOTION_MARKER, qualifier="")
+        .first(),
+        "profile_types": ProfileType.objects.in_default_pack()
+        .select_related("statline_type")
+        .prefetch_related("modifiers"),
+        "kinds": [
+            {
+                "kind": kind,
+                "verbose_name": _model_for(specs()[verb])._meta.verbose_name,
+                "summary": kind_summary(_model_for(specs()[verb])),
+                "count": _rows(_model_for(specs()[verb]), kind).count(),
+            }
+            for kind, verb in LEAF_KINDS.items()
+            if kind not in RETIRED_KINDS
+            and _model_for(specs()[verb]).family == Family.FOUNDATION
+        ],
+    }
+    context["foundations"] = foundations_props(request, context)
+    return render(request, "authoring/foundations.html", context)
 
 
 class SheetUploadForm(forms.Form):

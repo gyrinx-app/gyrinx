@@ -281,8 +281,6 @@ def test_a_failed_recorded_conversion_rolls_back_content_and_keeps_its_error(
 def test_foundations_links_to_the_recorded_boon_setup_for_site_administrators(
     client, superuser, address
 ):
-    from bs4 import BeautifulSoup
-
     client.force_login(superuser)
     before = (Asset.objects.count(), Modifier.objects.count(), Backfill.objects.count())
     page = client.get(reverse("authoring-foundations"))
@@ -290,8 +288,10 @@ def test_foundations_links_to_the_recorded_boon_setup_for_site_administrators(
     links = page.context["territory_boon_setup"]
     assert links["choices"] == address
     assert links["income"] == reverse("admin:maintenance_n26_seed_territory_boons")
-    soup = BeautifulSoup(page.content, "html.parser")
-    assert soup.find("a", href=address).get_text(strip=True) == "Review boon choices"
+    from n26.tests.test_react_helpers import island_props
+
+    props = island_props(page, "authoring-foundations")
+    assert props["territoryBoons"]["choices"] == address
     assert before == (
         Asset.objects.count(),
         Modifier.objects.count(),
@@ -300,21 +300,15 @@ def test_foundations_links_to_the_recorded_boon_setup_for_site_administrators(
 
 
 def test_staff_foundations_explains_setup_without_offering_admin_only_controls(client):
-    from bs4 import BeautifulSoup
-
     staff = User.objects.create_user("content-author", is_staff=True)
     client.force_login(staff)
     response = client.get(reverse("authoring-foundations"))
     assert response.status_code == 200
     assert response.context["territory_boon_setup"] == {}
-    soup = BeautifulSoup(response.content, "html.parser")
-    assert "Ask a site administrator" in soup.get_text()
-    assert (
-        soup.find(
-            "a", href=reverse("admin:maintenance_n26_seed_territory_boon_choices")
-        )
-        is None
-    )
+    from n26.tests.test_react_helpers import island_props
+
+    props = island_props(response, "authoring-foundations")
+    assert props["territoryBoons"] is None
     assert (
         client.post(
             reverse("admin:maintenance_n26_seed_territory_boon_choices")

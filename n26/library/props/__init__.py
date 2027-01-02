@@ -1,1 +1,1 @@
-"""JSON-safe display props for authoring pages."""
+"""JSON-safe display props for authoring React islands."""
